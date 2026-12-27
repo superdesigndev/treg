@@ -34,9 +34,8 @@ source:
   - https://brightdata.com/pricing
 pricing_url: https://brightdata.com/pricing
 endpoints:
-- id: brightdata.x.instagram-posts
+- id: brightdata.instagram-posts
   capability: instagram.post.detail
-  platform: instagram
   scope: any_account
   method: POST
   path: /datasets/v3/scrape
@@ -61,6 +60,7 @@ endpoints:
     body:
       input:
         type: array
+        items: {type: object}
         required: true
         note: one object per target — an Instagram post URL
         example:
@@ -77,13 +77,11 @@ endpoints:
   miss: {plugin: brightdata.no_records}
   verified: '2026-07-30'
   added: '2026-07-28'
-  example_response: examples/brightdata.x.instagram-posts.json
+  example_response: examples/brightdata.instagram-posts.json
   docs_url: https://docs.brightdata.com/datasets/scrapers/instagram/quickstart
-  observed_time: 15.9
-- id: brightdata.x.instagram-comments
+- id: brightdata.instagram-comments
   added: '2026-07-28'
   capability: instagram.post.comments
-  platform: instagram
   scope: any_account
   method: POST
   path: /datasets/v3/scrape
@@ -107,6 +105,7 @@ endpoints:
     body:
       input:
         type: array
+        items: {type: object}
         required: true
         note: one object per target — an Instagram post URL to fetch its comments
         example:
@@ -119,8 +118,9 @@ endpoints:
     body: [{"url": "https://www.instagram.com/p/DbTY2uSG3Oj/"}]
   verified: '2026-11-10'
   docs_url: https://docs.brightdata.com/datasets/scrapers/instagram/quickstart
-  example_response: examples/brightdata.x.instagram-comments.json
-- id: brightdata.x.instagram-reels
+  example_response: examples/brightdata.instagram-comments.json
+- id: brightdata.instagram-reels
+  people_data: false
   added: '2026-07-28'
   platform: instagram
   scope: any_account
@@ -147,6 +147,7 @@ endpoints:
     body:
       input:
         type: array
+        items: {type: object}
         required: true
         note: one object per target — an Instagram reel URL
         example:
@@ -159,10 +160,9 @@ endpoints:
     body: [{"url": "https://www.instagram.com/reel/DbRPLCfysc5/"}]
   verified: '2026-11-10'
   docs_url: https://docs.brightdata.com/datasets/scrapers/instagram/quickstart
-  example_response: examples/brightdata.x.instagram-reels.json
-- id: brightdata.x.tiktok-profiles
+  example_response: examples/brightdata.instagram-reels.json
+- id: brightdata.tiktok-profiles
   capability: tiktok.user.profile
-  platform: tiktok
   scope: any_account
   method: POST
   path: /datasets/v3/scrape
@@ -187,6 +187,7 @@ endpoints:
     body:
       input:
         type: array
+        items: {type: object}
         required: true
         note: one object per target — a TikTok profile URL, documented pattern https://www.tiktok.com/@username
         example:
@@ -203,13 +204,11 @@ endpoints:
   miss: {plugin: brightdata.no_records}
   verified: '2026-07-30'
   added: '2026-07-28'
-  example_response: examples/brightdata.x.tiktok-profiles.json
+  example_response: examples/brightdata.tiktok-profiles.json
   docs_url: https://docs.brightdata.com/datasets/scrapers/tiktok/quickstart
-  observed_time: 19.44
-- id: brightdata.x.tiktok-posts
+- id: brightdata.tiktok-posts
   added: '2026-07-28'
   capability: tiktok.video.detail
-  platform: tiktok
   scope: any_account
   method: POST
   path: /datasets/v3/scrape
@@ -234,6 +233,7 @@ endpoints:
     body:
       input:
         type: array
+        items: {type: object}
         required: true
         note: one object per target — a TikTok video URL
         example:
@@ -246,11 +246,10 @@ endpoints:
     body: [{"url": "https://www.tiktok.com/@owlcitymusic/video/7218694761253735723"}]
   verified: '2026-11-10'
   docs_url: https://docs.brightdata.com/datasets/scrapers/tiktok/quickstart
-  example_response: examples/brightdata.x.tiktok-posts.json
-- id: brightdata.x.tiktok-comments
+  example_response: examples/brightdata.tiktok-posts.json
+- id: brightdata.tiktok-comments
   added: '2026-07-28'
   capability: tiktok.video.comments
-  platform: tiktok
   scope: any_account
   method: POST
   path: /datasets/v3/scrape
@@ -274,6 +273,7 @@ endpoints:
     body:
       input:
         type: array
+        items: {type: object}
         required: true
         note: one object per target — a TikTok video URL to fetch its comments
         example:
@@ -286,8 +286,8 @@ endpoints:
     body: [{"url": "https://www.tiktok.com/@owlcitymusic/video/7218694761253735723"}]
   verified: '2026-11-10'
   docs_url: https://docs.brightdata.com/datasets/scrapers/tiktok/quickstart
-  example_response: examples/brightdata.x.tiktok-comments.json
-- id: brightdata.x.tiktok-shop-products
+  example_response: examples/brightdata.tiktok-comments.json
+- id: brightdata.tiktok-shop-products
   added: '2026-07-28'
   platform: tiktok-shop
   scope: any_account
@@ -314,6 +314,7 @@ endpoints:
     body:
       input:
         type: array
+        items: {type: object}
         required: true
         note: one object per target — a TikTok Shop product URL
         example:
@@ -324,13 +325,13 @@ endpoints:
   test_request:
     queryParams: {dataset_id: gd_m45m1u911dsa4274pi, format: json}
     body: [{"url": "https://www.tiktok.com/shop/pdp/1729385508414442302"}]
-  skipped: sibling verified via brightdata.x.tiktok-profiles; same generic POST /datasets/v3/scrape runner, only dataset_id differs, no per-endpoint logic to diverge on (see file header, 2026-07-28 verify pass). Not re-called to conserve budget.
+  skipped: sibling verified via brightdata.tiktok-profiles; same generic POST /datasets/v3/scrape runner, only dataset_id differs, no per-endpoint logic to diverge on (see file header, 2026-07-28 verify pass). Not re-called to conserve budget.
   docs_url: https://docs.brightdata.com/datasets/scrapers/tiktok-shop/quickstart
-  example_response: examples/brightdata.x.tiktok-shop-products.json
-- id: brightdata.x.linkedin-company-info
+  example_response: examples/brightdata.tiktok-shop-products.json
+- id: brightdata.linkedin-company-info
+  people_data: true
   added: '2026-07-28'
   capability: linkedin.company.profile
-  platform: linkedin
   scope: any_account
   method: POST
   path: /datasets/v3/scrape
@@ -355,6 +356,7 @@ endpoints:
     body:
       input:
         type: array
+        items: {type: object}
         required: true
         note: one object per target — a LinkedIn company page URL
         example:
@@ -367,11 +369,10 @@ endpoints:
     body: [{"url": "https://www.linkedin.com/company/microsoft"}]
   verified: '2026-11-10'
   docs_url: https://docs.brightdata.com/datasets/scrapers/linkedin/quickstart
-  example_response: examples/brightdata.x.linkedin-company-info.json
-- id: brightdata.x.linkedin-posts
+  example_response: examples/brightdata.linkedin-company-info.json
+- id: brightdata.linkedin-posts
   added: '2026-07-28'
   capability: linkedin.post.detail
-  platform: linkedin
   scope: any_account
   method: POST
   path: /datasets/v3/scrape
@@ -396,6 +397,7 @@ endpoints:
     body:
       input:
         type: array
+        items: {type: object}
         required: true
         note: one object per target — a LinkedIn post URL
         example:
@@ -408,11 +410,10 @@ endpoints:
     body: [{"url": "https://www.linkedin.com/posts/satyanadella_today-we-are-announcing-a-series-of-updates-activity-7487546696537923584-Itvi"}]
   verified: '2026-11-10'
   docs_url: https://docs.brightdata.com/datasets/scrapers/linkedin/quickstart
-  example_response: examples/brightdata.x.linkedin-posts.json
-- id: brightdata.x.linkedin-jobs
+  example_response: examples/brightdata.linkedin-posts.json
+- id: brightdata.linkedin-jobs
   added: '2026-07-28'
   capability: linkedin.job.detail
-  platform: linkedin
   scope: any_account
   method: POST
   path: /datasets/v3/scrape
@@ -437,6 +438,7 @@ endpoints:
     body:
       input:
         type: array
+        items: {type: object}
         required: true
         note: one object per target — a LinkedIn job listing URL
         example:
@@ -449,9 +451,8 @@ endpoints:
     body: [{"url": "https://www.linkedin.com/jobs/view/4442669023"}]
   skipped: sibling verified via brightdata.linkedin.user.profile (core); same generic POST /datasets/v3/scrape runner, only dataset_id differs, no per-endpoint logic to diverge on (see file header, 2026-07-28 verify pass). Not re-called to conserve budget.
   docs_url: https://docs.brightdata.com/datasets/scrapers/linkedin/quickstart
-  example_response: examples/brightdata.x.linkedin-jobs.json
-- id: brightdata.x.facebook-profiles
-  platform: facebook
+  example_response: examples/brightdata.linkedin-jobs.json
+- id: brightdata.facebook-profiles
   scope: any_account
   method: POST
   path: /datasets/v3/scrape
@@ -476,6 +477,7 @@ endpoints:
     body:
       input:
         type: array
+        items: {type: object}
         required: true
         note: one object per target — a Facebook profile or Page URL
         example:
@@ -492,14 +494,13 @@ endpoints:
   miss: {plugin: brightdata.no_records}
   verified: '2026-07-30'
   added: '2026-07-28'
-  example_response: examples/brightdata.x.facebook-profiles.json
+  example_response: examples/brightdata.facebook-profiles.json
   docs_url: https://docs.brightdata.com/datasets/scrapers/facebook/quickstart
   capability: facebook.user.profile
-  observed_time: 55.5
-- id: brightdata.x.facebook-posts-by-profile
+- id: brightdata.facebook-posts-by-profile
+  people_data: true
   added: '2026-07-28'
   capability: facebook.user.posts
-  platform: facebook
   scope: any_account
   method: POST
   path: /datasets/v3/scrape
@@ -523,6 +524,7 @@ endpoints:
     body:
       input:
         type: array
+        items: {type: object}
         required: true
         note: one object per target — a Facebook Page URL to fetch its recent posts
         example:
@@ -535,10 +537,9 @@ endpoints:
     body: [{"url": "https://www.facebook.com/facebook"}]
   verified: '2026-11-10'
   docs_url: https://docs.brightdata.com/datasets/scrapers/facebook/quickstart
-  example_response: examples/brightdata.x.facebook-posts-by-profile.json
-- id: brightdata.x.facebook-posts-by-post-url
+  example_response: examples/brightdata.facebook-posts-by-profile.json
+- id: brightdata.facebook-posts-by-post-url
   added: '2026-07-28'
-  platform: facebook
   scope: any_account
   method: POST
   path: /datasets/v3/scrape
@@ -563,6 +564,7 @@ endpoints:
     body:
       input:
         type: array
+        items: {type: object}
         required: true
         note: one object per target — a single Facebook post URL
         example:
@@ -576,11 +578,10 @@ endpoints:
   verified: '2026-11-10'
   docs_url: https://docs.brightdata.com/datasets/scrapers/facebook/quickstart
   capability: facebook.post.detail
-  example_response: examples/brightdata.x.facebook-posts-by-post-url.json
-- id: brightdata.x.facebook-comments
+  example_response: examples/brightdata.facebook-posts-by-post-url.json
+- id: brightdata.facebook-comments
   added: '2026-07-28'
   capability: facebook.post.comments
-  platform: facebook
   scope: any_account
   method: POST
   path: /datasets/v3/scrape
@@ -604,6 +605,7 @@ endpoints:
     body:
       input:
         type: array
+        items: {type: object}
         required: true
         note: one object per target — a Facebook post URL to fetch its comments
         example:
@@ -616,10 +618,10 @@ endpoints:
     body: [{"url": "https://www.facebook.com/reel/1634870324219177"}]
   verified: '2026-11-10'
   docs_url: https://docs.brightdata.com/datasets/scrapers/facebook/quickstart
-  example_response: examples/brightdata.x.facebook-comments.json
-- id: brightdata.x.facebook-marketplace
+  example_response: examples/brightdata.facebook-comments.json
+- id: brightdata.facebook-marketplace
+  people_data: true
   added: '2026-07-28'
-  platform: facebook
   scope: any_account
   method: POST
   path: /datasets/v3/scrape
@@ -644,6 +646,7 @@ endpoints:
     body:
       input:
         type: array
+        items: {type: object}
         required: true
         note: one object per target — a Facebook Marketplace listing URL
         example:
@@ -657,10 +660,9 @@ endpoints:
   verified: '2026-11-10'
   docs_url: https://docs.brightdata.com/datasets/scrapers/facebook/quickstart
   capability: facebook.marketplace.item.detail
-  example_response: examples/brightdata.x.facebook-marketplace.json
-- id: brightdata.x.amazon-products
+  example_response: examples/brightdata.facebook-marketplace.json
+- id: brightdata.amazon-products
   capability: amazon.product.detail
-  platform: amazon
   scope: any_account
   method: POST
   path: /datasets/v3/scrape
@@ -685,6 +687,7 @@ endpoints:
     body:
       input:
         type: array
+        items: {type: object}
         required: true
         note: one object per target — an Amazon product (dp) URL
         example:
@@ -700,10 +703,10 @@ endpoints:
   price: {value: '0.0015', currency: USD, unit: record, note: "$1.50 per 1000 records delivered, pay-per-success — the general Web Scraper API rate documented for this product family; some datasets carry different published rates, confirm on brightdata.com/pricing before volume use"}
   verified: '2026-07-30'
   added: '2026-07-28'
-  example_response: examples/brightdata.x.amazon-products.json
+  example_response: examples/brightdata.amazon-products.json
   docs_url: https://docs.brightdata.com/datasets/scrapers/amazon/quickstart
-  observed_time: 1.73
-- id: brightdata.x.amazon-reviews
+- id: brightdata.amazon-reviews
+  people_data: false
   added: '2026-07-28'
   platform: amazon
   scope: any_account
@@ -729,6 +732,7 @@ endpoints:
     body:
       input:
         type: array
+        items: {type: object}
         required: true
         note: one object per target — an Amazon product URL to fetch its reviews
         example:
@@ -739,10 +743,10 @@ endpoints:
   test_request:
     queryParams: {dataset_id: gd_le8e811kzy4ggddlq, format: json}
     body: [{"url": "https://www.amazon.com/dp/B08N5WRWNW"}]
-  skipped: sibling verified via brightdata.x.amazon-products; same generic POST /datasets/v3/scrape runner, only dataset_id differs, no per-endpoint logic to diverge on (see file header, 2026-07-28 verify pass). Not re-called to conserve budget.
+  skipped: sibling verified via brightdata.amazon-products; same generic POST /datasets/v3/scrape runner, only dataset_id differs, no per-endpoint logic to diverge on (see file header, 2026-07-28 verify pass). Not re-called to conserve budget.
   docs_url: https://docs.brightdata.com/datasets/scrapers/amazon/quickstart
-  example_response: examples/brightdata.x.amazon-reviews.json
-- id: brightdata.x.amazon-sellers-info
+  example_response: examples/brightdata.amazon-reviews.json
+- id: brightdata.amazon-sellers-info
   added: '2026-07-28'
   platform: amazon
   scope: any_account
@@ -769,6 +773,7 @@ endpoints:
     body:
       input:
         type: array
+        items: {type: object}
         required: true
         note: one object per target — an Amazon seller storefront URL
         example:
@@ -781,10 +786,9 @@ endpoints:
     body: [{"url": "https://www.amazon.com/sp?seller=A2L77EE7U53NWQ"}]
   verified: '2026-11-10'
   docs_url: https://docs.brightdata.com/datasets/scrapers/amazon/quickstart
-  example_response: examples/brightdata.x.amazon-sellers-info.json
-- id: brightdata.x.x-profiles
+  example_response: examples/brightdata.amazon-sellers-info.json
+- id: brightdata.x-profiles
   capability: x.user.profile
-  platform: x
   scope: any_account
   method: POST
   path: /datasets/v3/scrape
@@ -809,6 +813,7 @@ endpoints:
     body:
       input:
         type: array
+        items: {type: object}
         required: true
         note: one object per target — an X/Twitter profile URL
         example:
@@ -824,13 +829,11 @@ endpoints:
   price: {value: '0.0015', currency: USD, unit: record, note: "$1.50 per 1000 records delivered, pay-per-success — the general Web Scraper API rate documented for this product family; some datasets carry different published rates, confirm on brightdata.com/pricing before volume use"}
   verified: '2026-07-30'
   added: '2026-07-28'
-  example_response: examples/brightdata.x.x-profiles.json
+  example_response: examples/brightdata.x-profiles.json
   docs_url: https://docs.brightdata.com/datasets/scrapers/x/quickstart
-  observed_time: 3.22
-- id: brightdata.x.x-posts
+- id: brightdata.x-posts
   added: '2026-07-28'
   capability: x.post.detail
-  platform: x
   scope: any_account
   method: POST
   path: /datasets/v3/scrape
@@ -855,6 +858,7 @@ endpoints:
     body:
       input:
         type: array
+        items: {type: object}
         required: true
         note: one object per target — an X/Twitter post URL
         example:
@@ -867,10 +871,9 @@ endpoints:
     body: [{"url": "https://x.com/jack/status/20"}]
   verified: '2026-11-10'
   docs_url: https://docs.brightdata.com/datasets/scrapers/x/quickstart
-  example_response: examples/brightdata.x.x-posts.json
-- id: brightdata.x.youtube-channels
+  example_response: examples/brightdata.x-posts.json
+- id: brightdata.youtube-channels
   capability: youtube.channel.profile
-  platform: youtube
   scope: any_account
   method: POST
   path: /datasets/v3/scrape
@@ -895,6 +898,7 @@ endpoints:
     body:
       input:
         type: array
+        items: {type: object}
         required: true
         note: one object per target — a YouTube channel URL
         example:
@@ -910,13 +914,11 @@ endpoints:
   price: {value: '0.0015', currency: USD, unit: record, note: "$1.50 per 1000 records delivered, pay-per-success — the general Web Scraper API rate documented for this product family; some datasets carry different published rates, confirm on brightdata.com/pricing before volume use"}
   verified: '2026-07-30'
   added: '2026-07-28'
-  example_response: examples/brightdata.x.youtube-channels.json
+  example_response: examples/brightdata.youtube-channels.json
   docs_url: https://docs.brightdata.com/datasets/scrapers/youtube/quickstart
-  observed_time: 48.22
-- id: brightdata.x.youtube-videos
+- id: brightdata.youtube-videos
   added: '2026-07-28'
   capability: youtube.video.detail
-  platform: youtube
   scope: any_account
   method: POST
   path: /datasets/v3/scrape
@@ -941,6 +943,7 @@ endpoints:
     body:
       input:
         type: array
+        items: {type: object}
         required: true
         note: one object per target — a YouTube video URL
         example:
@@ -953,11 +956,10 @@ endpoints:
     body: [{"url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ"}]
   verified: '2026-11-10'
   docs_url: https://docs.brightdata.com/datasets/scrapers/youtube/quickstart
-  example_response: examples/brightdata.x.youtube-videos.json
-- id: brightdata.x.youtube-comments
+  example_response: examples/brightdata.youtube-videos.json
+- id: brightdata.youtube-comments
   added: '2026-07-28'
   capability: youtube.video.comments
-  platform: youtube
   scope: any_account
   method: POST
   path: /datasets/v3/scrape
@@ -981,6 +983,7 @@ endpoints:
     body:
       input:
         type: array
+        items: {type: object}
         required: true
         note: one object per target — a YouTube video URL to fetch its comments
         example:
@@ -993,11 +996,10 @@ endpoints:
     body: [{"url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ"}]
   verified: '2026-11-10'
   docs_url: https://docs.brightdata.com/datasets/scrapers/youtube/quickstart
-  example_response: examples/brightdata.x.youtube-comments.json
-- id: brightdata.x.reddit-posts
+  example_response: examples/brightdata.youtube-comments.json
+- id: brightdata.reddit-posts
   added: '2026-07-28'
   capability: reddit.post.detail
-  platform: reddit
   scope: any_account
   method: POST
   path: /datasets/v3/scrape
@@ -1022,6 +1024,7 @@ endpoints:
     body:
       input:
         type: array
+        items: {type: object}
         required: true
         note: one object per target — a Reddit post (thread) URL
         example:
@@ -1034,11 +1037,10 @@ endpoints:
     body: [{"url": "https://www.reddit.com/r/IAmA/comments/z1c9z/i_am_barack_obama_president_of_the_united_states/"}]
   verified: '2026-11-10'
   docs_url: https://docs.brightdata.com/datasets/scrapers/reddit/quickstart
-  example_response: examples/brightdata.x.reddit-posts.json
-- id: brightdata.x.reddit-comments
+  example_response: examples/brightdata.reddit-posts.json
+- id: brightdata.reddit-comments
   added: '2026-07-28'
   capability: reddit.post.comments
-  platform: reddit
   scope: any_account
   method: POST
   path: /datasets/v3/scrape
@@ -1062,6 +1064,7 @@ endpoints:
     body:
       input:
         type: array
+        items: {type: object}
         required: true
         note: one object per target — a Reddit post URL to fetch its comments
         example:
@@ -1075,10 +1078,9 @@ endpoints:
     body: [{"url": "https://www.reddit.com/r/IAmA/comments/z1c9z/i_am_barack_obama_president_of_the_united_states/"}]
   verified: '2026-11-10'
   docs_url: https://docs.brightdata.com/datasets/scrapers/reddit/quickstart
-  example_response: examples/brightdata.x.reddit-comments.json
-- id: brightdata.x.walmart-products
+  example_response: examples/brightdata.reddit-comments.json
+- id: brightdata.walmart-products
   added: '2026-07-28'
-  platform: walmart
   scope: any_account
   method: POST
   path: /datasets/v3/scrape
@@ -1103,6 +1105,7 @@ endpoints:
     body:
       input:
         type: array
+        items: {type: object}
         required: true
         note: one object per target — a Walmart product URL
         example:
@@ -1116,10 +1119,9 @@ endpoints:
   verified: '2026-11-10'
   docs_url: https://docs.brightdata.com/datasets/scrapers/walmart/quickstart
   capability: walmart.product.detail
-  example_response: examples/brightdata.x.walmart-products.json
-- id: brightdata.x.walmart-reviews
+  example_response: examples/brightdata.walmart-products.json
+- id: brightdata.walmart-reviews
   added: '2026-07-28'
-  platform: walmart
   scope: any_account
   method: POST
   path: /datasets/v3/scrape
@@ -1143,6 +1145,7 @@ endpoints:
     body:
       input:
         type: array
+        items: {type: object}
         required: true
         note: one object per target — a Walmart product URL to fetch its reviews
         example:
@@ -1156,10 +1159,9 @@ endpoints:
   verified: '2026-11-10'
   docs_url: https://docs.brightdata.com/datasets/scrapers/walmart/quickstart
   capability: walmart.product.reviews
-  example_response: examples/brightdata.x.walmart-reviews.json
-- id: brightdata.x.ebay-products
+  example_response: examples/brightdata.walmart-reviews.json
+- id: brightdata.ebay-products
   added: '2026-07-28'
-  platform: ebay
   scope: any_account
   method: POST
   path: /datasets/v3/scrape
@@ -1184,6 +1186,7 @@ endpoints:
     body:
       input:
         type: array
+        items: {type: object}
         required: true
         note: one object per target — an eBay listing URL
         example:
@@ -1197,10 +1200,9 @@ endpoints:
   skipped: sibling verified via brightdata.web.scrape.structured (core); same generic POST /datasets/v3/scrape runner, only dataset_id differs, no per-endpoint logic to diverge on (see file header, 2026-07-28 verify pass). Not re-called to conserve budget.
   docs_url: https://docs.brightdata.com/datasets/scrapers/ebay/quickstart
   capability: ebay.product.detail
-  example_response: examples/brightdata.x.ebay-products.json
-- id: brightdata.x.yelp-businesses
+  example_response: examples/brightdata.ebay-products.json
+- id: brightdata.yelp-businesses
   added: '2026-07-28'
-  platform: yelp
   scope: any_account
   method: POST
   path: /datasets/v3/scrape
@@ -1225,6 +1227,7 @@ endpoints:
     body:
       input:
         type: array
+        items: {type: object}
         required: true
         note: one object per target — a Yelp business page URL
         example:
@@ -1238,10 +1241,9 @@ endpoints:
   verified: '2026-11-10'
   docs_url: https://docs.brightdata.com/datasets/scrapers/yelp/quickstart
   capability: yelp.business.profile
-  example_response: examples/brightdata.x.yelp-businesses.json
-- id: brightdata.x.yelp-reviews
+  example_response: examples/brightdata.yelp-businesses.json
+- id: brightdata.yelp-reviews
   added: '2026-07-28'
-  platform: yelp
   scope: any_account
   method: POST
   path: /datasets/v3/scrape
@@ -1265,6 +1267,7 @@ endpoints:
     body:
       input:
         type: array
+        items: {type: object}
         required: true
         note: one object per target — a Yelp business page URL to fetch its reviews
         example:
@@ -1278,10 +1281,9 @@ endpoints:
   verified: '2026-11-10'
   docs_url: https://docs.brightdata.com/datasets/scrapers/yelp/quickstart
   capability: yelp.business.reviews
-  example_response: examples/brightdata.x.yelp-reviews.json
-- id: brightdata.x.trustpilot-reviews
+  example_response: examples/brightdata.yelp-reviews.json
+- id: brightdata.trustpilot-reviews
   added: '2026-07-28'
-  platform: trustpilot
   scope: any_account
   method: POST
   path: /datasets/v3/scrape
@@ -1305,6 +1307,7 @@ endpoints:
     body:
       input:
         type: array
+        items: {type: object}
         required: true
         note: one object per target — a Trustpilot business profile URL
         example:
@@ -1318,8 +1321,8 @@ endpoints:
   verified: '2026-11-10'
   docs_url: https://docs.brightdata.com/datasets/scrapers/trustpilot/quickstart
   capability: trustpilot.business.reviews
-  example_response: examples/brightdata.x.trustpilot-reviews.json
-- id: brightdata.x.google-play-apps
+  example_response: examples/brightdata.trustpilot-reviews.json
+- id: brightdata.google-play-apps
   platform: google-play
   scope: any_account
   method: POST
@@ -1345,6 +1348,7 @@ endpoints:
     body:
       input:
         type: array
+        items: {type: object}
         required: true
         note: one object per target — a Google Play app listing URL
         example:
@@ -1360,10 +1364,10 @@ endpoints:
   price: {value: '0.0015', currency: USD, unit: record, note: "$1.50 per 1000 records delivered, pay-per-success — the general Web Scraper API rate documented for this product family; some datasets carry different published rates, confirm on brightdata.com/pricing before volume use"}
   verified: '2026-07-30'
   added: '2026-07-28'
-  example_response: examples/brightdata.x.google-play-apps.json
+  example_response: examples/brightdata.google-play-apps.json
   docs_url: https://docs.brightdata.com/datasets/scrapers/google-play/quickstart
-  observed_time: 13.05
-- id: brightdata.x.google-play-reviews
+- id: brightdata.google-play-reviews
+  people_data: false
   added: '2026-07-28'
   platform: google-play
   scope: any_account
@@ -1389,6 +1393,7 @@ endpoints:
     body:
       input:
         type: array
+        items: {type: object}
         required: true
         note: one object per target — a Google Play app listing URL to fetch its reviews
         example:
@@ -1399,10 +1404,10 @@ endpoints:
   test_request:
     queryParams: {dataset_id: gd_m6zagkt024uwvvwuyu, format: json}
     body: [{"url": "https://play.google.com/store/apps/details?id=com.whatsapp"}]
-  skipped: sibling verified via brightdata.x.google-play-apps; same generic POST /datasets/v3/scrape runner, only dataset_id differs, no per-endpoint logic to diverge on (see file header, 2026-07-28 verify pass). Not re-called to conserve budget.
+  skipped: sibling verified via brightdata.google-play-apps; same generic POST /datasets/v3/scrape runner, only dataset_id differs, no per-endpoint logic to diverge on (see file header, 2026-07-28 verify pass). Not re-called to conserve budget.
   docs_url: https://docs.brightdata.com/datasets/scrapers/google-play/quickstart
-  example_response: examples/brightdata.x.google-play-reviews.json
-- id: brightdata.x.app-store-apps
+  example_response: examples/brightdata.google-play-reviews.json
+- id: brightdata.app-store-apps
   added: '2026-07-28'
   platform: app-store
   scope: any_account
@@ -1429,6 +1434,7 @@ endpoints:
     body:
       input:
         type: array
+        items: {type: object}
         required: true
         note: one object per target — an Apple App Store app listing URL
         example:
@@ -1441,8 +1447,9 @@ endpoints:
     body: [{"url": "https://apps.apple.com/us/app/whatsapp-messenger/id310633997"}]
   verified: '2026-11-10'
   docs_url: https://docs.brightdata.com/datasets/scrapers/app-store/quickstart
-  example_response: examples/brightdata.x.app-store-apps.json
-- id: brightdata.x.app-store-reviews
+  example_response: examples/brightdata.app-store-apps.json
+- id: brightdata.app-store-reviews
+  people_data: false
   added: '2026-07-28'
   platform: app-store
   scope: any_account
@@ -1468,6 +1475,7 @@ endpoints:
     body:
       input:
         type: array
+        items: {type: object}
         required: true
         note: one object per target — an Apple App Store app listing URL to fetch its reviews
         example:
@@ -1480,11 +1488,10 @@ endpoints:
     body: [{"url": "https://apps.apple.com/us/app/whatsapp-messenger/id310633997"}]
   verified: '2026-11-10'
   docs_url: https://docs.brightdata.com/datasets/scrapers/app-store/quickstart
-  example_response: examples/brightdata.x.app-store-reviews.json
-- id: brightdata.x.imdb-media
+  example_response: examples/brightdata.app-store-reviews.json
+- id: brightdata.imdb-media
   added: '2026-07-28'
   capability: imdb.title.detail
-  platform: imdb
   scope: any_account
   method: POST
   path: /datasets/v3/scrape
@@ -1509,6 +1516,7 @@ endpoints:
     body:
       input:
         type: array
+        items: {type: object}
         required: true
         note: one object per target — an IMDb title URL
         example:
@@ -1521,11 +1529,10 @@ endpoints:
     body: [{"url": "https://www.imdb.com/title/tt0111161/"}]
   verified: '2026-11-10'
   docs_url: https://docs.brightdata.com/datasets/scrapers/imdb/quickstart
-  example_response: examples/brightdata.x.imdb-media.json
-- id: brightdata.x.threads-profiles
+  example_response: examples/brightdata.imdb-media.json
+- id: brightdata.threads-profiles
   added: '2026-07-28'
   capability: threads.user.profile
-  platform: threads
   scope: any_account
   method: POST
   path: /datasets/v3/scrape
@@ -1550,6 +1557,7 @@ endpoints:
     body:
       input:
         type: array
+        items: {type: object}
         required: true
         note: one object per target — a Threads profile URL
         example:
@@ -1562,12 +1570,11 @@ endpoints:
     body: [{"url": "https://www.threads.net/@zuck"}]
   verified: '2026-11-10'
   docs_url: https://docs.brightdata.com/datasets/scrapers/threads/quickstart
-  example_response: examples/brightdata.x.threads-profiles.json
-- id: brightdata.x.companies-crunchbase
+  example_response: examples/brightdata.threads-profiles.json
+- id: brightdata.companies-crunchbase
   added: '2026-07-28'
   domain: companies
   capability: companies.enrich
-  platform: companies
   scope: any_account
   method: POST
   path: /datasets/v3/scrape
@@ -1592,6 +1599,7 @@ endpoints:
     body:
       input:
         type: array
+        items: {type: object}
         required: true
         note: one object per target — a Crunchbase company page URL
         example:
@@ -1604,8 +1612,8 @@ endpoints:
     body: [{"url": "https://www.crunchbase.com/organization/openai"}]
   verified: '2026-11-10'
   docs_url: https://docs.brightdata.com/datasets/scrapers/companies/quickstart
-  example_response: examples/brightdata.x.companies-crunchbase.json
-- id: brightdata.x.companies-glassdoor-info
+  example_response: examples/brightdata.companies-crunchbase.json
+- id: brightdata.companies-glassdoor-info
   added: '2026-07-28'
   domain: companies
   platform: companies
@@ -1633,6 +1641,7 @@ endpoints:
     body:
       input:
         type: array
+        items: {type: object}
         required: true
         note: one object per target — a Glassdoor company page URL
         example:
@@ -1645,12 +1654,11 @@ endpoints:
     body: [{"url": "https://www.glassdoor.com/Overview/Working-at-Google-EI_IE9079.11,17.htm"}]
   verified: '2026-11-10'
   docs_url: https://docs.brightdata.com/datasets/scrapers/companies/quickstart
-  example_response: examples/brightdata.x.companies-glassdoor-info.json
-- id: brightdata.x.companies-glassdoor-reviews
+  example_response: examples/brightdata.companies-glassdoor-info.json
+- id: brightdata.companies-glassdoor-reviews
   added: '2026-07-28'
   domain: other
   capability: companies.reviews
-  platform: companies
   scope: any_account
   method: POST
   path: /datasets/v3/scrape
@@ -1674,6 +1682,7 @@ endpoints:
     body:
       input:
         type: array
+        items: {type: object}
         required: true
         note: one object per target — a Glassdoor company page URL to fetch its reviews
         example:
@@ -1687,4 +1696,4 @@ endpoints:
   verified: '2026-11-10'
   docs_url: https://docs.brightdata.com/datasets/scrapers/companies/quickstart
 
-  example_response: examples/brightdata.x.companies-glassdoor-reviews.json
+  example_response: examples/brightdata.companies-glassdoor-reviews.json

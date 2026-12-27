@@ -5,14 +5,17 @@ import pytest
 from sqlmodel import select
 
 from treg.application import web_arena_calls, web_arena_publications
+from treg.domain.catalog import store as catalog_store
 from treg.infra.db import session_maker
 from treg.models import (CallRecord, WebArenaCallCursor, WebArenaCallDayStat,
                          WebArenaPublication, WebArenaSeedDayStat, WebArenaSeedProgress)
 from treg.timeutil import utcnow_naive
+from conftest import seed_teams
 
 
 async def _call(*, org=1, hit=None, status=200, cached=False, refused_by=None, ms=120,
                 endpoint="exa.web.search", age=timedelta(minutes=5), response_bytes=100):
+    await seed_teams(org)
     async with session_maker() as db:
         db.add(CallRecord(org_id=org, user_email="web@example.com", tool_name="web search",
                           method="POST", path="/search", status_code=status,
@@ -41,6 +44,14 @@ async def test_direct_call_buckets_exclude_cache_refusals_and_unknowns(clients):
     assert row["time_samples"] == 20
     assert row["median_provider_ms"] == 120
     assert (await web_arena_calls.collect())["rows"] == 0
+
+
+async def test_calls_under_a_former_id_count_for_the_renamed_tool(clients, monkeypatch):
+    monkeypatch.setitem(catalog_store.load().id_aliases, "exa.former", "exa.web.search")
+    await _call(hit=True, endpoint="exa.former")
+    await _call(hit=True)
+    await web_arena_calls.collect()
+    assert (await web_arena_calls.snapshot())["search"]["exa"]["runs"] == 2
 
 
 async def test_thin_direct_call_rate_is_unknown_not_zero(clients):
@@ -157,3 +168,12 @@ async def test_bounded_seed_resumes_without_changing_partial_totals(clients, mon
     async with session_maker() as db:
         assert await db.get(WebArenaSeedProgress, "recent") is None
         assert (await db.execute(select(WebArenaSeedDayStat))).scalars().first() is None
+
+
+async def test_a_days_duration_sum_can_pass_32_bits(clients):
+    await _call(hit=True, ms=2_000_000_000)
+    await _call(hit=True, ms=2_000_000_000)
+    await web_arena_calls.collect()
+    async with session_maker() as db:
+        rows = (await db.execute(select(WebArenaCallDayStat))).scalars().all()
+    assert sum(row.duration_sum_ms for row in rows) == 4_000_000_000

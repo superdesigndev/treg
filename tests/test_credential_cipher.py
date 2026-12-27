@@ -249,15 +249,14 @@ async def test_reencryption_leaves_a_credential_replaced_while_it_ran(kms, monke
 
 
 async def test_no_database_connection_waits_on_kms_when_credentials_are_written(
-    clients: AsyncClient, kms, monkeypatch,
+    clients: AsyncClient, kms, monkeypatch, connections_held_here,
 ):
-    from treg.infra import db as infra_db
 
     held: list[int] = []
     seal = credential_cipher.seal
 
     async def watching_seal(plaintext, *, org_id):
-        held.append(infra_db._engine.pool.checkedout())
+        held.append(connections_held_here())
         return await seal(plaintext, org_id=org_id)
 
     monkeypatch.setattr(credential_cipher, "seal", watching_seal)
@@ -277,9 +276,8 @@ async def test_no_database_connection_waits_on_kms_when_credentials_are_written(
 
 
 async def test_no_database_connection_waits_on_kms_when_a_run_grant_refreshes(
-    clients: AsyncClient, kms, monkeypatch,
+    clients: AsyncClient, kms, monkeypatch, connections_held_here,
 ):
-    from treg.infra import db as infra_db
 
     stale = json.dumps({"access_token": "old", "refresh_token": "r", "client_id": "cid",
                         "client_secret": "csec", "token_uri": "http://upstream/token", "expires_at": 0})
@@ -296,7 +294,7 @@ async def test_no_database_connection_waits_on_kms_when_a_run_grant_refreshes(
     unseal = credential_cipher.unseal
 
     async def watching_unseal(value, *, org_id):
-        held.append(infra_db._engine.pool.checkedout())
+        held.append(connections_held_here())
         return await unseal(value, org_id=org_id)
 
     monkeypatch.setattr(credential_cipher, "unseal", watching_unseal)
@@ -304,3 +302,28 @@ async def test_no_database_connection_waits_on_kms_when_a_run_grant_refreshes(
 
     assert grant.status_code == 200, grant.text
     assert held and set(held) == {0}
+
+
+async def test_reencryption_reseals_team_account_keys_under_kms(kms, monkeypatch):
+    from treg.models import TeamAccount
+
+    await reset_db()
+    _writes_off(monkeypatch)
+    async with session_maker() as db:
+        row = TeamAccount(org_id=7, provider="agentline", external_id="treg-7-1", account_ref="sub-7",
+                          sealed_key=crypto.encrypt("team-key"), status="active")
+        db.add(row)
+        await db.commit()
+        row_id = row.id
+    assert (await credential_reencrypt.reencrypt(dry_run=True))["resealed"] == 1
+    monkeypatch.setenv("TREG_KMS_ENCRYPT_NEW", "true")
+    get_settings.cache_clear()
+
+    result = await credential_reencrypt.reencrypt()
+
+    assert result["error"] is None and result["resealed"] == 1
+    async with session_maker() as db:
+        sealed = (await db.get(TeamAccount, row_id)).sealed_key
+    assert sealed.startswith("kms1:")
+    assert await credential_cipher.unseal(sealed, org_id=7) == "team-key"
+    assert (await credential_reencrypt.reencrypt())["resealed"] == 0

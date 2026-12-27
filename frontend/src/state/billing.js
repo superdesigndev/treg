@@ -43,7 +43,7 @@ money(micro){ const m=Math.round(Number(micro)||0), s=m<0?'-':'', a=Math.abs(m);
     moneyGlance(micro){ const m=Math.round(Number(micro)||0);
       return m>0 && m<10000 ? '<$0.01' : this.money(Math.trunc(m/10000)*10000); },
 async loadBilling(){ if(!this.canAdmin || !this.activeOrgId){ this.billing=null; return; }
-      this.autoOpen=false; this.autoConsent=false;
+      this.autoOpen=false; this.autoConsent=false; this.autoErr='';
       const live=this.ticket('billing'), org=this.activeOrgId;
       const billing=await this.api('/billing').catch(()=>null);
       if(!live()) return;
@@ -52,7 +52,7 @@ async loadBilling(){ if(!this.canAdmin || !this.activeOrgId){ this.billing=null;
         this.autoAmount=Math.round(this.billing.autotopup.amount_usd);
         this.autoThreshold=Math.round(this.billing.autotopup.threshold_usd);
         this.autoPerHour=this.billing.autotopup.per_hour||5;
-        this.autoMonthlyCap=Math.round(this.billing.autotopup.monthly_cap_usd);
+        this.autoMonthlyCap=Math.round(this.billing.autotopup.monthly_cap_usd)||'';
         if(this.bhistOrgId!==this.activeOrgId){
           this.bhistFilter='all'; this.bhistPage=0; this.bhistCursors=['']; this.bhistOrgId=this.activeOrgId; }
         this.loadBillingHistory(); }
@@ -141,12 +141,13 @@ async saveMemberCap(){ this.memberCapErr='';
       }catch(e){ this.memberCapErr=this._errMsg(e, 'could not save that limit');
       }finally{ this.memberCapBusy=false; } },
 // Top-ups use our credit ledger; subscription invoices come from Stripe and never change balance.
-    async loadBillingHistory(){ if(!this.canAdmin || !this.billing || !this.billing.configured){ this.bhist={items:[],loading:false,ok:true,invoicesOk:true,nextCursor:null,error:false}; return; }
+    async loadBillingHistory(){ if(!this.canAdmin || !this.billing){ this.bhist={items:[],credits:[],loading:false,ok:true,invoicesOk:true,nextCursor:null,error:false}; return; }
       this.bhist={...this.bhist,loading:true,error:false}; const live=this.ticket('billingHistory');
       const cursor=this.bhistCursors[this.bhistPage]||'';
       const query=new URLSearchParams({kind:this.bhistFilter,limit:'20',cursor});
       const out=await this.api('/billing/history?'+query).catch(()=>null);
-      if(live()) this.bhist={items:(out&&out.items)||[],loading:false,ok:!out||out.stripe_ok!==false,
+      const credits=cursor?this.bhist.credits:(out&&out.credits)||[];
+      if(live()) this.bhist={items:(out&&out.items)||[],credits,loading:false,ok:!out||out.stripe_ok!==false,
         invoicesOk:!out||out.subscription_invoices_ok!==false,nextCursor:out?.next_cursor||null,error:!out}; },
     setBillingHistoryFilter(kind){ if(this.bhistFilter===kind)return;
       this.bhistFilter=kind; this.bhistPage=0; this.bhistCursors=['']; this.loadBillingHistory(); },
@@ -193,9 +194,9 @@ tierBonus(usd){ const t=this.billing&&this.billing.topup.bonus_tiers; if(!t||!us
       const k=floors.find(k=>k>(usd||0)&&t[k]>pct);
       return k===undefined?null:{usd:k, pct:t[k]}; },
 // The cap goes to the server only when the user changed it: re-sending the loaded value would store
-// the default as the team's own choice. An emptied field means the default (0).
+// a value the team never chose. An emptied field means no limit (0).
 _autoCapChange(){ const v=this.autoMonthlyCap, loaded=Math.round(this.billing?.autotopup?.monthly_cap_usd);
-      if(v==='' || v==null) return 0;
+      if(v==='' || v==null) return loaded ? 0 : null;
       return v===loaded ? null : v; },
 async payTopup(){ const usd=this.topupUsd; if(!this.topupValid) return;
       // The mandate decision below reads this team's auto top-up state; billing from another team
@@ -224,14 +225,16 @@ async payTopup(){ const usd=this.topupUsd; if(!this.topupValid) return;
 // The toggle itself never arms auto top-up - it can only DISARM (off is safe) or open the
     // settings panel; arming still goes through the consent checkbox + confirm button below.
     autoToggled(){ if(this.billing.autotopup.enabled){ this.autoOpen=false; this.setAuto(false); return; }
-      this.autoOpen=!this.autoOpen; if(!this.autoOpen) this.autoConsent=false; },
-async setAuto(on){ this.billingBusy=true; this.err='';
+      this.autoOpen=!this.autoOpen; this.autoErr=''; if(!this.autoOpen) this.autoConsent=false; },
+async setAuto(on){ if(on&&this.autoAmountErr) return;
+      this.billingBusy=true; this.err=''; this.autoErr='';
       try{ const out=await this.api('/billing/autotopup',{method:'POST',headers:{'content-type':'application/json'},
              body:JSON.stringify({enabled:on, consent:on, amount_usd:on?this.autoAmount:null, threshold_usd:on?this.autoThreshold:null, per_hour:on?this.autoPerHour:null, monthly_cap_usd:on?this._autoCapChange():null})});
         // No card yet: consent is stored, and Stripe's hosted card page finishes the job. Auto top-up
         // arms itself from the setup_intent.succeeded webhook, so there's nothing more to click here.
         if(out.setup_url){ window.location.href=out.setup_url; return; }
         this.billing=out; this.autoConsent=false; this.autoOpen=false; }
-      catch(e){ this.err='Auto top-up change failed: '+(e.detail||e.status); }
+      catch(e){ const said='Auto top-up change failed: '+(e.detail||e.status);
+        if(on) this.autoErr=said; else this.err=said; }
       this.billingBusy=false; }
 }

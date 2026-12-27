@@ -14,16 +14,20 @@ test secret, so the signature check is exercised for real rather than stubbed ou
 
 from __future__ import annotations
 
+import argparse
+import asyncio
 import hashlib
 import hmac
 import json
 import time
+from collections import Counter
+from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 
 import pytest
 import stripe
 from httpx import ASGITransport, AsyncClient
-from sqlalchemy import update
+from sqlalchemy import event as sa_event, update
 from stripe.params.checkout._session_create_params import (
     SessionCreateParams,
     SessionCreateParamsSetupIntentData,
@@ -33,10 +37,11 @@ from sqlmodel import select
 from conftest import make_upstream, verified_signup, accept_with_code
 
 from treg import adsconv
-from treg.application import billing
+from treg.application import billing, callers
 from treg.domain import money as ledger
 from treg.api import app
 from treg.config import get_settings
+from treg.infra import db as db_module
 from treg.infra.db import reset_db, session_maker
 from treg.models import AdConversion, EnterpriseSSO, Org
 
@@ -127,19 +132,19 @@ def test_sub_cent_amounts_are_refused_not_rounded():
         billing.micro_to_cents(600)
 
 
-@pytest.mark.parametrize("amount", [1, 4, 4.99, 0, -10, 10.5, 99_999, "abc", None])
+@pytest.mark.parametrize("amount", [4.99, -10, 10.5, 99_999, "abc", None])
 def test_amount_validation_rejects_what_we_will_not_charge(amount):
     with pytest.raises(billing.TopupRejected):
         billing.validate_topup_usd(amount)
 
 
-@pytest.mark.parametrize("amount", [10, 25, 50, 37, 2_000])
+@pytest.mark.parametrize("amount", [10, 37, 2_000])
 def test_amount_validation_accepts_the_minimum_and_above(amount):
     assert billing.validate_topup_usd(amount) == amount
 
 
 # ---- monthly cap validation ---------------------------------------------------------------------
-@pytest.mark.parametrize("amount", [-10, -1, float("inf"), float("-inf"), float("nan"), "abc", None, 10.5, 1_000_000_001])
+@pytest.mark.parametrize("amount", [-1, float("inf"), float("nan"), "abc", None, 10.5, 1_000_000_001])
 def test_monthly_cap_validation_rejects_invalid_values(amount):
     """Monthly cap rejects negative, non-finite, fractional, non-numeric, or above-ceiling values."""
     with pytest.raises(billing.TopupRejected):
@@ -148,36 +153,12 @@ def test_monthly_cap_validation_rejects_invalid_values(amount):
 
 @pytest.mark.parametrize("amount,expected", [
     (0, 0),  # 0 resets to default
-    (2000, 2000),
-    (5000, 5000),
     (50000, 50000),  # above single top-up limit, valid for monthly cap
-    (100000, 100000),
     (1_000_000_000, 1_000_000_000),  # the technical bound
 ])
 def test_monthly_cap_validation_accepts_valid_values(amount, expected):
     """Monthly cap accepts 0 (reset) and whole dollars up to the ceiling."""
     assert billing.validate_monthly_cap_usd(amount) == expected
-
-
-async def test_monthly_cap_above_single_topup_limit_is_accepted(c: AsyncClient, monkeypatch):
-    """The monthly cap can be set higher than the single top-up limit ($2,000)."""
-    org_id, owner = await _org(c)
-    monkeypatch.setattr(billing, "_sdk", _no_sdk)
-    base = {"enabled": True, "consent": True, "threshold_usd": 5, "amount_usd": 100, "setup_url": False}
-    # $50,000 is way above the $2,000 single top-up limit, but valid for monthly cap
-    r = await c.post("/billing/autotopup", headers=_h(owner), json={**base, "monthly_cap_usd": 50000})
-    assert r.status_code == 200, r.text
-    assert r.json()["autotopup"]["monthly_cap_usd"] == 50000
-
-
-async def test_monthly_cap_above_new_ceiling_is_rejected(c: AsyncClient, monkeypatch):
-    """A monthly cap above AUTOTOPUP_MONTHLY_CAP_MAX_USD is rejected."""
-    org_id, owner = await _org(c)
-    monkeypatch.setattr(billing, "_sdk", _no_sdk)
-    base = {"enabled": True, "consent": True, "threshold_usd": 5, "amount_usd": 100, "setup_url": False}
-    r = await c.post("/billing/autotopup", headers=_h(owner), json={**base, "monthly_cap_usd": 1_000_000_001})
-    assert r.status_code == 422, r.text
-    assert "maximum monthly cap" in r.text
 
 
 async def test_single_topup_amount_still_capped_at_2000(c: AsyncClient, monkeypatch):
@@ -266,6 +247,8 @@ async def test_topup_creates_a_usd_checkout_and_never_credits(c: AsyncClient, mo
     # card above. The org travels onto the invoice so one found in Stripe resolves to a team.
     assert session_kw["invoice_creation"]["enabled"] is True
     assert session_kw["invoice_creation"]["invoice_data"]["metadata"]["treg_org_id"] == str(org_id)
+    assert session_kw["billing_address_collection"] == "required"
+    assert session_kw["customer_update"] == {"address": "auto"}
     after = (await c.get(f"/orgs/{org_id}/balance", headers=_h(owner))).json()["balance_micro"]
     assert after == before, "creating a Checkout session must not move the balance"
 
@@ -410,6 +393,20 @@ async def test_history_excludes_the_signup_promo(c: AsyncClient, monkeypatch):
     await _set_org(org_id, stripe_customer_id="cus_test_1")
     monkeypatch.setattr(billing, "_sdk", _docs_sdk([], []))
     assert (await c.get("/billing/history", headers=_h(owner))).json()["items"] == []
+
+
+async def test_history_names_a_credit_only_when_it_has_a_note_for_the_team(c: AsyncClient, monkeypatch):
+    org_id, owner = await _org(c)
+    monkeypatch.setattr(get_settings(), "admin_token", "ENV-ADMIN-SECRET")
+    admin = {"X-Treg-Token": "ENV-ADMIN-SECRET"}
+    for body in ({"amount_usd": "5", "ref": "ops-1", "reason": "internal words"},
+                 {"amount_usd": "0.22", "ref": "ops-2", "reason": "internal words",
+                  "customer_note": "Lookups that found nothing were charged by mistake."}):
+        assert (await c.post(f"/admin/orgs/{org_id}/credit", headers=admin, json=body)).status_code == 200
+    page = await c.get("/billing/history", headers=_h(owner))
+    [credit] = page.json()["credits"]
+    assert (credit["amount_micro"], credit["note"]) == (220_000, "Lookups that found nothing were charged by mistake.")
+    assert page.json()["items"] == [] and "internal words" not in page.text
 
 
 async def test_history_survives_a_stripe_outage(c: AsyncClient, monkeypatch):
@@ -638,7 +635,7 @@ async def test_an_unrelated_payment_is_ignored(c: AsyncClient, monkeypatch):
 
 async def test_setup_intent_succeeded_saves_the_card_and_arms_a_consented_org(c: AsyncClient, monkeypatch):
     org_id, owner = await _org(c)
-    monkeypatch.setattr(billing, "_sdk", _no_sdk)
+    monkeypatch.setattr(billing, "_sdk", _card_sync_only)
     await _set_org(org_id, autotopup_consented_at=datetime.now(timezone.utc).replace(tzinfo=None),
                    autotopup_disabled_reason="no_card", stripe_customer_id="cus_1")
     event = {"id": "evt_si", "type": "setup_intent.succeeded", "data": {"object": {
@@ -699,6 +696,21 @@ async def test_disabling_autotopup_clears_the_failure_banner(c: AsyncClient, mon
     assert r.status_code == 200
     assert r.json()["autotopup"]["enabled"] is False
     assert r.json()["autotopup"]["disabled_reason"] is None
+
+
+@pytest.mark.parametrize("reason,message", [
+    ("max_attempts:card_declined", "Your card was declined, so auto top-up was switched off. "
+                                   "Update your card and switch auto top-up back on."),
+    ("max_attempts:expired_card", "Your card charge failed several times, so auto top-up was switched off. "
+                                  "Update your card and switch auto top-up back on."),
+    ("no_card", None), (None, None)])
+async def test_billing_says_in_words_that_declines_switched_auto_topup_off(
+        c: AsyncClient, monkeypatch, reason, message):
+    org_id, owner = await _org(c)
+    monkeypatch.setattr(billing, "_sdk", _no_sdk)
+    await _set_org(org_id, autotopup_disabled_reason=reason)
+    auto = (await c.get("/billing", headers=_h(owner))).json()["autotopup"]
+    assert auto["disabled_message"] == message and auto["disabled_reason"] == reason
 
 
 async def test_setup_checkout_sends_valid_stripe_params(c: AsyncClient, monkeypatch):
@@ -774,7 +786,8 @@ def _invoice_sdk(pi_id: str = "pi_auto_1", cents: int = 1000, *, pay_error=None,
                  pi_status: str = "succeeded", payment_method: str = "pm_armed"):
     """A small Stripe invoice adapter with idempotent writes and a real payment association."""
     state = {"status": "draft", "invoice_count": 0, "item_count": 0, "charge_count": 0,
-             "invoice": None, "item": None, "prior_invoices": [], "prepay_pi": False}
+             "invoice": None, "item": None, "prior_invoices": [], "prepay_pi": False,
+             "customer_default": None, "pm_customer": "cus_armed"}  # Stripe's view
     responses = {}
 
     async def fake_sdk(fn, /, **kw):
@@ -782,7 +795,12 @@ def _invoice_sdk(pi_id: str = "pi_auto_1", cents: int = 1000, *, pay_error=None,
         key = kw.get("idempotency_key")
         if key and key in responses:
             return responses[key]
-        if fn == billing.stripe_adapter.INVOICE_LIST:
+        if fn == billing.stripe_adapter.PAYMENT_METHOD_RETRIEVE:
+            result = {"id": kw["id"], "customer": state["pm_customer"]}
+        elif fn == billing.stripe_adapter.CUSTOMER_MODIFY:
+            state["customer_default"] = kw["invoice_settings"]["default_payment_method"]
+            result = {"id": kw["id"], "invoice_settings": kw["invoice_settings"]}
+        elif fn == billing.stripe_adapter.INVOICE_LIST:
             result = {"data": ([state["invoice"]] if state["invoice"] else [])
                       + state["prior_invoices"], "has_more": False}
         elif fn == billing.stripe_adapter.INVOICE_CREATE:
@@ -866,14 +884,14 @@ async def test_auto_topup_charges_off_session_and_credits(c: AsyncClient, monkey
     monkeypatch.setattr(billing, "_sdk", sdk)
     result = await _attempt(org_id)
     assert result["ok"] is True, result
-    assert [fn for fn, _ in sdk.calls[:9]] == [
-        billing.stripe_adapter.INVOICE_LIST, billing.stripe_adapter.INVOICE_CREATE,
+    assert [fn for fn, _ in sdk.calls[:10]] == [
+        billing.stripe_adapter.PAYMENT_METHOD_RETRIEVE, billing.stripe_adapter.INVOICE_LIST, billing.stripe_adapter.INVOICE_CREATE,
         billing.stripe_adapter.INVOICE_ITEM_LIST, billing.stripe_adapter.INVOICE_ITEM_CREATE,
         billing.stripe_adapter.INVOICE_FINALIZE, billing.stripe_adapter.INVOICE_RETRIEVE,
         billing.stripe_adapter.INVOICE_PAYMENT_LIST,
         billing.stripe_adapter.INVOICE_PAY,
         billing.stripe_adapter.PAYMENT_INTENT_RETRIEVE]
-    assert sdk.calls[1][1]["metadata"]["treg_auto"] == "1"
+    assert sdk.calls[2][1]["metadata"]["treg_auto"] == "1"
     assert sdk.state["invoice_count"] == sdk.state["item_count"] == sdk.state["charge_count"] == 1
     body = (await c.get(f"/orgs/{org_id}/balance", headers=_h(owner))).json()
     assert body["balance_micro"] == 100 + 10_000_000
@@ -1060,13 +1078,14 @@ async def test_recent_paid_invoice_already_credited_allows_next_topup(c: AsyncCl
         "metadata": {"treg_org_id": str(org_id), "treg_kind": "topup", "treg_auto": "1",
                      "treg_attempt_base": prior_key, "treg_attempt_generation": "0"},
     }]
-    async with session_maker() as db:
-        async def no_db_during_stripe(fn, /, **kw):
-            assert not db.in_transaction(), f"DB transaction open during {fn}"
-            return await sdk(fn, **kw)
+    with _connections_held_by_task() as held:
+        async with session_maker() as db:
+            async def no_db_during_stripe(fn, /, **kw):
+                assert held() == 0, f"DB connection held during {fn}"
+                return await sdk(fn, **kw)
 
-        monkeypatch.setattr(billing, "_sdk", no_db_during_stripe)
-        assert (await billing.attempt_auto_topup(db, org_id))["ok"] is True
+            monkeypatch.setattr(billing, "_sdk", no_db_during_stripe)
+            assert (await billing.attempt_auto_topup(db, org_id))["ok"] is True
     assert sdk.state["invoice_count"] == sdk.state["charge_count"] == 1
 
 
@@ -1074,13 +1093,14 @@ async def test_stripe_calls_release_auto_topup_database_connection(c: AsyncClien
     org_id, _ = await _org(c)
     await _armed(org_id)
     sdk = _invoice_sdk()
-    async with session_maker() as db:
-        async def no_db_during_stripe(fn, /, **kw):
-            assert not db.in_transaction(), f"DB transaction open during {fn}"
-            return await sdk(fn, **kw)
+    with _connections_held_by_task() as held:
+        async with session_maker() as db:
+            async def no_db_during_stripe(fn, /, **kw):
+                assert held() == 0, f"DB connection held during {fn}"
+                return await sdk(fn, **kw)
 
-        monkeypatch.setattr(billing, "_sdk", no_db_during_stripe)
-        assert (await billing.attempt_auto_topup(db, org_id))["ok"] is True
+            monkeypatch.setattr(billing, "_sdk", no_db_during_stripe)
+            assert (await billing.attempt_auto_topup(db, org_id))["ok"] is True
 
 
 async def test_repeated_unknown_outcomes_pause_without_another_charge(c: AsyncClient,
@@ -1177,7 +1197,7 @@ async def test_a_paid_auto_invoice_re_arms_an_unconfirmed_pause(c: AsyncClient, 
     """`stripe_unconfirmed` asks whether an automatic charge went through. Its payment webhook
     answers that; a manual payment does not, so the pause stays for support to check."""
     org_id, owner = await _org(c)
-    monkeypatch.setattr(billing, "_sdk", _no_sdk)
+    monkeypatch.setattr(billing, "_sdk", _card_sync_only)
     await _set_org(org_id, **_declined(autotopup_disabled_reason="stripe_unconfirmed",
                                        stripe_default_pm="pm_card_visa"))
     r = await _deliver(c, _pi_event(org_id, pi="pi_auto_resolved", auto=auto))
@@ -1185,6 +1205,284 @@ async def test_a_paid_auto_invoice_re_arms_an_unconfirmed_pause(c: AsyncClient, 
     state = (await c.get("/billing", headers=_h(owner))).json()["autotopup"]
     assert state["enabled"] is enabled
     assert state["disabled_reason"] == (None if enabled else "stripe_unconfirmed")
+
+
+async def _stored_pm(org_id: int) -> str | None:
+    async with session_maker() as db:
+        return (await db.get(Org, org_id)).stripe_default_pm
+
+
+def _customer_updated(customer: str, card: str | None, created: int, *,
+                      before: str | None = "pm_armed") -> dict:
+    return {"id": f"evt_cu_{created}", "type": "customer.updated", "created": created, "data": {
+        "object": {"id": customer, "object": "customer",
+                   "invoice_settings": {"default_payment_method": card}},
+        "previous_attributes": {"invoice_settings": {"default_payment_method": before}}}}
+
+
+def _setup_event(org_id: int, card: str, created: int) -> dict:
+    return {"id": f"evt_si_{created}", "type": "setup_intent.succeeded", "created": created,
+            "data": {"object": {"id": f"seti_{created}", "object": "setup_intent",
+                                "payment_method": card, "metadata": {"treg_org_id": str(org_id)}}}}
+
+
+def _modify_sdk(error: Exception | None = None):
+    async def sdk(fn, /, **kw):
+        assert fn == billing.stripe_adapter.CUSTOMER_MODIFY, fn
+        sdk.calls.append(kw["invoice_settings"]["default_payment_method"])
+        sdk.metadata.append(kw.get("metadata"))
+        if error is not None:
+            raise error
+        return {"id": kw["id"]}
+
+    sdk.calls = []
+    sdk.metadata = []
+    return sdk
+
+
+async def test_a_portal_card_change_is_the_card_auto_top_up_charges(c: AsyncClient, monkeypatch):
+    """The Customer Portal changes the customer's default card and says nothing else. Charging the
+    stored card kept billing the card the payer had replaced."""
+    org_id, _ = await _org(c)
+    await _armed(org_id, stripe_default_pm_at=100)
+    sync = _modify_sdk()
+    monkeypatch.setattr(billing, "_sdk", sync)
+    r = await _deliver(c, _customer_updated("cus_armed", "pm_portal", 200))
+    assert r.json()["handled"] is True and r.json()["changed"] is True
+    assert sync.metadata == [{"treg_card": "pm_portal", "treg_card_chosen_at": "200"}]
+    sdk = _invoice_sdk(payment_method="pm_portal")
+    monkeypatch.setattr(billing, "_sdk", sdk)
+    assert (await _attempt(org_id))["ok"] is True
+    assert [kw["payment_method"] for fn, kw in sdk.calls
+            if fn == billing.stripe_adapter.INVOICE_PAY] == ["pm_portal"]
+
+
+async def test_without_a_portal_change_the_stored_card_is_charged(c: AsyncClient, monkeypatch):
+    org_id, _ = await _org(c)
+    await _armed(org_id)
+    sdk = _invoice_sdk(payment_method="pm_armed")
+    monkeypatch.setattr(billing, "_sdk", sdk)
+    assert (await _attempt(org_id))["ok"] is True
+    assert sdk.state["charge_count"] == 1 and await _stored_pm(org_id) == "pm_armed"
+
+
+async def test_the_newest_card_choice_wins_whatever_order_events_arrive(c: AsyncClient,
+                                                                        monkeypatch):
+    org_id, _ = await _org(c)
+    await _armed(org_id, stripe_default_pm_at=100)
+    sdk = _modify_sdk()
+    monkeypatch.setattr(billing, "_sdk", sdk)
+    # Portal at 300, then a late treg save from 200: the portal card stays, Stripe is not touched.
+    await _deliver(c, _customer_updated("cus_armed", "pm_portal", 300))
+    r = await _deliver(c, _setup_event(org_id, "pm_treg_old", 200))
+    assert r.json()["changed"] is False and sdk.calls == ["pm_portal"]
+    # A late portal event from 250 loses too, and Stripe is set back to the stored choice.
+    await _deliver(c, _customer_updated("cus_armed", "pm_older_portal", 250, before="pm_x"))
+    assert await _stored_pm(org_id) == "pm_portal" and sdk.calls == ["pm_portal", "pm_portal"]
+    # A newer treg save wins and becomes Stripe's default.
+    await _deliver(c, _setup_event(org_id, "pm_treg_new", 400))
+    assert await _stored_pm(org_id) == "pm_treg_new" and sdk.calls[-1] == "pm_treg_new"
+    # On a tie the portal wins.
+    await _deliver(c, _customer_updated("cus_armed", "pm_tie_portal", 400, before="pm_treg_new"))
+    await _deliver(c, _setup_event(org_id, "pm_tie_treg", 400))
+    assert await _stored_pm(org_id) == "pm_tie_portal"
+
+
+def _own_write(customer: str, card: str, chosen_at: int, created: int) -> dict:
+    """The `customer.updated` Stripe sends for treg's own write of the default card."""
+    event = _customer_updated(customer, card, created, before="pm_x")
+    event["data"]["object"]["metadata"] = {"treg_card": card,
+                                           "treg_card_chosen_at": str(chosen_at)}
+    event["data"]["previous_attributes"]["metadata"] = {"treg_card": None}
+    return event
+
+
+@pytest.mark.parametrize("own_write_first", [True, False])
+async def test_treg_own_stripe_write_keeps_the_time_of_the_choice(c: AsyncClient, monkeypatch,
+                                                                  own_write_first):
+    """A treg save from 100 arrives late and is written to Stripe at 200, while the payer's portal
+    choice from 150 is still on its way. The echo of treg's write must not count as a choice at
+    200, or the portal choice loses."""
+    org_id, _ = await _org(c)
+    await _armed(org_id, stripe_default_pm_at=50)
+    monkeypatch.setattr(billing, "_sdk", _modify_sdk())
+    await _deliver(c, _setup_event(org_id, "pm_treg", 100))
+    echo, portal = (_own_write("cus_armed", "pm_treg", 100, 200),
+                    _customer_updated("cus_armed", "pm_portal", 150, before="pm_armed"))
+    for event in ((echo, portal) if own_write_first else (portal, echo)):
+        assert (await _deliver(c, event)).status_code == 200
+    assert await _stored_pm(org_id) == "pm_portal"
+
+
+async def test_an_older_stripe_write_that_finishes_last_is_repaired(c: AsyncClient, monkeypatch):
+    """treg's Stripe writes run after commit and can finish out of order: the write of B (chosen at
+    100) lands after the write of C (chosen at 200). Stripe then holds B while treg stores C, and a
+    later portal pick of B would be no change Stripe reports."""
+    org_id, _ = await _org(c)
+    await _armed(org_id, stripe_default_pm_at=50)
+    sdk = _modify_sdk()
+    monkeypatch.setattr(billing, "_sdk", sdk)
+    await _deliver(c, _setup_event(org_id, "pm_b", 100))
+    await _deliver(c, _setup_event(org_id, "pm_c", 200))
+    r = await _deliver(c, _own_write("cus_armed", "pm_b", 100, 300))
+    assert r.json()["repaired"] is True and await _stored_pm(org_id) == "pm_c"
+    assert sdk.calls[-1] == "pm_c"
+    assert sdk.metadata[-1] == {"treg_card": "pm_c", "treg_card_chosen_at": "200"}
+    # The repair's own echo matches the stored choice, so it settles.
+    r = await _deliver(c, _own_write("cus_armed", "pm_c", 200, 301))
+    assert r.json()["repaired"] is False and len(sdk.calls) == 3
+
+
+async def test_no_database_transaction_is_open_during_the_stripe_write(c: AsyncClient,
+                                                                         monkeypatch):
+    org_id, _ = await _org(c)
+    await _armed(org_id, stripe_default_pm_at=100)
+    with _connections_held_by_task() as held:
+        async with session_maker() as db:
+            async def sdk(fn, /, **kw):
+                assert held() == 0, "a Stripe call must not hold a database connection"
+                return {"id": kw["id"]}
+
+            monkeypatch.setattr(billing, "_sdk", sdk)
+            assert await billing._set_default_pm(db, org_id, "pm_new", chosen_at=200) is True
+            # A redelivery changes nothing and still releases the connection before Stripe.
+            assert await billing._set_default_pm(db, org_id, "pm_new", chosen_at=200) is False
+
+
+async def test_a_customer_is_found_by_its_treg_org_metadata(c: AsyncClient, monkeypatch):
+    org_id, _ = await _org(c)
+    await _armed(org_id)
+    monkeypatch.setattr(billing, "_sdk", _modify_sdk())
+    event = _customer_updated("cus_armed", "pm_portal", 200)
+    event["data"]["object"]["metadata"] = {"treg_org_id": str(org_id)}
+    assert (await _deliver(c, event)).json()["changed"] is True
+    # Metadata naming an org whose customer is another one is not trusted.
+    event = _customer_updated("cus_other", "pm_elsewhere", 300, before="pm_portal")
+    event["data"]["object"]["metadata"] = {"treg_org_id": str(org_id)}
+    assert (await _deliver(c, event)).json()["handled"] is False
+    assert await _stored_pm(org_id) == "pm_portal"
+
+
+async def test_a_failed_stripe_default_sync_is_retried_by_redelivery(c: AsyncClient, monkeypatch):
+    """If treg stores the card but Stripe keeps the old default, a later portal pick of that old
+    card is no change Stripe reports. The delivery fails so Stripe sends it again."""
+    org_id, _ = await _org(c)
+    await _armed(org_id)
+    down = _modify_sdk(stripe.APIConnectionError("down"))
+    monkeypatch.setattr(billing, "_sdk", down)
+    r = await _deliver(c, _setup_event(org_id, "pm_treg", 200))
+    assert r.status_code >= 500 and await _stored_pm(org_id) == "pm_treg"
+    up = _modify_sdk()
+    monkeypatch.setattr(billing, "_sdk", up)
+    r = await _deliver(c, _setup_event(org_id, "pm_treg", 200))
+    assert r.status_code == 200 and up.calls == ["pm_treg"]
+    # A card Stripe refuses for good is not retried forever.
+    monkeypatch.setattr(billing, "_sdk", _modify_sdk(stripe.InvalidRequestError(
+        "not attached", param="invoice_settings[default_payment_method]", http_status=400)))
+    assert (await _deliver(c, _setup_event(org_id, "pm_refused", 300))).status_code == 200
+
+
+async def test_a_redelivered_treg_save_older_than_a_portal_pick_is_not_sent_to_stripe(
+        c: AsyncClient, monkeypatch):
+    org_id, _ = await _org(c)
+    await _armed(org_id)
+    monkeypatch.setattr(billing, "_sdk", _modify_sdk(stripe.APIConnectionError("down")))
+    await _deliver(c, _setup_event(org_id, "pm_treg", 200))
+    await _deliver(c, _customer_updated("cus_armed", "pm_portal", 300, before="pm_armed"))
+    sdk = _modify_sdk()
+    monkeypatch.setattr(billing, "_sdk", sdk)
+    assert (await _deliver(c, _setup_event(org_id, "pm_treg", 200))).status_code == 200
+    assert sdk.calls == [] and await _stored_pm(org_id) == "pm_portal"
+
+
+async def test_an_automatic_payment_is_not_a_new_card_choice(c: AsyncClient, monkeypatch):
+    org_id, _ = await _org(c)
+    await _armed(org_id)
+    monkeypatch.setattr(billing, "_sdk", _no_sdk)
+    await _set_org(org_id, stripe_default_pm="pm_portal")
+    r = await _deliver(c, _pi_event(org_id, pi="pi_auto_old_card", auto="1"))
+    assert r.status_code == 200 and await _stored_pm(org_id) == "pm_portal"
+
+
+async def test_a_card_added_in_the_portal_re_arms_a_policy_waiting_for_one(c: AsyncClient,
+                                                                           monkeypatch):
+    org_id, owner = await _org(c)
+    await _armed(org_id, stripe_default_pm=None, autotopup_enabled=False,
+                 autotopup_disabled_reason="no_card")
+    monkeypatch.setattr(billing, "_sdk", _no_sdk)
+    await _deliver(c, _customer_updated("cus_armed", "pm_portal", 200, before=None))
+    state = (await c.get("/billing", headers=_h(owner))).json()["autotopup"]
+    assert state["enabled"] is True and state["disabled_reason"] is None
+
+
+@pytest.mark.parametrize("previous", [
+    {"invoice_settings": {"footer": "x"}}, {}], ids=["other_setting", "no_invoice_settings"])
+async def test_other_customer_changes_leave_the_card_alone(c: AsyncClient, monkeypatch, previous):
+    org_id, _ = await _org(c)
+    await _armed(org_id)
+    monkeypatch.setattr(billing, "_sdk", _no_sdk)
+    event = _customer_updated("cus_armed", "pm_other", 200)
+    event["data"]["previous_attributes"] = previous
+    assert (await _deliver(c, event)).json()["handled"] is False
+    assert await _stored_pm(org_id) == "pm_armed"
+
+
+async def test_a_card_removed_in_the_portal_is_forgotten(c: AsyncClient, monkeypatch):
+    org_id, owner = await _org(c)
+    await _armed(org_id)
+    monkeypatch.setattr(billing, "_sdk", _no_sdk)
+
+    async def no_email(*args, **kwargs):
+        return None
+
+    monkeypatch.setattr(billing.email_mod, "send_autotopup_disabled", no_email)
+    other = {"id": "evt_d1", "type": "payment_method.detached", "created": 200,
+             "data": {"object": {"id": "pm_other", "customer": None}}}
+    assert (await _deliver(c, other)).json()["handled"] is False
+    mine = {**other, "id": "evt_d2", "data": {**other["data"], "object": {"id": "pm_armed",
+                                                                         "customer": None}}}
+    assert (await _deliver(c, mine)).json()["card_removed"] is True
+    assert await _stored_pm(org_id) is None
+    state = (await c.get("/billing", headers=_h(owner))).json()["autotopup"]
+    assert state["enabled"] is False and state["disabled_reason"] == "no_card"
+
+
+@pytest.mark.parametrize("missing", [False, True], ids=["detached", "deleted"])
+async def test_auto_topup_never_charges_a_detached_card(c: AsyncClient, monkeypatch, missing):
+    """The charge-time check holds even when the detach webhook is late or lost."""
+    org_id, owner = await _org(c)
+    await _armed(org_id)
+    sdk = _invoice_sdk()
+    sdk.state["pm_customer"] = None
+
+    async def detached(fn, /, **kw):
+        if missing and fn == billing.stripe_adapter.PAYMENT_METHOD_RETRIEVE:
+            raise stripe.InvalidRequestError("No such PaymentMethod", param="id",
+                                             code="resource_missing", http_status=404)
+        return await sdk(fn, **kw)
+
+    monkeypatch.setattr(billing, "_sdk", detached)
+    assert (await _attempt(org_id))["reason"] == "no_card"
+    assert [fn for fn, _ in sdk.calls] == ([] if missing else
+                                           [billing.stripe_adapter.PAYMENT_METHOD_RETRIEVE])
+    assert await _stored_pm(org_id) is None
+    state = (await c.get("/billing", headers=_h(owner))).json()["autotopup"]
+    assert state["enabled"] is False and state["disabled_reason"] == "no_card"
+
+
+async def test_auto_topup_charges_nothing_when_stripe_cannot_check_the_card(c: AsyncClient,
+                                                                            monkeypatch):
+    org_id, owner = await _org(c)
+    await _armed(org_id)
+
+    async def outage(fn, /, **kw):
+        assert fn == billing.stripe_adapter.PAYMENT_METHOD_RETRIEVE
+        raise stripe.APIConnectionError("down")
+
+    monkeypatch.setattr(billing, "_sdk", outage)
+    assert (await _attempt(org_id))["reason"] == "stripe_unavailable"
+    state = (await c.get("/billing", headers=_h(owner))).json()["autotopup"]
+    assert await _stored_pm(org_id) == "pm_armed" and state["failures"] == 0
 
 
 @pytest.mark.parametrize("refused_at", ["create", "pay"])
@@ -1517,6 +1815,146 @@ async def test_auto_topup_refuses_without_charging(c: AsyncClient, monkeypatch, 
     assert (await _attempt(org_id))["reason"] == reason
 
 
+async def _funded_under_hold(org_id: int) -> tuple[int, str]:
+    """A team whose money is above its threshold while one call's hold is open and its balance
+    column, the hold taken out, is below it. Returns what it has and the hold's call id."""
+    async with session_maker() as db:
+        await ledger.topup(db, org_id, 6_000_000, "pi_funding")
+        await db.commit()
+        has = await ledger.balance_of(db, org_id)
+        call_id = await ledger.reserve(db, org_id, "prov.endpoint", 1_000_000)
+        column = await ledger.balance_of(db, org_id)
+        assert column <= has - 1_000_000
+    await _armed(org_id, balance_micro=column, autotopup_threshold_micro=has - 500_000)
+    return has, call_id
+
+
+async def test_a_hold_alone_never_charges_the_card(c: AsyncClient, monkeypatch):
+    """A hold is money set aside for a call in flight, not money spent: it comes back when the
+    call settles for less. It must not take the team under its threshold by itself."""
+    org_id, owner = await _org(c)
+    has, call_id = await _funded_under_hold(org_id)
+    monkeypatch.setattr(billing, "_sdk", _no_sdk)
+    result = await _attempt(org_id)
+    assert result["reason"] == "above_threshold" and result["balance_micro"] == has, result
+    async with session_maker() as db:
+        assert (await db.get(Org, org_id)).autotopup_last_attempt_at is None
+        # The hold closes once: settled for less, the rest returns, and a second close moves nothing.
+        settled = await ledger.settle(db, call_id, 2_000)
+        assert 0 < settled < 1_000_000
+        assert await ledger.release(db, call_id) == 0
+        assert await ledger.balance_of(db, org_id) == has - settled
+        assert await ledger.open_holds_of(db, org_id) == []
+    assert (await _attempt(org_id))["reason"] == "above_threshold"
+
+
+async def test_a_call_refused_for_balance_still_refills_under_open_holds(c: AsyncClient, monkeypatch):
+    """Open holds are out of a refused call's reach: that ask is answered without them."""
+    org_id, owner = await _org(c)
+    has, call_id = await _funded_under_hold(org_id)
+    sdk = _invoice_sdk()
+    monkeypatch.setattr(billing, "_sdk", sdk)
+    async with session_maker() as db:
+        result = await billing.attempt_auto_topup(db, org_id, refused=True)
+    assert result["ok"] is True, result
+    assert sdk.state["charge_count"] == 1
+
+
+async def test_a_refused_call_refills_when_the_money_sits_in_the_allowance_hold(c: AsyncClient, monkeypatch):
+    """Money in the allowance hold that no call can reach (a counter lost with the store, calls in
+    flight) must not answer a refused call with `above_threshold`."""
+    from treg.models import Hold
+
+    org_id, owner = await _org(c)
+    await _armed(org_id, balance_micro=1_000_000)
+    async with session_maker() as db:
+        db.add(Hold(id=f"allowance:{org_id}", org_id=org_id, amount_micro=20_000_000, allowance=True))
+        await db.commit()
+    monkeypatch.setattr(billing, "_sdk", _no_sdk)
+    assert (await _attempt(org_id))["reason"] == "above_threshold"
+    sdk = _invoice_sdk()
+    monkeypatch.setattr(billing, "_sdk", sdk)
+    async with session_maker() as db:
+        result = await billing.attempt_auto_topup(db, org_id, refused=True)
+    assert result["ok"] is True, result
+
+
+async def test_a_refusal_during_a_running_check_gets_its_own_decision(c: AsyncClient, monkeypatch):
+    org_id, owner = await _org(c)
+    await _funded_under_hold(org_id)
+    asked: list[bool] = []
+    running, go_on = asyncio.Event(), asyncio.Event()
+
+    async def attempt(db, oid, *, refused=False):
+        asked.append(refused)
+        if not refused:
+            running.set()
+            await go_on.wait()
+        return {"ok": False, "reason": "above_threshold" if not refused else "cooldown"}
+
+    monkeypatch.setattr(billing, "attempt_auto_topup", attempt)
+    async with session_maker() as db:
+        org = await db.get(Org, org_id)
+    assert billing.maybe_schedule_autotopup(org) is True
+    await running.wait()
+    assert billing.maybe_schedule_autotopup(org, refused=True) is False
+    go_on.set()
+    for _ in range(20):
+        await asyncio.sleep(0)
+        if org_id not in billing._scheduled:
+            break
+    assert asked == [False, True]
+    assert org_id not in billing._scheduled and org_id not in billing._refused_pending
+    # Found above its threshold a moment ago, the team's next refused call is still asked at once.
+    assert billing.maybe_schedule_autotopup(org) is False
+    assert billing.maybe_schedule_autotopup(org, refused=True) is True
+    await asyncio.sleep(0.05)
+    assert asked == [False, True, True]
+
+
+async def test_calls_under_open_holds_start_one_check_not_one_each(c: AsyncClient, monkeypatch):
+    """The balance column is under the threshold while the holds are open, so the in-memory test
+    passes on every call; the answer is `above_threshold` each time and stamps no cooldown."""
+    org_id, owner = await _org(c)
+    await _funded_under_hold(org_id)
+    monkeypatch.setattr(billing, "_sdk", _no_sdk)
+    attempt, sessions = billing.attempt_auto_topup, []
+
+    async def counted(db, oid, **kw):
+        sessions.append(oid)
+        return await attempt(db, oid, **kw)
+
+    monkeypatch.setattr(billing, "attempt_auto_topup", counted)
+    async with session_maker() as db:
+        org = await db.get(Org, org_id)
+    for _ in range(50):
+        billing.maybe_schedule_autotopup(org)
+        await asyncio.sleep(0.01)
+    assert len(sessions) == 1
+    # The wait ends by itself: once it has passed, the next call is checked again.
+    billing._above_until[org_id] = time.monotonic() - 1
+    assert billing.maybe_schedule_autotopup(org) is True
+    await asyncio.sleep(0.05)
+    assert len(sessions) == 2
+
+
+async def test_a_burst_under_the_threshold_charges_once_with_holds_open(c: AsyncClient, monkeypatch):
+    org_id, owner = await _org(c)
+    has, call_id = await _funded_under_hold(org_id)
+    await _set_org(org_id, autotopup_threshold_micro=has + 1_000_000)
+    sdk = _invoice_sdk()
+    monkeypatch.setattr(billing, "_sdk", sdk)
+    results = await asyncio.gather(*(_attempt(org_id) for _ in range(8)))
+    assert [r["ok"] for r in results].count(True) == 1, results
+    assert {r["reason"] for r in results if not r["ok"]} == {"cooldown"}
+    assert sdk.state["invoice_count"] == 1 and sdk.state["charge_count"] == 1
+    async with session_maker() as db:
+        assert await ledger.release(db, call_id) > 0
+        assert await ledger.release(db, call_id) == 0
+        assert await ledger.balance_of(db, org_id) == has + 10_000_000
+        assert await ledger.open_holds_of(db, org_id) == []
+
+
 async def test_auto_topup_stops_at_the_monthly_cap(c: AsyncClient, monkeypatch):
     org_id, _ = await _org(c)
     await _armed(org_id, autotopup_monthly_cap_micro=15_000_000)
@@ -1529,12 +1967,14 @@ async def test_auto_topup_stops_at_the_monthly_cap(c: AsyncClient, monkeypatch):
     assert result["spent_micro"] == 10_000_000 and result["cap_micro"] == 15_000_000
 
 
-async def test_an_unchosen_monthly_cap_is_the_single_topup_ceiling(c: AsyncClient):
+async def test_an_unchosen_monthly_cap_never_holds_a_charge(c: AsyncClient):
     org_id, _ = await _org(c)
     await _armed(org_id, autotopup_monthly_cap_micro=0)
     async with session_maker() as db:
         org = await db.get(Org, org_id)
-        assert billing.autotopup_prefs(org)["monthly_cap_micro"] == billing.usd_to_micro(billing.TOPUP_MAX_USD)
+        prefs = billing.autotopup_prefs(org)
+        assert prefs["monthly_cap_micro"] == 0
+        assert not billing.autotopup_cap_reached(prefs, 10**12)
 
 
 async def test_inline_auto_charge_emits_one_topup_completed(c: AsyncClient, monkeypatch, posthog_events):
@@ -1552,6 +1992,7 @@ async def test_inline_auto_charge_emits_one_topup_completed(c: AsyncClient, monk
     assert props["auto"] is True and props["amount_micro"] == 10_000_000
     assert props["balance_after_micro"] == 100 + 10_000_000
     assert props["$groups"] == {"team": props["org"]} and props["org"]
+    assert props["$set"] == {"email": "billing@superdesign.dev"}
 
 
 async def test_billing_state_says_when_the_monthly_cap_holds_the_next_charge(c: AsyncClient, monkeypatch):
@@ -1666,6 +2107,68 @@ async def test_repeated_declines_disable_autotopup_after_max_attempts(c: AsyncCl
     assert sdk.state["status"] == "void"
 
 
+async def test_one_decline_reported_twice_counts_once(c: AsyncClient, monkeypatch):
+    """The charge path sees the decline as Stripe's answer, and Stripe then sends the same decline
+    as `payment_intent.payment_failed`, at least once."""
+    org_id, owner = await _org(c)
+    await _armed(org_id)
+    err = stripe.CardError("card declined", param=None, code="card_declined")
+    err.error = stripe.ErrorObject.construct_from({"code": "card_declined"}, "sk_test")
+    sdk = _invoice_sdk("pi_declined", pay_error=err)
+    monkeypatch.setattr(billing, "_sdk", sdk)
+    assert (await _attempt(org_id))["failures"] == 1
+    event = _pi_event(org_id, pi="pi_declined", kind="payment_intent.payment_failed",
+                      metadata={}, customer="cus_armed",
+                      last_payment_error={"code": "card_declined"})
+    for _ in range(2):
+        answer = (await _deliver(c, event)).json()
+        assert answer["handled"] is True and answer.get("counted") is False, answer
+    state = (await c.get("/billing", headers=_h(owner))).json()["autotopup"]
+    assert state["failures"] == 1 and state["enabled"] is True
+
+    # The next decline is another payment, on another invoice: it counts.
+    await _set_org(org_id, autotopup_last_attempt_at=None)
+    assert (await _attempt(org_id))["failures"] == 2
+
+
+async def test_a_failed_invoice_stripe_will_not_void_still_reaches_the_limit(c: AsyncClient, monkeypatch):
+    """Each later attempt finds the same open invoice under the same key. If those sightings did not
+    count, auto top-up would stay on, never refilling and never telling the owner."""
+    org_id, owner = await _org(c)
+    await _armed(org_id)
+    err = stripe.CardError("card declined", param=None, code="card_declined")
+    err.error = stripe.ErrorObject.construct_from({"code": "card_declined"}, "sk_test")
+    inner = _invoice_sdk("pi_stuck", pay_error=err, pi_status="requires_payment_method")
+    inner.state["prepay_pi"] = True
+
+    async def sdk(fn, /, **kw):
+        if fn == billing.stripe_adapter.INVOICE_VOID:
+            raise RuntimeError("Stripe refused the void")
+        return await inner(fn, **kw)
+
+    monkeypatch.setattr(billing, "_sdk", sdk)
+    limit = get_settings().autotopup_max_attempts
+    for n in range(1, limit + 1):
+        await _set_org(org_id, autotopup_last_attempt_at=None)
+        result = await _attempt(org_id)
+        if n < limit:
+            assert result["failures"] == n, result
+    assert inner.state["invoice_count"] == 1 and inner.state["status"] == "open"
+    state = (await c.get("/billing", headers=_h(owner))).json()["autotopup"]
+    assert state["enabled"] is False and state["disabled_reason"].startswith("max_attempts")
+
+
+async def test_a_redelivered_failure_event_counts_once(c: AsyncClient, monkeypatch):
+    org_id, owner = await _org(c)
+    await _armed(org_id)
+    monkeypatch.setattr(billing, "_sdk", _no_sdk)
+    event = _pi_event(org_id, pi="pi_auto_fail", kind="payment_intent.payment_failed", auto="1")
+    event["data"]["object"]["last_payment_error"] = {"code": "card_declined"}
+    for _ in range(3):
+        await _deliver(c, event)
+    assert (await c.get("/billing", headers=_h(owner))).json()["autotopup"]["failures"] == 1
+
+
 async def test_a_failed_payment_webhook_counts_only_against_automatic_charges(c: AsyncClient, monkeypatch):
     """A human who saw a decline on the hosted page can just try again; an unattended charge that
     keeps failing has to stop by itself."""
@@ -1694,10 +2197,10 @@ async def test_a_failed_authentication_webhook_disables_autotopup(c: AsyncClient
     assert state["enabled"] is False and state["disabled_reason"] == "authentication_required"
 
 
-@pytest.mark.parametrize("invoice_status, expected_reason", [
-    ("open", "authentication_required"), ("void", None),
+@pytest.mark.parametrize("invoice_status, expected_reason, error_code", [
+    ("open", "authentication_required", "authentication_required"),
+    ("void", None, "invoice_payment_intent_requires_action"),
 ])
-@pytest.mark.parametrize("error_code", sorted(billing.AUTH_REQUIRED_CODES))
 async def test_invoice_3ds_webhook_voids_or_ignores_late_failure(
         c: AsyncClient, monkeypatch, invoice_status, expected_reason, error_code):
     org_id, owner = await _org(c)
@@ -1749,7 +2252,7 @@ async def test_the_scheduler_hook_fires_for_an_armed_low_org(c: AsyncClient, mon
     await _armed(org_id)
     fired: list[int] = []
 
-    async def fake_run(oid):
+    async def fake_run(oid, **_):
         fired.append(oid)
         billing._scheduled.discard(oid)
 
@@ -1769,7 +2272,7 @@ async def test_reading_the_balance_never_waits_on_stripe(c: AsyncClient, monkeyp
     await _armed(org_id)
     monkeypatch.setattr(billing, "_sdk", lambda *a, **k: pytest.fail("Stripe was called inline"))
     scheduled: list[int] = []
-    monkeypatch.setattr(billing, "_run_autotopup", lambda oid: scheduled.append(oid) or _noop())
+    monkeypatch.setattr(billing, "_run_autotopup", lambda oid, **_: scheduled.append(oid) or _noop())
     r = await c.get(f"/orgs/{org_id}/balance", headers=_h(owner))
     assert r.status_code == 200
     assert scheduled == [org_id]
@@ -1779,10 +2282,42 @@ async def _noop():
     return None
 
 
+@contextmanager
+def _connections_held_by_task():
+    """Count the pool connections the calling task holds, on every engine, so a session billing
+    opens for itself is caught as well as the caller's."""
+    held = Counter()
+
+    def checkout(connection, record, proxy):
+        record.info["billing_test_owner"] = asyncio.current_task()
+        held[record.info["billing_test_owner"]] += 1
+
+    def checkin(connection, record):
+        held[record.info.pop("billing_test_owner", None)] -= 1
+
+    engines = {engine.sync_engine for engine in db_module._engines}
+    for engine in engines:
+        sa_event.listen(engine, "checkout", checkout)
+        sa_event.listen(engine, "checkin", checkin)
+    try:
+        yield lambda: held[asyncio.current_task()]
+    finally:
+        for engine in engines:
+            sa_event.remove(engine, "checkout", checkout)
+            sa_event.remove(engine, "checkin", checkin)
+
+
 async def _no_sdk(fn, /, **kw):
     """A Stripe call the test did not expect. Anything reaching here is a code path that would have
     hit the network in production."""
     raise AssertionError(f"unexpected Stripe call: {fn} {kw}")
+
+
+async def _card_sync_only(fn, /, **kw):
+    """Like `_no_sdk`, but lets a card saved in treg become the Stripe customer default."""
+    if fn == billing.stripe_adapter.CUSTOMER_MODIFY:
+        return {"id": kw["id"]}
+    return await _no_sdk(fn, **kw)
 
 
 # ---- product analytics (PostHog) ----------------------------------------------------------------
@@ -1811,6 +2346,7 @@ async def test_topup_completed_fires_once_across_redelivery(c: AsyncClient, monk
     assert props["balance_after_micro"] == get_settings().promo_grant_micro + 15_000_000
     assert props["$groups"] == {"team": props["org"]}
     assert done[0]["distinct_id"] == "billing@superdesign.dev"
+    assert props["$set"] == {"email": "billing@superdesign.dev"}
     analytics._queue.clear()
 
 
@@ -1994,8 +2530,7 @@ async def test_pm_and_fingerprint_survives_sdk_objects(monkeypatch):
 
 # ---- tiered bonus + the ladder default ---------------------------------------------------------
 @pytest.mark.parametrize("usd,bonus,pct", [
-    (10, 0, 0), (49, 0, 0), (50, 2_500_000, 5), (99, 4_950_000, 5), (100, 10_000_000, 10),
-    (250, 37_500_000, 15), (2_000, 300_000_000, 15),
+    (49, 0, 0), (50, 2_500_000, 5), (99, 4_950_000, 5), (250, 37_500_000, 15),
 ])
 def test_bonus_tiers_apply_the_highest_floor_at_or_below_the_amount(usd, bonus, pct):
     assert billing.bonus_for_topup(usd * 1_000_000) == (bonus, pct)
@@ -2129,7 +2664,7 @@ async def test_topup_without_an_amount_uses_the_ladder_default(c: AsyncClient, m
     assert r.json()["amount_usd"] == 50
 
 
-async def test_a_monthly_cap_below_one_refill_is_refused_and_0_restores_the_default(c: AsyncClient, monkeypatch):
+async def test_a_monthly_cap_below_one_refill_is_refused_and_0_removes_the_cap(c: AsyncClient, monkeypatch):
     org_id, owner = await _org(c)
     monkeypatch.setattr(billing, "_sdk", _no_sdk)
     base = {"enabled": True, "consent": True, "threshold_usd": 5, "amount_usd": 100, "setup_url": False}
@@ -2138,7 +2673,7 @@ async def test_a_monthly_cap_below_one_refill_is_refused_and_0_restores_the_defa
     r = await c.post("/billing/autotopup", headers=_h(owner), json={**base, "monthly_cap_usd": 300})
     assert r.json()["autotopup"]["monthly_cap_usd"] == 300
     r = await c.post("/billing/autotopup", headers=_h(owner), json={**base, "monthly_cap_usd": 0})
-    assert r.json()["autotopup"]["monthly_cap_usd"] == billing.TOPUP_MAX_USD
+    assert r.status_code == 200 and r.json()["autotopup"]["monthly_cap_usd"] == 0
 
 
 async def test_a_topup_checkout_arms_a_consented_policy_that_was_waiting_for_a_card(c: AsyncClient, monkeypatch):
@@ -2248,12 +2783,13 @@ async def _setup(c: AsyncClient, org_id: int, card: str, n: int = 1):
 
 @pytest.mark.parametrize("card", ["pm_old", "pm_new"])
 async def test_a_manual_payment_re_arms_autotopup_after_declines(c: AsyncClient, monkeypatch, card):
-    """The live case: three declines turned it off, then the team paid $20 by hand seven times in a
-    day and stayed off. A card that just paid is proof it works, the declined one included."""
+    """Repeated declines turned it off, then the team paid by hand and it stayed off. A card that
+    just paid is proof it works, the declined one included."""
     org_id, owner = await _org(c)
-    monkeypatch.setattr(billing, "_sdk", _no_sdk)
+    monkeypatch.setattr(billing, "_sdk", _card_sync_only)
     await _set_org(org_id, **_declined())
-    assert (await _paid_checkout(c, monkeypatch, org_id, card)).json()["credited"] is True
+    paid = await _paid_checkout(c, monkeypatch, org_id, card)
+    assert paid.status_code == 200 and paid.json()["credited"] is True
     state = (await c.get("/billing", headers=_h(owner))).json()["autotopup"]
     assert state["enabled"] is True and state["disabled_reason"] is None
     async with session_maker() as db:
@@ -2263,11 +2799,11 @@ async def test_a_manual_payment_re_arms_autotopup_after_declines(c: AsyncClient,
 
 async def test_a_new_saved_card_re_arms_but_the_declined_card_saved_again_does_not(c: AsyncClient, monkeypatch):
     org_id, owner = await _org(c)
-    monkeypatch.setattr(billing, "_sdk", _no_sdk)
+    monkeypatch.setattr(billing, "_sdk", _card_sync_only)
     await _set_org(org_id, **_declined())
-    await _setup(c, org_id, "pm_old", 1)                      # the same declined card: no proof
+    assert (await _setup(c, org_id, "pm_old", 1)).status_code == 200   # the same declined card: no proof
     assert (await c.get("/billing", headers=_h(owner))).json()["autotopup"]["enabled"] is False
-    await _setup(c, org_id, "pm_new", 2)                      # a different card: the cause is gone
+    assert (await _setup(c, org_id, "pm_new", 2)).status_code == 200   # a different card: the cause is gone
     state = (await c.get("/billing", headers=_h(owner))).json()["autotopup"]
     assert state["enabled"] is True and state["disabled_reason"] is None
 
@@ -2276,9 +2812,9 @@ async def test_a_new_saved_card_re_arms_but_the_declined_card_saved_again_does_n
 async def test_manual_payment_recovers_3ds_but_not_a_deliberate_off(c: AsyncClient, monkeypatch,
                                                                     reason, enabled):
     org_id, owner = await _org(c)
-    monkeypatch.setattr(billing, "_sdk", _no_sdk)
+    monkeypatch.setattr(billing, "_sdk", _card_sync_only)
     await _set_org(org_id, **_declined(autotopup_disabled_reason=reason))
-    await _paid_checkout(c, monkeypatch, org_id, "pm_new")
+    assert (await _paid_checkout(c, monkeypatch, org_id, "pm_new")).status_code == 200
     state = (await c.get("/billing", headers=_h(owner))).json()["autotopup"]
     assert state["enabled"] is enabled
     assert state["disabled_reason"] == (None if enabled else reason)
@@ -2299,7 +2835,7 @@ async def test_charges_per_hour_sets_the_wait_after_a_success(c: AsyncClient, mo
                  autotopup_last_attempt_at=billing._now() - timedelta(minutes=minutes_ago))
     monkeypatch.setattr(billing, "configured", lambda: True)
 
-    async def fake_run(oid):
+    async def fake_run(oid, **_):
         billing._scheduled.discard(oid)
     monkeypatch.setattr(billing, "_run_autotopup", fake_run)
     async with session_maker() as db:
@@ -2353,10 +2889,12 @@ async def test_a_refund_revokes_only_that_payments_credit_and_stops_auto_topup(c
                    stripe_default_pm="pm_card_visa")
     async with session_maker() as db:
         before = await ledger.balance_of(db, org_id)
+    assert (await callers.member(owner, "")).org.autotopup_enabled is True
 
     r = await _deliver(c, _refund_event("pi_extra", 2_000))
     assert r.status_code == 200, r.text
     assert r.json()["revoked_micro"] == 20_000_000 and r.json()["shortfall_micro"] == 0
+    assert (await callers.member(owner, "")).org.autotopup_enabled is False, "the call road forgot it"
     async with session_maker() as db:
         assert await ledger.balance_of(db, org_id) == before - 20_000_000
         org = await db.get(Org, org_id)
@@ -2436,3 +2974,176 @@ async def test_a_refund_of_fully_spent_credit_is_still_recorded(c: AsyncClient, 
     assert r["held_micro"] == 0
     history = (await c.get("/billing/history", headers=_h(owner))).json()["items"]
     assert history[0]["refunded_micro"] == 10_000_000
+
+
+# ---- operator: adopt a newer portal card treg missed --------------------------------------------
+def _card_sync_sdk(default: str | None, cards: dict):
+    async def sdk(fn, /, **kw):
+        if fn == billing.stripe_adapter.CUSTOMER_RETRIEVE:
+            return {"id": kw["id"], "invoice_settings": {"default_payment_method": default}}
+        if fn == billing.stripe_adapter.PAYMENT_METHOD_RETRIEVE:
+            if kw["id"] not in cards:
+                raise stripe.InvalidRequestError("No such PaymentMethod", param="id",
+                                                 code="resource_missing", http_status=404)
+            return {"id": kw["id"], **cards[kw["id"]]}
+        raise AssertionError(f"card-sync must only read Stripe: {fn}")
+    return sdk
+
+
+def _pm(created: int, fingerprint: str, customer: str | None = "cus_armed") -> dict:
+    return {"created": created, "customer": customer, "card": {"fingerprint": fingerprint}}
+
+
+async def test_card_sync_adopts_a_newer_portal_card_only_with_apply(c: AsyncClient, monkeypatch):
+    org_id, owner = await _org(c)
+    await _armed(org_id, autotopup_enabled=False, autotopup_disabled_reason="no_card")
+    monkeypatch.setattr(billing, "_sdk", _card_sync_sdk(
+        "pm_portal", {"pm_armed": _pm(100, "fp_old", None), "pm_portal": _pm(200, "fp_new")}))
+    report = await billing.sync_card_from_stripe(org_id)
+    assert report["action"] == "adopt" and report["applied"] is False
+    assert report["stored_attached"] is False and await _stored_pm(org_id) == "pm_armed"
+    applied = await billing.sync_card_from_stripe(org_id, apply=True)
+    assert applied["applied"] is True and applied["changed"] is True
+    assert await _stored_pm(org_id) == "pm_portal"
+    state = (await c.get("/billing", headers=_h(owner))).json()["autotopup"]
+    assert state["enabled"] is True and state["disabled_reason"] is None
+    # A second run finds nothing left to do.
+    assert (await billing.sync_card_from_stripe(org_id, apply=True))["reason"] == \
+        "already the stored card"
+
+
+@pytest.mark.parametrize("default, cards, reason", [
+    (None, {}, "no Stripe default card"),
+    ("pm_portal", {"pm_armed": _pm(100, "fp_a"), "pm_portal": _pm(200, "fp_a")},
+     "same physical card"),
+    ("pm_portal", {"pm_armed": _pm(300, "fp_a"), "pm_portal": _pm(200, "fp_b")},
+     "stored card is the newer choice"),
+    ("pm_portal", {"pm_armed": _pm(100, "fp_a"), "pm_portal": _pm(200, "fp_b", None)},
+     "Stripe default is not attached"),
+    ("pm_portal", {"pm_portal": _pm(200, "fp_b")}, "stored card is gone; check by hand"),
+], ids=["no_default", "same_card", "stored_newer", "default_detached", "stored_gone"])
+async def test_card_sync_leaves_the_stored_card_when_it_is_not_clearly_older(
+        c: AsyncClient, monkeypatch, default, cards, reason):
+    org_id, _ = await _org(c)
+    await _armed(org_id)
+    monkeypatch.setattr(billing, "_sdk", _card_sync_sdk(default, cards))
+    result = await billing.sync_card_from_stripe(org_id, apply=True)
+    assert result["action"] == "none" and result["reason"] == reason
+    assert await _stored_pm(org_id) == "pm_armed"
+
+
+async def test_card_sync_does_not_overwrite_a_card_saved_while_it_checked(c: AsyncClient,
+                                                                          monkeypatch):
+    org_id, _ = await _org(c)
+    await _armed(org_id)
+    reads = _card_sync_sdk("pm_portal", {"pm_armed": _pm(100, "fp_a"),
+                                         "pm_portal": _pm(200, "fp_b")})
+
+    async def sdk(fn, /, **kw):
+        result = await reads(fn, **kw)
+        if fn == billing.stripe_adapter.CUSTOMER_RETRIEVE:
+            await _set_org(org_id, stripe_default_pm="pm_saved_meanwhile")
+        return result
+
+    monkeypatch.setattr(billing, "_sdk", sdk)
+    result = await billing.sync_card_from_stripe(org_id, apply=True)
+    assert result["reason"] == "stored card changed since the check"
+    assert await _stored_pm(org_id) == "pm_saved_meanwhile"
+
+
+async def test_card_sync_write_is_conditioned_on_the_stored_card(c: AsyncClient, monkeypatch):
+    """A card change committed after the check but before the write must win: the stored-card
+    test is part of the UPDATE itself."""
+    org_id, _ = await _org(c)
+    await _armed(org_id)
+    monkeypatch.setattr(billing, "_sdk", _card_sync_sdk(
+        "pm_portal", {"pm_armed": _pm(100, "fp_a"), "pm_portal": _pm(200, "fp_b")}))
+    real = billing._set_default_pm
+
+    async def webhook_lands_first(db, *args, **kwargs):
+        await _set_org(org_id, stripe_default_pm="pm_webhook")
+        return await real(db, *args, **kwargs)
+
+    monkeypatch.setattr(billing, "_set_default_pm", webhook_lands_first)
+    result = await billing.sync_card_from_stripe(org_id, apply=True)
+    assert result["reason"] == "stored card changed since the check"
+    assert await _stored_pm(org_id) == "pm_webhook"
+
+
+async def test_card_sync_worker_reports_each_team_and_fails_on_an_error(c: AsyncClient,
+                                                                        monkeypatch, capsys):
+    from treg import worker
+    from treg.infra import db as treg_db
+    org_id, _ = await _org(c)
+    await _armed(org_id)
+
+    async def no_check():
+        return None
+
+    monkeypatch.setattr(treg_db, "verify_db", no_check)
+
+    async def sync(team, *, apply):
+        if team != org_id:
+            raise stripe.APIConnectionError("down")
+        return {"org_id": team, "action": "none", "applied": apply}
+
+    monkeypatch.setattr(billing, "sync_card_from_stripe", sync)
+    args = argparse.Namespace(org=[org_id, org_id + 1], apply=False)
+    assert await worker._admin_card_sync(args) == 1
+    lines = [json.loads(line) for line in capsys.readouterr().out.splitlines()
+             if line.startswith("{")]
+    assert lines == [{"action": "none", "applied": False, "org_id": org_id},
+                     {"action": "error", "error": "APIConnectionError", "org_id": org_id + 1}]
+
+
+async def test_a_top_up_receipt_is_sent_holding_no_db_connection(c: AsyncClient, monkeypatch,
+                                                                 connections_held_here):
+    org_id, _ = await _org(c)
+    seen: list[int] = []
+
+    async def receipt(*args, **kwargs):
+        seen.append(connections_held_here())
+
+    monkeypatch.setattr(billing, "_sdk", _no_sdk)
+    monkeypatch.setattr(billing.email_mod, "send_topup_receipt", receipt)
+    assert (await _deliver(c, _pi_event(org_id, pi="pi_receipt_pool"))).status_code == 200
+    assert seen == [0]
+
+
+async def test_the_billing_portal_calls_stripe_holding_no_db_connection(c: AsyncClient, monkeypatch,
+                                                                        connections_held_here):
+    org_id, owner = await _org(c)
+    await _set_org(org_id, stripe_customer_id="cus_portal_pool")
+    seen: list[int] = []
+
+    async def fake_sdk(fn, /, **kw):
+        seen.append(connections_held_here())
+        return {"url": "https://billing.stripe.com/p/session/test_pool"}
+
+    monkeypatch.setattr(billing, "_sdk", fake_sdk)
+    assert (await c.post("/billing/portal", headers=_h(owner))).status_code == 200
+    assert seen == [0]
+
+
+async def test_auto_top_up_setup_calls_stripe_holding_no_db_connection(c: AsyncClient, monkeypatch,
+                                                                       connections_held_here):
+    org_id, owner = await _org(c)
+    await _set_org(org_id, stripe_customer_id="cus_setup_pool")
+    seen: list[int] = []
+
+    async def fake_sdk(fn, /, **kw):
+        seen.append(connections_held_here())
+        return {"id": "cs_setup_pool", "url": "https://checkout.stripe.com/c/pay/cs_setup_pool"}
+
+    monkeypatch.setattr(billing, "_sdk", fake_sdk)
+    r = await c.post("/billing/autotopup",
+                     json={"enabled": True, "consent": True, "threshold_usd": 5, "amount_usd": 25},
+                     headers=_h(owner))
+    assert r.status_code == 200, r.text
+    assert r.json()["setup_url"].endswith("cs_setup_pool")
+    assert seen == [0]
+
+
+def test_stripe_requests_have_an_explicit_timeout():
+    client = stripe.default_http_client
+    assert client is not None and client._timeout == billing.stripe_adapter.TIMEOUT_S

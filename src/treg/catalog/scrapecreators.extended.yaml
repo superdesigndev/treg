@@ -23,7 +23,7 @@ source:
   spec_urls:
   - https://docs.scrapecreators.com/openapi.json
 endpoints:
-- id: scrapecreators.x.v1-account-get-api-usage
+- id: scrapecreators.v1-account-get-api-usage
   kind: account
   provenance: null
   platform: account
@@ -54,9 +54,8 @@ endpoints:
       page: '1'
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/scrapecreators.x.v1-account-get-api-usage.json
-  observed_time: 1.15
-- id: scrapecreators.x.v1-account-get-daily-usage-count
+  example_response: examples/scrapecreators.v1-account-get-api-usage.json
+- id: scrapecreators.v1-account-get-daily-usage-count
   kind: account
   provenance: null
   platform: account
@@ -69,9 +68,8 @@ endpoints:
     queryParams: {}
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/scrapecreators.x.v1-account-get-daily-usage-count.json
-  observed_time: 1.09
-- id: scrapecreators.x.v1-account-get-most-used-routes
+  example_response: examples/scrapecreators.v1-account-get-daily-usage-count.json
+- id: scrapecreators.v1-account-get-most-used-routes
   kind: account
   provenance: null
   platform: account
@@ -97,9 +95,9 @@ endpoints:
       start_time: '2025-04-01T00:00:00.000Z'
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/scrapecreators.x.v1-account-get-most-used-routes.json
-  observed_time: 1.19
-- id: scrapecreators.x.v1-amazon-shop
+  example_response: examples/scrapecreators.v1-account-get-most-used-routes.json
+- id: scrapecreators.v1-amazon-shop
+  people_data: true
   platform: amazon
   method: GET
   path: /v1/amazon/shop
@@ -119,9 +117,8 @@ endpoints:
       url: https://www.amazon.com/shop/sydneydelrey
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/scrapecreators.x.v1-amazon-shop.json
-  observed_time: 8.1
-- id: scrapecreators.x.v1-apple-music-album
+  example_response: examples/scrapecreators.v1-amazon-shop.json
+- id: scrapecreators.v1-apple-music-album
   added: '2026-07-28'
   platform: apple-music
   method: GET
@@ -146,7 +143,7 @@ endpoints:
     queryParams:
       id: '1468058165'
   skipped: not called — $1.0000 would exceed this run's $45.00 budget
-- id: scrapecreators.x.v1-apple-music-artist
+- id: scrapecreators.v1-apple-music-artist
   added: '2026-07-28'
   platform: apple-music
   method: GET
@@ -171,7 +168,7 @@ endpoints:
     queryParams:
       id: '159260351'
   skipped: not called — $1.0000 would exceed this run's $45.00 budget
-- id: scrapecreators.x.v1-apple-music-search
+- id: scrapecreators.v1-apple-music-search
   added: '2026-07-28'
   platform: apple-music
   method: GET
@@ -196,7 +193,7 @@ endpoints:
     queryParams:
       query: taylor swift
   skipped: not called — $1.0000 would exceed this run's $45.00 budget
-- id: scrapecreators.x.v1-apple-music-track
+- id: scrapecreators.v1-apple-music-track
   added: '2026-07-28'
   platform: apple-music
   method: GET
@@ -221,9 +218,8 @@ endpoints:
     queryParams:
       id: '1833328840'
   skipped: not called — $1.0000 would exceed this run's $45.00 budget
-- id: scrapecreators.x.v1-bluesky-post
+- id: scrapecreators.v1-bluesky-post
   added: '2026-07-28'
-  platform: bluesky
   method: GET
   path: /v1/bluesky/post
   name: "Bluesky post by URL — text, author, engagement counts"
@@ -242,9 +238,8 @@ endpoints:
       url: https://bsky.app/profile/espn.com/post/3lqdfq7fkvm2g
   skipped: not called — $1.0000 would exceed this run's $45.00 budget
   capability: bluesky.post.detail
-- id: scrapecreators.x.v1-bluesky-profile
+- id: scrapecreators.v1-bluesky-profile
   added: '2026-07-28'
-  platform: bluesky
   method: GET
   path: /v1/bluesky/profile
   name: "Bluesky profile by username — bio, follower counts"
@@ -263,9 +258,8 @@ endpoints:
       handle: espn.com
   skipped: not called — $1.0000 would exceed this run's $45.00 budget
   capability: bluesky.user.profile
-- id: scrapecreators.x.v1-bluesky-user-posts
+- id: scrapecreators.v1-bluesky-user-posts
   added: '2026-07-28'
-  platform: bluesky
   method: GET
   path: /v1/bluesky/user/posts
   name: "Bluesky user posts by username — text, engagement"
@@ -289,11 +283,10 @@ endpoints:
       handle: espn.com
   skipped: not called — $1.0000 would exceed this run's $45.00 budget
   capability: bluesky.user.posts
-- id: scrapecreators.x.v1-detect-age-gender
+- id: scrapecreators.v1-detect-age-gender
   added: '2026-07-28'
   kind: utility
   capability: creators.photo.demographics
-  platform: creators
   method: GET
   path: /v1/detect-age-gender
   name: "Estimate age and gender"
@@ -311,7 +304,7 @@ endpoints:
     queryParams:
       url: https://twitter.com/levelsio
   skipped: not called — $1.0000 would exceed this run's $45.00 budget
-- id: scrapecreators.x.v1-facebook-adlibrary-ad
+- id: scrapecreators.v1-facebook-adlibrary-ad
   added: '2026-07-28'
   platform: meta-ads
   method: GET
@@ -346,7 +339,7 @@ endpoints:
     queryParams:
       id: '702369045530963'
   unverified: 'http 404: Shoot it looks like the ad doesn''t exist :('
-- id: scrapecreators.x.v1-facebook-adlibrary-ad-transcript
+- id: scrapecreators.v1-facebook-adlibrary-ad-transcript
   added: '2026-07-28'
   platform: meta-ads
   method: GET
@@ -376,9 +369,8 @@ endpoints:
     queryParams:
       id: '1020359190509080'
   unverified: 'http 404: Shoot it looks like the ad doesn''t exist :('
-- id: scrapecreators.x.v1-facebook-adlibrary-company-ads
+- id: scrapecreators.v1-facebook-adlibrary-company-ads
   added: '2026-07-28'
-  platform: meta-ads
   capability: meta-ads.library.advertiser
   method: GET
   path: /v1/facebook/adLibrary/company/ads
@@ -449,10 +441,9 @@ endpoints:
     queryParams:
       pageId: '367152833370567'
   verified: '2026-10-20'
-  example_response: examples/scrapecreators.x.v1-facebook-adlibrary-company-ads.json
-- id: scrapecreators.x.v1-facebook-adlibrary-search-ads
+  example_response: examples/scrapecreators.v1-facebook-adlibrary-company-ads.json
+- id: scrapecreators.v1-facebook-adlibrary-search-ads
   added: '2026-07-28'
-  platform: meta-ads
   capability: meta-ads.library.search
   method: GET
   path: /v1/facebook/adLibrary/search/ads
@@ -518,12 +509,12 @@ endpoints:
         required: false
         note: Set to true for a trimmed down version of the response
         example: 'false'
-    note: "sort_by is order-only: ranking by total_impressions does not mean the response carries verified spend or impression counts. Search may return a non-null collation_count that is null on scrapecreators.x.v1-facebook-adlibrary-ad detail for the same ad — grouping semantics differ between search and detail; do not treat collation_count as creative-variant or budget counts."
+    note: "sort_by is order-only: ranking by total_impressions does not mean the response carries verified spend or impression counts. Search may return a non-null collation_count that is null on scrapecreators.v1-facebook-adlibrary-ad detail for the same ad — grouping semantics differ between search and detail; do not treat collation_count as creative-variant or budget counts."
   test_request:
     queryParams:
       query: running
   skipped: not called — $1.0000 would exceed this run's $45.00 budget
-- id: scrapecreators.x.v1-facebook-adlibrary-search-companies
+- id: scrapecreators.v1-facebook-adlibrary-search-companies
   added: '2026-07-28'
   platform: meta-ads
   method: GET
@@ -543,8 +534,8 @@ endpoints:
     queryParams:
       query: nike
   skipped: not called — $1.0000 would exceed this run's $45.00 budget
-- id: scrapecreators.x.v1-facebook-event-details
-  platform: facebook
+- id: scrapecreators.v1-facebook-event-details
+  people_data: true
   method: GET
   path: /v1/facebook/event/details
   name: "Facebook event details by id or URL"
@@ -568,11 +559,9 @@ endpoints:
       id: '2255360061870188'
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/scrapecreators.x.v1-facebook-event-details.json
-  observed_time: 0.89
+  example_response: examples/scrapecreators.v1-facebook-event-details.json
   capability: facebook.event.detail
-- id: scrapecreators.x.v1-facebook-events
-  platform: facebook
+- id: scrapecreators.v1-facebook-events
   method: GET
   path: /v1/facebook/events
   name: "Facebook events for a city by URL"
@@ -600,11 +589,9 @@ endpoints:
       url: https://www.facebook.com/events/explore/saint-petersburg-florida/111326725552547
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/scrapecreators.x.v1-facebook-events.json
-  observed_time: 3.19
+  example_response: examples/scrapecreators.v1-facebook-events.json
   capability: facebook.events.city
-- id: scrapecreators.x.v1-facebook-events-search
-  platform: facebook
+- id: scrapecreators.v1-facebook-events-search
   method: GET
   path: /v1/facebook/events/search
   name: "Search Facebook events by name"
@@ -628,11 +615,9 @@ endpoints:
       query: Event name or description
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/scrapecreators.x.v1-facebook-events-search.json
-  observed_time: 1.99
+  example_response: examples/scrapecreators.v1-facebook-events-search.json
   capability: facebook.search.events
-- id: scrapecreators.x.v1-facebook-group
-  platform: facebook
+- id: scrapecreators.v1-facebook-group
   method: GET
   path: /v1/facebook/group
   name: "Facebook group profile by URL or id — members, admins"
@@ -656,11 +641,9 @@ endpoints:
       url: https://www.facebook.com/groups/366190054572553/about
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/scrapecreators.x.v1-facebook-group.json
-  observed_time: 1.71
+  example_response: examples/scrapecreators.v1-facebook-group.json
   capability: facebook.group.info
-- id: scrapecreators.x.v1-facebook-group-posts
-  platform: facebook
+- id: scrapecreators.v1-facebook-group-posts
   method: GET
   path: /v1/facebook/group/posts
   name: "Facebook group posts by URL or group id"
@@ -694,11 +677,10 @@ endpoints:
       url: https://www.facebook.com/groups/1270525996445602/
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/scrapecreators.x.v1-facebook-group-posts.json
-  observed_time: 3.0
+  example_response: examples/scrapecreators.v1-facebook-group-posts.json
   capability: facebook.group.posts
-- id: scrapecreators.x.v1-facebook-marketplace-item
-  platform: facebook
+- id: scrapecreators.v1-facebook-marketplace-item
+  people_data: true
   method: GET
   path: /v1/facebook/marketplace/item
   name: "Facebook Marketplace item by id or URL — price, seller"
@@ -722,11 +704,9 @@ endpoints:
       id: '1656586118821988'
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/scrapecreators.x.v1-facebook-marketplace-item.json
-  observed_time: 2.77
+  example_response: examples/scrapecreators.v1-facebook-marketplace-item.json
   capability: facebook.marketplace.item.detail
-- id: scrapecreators.x.v1-facebook-marketplace-location-search
-  platform: facebook
+- id: scrapecreators.v1-facebook-marketplace-location-search
   method: GET
   path: /v1/facebook/marketplace/location/search
   name: "Search Facebook Marketplace locations by city — lat/lng"
@@ -745,11 +725,9 @@ endpoints:
       query: Austin
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/scrapecreators.x.v1-facebook-marketplace-location-search.json
-  observed_time: 1.3
+  example_response: examples/scrapecreators.v1-facebook-marketplace-location-search.json
   capability: facebook.marketplace.location.search
-- id: scrapecreators.x.v1-facebook-marketplace-search
-  platform: facebook
+- id: scrapecreators.v1-facebook-marketplace-search
   method: GET
   path: /v1/facebook/marketplace/search
   name: "Search Facebook Marketplace listings by keyword and lat/lng"
@@ -830,11 +808,9 @@ endpoints:
       lng: '-97.7475'
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/scrapecreators.x.v1-facebook-marketplace-search.json
-  observed_time: 2.33
+  example_response: examples/scrapecreators.v1-facebook-marketplace-search.json
   capability: facebook.marketplace.search
-- id: scrapecreators.x.v1-facebook-post
-  platform: facebook
+- id: scrapecreators.v1-facebook-post
   method: GET
   path: /v1/facebook/post
   name: "Facebook post or reel by URL"
@@ -858,12 +834,10 @@ endpoints:
       url: https://www.facebook.com/reel/1535656380759655
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/scrapecreators.x.v1-facebook-post.json
-  observed_time: 3.59
+  example_response: examples/scrapecreators.v1-facebook-post.json
   capability: facebook.post.detail
-- id: scrapecreators.x.v1-facebook-post-comment-replies
+- id: scrapecreators.v1-facebook-post-comment-replies
   added: '2026-07-28'
-  platform: facebook
   method: GET
   path: /v1/facebook/post/comment/replies
   name: "Facebook comment replies by feedback id"
@@ -893,8 +867,7 @@ endpoints:
       expansion_token: "<omitted: expires>"
   unverified: 'http 500: Error at scrapeFacebookCommentReplies: A server error field_exception occured. C'
   capability: facebook.comment.replies
-- id: scrapecreators.x.v1-facebook-post-comments
-  platform: facebook
+- id: scrapecreators.v1-facebook-post-comments
   capability: facebook.post.comments
   method: GET
   path: /v1/facebook/post/comments
@@ -926,11 +899,9 @@ endpoints:
       url: https://www.facebook.com/reel/753347914167361
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/scrapecreators.x.v1-facebook-post-comments.json
-  observed_time: 5.21
-- id: scrapecreators.x.v1-facebook-post-transcript
+  example_response: examples/scrapecreators.v1-facebook-post-comments.json
+- id: scrapecreators.v1-facebook-post-transcript
   added: '2026-07-28'
-  platform: facebook
   method: GET
   path: /v1/facebook/post/transcript
   name: "Facebook video post transcript by URL"
@@ -953,8 +924,7 @@ endpoints:
       cache_max_age: 7d
   unverified: 'http 400: You must provide a url'
   capability: facebook.post.transcript
-- id: scrapecreators.x.v1-facebook-profile
-  platform: facebook
+- id: scrapecreators.v1-facebook-profile
   method: GET
   path: /v1/facebook/profile
   name: "Facebook page profile by URL — contact info, followers"
@@ -990,11 +960,9 @@ endpoints:
       url: https://www.facebook.com/mantraindianfolsom
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/scrapecreators.x.v1-facebook-profile.json
-  observed_time: 4.21
+  example_response: examples/scrapecreators.v1-facebook-profile.json
   capability: facebook.user.profile
-- id: scrapecreators.x.v1-facebook-profile-events
-  platform: facebook
+- id: scrapecreators.v1-facebook-profile-events
   method: GET
   path: /v1/facebook/profile/events
   name: "Facebook page events by URL"
@@ -1018,11 +986,9 @@ endpoints:
       url: https://www.facebook.com/brickyardoldtown
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/scrapecreators.x.v1-facebook-profile-events.json
-  observed_time: 3.32
+  example_response: examples/scrapecreators.v1-facebook-profile-events.json
   capability: facebook.page.events
-- id: scrapecreators.x.v1-facebook-profile-photos
-  platform: facebook
+- id: scrapecreators.v1-facebook-profile-photos
   method: GET
   path: /v1/facebook/profile/photos
   name: "Facebook page photos by URL"
@@ -1051,11 +1017,9 @@ endpoints:
       url: https://www.facebook.com/Spurs
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/scrapecreators.x.v1-facebook-profile-photos.json
-  observed_time: 1.63
+  example_response: examples/scrapecreators.v1-facebook-profile-photos.json
   capability: facebook.page.photos
-- id: scrapecreators.x.v1-facebook-profile-posts
-  platform: facebook
+- id: scrapecreators.v1-facebook-profile-posts
   capability: facebook.user.posts
   method: GET
   path: /v1/facebook/profile/posts
@@ -1087,10 +1051,8 @@ endpoints:
       url: https://www.facebook.com/pacemorby
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/scrapecreators.x.v1-facebook-profile-posts.json
-  observed_time: 5.37
-- id: scrapecreators.x.v1-facebook-profile-reels
-  platform: facebook
+  example_response: examples/scrapecreators.v1-facebook-profile-posts.json
+- id: scrapecreators.v1-facebook-profile-reels
   method: GET
   path: /v1/facebook/profile/reels
   name: "Facebook page reels by URL"
@@ -1119,12 +1081,10 @@ endpoints:
       url: https://www.facebook.com/pacemorby
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/scrapecreators.x.v1-facebook-profile-reels.json
-  observed_time: 3.41
+  example_response: examples/scrapecreators.v1-facebook-profile-reels.json
   capability: facebook.page.reels
-- id: scrapecreators.x.v1-github-repository
+- id: scrapecreators.v1-github-repository
   added: '2026-07-28'
-  platform: github
   method: GET
   path: /v1/github/repository
   name: "GitHub repository by URL — stars, forks, topics"
@@ -1143,9 +1103,8 @@ endpoints:
       url: https://github.com/torvalds/linux
   skipped: not called — $1.0000 would exceed this run's $45.00 budget
   capability: github.repo.profile
-- id: scrapecreators.x.v1-github-trending-developers
+- id: scrapecreators.v1-github-trending-developers
   added: '2026-07-28'
-  platform: github
   method: GET
   path: /v1/github/trending/developers
   name: "GitHub trending developers — filter by language"
@@ -1169,9 +1128,8 @@ endpoints:
       language: javascript
   skipped: not called — $1.0000 would exceed this run's $45.00 budget
   capability: github.trending.developers
-- id: scrapecreators.x.v1-github-trending-repositories
+- id: scrapecreators.v1-github-trending-repositories
   added: '2026-07-28'
-  platform: github
   method: GET
   path: /v1/github/trending/repositories
   name: "GitHub trending repositories — filter by language"
@@ -1200,9 +1158,8 @@ endpoints:
       language: javascript
   skipped: not called — $1.0000 would exceed this run's $45.00 budget
   capability: github.trending.repositories
-- id: scrapecreators.x.v1-github-user
+- id: scrapecreators.v1-github-user
   added: '2026-07-28'
-  platform: github
   method: GET
   path: /v1/github/user
   name: "GitHub user profile by username — bio, followers"
@@ -1226,9 +1183,8 @@ endpoints:
       handle: torvalds
   skipped: not called — $1.0000 would exceed this run's $45.00 budget
   capability: github.user.profile
-- id: scrapecreators.x.v1-github-user-activity
+- id: scrapecreators.v1-github-user-activity
   added: '2026-07-28'
-  platform: github
   method: GET
   path: /v1/github/user/activity
   name: "GitHub user activity timeline by username"
@@ -1262,9 +1218,8 @@ endpoints:
       handle: kentcdodds
   skipped: not called — $1.0000 would exceed this run's $45.00 budget
   capability: github.user.activity
-- id: scrapecreators.x.v1-github-user-contributions
+- id: scrapecreators.v1-github-user-contributions
   added: '2026-07-28'
-  platform: github
   method: GET
   path: /v1/github/user/contributions
   name: "GitHub contribution graph by username and year"
@@ -1293,9 +1248,8 @@ endpoints:
       handle: torvalds
   skipped: not called — $1.0000 would exceed this run's $45.00 budget
   capability: github.user.contributions
-- id: scrapecreators.x.v1-github-user-followers
+- id: scrapecreators.v1-github-user-followers
   added: '2026-07-28'
-  platform: github
   method: GET
   path: /v1/github/user/followers
   name: "GitHub user followers by username"
@@ -1324,9 +1278,8 @@ endpoints:
       handle: torvalds
   skipped: not called — $1.0000 would exceed this run's $45.00 budget
   capability: github.user.followers
-- id: scrapecreators.x.v1-github-user-following
+- id: scrapecreators.v1-github-user-following
   added: '2026-07-28'
-  platform: github
   method: GET
   path: /v1/github/user/following
   name: "GitHub user following list by username"
@@ -1355,9 +1308,8 @@ endpoints:
       handle: kentcdodds
   skipped: not called — $1.0000 would exceed this run's $45.00 budget
   capability: github.user.following
-- id: scrapecreators.x.v1-github-user-pull-requests
+- id: scrapecreators.v1-github-user-pull-requests
   added: '2026-07-28'
-  platform: github
   method: GET
   path: /v1/github/user/pull-requests
   name: "GitHub user pull requests by username"
@@ -1391,9 +1343,8 @@ endpoints:
       handle: torvalds
   skipped: not called — $1.0000 would exceed this run's $45.00 budget
   capability: github.user.pull_requests
-- id: scrapecreators.x.v1-github-user-repositories
+- id: scrapecreators.v1-github-user-repositories
   added: '2026-07-28'
-  platform: github
   method: GET
   path: /v1/github/user/repositories
   name: "GitHub user repositories by username — stars, language"
@@ -1437,7 +1388,7 @@ endpoints:
       handle: torvalds
   skipped: not called — $1.0000 would exceed this run's $45.00 budget
   capability: github.user.repos
-- id: scrapecreators.x.v1-google-ad
+- id: scrapecreators.v1-google-ad
   platform: google-ads
   method: GET
   path: /v1/google/ad
@@ -1462,9 +1413,8 @@ endpoints:
       url: https://adstransparency.google.com/advertiser/AR01614014350098432001/creative/CR10449491775734153217
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/scrapecreators.x.v1-google-ad.json
-  observed_time: 3.01
-- id: scrapecreators.x.v1-google-adlibrary-advertisers-search
+  example_response: examples/scrapecreators.v1-google-ad.json
+- id: scrapecreators.v1-google-adlibrary-advertisers-search
   platform: google-ads
   method: GET
   path: /v1/google/adLibrary/advertisers/search
@@ -1489,9 +1439,8 @@ endpoints:
       query: lululemon
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/scrapecreators.x.v1-google-adlibrary-advertisers-search.json
-  observed_time: 1.11
-- id: scrapecreators.x.v1-google-company-ads
+  example_response: examples/scrapecreators.v1-google-adlibrary-advertisers-search.json
+- id: scrapecreators.v1-google-company-ads
   platform: google-ads
   method: GET
   path: /v1/google/company/ads
@@ -1556,10 +1505,8 @@ endpoints:
       domain: lululemon.com
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/scrapecreators.x.v1-google-company-ads.json
-  observed_time: 1.64
-- id: scrapecreators.x.v1-google-search
-  platform: google
+  example_response: examples/scrapecreators.v1-google-company-ads.json
+- id: scrapecreators.v1-google-search
   capability: google.serp.organic
   method: GET
   path: /v1/google/search
@@ -1596,10 +1543,8 @@ endpoints:
       query: austen allred
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/scrapecreators.x.v1-google-search.json
-  observed_time: 1.77
-- id: scrapecreators.x.v1-instagram-audio-reels
-  platform: instagram
+  example_response: examples/scrapecreators.v1-google-search.json
+- id: scrapecreators.v1-instagram-audio-reels
   capability: instagram.music.posts
   method: GET
   path: /v1/instagram/audio/reels
@@ -1624,10 +1569,8 @@ endpoints:
       audio_id: '1392969992841787'
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/scrapecreators.x.v1-instagram-audio-reels.json
-  observed_time: 2.27
-- id: scrapecreators.x.v1-instagram-basic-profile
-  platform: instagram
+  example_response: examples/scrapecreators.v1-instagram-audio-reels.json
+- id: scrapecreators.v1-instagram-basic-profile
   capability: instagram.user.profile
   method: GET
   path: /v1/instagram/basic-profile
@@ -1654,11 +1597,9 @@ endpoints:
       userId: '314216'
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/scrapecreators.x.v1-instagram-basic-profile.json
-  observed_time: 0.65
-- id: scrapecreators.x.v1-instagram-post
+  example_response: examples/scrapecreators.v1-instagram-basic-profile.json
+- id: scrapecreators.v1-instagram-post
   added: '2026-07-28'
-  platform: instagram
   capability: instagram.post.detail
   method: GET
   path: /v1/instagram/post
@@ -1694,8 +1635,7 @@ endpoints:
     queryParams:
       region: US
   unverified: 'http 400: You must provide a url'
-- id: scrapecreators.x.v1-instagram-reels-trending
-  platform: instagram
+- id: scrapecreators.v1-instagram-reels-trending
   capability: instagram.reels.recommended
   method: GET
   path: /v1/instagram/reels/trending
@@ -1707,10 +1647,8 @@ endpoints:
     queryParams: {}
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/scrapecreators.x.v1-instagram-reels-trending.json
-  observed_time: 3.68
-- id: scrapecreators.x.v1-instagram-search-hashtag
-  platform: instagram
+  example_response: examples/scrapecreators.v1-instagram-reels-trending.json
+- id: scrapecreators.v1-instagram-search-hashtag
   capability: instagram.hashtag.posts
   method: GET
   path: /v1/instagram/search/hashtag
@@ -1747,10 +1685,8 @@ endpoints:
       hashtag: makeup
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/scrapecreators.x.v1-instagram-search-hashtag.json
-  observed_time: 11.28
-- id: scrapecreators.x.v1-instagram-search-profiles
-  platform: instagram
+  example_response: examples/scrapecreators.v1-instagram-search-hashtag.json
+- id: scrapecreators.v1-instagram-search-profiles
   capability: instagram.search.users
   method: GET
   path: /v1/instagram/search/profiles
@@ -1777,9 +1713,9 @@ endpoints:
       query: fitness coach
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/scrapecreators.x.v1-instagram-search-profiles.json
-  observed_time: 9.03
-- id: scrapecreators.x.v1-instagram-user-embed
+  example_response: examples/scrapecreators.v1-instagram-search-profiles.json
+- id: scrapecreators.v1-instagram-user-embed
+  people_data: true
   platform: instagram
   method: GET
   path: /v1/instagram/user/embed
@@ -1799,10 +1735,8 @@ endpoints:
       handle: jane
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/scrapecreators.x.v1-instagram-user-embed.json
-  observed_time: 3.92
-- id: scrapecreators.x.v1-instagram-user-highlight-detail
-  platform: instagram
+  example_response: examples/scrapecreators.v1-instagram-user-embed.json
+- id: scrapecreators.v1-instagram-user-highlight-detail
   capability: instagram.highlight.items
   method: GET
   path: /v1/instagram/user/highlight/detail
@@ -1822,10 +1756,8 @@ endpoints:
       id: '18067016518767507'
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/scrapecreators.x.v1-instagram-user-highlight-detail.json
-  observed_time: 3.98
-- id: scrapecreators.x.v1-instagram-user-highlights
-  platform: instagram
+  example_response: examples/scrapecreators.v1-instagram-user-highlight-detail.json
+- id: scrapecreators.v1-instagram-user-highlights
   capability: instagram.user.highlights
   method: GET
   path: /v1/instagram/user/highlights
@@ -1850,10 +1782,8 @@ endpoints:
       user_id: '2700692569'
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/scrapecreators.x.v1-instagram-user-highlights.json
-  observed_time: 2.2
-- id: scrapecreators.x.v1-instagram-user-reels
-  platform: instagram
+  example_response: examples/scrapecreators.v1-instagram-user-highlights.json
+- id: scrapecreators.v1-instagram-user-reels
   capability: instagram.user.reels
   method: GET
   path: /v1/instagram/user/reels
@@ -1890,9 +1820,8 @@ endpoints:
       user_id: '2700692569'
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/scrapecreators.x.v1-instagram-user-reels.json
-  observed_time: 1.03
-- id: scrapecreators.x.v1-kick-clip
+  example_response: examples/scrapecreators.v1-instagram-user-reels.json
+- id: scrapecreators.v1-kick-clip
   added: '2026-07-28'
   platform: kick
   method: GET
@@ -1912,7 +1841,8 @@ endpoints:
     queryParams:
       url: https://kick.com/xqc/clips/clip_01JGJHB6CEVFCQRYTVPM8DW892
   skipped: not called — $1.0000 would exceed this run's $45.00 budget
-- id: scrapecreators.x.v1-komi
+- id: scrapecreators.v1-komi
+  people_data: true
   added: '2026-07-28'
   platform: linkinbio
   method: GET
@@ -1937,8 +1867,7 @@ endpoints:
     queryParams:
       url: https://kimkardashian.komi.io/
   skipped: not called — $1.0000 would exceed this run's $45.00 budget
-- id: scrapecreators.x.v1-kwai-post
-  platform: kuaishou
+- id: scrapecreators.v1-kwai-post
   capability: kuaishou.video.detail
   method: GET
   path: /v1/kwai/post
@@ -1958,10 +1887,8 @@ endpoints:
       url: https://www.kwai.com/@KwaiBrasilOficial/photo/5193363430624671876
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/scrapecreators.x.v1-kwai-post.json
-  observed_time: 4.58
-- id: scrapecreators.x.v1-kwai-profile
-  platform: kuaishou
+  example_response: examples/scrapecreators.v1-kwai-post.json
+- id: scrapecreators.v1-kwai-profile
   capability: kuaishou.user.profile
   method: GET
   path: /v1/kwai/profile
@@ -1986,9 +1913,9 @@ endpoints:
       handle: KwaiBrasilOficial
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/scrapecreators.x.v1-kwai-profile.json
-  observed_time: 5.84
-- id: scrapecreators.x.v1-kwai-user-posts
+  example_response: examples/scrapecreators.v1-kwai-profile.json
+- id: scrapecreators.v1-kwai-user-posts
+  people_data: false
   platform: kuaishou
   method: GET
   path: /v1/kwai/user/posts
@@ -2023,9 +1950,9 @@ endpoints:
       handle: KwaiBrasilOficial
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/scrapecreators.x.v1-kwai-user-posts.json
-  observed_time: 4.88
-- id: scrapecreators.x.v1-linkbio
+  example_response: examples/scrapecreators.v1-kwai-user-posts.json
+- id: scrapecreators.v1-linkbio
+  people_data: true
   added: '2026-07-28'
   platform: linkinbio
   method: GET
@@ -2050,8 +1977,8 @@ endpoints:
     queryParams:
       url: https://lnk.bio/msjennafischer
   skipped: not called — $1.0000 would exceed this run's $45.00 budget
-- id: scrapecreators.x.v1-linkedin-ad
-  platform: linkedin
+- id: scrapecreators.v1-linkedin-ad
+  people_data: true
   capability: linkedin.ad.detail
   method: GET
   path: /v1/linkedin/ad
@@ -2071,10 +1998,8 @@ endpoints:
       url: https://www.linkedin.com/ad-library/detail/666281156
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/scrapecreators.x.v1-linkedin-ad.json
-  observed_time: 1.46
-- id: scrapecreators.x.v1-linkedin-ads-search
-  platform: linkedin
+  example_response: examples/scrapecreators.v1-linkedin-ad.json
+- id: scrapecreators.v1-linkedin-ads-search
   capability: linkedin.search.ads
   method: GET
   path: /v1/linkedin/ads/search
@@ -2124,10 +2049,8 @@ endpoints:
       company: microsoft
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/scrapecreators.x.v1-linkedin-ads-search.json
-  observed_time: 5.08
-- id: scrapecreators.x.v1-linkedin-company
-  platform: linkedin
+  example_response: examples/scrapecreators.v1-linkedin-ads-search.json
+- id: scrapecreators.v1-linkedin-company
   capability: linkedin.company.profile
   method: GET
   path: /v1/linkedin/company
@@ -2149,10 +2072,8 @@ endpoints:
       url: https://linkedin.com/company/shopify
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/scrapecreators.x.v1-linkedin-company.json
-  observed_time: 3.45
-- id: scrapecreators.x.v1-linkedin-company-posts
-  platform: linkedin
+  example_response: examples/scrapecreators.v1-linkedin-company.json
+- id: scrapecreators.v1-linkedin-company-posts
   capability: linkedin.company.posts
   method: GET
   path: /v1/linkedin/company/posts
@@ -2179,10 +2100,8 @@ endpoints:
       url: https://linkedin.com/company/shopify
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/scrapecreators.x.v1-linkedin-company-posts.json
-  observed_time: 3.78
-- id: scrapecreators.x.v1-linkedin-post
-  platform: linkedin
+  example_response: examples/scrapecreators.v1-linkedin-company-posts.json
+- id: scrapecreators.v1-linkedin-post
   capability: linkedin.post.detail
   method: GET
   path: /v1/linkedin/post
@@ -2204,9 +2123,9 @@ endpoints:
       url: https://www.linkedin.com/pulse/being-father-has-made-me-better-leader-vice-versa-austen-allred/
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/scrapecreators.x.v1-linkedin-post.json
-  observed_time: 2.29
-- id: scrapecreators.x.v1-linkedin-post-transcript
+  example_response: examples/scrapecreators.v1-linkedin-post.json
+- id: scrapecreators.v1-linkedin-post-transcript
+  people_data: false
   platform: linkedin
   method: GET
   path: /v1/linkedin/post/transcript
@@ -2226,16 +2145,16 @@ endpoints:
       url: https://www.linkedin.com/posts/gemini-35-flash-is-a-step-forward-for-google-ugcPost-7465082215316525056-MHBd/
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/scrapecreators.x.v1-linkedin-post-transcript.json
-  observed_time: 2.75
-- id: scrapecreators.x.v1-linkedin-search-posts
-  platform: linkedin
+  example_response: examples/scrapecreators.v1-linkedin-post-transcript.json
+- id: scrapecreators.v1-linkedin-search-posts
   capability: linkedin.search.posts
   method: GET
   path: /v1/linkedin/search/posts
   name: "Search LinkedIn posts by keyword"
   summary: Finds public LinkedIn posts, feed updates, and Pulse articles by keyword using Google Search, then returns post details such as description, author, media, images, like count, comment count, and published date when LinkedIn exposes them publicly.
   price: {value: '1', currency: credit, per: 1, unit: call}
+  error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
+  miss: {when: [{path: response.posts, op: present}, {path: response.posts, op: empty}]}
   docs_url: https://docs.scrapecreators.com/linkedin/search/posts
   input:
     queryParams:
@@ -2260,9 +2179,9 @@ endpoints:
       query: ai agents
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/scrapecreators.x.v1-linkedin-search-posts.json
-  observed_time: 17.75
-- id: scrapecreators.x.v1-linkme
+  example_response: examples/scrapecreators.v1-linkedin-search-posts.json
+- id: scrapecreators.v1-linkme
+  people_data: true
   added: '2026-07-28'
   platform: linkinbio
   method: GET
@@ -2287,7 +2206,8 @@ endpoints:
     queryParams:
       url: https://link.me/danucd
   skipped: not called — $1.0000 would exceed this run's $45.00 budget
-- id: scrapecreators.x.v1-linktree
+- id: scrapecreators.v1-linktree
+  people_data: true
   added: '2026-07-28'
   platform: linkinbio
   method: GET
@@ -2312,7 +2232,8 @@ endpoints:
     queryParams:
       url: https://linktr.ee/miguelangeles
   skipped: not called — $1.0000 would exceed this run's $45.00 budget
-- id: scrapecreators.x.v1-pillar
+- id: scrapecreators.v1-pillar
+  people_data: true
   added: '2026-07-28'
   platform: linkinbio
   method: GET
@@ -2337,9 +2258,8 @@ endpoints:
     queryParams:
       url: https://pillar.io/angelstrife
   skipped: not called — $1.0000 would exceed this run's $45.00 budget
-- id: scrapecreators.x.v1-pinterest-board
+- id: scrapecreators.v1-pinterest-board
   added: '2026-07-28'
-  platform: pinterest
   method: GET
   path: /v1/pinterest/board
   name: "Pinterest board pins by board URL"
@@ -2368,9 +2288,8 @@ endpoints:
       url: https://www.pinterest.com/lizmrodgers/moms-night/
   skipped: not called — $1.0000 would exceed this run's $45.00 budget
   capability: pinterest.board.pins
-- id: scrapecreators.x.v1-pinterest-pin
+- id: scrapecreators.v1-pinterest-pin
   added: '2026-07-28'
-  platform: pinterest
   method: GET
   path: /v1/pinterest/pin
   name: "Pinterest pin by URL — title, images, annotations"
@@ -2399,9 +2318,8 @@ endpoints:
       url: https://www.pinterest.com/pin/1124351863225567517/
   skipped: not called — $1.0000 would exceed this run's $45.00 budget
   capability: pinterest.pin.detail
-- id: scrapecreators.x.v1-pinterest-search
+- id: scrapecreators.v1-pinterest-search
   added: '2026-07-28'
-  platform: pinterest
   method: GET
   path: /v1/pinterest/search
   name: "Search Pinterest pins by keyword"
@@ -2430,9 +2348,8 @@ endpoints:
       query: Italian Pot Roast
   skipped: not called — $1.0000 would exceed this run's $45.00 budget
   capability: pinterest.search.pins
-- id: scrapecreators.x.v1-pinterest-user-boards
+- id: scrapecreators.v1-pinterest-user-boards
   added: '2026-07-28'
-  platform: pinterest
   method: GET
   path: /v1/pinterest/user/boards
   name: "Pinterest user boards by username — pin counts"
@@ -2456,9 +2373,8 @@ endpoints:
       handle: broadstbullycom
   skipped: not called — $1.0000 would exceed this run's $45.00 budget
   capability: pinterest.user.boards
-- id: scrapecreators.x.v1-reddit-post-comments
+- id: scrapecreators.v1-reddit-post-comments
   added: '2026-07-28'
-  platform: reddit
   capability: reddit.post.comments
   method: GET
   path: /v1/reddit/post/comments
@@ -2487,7 +2403,7 @@ endpoints:
     queryParams:
       url: https://www.reddit.com/r/AskReddit/comments/ablzuq/people_who_havent_pooped_in_2019_yet_why_are_you/
   skipped: not called — $1.0000 would exceed this run's $45.00 budget
-- id: scrapecreators.x.v1-reddit-post-transcript
+- id: scrapecreators.v1-reddit-post-transcript
   added: '2026-07-28'
   platform: reddit
   method: GET
@@ -2517,9 +2433,8 @@ endpoints:
     queryParams:
       url: https://www.reddit.com/r/youseeingthisshit/comments/1oiu9xm/football_nostalgiasaints_punter_head_coach_cant/
   skipped: not called — $1.0000 would exceed this run's $45.00 budget
-- id: scrapecreators.x.v1-reddit-subreddit-details
+- id: scrapecreators.v1-reddit-subreddit-details
   added: '2026-07-28'
-  platform: reddit
   capability: reddit.subreddit.info
   method: GET
   path: /v1/reddit/subreddit/details
@@ -2548,7 +2463,8 @@ endpoints:
     queryParams:
       subreddit: AskReddit
   skipped: not called — $1.0000 would exceed this run's $45.00 budget
-- id: scrapecreators.x.v1-reddit-subreddit-search
+- id: scrapecreators.v1-reddit-subreddit-search
+  people_data: false
   added: '2026-07-28'
   platform: reddit
   method: GET
@@ -2585,9 +2501,8 @@ endpoints:
     queryParams:
       query: push ups
   skipped: not called — $1.0000 would exceed this run's $45.00 budget
-- id: scrapecreators.x.v1-rumble-channel-videos
+- id: scrapecreators.v1-rumble-channel-videos
   added: '2026-07-28'
-  platform: rumble
   method: GET
   path: /v1/rumble/channel/videos
   name: "Rumble channel videos by username or URL"
@@ -2616,9 +2531,8 @@ endpoints:
       handle: CuteCats223
   skipped: not called — $1.0000 would exceed this run's $45.00 budget
   capability: rumble.channel.videos
-- id: scrapecreators.x.v1-rumble-search
+- id: scrapecreators.v1-rumble-search
   added: '2026-07-28'
-  platform: rumble
   method: GET
   path: /v1/rumble/search
   name: "Search Rumble videos by keyword"
@@ -2642,9 +2556,8 @@ endpoints:
       query: funny cats
   skipped: not called — $1.0000 would exceed this run's $45.00 budget
   capability: rumble.search.videos
-- id: scrapecreators.x.v1-rumble-video
+- id: scrapecreators.v1-rumble-video
   added: '2026-07-28'
-  platform: rumble
   method: GET
   path: /v1/rumble/video
   name: "Rumble video details by URL"
@@ -2663,9 +2576,8 @@ endpoints:
       url: https://rumble.com/v79xhhm-discovery-why-glenn-wants-israel-to-sue-the-new-york-times.html
   skipped: not called — $1.0000 would exceed this run's $45.00 budget
   capability: rumble.video.detail
-- id: scrapecreators.x.v1-rumble-video-comments
+- id: scrapecreators.v1-rumble-video-comments
   added: '2026-07-28'
-  platform: rumble
   method: GET
   path: /v1/rumble/video/comments
   name: "Rumble video comments by URL — top level"
@@ -2684,9 +2596,8 @@ endpoints:
       url: https://rumble.com/v792vns-the-splc-is-a-deceitful-and-poisonous-group.-but-was-their-behavior-crimina.html?e9s=rel_v2_ep
   skipped: not called — $1.0000 would exceed this run's $45.00 budget
   capability: rumble.video.comments
-- id: scrapecreators.x.v1-rumble-video-transcript
+- id: scrapecreators.v1-rumble-video-transcript
   added: '2026-07-28'
-  platform: rumble
   method: GET
   path: /v1/rumble/video/transcript
   name: "Rumble video transcript by URL — captions"
@@ -2705,7 +2616,8 @@ endpoints:
       url: https://rumble.com/valm19-funny-cat-funny-cat.html
   skipped: not called — $1.0000 would exceed this run's $45.00 budget
   capability: rumble.video.transcript
-- id: scrapecreators.x.v1-snapchat-profile
+- id: scrapecreators.v1-snapchat-profile
+  people_data: true
   added: '2026-07-28'
   platform: snapchat
   method: GET
@@ -2725,7 +2637,7 @@ endpoints:
     queryParams:
       handle: zane
   skipped: not called — $1.0000 would exceed this run's $45.00 budget
-- id: scrapecreators.x.v1-snapchat-spotlight
+- id: scrapecreators.v1-snapchat-spotlight
   added: '2026-07-28'
   platform: snapchat
   method: GET
@@ -2745,7 +2657,8 @@ endpoints:
     queryParams:
       url: https://www.snapchat.com/@lilah4823/spotlight/W7_EDlXWTBiXAEEniNoMPwAAYY2pvZnd0ZXVmAZ8fgG8pAZ8ff-_IAAAAAQ
   skipped: not called — $1.0000 would exceed this run's $45.00 budget
-- id: scrapecreators.x.v1-snapchat-spotlight-comments
+- id: scrapecreators.v1-snapchat-spotlight-comments
+  people_data: false
   added: '2026-07-28'
   platform: snapchat
   method: GET
@@ -2770,7 +2683,8 @@ endpoints:
     queryParams:
       url: https://www.snapchat.com/@lilah4823/spotlight/W7_EDlXWTBiXAEEniNoMPwAAYY2pvZnd0ZXVmAZ8fgG8pAZ8ff-_IAAAAAQ
   skipped: not called — $1.0000 would exceed this run's $45.00 budget
-- id: scrapecreators.x.v1-soundcloud-artist
+- id: scrapecreators.v1-soundcloud-artist
+  people_data: true
   added: '2026-07-28'
   platform: soundcloud
   method: GET
@@ -2795,7 +2709,7 @@ endpoints:
     queryParams:
       handle: kehlanimusic
   skipped: not called — $1.0000 would exceed this run's $45.00 budget
-- id: scrapecreators.x.v1-soundcloud-artist-tracks
+- id: scrapecreators.v1-soundcloud-artist-tracks
   added: '2026-07-28'
   platform: soundcloud
   method: GET
@@ -2825,7 +2739,7 @@ endpoints:
     queryParams:
       handle: kehlanimusic
   skipped: not called — $1.0000 would exceed this run's $45.00 budget
-- id: scrapecreators.x.v1-soundcloud-track
+- id: scrapecreators.v1-soundcloud-track
   added: '2026-07-28'
   platform: soundcloud
   method: GET
@@ -2845,9 +2759,8 @@ endpoints:
     queryParams:
       url: https://soundcloud.com/kehlanimusic/lights-on-feat-big-sean
   skipped: not called — $1.0000 would exceed this run's $45.00 budget
-- id: scrapecreators.x.v1-spotify-album
+- id: scrapecreators.v1-spotify-album
   added: '2026-07-28'
-  platform: spotify
   method: GET
   path: /v1/spotify/album
   name: "Spotify album by id or URL — tracks, release info"
@@ -2871,9 +2784,8 @@ endpoints:
       id: 0pgrg7phBbnwGJ2HBEl9EG
   skipped: not called — $1.0000 would exceed this run's $45.00 budget
   capability: spotify.album.detail
-- id: scrapecreators.x.v1-spotify-artist
+- id: scrapecreators.v1-spotify-artist
   added: '2026-07-28'
-  platform: spotify
   method: GET
   path: /v1/spotify/artist
   name: "Spotify artist by id or URL — followers, genres"
@@ -2897,9 +2809,8 @@ endpoints:
       id: 0cGUm45nv7Z6M6qdXYQGTX
   skipped: not called — $1.0000 would exceed this run's $45.00 budget
   capability: spotify.artist.detail
-- id: scrapecreators.x.v1-spotify-podcast
+- id: scrapecreators.v1-spotify-podcast
   added: '2026-07-28'
-  platform: spotify
   method: GET
   path: /v1/spotify/podcast
   name: "Spotify podcast details by id or URL"
@@ -2923,9 +2834,8 @@ endpoints:
       id: 3mliji9352UAk3XnWElnDV
   skipped: not called — $1.0000 would exceed this run's $45.00 budget
   capability: spotify.podcast.detail
-- id: scrapecreators.x.v1-spotify-podcast-episodes
+- id: scrapecreators.v1-spotify-podcast-episodes
   added: '2026-07-28'
-  platform: spotify
   method: GET
   path: /v1/spotify/podcast/episodes
   name: "Spotify podcast episodes by id or URL"
@@ -2954,9 +2864,8 @@ endpoints:
       id: 4rOoJ6Egrf8K2IrywzwOMk
   skipped: not called — $1.0000 would exceed this run's $45.00 budget
   capability: spotify.podcast.episodes
-- id: scrapecreators.x.v1-spotify-search
+- id: scrapecreators.v1-spotify-search
   added: '2026-07-28'
-  platform: spotify
   method: GET
   path: /v1/spotify/search
   name: "Search Spotify by keyword — tracks, artists, albums"
@@ -2975,9 +2884,8 @@ endpoints:
       query: my first million
   skipped: not called — $1.0000 would exceed this run's $45.00 budget
   capability: spotify.search
-- id: scrapecreators.x.v1-spotify-track
+- id: scrapecreators.v1-spotify-track
   added: '2026-07-28'
-  platform: spotify
   method: GET
   path: /v1/spotify/track
   name: "Spotify track by id or URL — album, duration"
@@ -3001,9 +2909,8 @@ endpoints:
       id: 1ITJflybJsfarsUtiBvkfK
   skipped: not called — $1.0000 would exceed this run's $45.00 budget
   capability: spotify.track.detail
-- id: scrapecreators.x.v1-threads-post
+- id: scrapecreators.v1-threads-post
   added: '2026-07-28'
-  platform: threads
   capability: threads.post.detail
   method: GET
   path: /v1/threads/post
@@ -3032,9 +2939,8 @@ endpoints:
     queryParams:
       url: https://www.threads.com/@trendspider/post/DIU8naHS6q_
   skipped: not called — $1.0000 would exceed this run's $45.00 budget
-- id: scrapecreators.x.v1-threads-profile
+- id: scrapecreators.v1-threads-profile
   added: '2026-07-28'
-  platform: threads
   capability: threads.user.profile
   method: GET
   path: /v1/threads/profile
@@ -3058,9 +2964,8 @@ endpoints:
     queryParams:
       handle: trendspider
   skipped: not called — $1.0000 would exceed this run's $45.00 budget
-- id: scrapecreators.x.v1-threads-search
+- id: scrapecreators.v1-threads-search
   added: '2026-07-28'
-  platform: threads
   capability: threads.search.posts
   method: GET
   path: /v1/threads/search
@@ -3094,9 +2999,8 @@ endpoints:
     queryParams:
       query: basketball
   skipped: not called — $1.0000 would exceed this run's $45.00 budget
-- id: scrapecreators.x.v1-threads-search-users
+- id: scrapecreators.v1-threads-search-users
   added: '2026-07-28'
-  platform: threads
   capability: threads.search.profiles
   method: GET
   path: /v1/threads/search/users
@@ -3115,9 +3019,8 @@ endpoints:
     queryParams:
       query: shams
   skipped: not called — $1.0000 would exceed this run's $45.00 budget
-- id: scrapecreators.x.v1-threads-user-posts
+- id: scrapecreators.v1-threads-user-posts
   added: '2026-07-28'
-  platform: threads
   capability: threads.user.posts
   method: GET
   path: /v1/threads/user/posts
@@ -3141,9 +3044,8 @@ endpoints:
     queryParams:
       handle: trendspider
   skipped: not called — $1.0000 would exceed this run's $45.00 budget
-- id: scrapecreators.x.v1-tiktok-ad-library-ad
+- id: scrapecreators.v1-tiktok-ad-library-ad
   added: '2026-07-28'
-  platform: tiktok-ads
   capability: tiktok-ads.library.ad.detail
   method: GET
   path: /v1/tiktok/ad-library/ad
@@ -3162,9 +3064,8 @@ endpoints:
     queryParams:
       ad_id: '1869335220395266'
   skipped: not called — $1.0000 would exceed this run's $45.00 budget
-- id: scrapecreators.x.v1-tiktok-ad-library-search
+- id: scrapecreators.v1-tiktok-ad-library-search
   added: '2026-07-28'
-  platform: tiktok-ads
   capability: tiktok-ads.library.search
   method: GET
   path: /v1/tiktok/ad-library/search
@@ -3188,7 +3089,8 @@ endpoints:
     queryParams:
       query: Anysphere
   skipped: not called — $1.0000 would exceed this run's $45.00 budget
-- id: scrapecreators.x.v1-tiktok-creators-popular
+- id: scrapecreators.v1-tiktok-creators-popular
+  people_data: false
   added: '2026-07-28'
   platform: tiktok
   method: GET
@@ -3228,9 +3130,8 @@ endpoints:
     queryParams:
       page: 1
   skipped: not called — $1.0000 would exceed this run's $45.00 budget
-- id: scrapecreators.x.v1-tiktok-get-trending-feed
+- id: scrapecreators.v1-tiktok-get-trending-feed
   added: '2026-07-28'
-  platform: tiktok
   capability: tiktok.feed.home
   method: GET
   path: /v1/tiktok/get-trending-feed
@@ -3254,9 +3155,8 @@ endpoints:
     queryParams:
       region: US
   skipped: not called — $1.0000 would exceed this run's $45.00 budget
-- id: scrapecreators.x.v1-tiktok-live
+- id: scrapecreators.v1-tiktok-live
   added: '2026-07-28'
-  platform: tiktok
   capability: tiktok.live.detail
   method: GET
   path: /v1/tiktok/live
@@ -3281,9 +3181,8 @@ endpoints:
       room_id: '7523685855395842871'
       user_id: '6742945285876515845'
   skipped: not called — $1.0000 would exceed this run's $45.00 budget
-- id: scrapecreators.x.v1-tiktok-product
+- id: scrapecreators.v1-tiktok-product
   added: '2026-07-28'
-  platform: tiktok-shop
   capability: tiktok-shop.product.detail
   method: GET
   path: /v1/tiktok/product
@@ -3307,9 +3206,8 @@ endpoints:
     queryParams:
       url: https://www.tiktok.com/shop/pdp/goli-ashwagandha-gummies-with-vitamin-d-ksm-66-vegan-non-gmo/1729587769570529799
   skipped: not called — $1.0000 would exceed this run's $45.00 budget
-- id: scrapecreators.x.v1-tiktok-profile-region
+- id: scrapecreators.v1-tiktok-profile-region
   added: '2026-07-28'
-  platform: tiktok
   capability: tiktok.user.country
   method: GET
   path: /v1/tiktok/profile/region
@@ -3328,9 +3226,8 @@ endpoints:
     queryParams:
       handle: stoolpresidente
   skipped: not called — $1.0000 would exceed this run's $45.00 budget
-- id: scrapecreators.x.v1-tiktok-search-hashtag
+- id: scrapecreators.v1-tiktok-search-hashtag
   added: '2026-07-28'
-  platform: tiktok
   capability: tiktok.search.hashtags
   method: GET
   path: /v1/tiktok/search/hashtag
@@ -3362,9 +3259,8 @@ endpoints:
     queryParams:
       region: US
   skipped: not called — $1.0000 would exceed this run's $45.00 budget
-- id: scrapecreators.x.v1-tiktok-search-suggestions
+- id: scrapecreators.v1-tiktok-search-suggestions
   added: '2026-07-28'
-  platform: tiktok
   capability: tiktok.search.suggestions
   method: GET
   path: /v1/tiktok/search/suggestions
@@ -3388,9 +3284,8 @@ endpoints:
     queryParams:
       query: dogs
   skipped: not called — $1.0000 would exceed this run's $45.00 budget
-- id: scrapecreators.x.v1-tiktok-search-top
+- id: scrapecreators.v1-tiktok-search-top
   added: '2026-07-28'
-  platform: tiktok
   capability: tiktok.search.general
   method: GET
   path: /v1/tiktok/search/top
@@ -3427,9 +3322,8 @@ endpoints:
     queryParams:
       query: funny
   skipped: not called — $1.0000 would exceed this run's $45.00 budget
-- id: scrapecreators.x.v1-tiktok-search-users
+- id: scrapecreators.v1-tiktok-search-users
   added: '2026-07-28'
-  platform: tiktok
   capability: tiktok.search.users
   method: GET
   path: /v1/tiktok/search/users
@@ -3444,7 +3338,7 @@ endpoints:
         required: true
         note: Search query for users
       cursor:
-        type: number
+        type: [number, string]
         required: false
         note: Cursor to get more users. Get 'cursor' from previous response.
         example: 10
@@ -3456,9 +3350,8 @@ endpoints:
     queryParams:
       cursor: 10
   skipped: not called — $1.0000 would exceed this run's $45.00 budget
-- id: scrapecreators.x.v1-tiktok-shop-product-reviews
+- id: scrapecreators.v1-tiktok-shop-product-reviews
   added: '2026-07-28'
-  platform: tiktok-shop
   capability: tiktok-shop.product.reviews
   method: GET
   path: /v1/tiktok/shop/product/reviews
@@ -3492,9 +3385,8 @@ endpoints:
     queryParams:
       url: https://www.tiktok.com/shop/pdp/cat-nail-clipper-by-potaroma-adjustable-sizes-built-in-file-safe-for-kittens-cats/1731578642912612516
   skipped: not called — $1.0000 would exceed this run's $45.00 budget
-- id: scrapecreators.x.v1-tiktok-shop-products
+- id: scrapecreators.v1-tiktok-shop-products
   added: '2026-07-28'
-  platform: tiktok-shop
   capability: tiktok-shop.shop.products
   method: GET
   path: /v1/tiktok/shop/products
@@ -3527,9 +3419,8 @@ endpoints:
     queryParams:
       url: https://www.tiktok.com/shop/store/goli-nutrition/7495794203056835079
   skipped: not called — $1.0000 would exceed this run's $45.00 budget
-- id: scrapecreators.x.v1-tiktok-shop-search
+- id: scrapecreators.v1-tiktok-shop-search
   added: '2026-07-28'
-  platform: tiktok-shop
   capability: tiktok-shop.search.products
   method: GET
   path: /v1/tiktok/shop/search
@@ -3558,9 +3449,8 @@ endpoints:
     queryParams:
       query: shoes
   skipped: not called — $1.0000 would exceed this run's $45.00 budget
-- id: scrapecreators.x.v1-tiktok-song
+- id: scrapecreators.v1-tiktok-song
   added: '2026-07-28'
-  platform: tiktok
   capability: tiktok.music.detail
   method: GET
   path: /v1/tiktok/song
@@ -3579,9 +3469,8 @@ endpoints:
     queryParams:
       clipId: '7439295283975702544'
   skipped: not called — $1.0000 would exceed this run's $45.00 budget
-- id: scrapecreators.x.v1-tiktok-song-videos
+- id: scrapecreators.v1-tiktok-song-videos
   added: '2026-07-28'
-  platform: tiktok
   capability: tiktok.music.videos
   method: GET
   path: /v1/tiktok/song/videos
@@ -3605,7 +3494,8 @@ endpoints:
     queryParams:
       clipId: '7439295283975702544'
   skipped: not called — $1.0000 would exceed this run's $45.00 budget
-- id: scrapecreators.x.v1-tiktok-user-audience
+- id: scrapecreators.v1-tiktok-user-audience
+  people_data: false
   added: '2026-07-28'
   platform: tiktok
   method: GET
@@ -3625,9 +3515,8 @@ endpoints:
     queryParams:
       handle: shakira
   skipped: not called — $26.0000 would exceed this run's $45.00 budget
-- id: scrapecreators.x.v1-tiktok-user-followers
+- id: scrapecreators.v1-tiktok-user-followers
   added: '2026-07-28'
-  platform: tiktok
   capability: tiktok.user.followers
   method: GET
   path: /v1/tiktok/user/followers
@@ -3660,9 +3549,8 @@ endpoints:
     queryParams:
       handle: stoolpresidente
   skipped: not called — $1.0000 would exceed this run's $45.00 budget
-- id: scrapecreators.x.v1-tiktok-user-following
+- id: scrapecreators.v1-tiktok-user-following
   added: '2026-07-28'
-  platform: tiktok
   capability: tiktok.user.following
   method: GET
   path: /v1/tiktok/user/following
@@ -3690,9 +3578,9 @@ endpoints:
     queryParams:
       handle: stoolpresidente
   skipped: not called — $1.0000 would exceed this run's $45.00 budget
-- id: scrapecreators.x.v1-tiktok-user-live
+- id: scrapecreators.v1-tiktok-user-live
+  people_data: false
   added: '2026-07-28'
-  platform: tiktok
   capability: tiktok.live.status
   method: GET
   path: /v1/tiktok/user/live
@@ -3711,7 +3599,8 @@ endpoints:
     queryParams:
       handle: thejustalex
   skipped: not called — $1.0000 would exceed this run's $45.00 budget
-- id: scrapecreators.x.v1-tiktok-user-showcase
+- id: scrapecreators.v1-tiktok-user-showcase
+  people_data: false
   added: '2026-07-28'
   platform: tiktok-shop
   method: GET
@@ -3741,9 +3630,8 @@ endpoints:
     queryParams:
       handle: mrtiktokreviews
   skipped: not called — $1.0000 would exceed this run's $45.00 budget
-- id: scrapecreators.x.v1-tiktok-video-comment-replies
+- id: scrapecreators.v1-tiktok-video-comment-replies
   added: '2026-07-28'
-  platform: tiktok
   capability: tiktok.comment.replies
   method: GET
   path: /v1/tiktok/video/comment/replies
@@ -3773,10 +3661,9 @@ endpoints:
       comment_id: '7623828115408274207'
       url: https://www.tiktok.com/@stoolpresidente/video/7623818255903329566
   skipped: not called — $1.0000 would exceed this run's $45.00 budget
-- id: scrapecreators.x.v1-tiktok-video-transcript
+- id: scrapecreators.v1-tiktok-video-transcript
   added: '2026-07-28'
   capability: tiktok.video.captions
-  platform: tiktok
   method: GET
   path: /v1/tiktok/video/transcript
   name: "TikTok video transcript by URL — captions, subtitles"
@@ -3804,7 +3691,7 @@ endpoints:
     queryParams:
       url: https://www.tiktok.com/@stoolpresidente/video/7499229683859426602
   skipped: not called — $1.0000 would exceed this run's $45.00 budget
-- id: scrapecreators.x.v1-truthsocial-post
+- id: scrapecreators.v1-truthsocial-post
   added: '2026-07-28'
   platform: truthsocial
   method: GET
@@ -3824,7 +3711,8 @@ endpoints:
     queryParams:
       url: https://truthsocial.com/@realDonaldTrump/posts/114315219437063160
   skipped: not called — $1.0000 would exceed this run's $45.00 budget
-- id: scrapecreators.x.v1-truthsocial-profile
+- id: scrapecreators.v1-truthsocial-profile
+  people_data: true
   added: '2026-07-28'
   platform: truthsocial
   method: GET
@@ -3844,7 +3732,8 @@ endpoints:
     queryParams:
       handle: realDonaldTrump
   skipped: not called — $1.0000 would exceed this run's $45.00 budget
-- id: scrapecreators.x.v1-truthsocial-user-posts
+- id: scrapecreators.v1-truthsocial-user-posts
+  people_data: false
   added: '2026-07-28'
   platform: truthsocial
   method: GET
@@ -3879,9 +3768,8 @@ endpoints:
     queryParams:
       handle: realDonaldTrump
   skipped: not called — $1.0000 would exceed this run's $45.00 budget
-- id: scrapecreators.x.v1-twitch-clip
+- id: scrapecreators.v1-twitch-clip
   provenance: null
-  platform: twitch
   method: GET
   path: /v1/twitch/clip
   name: "Twitch clip by URL — video URLs, metadata"
@@ -3904,12 +3792,10 @@ endpoints:
       url: https://www.twitch.tv/staryuuki/clip/CloudySavageMarjoramRuleFive--ErzsYbE7UWvgCMQ?filter=clips&range=all&sort=time
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/scrapecreators.x.v1-twitch-clip.json
-  observed_time: 1.34
+  example_response: examples/scrapecreators.v1-twitch-clip.json
   capability: twitch.clip.detail
-- id: scrapecreators.x.v1-twitch-profile
+- id: scrapecreators.v1-twitch-profile
   added: '2026-07-28'
-  platform: twitch
   method: GET
   path: /v1/twitch/profile
   name: "Twitch profile by username — identity, links"
@@ -3933,9 +3819,8 @@ endpoints:
       handle: ishowspeed
   skipped: not called — $1.0000 would exceed this run's $45.00 budget
   capability: twitch.user.profile
-- id: scrapecreators.x.v1-twitch-user-schedule
+- id: scrapecreators.v1-twitch-user-schedule
   added: '2026-07-28'
-  platform: twitch
   method: GET
   path: /v1/twitch/user/schedule
   name: "Twitch stream schedule by username"
@@ -3954,9 +3839,8 @@ endpoints:
       handle: emongg
   skipped: not called — $1.0000 would exceed this run's $45.00 budget
   capability: twitch.user.schedule
-- id: scrapecreators.x.v1-twitch-user-videos
+- id: scrapecreators.v1-twitch-user-videos
   added: '2026-07-28'
-  platform: twitch
   method: GET
   path: /v1/twitch/user/videos
   name: "Twitch user videos by username — views, game info"
@@ -3983,9 +3867,8 @@ endpoints:
       handle: ishowspeed
   skipped: not called — $1.0000 would exceed this run's $45.00 budget
   capability: twitch.user.videos
-- id: scrapecreators.x.v1-twitter-community
+- id: scrapecreators.v1-twitter-community
   added: '2026-07-28'
-  platform: x
   method: GET
   path: /v1/twitter/community
   name: "X (Twitter) community details by URL"
@@ -4004,9 +3887,8 @@ endpoints:
       url: https://x.com/i/communities/1926186499399139650
   skipped: not called — $1.0000 would exceed this run's $45.00 budget
   capability: x.community.detail
-- id: scrapecreators.x.v1-twitter-community-tweets
+- id: scrapecreators.v1-twitter-community-tweets
   added: '2026-07-28'
-  platform: x
   method: GET
   path: /v1/twitter/community/tweets
   name: "X (Twitter) community tweets by URL"
@@ -4025,9 +3907,8 @@ endpoints:
       url: https://x.com/i/communities/1926186499399139650
   skipped: not called — $1.0000 would exceed this run's $45.00 budget
   capability: x.community.posts
-- id: scrapecreators.x.v1-twitter-tweet
+- id: scrapecreators.v1-twitter-tweet
   added: '2026-07-28'
-  platform: x
   capability: x.post.detail
   method: GET
   path: /v1/twitter/tweet
@@ -4055,9 +3936,8 @@ endpoints:
     queryParams:
       trim: 'false'
   skipped: not called — $1.0000 would exceed this run's $45.00 budget
-- id: scrapecreators.x.v1-twitter-tweet-transcript
+- id: scrapecreators.v1-twitter-tweet-transcript
   added: '2026-07-28'
-  platform: x
   method: GET
   path: /v1/twitter/tweet/transcript
   name: "X (Twitter) video tweet transcript by URL"
@@ -4076,15 +3956,14 @@ endpoints:
         required: false
         note: 'If we have a response in the cache that is this many days old or newer, return the cached response (0 credits, with "cached": true and a "cached_at" timestamp). Otherwise, scrape a live result (1 credit). [See the Cac...'
         example: 7d
-    note: "This endpoint targets a native video tweet URL. X Articles / posts whose media is only article-embedded video may return HTTP success with transcript: null while still charging the normal per-call credit — treat null as unsupported / no transcript available for that URL shape, not as a successful empty caption. For those posts, call scrapecreators.x.v1-twitter-tweet (tweet detail) first; if it exposes embedded video URLs, decide whether another transcript path applies. Observed; not a documented provider guarantee."
+    note: "This endpoint targets a native video tweet URL. X Articles / posts whose media is only article-embedded video may return HTTP success with transcript: null while still charging the normal per-call credit — treat null as unsupported / no transcript available for that URL shape, not as a successful empty caption. For those posts, call scrapecreators.v1-twitter-tweet (tweet detail) first; if it exposes embedded video URLs, decide whether another transcript path applies. Observed; not a documented provider guarantee."
   test_request:
     queryParams:
       url: https://x.com/TheoVon/status/1916982720317821050
   skipped: not called — $1.0000 would exceed this run's $45.00 budget
   capability: x.post.transcript
-- id: scrapecreators.x.v1-youtube-channel-videos
+- id: scrapecreators.v1-youtube-channel-videos
   added: '2026-07-28'
-  platform: youtube
   capability: youtube.channel.videos
   method: GET
   path: /v1/youtube/channel-videos
@@ -4128,9 +4007,8 @@ endpoints:
     queryParams:
       channelId: UC-9-kyTW8ZkZNDHQJ6FgpwQ
   skipped: not called — $1.0000 would exceed this run's $45.00 budget
-- id: scrapecreators.x.v1-youtube-channel-community-posts
+- id: scrapecreators.v1-youtube-channel-community-posts
   added: '2026-07-28'
-  platform: youtube
   capability: youtube.channel.posts
   method: GET
   path: /v1/youtube/channel/community-posts
@@ -4159,7 +4037,8 @@ endpoints:
     queryParams:
       channelId: UCX6OQ3DkcsbYNE6H8uQQuVA
   skipped: not called — $1.0000 would exceed this run's $45.00 budget
-- id: scrapecreators.x.v1-youtube-channel-lives
+- id: scrapecreators.v1-youtube-channel-lives
+  people_data: false
   added: '2026-07-28'
   platform: youtube
   method: GET
@@ -4189,7 +4068,8 @@ endpoints:
     queryParams:
       channelId: UCWsDFcIhY2DBi3GB5uykGXA
   skipped: not called — $1.0000 would exceed this run's $45.00 budget
-- id: scrapecreators.x.v1-youtube-channel-playlists
+- id: scrapecreators.v1-youtube-channel-playlists
+  people_data: false
   added: '2026-07-28'
   platform: youtube
   method: GET
@@ -4219,9 +4099,8 @@ endpoints:
     queryParams:
       channelId: UCX6OQ3DkcsbYNE6H8uQQuVA
   skipped: not called — $1.0000 would exceed this run's $45.00 budget
-- id: scrapecreators.x.v1-youtube-channel-shorts
+- id: scrapecreators.v1-youtube-channel-shorts
   added: '2026-07-28'
-  platform: youtube
   capability: youtube.channel.shorts
   method: GET
   path: /v1/youtube/channel/shorts
@@ -4255,9 +4134,8 @@ endpoints:
     queryParams:
       handle: starterstory
   skipped: not called — $1.0000 would exceed this run's $45.00 budget
-- id: scrapecreators.x.v1-youtube-community-post
+- id: scrapecreators.v1-youtube-community-post
   added: '2026-07-28'
-  platform: youtube
   capability: youtube.post.detail
   method: GET
   path: /v1/youtube/community-post
@@ -4276,7 +4154,7 @@ endpoints:
     queryParams:
       url: https://www.youtube.com/post/Ugkxvj2KoApYAXoqLWnKVr6zZe5JjeHrQeP8
   skipped: not called — $1.0000 would exceed this run's $45.00 budget
-- id: scrapecreators.x.v1-youtube-playlist
+- id: scrapecreators.v1-youtube-playlist
   added: '2026-07-28'
   platform: youtube
   method: GET
@@ -4296,9 +4174,8 @@ endpoints:
     queryParams:
       playlist_id: PLP32wGpgzmIlInfgKVFfCwVsxgGqZNIiS
   skipped: not called — $1.0000 would exceed this run's $45.00 budget
-- id: scrapecreators.x.v1-youtube-search
+- id: scrapecreators.v1-youtube-search
   added: '2026-07-28'
-  platform: youtube
   capability: youtube.search.videos
   method: GET
   path: /v1/youtube/search
@@ -4354,7 +4231,7 @@ endpoints:
     queryParams:
       sortBy: relevance
   skipped: not called — $1.0000 would exceed this run's $45.00 budget
-- id: scrapecreators.x.v1-youtube-search-hashtag
+- id: scrapecreators.v1-youtube-search-hashtag
   added: '2026-07-28'
   platform: youtube
   method: GET
@@ -4384,9 +4261,8 @@ endpoints:
     queryParams:
       hashtag: funny
   skipped: not called — $1.0000 would exceed this run's $45.00 budget
-- id: scrapecreators.x.v1-youtube-shorts-trending
+- id: scrapecreators.v1-youtube-shorts-trending
   added: '2026-07-28'
-  platform: youtube
   capability: youtube.trending.videos
   method: GET
   path: /v1/youtube/shorts/trending
@@ -4397,9 +4273,8 @@ endpoints:
   test_request:
     queryParams: {}
   skipped: not called — $1.0000 would exceed this run's $45.00 budget
-- id: scrapecreators.x.v1-youtube-video-comment-replies
+- id: scrapecreators.v1-youtube-video-comment-replies
   added: '2026-07-28'
-  platform: youtube
   capability: youtube.comment.replies
   method: GET
   path: /v1/youtube/video/comment/replies
@@ -4418,7 +4293,7 @@ endpoints:
     queryParams:
       continuationToken: "<omitted: expires>"
   skipped: not called — $1.0000 would exceed this run's $45.00 budget
-- id: scrapecreators.x.v1-youtube-video-sponsors
+- id: scrapecreators.v1-youtube-video-sponsors
   added: '2026-07-28'
   platform: youtube
   method: GET
@@ -4443,9 +4318,8 @@ endpoints:
     queryParams:
       url: https://www.youtube.com/watch?v=AVO0ifle-OU
   skipped: not called — $1.0000 would exceed this run's $45.00 budget
-- id: scrapecreators.x.v1-youtube-video-transcript
+- id: scrapecreators.v1-youtube-video-transcript
   added: '2026-07-28'
-  platform: youtube
   capability: youtube.video.captions
   method: GET
   path: /v1/youtube/video/transcript
@@ -4474,7 +4348,7 @@ endpoints:
     queryParams:
       url: https://www.youtube.com/watch?v=bjVIDXPP7Uk
   skipped: not called — $1.0000 would exceed this run's $45.00 budget
-- id: scrapecreators.x.v2-instagram-media-transcript
+- id: scrapecreators.v2-instagram-media-transcript
   added: '2026-07-28'
   platform: instagram
   method: GET
@@ -4498,8 +4372,7 @@ endpoints:
     queryParams:
       cache_max_age: 7d
   unverified: 'http 400: You must provide a url'
-- id: scrapecreators.x.v2-instagram-reels-search
-  platform: instagram
+- id: scrapecreators.v2-instagram-reels-search
   capability: instagram.search.reels
   method: GET
   path: /v2/instagram/reels/search
@@ -4532,11 +4405,9 @@ endpoints:
       query: dogs
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/scrapecreators.x.v2-instagram-reels-search.json
-  observed_time: 6.02
-- id: scrapecreators.x.v3-tiktok-profile-videos
+  example_response: examples/scrapecreators.v2-instagram-reels-search.json
+- id: scrapecreators.v3-tiktok-profile-videos
   added: '2026-07-28'
-  platform: tiktok
   capability: tiktok.user.videos
   method: GET
   path: /v3/tiktok/profile/videos

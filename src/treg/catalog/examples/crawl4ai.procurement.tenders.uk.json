@@ -1,0 +1,108 @@
+{
+  "data": {
+    "meta": {
+      "blocked": [],
+      "elapsed_ms": 3301,
+      "from_cache": false,
+      "llm_calls": 0,
+      "pages_fetched": 1,
+      "partial": false,
+      "warnings": [
+        "module: contracts-finder-tenders: 9 notices read, 6 rows"
+      ]
+    },
+    "recipe": "contracts-finder-tenders",
+    "usage": {
+      "boxes": [
+        "gate",
+        "recipe"
+      ],
+      "cache": "miss",
+      "engine": "recipe",
+      "lines": [
+        {
+          "about": "the call",
+          "boxes": [
+            "gate"
+          ],
+          "cache": "miss",
+          "call": "recipes",
+          "engine": "gate",
+          "units": 1
+        },
+        {
+          "attempts": 1,
+          "cache": "api",
+          "call": "scrape",
+          "engine": "api",
+          "units": 1,
+          "url": "https://www.contractsfinder.service.gov.uk/…"
+        }
+      ],
+      "units": 2
+    },
+    "version": 1
+  },
+  "next_cursor": "c1.sin.AZ9J1Ya0zUmqc7GHkrhl3a5HjNWn5BWG2iowSRv8tx-GwCwW8hZTfcbx32rB6_EEauhBOy8PYJWSJsfaAwmiVsbOQzgI6QbHEwmLQpprFGroLav55Vbui81p339pRGTaD2S8Ca9pRQXq6F6jjaV-IRm8M-K0b6dqAIYpquMPpyI2AYvjgw8aCugwayuEI5_xIr2SmaBvD4zrMR526Jyw87gOkJh7cdUsKuTZG18vIp9OKQrJCkt8IDihtr25Y7pY2HZPmQqNEGM",
+  "request_id": "req_ead7eb8569080e9c",
+  "rows": [
+    {
+      "source_id": "9395a3a9-6c94-4ff6-acb5-b027701ec127",
+      "source": "contracts-finder",
+      "title": "CA18816 - Wigan & Leigh College HR & Payroll Software",
+      "description": "HR & Payroll Software service requirement for Wigan & Leigh College.\r\n\r\nTo access this competition: \r\n\r\nRegistered:\r\nLogin to https://suppliers.multiquote.com and view the opportunity CA18816.\r\n\r\nNot registered:\r\nVisit https://suppliers.multiquote.com then register and quote CA18816 as the reason for registration. \r\n\r\n Any queries please contact MultiQuote on 020 3920 8054.",
+      "language": "en",
+      "buyer": "Wigan and Leigh College",
+      "country": "GB",
+      "place": "Any region",
+      "status": "open",
+      "notice_type": "Contract",
+      "published": "2026-12-21",
+      "deadline": "2027-01-28T12:00:00Z",
+      "value": 275000,
+      "currency": "GBP",
+      "value_kind": "estimated",
+      "winners": null,
+      "category_codes": [
+        "48450000"
+      ],
+      "category_scheme": "cpv",
+      "category": "Time accounting or human resources software package",
+      "procedure_id": null,
+      "ted_id": null,
+      "url": "https://www.contractsfinder.service.gov.uk/Notice/9395a3a9-6c94-4ff6-acb5-b027701ec127"
+    },
+    {
+      "source_id": "f18b1587-68e6-48b6-9c24-113073c5e97c",
+      "source": "contracts-finder",
+      "title": "CA18812 - Customer Relationship Management Platform (CRM)",
+      "description": "This further competition is being carried out to appoint a suitably experienced supplier to design, implement and support a Customer Relationship Management Platform (CRM) for The Bedford College Group. The solution must provide a secure, governed and scalable foundation for improved relationship management and engagement of external customers, our prospective learners, current learners, employers, stakeholders and partners.\r\n\r\nThe Group currently operates several disconnected processes and syst… [2581 chars total]",
+      "language": "en",
+      "buyer": "Bedford College",
+      "country": "GB",
+      "place": "Any region",
+      "status": "open",
+      "notice_type": "Contract",
+      "published": "2026-12-10",
+      "deadline": "2027-01-11T12:00:00Z",
+      "value": 800000,
+      "currency": "GBP",
+      "value_kind": "estimated",
+      "winners": null,
+      "category_codes": [
+        "48000000"
+      ],
+      "category_scheme": "cpv",
+      "category": "Software package and information systems",
+      "procedure_id": null,
+      "ted_id": null,
+      "url": "https://www.contractsfinder.service.gov.uk/Notice/f18b1587-68e6-48b6-9c24-113073c5e97c"
+    },
+    "… 1 more item(s) truncated"
+  ],
+  "took_ms": 3303,
+  "tool": "contracts-finder-tenders",
+  "usage": {
+    "credits": 0.64
+  }
+}

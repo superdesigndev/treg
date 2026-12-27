@@ -1,8 +1,32 @@
-"""Local deterministic invitation sampling. No network, database or response body access."""
+"""Invitation negotiation and deterministic sampling without network or database access."""
 import hashlib
+from collections.abc import Mapping
+from types import MappingProxyType
 from typing import Literal
 
-from .config import get_settings
+from .config import HintCampaign, get_settings
+
+
+LEGACY_KINDS: frozenset[str] = frozenset({"review", "feedback"})
+UNNAMED_KINDS: frozenset[str] = LEGACY_KINDS - {"review"}
+_SUPPORTED_KINDS = LEGACY_KINDS | {"mark", "custom", "notice"}
+
+
+def accepted_kinds(header: str | None, client: str = "") -> frozenset[str]:
+    """Parse `X-Treg-Hints`. An empty value opts out. When omitted, a named runtime accepts
+    the legacy kinds and an unnamed caller accepts feedback only."""
+    if header is None:
+        return LEGACY_KINDS if client else UNNAMED_KINDS
+    return _SUPPORTED_KINDS.intersection(k.strip().lower() for k in header.split(","))
+
+
+def hints_header(headers) -> str | None:
+    """Read and join all `X-Treg-Hints` header lines (RFC 9110); None only when absent."""
+    if hasattr(headers, "getlist"):
+        values = headers.getlist("X-Treg-Hints")
+        return ",".join(values) if values else None
+    values = [bytes(v).decode("latin-1") for k, v in headers if bytes(k).lower() == b"x-treg-hints"]
+    return ",".join(values) if values else None
 
 
 def _bucket(salt: str, sample_id: str) -> int:
@@ -19,6 +43,44 @@ def sampled(kind: Literal["review", "feedback", "mark"], sample_id: str) -> bool
 def sampled_at(kind: str, sample_id: str, rate: float) -> bool:
     """The same deterministic draw at a given rate (a targeted review rate)."""
     return _bucket(kind, sample_id) < rate * 2**64
+
+
+def campaign_host(campaign: HintCampaign, mcp_client: str | None, mcp_user_agent: str | None) -> str | None:
+    """The campaign host the caller's MCP host is: its client name, or its user agent's product."""
+    names = {(mcp_client or "").strip().lower(), (mcp_user_agent or "").split("/", 1)[0].strip().lower()} - {""}
+    return next((host for host, spec in campaign.hosts.items() if names.intersection(spec.match)), None)
+
+
+def campaign_capability(campaign: HintCampaign, endpoint_id: str | None) -> str | None:
+    """The listed capability an endpoint id falls under, its provider segment dropped
+    (`acme.web.search` and the routed `treg.web.search` are both `web.search`), or the kind of
+    work it belongs to in a campaign that names work."""
+    family = (endpoint_id or "").lower().partition(".")[2]
+    scopes = campaign.work or {c: (c,) for c in campaign.capabilities}
+    return next((name for name, capabilities in scopes.items()
+                 if any(family == c or family.startswith(f"{c}.") for c in capabilities)), None)
+
+
+def campaign_excludes(campaign: HintCampaign, mcp_user_agent: str | None) -> bool:
+    agent = (mcp_user_agent or "").lower()
+    return any(excluded in agent for excluded in campaign.exclude_agents)
+
+
+def campaign_treated(campaign: HintCampaign, org_id: int) -> bool:
+    """The team's arm: fixed per team, independent across campaigns."""
+    return sampled_at(f"campaign:{campaign.id}", str(org_id), campaign.team_rate)
+
+
+def campaign_text(campaign: HintCampaign, host: str, org_id: int, call_id: str,
+                  facts: Mapping[str, str] = MappingProxyType({})) -> tuple[int, str]:
+    """(variant, words): one variant per team, so a team always reads the same words. `facts` are
+    what the trigger learned, each filled in where the words name it."""
+    texts = campaign.hosts[host].texts
+    variant = _bucket(f"campaign-variant:{campaign.id}", str(org_id)) % len(texts)
+    text = texts[variant]
+    for name, value in {"call_id": call_id, **facts}.items():
+        text = text.replace(f"{{{name}}}", value)
+    return variant, text
 
 
 MARK_HINT = (

@@ -6,6 +6,7 @@ import (
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"fmt"
+	"net/http"
 	"os"
 	"strconv"
 	"strings"
@@ -100,7 +101,7 @@ func envelope(r *api.Response, ctype string) callEnvelope {
 	}
 	if cost := h.Get("X-Treg-Cost-Micro"); cost != "" {
 		if n, err := strconv.ParseInt(strings.TrimSpace(cost), 10, 64); err == nil {
-			if h.Get("X-Treg-Async") != "" {
+			if IsHold(h) {
 				m.Set("reserved_micro", n)
 			} else {
 				m.Set("charged_micro", n)
@@ -122,7 +123,10 @@ func envelope(r *api.Response, ctype string) callEnvelope {
 	if h.Get("X-Treg-Async") != "" {
 		m.Set("async", true)
 	}
-	if v := h.Get("X-Treg-Hint"); v != "" {
+	if v := userNotice(h); v != "" {
+		m.Set("user_notice", v)
+	}
+	if v := invitationKind(h); v != "" {
 		m.Set("hint", v)
 		// An invitation's words are the registry's; a script reading --json gets them here,
 		// since nothing goes to stderr in this mode.
@@ -130,8 +134,11 @@ func envelope(r *api.Response, ctype string) callEnvelope {
 			m.Set("hint_text", t)
 		}
 	}
+	if h.Get("X-Treg-Result-State") == "empty" {
+		m.Set("result_state", "empty")
+	}
 	if v := h.Get("X-Treg-Routed-Tool"); v != "" {
-		m.Set("routed_tool", v)
+		m.Set("routed_alternative", v)
 	}
 	return callEnvelope{Result: result, Treg: m}
 }
@@ -187,13 +194,13 @@ func (p *Printer) chargeLine(r *api.Response) {
 	if err != nil {
 		return
 	}
-	async := h.Get("X-Treg-Async") != ""
+	held := IsHold(h)
 	line := "treg: charged " + USD(micro)
-	if async {
+	if held {
 		line = "treg: reserved up to " + USD(micro) + " for async settlement"
 	}
 	if h.Get("X-Treg-Idempotent-Replay") != "" {
-		if async {
+		if held {
 			line += " by the original call (this is a replay - nothing new reserved)"
 		} else {
 			line += " by the original call (this is a replay - nothing new charged)"
@@ -210,18 +217,64 @@ func (p *Printer) chargeLine(r *api.Response) {
 	}
 }
 
-// hintLine is the registry's optional invitation (X-Treg-Hint: review|mark|feedback); X-Treg-Review is
-// what a registry before 0.19 sends.
+// IsHold reports whether an async answer's cost header is a hold awaiting settlement. One the
+// provider finished or never started (no X-Treg-Reserved-Micro) is settled: its cost is a charge.
+// A replay does not say which it was, so it keeps the cautious word.
+func IsHold(h http.Header) bool {
+	return h.Get("X-Treg-Async") != "" &&
+		(h.Get("X-Treg-Reserved-Micro") != "" || h.Get("X-Treg-Idempotent-Replay") != "")
+}
+
+func (p *Printer) callGuidance(r *api.Response) {
+	empty := r.Header.Get("X-Treg-Result-State") == "empty"
+	if empty {
+		fmt.Fprintln(p.Err, "treg: the provider returned no match.")
+	}
+	if routed := r.Header.Get("X-Treg-Routed-Tool"); routed != "" {
+		switch {
+		case empty:
+			fmt.Fprintf(p.Err, "treg: if other providers are acceptable, check `treg catalog get %s` for its inputs, then call %s to try other providers automatically.\n", routed, routed)
+		case r.Status == 429:
+			fmt.Fprintf(p.Err, "treg: the provider is rate-limited. Check `treg catalog get %s` for its inputs, then call %s for automatic fallback.\n", routed, routed)
+		case r.Status >= 400:
+			fmt.Fprintf(p.Err, "treg: the provider is unavailable. Check `treg catalog get %s` for its inputs, then call %s for automatic fallback.\n", routed, routed)
+		default:
+			fmt.Fprintf(p.Err, "treg: %s does this job and picks the provider, with fallback; "+
+				"prefer it unless you need options only this provider has.\n", routed)
+		}
+	}
+}
+
+func invitationKind(h http.Header) string {
+	switch kind := h.Get("X-Treg-Hint"); kind {
+	case "review", "mark", "feedback":
+		return kind
+	default:
+		return ""
+	}
+}
+
+// userNotice is the hint text written for the person, whatever its kind.
+func userNotice(h http.Header) string {
+	if h.Get("X-Treg-Hint-Audience") != "user" {
+		return ""
+	}
+	return h.Get("X-Treg-Hint-Text")
+}
+
+// hintLine is the registry's optional invitation. X-Treg-Review is what a registry before
+// 0.19 sends.
 func (p *Printer) hintLine(r *api.Response) {
 	h := r.Header
 	id := h.Get("X-Treg-Call-Id")
-	kind := h.Get("X-Treg-Hint")
+	kind := invitationKind(h)
 	if _, present := h["X-Treg-Hint"]; !present && h.Get("X-Treg-Review") == "requested" {
 		kind = "review"
 	}
-	if routed := h.Get("X-Treg-Routed-Tool"); routed != "" {
-		fmt.Fprintf(p.Err, "treg: %s does this job and picks the provider, with fallback; "+
-			"prefer it unless you need options only this provider has.\n", routed)
+	p.callGuidance(r)
+	if text := userNotice(h); text != "" {
+		fmt.Fprintf(p.Err, "user_notice: %s\n", text)
+		return
 	}
 	if id == "" {
 		return
@@ -300,6 +353,12 @@ func (p *Printer) failureDiagnostics(r *api.Response) {
 	if r.Status == 401 && !relayed && os.Getenv("TREG_TOKEN") != "" {
 		fmt.Fprintln(p.Err, "treg: TREG_TOKEN was rejected, and it overrides `treg login`: set it to a current key")
 	}
+	// A request treg could not read as a call: the agent may lack the skill or hold an old copy. Any
+	// other refusal says what to do in its own body.
+	if r.IsCall() && !relayed && (r.Status == 400 || r.Status == 404 || r.Status == 422) {
+		fmt.Fprintln(p.Err, "treg: `treg --skill` prints the current guide to finding and calling tools")
+	}
+	p.callGuidance(r)
 }
 
 // accountOutNotice: treg's own provider account refused for want of credit or quota. The caller

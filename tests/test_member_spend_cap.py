@@ -152,7 +152,7 @@ async def test_the_limit_refuses_when_spend_cannot_be_read(clients, platform_on,
     monkeypatch.setattr(ledger, "member_spent_since", _boom)
     for n in (1, 2, 3):
         r = await _call(clients, agent["token"], n)
-        assert r.status_code == 429 and r.json()["detail"]["error"] == "member_spend_cap_unavailable"
+        assert r.status_code == 503 and r.json()["detail"]["error"] == "member_spend_cap_unavailable"
     # Retrying the unavailable refusal did not use up the member's one call a day.
     monkeypatch.setattr(ledger, "member_spent_since", real)
     assert (await _call(clients, agent["token"], 4)).status_code == 200

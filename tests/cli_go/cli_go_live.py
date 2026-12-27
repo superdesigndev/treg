@@ -134,7 +134,10 @@ class LiveRegistry:
                 time.sleep(0.3)
         else:
             raise RuntimeError("the registry did not come up")
-        self.http = httpx.Client(base_url=self.url, headers={"X-Treg-Key-Protocol": "1"}, timeout=30)
+        self.http = httpx.Client(base_url=self.url, headers={"X-Treg-Key-Protocol": "1"}, timeout=30,
+                                 # uvicorn closes an idle connection after five seconds; a request
+                                 # sent on one at that moment is reset.
+                                 limits=httpx.Limits(max_keepalive_connections=0))
 
     def email_code(self, email: str) -> str:
         """The dev-mode sign-in code for `email`, asked for from an address of its own."""

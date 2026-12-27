@@ -67,3 +67,46 @@ func TestEveryInvitationPrintsTheRegistryTextWhenSent(t *testing.T) {
 		}
 	}
 }
+
+func TestUnknownInvitationIsIgnored(t *testing.T) {
+	h := http.Header{}
+	h.Set("X-Treg-Call-Id", "c_1")
+	h.Set("X-Treg-Hint", "compare")
+	h.Set("X-Treg-Hint-Text", "legacy invitation")
+	r := &api.Response{Status: 200, Header: h, Body: []byte(`{}`)}
+	var errOut bytes.Buffer
+	(&Printer{Err: &errOut}).hintLine(r)
+	if errOut.Len() != 0 {
+		t.Errorf("unexpected invitation: %q", errOut.String())
+	}
+	env := envelope(r, "application/json")
+	if env.Treg.Value("hint") != nil || env.Treg.Value("hint_text") != nil {
+		t.Error("unknown invitation in JSON envelope")
+	}
+}
+
+func TestAUserNoticeGoesBesideTheAnswerNeverIntoIt(t *testing.T) {
+	h := http.Header{}
+	h.Set("Content-Type", "application/json")
+	h.Set("X-Treg-Hint", "notice")
+	h.Set("X-Treg-Hint-Audience", "user")
+	h.Set("X-Treg-Hint-Text", "treg refunded $0.22 to your team's balance.")
+	r := &api.Response{Status: 200, Header: h, Body: []byte(`{"people":[]}`)}
+	for _, body := range []string{"application/json", "image/png"} {
+		h.Set("Content-Type", body)
+		var out, errOut bytes.Buffer
+		if err := (&Printer{Out: &out, Err: &errOut}).ShowCall(r); err != nil {
+			t.Fatal(err)
+		}
+		if got := errOut.String(); got != "user_notice: treg refunded $0.22 to your team's balance.\n" {
+			t.Errorf("%s stderr: %q", body, got)
+		}
+		if bytes.Contains(out.Bytes(), []byte("refunded")) {
+			t.Errorf("%s stdout carries the notice: %q", body, out.String())
+		}
+	}
+	env := envelope(r, "application/json")
+	if got := env.Treg.Value("user_notice"); got != "treg refunded $0.22 to your team's balance." {
+		t.Errorf("_treg.user_notice: %v", got)
+	}
+}

@@ -1,0 +1,100 @@
+{
+  "data": {
+    "meta": {
+      "blocked": [],
+      "elapsed_ms": 3286,
+      "from_cache": false,
+      "llm_calls": 0,
+      "pages_fetched": 1,
+      "partial": true,
+      "warnings": [
+        "module: threads-post: DhD-7YKEjlC · 10589 direct replies in all · 24 rows below the post on the page · Threads shows a visitor only the first replies"
+      ]
+    },
+    "recipe": "threads-post",
+    "usage": {
+      "boxes": [
+        "gate",
+        "recipe"
+      ],
+      "cache": "miss",
+      "engine": "recipe",
+      "lines": [
+        {
+          "about": "the call",
+          "boxes": [
+            "gate"
+          ],
+          "cache": "miss",
+          "call": "recipes",
+          "engine": "gate",
+          "units": 1
+        },
+        {
+          "attempts": 1,
+          "cache": "api",
+          "call": "scrape",
+          "engine": "api",
+          "units": 1,
+          "url": "https://www.threads.com/…"
+        }
+      ],
+      "units": 2
+    },
+    "version": 2
+  },
+  "partial": true,
+  "request_id": "req_9e5a5b885cbeeb09",
+  "rows": [
+    {
+      "kind": "post",
+      "id": "4054360848835164482",
+      "url": "https://www.threads.com/@zuck/post/DhD-7YKEjlC",
+      "text": "Welcome baby Leo! ❤️",
+      "posted": "2026-12-17T19:58:18Z",
+      "likes": 460968,
+      "replies": 10589,
+      "reposts": 2758,
+      "quotes": 393,
+      "reply_to_id": null,
+      "reply_to_user": null,
+      "link": null,
+      "images": [
+        "https://scontent-phl2-1.cdninstagram.com/v/t51.82787-15/958174126_18664168873058217_4515666456998533438_n.jpg?stp=dst-jpegr_e35_tt6&_nc_cat=1&ig_cache_key=NDA1NDM2MDgyNzUwMjk0MzA5Mw%3D%3D.3-ccb7-5&ccb=7-5&_nc_sid=58cdad&efg=eyJ2ZW5jb2RlX3RhZyI6IkNBUk9VU0VMX0lURU0ueHBpZHIuMTQ0MC5oZHIucmVndWxhcl9waG90by5DMy4hQWJDUXZnVFl1TjIifQ%3D%3D&_nc_ohc=nDLPPF8IY3AQ7kNvwG1FHIC&_nc_oc=AdrjV6jyS0zbw1sa0vIHei6S53cOUFCiXnHpzhuSiQ8IZYMauM-3RR4wSf5luQBNYsY&_nc_zt=23&_nc_ht=scontent-phl2-1.cdninstagram.com&_nc_gid=9D… [629 chars total]",
+        "https://scontent-phl2-1.cdninstagram.com/v/t51.82787-15/966320099_18664168882058217_1429177815063295379_n.jpg?stp=dst-jpegr_e35_tt6&_nc_cat=1&ig_cache_key=NDA1NDM2MDgyNjM4NzI1ODQ3Nw%3D%3D.3-ccb7-5&ccb=7-5&_nc_sid=58cdad&efg=eyJ2ZW5jb2RlX3RhZyI6IkNBUk9VU0VMX0lURU0ueHBpZHIuMTQ0MC5oZHIucmVndWxhcl9waG90by5DMy4hQWJDUXZnVFl1TjIifQ%3D%3D&_nc_ohc=7wrHWfwe7MIQ7kNvwHPFPrc&_nc_oc=AdqLR0nBXbW8HUUeQoeKousZnIBe_o_mkd8s4EHl2GuvewFzwJdi31BbHDrCb4RTbU4&_nc_zt=23&_nc_ht=scontent-phl2-1.cdninstagram.com&_nc_gid=9D… [629 chars total]",
+        "… 1 more item(s) truncated"
+      ],
+      "videos": [],
+      "username": "zuck",
+      "name": "Mark Zuckerberg",
+      "verified": true,
+      "avatar": "https://scontent.cdninstagram.com/v/example_avatar.jpg"
+    },
+    {
+      "kind": "reply",
+      "id": "4054525056650499983",
+      "url": "https://www.threads.com/@example_user/post/DhEkQ6mkteP",
+      "text": "▓ Baby’s first reaction seeing their parents",
+      "posted": "2026-12-18T01:24:33Z",
+      "likes": 12282,
+      "replies": 4,
+      "reposts": 3,
+      "quotes": 0,
+      "reply_to_id": "4054360848835164482",
+      "reply_to_user": "zuck",
+      "link": null,
+      "images": [],
+      "videos": [],
+      "username": "example_user",
+      "name": "Example User",
+      "verified": false,
+      "avatar": "https://scontent.cdninstagram.com/v/example_avatar.jpg"
+    },
+    "… 23 more item(s) truncated"
+  ],
+  "took_ms": 3289,
+  "tool": "threads-post",
+  "usage": {
+    "credits": 1.65
+  }
+}

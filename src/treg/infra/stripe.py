@@ -8,6 +8,9 @@ import stripe as stripe_sdk
 
 
 CUSTOMER_CREATE = "Customer.create"
+CUSTOMER_RETRIEVE = "Customer.retrieve"
+CUSTOMER_MODIFY = "Customer.modify"
+PAYMENT_METHOD_RETRIEVE = "PaymentMethod.retrieve"
 PAYMENT_INTENT_RETRIEVE = "PaymentIntent.retrieve"
 EVENT_LIST = "Event.list"
 CHECKOUT_SESSION_CREATE = "checkout.Session.create"
@@ -26,6 +29,10 @@ INVOICE_PAYMENT_LIST = "InvoicePayment.list"
 PAYMENT_INTENT_CREATE = "PaymentIntent.create"
 SETUP_INTENT_RETRIEVE = "SetupIntent.retrieve"
 
+# The SDK's default client waits 80 seconds for each attempt.
+TIMEOUT_S = 30
+stripe_sdk.default_http_client = stripe_sdk.new_default_http_client(timeout=TIMEOUT_S)
+
 CardError = stripe_sdk.CardError
 InvalidRequestError = stripe_sdk.InvalidRequestError
 StripeError = stripe_sdk.StripeError
@@ -34,6 +41,9 @@ StripeError = stripe_sdk.StripeError
 def _operation(name: str) -> Callable:
     operations = {
         CUSTOMER_CREATE: stripe_sdk.Customer.create,
+        CUSTOMER_RETRIEVE: stripe_sdk.Customer.retrieve,
+        CUSTOMER_MODIFY: stripe_sdk.Customer.modify,
+        PAYMENT_METHOD_RETRIEVE: stripe_sdk.PaymentMethod.retrieve,
         PAYMENT_INTENT_RETRIEVE: stripe_sdk.PaymentIntent.retrieve,
         EVENT_LIST: stripe_sdk.Event.list,
         CHECKOUT_SESSION_CREATE: stripe_sdk.checkout.Session.create,
@@ -74,7 +84,8 @@ CRYPTO_PAYMENT_VERSION = "2026-05-27.preview"
 
 
 def _raw(api_key: str, version: str, method: str, path: str, **params) -> dict:
-    client = stripe_sdk.StripeClient(api_key, stripe_version=version)
+    client = stripe_sdk.StripeClient(api_key, stripe_version=version,
+                                     http_client=stripe_sdk.default_http_client)
     return client.deserialize(client.raw_request(method, path, **params), api_mode="V1").to_dict()
 
 

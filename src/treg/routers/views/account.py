@@ -29,6 +29,8 @@ def home_help(state: dict) -> list[str]:
         out.append("treg config   # which registry this CLI talks to")
     elif state.get("registry_error"):
         out.append("treg   # again in a minute, the registry answered with a server error")
+    elif state.get("account_hint"):
+        out.append(state["account_hint"])
     elif not state.get("account"):
         out.append("treg login   # or treg login --token <key> with a team key")
     elif not state.get("team") and state.get("teams"):
@@ -51,6 +53,9 @@ def credential_refused(status: int, body: dict) -> dict:
     detail = body.get("detail")
     reason = detail if isinstance(detail, str) and detail else None
     if status == 401:
+        if reason == "disabled key":
+            return {"account": None, "account_error": "token rejected: disabled key",
+                    "account_hint": body.get("hint") or "A team admin can enable it in Team > API Keys."}
         return {"account": None, "account_error": "token rejected" + (f": {reason}" if reason else "")}
     return {"account": None, "account_error": "refused" + (f": {reason}" if reason else "")}
 
@@ -76,6 +81,8 @@ def balance(b: dict, *, team: str, autotopup: dict | None) -> str:
     billing is configured and the caller may read it."""
     lines = ["", f"  Balance  {usd(b['balance_micro'])}   ({b['balance_micro']} micro-USD)"
              + (f"   team {team}" if team else "")]
+    if b.get("signup_credit_note"):
+        lines += ["", f"  {b['signup_credit_note']}"]
     blocks = b.get("blocks") or []
     if blocks:
         lines += ["", "  credit"]
@@ -94,8 +101,9 @@ def balance(b: dict, *, team: str, autotopup: dict | None) -> str:
         for h in holds:
             lines.append(f"    {usd(h['amount_micro']):>10}  {h.get('endpoint_id') or '-'}")
     if autotopup and autotopup.get("enabled"):
+        cap = f"cap {usd(autotopup['monthly_cap_micro'])}/mo" if autotopup.get("monthly_cap_micro") else "no monthly cap"
         lines.append(f"  auto top-up  on - add {usd(autotopup['amount_micro'])} when it drops "
-                     f"below {usd(autotopup['threshold_micro'])}  (cap {usd(autotopup['monthly_cap_micro'])}/mo, "
+                     f"below {usd(autotopup['threshold_micro'])}  ({cap}, "
                      f"{usd(autotopup['month_spend_micro'])} used)")
     elif autotopup and autotopup.get("disabled_reason"):
         lines.append(f"  auto top-up off - {autotopup['disabled_reason']}. Run `treg topup --auto on` after "

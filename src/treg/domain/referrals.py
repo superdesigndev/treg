@@ -127,7 +127,7 @@ async def attribute(db: AsyncSession, *, user: User, org: Org, code: str) -> Ref
     is a signup and a referral must never be able to fail one.
     """
     code = normalize_code(code)
-    if not code or org is None or org.id is None or org.demo or org.public_demo:
+    if not code or org is None or org.id is None or org.demo:
         return None
     referrer = await user_by_code(db, code)
     if referrer is None or referrer.id is None or user.id is None:
@@ -438,7 +438,7 @@ async def credit_org_for(db: AsyncSession, user_id: int) -> Org | None:
     )).scalars().all()
     for m in memberships:
         org = await db.get(Org, m.org_id)
-        if org is not None and not org.demo and not org.public_demo and not org.suspended:
+        if org is not None and not org.demo and not org.suspended:
             return org
     return None
 

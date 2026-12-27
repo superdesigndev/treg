@@ -542,7 +542,7 @@ TEMPLATE = """<!doctype html>
     <span class="sp"></span>
     <a href="/resources">resources</a><a href="/tutorial">docs</a><a href="/llms.txt">llms.txt</a>
     <a href="https://github.com/superdesigndev/treg" target="_blank" rel="noopener">github &#8599;</a>
-    <a href="/terms">terms</a><a href="/privacy">privacy</a>
+    <a href="/terms">terms</a><a href="/privacy">privacy</a><!--hosted--><a href="https://trust.treg.to" target="_blank" rel="noopener">trust</a><!--/hosted-->
   </div>
 </footer>
 
@@ -605,7 +605,7 @@ TEMPLATE = """<!doctype html>
 }})();
 </script>
 <script src="/sitetrack.js"></script>
-<script src="/adtrack.js"></script>
+<script src="/click-id.js"></script>
 </body>
 </html>
 """
@@ -700,98 +700,15 @@ def build_page(path):
     return dest, len(page)
 
 
-HUB = """<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8"/>
-<meta name="viewport" content="width=device-width, initial-scale=1"/>
-<title>Resources: what your agent can do with treg.to</title>
-<meta name="description" content="Worked workflows for treg.to: SEO and search results, lead enrichment, social research, competitor ads and company data. Each one is a prompt you can copy and run."/>
-<link rel="canonical" href="{BASE}/resources"/>
-<link rel="icon" type="image/svg+xml" href="/favicon.svg"/>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Geist+Pixel&family=Inter:wght@400;450;500;600;650;700&family=DM+Mono:ital,wght@0,400;0,500;1,400&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/usecase.css"/>
-</head>
-<body data-page="hub">
-
-<div class="navwrap"><nav class="nav">
-  <a class="brand" href="/"><span class="glyph" aria-hidden="true"><svg viewBox="0 0 290 290"><rect width="140.5" height="140.5" rx="20"/><rect x="149.5" y="149.5" width="140.5" height="140.5" rx="20"/></svg></span> treg</a>
-  <div class="links">
-    <a class="hidem" href="/tutorial">docs</a>
-    <a class="hidem" href="https://github.com/superdesigndev/treg" target="_blank" rel="noopener">repo</a>
-    <a class="candy sm" href="/app?ref=hub">Start free</a>
-  </div>
-</nav></div>
-
-<header class="hero"><div class="wrap">
-  <div class="kicker">{ENDPOINTS} tools &middot; {PROVIDERS} providers &middot; one key</div>
-  <h1>What your agent can do with treg.to</h1>
-  <div class="lede"><p>Each of these is a job an agent can finish, a prompt you can copy, and what the
-  run actually cost when we made it. Pick the one that matches your work.</p></div>
-</div></header>
-
-<section><div class="wrap">
-  <div class="seclab">Workflows</div>
-  <div class="cards">
-{cards}
-  </div>
-</div></section>
-
-<section><div class="wrap">
-  <div class="seclab">Start anywhere</div>
-  <h2>Every one of them runs on the same key</h2>
-  <p>One token, one prepaid balance, no provider signup. New teams get $1.00 of free credit, enough
-  to finish most of the workflows above and still have change.</p>
-  <div class="ctas" style="justify-content:flex-start">
-    <a class="candy" href="/app?ref=hub">Start free</a>
-    <a class="ghostbtn" href="/llms.txt">Point an agent at it</a>
-  </div>
-</div></section>
-
-<footer>
-  <div class="foot-in">
-    <a class="brand" href="/"><span class="glyph" aria-hidden="true"><svg viewBox="0 0 290 290"><rect width="140.5" height="140.5" rx="20"/><rect x="149.5" y="149.5" width="140.5" height="140.5" rx="20"/></svg></span> treg</a>
-    <span class="note">100% open source</span>
-    <span class="sp"></span>
-    <a href="/resources">resources</a><a href="/tutorial">docs</a><a href="/llms.txt">llms.txt</a>
-    <a href="https://github.com/superdesigndev/treg" target="_blank" rel="noopener">github &#8599;</a>
-    <a href="/terms">terms</a><a href="/privacy">privacy</a>
-  </div>
-</footer>
-
-<script src="/sitetrack.js"></script>
-<script src="/adtrack.js"></script>
-</body>
-</html>
-"""
-
-
-def build_hub(rows):
-    cards = "\n".join(
-        f'    <a class="card" href="/use-cases/{slug}"><h4>{html.escape(h1)}</h4>'
-        f'<p>{html.escape(blurb)}</p></a>'
-        for slug, h1, blurb in rows)
-    dest = WEB / "resources.html"
-    page = HUB.replace("{cards}", cards)
-    dest.write_text(page)
-    return dest, len(page)
-
-
 def main():
     if not DIST.exists():
         raise SystemExit("run `python3 build.py` first")
-    total, rows = 0, []
+    total = 0
     for p in sorted(DIST.glob("0*.md")):
         dest, n = build_page(p)
         total += 1
         print(f"  {dest.relative_to(WEB.parent.parent.parent)}  {n:,} bytes")
-        fm, _ = frontmatter(p.read_text().split(CUT_AT)[0])
-        rows.append((PAGES[fm["page_id"]][0], fm.get("hub_title") or fm["h1"], fm.get("hub_blurb", "")))
-    d, n = build_hub(rows)
-    print(f"  {d.relative_to(WEB.parent.parent.parent)}  {n:,} bytes  (hub)")
-    print(f"built {total} pages + hub")
+    print(f"built {total} pages")
 
 
 if __name__ == "__main__":

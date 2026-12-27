@@ -7,6 +7,7 @@ sources:
   - src/treg/domain/catalog/routing/segments.py
   - src/treg/domain/catalog/routing/contracts.py
   - src/treg/domain/catalog/routing/paths.py
+  - src/treg/free_mail.py
   - src/treg/catalog/contracts.yaml
   - src/treg/application/call/call_errors.py
   - scripts/call_events_actionable_errors.sql
@@ -66,6 +67,16 @@ not keyed), carried so a sample can be traced to its stored body.
 | `service._routed_event` (once per routed parent, after `run_routed` returns or raises) | `call` | input from the caller's fields; answer from the router's core output; `served_by`, `tried_count`, `check_verdict` from `CallContext.route_summary` |
 | `asynctasks._finish_terminal`, and the worker's timed-out / retired-account releases | `async_terminal` | answer from the terminal poll body |
 
+A routed parent's `duration_ms` is the one reading its `callrecord` row gets, where it has a row (a
+sponsored call emits the event and writes no parent row). It starts on entering the routed branch,
+after authentication and the idempotency lookup, and covers that branch's suppression check, every
+child, check and wait, and reading the body unless it was read before: a call with an
+`Idempotency-Key` has its body read for the lookup, and that time is not counted. An answer's ends when the answer is assembled, before the children's holds
+settle; a failure's ends after the holds are released, and the failure may be a refusal made before
+any provider was asked. So compare latency only within one outcome. It is absent on a 202, whose
+ticket says nothing about time to an answer. `upstream_ms` is never set on a parent. An idempotent
+replay emits no event.
+
 Own tools and hub runs emit nothing of their own (a hub step is an ordinary catalog call and
 emits as one). Overflow children are not emitted. An own-key call whose answer streams
 through unbuffered has no answer columns, as it has no `hit` in `callrecord`.
@@ -73,7 +84,7 @@ through unbuffered has no answer columns, as it has no `hit` in `callrecord`.
 ## Linking
 
 `call_ref` is the call's `X-Treg-Call-Id`. A child's ref is its parent's plus a step
-(`:rN` waterfall attempt N, `:v` the check, `:u` the upgrade, `:pN` a routed poll, `:sN` a hub
+(`:rN` waterfall attempt N, `:v` the check (`:v2`, `:v3` later ones), `:n` the name lookup before a name check, `:u` the upgrade, `:pN` a routed poll, `:sN` a hub
 step, `:sN.M` item M of a hub `for_each` step); events carry `parent_ref`, `step` and
 `waterfall_position` parsed from it. An async task's submission
 (`async_submit`) and its outcome (`async_terminal`) share the submission's `call_ref`; the terminal
@@ -112,13 +123,18 @@ The stream has no map type; they travel as JSON objects (`json` columns):
   `next_page_token`, `after`, `page`, `offset`, `start` or `skip` that the endpoint declares with
   a type it can be: a number for a page or an offset (crawl4ai's Facebook `page` is a page name), a
   string or a number for a cursor. A declared page with `default: 0`, or `min: 0` and no default
-  of 1, counts from 0 (aiark, TheirStack). A routed parent's position is the caller's `cursor`,
+  of 1, counts from 0 (aiark, TheirStack). A provider that numbers results from one declares
+  `position: {offset: "zero_based(body.first)"}` so result 11 matches offset 10.
+  A routed parent's position is the caller's `cursor`,
   `page` or `offset`, kept in its route summary. A page number or an offset counts only as a
   whole number. No page, `page` 1, `page0` 0, `offset` 0 and an empty or `0` cursor are the
   first page and leave `input_id` as it was.
-  On an admission-only contract, an identity field typed `list` (a count over several companies)
+  On an admission-only contract, an identity field typed `array` (a count over several companies)
   is its values' set, each normalized, sorted and joined, so the same companies in another order
   hash the same and other companies do not.
+- A list in a field the contract may `split` (people.search `title`) gives a call its `input_type`
+  only when no other identity field is sent, and its `input_id` is over the set of values: `["CTO"]` is recorded,
+  and matched by route rules, as `"CTO"` is. Any other routed list field stays unrecorded.
 - `input_keys`: `{field: hmac}` for every identity field present after derivation.
 - `input_meta`: non-sensitive segments: `domain_class` (`company`, `webmail`, `edu`, `gov`) and
   `tld` of the input domain (or the email's), `calling_code` of an international input phone
@@ -126,13 +142,18 @@ The stream has no map type; they travel as JSON objects (`json` columns):
   segment set (`segments:` on the contract, below), plus `page_kind` and, for a page number or an
   offset, `page` on a later page (a cursor is opaque and not recorded). A routed
   parent also carries `route_order` and `route_retry_order` (what decided its order) and, with published rules on,
-  `route_rules_version` and `route_rule` ([route-rules.md](route-rules.md)).
+  `route_rules_version` and `route_rule`, plus `route_max_hops` and `route_stop` when the rule caps
+  the walk, and `route_variant` (with `route_variant_default` when the call named none and got the
+  default, and `route_variant_fallback` when that variant's rules did not order it) on a paid
+  routed call ([route-rules.md](route-rules.md)). A sponsored call carries
+  `funding` (`sponsored`) and `key_slot` (the platform key slot that served it)
+  ([policy-extensions.md](policy-extensions.md)).
 - `answer_keys`: `{field: hmac}` for output fields declared `analytics: key`.
 - `answer_values`: `{field: value}` for output fields declared `analytics: value`, as strings
   (capped length), exactly as the adapter produced them, plus `<field>_calling_code` beside every
   keyed phone (`phone_calling_code`), so a number's country is known when its provider names none.
   A direct call's answer is read as the Arena reads it (`safe_output`), except that a recorded
-  field the contract types `bool`, `int` or `float` keeps its value (`name_match`, `ported`).
+  field the contract types `boolean`, `integer` or `number` keeps its value (`name_match`, `ported`).
   A contract with a segment set that judges answers adds its row counts here (`rows`,
   `rows_company_match`, below) with `segments_version`.
 - `answer_flags`: derived from email-shaped keys: `is_role`, `free_mail`, and `domain_match`
@@ -156,8 +177,11 @@ hash the same:
 | Searches (`linkedin.search.*`, `reddit.search.posts`, `meta-ads.library.search`) | the query (`q`), or a person's name | at least one result row |
 | Lists about one subject (`companies.emails.list`, `people.decision_makers`, `reddit.post.comments`) | the domain, or the post (`post_id`, derived from its URL) | at least one row |
 | One object (`x.post.detail`, `linkedin.job.detail`) | its id, derived from its URL (`x_post_id`, `linkedin_job_id`) | the object is returned |
-| Answers (`web.answer`, `google.serp.ai_mode`, `ai-search.*.scrape`) | the question or prompt (`q`) | answer text is returned |
+| Answers (`web.answer`, `google.serp.ai_mode`) | the question or prompt (`q`) | answer text is returned |
 | Counts (`people.search.count`) | company domain and title | a count above zero |
+
+When a capability gains a routed endpoint, keep its existing identity first so direct and routed
+calls for the same question continue to produce the same `input_id`.
 
 Scoping filters (country, date window, sort, location) stay out of `input_id`; the ones declared
 `analytics: value` go to `input_meta`, so analysis can split by them. A status poll
@@ -173,7 +197,8 @@ and returns categories, each a word from the set's fixed vocabulary; `segment` a
 `input_meta` with `segments_version`, the set's version, which moves whenever a rule or a
 vocabulary changes. No title, query, name, place or domain is recorded, only the category it falls
 in. A filter already recorded as a value (`country`) keeps its own spelling; the set only adds
-keys. A direct or child call's request is read back through its adapter (`vendor_identity`).
+keys. A direct or child call's request is read back through its adapter (`vendor_identity`). A
+filter whose provider representation needs decoding can declare an `in_read` expression.
 Besides the `in` map, every field an `in_expr` sends where it can be found is read back
 (`field_paths`): each expression is run on placeholder values, and a field is read from the
 place its placeholder lands whole, provided it lands there alone, no other field's placeholder
@@ -194,7 +219,7 @@ so it records none rather than "none sent". The same function serves the event a
 a routed segment cannot disagree; the patterns are module constants, so an offline analysis can
 import them instead of keeping its own copy.
 
-`people_search` (version 2, which added `company_given`), each key always present unless noted:
+`people_search` (version 3: 2 added `company_given`, 3 the `rows_<check>_known` counts and city and metro-area locations), each key always present unless noted:
 
 | Key | Vocabulary | From |
 | --- | --- | --- |
@@ -229,15 +254,23 @@ gives nothing to judge by is absent, not zero; a request that cannot be read bac
 | `rows_with_profile_url` | rows with an `http(s)` profile URL on a dotted host | always with `rows` |
 | `rows_dup` | rows repeating an earlier row's person (same LinkedIn handle or URL, else same name and company) | always with `rows` |
 | `rows_company_match` | rows whose company domain is the asked `company_domain` (or a subdomain of it); a row with no domain, when its name minus a legal form (`Inc`, `GmbH`) is exactly the domain's first label (`MetaMask` is not meta.com) | `company_domain` was asked |
+| `rows_company_known` | rows with a company domain or name to judge | with `rows_company_match` |
 | `rows_title_match` | rows whose title has the asked title's `title_function` (a leader asked: an `executive` row) | the asked title has a function other than `other` |
-| `rows_country_match` | rows whose location names the asked country (by name, a US state, never a two-letter part) | the asked country is an ISO code or name |
+| `rows_title_known` | rows with a title | with `rows_title_match` |
+| `rows_country_match` | rows whose location names the asked country, read conservatively: every clue in it must point at one country, else it names none. A country name or US state in any part (`Paris, Texas`), with a last-part country code and any state code agreeing (`Lebanon, US`, `Washington, GB`, `Cuba, NY`, `Lebanon, PA` name none); otherwise a city, metro area or one-country region (`Greater Phoenix Area`), with every other part a known place, a state code (`Austin, TX`, `Bengaluru, KA`) or, last, a country code (`Paris, FR`) in that country. `London, ON`, `Mexico City, DF`, `Geneva, GE`, `Vancouver, US`, a code alone, a part we do not know (`Hyderabad, Sindh`) and a metro area across a border (`San Diego-Tijuana`) name none, and a place left after dropping a word is never read as a country (`Canada Bay` is in Australia). A code that is both a country and a US, Canadian, Australian, Indian or Brazilian state code (`CA`, `DE`, `SA`, `MH`, `RS`) names none unless a part spells the country out: once joined into text a provider's country code (`Durham, CA`) cannot be told from a state | the asked country is an ISO code or name |
+| `rows_country_known` | rows whose location names any country by the same reading | with `rows_country_match` |
+
+A row with nothing to judge (no company, no title, a location that is empty, `Remote` or a place
+the reading does not know) is unknown, not a mismatch: read a check as `match / known`, and
+`known / rows` as how much of the answer it could judge. Before version 3 only `match` was
+recorded and city or metro-area locations read as no country.
 
 Where an output field goes is declared on the contract (`contracts.yaml`), default `skip`:
 
 ```yaml
 output:
-  email: {type: str, required: true, analytics: key}
-  verified: {type: bool, analytics: value}
+  email: {type: string, required: true, analytics: key}
+  verified: {type: boolean, analytics: value}
 ```
 
 The parser refuses any other word, and a filter can never be a `key`. The public catalog contract
@@ -262,18 +295,21 @@ logger: `call_error` followed by JSON. `call_errors.emit` runs where an attempt'
 so each attempt logs once; the router's fallback covers a root nothing audited and `execute_call`
 a child. It is a log line, not a column.
 
+For HTTP calls refused by the main service during sponsored forwarding, `_refuse` records the
+failure kind and any recognized catalog id. Both `org_id` and `call_ref` are null at this point.
+
 | Field | Value |
 | --- | --- |
-| `org_id`, `call_ref`, `step` | the team, the `X-Treg-Call-Id`, and `r2`/`v`/`u`/`p1`/`s1` on a child, `s1.0` on a hub `for_each` item (null on a root) |
+| `org_id`, `call_ref`, `step` | the team, the `X-Treg-Call-Id`, and `r2`/`v`/`n`/`u`/`p1`/`s1` on a child, `s1.0` on a hub `for_each` item (null on a root) |
 | `road` | `catalog`, `routed` (the routed parent), `own_tool`, `hub`, `unresolved` |
 | `endpoint_id`, `provider`, `tier` | a catalog id (null when the name is not one), and the credential tier |
 | `status`, `refused_by` | the status of this attempt, and treg's refusal mechanism as the event's `refused_by` |
 | `by` | `upstream` when the provider answered or failed to (timeout, dropped connection), else `treg` |
-| `error_class` | `caller_input`, `caller_balance_or_cap`, `caller_policy`, `caller_auth`, `caller_provider_account`, `not_found`, `rate_limit`, `timeout`, `upstream_error`, `treg_capacity`, `treg_policy`, `our_provider_account`, `treg_error`, `payment_required` (an agent-payments 402 that asks a keyless caller to pay or prove its wallet, `refused_by: payment`), `other` |
-| `caller_side` | `true` for `caller_auth`, `caller_balance_or_cap`, `caller_policy`, `caller_provider_account` and `payment_required` |
+| `error_class` | `caller_input`, `caller_balance_or_cap`, `caller_policy`, `caller_auth`, `caller_provider_account`, `not_found`, `rate_limit`, `timeout`, `upstream_error`, `treg_capacity`, `treg_policy`, `our_provider_account`, `treg_error`, `caller_disconnected` (the caller closed the request before treg read its body; status 499), `payment_required` (an agent-payments 402 that asks a keyless caller to pay or prove its wallet, `refused_by: payment`), `other` |
+| `caller_side` | `true` for `caller_auth`, `caller_balance_or_cap`, `caller_policy`, `caller_provider_account`, `caller_disconnected` and `payment_required` |
 | `kind` | the failure kind treg raised, or its internal `log_kind` when it has one |
 | `signal` | the provider's documented error read from its answer, per `domain/capacity/signatures.py` |
-| `parameter`, `rule` | for treg's own refusal of a request: the field (`queryParams.limit`, `body.urls.0`, or `undeclared`) and the rule it broke (`required`, `type`, `enum`, `range`, `repeat`, `undeclared`, `json`, `fixed`, `platform`, `authorization_method`, `unsupported`) |
+| `parameter`, `rule` | for treg's own refusal of a request: the field (`queryParams.limit`, `body.urls.0`, or `undeclared`) and the rule it broke (`required`, `type`, `enum`, `range`, `repeat`, `undeclared`, `json`, `fixed`, `platform`, `authorization_method`, `unsupported`, and the parameter check's `length`, `array_length` and `items:<rule>` when it refuses) |
 
 `call_errors.classify` reads the class from the failure kind (`types.FAILURE_KINDS`), else
 `refused_by`, else the provider's documented error, else the status; `tests/test_call_errors.py`

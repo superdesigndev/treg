@@ -1,0 +1,67 @@
+{
+  "search_metadata": {
+    "id": "search_JBAO2bkaoPu7oXEno4n7XajE",
+    "status": "Success",
+    "created_at": "2026-12-13T23:59:19Z",
+    "request_time_taken": 0.43,
+    "parsing_time_taken": 0.02,
+    "total_time_taken": 0.45,
+    "request_url": "https://adstransparency.google.com?domain=tesla.com&region=ANYWHERE&preset-date=Last+30+days",
+    "html_url": "https://www.searchapi.io/api/v1/searches/search_JBAO2bkaoPu7oXEno4n7XajE.html",
+    "json_url": "https://www.searchapi.io/api/v1/searches/search_JBAO2bkaoPu7oXEno4n7XajE"
+  },
+  "search_parameters": {
+    "engine": "google_ads_transparency_center",
+    "domain": "tesla.com",
+    "time_period": "last_30_days",
+    "num": 40,
+    "region": "ANYWHERE"
+  },
+  "search_information": {
+    "total_results": 2000
+  },
+  "ad_creatives": [
+    {
+      "position": 1,
+      "id": "CR08687081984821821441",
+      "target_domain": "tesla.com",
+      "advertiser": {
+        "id": "AR17828074650563772417",
+        "name": "Tesla Inc."
+      },
+      "first_shown_datetime": "2026-09-25T20:12:10Z",
+      "last_shown_datetime": "2026-12-13T23:18:53Z",
+      "total_days_shown": 80,
+      "format": "text",
+      "image": {
+        "link": "https://tpc.googlesyndication.com/archive/simgad/17868818499058188519",
+        "height": 425,
+        "width": 348
+      },
+      "details_link": "https://adstransparency.google.com/advertiser/AR17828074650563772417/creative/CR08687081984821821441?region=ANYWHERE"
+    },
+    {
+      "position": 2,
+      "id": "CR16940143806257299457",
+      "target_domain": "tesla.com",
+      "advertiser": {
+        "id": "AR17828074650563772417",
+        "name": "Tesla Inc."
+      },
+      "first_shown_datetime": "2026-09-24T23:28:44Z",
+      "last_shown_datetime": "2026-12-13T23:17:54Z",
+      "total_days_shown": 80,
+      "format": "text",
+      "image": {
+        "link": "https://tpc.googlesyndication.com/archive/simgad/296248298601360149",
+        "height": 220,
+        "width": 348
+      },
+      "details_link": "https://adstransparency.google.com/advertiser/AR17828074650563772417/creative/CR16940143806257299457?region=ANYWHERE"
+    },
+    "… 38 more item(s) truncated"
+  ],
+  "pagination": {
+    "next_page_token": "Q2dvQVA3em1kZE5yOEJITEVoQkhFWVBxdjBrbWkrbVVaajBBQUFBQUdnbjgrR0hwK0gwT0xMND0="
+  }
+}

@@ -5,11 +5,10 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
-import math
+import os
 import tempfile
 import time
 import weakref
-from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from collections.abc import Callable
 from dataclasses import dataclass
 
@@ -20,11 +19,10 @@ from ... import adsconv, archive
 from ...config import get_settings
 from ...domain.capacity import events as capacity_events
 from ...domain.capacity import marks as capacity_marks
-from ...domain.capacity import overflow_spend as overflow_spend_ledger
 from ...domain.capacity import signatures as capacity_signatures
 from ...domain.capacity.view import view as capacity_view
 from ...domain import money as ledger
-from ...domain.asynctasks import json_path
+from ...domain.asynctasks import answered_on_submission, json_path
 from ...domain.money import settlement as settlement_basis
 from ...domain.catalog import store as catalog_store
 from ...infra.db import DB_BUSY_ERRORS, is_db_busy, session_maker
@@ -37,8 +35,8 @@ from ...timeutil import utcnow_naive as _utcnow_naive
 from .idempotency import _release_idempotent_claim
 from . import allowance as allowance_runtime
 from . import cost as call_cost
-from . import keyslots
-from .resolve import MarketplaceCall, _openmart_credits, _usd_to_micro
+from . import keyslots, trial
+from .resolve import MarketplaceCall
 from .types import GatewayFailed, UpstreamResponse
 
 
@@ -51,6 +49,9 @@ from .types import GatewayFailed, UpstreamResponse
 # is not to charge. Absorbing a rare few micro-USD is recoverable; over-billing out of an append-only
 # ledger is not.
 _NOT_THE_CALLERS_FAULT = frozenset({401, 402, 403, 405, 407, 408, 429})
+# A close that failed with one of these rolled back whole, so one fresh attempt is safe:
+# a deadlock victim, and a statement cancelled (by the money session's statement_timeout).
+_RETRIED_SQLSTATES = frozenset({"40P01", "57014"})
 
 
 def _consumes_blocks(*, billable: bool, actual_micro: int | None, reserved_micro: int | None) -> bool:
@@ -60,18 +61,6 @@ def _consumes_blocks(*, billable: bool, actual_micro: int | None, reserved_micro
     if actual_micro is not None:
         return actual_micro > 0
     return reserved_micro is None or reserved_micro > 0
-
-
-def _apify_call_fee_micro(mk: MarketplaceCall, cost: dict) -> int:
-    """The flat per-run charge, once per run the request starts. An actor that bills its start per
-    query (LinkedIn jobs: one actor-start per job title x location) names those body arrays in
-    `cost.call_fee_per`; each multiplies the fee by its length, an absent or empty one by one."""
-    fee = _usd_to_micro(float(cost.get("call_fee") or 0))
-    body = mk.request_data.get("body") if isinstance(mk.request_data, dict) else None
-    for path in cost.get("call_fee_per") or ():
-        items = body.get(str(path).removeprefix("body.")) if isinstance(body, dict) else None
-        fee *= max(1, len(items)) if isinstance(items, list) else 1
-    return fee
 
 
 def _platform_billable(status_code: int, cost_type: str) -> bool:
@@ -101,620 +90,35 @@ def _platform_billable(status_code: int, cost_type: str) -> bool:
 
 
 _PLATFORM_BODY_MAX = 8 * 1024 * 1024  # complete response evidence ceiling; free final downloads stream
-def _openmart_record_count(endpoint_id: str, doc: object) -> int | None:
-    """Count only the response containers verified for Openmart's synchronous data reads."""
-    if endpoint_id in (
-        "openmart.businesses.search",
-        "openmart.companies.enrich",
-    ):
-        if isinstance(doc, list):
-            return sum(item is not None for item in doc)
-        if isinstance(doc, dict) and isinstance(doc.get("data"), list):
-            return sum(item is not None for item in doc["data"])
-        return None
-    if endpoint_id == "openmart.companies.search":
-        if isinstance(doc, dict) and isinstance(doc.get("data"), list):
-            return sum(item is not None for item in doc["data"])
-        return None
-    if endpoint_id in (
-        "openmart.businesses.lookup.openmart",
-        "openmart.businesses.lookup.google-place",
-    ):
-        return sum(item is not None for item in doc.values()) if isinstance(doc, dict) else None
-    return None
-
-
-def _companyenrich_record_count(endpoint_id: str, doc: object) -> int | None:
-    """Rows returned by a CompanyEnrich search, floored at one. The provider bills each person or
-    company returned at the row's credits (2 a person, 1 a company, 5 a lookalike) and an empty
-    page at one row (catalog notes, verified live). The reserve is the requested `pageSize`, so
-    without counting an empty `{"items": []}` settled a whole page."""
-    if endpoint_id not in (
-        "companyenrich.people.search",
-        "companyenrich.people.search.scroll",
-        "companyenrich.companies.search",
-        "companyenrich.companies.similar",
-    ):
-        return None
-    if not isinstance(doc, dict):
-        return None
-    items = doc.get("items")
-    if not isinstance(items, list):
-        return None
-    # An empty page still bills one row's credits.
-    return max(len(items), 1)
-
-
-def _aviato_bulk_hits(rows: list) -> int:
-    """Rows of an Aviato bulk enrich answer that Aviato bills. Every lookup answers a row, and a
-    failed one is `{"lookupSuccessful": false}` with no record, which is free."""
-    return sum(1 for row in rows if isinstance(row, dict) and row.get("lookupSuccessful") is True)
-
-
-def _icypeas_bulk_found_count(endpoint_id: str, doc: object) -> int | None:
-    """FOUND rows in an Icypeas bulk answer. Icypeas bills per found item and a NOT_FOUND row is
-    free, while the reserve is the request's row count."""
-    if endpoint_id not in (
-        "icypeas.profile.url.bulk",
-        "icypeas.people.identity.resolve.bulk",
-        "icypeas.scrape.bulk",
-    ):
-        return None
-    if not isinstance(doc, dict):
-        return None
-    data = doc.get("data")
-    if not isinstance(data, list):
-        return None
-    return sum(1 for item in data if isinstance(item, dict) and item.get("status") == "FOUND")
-
-
-def _icypeas_search_row_count(endpoint_id: str, doc: object) -> int | None:
-    """Rows in an Icypeas lead-database search page (0.02 credit each), while the reserve is the
-    requested `pagination.size`: an empty page, or `success: false`, bills nothing."""
-    if endpoint_id not in ("icypeas.people.search", "icypeas.companies.search") or not isinstance(doc, dict):
-        return None
-    if doc.get("success") is False:
-        return 0
-    leads = doc.get("leads")
-    return len(leads) if isinstance(leads, list) else None
-
-
-def _serpstat_result_count(doc: object) -> int | None:
-    """Credits a Serpstat JSON-RPC answer bills, in rows. HTTP 200 carries both outcomes: an `error`
-    envelope (bad token, exhausted limit, "Data not found") bills nothing; a `result` bills per row
-    with the documented 1-credit minimum on an empty list. Rows live in `result.data[]`, or one
-    level deeper for getKeywordTop (`result.data.top[]`). Any other shape (results keyed by the
-    thing asked about) settles at the estimate rather than guessing a row count."""
-    if not isinstance(doc, dict):
-        return None
-    if doc.get("error"):
-        return 0
-    result = doc.get("result")
-    data = result.get("data") if isinstance(result, dict) else None
-    if isinstance(data, dict):
-        data = data.get("top")
-    if isinstance(data, list):
-        return max(len(data), 1)
-    return None
-
-
-def _spyfu_result_count(doc: object) -> int | None:
-    """Rows a SpyFu answer bills. Every endpoint answers `{"resultCount": N, "results": [...]}` and
-    SpyFu bills per row returned, so an empty list is free. Any other shape settles at the estimate."""
-    results = doc.get("results") if isinstance(doc, dict) else None
-    return len(results) if isinstance(results, list) else None
-
-
-def _rows_billed_micro(mk: MarketplaceCall, ep: dict | None, rows: int | None,
-                       credits_per_row: Decimal | None = None) -> int | None:
-    """What `rows` billed rows cost, never more than the hold. For a credit-priced row
-    `mk.unit_micro` is ONE provider credit, so it is scaled by the row's credits (`cost.value`:
-    2 per CompanyEnrich person, 10 per Icypeas reverse-email hit). Capped at the reserve because a
-    row whose catalog `unit` names an input entity (`call`, `keyword`, `domain`) reserves per thing
-    asked about, not per row returned: counting may only ever lower such a bill."""
-    if rows is None:
-        return None
-    raw = (ep or {}).get("cost") or {}
-    per_row = mk.unit_micro
-    if raw.get("currency") == "credit":
-        try:
-            credits = credits_per_row if credits_per_row is not None else Decimal(str(raw.get("value", 1)))
-            per_row = int(credits * mk.unit_micro)
-        except (InvalidOperation, ValueError):
-            return None
-    return min(rows * per_row, mk.estimate_micro)
-
-
-def _quickenrich_present(value) -> bool:
-    return isinstance(value, str) and value.strip().lower() not in ("", "n/a", "null", "none")
-
-
-def _quickenrich_cost_micro(mk: MarketplaceCall, doc: dict) -> int | None:
-    """Subscription credits at the frozen list rate, independent of the upstream plan fee."""
-    if mk.cost_type == "free":
-        return 0
-    data = doc.get("data")
-    if (mk.endpoint_id == "quickenrich.people.email.find" and isinstance(data, dict)
-            and not _quickenrich_present(data.get("email"))):
-        # QuickEnrich takes its credit for a phone-only answer too (meta.credits_used=1), but this
-        # is the pay-per-success EMAIL finder and the adapter calls that a miss: treg absorbs it.
-        return 0
-    meta = doc.get("meta")
-    if isinstance(meta, dict) and "credits_used" in meta:
-        credits = meta["credits_used"]
-        # The documented meter is whole credits. Reject booleans, negative and malformed usage.
-        return credits * mk.unit_micro if type(credits) is int and credits >= 0 else None
-    if "data" not in doc or doc.get("success") is not True:
-        return None
-    data = doc["data"]
-    if data is None or data == [] or data == {}:
-        return 0
-
-    if mk.endpoint_id == "quickenrich.people.search.domain" and isinstance(data, list):
-        if not all(isinstance(row, dict) for row in data):
-            return None
-        title = (mk.request_data.get("queryParams") or {}).get("title", "")
-        credits = (sum(_quickenrich_present(row.get("email")) or _quickenrich_present(row.get("employee_phone"))
-                       for row in data)
-                   if title else 1)
-        return credits * mk.unit_micro
-    if mk.endpoint_id == "quickenrich.companies.search" and isinstance(data, list):
-        return len(data) * mk.unit_micro if all(isinstance(row, dict) for row in data) else None
-    if isinstance(data, dict):
-        if mk.endpoint_id == "quickenrich.people.email.find":
-            return mk.unit_micro  # an email is present: the miss returned 0 above
-        if mk.endpoint_id == "quickenrich.people.phone.find" and "employee_phone" in data:
-            return int(_quickenrich_present(data["employee_phone"])) * mk.unit_micro
-        if mk.endpoint_id == "quickenrich.people.enrich":
-            return mk.unit_micro
-    return None
-
-
-def _prospeo_cost_micro(mk: MarketplaceCall, doc: dict) -> int | None:
-    """Settle from Prospeo's dedupe flags and endpoint-specific success fields."""
-    if doc.get("error") is True:
-        return 0
-    if doc.get("error") is not False:
-        return None
-    if mk.endpoint_id in ("prospeo.people.search", "prospeo.companies.search"):
-        if doc.get("free") is True:
-            return 0
-        results = doc.get("results")
-        if isinstance(results, list):
-            return int(bool(results)) * mk.unit_micro
-        return None
-    if mk.endpoint_id == "prospeo.search.suggestions":
-        return 0
-    if doc.get("free_enrichment") is True:
-        return 0
-    if doc.get("free_enrichment") is not False:
-        return None
-    if mk.endpoint_id == "prospeo.companies.enrich":
-        return mk.unit_micro if isinstance(doc.get("company"), dict) else 0
-    person = doc.get("person")
-    if not isinstance(person, dict):
-        return 0 if person is None else None
-    if mk.endpoint_id == "prospeo.people.enrich":
-        return mk.unit_micro if person else 0
-    if mk.endpoint_id == "prospeo.people.phone.find":
-        mobile = person.get("mobile")
-        if not isinstance(mobile, dict):
-            return 0 if mobile is None else None
-        value = mobile.get("mobile_international")
-        return mk.unit_micro if isinstance(value, str) and value.strip() else 0
-    if mk.endpoint_id == "prospeo.people.email.find":
-        email = person.get("email")
-        if not isinstance(email, dict):
-            return 0 if email is None else None
-        value = email.get("email")
-        return mk.unit_micro if isinstance(value, str) and value.strip() else 0
-    return None
-
-
-# Providers whose exact charge rides a response header, in provider credits (fx.yaml rate).
-# The multiplier makes the provider's sign convention explicit: most report a positive charge,
-# while AI Ark reports debits as negative `X-Credit` values.
-_CREDIT_HEADERS = {
-    "crustdata": ("x-credits-used", 1),
-    "cloro": ("x-credits-charged", 1),
-    "aiark": ("x-credit", -1),
-    "crawl4ai": ("x-c4-cost", 1),
-}
-
-
-def _usage_document(body: bytes):
-    """The document a `settle: usage` path reads: the JSON body, or, for an NDJSON stream, its LAST
-    line (a stream that closes with a summary line totalling the call)."""
-    try:
-        return json.loads(body)
-    except ValueError:
-        pass
-    last = next((ln for ln in reversed(body.splitlines()) if ln.strip()), b"")
-    try:
-        return json.loads(last) if last else None
-    except ValueError:
-        return None
 
 
 def _observed_cost_micro(mk: MarketplaceCall, body: bytes, headers=None) -> int | None:
-    """The provider's OWN reported charge for this call, in micro-USD, or None when it doesn't say.
+    """The provider's OWN reported charge for this call, in micro-USD, or None when it doesn't say."""
+    return call_cost.reported(mk.cost_terms, call_cost.document(body), headers)
 
-    For an oauth-billed `per_result` call (X reads), the response body IS the bill: X charges per
-    resource returned, so counting `data` beats trusting the estimate — a timeline asked for 100
-    posts that returned 7 settles at 7, and an empty page settles at zero. The count is capped at
-    the reserved estimate's row assumption only implicitly (a bigger-than-asked response charges
-    more, which `ledger.settle` handles as an overrun).
 
-    Providers that volunteer the number, in two different denominations:
-      - akta and leadmagic (`credits_consumed`): provider credits, converted through the
-        provider's credit rate (fx.yaml) — the same conversion `cost_view` uses, so a settle can't
-        disagree with the catalog's price. Akta is the one that NEEDS this: its enrich route is
-        priced per SECTION requested and its news route adds a per-article rider, so the catalog's
-        single estimate can only be an upper bound — the actual charge lives here. LeadMagic
-        answers a miss with 2xx and `credits_consumed: 0` (observed at verify time), so honouring
-        the field is what keeps a free miss from billing the estimate; it also reports fractions
-        (email verify is 0.25).
-      - Dropleads: REPORTED in provider credits through `credits_charged` for finder/verifier,
-        `credits_consumed` for people enrichment, or `credits.creditsDeducted` for company calls.
-        Each field uses the same Dropleads credit rate from fx.yaml.
-      - lusha: `billing.creditsCharged`, one level down — the same reported-credits contract,
-        including 0 on a 2xx miss (the captured people.enrich example IS one) and the 2-credit
-        company enrich. Converted through the lusha rate like the others.
-      - apollo: DERIVED, not reported. Apollo answers a miss with 2xx (`organization: null` or a
-        bare `{}` on enrich, an empty `organizations` page on search) and charges nothing for it, so
-        status-based billing alone would bill the caller for a response Apollo gave away. The body
-        says whether the charged thing came back; when it didn't, the call settles at 0.
+def rejected_submission_charge_micro(mk: MarketplaceCall, body: bytes, headers) -> int:
+    """The amount a 2xx response with no accepted task settles at on the call path."""
+    if (mk.settlement_basis.get("amount") or {}).get("non_deferred_charge"):
+        return settlement_basis.non_deferred_charge_micro(
+            mk.settlement_basis, call_cost.document(body))
+    return _observed_cost_micro(mk, body, headers) or 0
 
-      - crustdata / cloro / aiark: REPORTED in credits in a response HEADER (`_CREDIT_HEADERS`),
-        the only place the charge exists. AI Ark reports debits as negative `X-Credit` values; its
-        explicit -1 multiplier converts that convention to a nonnegative charge. cloro's
-        ChatGPT/Google routes price their include flags and US state targeting per request, so the
-        catalog value is an upper bound and the header is the bill.
-      - exa: REPORTED in dollars, `costDollars.total` on every 2xx body — the only place the
-        per-result and per-content riders exist.
-      - fiber-ai: REPORTED in credits, `chargeInfo.creditsCharged` on every envelope, honoured
-        for `method: charged-now` only (a poll repeats its job's charge). Error bodies carry no
-        `chargeInfo`, which is what keeps a 400/404 on a `per_call` profile fetch unbilled.
-      - apify: DERIVED by counting the dataset rows a run-sync call returns, plus the row's flat
-        `call_fee` for the actor start or compute the run bills regardless of rows.
-      - companyenrich / icypeas bulk and search / serpstat / thecompaniesapi search / findymail employees:
-        DERIVED by counting the rows the vendor bills for, priced at the row's credits and capped
-        at the hold (`_rows_billed_micro`): an empty answer never costs the requested page.
-    Everyone else settles at the estimate. A v2 row reads its own `settle.reported` instead."""
-    if mk.cost_terms is not None:
-        return call_cost.reported(mk.cost_terms, call_cost.document(body), headers)
-    provider = mk.provider
-    catalog = catalog_store.load()
-    ep = catalog.by_id.get(mk.endpoint_id)
-    cost = catalog.cost_view(ep.get("cost"), provider) if ep else None
-    if cost and cost.get("settle") == "quantity":
-        # The caller bought `quantity` units (a budget, a block of checks): the charge is what
-        # was bought, held exactly at reserve. A provider's own report for the call (often 0, as
-        # adding room is free on its side) must not turn a purchase into a free one. When the row
-        # names `quantity.applied`, the provider's answer must say the units were added: a retry
-        # it recognised (same purchase id, nothing added) settles at 0.
-        applied = (cost.get("quantity") or {}).get("applied")
-        if applied and _dig(_usage_document(body), applied) is not True:
-            return 0
-        return mk.estimate_micro
-    if cost and cost.get("settle") == "base" and cost.get("usd") is not None:
-        # The reserve can include documented request riders while the observed settlement remains
-        # the catalog base: Aviato simple search with enrich=true returns only id rows and charges
-        # the 0.25-credit base.
-        return _usd_to_micro(float(cost["usd"]))
-    header_spec = _CREDIT_HEADERS.get(provider)
-    if header_spec and headers is not None:
-        header_name, charge_multiplier = header_spec
-        # REPORTED in a response HEADER rather than the body: Crustdata's X-Credits-Used and
-        # cloro's X-Credits-Charged are positive charges; AI Ark's X-Credit is a negative debit.
-        # cloro omits the header on its free routes and on a failed extraction, both of which it
-        # does not bill. An absent header settles as unreported, at the estimate, not at zero.
-        raw = headers.get(header_name)
-        rate = catalog_store.load().credit_rates.get(provider)
-        try:
-            charged_credits = float(raw) * charge_multiplier
-        except (TypeError, ValueError):
-            charged_credits = -1
-        if math.isfinite(charged_credits) and charged_credits >= 0 and rate:
-            return _usd_to_micro(charged_credits * rate)
-    if not body:
-        return 0 if provider == "contactout" else None
+
+def answered_submission_charge_micro(mk: MarketplaceCall, status: int, body: bytes,
+                                     headers) -> int | None:
+    """The amount a 2xx whose provider started no job (`answered_on_submission`) settles at: what
+    the row declares for a non-deferred answer (Apollo's demographic credit when the answer carries
+    an email), never the job's price. None for any other answer, which settles as usual."""
+    if not (mk.async_descriptor and 200 <= status < 300):
+        return None
     try:
-        doc = json.loads(body)
+        document = json.loads(body)
     except (ValueError, UnicodeDecodeError):
-        return 0 if provider == "contactout" else None
-    if provider == "theirstack" and mk.endpoint_id in {
-        "theirstack.jobs.search", "theirstack.companies.search",
-        "theirstack.companies.technologies", "theirstack.companies.buying_intents",
-    }:
-        rows = doc.get("data") if isinstance(doc, dict) else None
-        if not isinstance(rows, list):
-            return None
-        if mk.endpoint_id in {"theirstack.jobs.search", "theirstack.companies.search"}:
-            return _rows_billed_micro(mk, ep, len(rows))
-        return mk.estimate_micro if rows else 0
-    if (provider == "valyu" and mk.endpoint_id.endswith(".search")
-            and isinstance(doc, dict)
-            and ("results" not in doc or doc["results"] == [])
-            and doc.get("total_deduction_dollars") is None):
-        # Search can answer 206 with no results and a null deduction (observed live).
-        # An omitted results key is also no evidence of a billable retrieval.
-        # A usage basis would otherwise settle at the reserved result count.
-        return 0
-    if provider == "you" and mk.endpoint_id == "you.web.contents" and mk.cost_type == "per_result":
-        # Contents returns one object per fetched page as a bare array. The request's URL count
-        # bounds the hold; count only pages the provider actually returned.
-        return _rows_billed_micro(mk, ep, len(doc) if isinstance(doc, list) else None)
-    if provider == "apify" and mk.cost_type == "per_result" and mk.unit_micro > 0:
-        # DERIVED: run-sync-get-dataset-items answers the bare dataset array, one billed event per
-        # row, and the run's start or compute charge is the catalog's flat `call_fee`. Apify's own
-        # usageTotalUsd trails a finished run by minutes, so the body is the only prompt evidence.
-        if not isinstance(doc, list):
-            return None
-        billed = len(doc) * mk.unit_micro + _apify_call_fee_micro(mk, cost or {})
-        # A run stops when its next event would pass maxTotalChargeUsd, and it may already have
-        # billed one event it never pushed as a row (seen live: 3 events, 2 rows), so a capped run
-        # lands within two rows of the hold; a plan-tier price below the catalog's lands there too.
-        # There the caller's own cap was reached, and that cap is the bill.
-        # ponytail: assumes at most one unpushed event per run; an actor that drops more under-bills.
-        return mk.estimate_micro if billed + 2 * mk.unit_micro >= mk.estimate_micro else billed
-    if provider == "openmart" and mk.cost_type == "per_result" and mk.unit_micro > 0:
-        records = _openmart_record_count(mk.endpoint_id, doc)
-        return None if records is None else _openmart_credits(records) * mk.unit_micro
-    if provider == "octen":
-        from . import octen
-        rates = mk.settlement_basis.get("octen_rates_micro")
-        if not isinstance(rates, dict):
-            return None
-        return octen.observed_micro(
-            mk.endpoint_id, rates, mk.request_data, doc, mk.estimate_micro)
-    if provider == "enrichlayer" and mk.settlement_basis.get("enrichlayer_rule"):
-        from . import enrichlayer
-        return enrichlayer.observed_micro(
-            mk.settlement_basis["enrichlayer_rule"],
-            mk.settlement_basis["enrichlayer_unit_micro"], doc, mk.estimate_micro)
-    if provider == "aviato" and mk.endpoint_id == "aviato.people.enrich.bulk":
-        if isinstance(doc, list) and mk.unit_micro > 0:
-            return _aviato_bulk_hits(doc) * mk.unit_micro
         return None
-    if provider == "companyenrich" and mk.cost_type == "per_result" and mk.unit_micro > 0:
-        return _rows_billed_micro(mk, ep, _companyenrich_record_count(mk.endpoint_id, doc))
-    if (provider == "icypeas" and isinstance(doc, dict) and doc.get("success") is False
-            and not doc.get("item") and not doc.get("file")):
-        return 0
-    if provider == "icypeas" and mk.cost_type == "per_result" and mk.unit_micro > 0:
-        body = mk.request_data.get("body") if isinstance(mk.request_data, dict) else None
-        # The scrape row carries the dearer profile rate; a company batch is 0.5 credit a hit.
-        company = mk.endpoint_id == "icypeas.scrape.bulk" and isinstance(body, dict) \
-            and body.get("type") == "company"
-        search_rows = _icypeas_search_row_count(mk.endpoint_id, doc)
-        if search_rows is not None:
-            return _rows_billed_micro(mk, ep, search_rows)
-        return _rows_billed_micro(mk, ep, _icypeas_bulk_found_count(mk.endpoint_id, doc),
-                                  Decimal("0.5") if company else None)
-    if provider == "serpstat" and isinstance(doc, dict) and doc.get("error"):
-        return 0
-    if provider == "serpstat" and mk.cost_type == "per_result" and mk.unit_micro > 0:
-        return _rows_billed_micro(mk, ep, _serpstat_result_count(doc))
-    if provider == "spyfu" and mk.cost_type == "per_result" and mk.unit_micro > 0:
-        return _rows_billed_micro(mk, ep, _spyfu_result_count(doc))
-    if provider == "thecompaniesapi":
-        # `simplified=true` returns a reduced record for zero credits on the endpoints that declare
-        # it (catalog notes); otherwise the company search bills one credit per company RETURNED,
-        # while the reserve is the requested `size`.
-        query_params = (mk.request_data.get("queryParams") or {}) if isinstance(mk.request_data, dict) else {}
-        declared = ((ep or {}).get("input") or {}).get("queryParams") or {}
-        if "simplified" in declared and str(query_params.get("simplified")).lower() == "true":
-            return 0
-        if mk.endpoint_id == "thecompaniesapi.companies.search" and mk.cost_type == "per_result" \
-                and mk.unit_micro > 0 and isinstance(doc, dict) and isinstance(doc.get("companies"), list):
-            return _rows_billed_micro(mk, ep, len(doc["companies"]))
-    if provider == "findymail" and mk.endpoint_id == "findymail.search.employees":
-        # One finder credit per contact RETURNED, and the body is the bare list: an empty `[]` is a
-        # free miss, where the estimate billed the hold.
-        if isinstance(doc, list) and mk.cost_type == "per_result" and mk.unit_micro > 0:
-            return _rows_billed_micro(mk, ep, sum(item is not None for item in doc))
+    if answered_on_submission(mk.async_descriptor, document) is None:
         return None
-    if not isinstance(doc, dict):
-        return 0 if provider == "contactout" else None
-    if mk.endpoint_id == "litescrape.google.serp.ai_overview" and doc.get("ai_overview") is None:
-        metadata = doc.get("search_metadata")
-        if isinstance(metadata, dict) and metadata.get("ai_overview_state") == "not_served":
-            return 0
-    reported = (ep.get("cost") or {}).get("reported_charge") if ep else None
-    if reported:
-        amount = _dig(doc, reported["path"])
-        if isinstance(amount, (int, float, str)) and not isinstance(amount, bool):
-            try:
-                value = Decimal(str(amount))
-                if value.is_finite() and value >= 0:
-                    unit_micro = (1_000_000 if reported["unit"] == "usd"
-                                  else mk.reported_charge_unit_micro)
-                    if unit_micro > 0:
-                        return int((value * unit_micro).quantize(
-                            Decimal("1"), rounding=ROUND_HALF_UP))
-            except (InvalidOperation, ValueError, OverflowError):
-                pass
-        status = doc.get("status")
-        if amount is None and type(status) is int and status >= 400:
-            # HarvestAPI answers a full queue (429) or no backend (503) as a 200 without `cost`.
-            return 0
-        # Missing or invalid charge evidence leaves the normal miss/base rules in force.
-    counted = (ep.get("cost") or {}).get("settle") if ep else None
-    if isinstance(counted, dict) and mk.unit_micro > 0:
-        rows = _dig(doc, counted["count"]["path"])
-        return _rows_billed_micro(mk, ep, len(rows) if isinstance(rows, list) else None)
-    if provider == "sumble":
-        credits = doc.get("credits_used")
-        # The request-time credit freezes the rate, including legitimate zero usage. Not
-        # `unit_micro`: on a per_success row that is the whole call (50 credits for a brief).
-        if type(credits) is int and credits >= 0:
-            return credits * mk.reported_charge_unit_micro
-        return None
-    if provider == "scrubby":
-        credits = doc.get("credits_used")
-        # Scrubby reports the exact per-call charge, including zero for a cached retry.
-        # The request-time credit freezes the supplied $/credit acquisition rate.
-        if type(credits) is int and credits >= 0:
-            return credits * mk.reported_charge_unit_micro
-        return None
-    if provider == "datagma":
-        # Datagma returns the exact charge as a numeric string, including zero for cached repeats
-        # and misses. Use the request-time credit so a later catalog price edit cannot change a
-        # call already in flight. Not `unit_micro`: on phone find that is all 30 credits.
-        raw = doc.get("creditBurn")
-        if isinstance(raw, (int, float, str)) and not isinstance(raw, bool):
-            try:
-                credits = Decimal(str(raw))
-                if credits.is_finite() and credits >= 0:
-                    return int((credits * mk.reported_charge_unit_micro).quantize(
-                        Decimal("1"), rounding=ROUND_HALF_UP))
-            except (InvalidOperation, ValueError, OverflowError):
-                pass
-        return None
-    if provider == "quickenrich":
-        return _quickenrich_cost_micro(mk, doc)
-    if provider == "prospeo":
-        return _prospeo_cost_micro(mk, doc)
-    if provider == "dropleads":
-        if mk.endpoint_id.startswith("dropleads.companies."):
-            info = doc.get("credits")
-            credits = info.get("creditsDeducted") if isinstance(info, dict) else None
-        elif mk.endpoint_id in (
-            "dropleads.people.email.find",
-            "dropleads.people.phone.find",
-            "dropleads.people.email.verify",
-        ):
-            credits = doc.get("credits_charged")
-            # Email Finder omits the numeric field on its explicit, free not-found answer.
-            if credits is None and mk.endpoint_id == "dropleads.people.email.find" \
-                    and doc.get("status") == "not_found":
-                credits = 0
-        else:
-            credits = doc.get("credits_consumed")
-        rate = catalog_store.load().credit_rates.get("dropleads")
-        if (isinstance(credits, (int, float)) and not isinstance(credits, bool)
-                and credits >= 0 and rate):
-            return int(credits * rate * 1_000_000 + 0.5)
-        return None
-    if provider == "aviato" and mk.endpoint_id == "aviato.companies.enrich.bulk":
-        rows = doc.get("companies")
-        if isinstance(rows, list) and mk.unit_micro > 0:
-            return _aviato_bulk_hits(rows) * mk.unit_micro
-        return None
-    if provider == "aviato" and cost and cost.get("settle") == "modifiers" and mk.unit_micro > 0:
-        # The request-time unit excludes catalog modifiers marked reserve_only. Bulk routes above
-        # multiply that unit by successful rows; a single route settles one such unit.
-        return mk.unit_micro
-    if mk.billed_oauth and mk.cost_type == "per_result" and mk.unit_micro > 0:
-        data = doc.get("data")
-        n = len(data) if isinstance(data, list) else (1 if data else 0)
-        return n * mk.unit_micro
-    if provider == "influencersclub" and mk.cost_type == "per_result" and mk.unit_micro > 0:
-        # Discovery bills per creator RETURNED. The `accounts` array is invisible to the generic
-        # counters. An envelope without `accounts` (an error shape) costs nothing.
-        rows = doc.get("accounts")
-        row_count = sum(item is not None for item in rows) if isinstance(rows, list) else 0
-        return _rows_billed_micro(mk, ep, row_count)
-    if provider == "contactout" and cost:
-        from . import contactout
-        return contactout.observed(cost, mk.request_data, doc)
-    if provider == "millionverifier" and mk.endpoint_id == "millionverifier.people.email.verify":
-        # Risky results receive automatic credit returns for eligible accounts. Keep the verdict
-        # as a routed answer, but never bill the caller for unknown/catch-all. `free` is the email
-        # service type, NOT a charge flag; `credits` is a delayed account balance, NOT usage.
-        # Misuse-flagged upstream accounts may lose credit-return eligibility; treg absorbs that
-        # exception instead of charging callers for a result advertised as free.
-        if doc.get("result") in ("unknown", "catch_all"):
-            return 0
-    if provider == "exa":
-        # REPORTED in dollars: every Exa response carries `costDollars.total` - the search base,
-        # the per-result rider beyond 10, deep-mode uplifts and each contents type summed. The
-        # catalog holds the base price; this is what makes a 20-result search settle at what Exa
-        # actually charged.
-        cost = doc.get("costDollars")
-        total = cost.get("total") if isinstance(cost, dict) else None
-        if isinstance(total, (int, float)) and not isinstance(total, bool) and total >= 0:
-            return int(total * 1_000_000 + 0.5)
-        return None
-    if provider in ("akta", "leadmagic"):
-        credits = doc.get("credits_consumed")
-        rate = catalog_store.load().credit_rates.get(provider)
-        if isinstance(credits, (int, float)) and not isinstance(credits, bool) and credits >= 0 and rate:
-            return int(credits * rate * 1_000_000 + 0.5)
-        return None
-    if provider == "lusha":
-        billing = doc.get("billing")
-        credits = billing.get("creditsCharged") if isinstance(billing, dict) else None
-        rate = catalog_store.load().credit_rates.get("lusha")
-        if isinstance(credits, (int, float)) and not isinstance(credits, bool) and credits >= 0 and rate:
-            return int(credits * rate * 1_000_000 + 0.5)
-        return None
-    if provider == "fiber-ai":
-        # REPORTED: every Fiber envelope carries `chargeInfo.creditsCharged` (the catalog header
-        # calls it the source of truth after a call), including 0 on a free identity resolve.
-        # Honoured only for `method: charged-now`: a poll answer repeats the credits the async
-        # process it belongs to was charged ("charged-for-async-process" — "polling itself is
-        # free"), and settling the poll at that number would bill the job twice. An error body
-        # (400/404) carries no `chargeInfo` at all and settles as unreported.
-        info = doc.get("chargeInfo")
-        credits = info.get("creditsCharged") if isinstance(info, dict) else None
-        rate = catalog_store.load().credit_rates.get("fiber-ai")
-        if (isinstance(info, dict) and info.get("method") == "charged-now" and rate
-                and isinstance(credits, (int, float)) and not isinstance(credits, bool) and credits >= 0):
-            return int(credits * rate * 1_000_000 + 0.5)
-        return None
-    if provider == "tomba" and mk.endpoint_id == "tomba.companies.emails.list":
-        # Live billing evidence: a non-empty page costs ceil(pageSize / 10) credits,
-        # even when fewer emails are returned. The catalog supplies the frozen credit price.
-        data = doc.get("data")
-        emails = data.get("emails") if isinstance(data, dict) else None
-        if isinstance(emails, list):
-            if not emails:
-                return 0
-            meta = doc.get("meta")
-            size = meta.get("pageSize") if isinstance(meta, dict) else None
-            if type(size) is int and size > 0 and mk.unit_micro > 0:
-                return ((size + 9) // 10) * mk.unit_micro
-        return None
-    if provider == "apollo":
-        # Only the shapes whose billing rule is documented and body-decidable: company enrichment
-        # (1 credit per organization returned, null on a miss) and company search (1 credit per
-        # non-empty PAGE). When those keys are present, decide here. When they are absent — a
-        # live companies.enrich miss is bare `{}`, and people enrichment's 1-9 credit range has
-        # neither key — do not return None: fall through so the GENERIC miss / adapter rule can
-        # zero a verified companies.enrich miss, while people enrichment still settles at the
-        # estimate (no organization keys, adapter miss is on `person`).
-        rate = catalog_store.load().credit_rates.get("apollo")
-        if rate:
-            for key in ("organization", "organizations"):
-                if key in doc:
-                    return int(rate * 1_000_000 + 0.5) if doc[key] else 0
-    # GENERIC miss rule: a `per_success` endpoint bills only when it found something, and the
-    # routing adapter (catalog/adapters.yaml, fixture-verified at load) already knows what "nothing"
-    # looks like in this provider's body.
-    if mk.cost_type == "per_success" and isinstance(doc, dict):
-        cat = catalog_store.load()
-        if (rule := (cat.by_id.get(mk.endpoint_id) or {}).get("expect")):
-            try:
-                if _dig(doc, rule["json_path"]) != rule.get("equals"):
-                    return 0
-            except Exception:  # noqa: BLE001
-                pass
-        adapter = cat.adapters.get(mk.endpoint_id)
-        if adapter is not None and adapter.verified:
-            try:
-                if adapter.is_miss(doc):
-                    return 0
-            except Exception:  # noqa: BLE001 — a predicate that cannot decide settles at the estimate
-                pass
-    return None
-
-
-def _dig(doc, dotted: str):
-    """The one dotted-path reader (`domain.asynctasks.json_path`), under the name settle grew up
-    with: an `expect` rule means at settle time exactly what it meant at verification time."""
-    return json_path(doc, dotted)
+    return rejected_submission_charge_micro(mk, body, headers)
 
 
 def _buffer_limit(message: str) -> GatewayFailed:
@@ -733,6 +137,12 @@ def _with_length(raw_headers, size: int) -> tuple[tuple[bytes, bytes], ...]:
 
 def _as_bytes(chunk) -> bytes:
     return chunk if isinstance(chunk, bytes) else str(chunk).encode("utf-8", "replace")
+
+
+def _truncated(response: UpstreamResponse, size: int) -> bool:
+    return response.truncated or any(
+        k.lower() == b"content-length" and (not v.isdigit() or len(v) > 20 or int(v) != size)
+        for k, v in response.raw_headers)
 
 
 async def _buffer_response(response: UpstreamResponse) -> tuple[UpstreamResponse, bytes]:
@@ -760,7 +170,8 @@ async def _buffer_response(response: UpstreamResponse) -> tuple[UpstreamResponse
         return None
 
     out = UpstreamResponse(response.status, _with_length(response.raw_headers, len(body)),
-                           buffered_body(), closed)
+                           buffered_body(), closed,
+                           truncated=_truncated(response, len(body)))
     return out, body
 
 
@@ -786,6 +197,141 @@ def _release_spool(file, claimed: int) -> None:
     _spool_in_use -= claimed
     if file is not None:
         file.close()
+
+
+class _SharedSpool:
+    """One relay reference plus one per upload. Each reader has its own offset."""
+
+    def __init__(self, file, claimed: int):
+        self.file = file
+        self.claimed = claimed
+        self.refs = 1
+
+    def acquire(self) -> Callable[[], None]:
+        if not self.refs:
+            raise ValueError("closed spool")
+        self.refs += 1
+        return self.release
+
+    def release(self) -> None:
+        self.refs -= 1
+        if not self.refs:
+            _release_spool(self.file, self.claimed)
+
+    async def _io(self, fn, *args):
+        # Cancellation cannot stop a dispatched syscall. Keep its fd live until it returns.
+        work = asyncio.get_running_loop().run_in_executor(None, fn, *args)
+        self.refs += 1
+        work.add_done_callback(lambda _: self.release())
+        return await asyncio.shield(work)
+
+    async def chunks(self):
+        offset = 0
+        while True:
+            chunk = await self._io(os.pread, self.file.fileno(), _SPOOL_CHUNK, offset)
+            if not chunk:
+                break
+            offset += len(chunk)
+            yield chunk
+
+
+def _copy_stream(response: UpstreamResponse, limit: int, complete: Callable[[_SharedSpool], None]) -> None:
+    """Tee a free download without delaying headers. Only a clean EOF can publish it."""
+    source, close = response.body_stream, response.close
+    settings = get_settings()
+
+    async def stream():
+        global _spool_in_use
+        try:
+            spool = _SharedSpool(tempfile.TemporaryFile(dir=settings.spool_dir or None, buffering=0), 0)
+        except OSError:
+            spool = None
+        try:
+            async for chunk in source:
+                if spool is not None:
+                    try:
+                        if (spool.claimed + len(chunk) > min(limit, settings.spool_max_bytes)
+                                or _spool_in_use + len(chunk) > settings.spool_budget_bytes):
+                            raise OSError("spool budget exceeded")
+                        spool.claimed += len(chunk)
+                        _spool_in_use += len(chunk)
+                        if await spool._io(spool.file.write, chunk) != len(chunk):
+                            raise OSError("short write")
+                    except OSError:
+                        spool.release()
+                        spool = None
+                yield chunk
+            if spool is not None and not _truncated(response, spool.claimed):
+                complete(spool)
+        finally:
+            if spool is not None:
+                spool.release()
+
+    wrapped = stream()
+
+    async def finish():
+        try:
+            await wrapped.aclose()
+        finally:
+            await close()
+
+    response.body_stream, response.close = wrapped, finish
+
+
+async def _mask_spool(spool: _SharedSpool, mask, limit: int):
+    """Return the spool as-is when no platform credential probe appears; else stream-mask to a fresh spool."""
+    if not mask:
+        return spool.claimed, spool.chunks(), None
+    max_len = mask.max_needle_bytes
+    overlap = max_len - 1
+    hit, tail = False, b""
+    async for chunk in spool.chunks():
+        window = tail + chunk
+        if mask.has_probe(window):
+            hit = True
+            break
+        tail = window[-overlap:] if overlap else b""
+    if not hit:
+        return spool.claimed, spool.chunks(), None
+
+    global _spool_in_use
+    settings = get_settings()
+    cap = min(limit, settings.spool_max_bytes)
+    masked = _SharedSpool(tempfile.TemporaryFile(dir=settings.spool_dir or None, buffering=0), 0)
+
+    async def write_part(part: bytes) -> None:
+        global _spool_in_use
+        if not part:
+            return
+        if masked.claimed + len(part) > cap or _spool_in_use + len(part) > settings.spool_budget_bytes:
+            raise OSError("spool budget exceeded")
+        masked.claimed += len(part)
+        _spool_in_use += len(part)
+        if await masked._io(masked.file.write, part) != len(part):
+            raise OSError("short write")
+
+    try:
+        pending = b""
+        guard = 2 * max_len - 1
+        async for chunk in spool.chunks():
+            pending += chunk
+            if len(pending) <= guard:
+                continue
+            if not mask.has_probe(pending[-guard:]):
+                await write_part(mask.mask(pending[:-overlap] if overlap else pending))
+                pending = pending[-overlap:] if overlap else b""
+            elif len(pending) >= 1024 * 1024:
+                rewritten = mask.mask(pending)
+                if overlap and len(rewritten) > overlap:
+                    await write_part(rewritten[:-overlap])
+                    pending = rewritten[-overlap:]
+                else:
+                    pending = rewritten
+        await write_part(mask.mask(pending))
+    except BaseException:
+        masked.release()
+        raise
+    return masked.claimed, masked.chunks(), masked.release
 
 
 def _project(document, paths: tuple[str, ...]) -> dict:
@@ -840,7 +386,7 @@ async def _spool_response(
     provider that inlines media in its JSON (Gemini's base64 images) can be metered. Returns the
     replay response, the evidence (a small JSON object of `keys`, b"" when the body is not a JSON
     object) and the body's size. The file is unlinked from creation, so a crash leaks nothing on
-    disk; the replay's close (or its garbage collection) closes it and returns its budget, once."""
+    disk; the last reader to close returns its budget."""
     global _spool_in_use
     settings = get_settings()
     file = None
@@ -889,16 +435,14 @@ async def _spool_response(
         _release_spool(file, claimed)
         raise
 
-    async def replay():
-        file.seek(0)
-        while chunk := await asyncio.to_thread(file.read, _SPOOL_CHUNK):
-            yield chunk
+    spool = _SharedSpool(file, claimed)
 
     async def close() -> None:
         release()
 
-    out = UpstreamResponse(response.status, _with_length(response.raw_headers, size), replay(), close)
-    release = weakref.finalize(out, _release_spool, file, claimed)
+    out = UpstreamResponse(response.status, _with_length(response.raw_headers, size), spool.chunks(), close,
+                           spool=spool, truncated=_truncated(response, size))
+    release = weakref.finalize(out, spool.release)
     return out, evidence, size
 
 
@@ -952,7 +496,9 @@ async def _read_whole_if_small(
     to `limit` (the archive's own body cap, 2 MB by default) before sending headers costs an
     own-key call the same bounded buffering a metered call already pays; an answer that does not
     fit streams on from the first byte past the limit and is NOT recorded — never a prefix. A
-    declared Content-Length above the limit skips the read entirely."""
+    declared Content-Length above the limit skips the read entirely. An upstream that fails during
+    the read is closed here, since no response carries it on; a cancelled read is left to the
+    caller's cancellation cleanup, which closes it."""
     declared = next((v for k, v in response.raw_headers if k.lower() == b"content-length"), None)
     if declared is not None:
         try:
@@ -964,15 +510,19 @@ async def _read_whole_if_small(
     consumed: list[bytes] = []
     size = 0
     complete = False
-    while size <= limit:
-        try:
-            chunk = await iterator.__anext__()
-        except StopAsyncIteration:
-            complete = True
-            break
-        raw = chunk if isinstance(chunk, bytes) else str(chunk).encode("utf-8", "replace")
-        consumed.append(raw)
-        size += len(raw)
+    try:
+        while size <= limit:
+            try:
+                chunk = await iterator.__anext__()
+            except StopAsyncIteration:
+                complete = True
+                break
+            raw = chunk if isinstance(chunk, bytes) else str(chunk).encode("utf-8", "replace")
+            consumed.append(raw)
+            size += len(raw)
+    except Exception:
+        await response.close()
+        raise
     if complete:
         body = b"".join(consumed)
 
@@ -1005,16 +555,20 @@ class SettleDecision:
 
 def decide_settle(
     mk: MarketplaceCall, status_code: int | None, body: bytes = b"", *, headers=None,
-    reason: str = "", observed_override: int | None = None, cached_repeat: bool = False,
+    reason: str = "", observed_override: int | None = None, cached_hit: bool = False,
+    cached_repeat: bool = False, cached_headers: dict | None = None,
 ) -> SettleDecision:
     """The decision half of `_platform_settle`: charge or release, and how much. Pure: no session,
-    no network; reads the catalog and settings of this checkout."""
-    if mk.cost_terms is not None:
-        billable, reason, observed, actual = _decide_v2(mk, status_code, body, headers, reason,
-                                                        observed_override)
-    else:
-        billable, reason, observed, actual = _decide_legacy(mk, status_code, body, headers, reason,
-                                                            observed_override)
+    no network; reads the catalog and settings of this checkout. `cached_headers` are the
+    reported-charge headers the archive stored with a hit's answer ({name: value or None}); a hit
+    whose snapshot stored none for the row's header settles with that figure unknown."""
+    header = ((mk.cost_terms.get("settle") or {}).get("reported") or {}).get("header")
+    if cached_hit and header and header.lower() in (cached_headers or {}):
+        # The figure the archive stored with this answer, read as the live answer read it.
+        stored = cached_headers[header.lower()]
+        headers, cached_hit = ({header: stored} if stored is not None else {}), False
+    billable, reason, observed, actual = _decide(mk, status_code, body, headers, reason,
+                                                 observed_override, cached_hit)
     repeat_percent = get_settings().archive_hit_repeat_price_percent
     if billable and cached_repeat and actual is not None:
         # The repeat price: the team already paid full price for this question once (live or
@@ -1039,18 +593,22 @@ def _capacity_release(mk: MarketplaceCall, status_code: int, headers, body: byte
     return f"capacity_{signal.kind}" if capacity_signatures.is_exhausting(signal) else ""
 
 
-def _decide_v2(mk: MarketplaceCall, status_code: int | None, body: bytes, headers, reason: str,
-               observed_override: int | None) -> tuple[bool, str, int | None, int | None]:
-    """The v2 settlement order (`call.cost`): no answer and a 3xx or 5xx release; a 4xx releases
-    unless it reports a charge and is the caller's fault; a 2xx is billed by `free_when`, the
-    reported charge, the outcome and `bill`, then the `settle` form; and an answer that would be
-    billed is released when it carries a capacity signature."""
+def _decide(mk: MarketplaceCall, status_code: int | None, body: bytes, headers, reason: str,
+            observed_override: int | None,
+            cached_hit: bool = False) -> tuple[bool, str, int | None, int | None]:
+    """The settlement order (`call.cost`): no answer and a 3xx or 5xx release; a 4xx releases
+    unless it reports a charge the row reads (`settle.reported.ok_only`) and is the caller's fault;
+    a 2xx is billed by `free_when`, the reported charge, the outcome and `bill`, then the `settle`
+    form; and an answer that would be billed is released when it carries a capacity signature. A
+    `cached_hit` has no provider headers, so a header-reported charge is unknown on it."""
     if status_code is None or not (200 <= status_code < 300 or 400 <= status_code < 500):
         return False, reason, None, None
     doc = call_cost.document(body)
     if 400 <= status_code < 500:
+        rule = (mk.cost_terms.get("settle") or {}).get("reported") or {}
         figure = (observed_override if observed_override is not None
-                  else call_cost.reported(mk.cost_terms, doc, headers))
+                  else None if rule.get("ok_only")
+                  else call_cost.reported(mk.cost_terms, doc, headers, archived=cached_hit))
         billable = bool(figure) and status_code not in _NOT_THE_CALLERS_FAULT
         observed = actual = figure if billable else None
         if not billable and _platform_billable(status_code, mk.cost_type):
@@ -1062,57 +620,37 @@ def _decide_v2(mk: MarketplaceCall, status_code: int | None, body: bytes, header
         billable = True
         observed, actual = call_cost.charge(
             mk.cost_terms, mk.settlement_basis, mk.estimate_micro, status_code, doc, raw=body,
-            headers=headers, request_data=mk.request_data)
+            headers=headers, request_data=mk.request_data, archived=cached_hit)
     if billable and (capacity := _capacity_release(mk, status_code, headers, body)):
         return False, capacity, None, None
     return billable, reason, observed, actual
 
 
-def _decide_legacy(mk: MarketplaceCall, status_code: int | None, body: bytes, headers, reason: str,
-                   observed_override: int | None) -> tuple[bool, str, int | None, int | None]:
-    billable = status_code is not None and _platform_billable(status_code, mk.cost_type)
-    if billable and mk.tier == "platform":
-        # A 4xx the status set calls the caller's fault, or even a 2xx (Icypeas' 200 "insufficient
-        # credits"), may still be OUR account running dry in a
-        # vendor's own dialect (Apollo's 422 "Insufficient credits"). Ask the signature table before
-        # charging: billing it would take the caller's money for treg's empty account, and once
-        # overflow serves the same request through an aggregator they would pay twice. (The
-        # overflow child never reaches here with such a body: `with_vendor_verdict` diverts it.)
-        signal = capacity_signatures.classify(mk.provider, status_code, headers, body[:4096])
-        if capacity_signatures.is_exhausting(signal):
-            billable, reason = False, f"capacity_{signal.kind}"
-    # `observed_override`: the overflow child cycle knows its cost from the aggregator's envelope, not
-    # from the vendor body - the caller pays exactly that, whatever the vendor's own billing shape.
-    observed = ((observed_override if observed_override is not None
-                 else _observed_cost_micro(mk, body, headers)) if billable else None)
-    if billable and status_code >= 400 and not observed:
-        # A rejected request is billed on the provider's word, never on the estimate. The estimate
-        # prices a SERVED call; a 4xx served nothing, and a `per_call` rate card does not say the
-        # vendor takes a credit for a request it bounced at validation. When the body carries the
-        # vendor's own charge (`credits_charged`, `chargeInfo.creditsCharged`, `cost`…) and it is
-        # non-zero, the caller pays exactly that; when the vendor is silent or says 0, the hold is
-        # released — the same "when unclear, don't charge" rule `_NOT_THE_CALLERS_FAULT` follows.
-        billable, observed, reason = False, None, f"rejected_unbilled_{status_code}"
-    # A provider-reported zero (an adapter miss, a failed `expect` envelope, an explicit zero
-    # charge) is a fact about THIS answer and outranks any frozen basis: a price table says what a
-    # success costs, and this was not one.
-    # A `settle: usage` endpoint reads the provider's own charge from the answer (the async worker
-    # hands the terminal document; a synchronous call hands its body the same way, or a per-usage
-    # endpoint would settle at the reserve ceiling instead of the reported charge).
-    terminal = None
-    if billable and (mk.settlement_basis.get("amount") or {}).get("kind") == "usage" and body:
-        terminal = _usage_document(body)
-    actual = ((0 if observed == 0 else settlement_basis.settle(
-        mk.settlement_basis, {"observed_micro": observed, "terminal": terminal})) if billable else None)
-    return billable, reason, observed, actual
+async def _record_free_tag_calls(org_id: int, call_ref: str, tags: dict[str, str]) -> None:
+    """A tagged holdless call's $0 tag rows, on their own short session outside money admission.
+    Never raises: a lost row costs one call in a per-tag count, not money."""
+    try:
+        async with session_maker() as db:
+            ledger.record_free_tag_calls_in_transaction(db, org_id, call_ref, tags)
+            await db.commit()
+    except Exception:
+        logging.getLogger("treg.ledger").exception(
+            "holdless_tag_rows_lost org_id=%s call_ref=%s", org_id, call_ref)
+
+
+def _paid_nothing(decision: SettleDecision) -> bool:
+    """No provider-reported cost and nothing billable: the call cost the provider account nothing,
+    whatever share of a charge the team's balance could then cover."""
+    return not decision.observed_micro and not (
+        decision.billable and (decision.actual_micro or decision.charged_micro))
 
 
 async def _platform_settle(
     mk: MarketplaceCall, status_code: int | None, body: bytes = b"", *, headers=None,
     reason: str = "", finalized: Callable[[], None] | None = None,
-    observed_override: int | None = None, overflow_spend: tuple[str, int, int] | None = None,
+    observed_override: int | None = None, overflow_via: str | None = None,
     archive_use: tuple[int, str] | None = None, cached_hit: bool = False,
-    cached_repeat: bool = False,
+    cached_repeat: bool = False, cached_headers: dict | None = None,
 ) -> tuple[int, int | None]:
     """Close the hold for a metered call → (charged_micro, observed_micro). `charged_micro` is what
     actually hit the org's balance (0 on a release) — the number the Activity feed must show, because
@@ -1131,46 +669,81 @@ async def _platform_settle(
     turn a served call into a 500. A hold that fails to close is not lost money either — the reaper
     releases it, which errs in the org's favour. Runs on its OWN session because the request's session
     may be mid-rollback from the very error we are releasing for."""
+    await trial.finish_place(mk, keep=trial.keeps_place(status_code, cached_hit=cached_hit))
     if mk.metered and mk.holdless:
         decision = decide_settle(mk, status_code, body, headers=headers, reason=reason,
-                                 observed_override=observed_override, cached_repeat=cached_repeat)
-        if decision.charged_micro:
+                                 observed_override=observed_override, cached_hit=cached_hit,
+                                 cached_headers=cached_headers, cached_repeat=cached_repeat)
+        mk.settled_free = _paid_nothing(decision)
+        if mk.sponsored:
+            mk.sponsored_charge_micro = decision.charged_micro
+            raw_cost = (max(0, int(mk.estimate_micro if decision.actual_micro is None
+                                   else decision.actual_micro))
+                        if decision.billable else 0)
+            mk.sponsored_cost_micro = raw_cost
+            if decision.billable and raw_cost > mk.held_micro:
+                logging.getLogger("treg").error(
+                    "event=sponsored_charged_above_price endpoint=%s provider=%s actual_micro=%s "
+                    "price_micro=%s", mk.endpoint_id, mk.provider, raw_cost, mk.held_micro)
+        elif decision.charged_micro:
             logging.getLogger("treg.ledger").error(
                 "holdless call on %s computed a charge of %s micro; nothing was held, treg absorbs it",
                 mk.endpoint_id, decision.charged_micro)
+        tagged, mk.holdless_tags = mk.holdless_tags, None
+        if tagged is not None and decision.billable:
+            await _record_free_tag_calls(mk.payer_org_id, *tagged)
         if finalized is not None:
             finalized()
         return 0, decision.observed_micro
     if not mk.metered or not mk.call_id:
         return 0, None
     decision = decide_settle(mk, status_code, body, headers=headers, reason=reason,
-                             observed_override=observed_override, cached_repeat=cached_repeat)
+                             observed_override=observed_override, cached_hit=cached_hit,
+                             cached_headers=cached_headers, cached_repeat=cached_repeat)
+    mk.settled_free = _paid_nothing(decision)
     billable, reason, observed, actual = (
         decision.billable, decision.reason, decision.observed_micro, decision.actual_micro)
     repeat_percent = decision.repeat_percent
-    # `overflow_spend` = (aggregator, adjustment from the budget reservation, delta vs treg's direct
-    # price): folded into the SAME settle transaction, the one allowlisted overflow write
-    # (`overflow_spend_in_settle`). It is recorded even when the vendor response is not billable to
-    # the caller because the aggregator's prepaid account still incurred the cost.
+    # `overflow_via`: the aggregator that served this overflow child and reported its price.
     call_id, mk.call_id = mk.call_id, None  # closing is once-only, even if two paths try
     charged = 0
+    deferrable = mk.deferred is not None and billable and status_code is not None
+    meta = {"provider": mk.provider, "status_code": status_code, "cost_type": mk.cost_type,
+            "cost_source": ("aggregator" if overflow_via is not None else
+                            "provider" if observed is not None else
+                            mk.settlement_basis.get("amount", {}).get("kind", "estimate")),
+            **({"served_via": f"overflow:{overflow_via}"} if overflow_via else {}),
+            **({"cached": True, "cache_price_percent": repeat_percent if cached_repeat else 100}
+               if cached_hit else {})}
+    if mk.allowance_epoch is not None and mk.allowance_tags:
+        meta["tags"] = dict(mk.allowance_tags)
+    if mk.allowance_epoch is not None and deferrable:
+        # A routed child that took from the allowance: its parent charges or gives back the take
+        # (`close_deferred`), as it settles or releases a deferred hold.
+        epoch, mk.allowance_epoch = mk.allowance_epoch, None
+        mk.allowance_marked = False
+        mk.deferred.append(DeferredSettle(
+            call_id=call_id, billable=billable, actual_micro=actual, archive_use=archive_use,
+            payer_org_id=mk.payer_org_id, reserved_micro=mk.reserved_micro,
+            reserved_at=mk.reserved_at, reason=reason or f"not_billable_{status_code}",
+            meta=meta, epoch=epoch, endpoint_id=mk.endpoint_id))
+        if finalized is not None:
+            finalized()
+        return decision.charged_micro, observed
     if mk.allowance_epoch is not None:
         # Reserved from the team's allowance: there is no hold to close. The charge is queued
         # and the unused part goes back to the counter; a release writes nothing at all.
         epoch, mk.allowance_epoch = mk.allowance_epoch, None
+        marked, mk.allowance_marked = mk.allowance_marked, False
+        mk.allowance_charged = billable
         charged = await allowance_runtime.finish(
             mk.payer_org_id, call_id, epoch, mk.reserved_micro or 0, endpoint_id=mk.endpoint_id,
             billable=billable, actual_micro=actual, archive_use=archive_use if billable else None,
-            meta={"provider": mk.provider, "status_code": status_code, "cost_type": mk.cost_type,
-                  "cost_source": ("provider" if observed is not None else
-                                  mk.settlement_basis.get("amount", {}).get("kind", "estimate")),
-                  **({"cached": True, "cache_price_percent": repeat_percent if cached_repeat else 100}
-                     if cached_hit else {})})
+            marked=marked, meta=meta)
         if finalized is not None:
             finalized()
         return charged, observed
-    if (mk.deferred is not None and billable and overflow_spend is None and observed_override is None
-            and status_code is not None):
+    if deferrable:
         # A routed child: the parent decides whether the caller pays (a routed call that fails
         # charges nothing). Leave the hold open, hand the parent what this settle WOULD do, and
         # tell the child it is finished. The parent closes it exactly once (`close_deferred`);
@@ -1182,11 +755,7 @@ async def _platform_settle(
             call_id=call_id, billable=billable, actual_micro=actual, archive_use=archive_use,
             payer_org_id=mk.payer_org_id, reserved_micro=mk.reserved_micro,
             reserved_at=mk.reserved_at, reason=reason or f"not_billable_{status_code}",
-            meta={"provider": mk.provider, "status_code": status_code, "cost_type": mk.cost_type,
-                  "cost_source": ("provider" if observed is not None else
-                                  mk.settlement_basis.get("amount", {}).get("kind", "estimate")),
-                  **({"cached": True, "cache_price_percent": repeat_percent if cached_repeat else 100}
-                     if cached_hit else {})}))
+            meta=meta))
         if finalized is not None:
             finalized()
         return decision.charged_micro, observed
@@ -1215,10 +784,10 @@ async def _platform_settle(
                     if billable:
                         charged = await ledger.settle_in_transaction(db, call_id, actual, meta={
                             "provider": mk.provider, "status_code": status_code, "cost_type": mk.cost_type,
-                            "cost_source": ("aggregator" if overflow_spend is not None else
+                            "cost_source": ("aggregator" if overflow_via is not None else
                                             "provider" if observed is not None else
                                             mk.settlement_basis.get("amount", {}).get("kind", "estimate")),
-                            **({"served_via": f"overflow:{overflow_spend[0]}"} if overflow_spend else {}),
+                            **({"served_via": f"overflow:{overflow_via}"} if overflow_via else {}),
                             **({"cached": True,
                                 "cache_price_percent": repeat_percent if cached_repeat else 100}
                                if cached_hit else {})})
@@ -1231,10 +800,6 @@ async def _platform_settle(
                             meta={"provider": mk.provider, "cost_type": mk.cost_type,
                                   "status_code": status_code})
                         charged = 0
-                    if overflow_spend is not None:
-                        with money_stage(db, "overflow_spend"):
-                            await overflow_spend_ledger.add_in_transaction(
-                                db, overflow_spend[0], overflow_spend[1], overflow_spend[2])
                     overran = await allowance_runtime.overran(
                         db, mk.payer_org_id, charged, mk.reserved_micro)
                 with timing.phase("commit"):
@@ -1247,20 +812,10 @@ async def _platform_settle(
             return charged
 
     try:
-        try:
-            charged = await _close()
-        except (*DB_BUSY_ERRORS, DBAPIError) as exc:
-            # asyncpg deadlocks arrive as SQLAlchemy DBAPIError with SQLSTATE on its orig wrapper.
-            # Retry only 40P01 and a refused connection (raised before any statement ran), never
-            # an error-message match or an arbitrary database failure.
-            if (isinstance(exc, DBAPIError) and getattr(exc.orig, "sqlstate", None) != "40P01"
-                    and not is_db_busy(exc)):
-                raise
-            # _close has exited its session, rolling back all staged money/overflow writes.
-            # One fresh transaction gets the same bounded retry as a pool timeout; another failure
-            # goes to the log and leaves the hold for the reaper. No upstream call is repeated.
-            await asyncio.sleep(0.5)
-            charged = await _close()
+        # _close exits its session on failure, rolling back all staged money writes.
+        # Another failure goes to the log and leaves the hold for the reaper. No upstream call is
+        # repeated.
+        charged = await _once_more_if_busy(_close)
     except Exception as exc:
         logging.getLogger("treg.ledger").error(
             "settle/release failed for call %s (%s, status %s): %s",
@@ -1268,9 +823,29 @@ async def _platform_settle(
     return charged, observed
 
 
+async def _once_more_if_busy(close):
+    """Run a money close; after a failure that left nothing behind, run it once more in a fresh
+    transaction after a short pause.
+
+    asyncpg deadlocks arrive as SQLAlchemy DBAPIError with SQLSTATE on its orig wrapper. Retry
+    only 40P01, 57014 (a statement the money session's statement_timeout cancelled, which aborts
+    the transaction) and a refused connection (raised before any statement ran), never an
+    error-message match or an arbitrary database failure."""
+    try:
+        return await close()
+    except (*DB_BUSY_ERRORS, DBAPIError) as exc:
+        if (isinstance(exc, DBAPIError)
+                and getattr(exc.orig, "sqlstate", None) not in _RETRIED_SQLSTATES
+                and not is_db_busy(exc)):
+            raise
+    await asyncio.sleep(0.5)
+    return await close()
+
+
 @dataclass
 class DeferredSettle:
-    """One routed child's hold, left open for its parent to close (`close_deferred`)."""
+    """One routed child's hold, or its allowance take (`epoch`), left open for its parent to
+    close (`close_deferred`)."""
 
     call_id: str
     billable: bool
@@ -1281,6 +856,8 @@ class DeferredSettle:
     payer_org_id: int | None = None
     reserved_micro: int | None = None
     reserved_at: float | None = None
+    epoch: int | None = None
+    endpoint_id: str = ""
 
 
 def hold_admission_wait_s(reserved_at: list[float | None]) -> float | None:
@@ -1293,23 +870,32 @@ def hold_admission_wait_s(reserved_at: list[float | None]) -> float | None:
     return ledger.hold_ttl_s() - age - get_settings().hold_grace_s / 2
 
 
-async def close_deferred(items: list[DeferredSettle], *, charge: bool, why: str = "") -> int:
+async def close_deferred(items: list[DeferredSettle], *, charge: bool, why: str = "",
+                         mark: str | None = None) -> int:
     """Close every hold a routed call's children left open, exactly once each, in one transaction.
     `charge=True` settles each billable one as its own settle would have; `charge=False` releases all
     of them, because a routed call that fails charges the caller nothing. Returns what was charged.
-    Never raises: a hold that fails to close is released later by the reaper, in the caller's favour."""
+    Never raises: a hold that fails to close is released later by the reaper, in the caller's favour.
+
+    A child's allowance take is finished the same way, before the holds: its charge queued or the
+    take given back (`_finish_takes`). `mark` is the routed root's in-flight mark, which every
+    queued charge keeps until it is written."""
     if not items:
         return 0
     pending, items[:] = list(items), []
+    takes = [d for d in pending if d.epoch is not None]
+    pending = [d for d in pending if d.epoch is None]
+    taken = await _finish_takes(takes, charge=charge, why=why, mark=mark) if takes else 0
+    if not pending:
+        return taken
     # One session closes every hold. A batch that draws blocks stays `deferred` and also leases
     # orgs that this same session only refunds. A batch that only releases or refunds is `release`.
     consumes = any(_consumes_blocks(
         billable=charge and d.billable, actual_micro=d.actual_micro, reserved_micro=d.reserved_micro)
         for d in pending)
     admission_operation = "deferred" if consumes else "release"
-    total = 0
-    try:
-        admission_orgs = money_admission.require_balance_orgs([d.payer_org_id for d in pending])
+
+    async def _close_all() -> tuple[int, list]:
         with observe_money("deferred", batch_size=len(pending)) as timing:
             async with (
                 money_admission.admit(
@@ -1340,7 +926,12 @@ async def close_deferred(items: list[DeferredSettle], *, charge: bool, why: str 
                             db, d.payer_org_id, amount, d.reserved_micro)})
                 with timing.phase("commit"):
                     await db.commit()
-                frozen = [allowance_runtime.freeze(org_id) for org_id in overran]
+                return total, [allowance_runtime.freeze(org_id) for org_id in overran]
+
+    try:
+        admission_orgs = money_admission.require_balance_orgs([d.payer_org_id for d in pending])
+        # A failed attempt has rolled back: every hold is still open for the next one.
+        total, frozen = await _once_more_if_busy(_close_all)
         for tried in frozen:
             if tried is not None:
                 await asyncio.shield(tried)
@@ -1348,8 +939,26 @@ async def close_deferred(items: list[DeferredSettle], *, charge: bool, why: str 
         logging.getLogger("treg.ledger").error(
             "closing %d deferred routed holds (charge=%s) failed: %s", len(pending), charge, exc,
             exc_info=True)
-        return 0
-    return total
+        return taken
+    return taken + total
+
+
+async def _finish_takes(takes: list[DeferredSettle], *, charge: bool, why: str,
+                        mark: str | None) -> int:
+    """Finish each child's take once: charge a billable one when the routed call answers, give
+    back every other. A take older than `hold_ttl_s()` is given back as the reaper releases a
+    hold that old, in the caller's favour: the allowance hold it came from may be closed by now."""
+    oldest = time.monotonic() - ledger.hold_ttl_s()
+    calls = []
+    for d in takes:
+        billable = charge and d.billable and (d.reserved_at is None or d.reserved_at > oldest)
+        calls.append(allowance_runtime.finish(
+            d.payer_org_id, d.call_id, d.epoch, d.reserved_micro or 0, endpoint_id=d.endpoint_id,
+            billable=billable, actual_micro=d.actual_micro,
+            archive_use=d.archive_use if billable else None,
+            marked=billable and mark is not None, mark_id=mark if billable else None,
+            meta=d.meta if billable else {**d.meta, "reason": why or d.reason}))
+    return sum(await asyncio.gather(*calls))
 
 
 async def _finish_cancelled_call(
@@ -1360,21 +969,26 @@ async def _finish_cancelled_call(
     *,
     trusted_org_id: int | None = None,
     sent: bool = False,
+    dispatched: bool = False,
 ) -> None:
     """Finish compensation before propagating cancellation from a call that may have reserved.
 
-    A cancel normally returns the hold. A `settle: quantity` row (a budget bought from the provider)
+    A cancel normally returns the hold. A `bill.cancelled: charged` row (a budget bought from the provider)
     is the exception once the request has `sent`: the provider may already have added the units,
     and a retry with the same purchase id would then settle at 0, so the hold is charged instead."""
     charge_hold = False
     if sent and mk is not None and mk.metered:
         ep = catalog_store.load().by_id.get(mk.endpoint_id) or {}
-        charge_hold = (ep.get("cost") or {}).get("settle") == "quantity"
+        charge_hold = (ep.get("bill") or {}).get("cancelled") == "charged"
     # A cancelled request cannot own this cleanup: another cancellation while it is returning the
     # first one would strand the upstream response, hold, or idempotency label halfway through.
     async def _cleanup() -> None:
         # Every branch contains its own failure: raising here would replace the original cancellation
         # when shield joins this task, instead of letting the remaining compensation finish.
+        # Only a request the transport started writing to the provider may have spent its credit:
+        # the trial place stays. One still waiting for a connection, or an archive answer, gives
+        # it back.
+        await trial.finish_place(mk, keep=dispatched)
         if response is not None:
             try:
                 await response.close()
@@ -1393,12 +1007,15 @@ async def _finish_cancelled_call(
             # The parent reserved from the allowance, so it has no hold: return the take (or
             # charge it, when the purchase was already sent). An overflow child keeps its hold.
             epoch, mk.allowance_epoch = mk.allowance_epoch, None
+            marked, mk.allowance_marked = mk.allowance_marked, False
+            mk.allowance_charged = charge_hold
             hold_ids = [hold_id for hold_id in hold_ids if hold_id != call_ref]
             await allowance_runtime.finish(
                 mk.payer_org_id, call_ref, epoch, mk.reserved_micro or 0,
-                endpoint_id=mk.endpoint_id, billable=charge_hold,
+                endpoint_id=mk.endpoint_id, billable=charge_hold, marked=marked,
                 meta={"provider": mk.provider, "cost_type": mk.cost_type, "status_code": None,
-                      "reason": "call_cancelled_after_purchase_sent"})
+                      "reason": "call_cancelled_after_purchase_sent",
+                      **({"tags": dict(mk.allowance_tags)} if mk.allowance_tags else {})})
         if hold_ids:
             # `ledger.reserve` may have committed without returning, so `mk.call_id` is not an
             # authority here. The pre-reserve call_ref is the hold id in either outcome, and release
@@ -1431,6 +1048,10 @@ async def _finish_cancelled_call(
             except (Exception, asyncio.CancelledError):
                 logging.getLogger("treg.ledger").error(
                     "cancellation release failed for call %s", call_ref, exc_info=True)
+        if mk is not None and mk.allowance_charged:
+            # The charge stands, so the key must not run again: the claim stays pending for a
+            # retry to resolve from the charge once it is written (`_resolve_stale_claim`).
+            return
         try:
             await _release_idempotent_claim(claim)
         except (Exception, asyncio.CancelledError):
@@ -1511,11 +1132,13 @@ async def _note_capacity_recovery(mk: MarketplaceCall) -> None:
                         endpoint_id=mk.endpoint_id, key=lock.key, lock_id=lock.lock_id, via="probe",
                         locked_s=int((_utcnow_naive() - (lock.opened_at or lock.first_signal_at))
                                      .total_seconds()))
+        account = keyslots.capacity_key(mk.provider, mk.key_slot)
         if ((mk.probe_lock_id or "").startswith(capacity_marks.SWEEP_PROBE)
-                and await capacity_marks.clear_sweep_state(mk.provider, probe_id=mk.probe_lock_id)):
+                and await capacity_marks.clear_sweep_state(account, probe_id=mk.probe_lock_id)):
             cleared = True
-            capacity_events.emit("lock_cleared", provider=mk.provider, slot=None,
-                                 endpoint_id=mk.endpoint_id, key=mk.provider, via="sweep_probe")
+            capacity_events.emit("lock_cleared", provider=mk.provider,
+                                 slot=keyslots.capacity_slot(mk.key_slot),
+                                 endpoint_id=mk.endpoint_id, key=account, via="sweep_probe")
         if cleared:
             capacity_view.invalidate()
     except asyncio.CancelledError:

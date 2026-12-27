@@ -1,0 +1,38 @@
+{
+  "id": "4e4e0c2a-1899-4dcb-97d7-6866a0c4fa7a",
+  "status": "queued",
+  "progress": 0,
+  "query": "Plumber",
+  "list_name": "Plumber",
+  "country": "us",
+  "states": [
+    "Texas"
+  ],
+  "cities": [
+    {
+      "city": "Austin",
+      "state": "Texas"
+    }
+  ],
+  "total_limit": 1,
+  "limit_basis": "emails",
+  "lead_count": 0,
+  "email_count": 0,
+  "stop_reason": null,
+  "error_message": null,
+  "export_error": null,
+  "created_at": "2026-11-29T00:03:25.872081+00:00",
+  "started_at": null,
+  "completed_at": null,
+  "downloads": {
+    "csv": false,
+    "xlsx": false,
+    "csv_all": false,
+    "xlsx_all": false,
+    "filtered_csv": false,
+    "filtered_xlsx": false
+  },
+  "download_urls": null,
+  "download_urls_expire_at": null,
+  "warnings": []
+}

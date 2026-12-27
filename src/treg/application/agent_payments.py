@@ -562,7 +562,7 @@ async def _claim(verified: Verified, org_id: int, quote_micro: int) -> tuple[int
             payer_address=verified.payer, org_id=org_id, amount_micro=verified.amount_micro,
             fee_micro=0 if draw else fee_of(verified.amount_micro),
             asset=verified.asset, pay_to=verified.pay_to, expires_at=verified.expires_at,
-            status="credit" if draw else "settling")
+            status="credit" if draw else "settling", retry_credential=None if draw else verified.retry)
         db.add(row)
         try:
             await db.commit()
@@ -578,6 +578,8 @@ async def _mark(payment_id: int | None, *, status: str, error: str | None = None
         row = await db.get(AgentPayment, payment_id)
         if row is not None:
             row.status, row.error, row.reference, row.updated_at = status, error, reference, _now()
+            if status != "settling":
+                row.retry_credential = None
             db.add(row)
             await db.commit()
 
@@ -593,6 +595,7 @@ async def _credit(payment_id: int | None, reference: str) -> None:
             meta={"source": "agent_payment", "protocol": row.protocol, "fee_micro": row.fee_micro,
                   "network": row.network, "reference": reference})
         row.status, row.reference, row.error, row.updated_at = "settled", reference, None, _now()
+        row.retry_credential = None
         db.add(row)
         await db.commit()
 
@@ -756,6 +759,7 @@ class ReconcileResult:
     pending: int = 0
     recorded: int = 0
     record_errors: int = 0
+    payouts_pending: int = 0  # settled, but the transaction Stripe records is not final yet
     stuck: int = 0      # still `settling` past `agent_payments_stuck_after_s`: alert on this
     late_landed: int = 0  # a payment that drew credit was settled anyway; credited now
     closed: int = 0       # a payment that drew credit expired unsettled
@@ -774,7 +778,7 @@ async def reconcile(*, limit: int = 50) -> ReconcileResult:
         rows = (await db.execute(
             select(AgentPayment).where(AgentPayment.status == "settling",
                                        AgentPayment.created_at < cutoff, _on_configured_rails())
-            .order_by(AgentPayment.created_at).limit(limit))).scalars().all()
+            .order_by(AgentPayment.updated_at).limit(limit))).scalars().all()
         stuck = [(row.id, _rail(row.protocol, row.network), _unconfirmed(row)) for row in rows]
     for payment_id, rail, payment in stuck:
         assert rail is not None
@@ -787,6 +791,8 @@ async def reconcile(*, limit: int = 50) -> ReconcileResult:
             await _resolve_failed(payment_id, lookup.reason or "absent", lookup.reference)
             result.failed += 1
         else:
+            # To the back of the queue: rows that stay pending never hold back the ones after them.
+            await _requeue(payment_id)
             result.pending += 1
     await _close_credit_proofs(result, limit=limit)
     if settings.agent_payments_settlement == "stripe":
@@ -805,7 +811,8 @@ async def reconcile(*, limit: int = 50) -> ReconcileResult:
 def _unconfirmed(row: AgentPayment) -> Unconfirmed:
     return Unconfirmed(proof_id=row.proof_id, payer=row.payer_address,
                        amount_micro=row.amount_micro, asset=row.asset, pay_to=row.pay_to,
-                       created_at=row.created_at, expires_at=row.expires_at)
+                       created_at=row.created_at, expires_at=row.expires_at,
+                       retry=row.retry_credential)
 
 
 def _rail(protocol: str, network: str) -> PaymentRail | None:
@@ -862,6 +869,15 @@ async def _claim_closed(payment_id: int, status: str, reason: str | None = None,
         return moved_rows == 1
 
 
+async def _requeue(payment_id: int, status: str = "settling") -> None:
+    """To the back of its queue: both batches are taken by `updated_at`."""
+    async with session_maker() as db:
+        await db.execute(update(AgentPayment)
+                         .where(AgentPayment.id == payment_id, AgentPayment.status == status)
+                         .values(updated_at=_now()))
+        await db.commit()
+
+
 async def _resolve_failed(payment_id: int, reason: str, reference: str | None) -> None:
     """Only a row still `settling` fails: a request that credited it meanwhile wins."""
     async with session_maker() as db:
@@ -869,6 +885,7 @@ async def _resolve_failed(payment_id: int, reason: str, reference: str | None) -
         if row is None or row.status != "settling":
             return
         row.status, row.error, row.reference, row.updated_at = "failed", reason, reference, _now()
+        row.retry_credential = None
         db.add(row)
         await db.commit()
 
@@ -876,28 +893,47 @@ async def _resolve_failed(payment_id: int, reason: str, reference: str | None) -
 async def _record_to_stripe(result: ReconcileResult, *, limit: int, api_key: str) -> None:
     """Each payment settled to a current Stripe deposit address becomes one PaymentIntent. A
     payment settled to an address treg no longer offers (an earlier wallet) is not Stripe's."""
-    destinations = {(r.protocol, r.network): (r.pay_to, r.stripe_network)
+    destinations = {(r.protocol, r.network): (r.pay_to, r.stripe_network, r)
                     for r in _rails if r.stripe_network}
     if not destinations:
         return
     current = or_(*(and_(AgentPayment.protocol == protocol, AgentPayment.network == network,
                          AgentPayment.pay_to == pay_to)
-                    for (protocol, network), (pay_to, _) in destinations.items()))
+                    for (protocol, network), (pay_to, _, _) in destinations.items()))
     async with session_maker() as db:
         rows = (await db.execute(
             select(AgentPayment).where(AgentPayment.status == "settled",
                                        AgentPayment.stripe_payment_intent.is_(None),
-                                       AgentPayment.reference.is_not(None), current)
-            .order_by(AgentPayment.created_at).limit(limit))).scalars().all()
+                                       AgentPayment.reference.is_not(None),
+                                       AgentPayment.error.is_(None), current)
+            .order_by(AgentPayment.updated_at).limit(limit))).scalars().all()
         due = [(row.id, row.amount_micro, row.reference, destinations[(row.protocol, row.network)],
                 _stripe_metadata(row)) for row in rows]
-    for payment_id, amount_micro, reference, (_, network), metadata in due:
+    for payment_id, amount_micro, reference, (_, network, rail), metadata in due:
+        # Through Tempo's facilitator, Stripe checks the Tempo payout, not the Base settlement.
+        payout = await rail.payout(reference, amount_micro)
+        if payout.state == "pending":
+            await _requeue(payment_id, "settled")
+            result.payouts_pending += 1
+            continue
+        if payout.state == "absent":
+            # Final: the row leaves the queue, so it never holds back the payments after it.
+            log.error("agent payments: payment %s settled but its payout cannot be recorded: %s %s",
+                      payment_id, payout.reason, payout.reference or "")
+            async with session_maker() as db:
+                row = await db.get(AgentPayment, payment_id)
+                row.error, row.updated_at = f"unrecordable:{payout.reason or 'absent'}", _now()
+                db.add(row)
+                await db.commit()
+            result.record_errors += 1
+            continue
         try:
             intent = await stripe_api.record_crypto_payment(
                 amount_cents=amount_micro // CENT_MICRO, network=network,
-                transaction_hash=reference, api_key=api_key, metadata=metadata)
+                transaction_hash=payout.reference, api_key=api_key, metadata=metadata)
         except Exception:
             log.exception("agent payments: recording payment %s to Stripe failed", payment_id)
+            await _requeue(payment_id, "settled")
             result.record_errors += 1
             continue
         async with session_maker() as db:

@@ -361,7 +361,7 @@ async def run_daily(http: httpx.AsyncClient, *, topics: list[str] | None = None,
     }
 
 
-_DETAIL = "tikhub.x.twitter-web-fetch-tweet-detail"   # the post by id: counts, text, author, media
+_DETAIL = "tikhub.twitter-web-fetch-tweet-detail"   # the post by id: counts, text, author, media
 
 
 def _post_from_detail(post_id: str, data: dict) -> dict:

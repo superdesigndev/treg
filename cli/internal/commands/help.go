@@ -52,6 +52,7 @@ var helpGroups = []struct {
 var globalOptions = [][2]string{
 	{"-h, --help", "Show this help and exit."},
 	{"--version", "Print the treg version and exit."},
+	{"--skill", "Print treg's current skill, the guide for agents, and exit. Installs nothing."},
 	{"--org <slug>", "Run any command in that team instead of the active one."},
 	{"--json", "Table commands print raw JSON; `call` prints one {result, _treg} line on stdout."},
 }
@@ -62,7 +63,8 @@ const rootExamples = "Examples:\n" +
 	"  treg call tikhub.tiktok.user.profile --query uniqueId=tiktok\n" +
 	"  treg balance                                            # what you have, what you spent\n" +
 	"  treg upload                                             # register your own .env + skills\n" +
-	"\n`treg <command> -h` for details.\n"
+	"\n`treg <command> -h` for details.\n" +
+	"Agent without treg's skill loaded? Run: treg --skill\n"
 
 // frontPage is the root's help; every other command keeps cobra's own.
 func frontPage(root *cobra.Command) func(*cobra.Command, []string) {
@@ -79,7 +81,7 @@ func frontPage(root *cobra.Command) func(*cobra.Command, []string) {
 			}
 		}
 		var b strings.Builder
-		b.WriteString("usage: treg [-h] [--version] <command> ...\n\n")
+		b.WriteString("usage: treg [-h] [--version] [--skill] <command> ...\n\n")
 		b.WriteString(rootDescription + "\n")
 		for _, g := range helpGroups {
 			var lines []string
@@ -96,6 +98,8 @@ func frontPage(root *cobra.Command) func(*cobra.Command, []string) {
 		for _, o := range globalOptions {
 			fmt.Fprintf(&b, "    %-16s %s\n", o[0], o[1])
 		}
+		b.WriteString("\nENVIRONMENT\n")
+		fmt.Fprintf(&b, "    %-16s %s\n", "TREG_TELEMETRY=0", "Disable anonymous usage events (also false/off, or DO_NOT_TRACK=1).")
 		b.WriteString("\n" + rootExamples)
 		fmt.Fprint(cmd.OutOrStdout(), b.String())
 	}

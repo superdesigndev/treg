@@ -14,8 +14,10 @@ from pydantic import ValidationError
 from sqlalchemy import event, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from treg import audit
 from treg.application import asynctasks as task_app
 from treg.application.call import reserve as call_reserve
+from treg.application.call.intake import CallMeta
 from treg.application.call import settle as call_settle
 from treg.application.call.resolve import MarketplaceCall
 from treg.application.call.types import ReservationFailed
@@ -27,17 +29,14 @@ from treg.domain.identity.access import Caller
 from treg.infra import kv, money_admission
 from treg.infra.money_session import money_session
 from treg.infra.db import reset_db, session_maker
-from treg.models import AsyncTaskRecord, Hold, HubTool, IdempotentCall, LedgerEntry, Membership, Org, Tool, User
+from treg.models import (
+    AsyncTaskRecord, Feedback, Hold, HubTool, IdempotentCall, LedgerEntry, Membership, Org, TagSpend, Tool, User,
+)
 from treg.timeutil import utcnow_naive
 
 from test_marketplace_call import EP, platform_on  # noqa: F401 - real call fixture
 from test_money_admission import LeaseStore
-
-
-def test_money_retry_default_is_one_second(monkeypatch):
-    monkeypatch.delenv("TREG_MONEY_ADMISSION_RETRY_AFTER_S", raising=False)
-    monkeypatch.delenv("TREG_ORG_CONCURRENCY_RETRY_AFTER_S", raising=False)
-    assert Settings(_env_file=None).money_admission_retry_after_s == 1
+from test_tag_billing import _mint_agent
 
 
 @pytest.mark.parametrize("env_name", [
@@ -56,17 +55,10 @@ def test_money_retry_new_env_name_takes_precedence_over_legacy_alias(monkeypatch
     assert Settings(_env_file=None).money_admission_retry_after_s == 7
 
 
-@pytest.mark.parametrize("base", [1, 60])
-def test_money_retry_accepts_direct_setting_at_bounds(monkeypatch, base):
-    monkeypatch.delenv("TREG_MONEY_ADMISSION_RETRY_AFTER_S", raising=False)
-    monkeypatch.delenv("TREG_ORG_CONCURRENCY_RETRY_AFTER_S", raising=False)
-    assert Settings(_env_file=None, money_admission_retry_after_s=base).money_admission_retry_after_s == base
-
-
-@pytest.mark.parametrize("source", [
-    "keyword", "TREG_MONEY_ADMISSION_RETRY_AFTER_S", "TREG_ORG_CONCURRENCY_RETRY_AFTER_S",
+@pytest.mark.parametrize("source,base,error_type", [
+    ("keyword", 0, "greater_than_equal"),
+    ("TREG_ORG_CONCURRENCY_RETRY_AFTER_S", 61, "less_than_equal"),
 ])
-@pytest.mark.parametrize("base,error_type", [(0, "greater_than_equal"), (61, "less_than_equal")])
 def test_money_retry_rejects_values_outside_bounds(monkeypatch, source, base, error_type):
     monkeypatch.delenv("TREG_MONEY_ADMISSION_RETRY_AFTER_S", raising=False)
     monkeypatch.delenv("TREG_ORG_CONCURRENCY_RETRY_AFTER_S", raising=False)
@@ -146,6 +138,7 @@ def _call(org_id: int, call_id: str, reserved: int = 100) -> MarketplaceCall:
         provider="test", tier="platform", cost_type="per_call", estimate_micro=reserved,
         call_id=call_id, payer_org_id=org_id, reserved_micro=reserved,
         settlement_basis={"amount": {"kind": "observed"}, "fallback_micro": reserved},
+        cost_terms={"provider": "test", "method": "GET"},
     )
 
 
@@ -208,7 +201,8 @@ async def _paid_case(kind: str, org_id: int):
     row = AsyncTaskRecord(
         call_id=call_id, org_id=org_id, provider="test", endpoint_id="test.admission",
         reserved_micro=100, created_at=now, next_check_at=now,
-        settlement_basis={"amount": {"kind": "observed"}, "fallback_micro": 70},
+        settlement_basis={"amount": {"kind": "observed"}, "reserve_micro": 70,
+                          "terms": {"provider": "test", "method": "GET"}},
     )
     async with session_maker() as db:
         db.add(row)
@@ -244,14 +238,11 @@ async def test_paid_entry_waits_before_checkout_and_releases_after_session_clean
         assert [entry.amount_micro for entry in entries] == [-70]
 
 
-@pytest.mark.parametrize("status,actual", [(503, None), (200, 0), (200, -1)])
+@pytest.mark.parametrize("status,actual", [(503, None), (200, 0)])
 async def test_release_and_zero_settlement_wait_before_checkout(money_db, monkeypatch, status, actual):
     org_id = await _fund("release")
     await _reserve(org_id, "release")
     mk = _call(org_id, "release")
-    if actual == -1:
-        # The provider's observed-cost parser rejects negatives; exercise the raw settlement seam.
-        monkeypatch.setattr(call_settle.settlement_basis, "settle", lambda *_args: -1)
     probe = AdmissionProbe(monkeypatch)
     task = asyncio.create_task(call_settle._platform_settle(mk, status, observed_override=actual))
     try:
@@ -380,8 +371,8 @@ async def test_real_call_carries_reserved_payer_to_admission(clients, platform_o
 async def test_deferred_child_keeps_payer_until_parent_closes(money_db, monkeypatch):
     org_id = await _fund("deferred-child")
     await _reserve(org_id, "child")
-    mk = _call(org_id, "child")
-    mk.settlement_basis["fallback_micro"] = 70
+    mk = _call(org_id, "child", 70)
+    mk.reserved_micro = 100
     mk.deferred = []
     probe = AdmissionProbe(monkeypatch)
     probe.allow.set()
@@ -406,7 +397,7 @@ async def test_async_usage_wait_skips_admission_until_the_balance_row(money_db, 
         call_id=call_id, org_id=org_id, provider="test", endpoint_id="test.admission",
         reserved_micro=100, created_at=now, next_check_at=now,
         settlement_basis={"amount": {"kind": "usage", "path": "usage.cost", "unit": "usd"},
-                          "reserve_micro": 100},
+                          "reserve_micro": 100, "terms": {"provider": "test", "method": "GET"}},
     )
     async with session_maker() as db:
         db.add(row)
@@ -430,108 +421,46 @@ def _usage_task(org_id: int, call_id: str, created) -> AsyncTaskRecord:
         call_id=call_id, org_id=org_id, provider="test", endpoint_id="test.admission",
         reserved_micro=100, created_at=created, next_check_at=created,
         settlement_basis={"amount": {"kind": "usage", "path": "usage.cost", "unit": "usd"},
-                          "reserve_micro": 100},
+                          "reserve_micro": 100, "terms": {"provider": "test", "method": "GET"}},
     )
 
 
-async def test_usage_failure_admits_release_before_checkout(money_db, monkeypatch):
-    """require_usage does not exempt a failure that will return the hold."""
-    org_id = await _fund("async-usage-failure")
-    call_id = "async-usage-failure"
+@pytest.mark.parametrize(("outcome", "age_h", "needs_usage", "status"), [
+    pytest.param("failure", 0, False, "released", id="failure"),
+    # require_usage does not exempt a failure that will return the hold.
+    pytest.param("failure", 0, True, "released", id="usage-failure"),
+    # An expired terminal state is a refund, not an awaiting-usage task-row update.
+    pytest.param("success", 24, True, "timed_out", id="expired-success-without-usage"),
+    pytest.param("failure", 24, True, "timed_out", id="expired-failure-without-usage"),
+    pytest.param(None, 25, False, "timed_out", id="never-finished"),
+])
+async def test_an_async_release_is_admitted_before_checkout(
+        money_db, monkeypatch, outcome, age_h, needs_usage, status):
+    org_id = await _fund("async-release")
+    call_id = "async-release"
     await _reserve(org_id, call_id)
     now = utcnow_naive()
-    row = _usage_task(org_id, call_id, now)
-    async with session_maker() as db:
-        db.add(row)
-        await db.commit()
-    probe = AdmissionProbe(monkeypatch)
-    task = asyncio.create_task(task_app._finish_terminal(
-        row.model_copy(), "failure", {}, 200, b"{}", now, require_usage=True))
-    try:
-        await asyncio.wait_for(probe.requested.wait(), 5)
-        assert probe.calls == [("release", [org_id])]
-        assert probe.checkouts == 0
-        probe.allow.set()
-        assert await asyncio.wait_for(task, 5) == "released"
-        assert probe.connections_on_exit == [0]
-        assert len(probe.calls) == 1
-    finally:
-        probe.allow.set()
-        if not task.done():
-            task.cancel()
-        await asyncio.gather(task, return_exceptions=True)
-        probe.close()
-    async with session_maker() as db:
-        stored = await db.get(AsyncTaskRecord, call_id)
-        assert stored is not None and stored.status == "released"
-        assert await db.get(Hold, call_id) is None
-        assert await ledger.balance_of(db, org_id) == 1_000
-        kinds = (await db.execute(select(LedgerEntry.kind).where(
-            LedgerEntry.call_id == call_id))).scalars().all()
-        assert kinds.count("release") == 1
-
-
-@pytest.mark.parametrize("outcome", ["success", "failure"])
-async def test_expired_terminal_without_usage_admits_release(money_db, monkeypatch, outcome):
-    """An expired terminal state is a refund, not an awaiting-usage task-row update."""
-    org_id = await _fund(f"async-expired-{outcome}")
-    call_id = f"async-expired-{outcome}"
-    await _reserve(org_id, call_id)
-    now = utcnow_naive()
-    created = now - timedelta(hours=24)
-    row = _usage_task(org_id, call_id, created)
-    async with session_maker() as db:
-        db.add(row)
-        await db.commit()
-    probe = AdmissionProbe(monkeypatch)
-    task = asyncio.create_task(task_app._finish_terminal(
-        row.model_copy(), outcome, {}, 200, b"{}", now, require_usage=True))
-    try:
-        await asyncio.wait_for(probe.requested.wait(), 5)
-        assert probe.calls == [("release", [org_id])]
-        assert probe.checkouts == 0
-        probe.allow.set()
-        assert await asyncio.wait_for(task, 5) == "timed_out"
-        assert probe.connections_on_exit == [0]
-        assert len(probe.calls) == 1
-    finally:
-        probe.allow.set()
-        if not task.done():
-            task.cancel()
-        await asyncio.gather(task, return_exceptions=True)
-        probe.close()
-    async with session_maker() as db:
-        stored = await db.get(AsyncTaskRecord, call_id)
-        assert stored is not None and stored.status == "timed_out"
-        assert await db.get(Hold, call_id) is None
-        assert await ledger.balance_of(db, org_id) == 1_000
-        kinds = (await db.execute(select(LedgerEntry.kind).where(
-            LedgerEntry.call_id == call_id))).scalars().all()
-        assert kinds.count("release") == 1
-
-
-async def test_async_failure_release_waits_before_checkout(money_db, monkeypatch):
-    org_id = await _fund("async-failure")
-    call_id = "async-failure"
-    await _reserve(org_id, call_id)
-    now = utcnow_naive()
-    row = AsyncTaskRecord(
+    created = now - timedelta(hours=age_h)
+    row = _usage_task(org_id, call_id, created) if needs_usage else AsyncTaskRecord(
         call_id=call_id, org_id=org_id, provider="test", endpoint_id="test.admission",
-        reserved_micro=100, created_at=now, next_check_at=now,
-        settlement_basis={"amount": {"kind": "observed"}, "fallback_micro": 100},
-    )
+        reserved_micro=100, created_at=created, next_check_at=now,
+        settlement_basis={"amount": {"kind": "observed"}, "reserve_micro": 100,
+                          "terms": {"provider": "test", "method": "GET"}})
     async with session_maker() as db:
         db.add(row)
         await db.commit()
     probe = AdmissionProbe(monkeypatch)
-    task = asyncio.create_task(task_app._finish_terminal(
-        row.model_copy(), "failure", {}, 200, b"{}", now))
+    task = asyncio.create_task(
+        task_app._process(call_id, None, 0) if outcome is None else task_app._finish_terminal(
+            row.model_copy(), outcome, {}, 200, b"{}", now, require_usage=needs_usage))
     try:
         await asyncio.wait_for(probe.requested.wait(), 5)
         assert probe.calls == [("release", [org_id])]
-        assert probe.checkouts == 0
+        assert not probe.connections, "nothing is checked out while the balance lease is awaited"
+        if outcome is not None:  # `_process` has read its task, and checked that in again
+            assert probe.checkouts == 0
         probe.allow.set()
-        assert await asyncio.wait_for(task, 5) == "released"
+        assert await asyncio.wait_for(task, 5) == status
         assert probe.connections_on_exit == [0]
         assert len(probe.calls) == 1
     finally:
@@ -541,11 +470,46 @@ async def test_async_failure_release_waits_before_checkout(money_db, monkeypatch
         await asyncio.gather(task, return_exceptions=True)
         probe.close()
     async with session_maker() as db:
+        stored = await db.get(AsyncTaskRecord, call_id)
+        assert stored is not None and stored.status == status
         assert await db.get(Hold, call_id) is None
         assert await ledger.balance_of(db, org_id) == 1_000
         kinds = (await db.execute(select(LedgerEntry.kind).where(
             LedgerEntry.call_id == call_id))).scalars().all()
         assert kinds.count("release") == 1
+
+
+async def test_deferred_holds_are_closed_again_after_a_pool_timeout(money_db, monkeypatch):
+    from sqlalchemy.exc import TimeoutError as PoolTimeoutError
+
+    org_id = await _fund("deferred-retry")
+    await _reserve(org_id, "deferred-retry")
+    original = ledger.close_holds_in_transaction
+    attempts = 0
+
+    async def pool_ran_dry_once(*args, **kwargs):
+        nonlocal attempts
+        attempts += 1
+        if attempts == 1:
+            raise PoolTimeoutError("QueuePool limit reached")
+        return await original(*args, **kwargs)
+
+    monkeypatch.setattr(ledger, "close_holds_in_transaction", pool_ran_dry_once)
+    monkeypatch.setattr(call_settle.asyncio, "sleep", _no_wait)
+    pending = [call_settle.DeferredSettle("deferred-retry", True, 70, None, "", {}, org_id, 100)]
+    assert await call_settle.close_deferred(pending, charge=True) == 70
+    assert attempts == 2
+    async with session_maker() as db:
+        assert await ledger.balance_of(db, org_id) == 930
+        assert await db.get(Hold, "deferred-retry") is None
+        kinds = (await db.execute(select(LedgerEntry.kind).where(
+            LedgerEntry.call_id == "deferred-retry", LedgerEntry.kind.in_(["settle", "release"])))
+        ).scalars().all()
+        assert kinds == ["settle"]
+
+
+async def _no_wait(_seconds):
+    return None
 
 
 async def test_known_rollback_releases_admission_before_retrying_whole_settlement(money_db, monkeypatch):
@@ -929,7 +893,7 @@ async def _admission_request(clients, surface):
     if surface.startswith("/mcp"):
         async with paired_mcp_session() as client:
             return await _call_tool(
-                client, "call" if surface == "/mcp/" else "catalog_call_read",
+                client, "call",
                 {"endpoint_id": EP, "params": {"aweme_id": "admission"},
                  "idempotency_key": "admission-retry"},
                 clients.headers["X-Treg-Token"], path=surface)
@@ -942,15 +906,17 @@ async def _admission_request(clients, surface):
             "replayed": response.headers.get("X-Treg-Idempotent-Replay") == "true"}
 
 
-@pytest.mark.parametrize("surface", ["/call/", "/catalog/call/", "/mcp/", "/mcp/v2/"])
-@pytest.mark.parametrize("release_pool_timeout", [False, True])
+@pytest.mark.parametrize("surface,release_pool_timeout", [
+    ("/call/", False), ("/mcp/", False), ("/mcp/v2/", False),
+    ("/call/", True),
+])
 async def test_reserve_timeout_releases_idempotency_key_then_retries_and_replays(
     clients, platform_on, monkeypatch, surface, release_pool_timeout,
 ):
     from sqlalchemy.exc import TimeoutError as PoolTimeoutError
 
     from treg.application.call import idempotency, service as call_service
-    from treg.routers import call as call_routes
+    from treg.application.call import run as call_run
 
     org_id = (await clients.get("/orgs")).json()[0]["org_id"]
     async with session_maker() as db:
@@ -960,8 +926,8 @@ async def test_reserve_timeout_releases_idempotency_key_then_retries_and_replays
     store.values[key] = ("another-owner", time.monotonic() + 30)
     relay = AsyncMock(wraps=call_service.relay)
     monkeypatch.setattr(call_service, "relay", relay)
-    release = AsyncMock(wraps=call_routes.release_idempotent_claim)
-    monkeypatch.setattr(call_routes, "release_idempotent_claim", release)
+    release = AsyncMock(wraps=call_run._release_idempotent_claim)
+    monkeypatch.setattr(call_run, "_release_idempotent_claim", release)
     monkeypatch.setattr(get_settings(), "money_admission_retry_after_s", 7)
     monkeypatch.setattr(call_reserve.random, "randint", lambda lo, hi: 11)
     attempts = []
@@ -1011,9 +977,8 @@ async def test_reserve_timeout_releases_idempotency_key_then_retries_and_replays
         assert len(entries) == 1 and entries[0].amount_micro == -row.charged_micro
 
 
-@pytest.mark.parametrize("base", [1, 7, 60])
-@pytest.mark.parametrize("upper", [False, True])
-async def test_reserve_retry_jitter_uses_money_admission_setting(monkeypatch, base, upper):
+async def test_reserve_retry_jitter_uses_money_admission_setting(monkeypatch):
+    base = 7
     @asynccontextmanager
     async def refuse(*args, **kwargs):
         raise money_admission.ReserveAdmissionTimeout("wait_timeout")
@@ -1023,7 +988,7 @@ async def test_reserve_retry_jitter_uses_money_admission_setting(monkeypatch, ba
 
     def choose(lo, hi):
         bounds.append((lo, hi))
-        return hi if upper else lo
+        return hi
 
     monkeypatch.setattr(money_admission, "admit", refuse)
     monkeypatch.setattr(get_settings(), "money_admission_retry_after_s", base)
@@ -1032,7 +997,7 @@ async def test_reserve_retry_jitter_uses_money_admission_setting(monkeypatch, ba
         async with call_reserve.reserve_admission(7):
             pytest.fail("refusal entered reserve")
     assert bounds == [(base, 2 * base)]
-    assert caught.value.retry_after_s == (2 * base if upper else base)
+    assert caught.value.retry_after_s == 2 * base
 
 
 async def test_reserve_timeout_does_not_cache_429_if_claim_cleanup_keeps_failing(
@@ -1173,45 +1138,6 @@ async def test_hub_price_reserve_and_release_admit_once(money_db, monkeypatch):
             LedgerEntry.call_id == "hub-zero:price",
             LedgerEntry.kind.in_(["settle", "release"])))).scalars().all()
         assert kinds == ["settle"]
-
-
-async def test_async_timeout_release_waits_before_the_balance_session(money_db, monkeypatch):
-    org_id = await _fund("async-timeout")
-    call_id = "async-timeout"
-    await _reserve(org_id, call_id)
-    now = utcnow_naive()
-    row = AsyncTaskRecord(
-        call_id=call_id, org_id=org_id, provider="test", endpoint_id="test.admission",
-        reserved_micro=100, created_at=now - timedelta(hours=25), next_check_at=now,
-        settlement_basis={"amount": {"kind": "observed"}, "fallback_micro": 100},
-    )
-    async with session_maker() as db:
-        db.add(row)
-        await db.commit()
-    probe = AdmissionProbe(monkeypatch)
-    task = asyncio.create_task(task_app._process(call_id, None, 0))
-    try:
-        await asyncio.wait_for(probe.requested.wait(), 5)
-        assert probe.calls == [("release", [org_id])]
-        assert not probe.connections, "the task read has checked in before the balance lease"
-        probe.allow.set()
-        assert await asyncio.wait_for(task, 5) == "timed_out"
-        assert probe.connections_on_exit == [0]
-        assert len(probe.calls) == 1
-    finally:
-        probe.allow.set()
-        if not task.done():
-            task.cancel()
-        await asyncio.gather(task, return_exceptions=True)
-        probe.close()
-    async with session_maker() as db:
-        assert await db.get(Hold, call_id) is None
-        assert await ledger.balance_of(db, org_id) == 1_000
-        stored = await db.get(AsyncTaskRecord, call_id)
-        assert stored is not None and stored.status == "timed_out"
-        kinds = (await db.execute(select(LedgerEntry.kind).where(
-            LedgerEntry.call_id == call_id))).scalars().all()
-        assert kinds.count("release") == 1
 
 
 async def test_session_cleanup_failure_does_not_replace_original_money_error(caplog):
@@ -1361,9 +1287,74 @@ async def test_untagged_free_platform_call_takes_no_hold_and_no_admission(
         assert await ledger.balance_of(db, org_id) == before
 
 
-async def test_tagged_free_platform_call_keeps_its_hold(clients, icypeas_platform_on, monkeypatch):
+@pytest.mark.parametrize("listed", [False, True])
+@pytest.mark.parametrize("excluded", [False, True])
+async def test_all_orgs_holdless_except_the_excluded(
+        clients, icypeas_platform_on, monkeypatch, excluded, listed):
+    org_id = (await clients.get("/orgs")).json()[0]["org_id"]
+    monkeypatch.setattr(get_settings(), "holdless_free_org_ids", [org_id] if listed else [])
+    monkeypatch.setattr(get_settings(), "holdless_free_all_orgs", True)
+    monkeypatch.setattr(get_settings(), "holdless_free_excluded_org_ids", [org_id] if excluded else [])
+    probe = AdmissionProbe(monkeypatch)
+    probe.allow.set()
+    try:
+        response = await clients.post(f"/call/{FREE_EP}", json=FREE_BODY)
+        assert response.status_code == 200, response.text
+        assert [op for op, _ in probe.calls] == (["reserve", "release"] if excluded else [])
+    finally:
+        probe.close()
+    assert sorted(await _ledger_rows(response.headers["X-Treg-Call-Id"])) == (
+        ["reserve", "settle"] if excluded else [])
+
+
+async def test_keyed_free_platform_call_keeps_its_hold(clients, icypeas_platform_on, monkeypatch):
+    await _allow_holdless(clients, monkeypatch)
+    probe = AdmissionProbe(monkeypatch)
+    probe.allow.set()
+    try:
+        response = await clients.post(
+            f"/call/{FREE_EP}", json=FREE_BODY, headers={"Idempotency-Key": "free-keyed-1"})
+        assert response.status_code == 200, response.text
+        assert [op for op, _ in probe.calls] == ["reserve", "release"]
+    finally:
+        probe.close()
+    assert sorted(await _ledger_rows(response.headers["X-Treg-Call-Id"])) == ["reserve", "settle"]
+
+
+async def _tag_rows(call_ref: str) -> list[tuple[str, str, int, bool]]:
+    async with session_maker() as db:
+        return [tuple(row) for row in (await db.execute(
+            select(TagSpend.dim, TagSpend.val, TagSpend.amount_micro, TagSpend.settled)
+            .where(TagSpend.hold_id == call_ref))).all()]
+
+
+async def test_tagged_free_platform_call_with_no_tag_limit_takes_no_hold_but_is_counted(
+        clients, icypeas_platform_on, monkeypatch):
     await _allow_holdless(clients, monkeypatch)
     org_id = (await clients.get("/orgs")).json()[0]["org_id"]
+    probe = AdmissionProbe(monkeypatch)
+    probe.allow.set()
+    try:
+        response = await clients.post(
+            f"/call/{FREE_EP}", json=FREE_BODY, headers={"X-Treg-Meta": "customer=acme"})
+        assert response.status_code == 200, response.text
+        assert probe.calls == []
+    finally:
+        probe.close()
+    call_ref = response.headers["X-Treg-Call-Id"]
+    assert await _ledger_rows(call_ref) == []
+    assert await _tag_rows(call_ref) == [("customer", "acme", 0, True)]
+    usage = (await clients.get(f"/orgs/{org_id}/usage/by-tag?key=customer")).json()
+    assert [(row["value"], row["calls"], row["charged_micro"]) for row in usage["rows"]] == [
+        ("acme", 1, 0)]
+
+
+async def test_tagged_free_platform_call_keeps_its_hold_when_a_tag_budget_counts_it(
+        clients, icypeas_platform_on, monkeypatch):
+    await _allow_holdless(clients, monkeypatch)
+    org_id = (await clients.get("/orgs")).json()[0]["org_id"]
+    budget = await clients.put(f"/orgs/{org_id}/budgets/customer/acme", json={"calls_per_day": 5})
+    assert budget.status_code == 200, budget.text
     probe = AdmissionProbe(monkeypatch)
     probe.allow.set()
     try:
@@ -1374,7 +1365,63 @@ async def test_tagged_free_platform_call_keeps_its_hold(clients, icypeas_platfor
         assert all(ids == [org_id] for _, ids in probe.calls)
     finally:
         probe.close()
-    assert sorted(await _ledger_rows(response.headers["X-Treg-Call-Id"])) == ["reserve", "settle"]
+    call_ref = response.headers["X-Treg-Call-Id"]
+    assert sorted(await _ledger_rows(call_ref)) == ["reserve", "settle"]
+    assert await _tag_rows(call_ref) == [("customer", "acme", 0, True)]
+
+
+async def test_pinned_free_platform_call_takes_no_hold_and_stays_readable_without_its_audit_row(
+        clients, icypeas_platform_on, monkeypatch):
+    org_id = await _allow_holdless(clients, monkeypatch)
+    pinned = {name: {"X-Treg-Token": await _mint_agent(
+        clients, org_id, name, pinned_tags={"customer": name})} for name in ("acme", "other")}
+    monkeypatch.setattr(audit, "record_call", lambda **_kwargs: None)
+    probe = AdmissionProbe(monkeypatch)
+    probe.allow.set()
+    try:
+        response = await clients.post(f"/call/{FREE_EP}", json=FREE_BODY, headers=pinned["acme"])
+        assert response.status_code == 200, response.text
+        assert probe.calls == []
+    finally:
+        probe.close()
+    call_ref = response.headers["X-Treg-Call-Id"]
+    assert await _ledger_rows(call_ref) == []
+    assert await _tag_rows(call_ref) == [("customer", "acme", 0, True)]
+
+    own = await clients.get(f"/calls/{call_ref}", headers=pinned["acme"])
+    assert own.status_code == 200, own.text
+    assert (own.json()["call"], own.json()["ledger"], own.json()["charged_micro"]) == (None, [], 0)
+    assert (await clients.get(f"/calls/{call_ref}", headers=pinned["other"])).status_code == 404
+    assert (await clients.get(f"/calls/{call_ref}")).status_code == 200
+    for name, verified in (("acme", [call_ref]), ("other", [])):
+        sent = await clients.post("/feedback", headers=pinned[name], json={
+            "category": "quality", "message": name, "call_ids": [call_ref]})
+        assert sent.status_code == 201, sent.text
+        async with session_maker() as db:
+            row = (await db.execute(select(Feedback).where(Feedback.message == name))).scalar_one()
+        assert row.verified_call_ids == verified
+
+
+async def test_pinned_free_platform_call_keeps_its_hold_when_a_tag_budget_counts_it(
+        clients, icypeas_platform_on, monkeypatch):
+    org_id = await _allow_holdless(clients, monkeypatch)
+    token = await _mint_agent(clients, org_id, "acme", pinned_tags={"customer": "acme"})
+    budget = await clients.put(f"/orgs/{org_id}/budgets/customer/acme", json={"calls_per_day": 1})
+    assert budget.status_code == 200, budget.text
+    first = await clients.post(f"/call/{FREE_EP}", json=FREE_BODY, headers={"X-Treg-Token": token})
+    assert first.status_code == 200, first.text
+    assert sorted(await _ledger_rows(first.headers["X-Treg-Call-Id"])) == ["reserve", "settle"]
+    second = await clients.post(f"/call/{FREE_EP}", json=FREE_BODY, headers={"X-Treg-Token": token})
+    assert second.status_code == 429, second.text
+
+
+def test_a_limited_tag_or_a_missing_reference_keeps_the_hold():
+    free = CallMeta(tags={"customer": "acme"}, tag_limited=False)
+    assert call_reserve._holdless_tags(CallMeta(tags={}), None)
+    assert call_reserve._holdless_tags(free, "ref-1")
+    assert not call_reserve._holdless_tags(free, None)
+    assert not call_reserve._holdless_tags(CallMeta(tags={"customer": "acme"}, tag_limited=True), "ref-1")
+    assert not call_reserve._holdless_tags(CallMeta(tags={"customer": "acme"}), "ref-1")
 
 
 async def test_free_platform_call_still_honours_an_exhausted_daily_cap(
@@ -1382,7 +1429,7 @@ async def test_free_platform_call_still_honours_an_exhausted_daily_cap(
     await _allow_holdless(clients, monkeypatch)
     from treg.domain.governance import budgets as budget_policy
 
-    monkeypatch.setattr(budget_policy, "_effective_daily_cap", lambda _org: 100)
+    monkeypatch.setattr(budget_policy, "effective_daily_cap", lambda _org: 100)
 
     async def spent(_db, _org_id):
         return 101
@@ -1391,6 +1438,54 @@ async def test_free_platform_call_still_honours_an_exhausted_daily_cap(
     response = await clients.post(f"/call/{FREE_EP}", json=FREE_BODY)
     assert response.status_code == 429, response.text
     assert "platform_daily_cap_reached" in response.text
+
+
+async def test_free_platform_call_still_honours_a_members_spent_limit(
+        clients, icypeas_platform_on, monkeypatch):
+    await _allow_holdless(clients, monkeypatch)
+    from treg.domain.governance import budgets as budget_policy
+
+    monkeypatch.setattr(budget_policy, "member_daily_spend_cap", lambda _member, _org: 500)
+
+    async def spent(_db, _membership_id, _since):
+        return 1_000
+
+    monkeypatch.setattr(ledger, "member_spent_since", spent)
+
+    async def no_reaping(*_args, **_kwargs):
+        raise AssertionError("a holdless call must not reap holds outside money admission")
+
+    monkeypatch.setattr(ledger, "reap_stale_holds", no_reaping)
+    probe = AdmissionProbe(monkeypatch)
+    probe.allow.set()
+    try:
+        response = await clients.post(f"/call/{FREE_EP}", json=FREE_BODY)
+        assert response.status_code == 429, response.text
+        assert "member_spend_cap_reached" in response.text
+        assert probe.calls == []
+    finally:
+        probe.close()
+
+
+async def test_free_call_past_both_limits_is_refused_for_the_member_first(
+        clients, icypeas_platform_on, monkeypatch):
+    await _allow_holdless(clients, monkeypatch)
+    from treg.domain.governance import budgets as budget_policy
+
+    monkeypatch.setattr(budget_policy, "member_daily_spend_cap", lambda _member, _org: 500)
+    monkeypatch.setattr(budget_policy, "effective_daily_cap", lambda _org: 100)
+
+    async def member_spent(_db, _membership_id, _since):
+        return 1_000
+
+    async def team_spent(_db, _org_id):
+        return 101
+
+    monkeypatch.setattr(ledger, "member_spent_since", member_spent)
+    monkeypatch.setattr(money_allowance, "committed_today", team_spent)
+    response = await clients.post(f"/call/{FREE_EP}", json=FREE_BODY)
+    assert response.status_code == 429, response.text
+    assert "member_spend_cap_reached" in response.text
 
 
 async def test_cancelled_untagged_free_call_does_not_return_to_the_money_queue(

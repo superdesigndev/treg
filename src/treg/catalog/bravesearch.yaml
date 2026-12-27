@@ -13,9 +13,7 @@ cache:
 response_retention: forbidden
 proposed_capabilities:
   web.search.context: "Find ranked, extracted passages for LLM grounding"
-  web.search.images: "Find images across the web"
   web.search.videos: "Find videos across the web"
-  web.places.search: "Find geographic places by query and location"
   web.places.detail: "Get details for temporary Brave place identifiers"
   web.places.description: "Get descriptions for temporary Brave place identifiers"
 
@@ -26,7 +24,6 @@ defaults:
 endpoints:
   - id: bravesearch.web.search
     capability: web.search
-    platform: web
     domain: search
     scope: any_account
     method: GET
@@ -39,7 +36,7 @@ endpoints:
         count: {type: integer, required: false, min: 1, max: 20, default: 20}
         country: {type: string, required: false, default: US}
         search_lang: {type: string, required: false, default: en}
-        safesearch: {type: string, required: false, enum: [off, moderate, strict]}
+        safesearch: {type: string, required: false, enum: ["off", moderate, strict]}
         freshness: {type: string, required: false, note: "pd, pw, pm, py, or YYYY-MM-DDtoYYYY-MM-DD"}
         spellcheck: {type: boolean, required: false}
       note: "Results are in web.results; the web object may be absent on a no-match query. Other rich blocks remain in the raw response."
@@ -59,7 +56,6 @@ endpoints:
 
   - id: bravesearch.web.search.news
     capability: web.search.news
-    platform: web
     domain: search
     scope: any_account
     method: GET
@@ -90,7 +86,6 @@ endpoints:
 
   - id: bravesearch.web.search.context
     capability: web.search.context
-    platform: web
     domain: search
     scope: any_account
     method: GET
@@ -119,7 +114,6 @@ endpoints:
 
   - id: bravesearch.web.search.images
     capability: web.search.images
-    platform: web
     domain: search
     scope: any_account
     method: GET
@@ -132,7 +126,7 @@ endpoints:
         count: {type: integer, required: false, min: 1, max: 200}
         country: {type: string, required: false, default: US}
         search_lang: {type: string, required: false, default: en}
-        safesearch: {type: string, required: false, enum: [off, strict]}
+        safesearch: {type: string, required: false, enum: ["off", strict]}
         spellcheck: {type: boolean, required: false}
     test_request: {queryParams: {q: "red panda", count: 1}}
     verified: '2026-10-30'
@@ -148,7 +142,6 @@ endpoints:
 
   - id: bravesearch.web.search.videos
     capability: web.search.videos
-    platform: web
     domain: search
     scope: any_account
     method: GET
@@ -177,7 +170,6 @@ endpoints:
 
   - id: bravesearch.places.search
     capability: web.places.search
-    platform: web
     domain: search
     scope: any_account
     method: GET
@@ -207,7 +199,6 @@ endpoints:
 
   - id: bravesearch.places.detail
     capability: web.places.detail
-    platform: web
     domain: search
     scope: any_account
     method: GET
@@ -216,7 +207,7 @@ endpoints:
     summary: Retrieve rich details for place IDs returned by Brave search.
     input:
       queryParams:
-        ids: {type: "array[string]", required: true, maxItems: 20, note: "Repeat ids query parameter; IDs expire after about eight hours"}
+        ids: {type: array, items: {type: string}, required: true, maxItems: 20, note: "Repeat ids query parameter; IDs expire after about eight hours"}
       note: "An unknown ID returned results: [{}], so a row count alone does not prove a place was found. A fresh ID from Place Search returned full details live."
     test_request: {queryParams: {ids: ["locBRAVETREGUNKNOWN937461205"]}}
     verified: '2026-10-30'
@@ -232,7 +223,6 @@ endpoints:
 
   - id: bravesearch.places.description
     capability: web.places.description
-    platform: web
     domain: search
     scope: any_account
     method: GET
@@ -241,7 +231,7 @@ endpoints:
     summary: Retrieve generated descriptions for place IDs returned by Brave search.
     input:
       queryParams:
-        ids: {type: "array[string]", required: true, maxItems: 20, note: "Repeat ids query parameter; IDs expire after about eight hours"}
+        ids: {type: array, items: {type: string}, required: true, maxItems: 20, note: "Repeat ids query parameter; IDs expire after about eight hours"}
       note: "An unknown ID returned results: []. A fresh ID from Place Search returned a description live."
     test_request: {queryParams: {ids: ["locBRAVETREGUNKNOWN937461205"]}}
     verified: '2026-10-30'

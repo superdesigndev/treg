@@ -33,7 +33,6 @@ endpoints:
   - id: microsoft-ads.query
     added: '2026-07-28'
     capability: microsoft-ads.query
-    platform: microsoft-ads
     scope: own_account
     method: POST
     path: /Campaigns/QueryByAccountId
@@ -46,13 +45,16 @@ endpoints:
         ReturnAdditionalFields: {type: string, required: false, note: "space-delimited opt-ins for newer properties, e.g. \"AdScheduleUseSearcherTimeZone BidStrategyId\"", example: "BidStrategyId"}
       bodyType: json
       note: "returns Campaigns[] with Id, Name, Status, DailyBudget, BudgetType, BiddingScheme, StartDate/EndDate, Languages and CampaignType. DailyBudget is a plain decimal in the ACCOUNT CURRENCY — not micros, not cents, unlike Google and Meta. No performance metrics: pair with the Reporting service for spend and clicks"
-    cost: {type: free, value: 0, currency: USD, unit: call, note: 'the Microsoft Advertising API is free with the account; usage is bounded per developer token and per account by service-level rate limits, and abusive callers get 117/118 throttling errors rather than a bill'}
+    price:
+      value: '0'
+      currency: USD
+      unit: call
+      note: the Microsoft Advertising API is free with the account; usage is bounded per developer token and per account by service-level rate limits, and abusive callers get 117/118 throttling errors rather than a bill
     docs_url: https://learn.microsoft.com/en-us/advertising/campaign-management-service/getcampaignsbyaccountid?view=bingads-13
 
   - id: microsoft-ads.adgroups
     added: '2026-07-28'
     capability: microsoft-ads.adgroups
-    platform: microsoft-ads
     scope: own_account
     method: POST
     path: /AdGroups/QueryByCampaignId
@@ -64,13 +66,12 @@ endpoints:
         ReturnAdditionalFields: {type: string, required: false, note: "space-delimited, e.g. \"AdGroupType FrequencyCapSettings\""}
       bodyType: json
       note: "returns AdGroups[] with Id, Name, Status, CpcBid/CpmBid/CpvBid (each wrapped as {\"Amount\": 1.5}), Network, Language, StartDate/EndDate and AdGroupType. Bid amounts are decimals in the account currency"
-    cost: {type: free, value: 0, currency: USD, unit: call, note: included with the account; service rate limits apply}
+    price: {value: '0', currency: USD, unit: call, note: included with the account; service rate limits apply}
     docs_url: https://learn.microsoft.com/en-us/advertising/campaign-management-service/getadgroupsbycampaignid?view=bingads-13
 
   - id: microsoft-ads.ads
     added: '2026-07-28'
     capability: microsoft-ads.ads
-    platform: microsoft-ads
     scope: own_account
     method: POST
     path: /Ads/QueryByAdGroupId
@@ -79,17 +80,16 @@ endpoints:
     input:
       body:
         AdGroupId: {type: integer, required: true, example: 1122334455}
-        AdTypes: {type: array, required: true, note: "which ad types to return — e.g. [\"ResponsiveSearch\",\"ExpandedText\",\"ResponsiveAd\",\"Product\"]. An ad type you do not ask for is simply absent from the result", example: ["ResponsiveSearch"]}
+        AdTypes: {type: array, items: {type: string}, required: true, note: "which ad types to return — e.g. [\"ResponsiveSearch\",\"ExpandedText\",\"ResponsiveAd\",\"Product\"]. An ad type you do not ask for is simply absent from the result", example: ["ResponsiveSearch"]}
         ReturnAdditionalFields: {type: string, required: false}
       bodyType: json
       note: "responsive search ads return Headlines[] and Descriptions[] as asset-link arrays rather than flat strings, so the creative text is nested a level deeper than in older ad types"
-    cost: {type: free, value: 0, currency: USD, unit: call, note: included with the account; service rate limits apply}
+    price: {value: '0', currency: USD, unit: call, note: included with the account; service rate limits apply}
     docs_url: https://learn.microsoft.com/en-us/advertising/campaign-management-service/getadsbyadgroupid?view=bingads-13
 
   - id: microsoft-ads.keywords
     added: '2026-07-28'
     capability: microsoft-ads.keywords
-    platform: microsoft-ads
     scope: own_account
     method: POST
     path: /Keywords/QueryByAdGroupId
@@ -101,6 +101,6 @@ endpoints:
         ReturnAdditionalFields: {type: string, required: false, note: "space-delimited, e.g. \"FinalUrlSuffix\""}
       bodyType: json
       note: "returns Keywords[] with Id, Text, MatchType (Exact | Phrase | Broad), Bid {Amount}, Status and destination URLs. Negative keywords are NOT here — they are a separate NegativeKeywords entity on the campaign or ad group"
-    cost: {type: free, value: 0, currency: USD, unit: call, note: included with the account; service rate limits apply}
+    price: {value: '0', currency: USD, unit: call, note: included with the account; service rate limits apply}
     docs_url: https://learn.microsoft.com/en-us/advertising/campaign-management-service/getkeywordsbyadgroupid?view=bingads-13
 

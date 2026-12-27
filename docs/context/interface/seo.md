@@ -18,17 +18,20 @@ sources:
   - frontend/src/components/PublicNavigation.vue
   - frontend/src/state/boot.js
   - src/treg/web/landing.html
+  - src/treg/web/home-v2.html
+  - src/treg/web/media/landing/launch-bar.css
+  - src/treg/web/media/landing/launch-bar.js
+  - src/treg/web/media/home-v2/benchmark.js
+  - src/treg/web/media/home-v2/benchmark.css
   - src/treg/web/media/landing/product-theme.css
   - src/treg/web/media/landing/refinement.css
   - src/treg/web/media/landing/gateway.css
-  - src/treg/web/media/landing/hero-opening.js
   - src/treg/web/media/landing/refinement.js
   - src/treg/web/media/landing/catalog-drum.js
   - src/treg/web/media/landing/gateway.js
   - src/treg/web/media/landing/gateway-loader.js
   - src/treg/web/media/landing/gateway-3d.js
   - src/treg/web/media/landing/gateway-model.js
-  - src/treg/web/media/landing/gateway-intro.js
   - src/treg/web/media/landing/hero-particles.js
   - src/treg/web/media/landing/command-beam.js
   - src/treg/web/media/landing/SOURCES.md
@@ -39,20 +42,13 @@ sources:
   - src/treg/web/usecase-enrichment.html
   - src/treg/web/usecase-social.html
   - src/treg/web/usecase-ads.html
-  - src/treg/web/people-search.html
-  - src/treg/web/leads-signals.html
-  - src/treg/web/jobs-api.html
-  - src/treg/web/recruit.html
-  - src/treg/web/web-access.html
-  - src/treg/web/gtm-engineering.html
-  - src/treg/web/grokbot.html
-  - src/treg/web/fable-gtm.html
-  - src/treg/web/ugc.html
-  - src/treg/web/aeo.html
-  - src/treg/web/rea-growth.html
-  - src/treg/web/rea-growth.md
-  - src/treg/web/social-search.html
-  - src/treg/web/start.html
+  - src/treg/web/treg-router.html
+  - src/treg/web/media/treg-router/page.css
+  - src/treg/web/media/treg-router/page.js
+  - src/treg/web/media/treg-router/price-quality.js
+  - src/treg/web/media/treg-router/routing-globe.js
+  - frontend/scripts/build-router-marks.mjs
+  - src/treg/web/media/treg-router/benchmarks.json
   - src/treg/web/jev.html
   - src/treg/web/showcase.html
   - src/treg/web/rankings.html
@@ -63,9 +59,6 @@ sources:
   - src/treg/web/media/jev/xboost-seed.json
   - src/treg/web/media/jev/triage.json
   - src/treg/web/media/jev/signals.json
-  - src/treg/web/astra.html
-  - src/treg/web/media/astra/page.css
-  - src/treg/web/media/astra/page.js
   - src/treg/web/media/signin-sso.js
   - frontend/src/components/SignInDialog.vue
   - src/treg/web/llms.txt
@@ -90,23 +83,22 @@ describes one grant per new verified account, not per team
 |---|---|
 | `/robots.txt` | Bundled, `{BASE}`-templated. Disallows `/app`, `/login`, `/auth/`, `/oauth/`, `/connect-demo`, `/call/`, `/mcp`, `/admin`, `/docs/api`; names the sitemap. `Disallow: /app` is a prefix rule: it also blocks any future public path starting with `/app` (e.g. `/apps`) unless a longer `Allow:` line is added. |
 | `/sitemap.xml` | Generated. Static pages take `lastmod` from file mtime, shelves from the newest mtime under `src/treg/catalog/`. |
-| `/` | Server-rendered `web/landing.html`; visuals under `web/media/landing/` (`SOURCES.md` pins the design reference and library versions; Three.js and Lenis load from version-pinned jsDelivr URLs). Reduced motion is static; WebGL or module-download failure (`gateway-loader.js`, outside the module graph) reveals the static mark; BFCache `pageshow` resumes animation. Signed-in visitors see **Open dashboard**. Session-dependent HTML is `private, no-store` with `Vary: Cookie`. `frontend/e2e/landing.spec.ts`. |
+| `/` | Server-rendered `web/landing.html`; visuals under `web/media/landing/` (`SOURCES.md` pins the design reference and library versions; Three.js and Lenis load from version-pinned jsDelivr URLs). The hero paints at once and never waits on Three.js; the gateway fades in when it is ready. Reduced motion is static; WebGL or module-download failure (`gateway-loader.js`, outside the module graph) reveals the static mark. A CPU-emulated GPU (`failIfMajorPerformanceCaveat`, or a SwiftShader, llvmpipe or Basic Render renderer) gets the static mark without downloading Three.js and no particle fields, since their shaders would run on the main thread at a few frames a second; BFCache `pageshow` resumes animation. Signed-in visitors see **Open dashboard**. Session-dependent HTML is `private, no-store` with `Vary: Cookie`. `frontend/e2e/landing.spec.ts`. |
+| `/` A/B | PostHog's multivariate flag `home-v2` (variants `control` and `v2`, split and rollout set in PostHog) picks between `landing.html` and `web/home-v2.html` (assets under `web/media/home-v2/`, the same sign-in modal and tracking scripts). On a new visitor's first view of `/` the server asks PostHog's `/flags` for their posthog-js distinct id (or a new one), before any database read, waiting at most 800 ms (`analytics.flag_variant`); no answer or flag off serves control and records no exposure. The arm is kept in the `treg_home` cookie (90 days), so PostHog is asked once per visitor and a later rollout change reaches only new visitors. The page carries `window.__tregExperiment`, which `sitetrack.js` bootstraps into posthog-js (no flash) and reads once, so the exposure is posthog-js's `$feature_flag_called`. Crawlers, self-hosted registries and analytics off always get control and never ask; `?home=v2` or `?home=control` previews an arm without assigning one. `sitetrack.js` also registers `home_variant` on every event and `$set_once` on the person at sign-in. `tests/test_home_ab.py`. |
 | `/catalog`, `/catalog/<slug>`, `/catalog/<slug>/<key>` | The dashboard SPA in public mode (below). `<key>` is a capability two or more providers serve on that shelf (`Catalog.compared`, `_comparison_paths`); a single-provider capability is a 404. All are sitemapped and each is fetched for a 200 in `tests/test_catalog_api.py`. |
 | `/tools/<service>` | One server-rendered page per provider (`_page`, no SPA), counts and prices live from `catalog_store`. No provider index page. Safe from shadowing the API (`/tools`, `/tools/by-name/...`). A signed-out `GET /app/marketplace/<service>` 302s here. |
 | `/agents`, `/agents/<agent>` | Agent pages (below). |
-| `/use-cases`, `/use-cases/<job>`, `/resources` | Use-case pages and hubs (below). |
+| `/use-cases`, `/use-cases/<job>` | Use-case pages and hubs (below). |
 | `/workflows`, `/workflows/<slug>`, `/workflows/<slug>.csv` | Workflow pages (below). |
-| `/blog`, `/blog/<post>` | Hand-kept index (`_BLOG_LAUNCHES`, `_BLOG_POSTS`). Posts carry `BlogPosting` (`_blog_posting_ld`) beside breadcrumbs. `/agents/grok-bot` 301s to `/grokbot`. |
-| Launch landings (`/people-search`, `/leads-signals`, `/jobs-api`, `/web-access`, `/recruit`, `/grokbot`, `/fable`, `/ugc`, `/aeo`, `/rea-growth`, `/social`, `/gpt6`, `/jev`) | Bundled files through `_static_page` (placeholders filled, no-cache, ETag revalidation to 304), canonical, OG, sitemapped. `/astra` 301s to `/gpt6` keeping the query (campaign attribution). `ugc.html` uses relative asset paths, which only resolve while the route stays slashless. `/web-access` reads current prices from `/web-arena/api/leaderboard` with a bundled snapshot fallback and deliberately shows no hit-rate board (each vendor sees different traffic; that stays on `/web-arena`). Copy on `/leads-signals` and the Hermes guide must not imply treg schedules or diffs: the agent does. `/rea-growth.md` is `noindex` via `_serve_md`. |
+| `/smart-router` | Smart Router landing page. Legacy `/treg-router` redirects permanently with the query intact. The vendor benchmark shares its renderer with home v2 and reads a separate aggregate snapshot. Each task and input shows up to ten vendors, sortable by score or cost. Selecting a vendor previews a prompt for that endpoint. The routing demo replays a people search using aggregate benchmark results. The offline comparison plots quality against cost per correct result and compares Router Pro with Clay by task. It supports shareable selections and CSV export. After changing benchmark vendors or logos, run `node frontend/scripts/build-router-marks.mjs` with Playwright Chromium and `cwebp` installed to rebuild `orbit-marks.json`. Setup links open sign-up or the dashboard. Viewing the page makes no paid requests. |
+| Marketing pages in `_MOVED_PAGES` (`/people-search`, `/gtm-engineering`, `/blog`, `/resources`, `/start`, ...) | treg.to serves these from a separate project ahead of this server, which also lists them in the hosted-only `/sitemap-pages.xml` that `robots.txt` names. Here each redirects to its page on treg.to, so links to them work on any host; for the host `treg.to` itself the answer is 404, because a redirect would loop. Those pages load this server's `/sitetrack.js` (which calls `/visit` for a partner's click), `/click-id.js`, `/gtag.js`, `/captcha.js`, `/catalog.css`, `/media/signin-sso.js` and `/media/compare/signin.js`: keep those addresses. `/enrich-arena` reads its benchmark from the published `/people-search`. |
 | `/jev` | `/jev/xboost.json` serves the document `treg-worker jev xboost` stores (Ephemeral `jev`/`xboost`), else `media/jev/xboost-seed.json` flagged `snapshot: true`. `POST /jev/xboost/judge` is rate-limited per IP and fleet-wide through ratestore, answers 503 until `jev_treg_token` and `ai_gateway_api_key` are set, and its entries survive the daily run. `application/jev_xboost.py` calls `/call/` with the demo team's token, so the receipt is a real bill. Bundled recipe runs have every email address replaced. `tests/test_jev.py`. |
-| `/start` | Paid-traffic landing. Hosted-only, `noindex` (meta and `X-Robots-Tag`), no canonical, not sitemapped. `?job=` picks copy from a fixed table; unknown values (including `constructor`, `__proto__`) get the general page. `sitetrack.js` loads before the page script so `start_viewed` is not dropped; copy events fire only after a fulfilled clipboard write. `tests/test_start_page.py`. |
-| `/gtm-engineering` (+ `.md`) | Hand-written (not `_page()`) because only hand-written pages load `sitetrack.js`. Its original studies publish results, never rows: the test fails if a catalog provider is named in a study block, a headline figure leaves its section, or a study FAQ answer drifts from its JSON-LD; raw data stays out of the repo. The `.md` twin is hand-kept and `tests/test_gtm_engineering_page.py` fails on a missing chapter heading. Hosted-only. |
 | `/compare`, `/compare/treg-vs-<slug>` (+ `.md`) | Comparison pages, hosted-only. All copy is `compare_pages.py`: one record per product, read from its own pages on its `checked` day (default `CHECKED`), with `sources` on its own site; the renderer (`routers/compare.py`) holds no text. Cells say "Not published" where the product's pages are silent, never "No". Every page says where the other product is the better choice. A row in `OPTIONAL_ROWS` (x402, until `TREG_X402`) shows only where the record fills it. treg's side uses `{ENDPOINTS}`/`{PROVIDERS}`. `WebPage` (its `about` names both products as `SoftwareApplication`, treg with the stable `@id` `<base>/#software`) + `BreadcrumbList` + `FAQPage` (FAQ verbatim in the body, each question an `h3`); the `.md` twin is `noindex`, and the Sources box offers it as Copy markdown (to the clipboard) and Open markdown. Where the product's tools are in the catalog (`catalog_provider`: the record's `provider`, else its key), the page links its `/tools/<provider>` page and that page links back (`for_provider`). "Other comparisons" takes half from the page's own group and half from the others, each from an offset that moves with the page, so every page gets about as many links. Re-read a record's sources and move its `checked` before changing a price or claim; move `UPDATED` when the copy changes. The page's `dateModified`, `article:modified_time` and sitemap `lastmod` are `modified()`, the later of the two; the visible chip says only when the facts were checked. Each page has its own share card (`scripts/og_images.py --group compare`, "The social card" below). Every `/app?ref=` link on the hub and the pages opens the shared sign-in dialog in place (`media/compare/signin.js`, as on /rankings and /grokbot); a signed-in visitor goes straight to the link, and the `ref` is kept in `treg-ref` as `/app?ref=` keeps it. The site footers (the shared one and the hand-written footers of landing, rankings, showcase, grokbot, people-search, gtm-engineering and aeo) carry a Compare column: `cp.FOOTER`, by search demand, plus the hub; `test_footers_name_the_same_comparisons` keeps them in step. `tests/test_compare_pages.py`. |
-| `/rankings` | Served on every registry (it counts that registry's traffic), sitemapped. Boards come from the row `treg-worker rankings refresh` saves ([catalog](../architecture/catalog.md)). The first board is inlined as JSON plus an `ItemList`; the rest load from `/rankings/data/{board}`. The page hand-copies the dashboard's `SelectMenu` and `SpendBars` because a static page cannot import Vue components: change them together. `tests/test_rankings.py`. |
+| `/rankings` | Staff only (`require_staff`): a signed-in person with a verified `@superdesign.dev` address or `is_superadmin`; anyone else, crawlers included, gets 404 on the page and `/rankings/data/*`, answered `private`. Not sitemapped, not linked from any footer. Boards come from the row `treg-worker rankings refresh` saves ([catalog](../architecture/catalog.md)). The first board is inlined as JSON plus an `ItemList`; the rest load from `/rankings/data/{board}`. The page hand-copies the dashboard's `SelectMenu` and `SpendBars` because a static page cannot import Vue components: change them together. `tests/test_rankings.py`. |
 | `/showcase` | Tiles written in the HTML with `CollectionPage`/`ItemList`. The X wall is a committed snapshot (`media/showcase/wall.json`); the page never fetches from X. Hosted-only. `tests/test_showcase_page.py`. |
 | `/docs`, `/docs/api` | Server-rendered reference from `app.openapi()`; Swagger UI moved to `/docs/api` and disallowed. ReDoc is off. |
 | `/media/og.png`, `/media/brand/*` | The 1200x630 social card and stable hot-linkable brand files (copies of `assets/brand/twitter/`). |
-| `/{INDEXNOW_KEY}.txt` | The IndexNow key, on every host (not a secret: the protocol only checks it is served from the submitted host). `scripts/indexnow_submit.py` pushes the live sitemap to `api.indexnow.org`. Google has no sitemap ping; resubmit through Search Console. |
+| `/{INDEXNOW_KEY}.txt` | The IndexNow key, on every host (not a secret: the protocol only checks it is served from the submitted host). `scripts/indexnow_submit.py` pushes the sitemaps in `robots.txt` to `api.indexnow.org`. Google has no sitemap ping; resubmit through Search Console. |
 
 Hosted-only pages check `_hosted()` (`public_url` against `PUBLIC_HOST_ALIASES`); elsewhere they
 404 and the sitemap omits them, because their copy describes treg.to's own listings and grant.
@@ -117,19 +109,21 @@ Every route is registered in `bootstrap.py`'s route-ownership manifest.
 
 ## The `_page()` shell and tracking scripts
 
+Both homepage variants put the Smart Router announcement directly above the sticky navigation.
+Keep the dismissal key in `launch-bar.js` specific to each launch so a visitor who dismissed
+one announcement still sees the next.
+
 `_page()` in `routers.web` owns `<title>`, meta description, canonical, og/twitter card, JSON-LD,
-`/adtrack.js` and a "Start free" CTA carrying `?ref=<page>` (the boot treats `ref` as a use-case CTA:
+`/sitetrack.js`, `/click-id.js` and a "Start free" CTA carrying `?ref=<page>` (the boot treats `ref` as a use-case CTA:
 no bounce, sign-in opens in place, and the page that produced the signup is recorded). A page
-without `adtrack.js` silently loses paid attribution: no `treg_ad` cookie, so `org.ad_gclid` stays
-NULL and `adsconv.queue()` no-ops.
-`test_pages_off_the_shared_shell_carry_adtrack` asserts one `adtrack.js` on a `_page()` caller. Pages outside the shell (`_static_page` files, `/docs/api`) carry their tags by
+without `click-id.js` silently loses paid attribution: no `treg_ad` cookie, so `org.ad_gclid` stays
+NULL and `adsconv.queue()` no-ops. A page without `sitetrack.js` sends no pageview and sets no
+`treg_utm`, and since every response sends `Referrer-Policy: no-referrer`, the visitor's next page
+records them as direct traffic. `test_pages_off_the_shared_shell_carry_attribution` asserts one of
+each on a `_page()` caller. Pages outside the shell (`_static_page` files, `/docs/api`) carry their tags by
 hand; nothing sweeps every route, so a new standalone ad destination must add the tag itself.
 
-`/sitetrack.js` is deliberately **not** in the shell. It loads PostHog, and `web/privacy.html`
-promises no analytics or session-replay scripts on the signed-in dashboard; broadening it across
-the programmatic pages is a product/legal decision, not a side effect of an attribution fix.
-Hand-written marketing pages take the opposite default and do load it, or they emit no pageview at
-all. `tests/test_sitetrack.py` enforces that any `web/*.html` carrying an ad script also carries
+Hand-written marketing pages load both tags by hand. `tests/test_sitetrack.py` enforces that any `web/*.html` carrying an ad script also carries
 `sitetrack.js`. Script paths are root-absolute
 (`/sitetrack.js`); the test forbids the relative form.
 
@@ -217,16 +211,16 @@ it.
 
 ## The social card
 
-`assets/brand/og-card.html` is the source and `src/treg/web/media/og.png` the render: open the HTML
-at exactly 1200x630 headless and screenshot. Provider favicons are baked in at render time. Every
-brand on it must be a provider in `catalog_store.load()`. It is the default for every page.
+`assets/brand/og-card.html` is the source and `src/treg/web/media/og.png` the default share image.
+Run `uv run --frozen python scripts/og_images.py /` to rebuild it at 1200x630. The renderer fills
+`{ENDPOINTS}` from `catalog_store.headline_counts`, the same count the homepage uses, and bakes in
+the provider favicons. Every brand on the card must be a provider in `catalog_store.load()`.
 
 A page can have its own card. `scripts/og_images.py` renders `src/treg/web/media/og/<path>.jpg`
 (1200x630 JPEG, about 60 KB) from an HTML template in the site's fonts, with the Playwright Chromium
 that `frontend/` installs; `og_image()` in `routers/web.py` serves that file as `og:image` and
 `twitter:image` when it exists (alt text: the page title), else `/media/og.png`. The script knows
-pages through `GROUPS` (today `compare`: the hub and every comparison; `launches`: launch pages
-such as `/aigc`) and draws them with a
+pages through `GROUPS` (today `compare`: the hub and every comparison) and draws them with a
 template from `LAYOUTS` (`vs` for two products, `page` for one headline). It runs for one page
 (`og_images.py /compare/treg-vs-clay`), a group (`--group compare`) or everything (`--all`);
 `--dry-run` lists what it would write. Re-run it for a page after its headline or subtitle changes.
@@ -254,8 +248,10 @@ jobs are rows on the agent page, never URLs. `agent_pages.py` has no heavy impor
   in full; the rest collapse into one table linking `/use-cases#<category>`). Tests hold overlap
   with the template page under a threshold, guide endpoints and links real, and every category
   reachable.
-- The Hermes guide shows a manual `~/.hermes/config.yaml` block: `treg mcp install` detects Hermes
-  but only prints instructions (`test_the_hermes_page_and_treg_mcp_install_agree_on_the_server`).
+- The Hermes guide shows the two terminal commands for OAuth and a manual team-token block for
+  `~/.hermes/config.yaml`. Both preserve untrusted server status. The token block matches the
+  manual hint from `treg mcp install`
+  (`test_the_hermes_page_and_treg_mcp_install_agree_on_the_server`).
 - Agent pages list every `WORKFLOWS` entry.
 
 ## Use-case pages - `/use-cases/<job>` and `/use-cases`
@@ -272,6 +268,8 @@ platforms; cheapest per platform) or `compare` (one platform, several providers)
 - **Cheapest is claimed per billing unit, never overall**; a page mixing units says they are not
   interchangeable. `{cheapest}` expands to a bare price of one unit (`cheapest_by_unit[units[0]]`),
   so write "from {cheapest}", and never use it on a page whose providers meter in more than one unit.
+  A row that prices one result apart from its reserve unit (`cost.display.value`, as Openmart's
+  whole credit) is priced at that one-result figure (`display_usd`, `_unit_usd`).
 - **Rows key on (provider, platform)**, or a provider serving two platforms drops one.
 - **Price states:** free is read from the cost's own `type`; a row with no USD figure prints "no
   dollar rate published", never "free"; a trial-pool row (`catalog.trial_pools`) states its daily
@@ -284,8 +282,13 @@ platforms; cheapest per platform) or `compare` (one platform, several providers)
 - Nothing job- or agent-specific lives in the route: copy comes from `USE_CASE_PAGES` by slug, and a
   spec's `label` must match a `USE_CASES` row exactly. `voices` (real quoted questions, with vendor
   astroturf filtered out) and `voices_intro` are required together or not at all.
-- Section order: comparison, voices, notes, background, optional `failure_modes`, FAQ. Write
-  position-neutral copy ("the comparison here").
+- Section order: comparison, optional `tested`, voices, notes, background, optional `failure_modes`,
+  FAQ. Write position-neutral copy ("the comparison here").
+- `tested` is an optional block for a test we ran ourselves: `heading` (the question, with the
+  counts), `intro` (date, inputs, the headline result), `columns` and `rows` (one row per endpoint),
+  `findings` (`(lead, text)` pairs) and `method` (how it was run and what it cannot show). It states
+  behaviour, not prices: prices stay in the live comparison so the two cannot disagree. The HTML and
+  the `.md` twin both render it.
 - A `related` card resolves its owner by label alone (`_related_link`); labels are unique.
 - A platform label is catalog vocabulary; a page cannot override it.
 - Not every menu job gets a page: a page nobody searches for is scaled content. Pages are written
@@ -309,7 +312,8 @@ case-folded 301 like the use-case pages. Data: `agent_pages.WORKFLOWS`.
   prints the live catalog rate.
 - The CSV (`src/treg/workflow_runs/<slug>.csv`) carries row-level outcomes only, never a name,
   title, handle or address. `once` names steps called once per run rather than per row.
-- A `decision` step is a judgement on fetched rows (jev, through the team's own key), priced from
+- A `decision` step is a judgement on fetched rows (jev). Its id is the catalog tool an agent calls,
+  `openrouter.ai-judge.decide`; the receipt says whose key the recorded run used. It is priced from
   `agent_pages.DECISION_STEPS`, the one place that rate lives.
 - Optional keys `description`, `agent` and `sections` override the generated meta description, the
   example agent and add hand-written sections.

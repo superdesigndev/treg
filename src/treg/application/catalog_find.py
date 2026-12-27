@@ -3,11 +3,11 @@ endpoints that can do it.
 
 `/catalog/search` is token matching, and a pasted job ("find the emails of CTOs at Series A fintech
 startups in Berlin") carries rare words that are parameter VALUES, so its gate admits nothing. This
-use case is the discovery experiment's mechanism (`application.search_experiment`) served to people:
-the same loose lexical recall (`store.candidates`, one required hit is enough) read by the same
-relevance judge (`infra.judge`, TypeSafe's Jev, one Noul per candidate in one request), bucketed at
-the same `search_judge_keep` / `search_judge_high` cuts. What differs is the audience: the dashboard's
-Catalog page and the public /search page, both anonymous-capable, so the route is rate limited here.
+use case reads a loose lexical recall (`store.candidates`, one required hit is enough) with a
+relevance judge (`infra.judge`, TypeSafe's Jev, one Noul per candidate in one request), cut at
+`search_judge_keep` / `search_judge_high`. Its audience is the dashboard's Catalog page and the
+public /search page, both anonymous-capable, so the route is rate limited here; an agent's search
+reads the same engine through `application.catalog_search`.
 
 A person also types bare names ("google", "semrush") into the same box. That is not a job, and no
 endpoint "accomplishes" it, so the same judge request asks one more question - is `task` only a
@@ -115,6 +115,7 @@ def _row(ep: dict, cat: catalog_store.Catalog, provider_display, p: float | None
         "provider_display": provider_display(ep["provider"]),
         **catalog_store.endpoint_context(ep, cat),
         "cost": cat.cost_view(ep.get("cost"), ep.get("provider")),
+        "platform_eligible": cat.platform_eligible(ep),
         "p": None if p is None else round(float(p), 3),
     }
 
@@ -193,8 +194,7 @@ async def judge(query: str, cands: list[tuple[dict, float]], cat: catalog_store.
                 provider_display, platform: str | None = None) -> Judged:
     """Judge the recall and decide the verdict. Never raises: an abstaining judge yields the
     keyword page (possibly empty) under the KEYWORD verdict. Rows are best fit first: this page is
-    an answer to one job, so unlike the experiment's `interleave.bucketed` it does not keep the
-    lexical order inside a bucket. A bare name with no strong fit (the judge reads it as one, or
+    an answer to one job, so it does not keep the lexical order inside a bucket. A bare name with no strong fit (the judge reads it as one, or
     it is exactly a platform's name) is answered with what that name offers when the catalog has it."""
     s = get_settings()
     views = [judge_infra.candidate_view(ep, cat.capabilities.get(ep.get("capability") or "", ""))
@@ -272,7 +272,7 @@ async def _stream_v1(query: str, provider_display, platform: str | None) -> Asyn
 def _log(query: str, *, source: str, baseline_total: int, cands: list[tuple[dict, float]],
          judged: Judged) -> None:
     """One SearchLog row per find (mode `find`), and a SearchMiss when nothing fit - the same two
-    tables the MCP experiment and the keyword route already write, so the misses land in one
+    tables an agent's search and the keyword route already write, so the misses land in one
     report. Fire-and-forget, like every audit write."""
     j = judged.judgement
     audit.record_search(
@@ -317,13 +317,13 @@ Evidence = Callable[[list[str]], Awaitable[dict]]
 
 
 def platform_question(ix: find_recall.Index) -> dict:
-    """Which platform the task most needs, or none: a `none` with confidence marks a catalog gap."""
-    options = {slug: f"{p.get('label', slug)}: {p.get('summary', '')}" for slug, p in ix.platforms.items()}
+    """Which platform the task most needs, or none: a `none` with confidence marks a catalog gap. The
+    platforms go by slug alone: a description adds tokens, not accuracy."""
     return {
         "type": "choice",
         "instructions": "Which platform or data source does `task` most need? Pick `none` when no "
                         "listed platform provides the data or action, or when `task` is not a task.",
-        "criteria": {**options, "none": "nothing listed covers this, or the text is not a task"},
+        "criteria": {**dict.fromkeys(ix.platforms), "none": "nothing listed covers this, or the text is not a task"},
     }
 
 
@@ -585,6 +585,45 @@ def name_groups(rows: list[dict]) -> list[Group]:
     return list(by.values())
 
 
+def _on_platforms(hit: find_recall.NameHit, cat: catalog_store.Catalog, platform: str | None = None) -> list[dict]:
+    """The endpoints on the platforms a name matches, platforms in `name_of`'s order; on a shelf
+    (`platform`), that shelf's."""
+    on: dict[str, list[dict]] = {slug: [] for slug in hit.keys[:MAX_NAME_PLATFORMS] if platform in (None, slug)}
+    for e in find_recall.shown_endpoints(cat):
+        if e["platform"] in on:
+            on[e["platform"]].append(e)
+    return [e for eps in on.values() for e in eps]
+
+
+def platform_groups(hit: find_recall.NameHit, cat: catalog_store.Catalog, stats: dict,
+                    platform: str | None = None) -> list[Group]:
+    """What a platform's name offers an agent, by job: the jobs of the platforms it matches, platform
+    by platform in `name_of`'s order (the one exactly named first). Within a platform the most
+    called jobs lead (`samples` over the observation window, summed over a job's vendors), then those
+    with the most sellers; each has every vendor in the evidence rerank's order. After all jobs, the
+    uncatalogued endpoints, one group each."""
+    shown = _on_platforms(hit, cat, platform)
+    ranked = catalog_store.rerank([(e, 0.0) for e in shown], stats, cat)
+    groups = {e["capability"]: Group(e["capability"], None, []) for e in shown if e["capability"]}
+    rest = []
+    for ep, _ in ranked:
+        row = {"ep": ep, "p": None}
+        if ep["capability"]:
+            groups[ep["capability"]].rows.append(row)
+        else:
+            rest.append(Group("", None, [row]))
+    for g in groups.values():
+        g.providers = len({r["ep"]["provider"] for r in g.rows})
+
+    def place(g: Group) -> int:
+        return min(hit.keys.index(r["ep"]["platform"]) for r in g.rows)
+
+    def calls(g: Group) -> int:
+        return sum((stats.get(r["ep"]["id"]) or {}).get("samples") or 0 for r in g.rows)
+    return (sorted(groups.values(), key=lambda g: (place(g), -calls(g), -g.providers))
+            + sorted(rest, key=place))
+
+
 def name_page(hit: find_recall.NameHit, cat: catalog_store.Catalog, platform: str | None = None) -> list[dict]:
     """What a name offers, jobs first: a platform's endpoints (the platforms the name matches, in
     `name_of`'s order, `MAX_NAME_PLATFORMS` at most, each cut at `MAX_NAME_ROWS_PER_PLATFORM`); a
@@ -616,14 +655,19 @@ async def judge_and_decide(query: str, cands: list[find_recall.Candidate], cat: 
 
 
 async def lay_out(found: Found, query: str, cat: catalog_store.Catalog, platform: str | None = None,
-                  evidence: Evidence | None = None, keyword_rows: bool = True) -> Found:
-    """The rows of a decided answer (and, for a judged one, the same rows by job in `groups`). A
-    keyword verdict's rows are the keyword page, read here only for a consumer that shows it
-    (`keyword_rows`; an agent's search already holds its own lexical page)."""
+                  evidence: Evidence | None = None, agent: bool = False) -> Found:
+    """The rows of a decided answer (and, for a judged one, the same rows by job in `groups`). An
+    `agent` gets a platform's name by job (`platform_groups`), and no rows on a keyword verdict: its
+    search already holds its own lexical page."""
     if found.verdict == KEYWORD:
-        if keyword_rows:
+        if not agent:
             page, _, _ = catalog_store.rank_band(query, cat, 25, platform)
             found.rows = [{"ep": ep, "p": None} for ep, _ in page[:25]]
+    elif found.verdict == NAME and found.name and found.name.kind == "platform" and agent:
+        ids = [e["id"] for e in _on_platforms(found.name, cat, platform)]
+        stats = await evidence(ids) if evidence is not None and ids else {}
+        found.groups = platform_groups(found.name, cat, stats, platform)
+        found.rows = flatten(found.groups)
     elif found.verdict == NAME and found.name:
         found.rows = [{"ep": ep, "p": None} for ep in name_page(found.name, cat, platform)]
         found.groups = name_groups(found.rows)
@@ -638,10 +682,10 @@ async def lay_out(found: Found, query: str, cat: catalog_store.Catalog, platform
 async def answer_v2(query: str, cands: list[find_recall.Candidate], cat: catalog_store.Catalog,
                     provider_display, platform: str | None = None,
                     evidence: Evidence | None = None, timeout_s: float | None = None,
-                    not_task: str = NONE, keyword_rows: bool = True, focus: Focus | None = None) -> Found:
+                    not_task: str = NONE, agent: bool = False, focus: Focus | None = None) -> Found:
     """Judge the units, decide, and lay out the rows. Never raises."""
     found = await judge_and_decide(query, cands, cat, provider_display, platform, timeout_s, not_task, focus)
-    return await lay_out(found, query, cat, platform, evidence, keyword_rows)
+    return await lay_out(found, query, cat, platform, evidence, agent)
 
 
 def _candidate_endpoints(cands: list[find_recall.Candidate], cat: catalog_store.Catalog) -> list[dict]:

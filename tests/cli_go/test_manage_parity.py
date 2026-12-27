@@ -16,6 +16,7 @@ ORGS = json.dumps([
     {"org_id": 7, "slug": "acme", "name": "Acme", "role": "owner", "active": True},
     {"org_id": 9, "slug": "beta-team", "name": "Beta Team ü", "role": "member", "active": False},
 ]).encode()
+ACME_KEY = Canned(200, {}, b'{"email":"a@b.c","org_id":7,"org":"acme","role":"owner"}')
 OK = Canned(200, {}, b'{"ok": true}')
 DEFAULT_KEY = Canned(200, {}, json.dumps({"org": "beta-team", "token": "beta-default-key",
                                           "default_key_state": "active"}).encode())
@@ -72,12 +73,14 @@ CASES: dict[str, Case] = {
     "health_refused": Case(["health"], {"/health": [Canned(401, {}, b'{"detail": "invalid token"}')]}),
     # org
     "org_ls": Case(["org", "ls"], {"/orgs": [Canned(200, {}, ORGS)]}),
-    "org_ls_override": Case(["--org", "beta-team", "org", "ls"], {"/orgs": [Canned(200, {}, ORGS)]}),
+    "org_ls_override": Case(["--org", "beta-team", "org", "ls"], {"/auth/me": [ACME_KEY], "/orgs": [Canned(200, {}, ORGS)]}),
     "org_ls_json": Case(["--json", "org", "ls"], {"/orgs": [Canned(200, {}, ORGS)]}),
     "org_ls_refused": Case(["org", "ls"], {"/orgs": [Canned(403, {}, b'{"detail": "agent keys cannot list teams"}')]}),
     "org_use_identity": Case(["org", "use", "beta-team"], {"/orgs": [Canned(200, {}, ORGS)], "/auth/cli-token": [DEFAULT_KEY]},
                              config={"identity": True}),
-    "org_use_not_member": Case(["org", "use", "nope"], {"/orgs": [Canned(200, {}, ORGS)]}, config={"identity": True}),
+    "org_use_not_member": Case(["org", "use", "nope"], {
+        "/orgs": [Canned(200, {}, ORGS)], "/auth/cli-token": [Canned(200, {}, b'{"org":null,"token":"bootstrap"}')]},
+        config={"identity": True}),
     "org_use_no_teams": Case(["org", "use", "nope"], {"/orgs": [Canned(200, {}, b"[]")]}),
     "org_use_key_switch": Case(["org", "use", "beta-team"], {"/orgs": [Canned(200, {}, ORGS)]}),
     "org_use_key_same": Case(["org", "use", "acme"], {"/orgs": [Canned(200, {}, ORGS)]}),
@@ -125,7 +128,7 @@ CASES: dict[str, Case] = {
     "org_members": Case(["org", "members"], {"/orgs": [Canned(200, {}, ORGS)],
                                              "/orgs/7/members": [Canned(200, {}, b'[{"user_id": 1, "role": "owner"}]')]}),
     "org_members_override": Case(["--org", "beta-team", "org", "members"], {
-        "/orgs": [Canned(200, {}, ORGS)], "/orgs/9/members": [Canned(200, {}, b"[]")]}),
+        "/auth/me": [ACME_KEY], "/orgs": [Canned(200, {}, ORGS)], "/orgs/9/members": [Canned(200, {}, b"[]")]}),
     "org_members_agent_key": Case(["org", "members"], {
         "/orgs": [Canned(403, {}, b'{"detail": "no"}')],
         "/auth/me": [Canned(200, {}, b'{"email": "bot@x", "org_id": 7, "org": "acme", "role": "member"}')],
@@ -466,11 +469,25 @@ def _err(text: str) -> str:
     return normalize(text)
 
 
+GO_AGENT_BODIES = {
+    "org_agent_new_defaults": {"name": "ci-bot", "tool_access": None, "project_access": None},
+    "org_agent_new_no_tty": {"name": "ci-bot"},
+    "org_agent_new_empty_tools": {"name": "bot", "tool_access": []},
+}
+
+
 @pytest.mark.parametrize("name", sorted(CASES))
 def test_command(fake, tmp_path, go_bin, name):
     case = CASES[name]
     py, py_seen, py_cfg, py_files = _run(fake, tmp_path, "py", PYTHON_CLI, case)
     go, go_seen, go_cfg, go_files = _run(fake, tmp_path, "go", [str(go_bin)], case)
+    if name in {"org_ls_override", "org_members_override"}:
+        assert py.code == 0 and go.code == 1 and not go.out
+        assert "cannot switch teams" in go.err and "acme" in go.err and "beta-team" in go.err
+        assert [(r.method, r.path) for r in go_seen] == [("GET", "/auth/me")]
+        assert go_seen[0].headers["x-treg-token"] == "tok-1" and "x-treg-org" not in go_seen[0].headers
+        assert go_cfg == py_cfg and go_files == py_files
+        return
     assert py.code == go.code, (py, go)
     if case.help:
         assert case.help in py.text and case.help in go.text, (py.out, go.out)
@@ -478,13 +495,34 @@ def test_command(fake, tmp_path, go_bin, name):
         assert same_stdout(py, go), (py.out, go.out)
     if py.code == 2:
         assert go.err.startswith("treg: error: "), go.err
+    elif name == "org_use_disabled_key":
+        assert _err(go.err) == _err(py.err) + f"  A team admin can enable it in Team > API Keys: {fake.url}/app#orgs/keys\n"
+    elif name == "treg_token":
+        assert "active team is now x" in py.err and go.err == ""
     elif "Traceback (most recent call last):" in py.err:
         # The Python CLI crashed with this exception; the Go CLI names it in one line.
         assert normalize(go.err) == normalize("treg: " + py.err.strip().splitlines()[-1] + "\n"), (py.err, go.err)
     else:
         assert _err(py.err) == _err(go.err), (py.err, go.err)
-    assert _requests(py_seen) == _requests(go_seen)
-    assert py_cfg == go_cfg
+    if name in {"accept_treg_token", "org_join_treg_token", "treg_token_rejected"}:
+        for request in py_seen:
+            assert request.headers.pop("x-treg-org") == "acme"
+    if name == "org_use_not_member":
+        # The registry resolves a previous slug only during the exchange.
+        lookup = go_seen.pop()
+        assert (lookup.method, lookup.path, lookup.headers["x-treg-org"]) == ("GET", "/auth/cli-token", "nope")
+    expected = _requests(py_seen)
+    if name in GO_AGENT_BODIES:
+        method, path, headers, body = expected[-1]
+        assert (method, path) == ("POST", "/orgs/7/agents")
+        defaults = {"role": "member", "daily_call_cap": -1, "local_run_enabled": True, "tool_access": None}
+        assert body == defaults | GO_AGENT_BODIES[name]
+        expected[-1] = method, path, headers, GO_AGENT_BODIES[name]
+    assert expected == _requests(go_seen)
+    if name == "treg_token":
+        assert py_cfg["active_org"] == "x" and go_cfg == {"base_url": fake.url, **BASE_CONFIG}
+    else:
+        assert py_cfg == go_cfg
     assert py_files == go_files
 
 
@@ -534,3 +572,56 @@ def test_unreachable_registry(tmp_path, go_bin, argv):
         assert go.err.startswith("treg: could not reach http://127.0.0.1:9: "), go.err
     else:
         assert (as_json(py.out), py.err) == (as_json(go.out), go.err)
+
+
+
+# `--ref`, TREG_REF and the saved `ref` file are the binary's alone: the Python CLI is frozen without
+# them (cli-binary.md, "Compatibility with the Python CLI").
+_ORG_MADE = {"/orgs": [Canned(200, {}, json.dumps(
+    {"org": "new-team", "org_id": 12, "name": "New Team", "role": "owner", "token": "new-key"}).encode())]}
+GO_ONLY_REF = {
+    "flag": Case(["org", "create", "New Team", "--ref", "Jane-Doe"], _ORG_MADE),
+    "env": Case(["org", "create", "New Team"], _ORG_MADE, env={"TREG_REF": "jane-doe"}),
+    "saved": Case(["org", "create", "New Team"], _ORG_MADE, files={".treg/ref": b"jane-doe\n"}),
+}
+
+
+def test_a_saved_login_ref_beats_the_environment_default(fake, tmp_path, go_bin):
+    case = Case(["org", "create", "New Team"], _ORG_MADE, env={"TREG_REF": "alice"},
+                files={".treg/ref": b"bob\n"})
+    go, seen, _cfg, _ = _run(fake, tmp_path, "go", [str(go_bin)], case)
+    assert go.code == 0, go
+    assert as_json(seen[-1].body) == {"name": "New Team", "ref": "bob"}
+
+
+@pytest.mark.parametrize("name", sorted(GO_ONLY_REF))
+def test_the_binary_sends_a_partner_code_and_spends_it(fake, tmp_path, go_bin, name):
+    case = copy.copy(GO_ONLY_REF[name])
+    case.files = {".treg/ref": b"jane-doe\n"}
+    go, seen, cfg, _ = _run(fake, tmp_path, "go", [str(go_bin)], case)
+    assert go.code == 0, go
+    assert as_json(seen[-1].body) == {"name": "New Team", "ref": "jane-doe"}
+    assert cfg["active_org"] == "new-team"
+    assert not (tmp_path / "go" / ".treg" / "ref").exists(), "spent once the team exists"
+
+
+def test_the_binary_keeps_the_code_when_no_team_was_made(fake, tmp_path, go_bin):
+    case = Case(["org", "create", "admin"], {"/orgs": [Canned(400, {"X-Treg-Error": "1"},
+                b'{"detail": "that name is reserved"}')]}, files={".treg/ref": b"jane-doe\n"})
+    go, _, _, _ = _run(fake, tmp_path, "go", [str(go_bin)], case)
+    assert go.code != 0
+    assert (tmp_path / "go" / ".treg" / "ref").read_bytes() == b"jane-doe\n"
+
+
+def test_the_binary_refuses_a_malformed_code(fake, tmp_path, go_bin):
+    go, seen, _, _ = _run(fake, tmp_path, "go", [str(go_bin)], Case(["org", "create", "X", "--ref", "bad code"]))
+    assert go.code == 1 and "is not an affiliate partner code" in go.err
+    assert seen == []
+
+
+def test_the_binary_login_keeps_the_code_for_someone_without_a_team(fake, tmp_path, go_bin):
+    case = Case(["login", "--token", "tok-1", "--ref", "jane-doe"], {
+        "/auth/me": [Canned(200, {}, b'{"email": "a@b.c"}')], "/orgs": [Canned(200, {}, b"[]")]})
+    go, _, _, _ = _run(fake, tmp_path, "go", [str(go_bin)], case)
+    assert go.code == 0, go
+    assert (tmp_path / "go" / ".treg" / "ref").read_bytes() == b"jane-doe\n"
