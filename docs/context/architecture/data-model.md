@@ -75,6 +75,7 @@ sources:
   - src/treg/alembic/versions/0167_call_record_removal.py
   - src/treg/alembic/versions/0168_provider_resource_facts.py
   - src/treg/alembic/versions/0169_call_record_swap.py
+  - src/treg/alembic/versions/0171_org_first_free_call_at.py
   - src/treg/application/call_record_partitions.py
   - src/treg/domain/governance/call_removals.py
   - tests/test_call_removals.py
@@ -184,6 +185,10 @@ Rollups and analytics tables are optional read models: they never determine a mo
 - **`Org.first_call_at`** is set once by a guarded UPDATE in the call path, never derived from
   `CallRecord`, because audit sheds rows exactly when traffic is highest. The `ad_*` and `utm_*`
   columns are set once at signup and never overwritten ([ads-conversions](ads-conversions.md)).
+- **`Org.first_free_call_at`** is the first served `<id>:free` call, set once beside the call by
+  `application/call/first_free_call.py` ([policy-extensions](policy-extensions.md), "The first free
+  call"). "Has this team ever called" is either column. NULL also for a team whose free calls all came
+  before the column: they left nothing to fill it from.
 - **`ApiKey.last_used_at`** is throttled, best-effort display metadata, never written in the
   authentication transaction. Revoked and rotated rows stay for audit; Activity rows keep their key
   snapshot after rotation, revoke or membership removal.

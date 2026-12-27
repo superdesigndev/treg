@@ -1,5 +1,9 @@
 import { afterAll, afterEach, beforeEach, expect, test, vi } from 'vitest'
+import * as Vue from 'vue'
 import { markRaw, reactive } from 'vue'
+import { renderToString } from 'vue/server-renderer'
+import { compileTemplate, parse } from '@vue/compiler-sfc'
+import gettingStarted from '../src/pages/GettingStartedPage.vue?raw'
 import tryItOut from '../src/agent-setup/TryItOut.vue?raw'
 import onboarding from '../src/state/onboarding.js'
 import tryTool from '../src/state/tryTool.js'
@@ -270,4 +274,25 @@ test('an answer with no match is marked, and the next run clears the mark', asyn
 test('a member without access to the tool reads that, not a request for a key', () => {
   const detail = 'a registered tool exists but your access is restricted — ask an admin'
   expect(catalog.tryUnavailableMessage.call({ mkOauth: () => false } as any, example, { tier: 'restricted', detail })).toBe(detail)
+})
+
+test.each([
+  ['a free first call', { tool: null, at: '2026-12-01T00:00:00', free: true },
+    'First call made', 'It was a free call. Free calls are not listed in Activity.', 'See every call in'],
+  ['a paid first call', { tool: 'alpha', at: '2026-12-01T00:00:00' },
+    'First call made: alpha', 'See every call in', 'Free calls are not listed'],
+])('%s ends the watch and says where to see it', async (_, first_call, title, says, never) => {
+  const vm = page(vi.fn().mockResolvedValue({ connected: true, first_call }))
+  vm.pollFirstCall()
+  await vi.advanceTimersByTimeAsync(20000)
+  expect(vm.api).toHaveBeenCalledTimes(1)
+  const { descriptor } = parse(gettingStarted)
+  const status = descriptor.template!.content.match(/<section v-if="startStage" [\s\S]*?<\/section>/)![0]
+  const { code } = compileTemplate({ source: status, filename: 'status.vue', id: 'fc', compilerOptions: { mode: 'function' } })
+  const render = new Function('Vue', code)(Vue)
+  vi.useRealTimers()
+  const html = await renderToString(Vue.createSSRApp({ render: () => render(vm, [], {}, vm, {}, vm) }))
+  expect(html).toContain(`</span>${title}</p>`)
+  expect(html).toContain(says)
+  expect(html).not.toContain(never)
 })

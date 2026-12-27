@@ -731,6 +731,10 @@ async def drain_background_writes():
     # throttle claim left over from one test would land on, or suppress, the next test's key.
     await managed_keys.drain_last_used()
     managed_keys._last_used_claims.clear()
+    # And a team's first free call: ids restart here too.
+    from treg.application.call import first_free_call
+    await first_free_call.drain()
+    first_free_call._asked.clear()
     # And `treg host`'s background object deleter.
     await media_app.drain()
     # And the caller cache's reads, which go on when the request that asked is cancelled.

@@ -211,6 +211,7 @@ def _identity_encoded(response: UpstreamResponse) -> bool:
 
 async def execute_call(context: CallContext, upstream_client: httpx.AsyncClient) -> UpstreamResponse:
     request = _ApplicationRequest(context)
+    response = None
     try:
         with credential_cipher.call_scope():
             response = await _execute_call(request, upstream_client)
@@ -237,7 +238,7 @@ async def execute_call(context: CallContext, upstream_client: httpx.AsyncClient)
         try:
             await request.db.close()
         finally:
-            await sponsored_call.finish(context)
+            await sponsored_call.finish(context, response)
 
 
 def _log_unaudited_child(request: _ApplicationRequest, status: int, *,

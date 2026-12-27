@@ -1,6 +1,6 @@
 """A sponsored call: one the deployment or a sponsor pays for, admitted and finished by the policy
 extension's sponsor points (`policy.on_sponsor`), on treg's own key, with no money moved and nothing
-recorded but its call event (docs/context/architecture/policy-extensions.md, "Sponsored calls")."""
+recorded but its call event and the team's first one (`first_free_call`) (docs/context/architecture/policy-extensions.md, "Sponsored calls")."""
 from __future__ import annotations
 
 import asyncio
@@ -13,11 +13,12 @@ from ...domain import money
 from ...domain.governance import access as access_policy
 from ...infra.db import session_maker
 from ...domain.catalog.store import Catalog, load as load_catalog, zero_price
+from . import first_free_call
 from .admission import _read_team_facts
 from .resolve import (END_USER_HEADER, MarketplaceCall, _catalog_endpoint_for, capability_pins, pinned_away,
                       sponsored_refusal)
 from .types import (AuthorizationFailed, CallContext, CallerSnapshot, GatewayFailed, ResolutionFailed,
-                    SponsoredCall)
+                    SponsoredCall, UpstreamResponse)
 
 # What the sponsored service routes on `/call/`.
 METHODS = ("GET", "POST")
@@ -190,22 +191,45 @@ async def admit(context: CallContext, mk: MarketplaceCall) -> None:
                               detail={"error": kind, "endpoint_id": mk.endpoint_id, "message": answer.message})
 
 
-async def finish(context: CallContext) -> None:
+def _cancelling() -> bool:
+    task = asyncio.current_task()
+    return task is not None and task.cancelling() > 0
+
+
+async def finish(context: CallContext, response: UpstreamResponse | None = None) -> None:
     """Hand the grant back once: `SERVED` when the settle found a charge a paid call would have
     paid, else `FAILED`. A call cancelled before it returned (its deadline, a shutdown) is `FAILED`
     whatever the settle found: no caller gets its answer, while `cost_micro` still carries the raw
-    settled cost so the extension can reconcile its budget."""
+    settled cost so the extension can reconcile its budget. `response` is the call's answer, None
+    when it has none."""
     sponsorship, context.sponsorship = context.sponsorship, None
     if sponsorship is None:
+        _note_first(context, response, served=False)
         return
     mk = context.marketplace
-    task = asyncio.current_task()
     raw_cost = getattr(mk, "sponsored_cost_micro", None) if mk is not None else None
     if raw_cost is None and mk is not None and (mk.sponsored_charge_micro or 0) > 0:
         raw_cost = mk.sponsored_charge_micro
     cost = max(0, int(raw_cost or 0))
     served = (mk is not None and (mk.sponsored_charge_micro or 0) > 0 and cost > 0
-              and not (task is not None and task.cancelling()))
+              and not _cancelling())
+    _note_first(context, response, served=served)
     await policy.registry.sponsor_finish(
         *sponsorship, policy.SponsorOutcome.SERVED if served else policy.SponsorOutcome.FAILED,
         cost_micro=cost)
+
+
+def _note_first(context: CallContext, response: UpstreamResponse | None, *, served: bool) -> None:
+    """Note the team's first free call (`first_free_call`) when this one answered: a direct call by
+    its grant, a routed one by its own outcome, whichever child gave it. A provider may charge for a
+    refusal of its own, which spends the grant but answers nobody, and a cancelled call answers nobody
+    either."""
+    if response is None or not 200 <= response.status < 400 or _cancelling():
+        return
+    facts = context.input.sponsored
+    if facts is None or facts.route is not None:   # not a sponsored call, or a child of one
+        return
+    routed = next((value for name, value in response.raw_headers
+                   if name.lower() == b"x-treg-route-outcome"), None)
+    if served or routed in (b"hit", b"weak"):
+        first_free_call.note(context.input.caller)

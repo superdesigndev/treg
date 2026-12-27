@@ -22,9 +22,10 @@ from treg.application import evidence_retention, key_spend_rollup
 from treg.config import get_settings
 from treg.domain.governance.teams import cascade_delete_org
 from treg.infra import db
-from treg.models import ApiKeySpendDay, CallRecord, LedgerEntry, Membership, Org, User
+from treg.models import ApiKeySpendDay, CallRecord, LedgerEntry, Membership, User
 from treg.timeutil import utcnow_naive
 from tests.test_alembic_baseline import _drop_everything, _upgrade_to
+from tests.test_call_record_swap import get_team, insert_team
 
 
 real_backfill = partitions.backfill
@@ -53,9 +54,7 @@ async def before_swap(monkeypatch):
     try:
         await _upgrade_to("0168")   # team deletion and erasure write `callrecordremoval`
         async with db.session_maker() as session:
-            session.add(org := Org(name="swap", slug="swap"))
-            await session.flush()
-            org_id = org.id
+            org_id = await insert_team(session, "swap")
             await session.execute(_ROWS, {"org_id": org_id, "count": 40, "step": timedelta(hours=1),
                                           "newest": utcnow_naive() - timedelta(minutes=1)})
             await session.commit()
@@ -162,7 +161,7 @@ async def test_team_deletion_clears_the_team_rows_the_backfill_copied(before_swa
     await partitions.backfill(31, batch_rows=10, pause=0)
     assert await _scalar("SELECT count(*) FROM callrecord_partitioned") == 40
     async with db.session_maker() as session:
-        org = await session.get(Org, before_swap)
+        org = await get_team(session, before_swap)
         await cascade_delete_org(org, session)
         await session.commit()
     assert await _scalar("SELECT count(*) FROM callrecord_partitioned") == 0
@@ -170,7 +169,7 @@ async def test_team_deletion_clears_the_team_rows_the_backfill_copied(before_swa
 
 
 async def _delete_team(session, org_id: int) -> None:
-    await cascade_delete_org(await session.get(Org, org_id), session)
+    await cascade_delete_org(await get_team(session, org_id), session)
 
 
 async def test_a_copy_batch_lets_an_open_team_deletion_finish_first(before_swap, no_older_writer):
@@ -284,7 +283,7 @@ async def test_team_deletion_clears_the_replaced_table_too(before_swap):
     await partitions.backfill(31, batch_rows=10, pause=0)
     await _trade_names()
     async with db.session_maker() as session:
-        await cascade_delete_org(await session.get(Org, before_swap), session)
+        await cascade_delete_org(await get_team(session, before_swap), session)
         await session.commit()
     assert await _scalar("SELECT count(*) FROM callrecord") == 0
     assert await _scalar("SELECT count(*) FROM callrecord_legacy") == 0
@@ -560,7 +559,7 @@ async def test_each_run_first_deletes_copies_of_deleted_teams(before_swap):
     out = await partitions.backfill(31, batch_rows=10, pause=0)
     assert out["deleted_orphans"] == 40
     async with db.session_maker() as session:
-        session.add(Org(name="kept", slug="kept"))
+        await insert_team(session, "kept")
         await session.commit()
     assert await partitions.delete_rows_of_deleted_teams(batch=15) == 0
     assert await _scalar("SELECT count(*) FROM callrecord_partitioned") == 0
@@ -570,14 +569,12 @@ async def test_a_small_team_is_swept_without_reading_every_partition(before_swap
     """Fresh partitions have no statistics: a delete bounded only by the chosen keys is planned as
     a join with a scan of all of them, once for every deleted team."""
     async with db.session_maker() as session:
-        session.add(small := Org(name="small", slug="small"))
-        await session.flush()
+        small_id = await insert_team(session, "small")
         await session.execute(_ROWS, {"org_id": before_swap, "count": 20_000, "step": timedelta(minutes=2),
                                       "newest": utcnow_naive()})
-        await session.execute(_ROWS, {"org_id": small.id, "count": 20, "step": timedelta(days=1),
+        await session.execute(_ROWS, {"org_id": small_id, "count": 20, "step": timedelta(days=1),
                                       "newest": utcnow_naive()})
         await session.commit()
-        small_id = small.id
     await partitions.backfill(31, batch_rows=5_000, pause=0)
     statement = str(partitions._delete_team_rows(partitions.STAGED).compile())
     async with db.session_maker() as session:
@@ -711,14 +708,11 @@ async def test_a_budget_spent_waiting_for_the_replica_stops_the_copy(before_swap
 async def test_a_spent_budget_stops_the_orphan_sweep_between_small_teams(before_swap):
     """Each team has fewer rows than a batch; the budget still counts after every one of them."""
     async with db.session_maker() as session:
-        teams = [Org(name=f"gone{n}", slug=f"gone{n}") for n in range(3)]
-        session.add_all(teams)
-        await session.flush()
-        for team in teams:
-            await session.execute(_ROWS, {"org_id": team.id, "count": 5, "step": timedelta(seconds=1),
+        ids = [await insert_team(session, f"gone{n}") for n in range(3)]
+        for team_id in ids:
+            await session.execute(_ROWS, {"org_id": team_id, "count": 5, "step": timedelta(seconds=1),
                                           "newest": utcnow_naive()})
         await session.commit()
-        ids = [team.id for team in teams]
     await partitions.backfill(31, batch_rows=10, pause=0)
     async with db.session_maker() as session:
         for model in ("callrecord", "org"):

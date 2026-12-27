@@ -18,6 +18,7 @@ from sqlalchemy import text, update
 from sqlmodel import select
 
 from treg import audit, bootstrap_sponsored, crypto, policy
+from treg.application.call import first_free_call
 from treg.application.call import service as call_service
 from treg.bootstrap_sponsored import create_sponsored_app
 from treg.config import get_settings
@@ -464,6 +465,7 @@ async def test_each_call_of_one_oauth_connection_is_the_same_cached_caller(clien
     with _statements() as miss:
         assert (await free.get(f"/call/{EP}", params=QUERY, headers=first)).status_code == 200
     assert _auth_reads(miss)
+    await first_free_call.drain()
     with _statements() as hit:
         assert (await free.get(f"/call/{EP}", params=QUERY, headers=second)).status_code == 200
     assert hit == []
