@@ -33,7 +33,6 @@ endpoints:
     added: '2026-11-20'
     kind: account
     capability: account.usage
-    platform: account
     scope: any_account
     method: GET
     path: /tools/listing
@@ -49,7 +48,6 @@ endpoints:
     added: '2026-11-20'
     domain: contacts
     capability: people.search
-    platform: people
     scope: any_account
     method: POST
     path: /tools/find_candidates
@@ -82,7 +80,6 @@ endpoints:
     added: '2026-11-20'
     domain: contacts
     capability: github.user.profile
-    platform: github
     scope: any_account
     method: POST
     path: /tools/get_profile
@@ -112,7 +109,6 @@ endpoints:
     added: '2026-11-20'
     domain: github
     capability: github.repos.similar
-    platform: github
     scope: any_account
     method: POST
     path: /tools/find_similar_projects
