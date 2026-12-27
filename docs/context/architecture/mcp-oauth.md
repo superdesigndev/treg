@@ -173,8 +173,12 @@ responses on all four paths and checks that retired calls never reach a provider
   public skills are listed, an OpenAI client, `prior` shown, hub visible. Each is decided again on
   every request, so a changed setting, credential or team picks another variant; nothing is ever
   cleared, because the registered tools are fixed at import. Anything new that changes the list per
-  caller or per setting must join `_ToolsListVariant`. The SDK still makes the envelope, the id and
-  the HTTP answer. On a modern protocol version it also reads this list before a `tools/call`.
+  caller or per setting must join `_ToolsListVariant`; `tests/test_mcp_tools_list_prepared.py` fails
+  when a build reads a setting or a caller value outside it. The SDK still makes the envelope, the
+  id and the HTTP answer. **An upgrade of the MCP SDK must re-read this middleware against
+  `ServerRunner._on_request`:** it repeats two of the SDK's checks (the request's shape for its
+  protocol version, and the `tools/list` parameters), and a kept answer skips everything else the
+  SDK does further in. On a modern protocol version it also reads this list before a `tools/call`.
 - Team `tools/list` always exposes `call.response_fields` and the `projection` receipt, including
   for OpenAI clients. A top-level `fields` argument gets an `unknown_argument` refusal before
   spend. A provider's own `fields` parameter belongs in `params`, `query` or `body`.

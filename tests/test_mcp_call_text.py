@@ -50,6 +50,7 @@ async def test_schemas_match_the_plain_functions(monkeypatch, plain_server):
         with monkeypatch.context() as patch:
             patch.setattr(mcp.mcp, "list_tools", plain_server.list_tools)
             plain = await _listed(client, "opaque-test-token")
+        mcp._prepared_tools_list.ready.clear()  # built from the plain server's tools
         listed = await _listed(client, "opaque-test-token")
     assert plain.keys() == {"call", "catalog_search", "catalog_get"}
     for name, expected in plain.items():
