@@ -190,7 +190,7 @@
   .pubnav-links a:hover,.pubnav-links a[aria-current]{color:var(--ink)}
   .pubnav .brand,.pubnav-links a{white-space:nowrap}
   @media(max-width:640px){ .pubnav{gap:12px;padding:10px 14px} .pubnav-links{gap:13px} .pubnav-links .hidem{display:none} }
-  @media(max-width:440px){ .pubnav-links{gap:11px;font-size:13px} .pubnav-links a[href="/tutorial"],.pubnav-links a[href="/docs"]{display:none} }
+  @media(max-width:440px){ .pubnav-links{gap:11px;font-size:13px} .pubnav-links a[href="https://docs.treg.to"],.pubnav-links a[href="/docs"]{display:none} }
   .side{border-right:1px solid var(--line);padding:12px 10px;background:var(--panel);display:flex;flex-direction:column}
   .side .nav{display:flex;gap:10px;align-items:center;width:100%;text-align:left;background:none;border:0;color:var(--ink);padding:9px 11px;border-radius:var(--rb);font-size:13.5px}
   .side .nav:hover{background:var(--panel2)} .side .nav.active{background:var(--panel2);color:var(--accent);font-weight:600}

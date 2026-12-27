@@ -527,7 +527,7 @@ TEMPLATE = """<!doctype html>
 <div class="navwrap"><nav class="nav">
   <a class="brand" href="/"><span class="glyph" aria-hidden="true"><svg viewBox="0 0 290 290"><rect width="140.5" height="140.5" rx="20"/><rect x="149.5" y="149.5" width="140.5" height="140.5" rx="20"/></svg></span> treg</a>
   <div class="links">
-    <a class="hidem" href="/tutorial">docs</a>
+    <a class="hidem" href="https://docs.treg.to">docs</a>
     <a class="hidem" href="https://github.com/superdesigndev/treg" target="_blank" rel="noopener">repo</a>
     <a class="candy sm" href="/app?ref={page_id}" data-ev="lp_cta_primary" data-page="{page_id}">Start free</a>
   </div>
@@ -540,7 +540,7 @@ TEMPLATE = """<!doctype html>
     <a class="brand" href="/"><span class="glyph" aria-hidden="true"><svg viewBox="0 0 290 290"><rect width="140.5" height="140.5" rx="20"/><rect x="149.5" y="149.5" width="140.5" height="140.5" rx="20"/></svg></span> treg</a>
     <span class="note">100% open source</span>
     <span class="sp"></span>
-    <a href="/resources">resources</a><a href="/tutorial">docs</a><a href="/llms.txt">llms.txt</a>
+    <a href="/resources">resources</a><a href="https://docs.treg.to">docs</a><a href="/llms.txt">llms.txt</a>
     <a href="https://github.com/superdesigndev/treg" target="_blank" rel="noopener">github &#8599;</a>
     <a href="/terms">terms</a><a href="/privacy">privacy</a><!--hosted--><a href="https://trust.treg.to" target="_blank" rel="noopener">trust</a><!--/hosted-->
   </div>
