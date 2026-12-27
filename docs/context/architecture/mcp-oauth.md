@@ -21,6 +21,7 @@ sources:
   - tests/test_mcp.py
   - tests/test_mcp_answer_downloads.py
   - tests/test_mcp_lean_schema.py
+  - tests/test_mcp_tools_list_prepared.py
   - tests/test_mcp_call_origin.py
   - tests/test_mcp_call_projection.py
   - tests/test_mcp_routed_deadline.py
@@ -167,6 +168,13 @@ responses on all four paths and checks that retired calls never reach a provider
 - `_HubToolsGate` hides the `hub_*` tools unless the hub is enabled for
   the caller. `catalog_search` merges visible listed hub tools (`kind: "hub"`) and `call` accepts a hub
   tool id. See [hub](hub.md).
+- `_PreparedToolsList` builds each variant of the result once per process and answers from it. A
+  variant (`_ToolsListVariant`) is everything that can change the answer: protocol version, whether
+  public skills are listed, an OpenAI client, `prior` shown, hub visible. Each is decided again on
+  every request, so a changed setting, credential or team picks another variant; nothing is ever
+  cleared, because the registered tools are fixed at import. Anything new that changes the list per
+  caller or per setting must join `_ToolsListVariant`. The SDK still makes the envelope, the id and
+  the HTTP answer. On a modern protocol version it also reads this list before a `tools/call`.
 - Team `tools/list` always exposes `call.response_fields` and the `projection` receipt, including
   for OpenAI clients. A top-level `fields` argument gets an `unknown_argument` refusal before
   spend. A provider's own `fields` parameter belongs in `params`, `query` or `body`.

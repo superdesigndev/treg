@@ -57,7 +57,7 @@ from decimal import Decimal, InvalidOperation
 from functools import partial, wraps
 from itertools import takewhile
 from collections.abc import Awaitable, Callable, Mapping
-from typing import Annotated, Any, Literal, TypedDict, get_type_hints
+from typing import Annotated, Any, Literal, NamedTuple, TypedDict, get_type_hints
 
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, StrictFloat, TypeAdapter, ValidationError, WithJsonSchema
 from pydantic_core import PydanticSerializationError, to_json
@@ -71,7 +71,10 @@ from mcp.server.context import CallNext, HandlerResult, ServerRequestContext
 from mcp.server.mcpserver import Context
 from mcp.server.transport_security import TransportSecuritySettings
 from mcp.shared.exceptions import MCPError
-from mcp.types import INVALID_PARAMS, AudioContent, CallToolResult, METHOD_NOT_FOUND, TextContent, ToolAnnotations
+from mcp.types import (
+    INVALID_PARAMS, METHOD_NOT_FOUND, AudioContent, CallToolResult, PaginatedRequestParams, TextContent, ToolAnnotations,
+)
+from mcp_types.methods import validate_client_request
 from mcp_types.version import MODERN_PROTOCOL_VERSIONS
 from starlette.datastructures import Headers
 from starlette.responses import JSONResponse
@@ -590,6 +593,57 @@ def _with_skill_rule(text: str | None) -> str | None:
     return text and text.replace(_SEARCH_CALL_GUIDANCE, f"{_SKILL_RULE} {_SEARCH_CALL_GUIDANCE}")
 
 
+class _ToolsListVariant(NamedTuple):
+    """Everything that can change a `tools/list` answer. The registered tools are fixed at import."""
+    protocol_version: str
+    skills: bool    # the deployment lists public skills
+    openai: bool    # one of OpenAI's clients asks
+    prior: bool     # this credential's `call` shows `prior`
+    hub: bool       # this caller may use the hub
+
+
+# The variant being built. The gates below read their decision here, so an answer kept under a
+# variant was shaped by exactly that variant.
+_tools_list_variant: ContextVar[_ToolsListVariant | None] = ContextVar("treg_mcp_tools_list_variant", default=None)
+
+
+class _PreparedToolsList:
+    """Build each variant of the `tools/list` result once per process and answer from it.
+
+    Who asks is decided again on every request, so a changed setting, credential or team picks
+    another variant and nothing has to be cleared. A kept result holds no request's data."""
+
+    def __init__(self) -> None:
+        self.ready: dict[_ToolsListVariant, dict[str, Any]] = {}
+
+    async def __call__(
+        self, ctx: ServerRequestContext[Any, Any], call_next: CallNext
+    ) -> HandlerResult:
+        if ctx.method != "tools/list":
+            return await call_next(ctx)
+        try:
+            # The checks the SDK runs further in, which an answer from here would skip. They also
+            # admit only the protocol versions the SDK knows, which bounds the variants.
+            validate_client_request(ctx.method, ctx.protocol_version, ctx.params)
+            PaginatedRequestParams.model_validate(ctx.params or {}, by_name=False)
+        except (KeyError, ValueError):
+            return await call_next(ctx)
+        headers, client_name = getattr(ctx.request, "headers", None), _client_name(ctx)
+        variant = _ToolsListVariant(
+            ctx.protocol_version, bool(public_skills.listed()), _is_openai_client(headers, client_name),
+            _shows_prior(headers, client_name), await _HubToolsGate._visible(ctx))
+        if (kept := self.ready.get(variant)) is not None:
+            return kept
+        building = _tools_list_variant.set(variant)
+        try:
+            result = await call_next(ctx)
+        finally:
+            _tools_list_variant.reset(building)
+        if isinstance(result, dict):
+            self.ready[variant] = result
+        return result
+
+
 class _PublicSkillsNote:
     """While the deployment lists public skills, the instructions and `catalog_search` say what `skill` is."""
 
@@ -597,7 +651,9 @@ class _PublicSkillsNote:
         self, ctx: ServerRequestContext[Any, Any], call_next: CallNext
     ) -> HandlerResult:
         result = await call_next(ctx)
-        if ctx.method not in ("tools/list", "initialize", "server/discover") or not public_skills.listed():
+        variant = _tools_list_variant.get()
+        if ctx.method not in ("tools/list", "initialize", "server/discover") or not (
+                variant.skills if variant else public_skills.listed()):
             return result
 
         def noted(item: Any, field: str) -> Any:
@@ -621,8 +677,10 @@ class _OpenAIClientGate:
         self, ctx: ServerRequestContext[Any, Any], call_next: CallNext
     ) -> HandlerResult:
         result = await call_next(ctx)
-        if ctx.method not in ("tools/list", "initialize", "server/discover") or not _is_openai_client(
-                getattr(getattr(ctx, "request", None), "headers", None), _client_name(ctx)):
+        variant = _tools_list_variant.get()
+        if ctx.method not in ("tools/list", "initialize", "server/discover") or not (
+                variant.openai if variant else _is_openai_client(
+                    getattr(getattr(ctx, "request", None), "headers", None), _client_name(ctx))):
             return result
         if ctx.method in ("initialize", "server/discover"):
             if isinstance(result, dict):
@@ -655,8 +713,9 @@ class _CallSchemaGate:
             if isinstance(result, dict):
                 return {**result, "structuredContent": stripped}
             return result.model_copy(update={"structured_content": stripped})
-        if ctx.method != "tools/list" or _shows_prior(
-                getattr(getattr(ctx, "request", None), "headers", None), _client_name(ctx)):
+        variant = _tools_list_variant.get()
+        if ctx.method != "tools/list" or (variant.prior if variant else _shows_prior(
+                getattr(getattr(ctx, "request", None), "headers", None), _client_name(ctx))):
             return result
 
         def strip(tool: Any) -> Any:
@@ -709,7 +768,8 @@ class _HubToolsGate:
         self, ctx: ServerRequestContext[Any, Any], call_next: CallNext
     ) -> HandlerResult:
         result = await call_next(ctx)
-        if ctx.method != "tools/list" or await self._visible(ctx):
+        variant = _tools_list_variant.get()
+        if ctx.method != "tools/list" or (variant.hub if variant else await self._visible(ctx)):
             return result
         if isinstance(result, dict) and isinstance(result.get("tools"), list):
             return {**result, "tools": [t for t in result["tools"]
@@ -838,6 +898,7 @@ _REVIEW_INSTRUCTION = (
 _INSTRUCTIONS = f"{_BASE_INSTRUCTIONS} {_REVIEW_INSTRUCTION} {user_notice.RULE}"
 _OPENAI_INSTRUCTIONS = f"{_BASE_INSTRUCTIONS} {user_notice.RULE}"
 
+_prepared_tools_list = _PreparedToolsList()
 mcp = MCPServer(
     name="treg",
     title="treg — the tool catalog for your agent",
@@ -851,6 +912,7 @@ mcp = MCPServer(
                 _OAuthScopeGate(_V1_TOOL_SCOPES),
                 _UnknownCallArguments(_TEAM_CALL_TOOLS),
                 _CallValidationTelemetry(_TEAM_CALL_TOOLS), _CallBodyLast(),
+                _prepared_tools_list,
                 _LeanSchemaGate(), _HubToolsGate(), _PublicSkillsNote(), _OpenAIClientGate(), _CallSchemaGate()],
 )
 for resource in mcp_skills.resources():
