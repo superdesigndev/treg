@@ -1,0 +1,234 @@
+provider: shortvidapi
+source:
+  docs: https://shortvidapi.com/docs
+  openapi: https://api.shortvidapi.com/openapi.json
+  curated: '2026-12-27'
+limits: "Free trial: 1,500 credits, 30 RPM. Starter ($25 PAYG): 120 RPM. Pro ($69/mo): 300 RPM. Business ($199/mo): 600 RPM. Keyless x402 Base Mainnet USDC ($0.002/call) is also supported."
+pricing_url: https://shortvidapi.com/pricing
+defaults:
+  provenance: {source: docs, source_url: 'https://shortvidapi.com/pricing', checked: '2026-12-27', confidence: documented}
+  settle: {reported: {header: x-credits-cost, unit: credit, ok_only: true}}
+endpoints:
+  - id: shortvidapi.tiktok.user.profile
+    added: '2026-12-27'
+    capability: tiktok.user.profile
+    scope: any_account
+    method: GET
+    path: /v1/user/info
+    name: "Read a public TikTok creator profile"
+    summary: "Return public TikTok creator profile metadata, bio, follower/following counts, total likes, and verification status."
+    input:
+      queryParams:
+        unique_id: {type: string, required: false, note: "TikTok handle without leading @; supply unique_id or user_id", example: "tiktok"}
+        user_id: {type: string, required: false, note: "Numeric TikTok user ID; supply user_id or unique_id"}
+    test_request:
+      queryParams: {unique_id: "tiktok"}
+    price: {value: '10', currency: credit, per: 1, unit: call, note: "10 credits per successful profile lookup; errors and empty responses cost 0 credits."}
+    bill: {miss: free}
+    docs_url: https://shortvidapi.com/docs/user-info
+
+  - id: shortvidapi.tiktok.video.detail
+    added: '2026-12-27'
+    capability: tiktok.video.detail
+    scope: any_account
+    method: GET
+    path: /v1/video/detail
+    name: "Read a public TikTok video with 1080p stream metadata"
+    summary: "Return public TikTok video metadata, play/like/comment/share/save counters, audio info, and direct 1080p CDN media stream URLs."
+    input:
+      queryParams:
+        url: {type: string, required: true, note: "Public TikTok video URL or 19-digit video ID", example: "https://www.tiktok.com/@tiktok/video/7719637583751417101"}
+        hd: {type: integer, required: false, default: 1, note: "Set 1 to include HD stream metadata", example: 1}
+    test_request:
+      queryParams: {url: "https://www.tiktok.com/@tiktok/video/7719637583751417101"}
+    price: {value: '6', currency: credit, per: 1, unit: call, note: "6 credits per successful video detail lookup ($0.60/1K at standard rate); errors cost 0 credits."}
+    bill: {miss: free}
+    docs_url: https://shortvidapi.com/docs/video-detail
+
+  - id: shortvidapi.tiktok.user.videos
+    added: '2026-12-27'
+    capability: tiktok.user.videos
+    scope: any_account
+    method: GET
+    path: /v1/user/posts
+    name: "List a TikTok creator's recent videos"
+    summary: "Fetch paginated public videos posted by a TikTok creator with engagement counters and cursor pagination."
+    input:
+      queryParams:
+        unique_id: {type: string, required: true, note: "TikTok handle without leading @", example: "tiktok"}
+        count: {type: integer, required: false, min: 1, max: 35, default: 10, example: 3}
+        cursor: {type: string, required: false, note: "Pagination cursor from the previous response"}
+    test_request:
+      queryParams: {unique_id: "tiktok", count: 3}
+    price: {value: '2', currency: credit, per: 1, unit: result, note: "2 credits per returned video (minimum 10 credits per non-empty page); empty pages cost 0 credits."}
+    reserve: {rows: {param: query.count, default: {value: 10, source: docs}, max: 35}}
+    bill: {miss: free}
+    docs_url: https://shortvidapi.com/docs/user-posts
+
+  - id: shortvidapi.tiktok.search.videos
+    added: '2026-12-27'
+    capability: tiktok.search.videos
+    scope: any_account
+    method: GET
+    path: /v1/video/search
+    name: "Search public TikTok videos by keyword"
+    summary: "Search public TikTok videos by keyword with cursor pagination, engagement stats, and creator metadata."
+    input:
+      queryParams:
+        keywords: {type: string, required: true, minLength: 1, maxLength: 200, example: "coffee"}
+        count: {type: integer, required: false, min: 1, max: 30, default: 10, example: 3}
+        cursor: {type: string, required: false, note: "Pagination cursor from the previous response"}
+    test_request:
+      queryParams: {keywords: "coffee", count: 3}
+    price: {value: '2', currency: credit, per: 1, unit: result, note: "2 credits per returned video (minimum 10 credits per non-empty page); empty pages cost 0 credits."}
+    reserve: {rows: {param: query.count, default: {value: 10, source: docs}, max: 30}}
+    bill: {miss: free}
+    docs_url: https://shortvidapi.com/docs/video-search
+
+  - id: shortvidapi.tiktok.video.comments
+    added: '2026-12-27'
+    capability: tiktok.video.comments
+    scope: any_account
+    method: GET
+    path: /v1/comment/list
+    name: "List comments on a public TikTok video"
+    summary: "Fetch top-level comments on a public TikTok video with reply counts, likes, timestamps, and cursor pagination."
+    input:
+      queryParams:
+        url: {type: string, required: true, note: "Public TikTok video URL or 19-digit video ID", example: "https://www.tiktok.com/@tiktok/video/7719637583751417101"}
+        count: {type: integer, required: false, min: 1, max: 50, default: 20, example: 3}
+        cursor: {type: string, required: false, note: "Pagination cursor from the previous response"}
+    test_request:
+      queryParams: {url: "https://www.tiktok.com/@tiktok/video/7719637583751417101", count: 3}
+    price: {value: '1', currency: credit, per: 1, unit: result, note: "1 credit per returned comment (minimum 10 credits per non-empty page); empty pages cost 0 credits."}
+    reserve: {rows: {param: query.count, default: {value: 20, source: docs}, max: 50}}
+    bill: {miss: free}
+    docs_url: https://shortvidapi.com/docs/comment-list
+
+  - id: shortvidapi.tiktok.hashtag.videos
+    added: '2026-12-27'
+    capability: tiktok.hashtag.videos
+    scope: any_account
+    method: GET
+    path: /v1/challenge/posts
+    name: "List public TikTok videos for a hashtag"
+    summary: "Fetch paginated public TikTok videos tagged with a hashtag name or challenge ID."
+    input:
+      queryParams:
+        challenge_name: {type: string, required: true, note: "Hashtag name without leading #", example: "coffee"}
+        count: {type: integer, required: false, min: 1, max: 30, default: 10, example: 3}
+        cursor: {type: string, required: false, note: "Pagination cursor from the previous response"}
+    test_request:
+      queryParams: {challenge_name: "coffee", count: 3}
+    price: {value: '2', currency: credit, per: 1, unit: result, note: "2 credits per returned video (minimum 10 credits per non-empty page); empty pages cost 0 credits."}
+    reserve: {rows: {param: query.count, default: {value: 10, source: docs}, max: 30}}
+    bill: {miss: free}
+    docs_url: https://shortvidapi.com/docs/challenge-posts
+
+  - id: shortvidapi.tiktok.video.captions
+    added: '2026-12-27'
+    capability: tiktok.video.captions
+    scope: any_account
+    method: POST
+    path: /v1/subtitles/generate
+    name: "Generate JSON, SRT, and WebVTT subtitles for a short video"
+    summary: "Extract native captions or automatically transcribe captionless TikTok, Instagram Reels, YouTube Shorts, or direct MP4/M4A URLs into timestamped JSON, .SRT, and .VTT subtitles."
+    input:
+      body:
+        url: {type: string, required: true, note: "Public TikTok, Instagram Reel, YouTube Shorts, or direct media URL", example: "https://www.tiktok.com/@tiktok/video/7719637583751417101"}
+        language: {type: string, required: false, note: "Optional ISO-639-1 language hint (auto-detected if omitted)"}
+    test_request:
+      body: {url: "https://www.tiktok.com/@tiktok/video/7719637583751417101"}
+    price: {value: '15', currency: credit, per: 1, unit: call, note: "10 credits for cached or native captions; 15 credits per billed minute when automatic AI speech-to-text runs. Errors cost 0 credits."}
+    bill: {miss: free}
+    docs_url: https://shortvidapi.com/docs/subtitles-generate
+
+  - id: shortvidapi.tiktok.video.transcript
+    added: '2026-12-27'
+    capability: tiktok.video.captions
+    scope: any_account
+    method: GET
+    path: /v1/videos/transcript
+    name: "Get a timestamped transcript for a TikTok or Instagram Reel"
+    summary: "Return timestamped transcript text and segments for any public TikTok video or Instagram Reel, with automatic AI speech-to-text fallback when native captions are absent."
+    input:
+      queryParams:
+        url: {type: string, required: true, note: "Public TikTok video or Instagram Reel URL", example: "https://www.tiktok.com/@tiktok/video/7719637583751417101"}
+    test_request:
+      queryParams: {url: "https://www.tiktok.com/@tiktok/video/7719637583751417101"}
+    price: {value: '15', currency: credit, per: 1, unit: call, note: "10 credits for cached or native captions; 15 credits per billed minute for AI speech-to-text."}
+    bill: {miss: free}
+    docs_url: https://shortvidapi.com/docs/videos-transcript
+
+  - id: shortvidapi.instagram.user.profile
+    added: '2026-12-27'
+    capability: instagram.user.profile
+    scope: any_account
+    method: GET
+    path: /v1/instagram/profile
+    name: "Read a public Instagram creator profile"
+    summary: "Return public Instagram profile bio, follower/following counts, post count, external URL, and verification flags."
+    input:
+      queryParams:
+        username: {type: string, required: true, note: "Instagram handle without leading @", example: "instagram"}
+    test_request:
+      queryParams: {username: "instagram"}
+    price: {value: '3.5', currency: credit, per: 1, unit: call, note: "3.5 credits per successful profile lookup ($0.35/1K at standard rate); errors cost 0 credits."}
+    bill: {miss: free}
+    docs_url: https://shortvidapi.com/docs/instagram-profile
+
+  - id: shortvidapi.instagram.post.detail
+    added: '2026-12-27'
+    capability: instagram.post.detail
+    scope: any_account
+    method: GET
+    path: /v1/instagram/post
+    name: "Read a public Instagram post or Reel"
+    summary: "Fetch public Instagram post or Reel caption, media URLs, likes, comment count, and author metadata by URL or shortcode."
+    input:
+      queryParams:
+        url: {type: string, required: true, note: "Public Instagram post or Reel URL", example: "https://www.instagram.com/p/DMpJKllMDN6/"}
+    test_request:
+      queryParams: {url: "https://www.instagram.com/p/DMpJKllMDN6/"}
+    price: {value: '4.2', currency: credit, per: 1, unit: call, note: "4.2 credits per successful post lookup ($0.42/1K at standard rate); errors cost 0 credits."}
+    bill: {miss: free}
+    docs_url: https://shortvidapi.com/docs/instagram-post
+
+  - id: shortvidapi.instagram.user.posts
+    added: '2026-12-27'
+    capability: instagram.user.posts
+    scope: any_account
+    method: GET
+    path: /v1/instagram/posts
+    name: "List recent public Instagram posts for a creator"
+    summary: "Fetch paginated recent public posts from an Instagram creator profile with engagement metrics and media metadata."
+    input:
+      queryParams:
+        username: {type: string, required: true, note: "Instagram handle without leading @", example: "instagram"}
+        count: {type: integer, required: false, min: 1, max: 30, default: 12, example: 3}
+        cursor: {type: string, required: false, note: "Pagination cursor from the previous response"}
+    test_request:
+      queryParams: {username: "instagram", count: 3}
+    price: {value: '2', currency: credit, per: 1, unit: result, note: "2 credits per returned post (minimum 10 credits per non-empty page); empty pages cost 0 credits."}
+    reserve: {rows: {param: query.count, default: {value: 12, source: docs}, max: 30}}
+    bill: {miss: free}
+    docs_url: https://shortvidapi.com/docs/instagram-posts
+
+  - id: shortvidapi.instagram.reels.recommended
+    added: '2026-12-27'
+    capability: instagram.reels.recommended
+    scope: any_account
+    method: GET
+    path: /v1/instagram/reels/trending
+    name: "List trending public Instagram Reels"
+    summary: "Retrieve trending public Instagram Reels with view/like counts, audio track metadata, and creator handles."
+    input:
+      queryParams:
+        count: {type: integer, required: false, min: 1, max: 30, default: 12, example: 3}
+        cursor: {type: string, required: false, note: "Pagination cursor from the previous response"}
+    test_request:
+      queryParams: {count: 3}
+    price: {value: '2', currency: credit, per: 1, unit: result, note: "2 credits per returned reel (minimum 10 credits per non-empty page); empty pages cost 0 credits."}
+    reserve: {rows: {param: query.count, default: {value: 12, source: docs}, max: 30}}
+    bill: {miss: free}
+    docs_url: https://shortvidapi.com/docs/instagram-reels-trending

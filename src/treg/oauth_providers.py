@@ -2545,6 +2545,31 @@ JUSTONEAPI = OAuthProvider(
     probe_path="/api/tiktok/get-user-detail/v1?uniqueId=tiktok",
 )
 
+SHORTVIDAPI = OAuthProvider(
+    service="shortvidapi",
+    display_name="ShortVid API",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="your ShortVid API key (tk_live_...)",
+    token_header="x-api-key",
+    token_format="{secret}",
+    setup_url="https://shortvidapi.com/signup",
+    setup_action_label="Get your ShortVid API key",
+    setup_steps=(
+        "Sign up or sign in at shortvidapi.com (includes 1,500 free trial credits).",
+        "Copy your API key from the dashboard and paste it here.",
+    ),
+    setup_note="Errors and empty results cost 0 credits. Credits on pay-as-you-go packs never expire.",
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Social media",
+    summary="Real-time public TikTok, Instagram Reels, and short-video subtitle/transcript API with JSON, SRT, and WebVTT output.",
+    base_url="https://api.shortvidapi.com",
+    docs_url="https://shortvidapi.com/docs",
+    probe_path="/v1/me",
+)
+
 SCRAPECREATORS = OAuthProvider(
     service="scrapecreators",
     display_name="ScrapeCreators",
@@ -5135,7 +5160,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         REPLICATE,
         REAPI, PIAPI, GOOGLE_AI, TINYFISH,
         TIKHUB, GETXAPI, BRIGHTDATA, SEMRUSH, JUSTONEAPI,
-        SCRAPECREATORS, VIRLOAI,
+        SCRAPECREATORS, SHORTVIDAPI, VIRLOAI,
         # SEO API-key providers
         DATAFORSEO, SERANKING, MOZ, MAJESTIC, SERPSTAT, EXA, SEARCH1API, TAVILY, OCTEN, LINKUP, PARALLEL, YOU, VALYU, KEENABLE, OLOSTEP, FIRECRAWL, CRAWL4AI, SPIDERCLOUD, PERPLEXITY,
         SCRAPEGRAPHAI, SERPER, SEARCHAPI, BRAVESEARCH, TASTELABS, LITESCRAPE, CLORO, LOCALFALCON,
