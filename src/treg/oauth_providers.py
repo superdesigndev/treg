@@ -5094,6 +5094,37 @@ TASTELABS = OAuthProvider(
     probe_path="/v2/account",  # free; an invalid key gets 401 UNAUTHORIZED
 )
 
+SCRAPEGUYS = OAuthProvider(
+    service="scrapeguys",
+    display_name="ScrapeGuys",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="gsk_…",
+    token_header="X-API-Key",
+    token_format="{secret}",
+    setup_url="https://api.scrapeguys.com/portal/keys",
+    setup_action_label="Get your ScrapeGuys API key",
+    setup_steps=(
+        "Create a free account at scrapeguys.com — 1,000 credits, no card needed.",
+        "Open the client portal's API keys page and copy your key (it starts with gsk_).",
+    ),
+    setup_note=(
+        "Credit plans: each call costs the credits on the portal's rate card, charged when the job "
+        "finds an answer; a hotel that is not found is free. Travel scrapes are async jobs — submit, then poll free. "
+        "The usage check on GET /scraper/usage/ is free and uncounted."
+    ),
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    # No travel shelf exists; Market data is the closest (live prices). Flagged in the listing PR.
+    category="Market data",
+    summary="Live flight fares, hotel room rates and cross-OTA price comparisons for any route, hotel and date.",
+    base_url="https://api.scrapeguys.com/api/v1",
+    docs_url="https://scrapeguys.com/docs",
+    probe_path="/scraper/usage/",  # free, uncounted; an invalid key gets a 401 here
+)
+
+
 REGISTRY: dict[str, OAuthProvider] = {
     p.service: p
     for p in (
@@ -5121,7 +5152,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         ATLY,
         # Market data API-key providers
         COINGECKO, POLYGON, FINNHUB, TWELVEDATA, FMP, EODHD, MARKETSTACK, TIINGO,
-        FINANCIALDATASETS,
+        FINANCIALDATASETS, SCRAPEGUYS,
         # Advertising: API-key ad intelligence + unconfigured OAuth ad platforms
         SPYFU, APIFY, META_AD_LIBRARY, SERPAPI, DANSUGC, UPSPRING,
         MICROSOFT_ADS, SNAPCHAT_ADS, TIKTOK_ADS, PINTEREST_ADS,
