@@ -29,12 +29,12 @@ endpoints:
     method: GET
     path: /workday/jobs
     name: "Search Workday enterprise jobs"
-    summary: "Search open Workday job postings for one company or across 2,680+ indexed portals with salary, remote, location, recency and JD tech-stack filters."
+    summary: "Search 380K+ open Workday job postings for one company or across 2,687 indexed portals (rolling 2-6h detail hydration) with salary, remote, location, recency and JD tech-stack filters."
     note: "Pass either `company` or `searchAllCompanies=true`. Full JD text is returned when `includeDescription=true` and cached in the index."
     input:
       queryParams:
         company: {type: string, required: false, note: "Company name, domain, or Workday URL; omit when searchAllCompanies is true", example: "nvidia"}
-        searchAllCompanies: {type: boolean, required: false, default: false, note: "True searches all 2,680+ indexed Workday portals", example: false}
+        searchAllCompanies: {type: boolean, required: false, default: false, note: "True searches all 2,687 indexed Workday portals", example: false}
         keywords: {type: string, required: false, note: "General keyword filter", example: "engineer"}
         titleKeywords: {type: string, required: false, note: "Job title keyword filter", example: "staff"}
         locations: {type: string, required: false, note: "Location substring or country filter", example: "US"}
@@ -76,12 +76,12 @@ endpoints:
     method: GET
     path: /greenhouse/jobs
     name: "Search Greenhouse jobs across boards"
-    summary: "Search open Greenhouse postings for one board, specific job IDs, or across 5,640+ indexed boards with salary, remote, YC startup and application-question options."
+    summary: "Search 191K+ open Greenhouse postings for one board, specific job IDs, or across 5,642 indexed boards (refreshed every 2 hours) with salary, remote, YC startup and application-question options."
     note: "Pass `company`, `jobIds`, or `searchAllCompanies=true`."
     input:
       queryParams:
         company: {type: string, required: false, note: "Greenhouse board slug, company domain, or company name", example: "stripe"}
-        searchAllCompanies: {type: boolean, required: false, default: false, note: "True searches all 5,640+ indexed Greenhouse boards", example: false}
+        searchAllCompanies: {type: boolean, required: false, default: false, note: "True searches all 5,642 indexed Greenhouse boards", example: false}
         jobIds: {type: string, required: false, note: "Comma-separated Greenhouse job IDs for direct lookup", example: "8927168002"}
         titleKeywords: {type: string, required: false, note: "Job title keyword filter", example: "engineer"}
         remoteOnly: {type: boolean, required: false, default: false, note: "True returns remote roles only", example: false}
@@ -121,12 +121,12 @@ endpoints:
     method: GET
     path: /ashby/jobs
     name: "Search Ashby startup jobs across boards"
-    summary: "Search open Ashby postings for one board or across 3,770+ indexed startup boards with salary, equity, remote, YC startup and application-question filters."
+    summary: "Search 66.9K+ open Ashby postings for one board or across 3,771 indexed startup boards (refreshed every 2 hours) with salary, equity, remote, YC startup and application-question filters."
     note: "Pass either `company` or `searchAllCompanies=true`."
     input:
       queryParams:
         company: {type: string, required: false, note: "Ashby board slug, company domain, or company name", example: "ramp"}
-        searchAllCompanies: {type: boolean, required: false, default: false, note: "True searches all 3,770+ indexed Ashby boards", example: false}
+        searchAllCompanies: {type: boolean, required: false, default: false, note: "True searches all 3,771 indexed Ashby boards", example: false}
         titleKeywords: {type: string, required: false, note: "Job title keyword filter", example: "engineer"}
         remoteOnly: {type: boolean, required: false, default: false, note: "True returns fully remote roles only and excludes hybrid roles", example: false}
         hasEquity: {type: boolean, required: false, default: false, note: "True limits results to roles mentioning equity", example: false}
@@ -157,6 +157,53 @@ endpoints:
     price: {value: '0.0005', currency: USD, per: 1, unit: call, note: "Flat per-call rate; unmatched 200 responses with detected=false count as one call, errors are free."}
     miss: {when: {path: response.detected, op: equals, value: false}}
     docs_url: https://github.com/yun87457-web/adpulse-mcp-servers/tree/main/ashby-jobs-scraper
+
+  - id: adpulselabs.companies.jobs.search.lever
+    added: '2026-12-27'
+    capability: companies.jobs.search
+    domain: jobs
+    scope: any_account
+    method: GET
+    path: /lever/jobs
+    name: "Search Lever US and EU jobs across boards"
+    summary: "Search 61.7K+ open Lever postings for one board, specific job IDs, or across 1,663 indexed US and EU boards (1,591 US + 72 EU, refreshed every 2 hours) with dual-layer USD salary, equity, remote, YC startup and /apply question options."
+    note: "Pass `company`, `jobIds`, or `searchAllCompanies=true`."
+    input:
+      queryParams:
+        company: {type: string, required: false, note: "Lever board slug, eu:<slug>, company domain, or company name", example: "palantir"}
+        searchAllCompanies: {type: boolean, required: false, default: false, note: "True searches all 1,663 indexed US and EU Lever boards", example: false}
+        boardRegion: {type: string, required: false, enum: [all, us, eu], note: "Filter to US (api.lever.co), EU (api.eu.lever.co), or all Lever boards", example: "eu"}
+        jobIds: {type: string, required: false, note: "Comma-separated Lever job IDs (<slug>:<uuid> or eu:<slug>:<uuid>) for direct lookup", example: "palantir:6ed76ce8-4156-4b60-b120-403538bd66cd"}
+        titleKeywords: {type: string, required: false, note: "Job title keyword filter", example: "engineer"}
+        remoteOnly: {type: boolean, required: false, default: false, note: "True returns remote roles only", example: false}
+        hasEquity: {type: boolean, required: false, default: false, note: "True limits results to roles mentioning equity", example: false}
+        ycOnly: {type: boolean, required: false, default: false, note: "True limits results to Y Combinator startups", example: false}
+        minSalaryUsd: {type: integer, required: false, min: 0, note: "Minimum USD annual salary", example: 150000}
+        includeQuestions: {type: boolean, required: false, default: false, note: "True includes /apply application form questions", example: false}
+        maxItems: {type: integer, required: false, default: 100, min: 1, max: 500, note: "Maximum postings to return", example: 10}
+    test_request:
+      queryParams: {company: "palantir", maxItems: 2}
+    price: {value: '0.001', currency: USD, per: 1, unit: call, note: "Flat per-call rate regardless of maxItems; empty 200 lists count as one call, errors are free."}
+    miss: {when: {path: response.items, op: empty}}
+    docs_url: https://github.com/yun87457-web/adpulse-mcp-servers/tree/main/lever-jobs-scraper
+
+  - id: adpulselabs.companies.ats.detect.lever
+    added: '2026-12-27'
+    capability: companies.ats.detect
+    domain: jobs
+    scope: any_account
+    method: GET
+    path: /lever/detect
+    name: "Detect a company's Lever board slug"
+    summary: "Resolve a company name, domain, or slug to its live US or EU Lever job-board slug, boardRegion, board URL, posting API URL and company metadata."
+    input:
+      queryParams:
+        company: {type: string, required: true, note: "Company name, domain, or Lever board slug", example: "palantir"}
+    test_request:
+      queryParams: {company: "palantir"}
+    price: {value: '0.0005', currency: USD, per: 1, unit: call, note: "Flat per-call rate; unmatched 200 responses with detected=false count as one call, errors are free."}
+    miss: {when: {path: response.detected, op: equals, value: false}}
+    docs_url: https://github.com/yun87457-web/adpulse-mcp-servers/tree/main/lever-jobs-scraper
 
   - id: adpulselabs.companies.ats.detect
     added: '2026-12-26'
@@ -234,7 +281,7 @@ endpoints:
     method: GET
     path: /stackscope/scan
     name: "Scan website tech stack, ad pixels and DNS SaaS"
-    summary: "Detect 220+ web technologies, static Google Tag Manager ad pixel IDs (Meta, Google Ads, TikTok, LinkedIn) and 70+ DNS-verified enterprise SaaS tools for a domain."
+    summary: "Detect 226 web technologies, static Google Tag Manager ad pixel IDs (Meta, Google Ads, TikTok, LinkedIn) and 69 DNS-verified enterprise SaaS tools for a domain."
     input:
       queryParams:
         domain: {type: string, required: true, note: "Website domain, URL, or work email", example: "stripe.com"}

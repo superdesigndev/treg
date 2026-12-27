@@ -5105,7 +5105,7 @@ ADPULSELABS = OAuthProvider(
     setup_url="https://github.com/yun87457-web/adpulse-mcp-servers",
     setup_action_label="Get your AdPulse Labs API key",
     setup_steps=(
-        "Review the eight AdPulse Labs APIs and docs at github.com/yun87457-web/adpulse-mcp-servers.",
+        "Review the nine AdPulse Labs APIs and docs at github.com/yun87457-web/adpulse-mcp-servers.",
         "Copy your AdPulse Labs gateway API key (or request a dedicated X-Treg-Secret key from ops@adpulselabs.dev) and paste it here.",
     ),
     setup_note=(
@@ -5120,7 +5120,7 @@ ADPULSELABS = OAuthProvider(
     client_id_setting="", client_secret_setting="",
     category="Enrichment",
     summary=(
-        "Browserless Go APIs for Workday, Greenhouse, Ashby and 13-ATS jobs, Google Ads "
+        "Browserless Go APIs for Workday, Greenhouse, Ashby, Lever and 13-ATS jobs, Google Ads "
         "transparency, tech stacks and ad pixels, website enrichment/Markdown, and SEC EDGAR filings."
     ),
     base_url="https://api.openagentgateway.shop",
