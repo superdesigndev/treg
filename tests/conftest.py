@@ -922,6 +922,14 @@ def posthog_events(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _empty_prepared_tools_lists():
+    """`tools/list` answers are kept for the life of a process, where the registered tools never
+    change. A test that swaps them would otherwise leave its list to the next one."""
+    from treg import mcp
+    mcp._prepared_tools_list.ready.clear()
+
+
+@pytest.fixture(autouse=True)
 def _no_ambient_treg_identity(monkeypatch):
     """A dev machine may carry a per-agent identity in its environment (TREG_TOKEN et al — the
     'Scope this agent' setup persists them into the coding agent's global env, and the CLI lets
