@@ -23,6 +23,7 @@ from sqlalchemy import and_, case, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ...models import HubRun, HubTool, Membership, Org, User
+from ..call.suppression_answer import REFUSALS as ANSWER_REFUSALS
 from ..call.types import SUPPRESSION_REFUSALS
 
 FAILS_IN_A_ROW = 3
@@ -30,10 +31,10 @@ FAILS_IN_A_ROW = 3
 
 def counts_as_run():
     """A SQL filter, true for every run that counts. A run stopped because a step named someone on
-    the opt-out list is not the tool's failure, so health, the run log, reliability and sales leave
-    it out."""
+    the opt-out list, or whose output the opt-out check withheld or could not finish, is not the
+    tool's failure, so health, the run log, reliability and sales leave it out."""
     stopped = and_(HubRun.status == "stopped",
-                   HubRun.error["error"].as_string().in_(sorted(SUPPRESSION_REFUSALS)))
+                   HubRun.error["error"].as_string().in_(sorted(SUPPRESSION_REFUSALS | ANSWER_REFUSALS)))
     return case((stopped, 0), else_=1) == 1
 
 
@@ -149,7 +150,7 @@ async def check_as_maker(db: AsyncSession, row: HubTool, upstream_client) -> dic
         method="POST", raw_rest=f"{row.tool_id}@{row.version}",
         raw_headers=((b"content-type", b"application/json"),),
         query_items=(), raw_query="", body=_Bytes(payload),
-        caller=snapshot, origin=Origin(ip="127.0.0.1"), client=ClientInfo(name="hub-check"),
+        caller=snapshot, origin=Origin(), client=ClientInfo(name="hub-check"),
         options=CallOptions(run_max_cost="5.00"), catalog_only=False)
     context = create_call_context(call_input)
     try:

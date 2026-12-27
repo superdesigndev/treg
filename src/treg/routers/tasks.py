@@ -7,15 +7,16 @@ makes one poll through `run_call`, the call road `/call/` itself uses
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, Request
 from fastapi.responses import Response
 
 from ..application import tasks as tasks_app
 from ..application.call.resolve import END_USER_HEADER
+from ..application.call.run import CallEnded
 from ..application.call.types import CallerSnapshot
-from ..domain.identity.access import Caller, require_member
+from ..infra import org_traffic
 from . import call_request
-from .call import enter_call, run_call_input
+from .call import call_caller, enter_call, note_call_exit
 
 app = APIRouter()
 router = app
@@ -35,7 +36,7 @@ def _refused(status: int, error: str, call_id: str, message: str) -> Response:
                     headers={"X-Treg-Error": "1", "Cache-Control": "no-store"})
 
 
-async def _task(call_id: str, request: Request, caller: Caller):
+async def _task(call_id: str, request: Request, caller: CallerSnapshot):
     return await tasks_app.find(call_id, caller.org_id, caller.membership.pinned_tags,
                                 request.headers.get(END_USER_HEADER))
 
@@ -47,7 +48,7 @@ def _not_found(call_id: str) -> Response:
 
 @app.post("/tasks/{call_id}")
 async def task_submission(call_id: str, request: Request,
-                          caller: Caller = Depends(require_member)) -> Response:
+                          caller: CallerSnapshot = Depends(call_caller)) -> Response:
     """Read the task an async call's answer names. The body is that answer, as received."""
     task = await _task(call_id, request, caller)
     if task is None:
@@ -61,26 +62,24 @@ async def task_submission(call_id: str, request: Request,
 
 @app.get("/tasks/{call_id}")
 async def task_look(call_id: str, request: Request,
-                    caller: Caller = Depends(require_member)) -> Response:
+                    caller: CallerSnapshot = Depends(call_caller)) -> Response:
     """Poll the task once, as the team, and read the answer with the task's descriptor."""
-    task = await _task(call_id, request, caller)
-    if task is None:
-        return _not_found(call_id)
-    if not tasks_app.pollable(task):
-        return _refused(409, "task_not_pollable", call_id,
-                        f"the answer to call id {call_id} named no task to poll")
-    if tasks_app.expired(task):
-        return _answer(tasks_app.expired_view(task))
     enter_call(request, caller)
     relayed, client, options = call_request.split(request.headers.raw)
-    poll = tasks_app.poll_input(task, relayed, CallerSnapshot.capture(caller), call_request.origin(request),
-                                client, options)
-
-    async def finish(request, result) -> Response:
-        raw, too_large = await tasks_app.read_poll_answer(result.answer)
-        return _answer(tasks_app.poll_view(task, result.answer, raw, too_large, result.context.call_ref))
-
     try:
-        return await run_call_input(request, poll, finish=finish)
-    except HTTPException as exc:
-        return _answer(tasks_app.refusal_view(task, exc.status_code, exc.detail, request.state.call_ref))
+        looked = await tasks_app.look(call_id, caller, request.app.state.http, relayed=relayed,
+                                      origin=call_request.origin(request), client=client, options=options,
+                                      traffic=org_traffic.of(request.scope))
+    except tasks_app.TaskNotFound:
+        return _not_found(call_id)
+    except tasks_app.TaskNotPollable:
+        return _refused(409, "task_not_pollable", call_id,
+                        f"the answer to call id {call_id} named no task to poll")
+    except CallEnded as exc:
+        note_call_exit(request, exc)
+        raise exc.__cause__ from None
+    if looked.refused:
+        note_call_exit(request, looked.refused)
+    else:
+        request.state.call_ref = looked.call_ref
+    return _answer(looked.view)

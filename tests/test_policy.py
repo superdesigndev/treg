@@ -2,12 +2,13 @@
 import asyncio
 import logging
 import os
+from datetime import UTC, datetime
 from types import SimpleNamespace
 
 import pytest
 from sqlmodel import select
 
-from conftest import verified_identity, unproven_member
+from conftest import verified_identity, verified_session, unproven_member
 from treg import policy
 from treg.bootstrap import create_app
 from treg.config import get_settings
@@ -185,7 +186,8 @@ def test_create_app_refuses_a_missing_required_extension(monkeypatch):
 
 
 async def _team(client, token, name):
-    r = await client.post("/orgs", json={"name": name}, headers={"X-Treg-Token": token})
+    headers = token if isinstance(token, dict) else {"X-Treg-Token": token}
+    r = await client.post("/orgs", json={"name": name}, headers=headers)
     assert r.status_code == 200, r.text
     return r.json()["org_id"]
 
@@ -204,7 +206,7 @@ async def test_deferred_credit_stays_claimable(clients, monkeypatch, caplog):
         seen.append(ctx)
         return decision
     monkeypatch.setattr(policy, "registry", _registry(handler))
-    token = await verified_identity(clients, "Farm.Er+one@GMail.com")
+    token = await verified_session(clients, "Farm.Er+one@GMail.com")
 
     with caplog.at_level(logging.INFO, logger="treg"):
         first = await _team(clients, token, "deferred")
@@ -311,7 +313,6 @@ async def test_count_use_keys_never_meet_treg_keys(local_store):
 
 
 async def test_count_use_is_none_when_the_store_cannot_answer(monkeypatch):
-    monkeypatch.setattr(kv, "_note_fault", lambda exc: None)
     store = kv.RedisStore("redis://127.0.0.1:1/0")
     monkeypatch.setattr(kv, "store", lambda: store)
     try:
@@ -322,7 +323,7 @@ async def test_count_use_is_none_when_the_store_cannot_answer(monkeypatch):
 
 
 @pytest.mark.skipif(not os.environ.get("TREG_TEST_KV_URL"), reason="set TREG_TEST_KV_URL to a scratch Redis")
-async def test_count_use_on_a_real_store(monkeypatch):
+async def test_count_use_on_a_real_store(monkeypatch, redis_stall_proof):
     store = kv.RedisStore(os.environ["TREG_TEST_KV_URL"])
     monkeypatch.setattr(kv, "store", lambda: store)
     key = f"test-{os.urandom(6).hex()}"
@@ -390,8 +391,7 @@ def test_the_paid_path_context_leaves_the_client_fields_empty():
 async def test_without_a_sponsor_nothing_is_sponsored_and_admission_refuses():
     registry = policy.PolicyRegistry()
     assert registry.offers_sponsored_calls is False
-    assert registry.is_sponsored_endpoint("p.search") is False
-    assert registry.sponsor_pool("p.search") is None
+    assert registry.sponsor_pool_for("p.search", source="") is None
     assert registry.sponsor_pools == ()
     assert await registry.sponsor_admission(SPONSORED) == policy.SPONSOR_NOT_OFFERED
     assert policy.SPONSOR_NOT_OFFERED.status == 400
@@ -422,6 +422,7 @@ async def test_the_sponsor_points_get_the_call_context_and_the_handle_comes_back
     policy.SponsorRefusal(400, "Not open for free calls."),
     policy.SponsorRefusal(403, "Add funds, then call without :free."),
     policy.SponsorRefusal(503, "Try later.", retry_after_s=0),
+    policy.SponsorRefusal(429, "Try later.", reason="limit_reached"),
 ])
 async def test_a_valid_refusal_reaches_the_caller_as_written(refusal):
     async def refuse(ctx):
@@ -444,9 +445,9 @@ async def _grants_a_decision(ctx):
     return policy.CallDecision.ALLOW
 
 
-def _refusing(status, message="no", retry=None):
+def _refusing(status, message="no", retry=None, reason=None):
     async def refuse(ctx):
-        return policy.SponsorRefusal(status, message, retry)
+        return policy.SponsorRefusal(status, message, retry, reason)
     return refuse
 
 
@@ -454,6 +455,7 @@ def _refusing(status, message="no", retry=None):
     (_slow_grant, "TimeoutError"), (_raises, "ValueError"), (_grants_a_decision, "BadOutcome"),
     (_refusing(401), "BadOutcome"), (_refusing(429, " "), "BadOutcome"), (_refusing(429, retry=-1), "BadOutcome"),
     (_refusing(429, retry=True), "BadOutcome"), (_refusing(403, retry=60), "BadOutcome"), (_refusing(429, retry=1.5), "BadOutcome"),
+    (_refusing(429, reason=" "), "BadOutcome"), (_refusing(429, reason=1), "BadOutcome"),
 ])
 async def test_a_failing_admission_refuses_with_503_never_grants(monkeypatch, caplog, faults, handler, error):
     monkeypatch.setattr(policy, "SPONSOR_ADMISSION_BUDGET_S", 0.01)
@@ -474,12 +476,10 @@ def test_each_sponsored_endpoint_is_in_exactly_the_pool_that_lists_it():
     registry = policy.PolicyRegistry()
     registry.on_sponsor(pools=iter([house, BRAND]), admission=_grant, finish=_done, balance=_balance)
     assert registry.sponsor_pools == (house, BRAND)
-    assert registry.sponsor_pool("p.search") is house
-    assert registry.sponsor_pool("q.find") is BRAND
-    assert registry.is_sponsored_endpoint("q.find") is True
+    assert registry.sponsor_pool_for("p.search", source="") is house
+    assert registry.sponsor_pool_for("q.find", source="") is BRAND
     for near in ("p.other", "p.search:free", "P.search", "p.search ", "p", ""):
-        assert registry.is_sponsored_endpoint(near) is False
-        assert registry.sponsor_pool(near) is None
+        assert registry.sponsor_pool_for(near, source="") is None
 
 
 @pytest.mark.parametrize("endpoints", ["p.search", ["p.search", 7], [None]])
@@ -519,7 +519,7 @@ def test_no_pools_or_empty_pools_open_nothing(pools):
     registry = policy.PolicyRegistry()
     registry.on_sponsor(pools=pools, admission=_grant, finish=_done, balance=_balance)
     assert registry.offers_sponsored_calls is True
-    assert registry.is_sponsored_endpoint("p.search") is False
+    assert registry.sponsor_pool_for("p.search", source="") is None
 
 
 async def test_the_balance_reaches_treg_per_pool_and_read_only():
@@ -542,6 +542,12 @@ def _balances(answer):
     async def balance(ctx):
         return answer
     return balance
+
+
+@pytest.mark.parametrize("until", [None, datetime(2030, 1, 1, 15, tzinfo=UTC)])
+async def test_balance_accepts_an_optional_aware_reset(until):
+    answer = {"house": policy.PoolBalance(1, 2, unavailable_until=until)}
+    assert await _sponsor_registry(balance=_balances(answer)).sponsor_balance(TEAM) == answer
 
 
 @pytest.mark.parametrize("handler", [_slow_balance, _raises])
@@ -602,6 +608,8 @@ async def test_an_invalid_balance_does_not_rest(faults):
     (_balances({"house": policy.PoolBalance(0, 0)}), "BadOutcome"),
     (_balances({"house": policy.PoolBalance(True, 2)}), "BadOutcome"),
     (_balances({"house": policy.PoolBalance(1, 2.0)}), "BadOutcome"),
+    (_balances({"house": policy.PoolBalance(1, 2, unavailable_until=datetime(2030, 1, 1))}), "BadOutcome"),
+    (_balances({"house": policy.PoolBalance(1, 2, unavailable_until="2030-01-01T15:00:00Z")}), "BadOutcome"),
     (_balances({"brand": policy.PoolBalance(1, 2), "house": policy.PoolBalance(5, 2)}), "BadOutcome"),
 ])
 async def test_a_failing_balance_shows_no_numbers(monkeypatch, caplog, faults, handler, error):
@@ -640,6 +648,41 @@ async def test_finish_runs_to_the_end_when_the_call_is_cancelled():
     assert released == [policy.SponsorOutcome.FAILED]
 
 
+async def test_sponsor_finish_passes_cost_micro_only_to_handlers_that_accept_it():
+    legacy_seen: list[tuple] = []
+    kw_seen: list[tuple] = []
+    var_seen: list[tuple] = []
+
+    async def legacy(ctx, grant, outcome):
+        legacy_seen.append((outcome,))
+
+    async def with_cost(ctx, grant, outcome, *, cost_micro=None):
+        kw_seen.append((outcome, cost_micro))
+
+    async def with_kwargs(ctx, grant, outcome, **kw):
+        var_seen.append((outcome, kw.get("cost_micro")))
+
+    grant = policy.SponsorGrant(handle="g")
+    await _sponsor_registry(finish=legacy).sponsor_finish(
+        SPONSORED, grant, policy.SponsorOutcome.SERVED, cost_micro=2_500)
+    reg_kw = _sponsor_registry(finish=with_cost)
+    await reg_kw.sponsor_finish(SPONSORED, grant, policy.SponsorOutcome.SERVED, cost_micro=2_500)
+    await reg_kw.sponsor_finish(SPONSORED, grant, policy.SponsorOutcome.SERVED)
+    await reg_kw.sponsor_finish(SPONSORED, grant, policy.SponsorOutcome.FAILED)
+    await reg_kw.sponsor_finish(SPONSORED, grant, policy.SponsorOutcome.FAILED, cost_micro=700)
+    await _sponsor_registry(finish=with_kwargs).sponsor_finish(
+        SPONSORED, grant, policy.SponsorOutcome.SERVED, cost_micro=400)
+
+    assert legacy_seen == [(policy.SponsorOutcome.SERVED,)]
+    assert kw_seen == [
+        (policy.SponsorOutcome.SERVED, 2_500),
+        (policy.SponsorOutcome.SERVED, SPONSORED.estimate_micro),
+        (policy.SponsorOutcome.FAILED, 0),
+        (policy.SponsorOutcome.FAILED, 700),
+    ]
+    assert var_seen == [(policy.SponsorOutcome.SERVED, 400)]
+
+
 class _Sponsoring:
     api_version = policy.POLICY_API_VERSION
 
@@ -654,5 +697,5 @@ def test_an_extension_finds_the_sponsor_points_by_feature_on_api_version_1(monke
     assert policy.POLICY_API_VERSION == 1
     _entry_points(monkeypatch, daily=_Sponsoring())
     assert policy.load_extensions(object(), "daily") == ["daily"]
-    assert policy.registry.is_sponsored_endpoint("p.search") is True
-    assert policy.registry.is_sponsored_endpoint("p.other") is False
+    assert policy.registry.sponsor_pool_for("p.search", source="") is not None
+    assert policy.registry.sponsor_pool_for("p.other", source="") is None

@@ -75,6 +75,27 @@ jobs:
             --declared-in "$OUT/dump-body.md" > "$OUT/catalog.txt" || status=$?
           tee -a "$GITHUB_STEP_SUMMARY" < "$OUT/catalog.txt"
           exit "$status"
+      - name: Catalog views match unless declared
+        if: ${{ !cancelled() }}
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: |
+          if git diff --quiet HEAD^1 HEAD -- src/treg/catalog/ src/treg/domain/catalog/ \
+              src/treg/routers/views/ src/treg/application/call/cost.py scripts/catalog_dump.py .github/workflows/replay.yml; then
+            echo "No catalog data or view source changed, so catalog views are not compared." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          OUT="$RUNNER_TEMP/replay"
+          BASE="$RUNNER_TEMP/base"
+          mkdir -p "$OUT"
+          [ -d "$BASE" ] || git worktree add --detach "$BASE" HEAD^1
+          (cd "$BASE" && uv run --locked python "$GITHUB_WORKSPACE/scripts/catalog_dump.py" --views "$OUT/base-views.json")
+          uv run --locked python scripts/catalog_dump.py --views "$OUT/candidate-views.json"
+          printf '%s\n' "$PR_BODY" > "$OUT/views-body.md"
+          set -o pipefail
+          uv run --locked python scripts/catalog_dump.py --views --compare \
+            "$OUT/base-views.json" "$OUT/candidate-views.json" \
+            --declared-in "$OUT/views-body.md" | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Fail on an undeclared difference
         if: ${{ !cancelled() && steps.replay.outputs.compare == 'true' }}
         env:

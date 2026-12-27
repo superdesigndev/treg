@@ -55,6 +55,9 @@ class Signature:
 _TABLE: list[Signature] = [
     Signature("enrow", 402, r"insufficient credits", "balance", tripwire=True),
     Signature("filtrat", 402, r"INSUFFICIENT_CREDITS", "balance", tripwire=True),
+    # A key whose contract is out answers 402 insufficient_credits with no credits left or
+    # is_expired; the same error with credits left means one request asked for more than remain.
+    Signature("datalegion", 402, r'"credits_(?:remaining|available)"\s*:\s*0\b|"is_expired"\s*:\s*true', "balance"),
     Signature("filtrat-finder", 402, r"INSUFFICIENT_CREDITS", "balance", tripwire=True),
     Signature("corpoapi", 402, r"free_tier_exhausted", "balance", tripwire=True),
     Signature("corpoapi", 402, r"spend_cap_reached", "balance", tripwire=True),
@@ -167,7 +170,6 @@ _TABLE: list[Signature] = [
     # Independent pools: lock only the failed endpoint, never the entire provider.
     # https://api.contactout.com/#errors
     Signature("contactout", 403, r"you're out of credits", "quota", tripwire=True),
-    Signature("contactout-hashed", 403, r"you're out of credits", "quota", tripwire=True),
     # cloro: a spent credit allowance is a 403 ForbiddenError with `error.code: "INSUFFICIENT_CREDITS"`
     # (OpenAPI 3.1 spec; documented, not yet observed). Its 429s are CONCURRENT_LIMIT_EXCEEDED /
     # RATE_LIMIT_EXCEEDED bursts with X-RateLimit-* headers, never a period quota; the plan
@@ -223,6 +225,11 @@ _TABLE: list[Signature] = [
     Signature("fishaudio", 429, r"concurrency limit", "burst"),
     # Icypeas: its per-minute limit is a 429 "exceeded the max number of requests per minute", no Retry-After.
     Signature("icypeas", 429, r"max number of requests per minute", "burst"),
+    # AgentLine: an empty wallet is a 402 {"detail": {"error": "insufficient_balance", ...}}, a UK
+    # number it cannot pay for a 402 uk_wallet_insufficient. Every team sub-account spends the main
+    # account's wallet, so either one is the whole account.
+    Signature("agentline", 402, r"insufficient_balance", "balance", tripwire=True),
+    Signature("agentline", 402, r"uk_wallet_insufficient", "balance", tripwire=True),
     Signature("*", 402, r"", "balance"),
 ]
 

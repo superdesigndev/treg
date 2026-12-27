@@ -8,8 +8,10 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
 
+import pytest
 from httpx import AsyncClient
 
+from treg import mcp as mcp_server
 from treg.domain.catalog import stats as endpoint_stats
 from treg.application import catalog_stats
 from treg.api import app
@@ -189,7 +191,7 @@ async def test_a_failed_refresh_still_answers_200_with_the_stale_value(
 
 async def test_last_ok_means_the_last_SUCCESS_not_the_last_attempt(clients: AsyncClient):
     """An endpoint whose metadata is wrong fails every call, and `max(created_at)` over ALL rows
-    then dated it as freshly working. `tikhub.x.tiktok-ads-search-ads` read `WORKS — (7)` next to
+    then dated it as freshly working. `tikhub.tiktok-ads-search-ads` read `WORKS — (7)` next to
     `LAST OK: today` while every one of those seven calls had been refused 405 by the provider —
     which reads as "fine, just new" and is the opposite of the truth."""
     await _record(EP, 200, days_ago=9)                # the last time it really answered
@@ -254,7 +256,7 @@ async def test_a_relayed_405_is_the_CATALOGS_failure_not_the_callers(clients: As
     a mismatch with a 400 before anything is relayed. So a 405 coming back from the provider means
     the method THIS CATALOG RECORDED was rejected upstream — a stale contract, which is the single
     thing these numbers exist to surface. Counting it as "the caller sent bad parameters" is what
-    let `tikhub.x.tiktok-ads-search-ads` show `WORKS — (7)` while being uncallable by anyone."""
+    let `tikhub.tiktok-ads-search-ads` show `WORKS — (7)` while being uncallable by anyone."""
     from treg.routers.views import catalog as catalog_views
     for _ in range(7):
         await _record(EP, 405)
@@ -278,8 +280,8 @@ async def test_HTTP_search_orders_equal_matches_on_observed_evidence(clients: As
     merely-poor endpoint; removing either the 405 classification or the route's rerank call puts it
     first again.
     """
-    stale = "apify.meta-ads.library.search"
-    poor = "tikhub.x.tiktok-ads-search-ads"
+    stale = "apify.tiktok-ads.library.search"
+    poor = "tikhub.tiktok-ads-search-ads"
     for _ in range(endpoint_stats.MIN_SAMPLES):
         await _record(stale, 405)
     for status in (200, 200, 200, 200, 503):
@@ -309,3 +311,54 @@ async def test_a_platform_shelf_carries_each_endpoints_calls(clients: AsyncClien
     eps = {e["id"]: e for d in body["domains"] for r in d["rows"] for e in r["endpoints"]}
     assert eps[used]["observed"]["samples"] == 3
     assert all("observed" in e for e in eps.values())
+
+
+def _published_counts(node) -> list[int]:
+    if isinstance(node, dict):
+        own = [node[key] for key in ("samples", "decided", "hit_samples") if isinstance(node.get(key), int)]
+        return own + [n for value in node.values() for n in _published_counts(value)]
+    return [n for value in node for n in _published_counts(value)] if isinstance(node, list) else []
+
+
+async def test_open_answers_carry_call_bands_and_a_rank_never_the_exact_counts(clients: AsyncClient, monkeypatch):
+    """Exact counts, summed over the open catalog, are the registry's whole traffic."""
+    calls: dict[str, int] = {}
+
+    class Reader:
+        async def get_many(self, endpoint_ids):
+            for endpoint_id in endpoint_ids:
+                calls.setdefault(endpoint_id, 1_234_567 + len(calls))
+            return {i: {"samples": calls[i], "decided": 45_678, "ok_rate": 0.98, "p50_ms": 40, "p95_ms": 90,
+                        "last_ok_days": 0, "hit_rate": 0.9, "hit_samples": 6_789} for i in endpoint_ids}
+
+        def pending(self, endpoint_ids):
+            return False
+
+    monkeypatch.setattr(app.state, "endpoint_observation_reader", Reader())
+    monkeypatch.setattr(mcp_server, "_endpoint_observation_reader", Reader())
+    shelf = (await clients.get("/catalog/platforms/tiktok")).json()
+    rows = [e for d in shelf["domains"] for r in d["rows"] for e in r["endpoints"]]
+    assert sorted(rows, key=lambda e: e["usage_rank"]) == sorted(rows, key=lambda e: -calls[e["id"]])
+    assert {e["usage_rank"] for e in rows} == set(range(1, len(rows) + 1))
+
+    for path in ("/catalog/platforms/tiktok?include_hidden=1", "/catalog/search?q=tiktok+comments",
+                 "/catalog/search?q=tiktok+comments&engine=agent", "/catalog/search?q=tiktok&sort=newest",
+                 f"/catalog/endpoints/{EP}"):
+        answer = await clients.get(path)
+        assert answer.status_code == 200, (path, answer.text[:300])
+        counts = _published_counts(answer.json())
+        assert counts and set(counts) <= {100_000, 10_000, 1_000}, (path, sorted(set(counts)))
+
+    found = await mcp_server._catalog_search_impl("tiktok comments")
+    assert found["results"] and {r["samples"] for r in found["results"]} == {100_000}
+
+    provider = await clients.get("/tools/tikhub")
+    assert "100k+ calls measured" in provider.text
+
+
+@pytest.mark.parametrize("calls, band, label", [
+    (0, 0, "0"), (19, 19, "19"), (20, 20, "20+"), (99, 50, "50+"), (999, 100, "100+"),
+    (1_000, 1_000, "1k+"), (99_999, 10_000, "10k+"), (5_000_000, 100_000, "100k+")])
+def test_a_call_count_is_published_as_the_band_it_reaches(calls, band, label):
+    assert endpoint_stats.call_band(calls) == band
+    assert endpoint_stats.calls_label(calls) == label

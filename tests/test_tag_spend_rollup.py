@@ -291,7 +291,7 @@ async def _budget(org_id: int, **caps) -> None:
 
 
 async def _clock(monkeypatch, today: datetime) -> None:
-    monkeypatch.setattr(call_reserve, "_day_start_utc", lambda: today.replace(hour=0, minute=0))
+    monkeypatch.setattr(call_reserve, "day_start_utc", lambda: today.replace(hour=0, minute=0))
     monkeypatch.setattr(call_reserve, "_month_start_utc", lambda: today.replace(day=1, hour=0, minute=0))
 
 

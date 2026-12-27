@@ -91,7 +91,7 @@ async def test_attack_1_all_ingress_paths_reject_storage_key_delimiters(
     # before either TagSpend or the scoped idempotency key can receive them.
     for value in ("a，b", "a．b", "e\u0301"):
         with pytest.raises(budget_policy.BudgetPolicyError) as exc:
-            budget_policy._validate_tag_pair("customer", value)
+            budget_policy.validate_tag_pair("customer", value)
         assert exc.value.status_code == 422
 
     meta = call_routes._parse_call_meta(_request_with_meta("customer=safe_value"))
@@ -350,7 +350,7 @@ async def test_review_pin_bypass_matrix_never_attributes_a_different_value(
         successes += response.status_code == 200
     # Exercise a non-ASCII lookalike through the shared pin/header validator.
     with pytest.raises(budget_policy.BudgetPolicyError) as exc:
-        budget_policy._validate_tag_pair("customer", "cust_\u00c0")
+        budget_policy.validate_tag_pair("customer", "cust_\u00c0")
     assert exc.value.status_code == 422
     async with session_maker() as db:
         refused = (await db.execute(select(TagSpend).where(
@@ -548,7 +548,7 @@ async def test_attack_5_two_first_calls_racing_to_register_a_tag_value_both_get_
 ):
     org_id = await _org_id(clients)
     async with session_maker() as winner:
-        first = await budget_policy._tag_budget(winner, org_id, "customer", "raced", create=True)
+        first = await budget_policy.tag_budget(winner, org_id, "customer", "raced", create=True)
         assert first.created
         await winner.commit()
         winner_id = first.row.id
@@ -566,7 +566,7 @@ async def test_attack_5_two_first_calls_racing_to_register_a_tag_value_both_get_
             return result
 
         monkeypatch.setattr(loser, "execute", miss_once)
-        second = await budget_policy._tag_budget(loser, org_id, "customer", "raced", create=True)
+        second = await budget_policy.tag_budget(loser, org_id, "customer", "raced", create=True)
         assert missed
         assert not second.created
         assert second.row.id == winner_id

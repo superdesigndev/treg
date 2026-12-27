@@ -120,7 +120,7 @@ def _shell(*, title: str, description: str, path: str, here: str, body: str, ld:
     </div>
     <nav class="bf-cols" aria-label="Site">
       <div class="bf-col"><div class="lab">Explore</div>
-        <a href="/catalog">Catalog</a><a href="/compare">Compare</a><a href="/use-cases">Use cases</a><a href="/rankings">Rankings</a><a href="/showcase">Showcase</a><a href="/blog">Blog</a></div>
+        <a href="/catalog">Catalog</a><a href="/compare">Compare</a><a href="/use-cases">Use cases</a><a href="/showcase">Showcase</a><a href="/blog">Blog</a></div>
       <div class="bf-col"><div class="lab">Build</div>
         <a href="/tutorial">Docs</a><a href="/docs">API</a><a href="/llms.txt">llms.txt</a><a href="{_GH}" target="_blank" rel="noopener">GitHub ↗</a></div>
       <div class="bf-col"><div class="lab">Company</div>

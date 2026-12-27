@@ -67,7 +67,7 @@ async def test_a_named_provider_leads_the_kept_job(case, monkeypatch):
     monkeypatch.setattr(judge_infra, "judge", _fake_v2({case["job"]: 0.92}, seen))
     cat = catalog_store.load()
     r = await find.recall_with_meaning(case["q"], cat, lambda s: s)
-    found = await find.answer_v2(case["q"], r.cands, cat, lambda s: s, focus=r.focus, keyword_rows=False)
+    found = await find.answer_v2(case["q"], r.cands, cat, lambda s: s, focus=r.focus, agent=True)
     assert found.verdict == find.STRONG and found.providers == {case["provider"]}
     rows, _, _, _ = cs.agent_page(found, cat, 8, hub=[], steer=True)
     assert rows[0]["ep"]["provider"] == case["provider"], [x["ep"]["id"] for x in rows]
@@ -169,8 +169,7 @@ async def test_the_cli_search_holds_no_connection_while_the_judge_thinks(clients
     """Non-negotiable 3: a signed-in search resolves its caller (and the hub's reader) in sessions
     of its own, closed before the embedding and the judge are awaited."""
     from treg.infra import db as infra_db
-    _on(monkeypatch, search_experiment="v2", search_experiment_holdout_percent=0,
-        hub_enabled=True, hub_teams="some-team")   # a list: the reader is looked up
+    _on(monkeypatch, search_experiment="v2", hub_enabled=True, hub_teams="some-team")   # a list: the reader is looked up
     held = []
     judged = _fake_v2({"people.email.find": 0.92})
 
@@ -202,7 +201,7 @@ async def test_a_signed_out_cli_search_is_capped_per_address_not_in_one_shared_b
 async def test_a_failed_caller_lookup_searches_as_signed_out(clients, monkeypatch):
     """Who is asking is attribution, never a reason to fail the search."""
     from treg.domain.identity import access
-    _on(monkeypatch, search_experiment="v2", search_experiment_holdout_percent=0)   # the token deals no holdout
+    _on(monkeypatch, search_experiment="v2")
     monkeypatch.setattr(judge_infra, "judge", _fake_v2({"people.email.find": 0.92}))
 
     async def broken(*a, **kw):

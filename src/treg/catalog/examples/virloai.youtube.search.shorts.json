@@ -1,0 +1,83 @@
+{
+  "data": [
+    {
+      "id": "zq3DoQJCfXo",
+      "platform": "youtube",
+      "url": "REDACTED",
+      "caption": "REDACTED",
+      "hashtags": [
+        "espresso",
+        "song",
+        "… 2 more item(s) truncated"
+      ],
+      "published_at": "2024-12-03T12:21:13.000Z",
+      "duration_seconds": 10,
+      "thumbnail_url": "https://i.ytimg.com/vi/zq3DoQJCfXo/maxresdefault.jpg?sqp=-oaymwEoCIAKENAF8quKqQMcGADwAQH4AbYIgAKAD4oCDAgAEAEYciBAKDswDw==&rs=AOn4CLC3e3aCKCTtJjdZtBZDQblNnEg3cQ",
+      "author": {
+        "id": "REDACTED",
+        "handle": "REDACTED",
+        "display_name": "REDACTED",
+        "avatar_url": "REDACTED",
+        "verified": false
+      },
+      "stats": {
+        "views": 3172286,
+        "likes": 44437,
+        "comments": 223,
+        "shares": null,
+        "saves": null
+      },
+      "sound": {
+        "id": "kIft-LUHHVA",
+        "title": "Espresso",
+        "artist": "sabrinacarpenter"
+      },
+      "platform_data": {
+        "description": null,
+        "category": "Music"
+      }
+    },
+    {
+      "id": "YZicwCdSjGY",
+      "platform": "youtube",
+      "url": "REDACTED",
+      "caption": "REDACTED",
+      "hashtags": [
+        "trendingshorts",
+        "espresso",
+        "… 10 more item(s) truncated"
+      ],
+      "published_at": "2025-01-23T11:00:40.000Z",
+      "duration_seconds": 17,
+      "thumbnail_url": "https://i.ytimg.com/vi/YZicwCdSjGY/maxres2.jpg?sqp=-oaymwEoCIAKENAF8quKqQMcGADwAQH4AbYIgAKAD4oCDAgAEAEYfyATKHcwDw==&rs=AOn4CLBRKfU1VtdiCbSf13l1QxZ36Kwy-Q",
+      "author": {
+        "id": "REDACTED",
+        "handle": "REDACTED",
+        "display_name": "REDACTED",
+        "avatar_url": null,
+        "verified": false
+      },
+      "stats": {
+        "views": 2679503,
+        "likes": 37389,
+        "comments": 335,
+        "shares": null,
+        "saves": null
+      },
+      "sound": {
+        "id": "kIft-LUHHVA",
+        "title": "Espresso",
+        "artist": "sabrinacarpenter"
+      },
+      "platform_data": {
+        "description": "Tags:\n#shorts #lyrics #youtube #trendingshorts #trending  #musiclyrics lyrics #shawnmendes #sabrinacarpentertour  #espresso    #aesthetic",
+        "category": "Music"
+      }
+    },
+    "… 18 more item(s) truncated"
+  ],
+  "pagination": {
+    "next_cursor": "tP6v4i40KU8AIFt5_QN4-MyjeJMFD6XamTx-yu8__aF2kFOd59FRSeNn-WY0naDV4_3CazwW9iCbz2x8e0CYU-Hou8073jV-QDv9OIL7kE_9VGJsV97d9xbyPDFkCKc-KOIlR9cTZYEWoPXhLN-lz1clseaLrqO99UhuG_VJVuG-Dn3bM_S8VgjjoLL20Exz2wDTRIWMRzGB-eDsv4ic8obFXHU73swPyRuXtqD6nJ9XU-ZWm_zp3ELWw67vkbt9GLMtdSvKMQzZNMroD9s3_-e3ZCYfEclki_ddmXN_IuhW7A3qu_p89A9W__zHaI3Xr1IyDEar50CNbx-7q75oqbONKBFc5NNW1J-rH0TYkznwrd5t0F35gMkQ6327zT5A5gRdcUCP-AhgeQ_xON-aN_Q2ve18Gzg_JmS1wR8q2iSwa6thgeOIw76Kbw3HwXOpzMeC-38I1UJBfbs555elfmDKsxmEjqtAgu_GBd1i0s7a0oGrj04Z… [1192 chars total]",
+    "has_more": true
+  }
+}

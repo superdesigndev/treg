@@ -501,6 +501,22 @@ async def test_a_tool_that_is_not_checked_works_while_the_list_cannot_load(
     assert seen == []
 
 
+@pytest.mark.parametrize("kind, listed, key", [
+    ("email", "jane.doe@example.com", "Jane.Doe@Example.com"),
+    ("email", "jane.doe@example.com", "jane.doe%40example.com"),
+    ("phone", "+1 555 555 0100", "(555) 555-0100"),
+    ("phone", "+1 555 555 0100", "+1-555-555-0100"),
+    ("linkedin", "linkedin.com/in/jane-example", "https://www.linkedin.com/in/Jane-Example/?trk=public"),
+])
+async def test_a_listed_value_only_as_a_json_key_is_refused(
+        clients, monkeypatch, forager, suppression_on, kind, listed, key):
+    await _block(kind, listed)
+    body = {"person_id": 7, "lookups": {"batch": {key: {"want": ["phone"]}}}}
+    r, seen = await _send(clients, monkeypatch, "POST", f"/call/{PHONE_FIND}", json=body)
+    assert r.status_code == 451, r.text
+    assert seen == []
+
+
 async def test_refusal_holds_nothing_and_charges_nothing(clients, monkeypatch, forager, suppression_on):
     await _block("email", EMAIL)
     before = await _balance(clients)
@@ -1315,7 +1331,7 @@ async def test_the_key_check_row_never_refuses_a_request(clients, suppression_on
 
 @pytest.mark.parametrize(("provider", "routed_id", "payload", "expected_param", "answer"), [
     ("contactout", "treg.people.email.find", {"linkedin_url": "https://www.linkedin.com/in/alex-smith"},
-     "include_phone=false", b'{"profile": {"work_email": ["alex@acme.example"]}}'),
+     "include_phone=false", b'{"status_code": 200, "profile": {"work_email": ["alex@acme.example"]}}'),
     ("orbisearch", "treg.people.email.verify", {"email": "alex@acme.example"},
      "timeout=20", b'{"email": "alex@acme.example", "status": "valid"}'),
 ], ids=["bool-query-const", "int-query-const"])

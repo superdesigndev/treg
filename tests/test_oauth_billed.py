@@ -154,6 +154,14 @@ async def test_url_passthrough_is_priced_off_the_matched_endpoint(
     assert settle["endpoint_id"] == "x.x.user.profile"
 
 
+async def test_an_empty_list_from_a_read_without_a_page_size_is_free(clients: AsyncClient, billed_on, monkeypatch):
+    await _connect_x(clients)
+    monkeypatch.setattr(call_service, "relay", _stub_relay(200, b'{"data": []}'))
+    r = await clients.get("/call/https://api.x.com/2/users/42/pinned_lists")
+    assert r.status_code == 200, r.text
+    assert int(r.headers["x-treg-cost-micro"]) == 0
+
+
 async def test_unmatched_passthrough_gets_the_default_read_rate(
     clients: AsyncClient, billed_on, monkeypatch
 ):
@@ -198,15 +206,6 @@ async def test_empty_balance_is_an_actionable_402(clients: AsyncClient, billed_o
 
 
 # ---- pricing units -----------------------------------------------------------------------------
-def test_post_has_link_sniffs_only_the_text_field():
-    assert call_resolution._post_has_link(b'{"text": "see https://a.example"}')
-    assert call_resolution._post_has_link(b'{"text": "see www.example.com"}')
-    assert not call_resolution._post_has_link(b'{"text": "no links here"}')
-    assert not call_resolution._post_has_link(b'{"text": "plain", "quote_tweet_id": "123"}')
-    assert not call_resolution._post_has_link(b'not json')
-    assert not call_resolution._post_has_link(b"")
-
-
 def test_billed_endpoint_match_prefers_exact_over_template():
     ep = call_resolution._billed_endpoint_match("x", "GET", "/2/users/me")
     assert ep and ep["id"] == "x.x.user.profile"

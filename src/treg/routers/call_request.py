@@ -18,6 +18,7 @@ from ..client_identity import _norm_client
 
 RawHeaders = Iterable[tuple[bytes, bytes]]
 _ROUTE_PREFIX = "x-treg-route-"
+_ROUTE_VARIANT = "x-treg-route"   # `call_variant.ROUTE_HEADER`: the route variant, `:pro` or `:flash` on the path
 
 
 def _first(pairs: list[tuple[str, str]], name: str) -> str | None:
@@ -54,7 +55,7 @@ def split(raw: RawHeaders) -> tuple[tuple[tuple[bytes, bytes], ...], ClientInfo,
         idempotency_key=_first(pairs, IDEMPOTENCY_HEADER),
         end_user=_first(pairs, END_USER_HEADER),
         authorization_method=_first(pairs, AUTHORIZATION_METHOD_HEADER) or "",
-        route=tuple((key, value) for key, value in pairs if key.startswith(_ROUTE_PREFIX)),
+        route=tuple((key, value) for key, value in pairs if key.startswith(_ROUTE_PREFIX) or key == _ROUTE_VARIANT),
         run_max_cost=_first(pairs, RUN_MAX_COST_HEADER),
         max_age=_first(pairs, MAX_AGE_HEADER),
         keep_reported_charge=_first(pairs, KEEP_REPORTED_CHARGE_HEADER),
@@ -68,18 +69,19 @@ def headers_of(client: ClientInfo, options: CallOptions) -> list[tuple[bytes, by
     named = [
         ("X-Treg-Client", client.name), ("X-Treg-Client-Version", client.version),
         ("X-Treg-Session", client.session), ("X-Treg-Agent", client.agent),
-        ("X-Treg-Hints", client.hints), ("X-Treg-Mcp-Client", client.mcp_client),
+        ("X-Treg-Mcp-Client", client.mcp_client),
         ("X-Treg-Mcp-User-Agent", client.mcp_user_agent), ("X-Treg-Mcp-Caller", client.mcp_caller),
-        (META_HEADER, options.meta), (END_USER_HEADER, options.end_user),
-        (AUTHORIZATION_METHOD_HEADER, options.authorization_method),
+        (META_HEADER, options.meta), (AUTHORIZATION_METHOD_HEADER, options.authorization_method),
         (RUN_MAX_COST_HEADER, options.run_max_cost), (MAX_AGE_HEADER, options.max_age),
-        (KEEP_REPORTED_CHARGE_HEADER, options.keep_reported_charge), *options.route,
+        (KEEP_REPORTED_CHARGE_HEADER, options.keep_reported_charge),
     ]
-    spelled = [(name.encode("latin-1"), value.encode("latin-1")) for name, value in named if value]
-    # The hints header says "none" by being present and empty.
-    if client.hints == "":
-        spelled.append((b"X-Treg-Hints", b""))
-    return spelled
+    pairs = [(name, value) for name, value in named if value]
+    if client.hints is not None:
+        pairs.append(("X-Treg-Hints", client.hints))
+    if options.end_user is not None:
+        pairs.append((END_USER_HEADER, options.end_user))
+    pairs.extend(options.route)
+    return [(name.encode("latin-1"), value.encode("latin-1")) for name, value in pairs]
 
 
 def origin(request: Request) -> Origin:

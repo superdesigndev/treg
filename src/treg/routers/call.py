@@ -12,7 +12,8 @@ from starlette.background import BackgroundTask
 from starlette.requests import ClientDisconnect
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ..application import agent_payments, daily_free
+from .. import call_variant
+from ..application import agent_payments, callers, daily_free
 from ..application.call import reserve as call_reserve
 from ..application.call.access import catalog_endpoint_access as get_catalog_endpoint_access
 from ..application.call.access import MAX_ACCESS_ENDPOINTS
@@ -40,14 +41,15 @@ from ..application.call.intake import (
 )
 from ..application.call.types import (
     CallerSnapshot,
+    CallContext,
     CallFailure,
     CallInput,
+    FinalizationState,
     Origin,
     SponsoredCall,
     UpstreamResponse,
 )
 from ..call_surface import split_call_path
-from ..config import get_settings
 from ..ids import new_id
 from ..domain.governance import access as access_policy
 from ..domain.governance import usage as usage_policy
@@ -133,7 +135,7 @@ class AnswerResponse(StreamingResponse):
 
 def _require_tool_use_http(caller: Caller, tool: Tool) -> None:
     try:
-        access_policy._require_tool_use(caller, tool)
+        access_policy.require_tool_use(caller, tool)
     except access_policy.AccessPolicyError as exc:
         raise HTTPException(status_code=403, detail=exc.detail) from exc
 
@@ -153,7 +155,7 @@ async def _enforce_daily_cap(caller: Caller, db: AsyncSession) -> None:
 _log = logging.getLogger("treg")
 
 def _translate_call_failure(exc: CallFailure, *, routed: str | None = None) -> HTTPException:
-    headers = {"X-Treg-Error-Code": exc.kind}
+    headers = {**exc.headers, "X-Treg-Error-Code": exc.kind}
     if exc.retry_after_s is not None:
         headers["Retry-After"] = str(exc.retry_after_s)
     if routed:
@@ -255,9 +257,8 @@ async def catalog_endpoints_access(
     db: AsyncSession = Depends(get_session),
 ) -> dict:
     """Which credential would serve each endpoint, and `daily_free` (`daily_free.offers`) for the
-    sponsored ones the team may call with `:free` and `daily_free_routed` for the routed ones with
-    such a provider under them, asked once the access reads are done; or `daily_free_unsupported`,
-    why this request is offered none. With `daily_free` false, the access alone: the asker already
+    ones the team may call with `:free`, asked once the access reads are done; or
+    `daily_free_unsupported`, why this request is offered none. With `daily_free` false, the access alone: the asker already
     holds the offers."""
     from .sponsored import callers_of   # sponsored imports this module
     return await endpoints_access(body.endpoint_ids, caller, CatalogReader.of_headers(request.headers, request.cookies),
@@ -278,8 +279,20 @@ async def endpoints_access(endpoint_ids: list[str], caller: Caller, who_reads: C
         await db.close()
         return await remembered(who_reads, callers)
     offered = await daily_free.offers(endpoint_ids, who, who_reads)
-    return {"results": results, **({"daily_free": offered.rows} if offered.rows else {}),
-            **({"daily_free_routed": list(offered.routed)} if offered.routed else {})}
+    return {"results": results, **({"daily_free": offered.rows} if offered.rows else {})}
+
+
+async def call_caller(
+    request: Request,
+    x_treg_token: str = Header(default=""),
+    x_treg_org: str = Header(default=""),
+    treg_session: str = Cookie(default=""),
+    db: AsyncSession = Depends(get_session),
+) -> CallerSnapshot:
+    """`require_member` for the call road: a token's answer comes from `application.callers`."""
+    if x_treg_token:
+        return await callers.member(x_treg_token, x_treg_org)
+    return CallerSnapshot.capture(await require_member(request, x_treg_token, x_treg_org, treg_session, db))
 
 
 async def member_or_payer(
@@ -288,14 +301,14 @@ async def member_or_payer(
     x_treg_org: str = Header(default=""),
     treg_session: str = Cookie(default=""),
     db: AsyncSession = Depends(get_session),
-) -> Caller | None:
-    """`require_member`, except that a `/call/` request carrying no treg credential at all (no
+) -> CallerSnapshot | None:
+    """`call_caller`, except that a `/call/` request carrying no treg credential at all (no
     token header, even an empty one, and no session cookie) returns None for the agent-payments
     path while that feature is on. Any credential, valid or not, takes the account path."""
     if (agent_payments.enabled() and "x-treg-token" not in request.headers
             and "treg_session" not in request.cookies):
         return None
-    return await require_member(request, x_treg_token, x_treg_org, treg_session, db)
+    return await call_caller(request, x_treg_token, x_treg_org, treg_session, db)
 
 
 @app.api_route(
@@ -305,12 +318,11 @@ async def member_or_payer(
 async def call_tool(
     rest: str,
     request: Request,
-    caller: Caller | None = Depends(member_or_payer),
+    caller: CallerSnapshot | None = Depends(member_or_payer),
 ):
     if caller is None:
         return await _paid_call(rest, request)
-    prefix = "/catalog/call/" if getattr(request.state, "catalog_only", False) else "/call/"
-    return await run_call_surface(rest, request, caller, prefix=prefix, finish=_relay_answer)
+    return await run_call_surface(rest, request, caller, prefix="/call/", finish=_relay_answer)
 
 
 async def _paid_call(rest: str, request: Request) -> Response:
@@ -344,7 +356,7 @@ async def _paid_call(rest: str, request: Request) -> Response:
     # no reservation of the call moves that balance into the allowance (`keyless_payer`).
     keyless = call_reserve.keyless_payer.set(True)
     try:
-        response = await run_call_surface(rest, request, paid.caller, prefix="/call/",
+        response = await run_call_surface(rest, request, CallerSnapshot.capture(paid.caller), prefix="/call/",
                                           finish=_relay_answer, headers=paid.headers)
     except HTTPException as exc:
         if exc.status_code == 402 and paid.admission.settlement is None:
@@ -451,10 +463,10 @@ def _raw_rest(request: Request, prefix: str, rest: str) -> str:
     return rest
 
 
-async def run_call_surface(rest: str, request: Request, caller: Caller, *, prefix: str, finish,
+async def run_call_surface(rest: str, request: Request, caller: CallerSnapshot, *, prefix: str, finish,
                            headers=None) -> Response:
-    """One member's call from the request at a call surface (`/call/`, `/catalog/call/`,
-    `/table/`); only `finish(request, result)`, which turns the answer into the HTTP response,
+    """One member's call from the request at a call surface (`/call/` or `/table/`);
+    only `finish(request, result)`, which turns the answer into the HTTP response,
     differs. `headers`, when given, replaces the request's raw headers for the upstream call
     (`/table/` asks the provider for uncompressed bytes; a paid `/call/` drops its payment
     credential)."""
@@ -468,11 +480,10 @@ async def run_call_surface(rest: str, request: Request, caller: Caller, *, prefi
         query_items=tuple(request.query_params.multi_items()),
         raw_query=request.url.query or "",
         body=_HttpRequestBody(request),
-        caller=CallerSnapshot.capture(caller),
+        caller=caller,
         origin=call_request.origin(request),
         client=client,
         options=options,
-        catalog_only=bool(getattr(request.state, "catalog_only", False)),
         surface="table" if prefix == "/table/" else None,
     )
     return await run_call_input(request, call_input, finish=finish)
@@ -504,12 +515,20 @@ async def run_sponsored_call(rest: str, request: Request, caller: CallerSnapshot
     return await run_call_input(request, call_input, finish=_sponsored_answer)
 
 
+def _sponsored_outcome(context: CallContext) -> str:
+    stage = "provider" if context.reached_provider else "resolved"
+    return stage + ("-finalized" if context.finalization is FinalizationState.FINALIZED else "")
+
+
 async def _sponsored_answer(request: Request, result: CallResult) -> Response:
     result.answer.raw_headers = await answer_headers(result, guidance=False)
-    return AnswerResponse(result.answer)
+    response = AnswerResponse(result.answer)
+    if result.context.reached_provider:
+        response.headers[call_variant.SPONSORED_OUTCOME] = _sponsored_outcome(result.context)
+    return response
 
 
-def enter_call(request: Request, caller: Caller) -> None:
+def enter_call(request: Request, caller: CallerSnapshot) -> None:
     """Who is calling, stashed before anything can refuse, for the refusal fallback in
     `_mark_treg_own_errors`: a raise before the call starts leaves no audit row, and the exception
     handler, which every such refusal passes through, has no Caller of its own."""
@@ -518,11 +537,16 @@ def enter_call(request: Request, caller: Caller) -> None:
     # mismatch above all) is the row they most need to see while integrating.
     request.state.call_pins = dict(caller.membership.pinned_tags or {}) or None
     request.state.call_team_slug = caller.org.slug
-    request.state.call_key = (
-        caller.api_key.id if caller.api_key else None,
-        caller.api_key.name if caller.api_key else None,
-        caller.api_key.safe_prefix if caller.api_key else None,
-    )
+    request.state.call_key = (caller.api_key_id, caller.api_key_name, caller.api_key_prefix)
+
+
+def note_call_exit(request: Request, exc: CallEnded) -> None:
+    request.state.call_ref = exc.call_ref
+    request.state.call_cost_micro = exc.cost_micro
+    request.state.call_audited = True
+    request.state.idem_claim = None
+    if exc.failure_kind:
+        request.state.call_failure_kind = exc.failure_kind
 
 
 async def run_call_input(request: Request, call_input: CallInput, *, finish) -> Response:
@@ -536,36 +560,17 @@ async def run_call_input(request: Request, call_input: CallInput, *, finish) -> 
         return await run_call(call_input, request.app.state.http, exit_path=request.url.path,
                               traffic=org_traffic.of(request.scope), finish=respond)
     except CallEnded as exc:
-        request.state.call_ref = exc.call_ref
-        request.state.call_cost_micro = exc.cost_micro
-        request.state.call_audited = True
-        request.state.idem_claim = None
-        if exc.failure_kind:
-            request.state.call_failure_kind = exc.failure_kind
+        note_call_exit(request, exc)
         if not isinstance(exc, CallRefused):
             # Saturation answers from its own handler, a crash as Starlette's bare 500.
             raise exc.__cause__ from None
         failure = exc.failure
         if isinstance(failure, CallFailure):
-            raise _translate_call_failure(failure, routed=exc.routed_tool) from failure
+            refusal = _translate_call_failure(failure, routed=exc.routed_tool)
+            if (call_input.sponsored is not None and call_input.client.name == "mcp"
+                    and (context := exc.alternative_context())
+                    and context.endpoint_id == call_input.raw_rest):
+                refusal.headers[call_variant.SPONSORED_OUTCOME] = _sponsored_outcome(context)
+            raise refusal from failure
         raise HTTPException(status_code=failure.status_code, detail=failure.detail,
                             headers={"Retry-After": str(failure.retry_after_s)}) from failure
-
-
-@app.api_route(
-    "/catalog/call/{rest:path}",
-    methods=["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"],
-    include_in_schema=False,
-)
-async def call_catalog_endpoint(
-    rest: str,
-    request: Request,
-    caller: Caller = Depends(require_member),
-):
-    """Call one catalog endpoint through the same policy, billing, audit, and relay path as /call."""
-    org_traffic.identify(request.scope, caller.org_id,
-                         api_key_id=caller.api_key.id if caller.api_key else None)
-    if not get_settings().claude_connector_enabled:
-        raise HTTPException(status_code=404, detail="Claude catalog connector is not enabled")
-    request.state.catalog_only = True
-    return await call_tool(rest, request, caller)

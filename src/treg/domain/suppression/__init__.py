@@ -139,24 +139,19 @@ def key_may_name(key: str) -> bool:
     """Whether an object key could hold an identifier, decided before any pattern runs: it holds an
     `@`, a LinkedIn profile path, a JSON escape, a `%` or a `&` (an encoded `@` or `/`), enough
     digits for a phone, or is itself JSON. A key
-    is never read as a bare LinkedIn name, so no other key can hold one."""
-    sign = _KEY_SIGN.search(key)
-    if sign is None:
-        return False
-    if not sign.group().isdigit():
-        return True
-    return sum(map(str.isdigit, key)) >= PHONE_MIN or _KEY_TEXT_SIGN.search(key, sign.end()) is not None
+    is never read as a bare LinkedIn name, so no other key can hold one. One pattern run."""
+    return _KEY_SIGN.search(key) is not None
 
 
 def naming_keys(keys: list[str]) -> list[int]:
-    """The positions of the keys that `key_may_name` takes; one search first, over them all."""
+    """The positions of the keys that `key_may_name` takes; one search first, over them all (digits
+    of neighbouring keys may add up there, so a hit only means each key is tried alone)."""
     if _KEY_SIGN.search("\n".join(keys)) is None:
         return []
     return [at for at, key in enumerate(keys) if key_may_name(key)]
 
 
-_KEY_TEXT_SIGN = re.compile(r"[@\\{\[%&]|/in/", re.IGNORECASE)
-_KEY_SIGN = re.compile(r"[@\\{\[%&]|/in/|\d", re.IGNORECASE)
+_KEY_SIGN = re.compile(rf"[@\\{{\[%&]|/in/|\d(?:\D*\d){{{PHONE_MIN - 1}}}", re.IGNORECASE)
 
 
 def _add_forms(out: set[str], digits: str) -> None:

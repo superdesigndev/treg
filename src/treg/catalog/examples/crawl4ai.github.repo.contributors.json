@@ -1,0 +1,72 @@
+{
+  "data": {
+    "meta": {
+      "blocked": [],
+      "elapsed_ms": 1130,
+      "from_cache": false,
+      "llm_calls": 0,
+      "pages_fetched": 1,
+      "partial": false,
+      "warnings": [
+        "module: github-contributors: cli/cli · 50 people read"
+      ]
+    },
+    "recipe": "github-contributors",
+    "usage": {
+      "boxes": [
+        "gate",
+        "recipe"
+      ],
+      "cache": "miss",
+      "engine": "recipe",
+      "lines": [
+        {
+          "about": "the call",
+          "boxes": [
+            "gate"
+          ],
+          "cache": "miss",
+          "call": "recipes",
+          "engine": "gate",
+          "units": 1
+        },
+        {
+          "attempts": 1,
+          "cache": "api",
+          "call": "scrape",
+          "engine": "api",
+          "units": 1,
+          "url": "https://api.github.com/…"
+        }
+      ],
+      "units": 2
+    },
+    "version": 2
+  },
+  "next_cursor": "c1.sin.Ad7HMjBrMOokbIcY9dj719wZEcjGHc5wLKs_GD448xuQIoQEUzLH-8rzhhsKV-eNYTCoXBruY6ue7Yt0lCTbPrGY5ZgS_m-RhRwtu_2iLddk9sZiLbxWHW6Ih0FSmkOUnJENq4yzLtz4__d-MnR_K5PzB9TQHY59Q-XlCheNKxF6YTYcnUb7",
+  "request_id": "req_0e1b5ce1f75c4fcc",
+  "rows": [
+    {
+      "login": "mislav",
+      "url": "https://github.com/mislav",
+      "id": 887,
+      "account_type": "User",
+      "avatar": "https://avatars.githubusercontent.com/u/887?v=4",
+      "commits": 2061
+    },
+    {
+      "login": "BagToad",
+      "url": "https://github.com/BagToad",
+      "id": 47394200,
+      "account_type": "User",
+      "avatar": "https://avatars.githubusercontent.com/u/47394200?v=4",
+      "commits": 1231
+    },
+    "… 1 more item(s) truncated"
+  ],
+  "took_ms": 1131,
+  "tool": "github-contributors",
+  "usage": {
+    "credits": 0.99
+  }
+}

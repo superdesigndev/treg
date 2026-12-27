@@ -87,6 +87,17 @@ async def test_a_metered_answer_is_rehearsed_with_no_list_no_key_and_the_switch_
                      "answer_bytes": len(ANSWER), "sample_percent": 100, "prefilter_state": "no_list"}
 
 
+async def test_an_answer_keyed_by_profile_url_is_rehearsed_and_sent_unchanged(
+        clients: AsyncClient, rehearse, events, monkeypatch):
+    keyed = json.dumps({"profiles": {f"https://www.linkedin.com/in/{first}-example": {"full_name": f"{first} Example"}
+                                     for first in ("jane", "omar", "lin")}}).encode()
+    monkeypatch.setattr(call_service, "relay", _fake_relay(200, keyed))
+    r = await clients.get(CALL)
+    assert r.status_code == 200 and r.content == keyed
+    (event,) = await _rehearsed(events)
+    assert (event["result"], event["rows"]) == ("would_cut", 1)
+
+
 async def test_the_answer_the_charge_and_the_archive_are_the_same_as_with_the_mode_off(
         clients: AsyncClient, serve, people_tool, monkeypatch, events):
     seen = []

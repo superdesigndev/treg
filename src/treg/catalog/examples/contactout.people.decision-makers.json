@@ -1,0 +1,26 @@
+{
+  "status_code": 200,
+  "metadata": {
+    "page": 1,
+    "page_size": 25,
+    "total_results": 1
+  },
+  "profiles": {
+    "https://www.linkedin.com/in/routing-fixture": {
+      "li_vanity": "routing-fixture",
+      "full_name": "Routing Fixture",
+      "title": "Software Engineer",
+      "headline": "Software Engineer at Example",
+      "company": {
+        "name": "Example",
+        "domain": "example.invalid"
+      },
+      "location": "San Francisco, California, United States",
+      "contact_availability": {
+        "work_email": true,
+        "personal_email": true,
+        "phone": true
+      }
+    }
+  }
+}

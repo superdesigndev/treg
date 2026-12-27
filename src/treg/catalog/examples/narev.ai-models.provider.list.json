@@ -1,0 +1,43 @@
+{
+  "data": [
+    {
+      "provider_id": "302ai",
+      "provider_name": "302.AI",
+      "logo_url": null,
+      "headquarters": null,
+      "datacenters": [],
+      "privacy_policy_url": null,
+      "terms_of_service_url": null,
+      "status_page_url": null,
+      "doc_url": "https://doc.302.ai",
+      "npm_package": "@ai-sdk/openai-compatible",
+      "env_vars": [
+        "302AI_API_KEY"
+      ],
+      "data_policy_training": null,
+      "data_policy_retains_prompts": null,
+      "data_policy_can_publish": null,
+      "api_base_url": "https://api.302.ai/v1"
+    },
+    {
+      "provider_id": "abacus",
+      "provider_name": "Abacus",
+      "logo_url": null,
+      "headquarters": null,
+      "datacenters": [],
+      "privacy_policy_url": null,
+      "terms_of_service_url": null,
+      "status_page_url": null,
+      "doc_url": "https://abacus.ai/help/api",
+      "npm_package": "@ai-sdk/openai-compatible",
+      "env_vars": [
+        "ABACUS_API_KEY"
+      ],
+      "data_policy_training": null,
+      "data_policy_retains_prompts": null,
+      "data_policy_can_publish": null,
+      "api_base_url": "https://routellm.abacus.ai/v1"
+    },
+    "… 423 more item(s) truncated"
+  ]
+}

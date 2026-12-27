@@ -1,0 +1,148 @@
+{
+  "data": {
+    "uuid": "00000l1",
+    "mna_and_investment": {
+      "mna": [
+        {
+          "id": "mna_0002wxa_2026-04-08_ccc0c8",
+          "news": [
+            {
+              "url": "https://www.uctoday.com/canva-acquires-simtheory-and-ortto-as-it-expands-into-ai-and-marketing-tech",
+              "title": "Canva Acquires Simtheory and Ortto as It Expands Into AI and Marketing Tech",
+              "publisher": "uctoday"
+            },
+            {
+              "url": "https://www.marketingprofs.com/opinions/2026/54556/ai-update-april-17-2026-ai-news-and-views-from-the-past-week",
+              "title": "AI Update, April 17, 2026: AI News and Views From the Past Week",
+              "publisher": "marketingprofs"
+            },
+            "… 1 more item(s) truncated"
+          ],
+          "status": "complete",
+          "acquiree": {
+            "name": "Simtheory",
+            "uuid": "0002wxa",
+            "website": "https://simtheory.ai"
+          },
+          "deal_type": "acquisition",
+          "rationale": "capability",
+          "announced_date": {
+            "day": 15,
+            "year": 2026,
+            "month": 4
+          },
+          "completed_date": {
+            "day": 8,
+            "year": 2026,
+            "month": 4
+          },
+          "acquisition_type": {
+            "code": "acquisition",
+            "label": "Acquisition"
+          }
+        },
+        {
+          "id": "mna_0000uvx_2026-04-09_2b7f30",
+          "news": [
+            {
+              "url": "https://www.businesswire.com/news/home/20260408469702/en/Canva-Acquires-Simtheory-and-Ortto-Boosting-AI-and-Marketing-Power",
+              "title": "Canva Acquires Simtheory and Ortto, Boosting AI and Marketing Power",
+              "publisher": "businesswire"
+            },
+            {
+              "url": "https://ppc.land/canva-buys-simtheory-and-ortto-to-turn-a-design-tool-into-a-full-work-platform/",
+              "title": "Canva buys Simtheory and Ortto to turn a design tool into a full work platform",
+              "publisher": "ppc"
+            },
+            "… 1 more item(s) truncated"
+          ],
+          "status": "complete",
+          "acquiree": {
+            "name": "Ortto",
+            "uuid": "0000uvx",
+            "website": "https://ortto.com/"
+          },
+          "deal_type": "acquisition",
+          "rationale": "capability",
+          "announced_date": {
+            "day": 8,
+            "year": 2026,
+            "month": 4
+          },
+          "completed_date": {
+            "day": 8,
+            "year": 2026,
+            "month": 4
+          },
+          "acquisition_type": {
+            "code": "acquisition",
+            "label": "Acquisition"
+          }
+        },
+        "… 8 more item(s) truncated"
+      ],
+      "investment": [
+        {
+          "id": 2082429,
+          "news": [
+            {
+              "url": "https://bfl.ai/blog/our-300m-series-b",
+              "title": "Black Forest Labs announced a $300 million Series B funding round at a $3.25 billion valuation, to advance their development of visual intelligence models. The funding will support their research and partnership expansion, with core team members experienced in diffusion and image generation technologies.",
+              "publisher": "bfl"
+            },
+            {
+              "url": "https://tech.eu/2025/12/01/black-forest-labs-secures-300m-series-b-at-325b-valuation/",
+              "title": "Black Forest Labs announced a $300 million Series B funding round at a $3.25 billion valuation. The funding will support further research and development of visual AI models and expand its technological collaborations and offerings.",
+              "publisher": "tech"
+            },
+            "… 3 more item(s) truncated"
+          ],
+          "round": {
+            "code": "series_b",
+            "label": "Series B"
+          },
+          "investee": {
+            "name": "Black Forest Labs",
+            "uuid": "00000hy",
+            "website": "https://bfl.ai"
+          },
+          "lead_investor": false,
+          "announced_date": {
+            "day": 1,
+            "year": 2025,
+            "month": 12
+          },
+          "funding_round_id": 745415
+        },
+        {
+          "id": 1979159,
+          "news": [
+            {
+              "url": "https://www.capitalbrief.com/briefing/canva-alumni-raise-415m-for-ai-powered-cooking-platform-clove-f126c533-cdad-4ba3-bd00-be6788297e6b/",
+              "title": "Clove, an AI-powered recipe platform founded by former Canva employees Anna Guerrero and Sam Killin, has raised $4.15 million in seed funding led by Blackbird Ventures. The platform aims to simplify cooking decisions and facilitate up to 1 billion recipes worldwide, with plans to launch next year.",
+              "publisher": "capitalbrief"
+            }
+          ],
+          "round": {
+            "code": "seed",
+            "label": "Seed"
+          },
+          "investee": {
+            "name": "Clove",
+            "uuid": "0007j4z",
+            "website": "https://clove.kitchen"
+          },
+          "lead_investor": false,
+          "announced_date": {
+            "day": 11,
+            "year": 2023,
+            "month": 12
+          },
+          "funding_round_id": 107137
+        },
+        "… 2 more item(s) truncated"
+      ]
+    }
+  },
+  "credits_consumed": 5.0
+}

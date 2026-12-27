@@ -17,7 +17,6 @@ proposed_people_data:
 endpoints:
   - id: wiza.people.search
     capability: people.search
-    platform: people
     scope: any_account
     domain: contacts
     method: POST
@@ -44,17 +43,23 @@ endpoints:
       body.size: 1
     test_request:
       body: {filters: {job_title: [{v: Founder, s: i}]}, size: 1}
-    cost: &half_credit_hit
-      type: per_success
-      value: 0.5
+    price:
+      value: '0.5'
       currency: credit
       per: 1
       unit: call
+      note: Platform fixes size to one. A non-empty one-row page costs 0.5 credit; an empty page is free.
+    provenance:
       source: observed
       source_url: https://docs.wiza.co/api-reference/prospect/prospect-search
       checked: '2026-09-16'
       confidence: verified
-      note: Platform fixes size to one. A non-empty one-row page costs 0.5 credit; an empty page is free.
+    bill: {error: charged}
+    error:
+      when:
+        - {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}
+        - {path: response.data.profiles, op: absent}
+    miss: {when: [{path: response.data.profiles, op: present}, {path: response.data.profiles, op: empty}]}
     docs_url: https://docs.wiza.co/api-reference/prospect/prospect-search
     verified: '2026-09-16'
     added: '2026-09-16'
@@ -62,7 +67,6 @@ endpoints:
 
   - id: wiza.companies.search
     capability: companies.search
-    platform: companies
     scope: any_account
     domain: companies
     method: POST
@@ -88,9 +92,23 @@ endpoints:
       body.size: 1
     test_request:
       body: {filters: {company_industry: [{v: Computer Software, s: i}]}, size: 1}
-    cost:
-      <<: *half_credit_hit
+    price:
+      value: '0.5'
+      currency: credit
+      per: 1
+      unit: call
+      note: Platform fixes size to one. A non-empty one-row page costs 0.5 credit; an empty page is free.
+    provenance:
+      source: observed
       source_url: https://docs.wiza.co/api-reference/prospect/company-search
+      checked: '2026-09-16'
+      confidence: verified
+    bill: {error: charged}
+    error:
+      when:
+        - {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}
+        - {path: response.data.companies, op: absent}
+    miss: {when: [{path: response.data.companies, op: present}, {path: response.data.companies, op: empty}]}
     docs_url: https://docs.wiza.co/api-reference/prospect/company-search
     verified: '2026-09-16'
     added: '2026-09-16'
@@ -98,7 +116,6 @@ endpoints:
 
   - id: wiza.companies.enrich
     capability: companies.enrich
-    platform: companies
     scope: any_account
     domain: companies
     method: POST
@@ -115,17 +132,25 @@ endpoints:
       note: Provide at least one company identifier. Domain or LinkedIn identity is more precise than name alone.
     test_request:
       body: {company_domain: wiza.co}
-    cost:
-      type: per_success
-      value: 2
+    price:
+      value: '2'
       currency: credit
       per: 1
       unit: call
+      note: Two API credits when company data is found. A miss or invalid request is free. The response reports credits.api_credits.total.
+    provenance:
       source: observed
       source_url: https://docs.wiza.co/api-reference/company-enrichment/company-enrichment
       checked: '2026-09-16'
       confidence: verified
-      note: Two API credits when company data is found. A miss or invalid request is free. The response reports credits.api_credits.total.
+    error:
+      when:
+        - {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}
+        - {path: response.data.company_name, op: absent}
+    miss:
+      status: [404]
+      ok_when: {path: response.data.company_name, op: absent}
+      means: No company matched; a miss is free.
     docs_url: https://docs.wiza.co/api-reference/company-enrichment/company-enrichment
     verified: '2026-09-16'
     added: '2026-09-16'
@@ -133,7 +158,6 @@ endpoints:
 
   - id: wiza.meta.locations.search
     capability: companies.locations.suggest
-    platform: companies
     scope: any_account
     domain: companies
     kind: utility
@@ -147,17 +171,17 @@ endpoints:
       note: The prefix must contain at least three characters.
     test_request:
       queryParams: {query: tor}
-    cost: &free_lookup
-      type: free
-      value: 0
+    price:
+      value: '0'
       currency: USD
       per: 1
       unit: call
+      note: The authenticated helper did not reduce the API credit balance.
+    provenance:
       source: observed
       source_url: https://docs.wiza.co/api-reference/prospects/search-locations
       checked: '2026-09-16'
       confidence: verified
-      note: The authenticated helper did not reduce the API credit balance.
     docs_url: https://docs.wiza.co/api-reference/prospects/search-locations
     verified: '2026-09-16'
     added: '2026-09-16'
@@ -165,7 +189,6 @@ endpoints:
 
   - id: wiza.meta.technologies.search
     capability: companies.technologies.suggest
-    platform: companies
     scope: any_account
     domain: companies
     kind: utility
@@ -179,9 +202,17 @@ endpoints:
       note: The prefix must contain at least three non-blank characters.
     test_request:
       queryParams: {query: aws}
-    cost:
-      <<: *free_lookup
+    price:
+      value: '0'
+      currency: USD
+      per: 1
+      unit: call
+      note: The authenticated helper did not reduce the API credit balance.
+    provenance:
+      source: observed
       source_url: https://docs.wiza.co/api-reference/prospects/search-technologies
+      checked: '2026-09-16'
+      confidence: verified
     docs_url: https://docs.wiza.co/api-reference/prospects/search-technologies
     verified: '2026-09-16'
     added: '2026-09-16'
@@ -189,7 +220,6 @@ endpoints:
 
   - id: wiza.people.email.find
     capability: people.email.find
-    platform: people
     scope: any_account
     domain: contacts
     method: POST
@@ -239,20 +269,19 @@ endpoints:
         individual_reveal: {profile_url: https://www.linkedin.com/in/example}
         enrichment_level: partial
         email_options: {accept_work: true, accept_personal: false, accept_generic: false}
-    cost:
-      type: per_success
-      table:
-        - {when: {body.enrichment_level: partial}, value: 2}
-      fallback: {value: 2, note: A valid email is two Wiza credits.}
+    price:
+      table: [{when: [{path: body.enrichment_level, op: equals, value: partial}], value: '2'}]
+      fallback: {value: '2', note: A valid email is two Wiza credits.}
       currency: credit
       unit: call
-      settle: usage
-      usage: {path: data.credits.api_credits.total, unit: credit, missing: 0}
+      note: Two credits for a valid email, settled at the exact terminal credit total; a miss, which Wiza reports with null credits, is free.
+    provenance:
       source: observed
       source_url: https://docs.wiza.co/using-the-api/credit-deduction-behavior
       checked: '2026-09-16'
       confidence: verified
-      note: Two credits for a valid email, settled at the exact terminal credit total; a miss, which Wiza reports with null credits, is free.
+    settle: {usage: {unit: credit, path: response.data.credits.api_credits.total, missing: 0}}
+    miss: {when: {path: response.data.email, op: absent}}
     docs_url: https://docs.wiza.co/api-reference/individual-reveals/start-individual-reveal
     verified: '2026-09-16'
     added: '2026-09-24'
@@ -263,7 +292,6 @@ endpoints:
   - id: wiza.people.email.find.personal
     added: '2026-12-11'
     capability: people.email.find.personal
-    platform: people
     scope: any_account
     domain: contacts
     method: POST
@@ -302,26 +330,23 @@ endpoints:
         individual_reveal: {profile_url: https://www.linkedin.com/in/example}
         enrichment_level: partial
         email_options: {accept_work: false, accept_personal: true, accept_generic: false}
-    cost:
-      type: per_success
-      table:
-        - {when: {body.enrichment_level: partial}, value: 2}
-      fallback: {value: 2, note: A valid email is two Wiza credits.}
+    price:
+      table: [{when: [{path: body.enrichment_level, op: equals, value: partial}], value: '2'}]
+      fallback: {value: '2', note: A valid email is two Wiza credits.}
       currency: credit
       unit: call
-      settle: usage
-      usage: {path: data.credits.api_credits.total, unit: credit, missing: 0}
+      note: Two credits for a valid email whatever its type, settled at the exact terminal credit total; a miss, which Wiza reports with null credits, is free.
+    provenance:
       source: docs
       source_url: https://docs.wiza.co/using-the-api/credit-deduction-behavior
       checked: '2026-12-11'
       confidence: documented
-      note: Two credits for a valid email whatever its type, settled at the exact terminal credit total; a miss, which Wiza reports with null credits, is free.
+    settle: {usage: {unit: credit, path: response.data.credits.api_credits.total, missing: 0}}
     docs_url: https://docs.wiza.co/api-reference/individual-reveals/start-individual-reveal
     cache: forbidden
 
   - id: wiza.people.phone.find
     capability: people.phone.find
-    platform: people
     scope: any_account
     domain: contacts
     method: POST
@@ -348,20 +373,25 @@ endpoints:
       body:
         individual_reveal: {profile_url: https://www.linkedin.com/in/example}
         enrichment_level: phone
-    cost:
-      type: per_success
-      table:
-        - {when: {body.enrichment_level: phone}, value: 5}
-      fallback: {value: 5, note: A phone number is five Wiza credits.}
+    price:
+      table: [{when: [{path: body.enrichment_level, op: equals, value: phone}], value: '5'}]
+      fallback: {value: '5', note: A phone number is five Wiza credits.}
       currency: credit
       unit: call
-      settle: usage
-      usage: {path: data.credits.api_credits.total, unit: credit, missing: 0}
+      note: Five credits for a phone number, settled at the exact terminal credit total; a miss, which Wiza reports with null credits, is free.
+    provenance:
       source: observed
       source_url: https://docs.wiza.co/using-the-api/credit-deduction-behavior
       checked: '2026-09-16'
       confidence: verified
-      note: Five credits for a phone number, settled at the exact terminal credit total; a miss, which Wiza reports with null credits, is free.
+    settle: {usage: {unit: credit, path: response.data.credits.api_credits.total, missing: 0}}
+    miss:
+      when:
+        - any: [{path: response.data.mobile_phone, op: absent}, {path: response.data.mobile_phone, op: empty}]
+        - any: [{path: response.data.phone_number, op: absent}, {path: response.data.phone_number, op: empty}]
+        - any:
+            - {path: response.data.phones.0.number, op: absent}
+            - {path: response.data.phones.0.number, op: empty}
     docs_url: https://docs.wiza.co/api-reference/individual-reveals/start-individual-reveal
     verified: '2026-09-16'
     added: '2026-09-24'
@@ -372,7 +402,6 @@ endpoints:
   - id: wiza.people.reveal.start
     added: '2026-09-16'
     capability: people.enrich
-    platform: people
     scope: any_account
     domain: contacts
     method: POST
@@ -397,17 +426,17 @@ endpoints:
         reveal_options: {type: object, required: false}
       note: Poll wiza.people.reveal.get with the returned id. Final charges are 1 credit for a matched profile, 2 for a valid email and 5 for a phone; full results can cost 8.
     async: *individual_reveal_async
-    cost:
-      type: per_success
-      value: 8
+    price:
+      value: '8'
       currency: credit
       per: 1
       unit: call
+      note: BYOK only. The final result reports the exact charge; the kickoff response does not. Eight credits is the verified full-result maximum.
+    provenance:
       source: observed
       source_url: https://docs.wiza.co/using-the-api/credit-deduction-behavior
       checked: '2026-09-16'
       confidence: verified
-      note: BYOK only. The final result reports the exact charge; the kickoff response does not. Eight credits is the verified full-result maximum.
     docs_url: https://docs.wiza.co/api-reference/individual-reveals/start-individual-reveal
     platform_blocked: Generic reveal options remain BYOK-only; use the bounded email or phone find tool for shared-key access.
     untestable: The kickoff response is not the paid result. Live billing was verified by polling with BYOK evidence only.
@@ -417,31 +446,29 @@ endpoints:
     added: '2026-09-16'
     kind: utility
     capability: people.enrich
-    platform: people
     scope: any_account
     domain: contacts
     method: GET
     path: /api/individual_reveals/{id}
     name: Get an individual reveal
     summary: Read the status, result and exact credit deduction for an individual reveal.
-    async: false
     resource_ownership:
       requires: {kind: "poll:wiza.people.reveal.get", param: id}
     input:
       pathParams:
         id: {type: integer, required: true, min: 1}
       note: Poll until data.is_complete is true. A failed match uses zero credits.
-    cost:
-      type: free
-      value: 0
+    price:
+      value: '0'
       currency: USD
       per: 1
       unit: call
+      note: Polling itself did not reduce the balance. The related kickoff job carries the reveal charge.
+    provenance:
       source: observed
       source_url: https://docs.wiza.co/api-reference/individual-reveals/get-individual-reveal
       checked: '2026-09-16'
       confidence: verified
-      note: Polling itself did not reduce the balance. The related kickoff job carries the reveal charge.
     docs_url: https://docs.wiza.co/api-reference/individual-reveals/get-individual-reveal
     untestable: Requires an id created by the caller's own Wiza account.
     cache: forbidden
@@ -449,7 +476,6 @@ endpoints:
   - id: wiza.lists.create
     added: '2026-09-16'
     capability: people.enrich.bulk
-    platform: people
     scope: any_account
     domain: contacts
     method: POST
@@ -464,17 +490,19 @@ endpoints:
           required: true
           example: {name: Example list, enrichment_level: partial, email_options: {accept_work: true, accept_personal: false, accept_generic: false}, items: [{full_name: Jane Doe, domain: example.com}]}
           note: Name the list, select none, partial or full enrichment, set email options, and provide 1 to 2,500 contact identities. Optional fields include callback_url and skip_duplicates.
-    cost:
-      type: per_result
-      value: 7
+    price:
+      value: '7'
       currency: credit
       per: 1
       unit: record
+      note: BYOK only. Each successful item can use profile, email and phone credits according to the selected enrichment level; misses are free.
+    provenance:
       source: docs
       source_url: https://docs.wiza.co/using-the-api/credit-deduction-behavior
       checked: '2026-09-16'
       confidence: documented
-      note: BYOK only. Each successful item can use profile, email and phone credits according to the selected enrichment level; misses are free.
+    reserve: {entities: {from: body.list.items.*, max: 2500}}
+    bill: {miss: charged, error: charged}
     docs_url: https://docs.wiza.co/api-reference/lists/create-list
     platform_blocked: Async result ownership and per-item terminal settlement are not safe on a shared Wiza account. Use your own Wiza key.
     untestable: Creates an account-scoped asynchronous list and can consume up to 2,500 item charges.
@@ -483,7 +511,6 @@ endpoints:
   - id: wiza.lists.get
     added: '2026-09-16'
     capability: people.enrich.bulk
-    platform: people
     scope: any_account
     domain: contacts
     method: GET
@@ -493,17 +520,18 @@ endpoints:
     input:
       pathParams:
         id: {type: integer, required: true, min: 1}
-    cost:
-      type: per_call
+    price:
       value: null
       currency: credit
       per: 1
       unit: call
+      note: A missing-list status check did not reduce the API credit balance. Wiza does not publish a separate charge, and a completed-list check was not run.
+    provenance:
       source: observed
       source_url: https://docs.wiza.co/api-reference/lists/get-list
       checked: '2026-09-16'
       confidence: unknown
-      note: A missing-list status check did not reduce the API credit balance. Wiza does not publish a separate charge, and a completed-list check was not run.
+    bill: {miss: charged, error: charged}
     docs_url: https://docs.wiza.co/api-reference/lists/get-list
     platform_blocked: List ids belong to the connected Wiza account and lack a caller ownership token. Use your own Wiza key.
     untestable: Requires a list id created by the caller's own Wiza account.
@@ -512,7 +540,6 @@ endpoints:
   - id: wiza.lists.contacts
     added: '2026-09-16'
     capability: people.enrich.bulk
-    platform: people
     scope: any_account
     domain: contacts
     method: GET
@@ -525,17 +552,18 @@ endpoints:
       queryParams:
         segment: {type: string, required: true, enum: [people, valid, risky], example: people}
       note: JSON is returned. Wiza also supports a CSV path variant, which is not a separate catalog tool.
-    cost:
-      type: per_call
+    price:
       value: null
       currency: credit
       per: 1
       unit: call
+      note: Wiza does not publish a separate charge for downloading completed-list contacts. This BYOK-only route was not called because it requires a paid asynchronous list.
+    provenance:
       source: docs
       source_url: https://docs.wiza.co/api-reference/lists/get-list-contacts
       checked: '2026-09-16'
       confidence: unknown
-      note: Wiza does not publish a separate charge for downloading completed-list contacts. This BYOK-only route was not called because it requires a paid asynchronous list.
+    bill: {miss: charged, error: charged}
     docs_url: https://docs.wiza.co/api-reference/lists/get-list-contacts
     platform_blocked: List ids and contacts belong to the connected Wiza account and lack a caller ownership token. Use your own Wiza key.
     untestable: Requires a completed list id created by the caller's own Wiza account.
@@ -544,7 +572,6 @@ endpoints:
   - id: wiza.prospect-lists.create
     added: '2026-09-16'
     capability: people.search
-    platform: people
     scope: any_account
     domain: contacts
     method: POST
@@ -560,17 +587,18 @@ endpoints:
           required: true
           example: {name: Example prospects, max_profiles: 10}
           note: Set the list name and maximum profiles. The create-list rate limit is shared with wiza.lists.create.
-    cost:
-      type: per_result
+    price:
       value: null
       currency: credit
       per: 1
       unit: record
+      note: BYOK only. Wiza does not publish the final per-row charge for this asynchronous route. Search preview pricing is not used as a substitute.
+    provenance:
       source: docs
       source_url: https://docs.wiza.co/api-reference/prospect-lists/create-prospect-list
       checked: '2026-09-16'
       confidence: unknown
-      note: BYOK only. Wiza does not publish the final per-row charge for this asynchronous route. Search preview pricing is not used as a substitute.
+    bill: {miss: charged, error: charged}
     docs_url: https://docs.wiza.co/api-reference/prospect-lists/create-prospect-list
     platform_blocked: Async result ownership and terminal per-row settlement are not safe on a shared Wiza account. Use your own Wiza key.
     untestable: Creates an account-scoped asynchronous list and can return many paid rows.
@@ -579,7 +607,6 @@ endpoints:
   - id: wiza.prospect-lists.continue
     added: '2026-09-16'
     capability: people.search
-    platform: people
     scope: any_account
     domain: contacts
     method: POST
@@ -592,17 +619,18 @@ endpoints:
         id: {type: integer, required: true, min: 1}
         max_profiles: {type: integer, required: false, min: 1, example: 10}
         callback_url: {type: string, required: false}
-    cost:
-      type: per_result
+    price:
       value: null
       currency: credit
       per: 1
       unit: record
+      note: BYOK only. Wiza does not publish the final per-row charge for this asynchronous continuation route.
+    provenance:
       source: docs
       source_url: https://docs.wiza.co/api-reference/prospect-lists/continue-prospect-search
       checked: '2026-09-16'
       confidence: unknown
-      note: BYOK only. Wiza does not publish the final per-row charge for this asynchronous continuation route.
+    bill: {miss: charged, error: charged}
     docs_url: https://docs.wiza.co/api-reference/prospect-lists/continue-prospect-search
     platform_blocked: The list id belongs to one Wiza account and lacks a caller ownership token. Use your own Wiza key.
     untestable: Requires a prospect-list id created by the caller's own Wiza account.

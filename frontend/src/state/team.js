@@ -8,6 +8,7 @@ export default {
       finally{ this.joinBusy=false; } },
 async createOrg(){ const name=(this.newOrgName||'').trim(); if(!name){ this.orgErr='Enter a team name.'; return; } this.orgBusy=true; this.orgErr='';
       try{ const o=await this.api('/orgs',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({name})});
+        if(o.signup_credit) this.signupCredit=o.signup_credit;
         // Token mode has no session - persist the new org's token (returned once) or switchOrg would
         // pop the "paste a token" modal for a token we just discarded.
         if(!this.sessionMode && o.token){ this.cfg.orgs[o.org]={token:o.token, role:o.role, name:o.name, org_id:o.org_id}; this.save(); }

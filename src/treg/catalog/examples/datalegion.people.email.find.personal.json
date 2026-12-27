@@ -1,0 +1,26 @@
+{
+  "matches": [
+    {
+      "person": {
+        "legion_id": "5a4d1b0c-7e57-5e57-8e57-da7a1e910001",
+        "full_name": "jane legion",
+        "job_title": "senior software engineer",
+        "company_name": "data legion",
+        "linkedin_url": "https://www.linkedin.com/in/jane-legion-linkedin-test",
+        "emails": [
+          {
+            "address": "jane-legion@gmail.com",
+            "confidence": "moderate"
+          }
+        ]
+      },
+      "match_metadata": {
+        "matched_on": [
+          "linkedin_url"
+        ],
+        "match_type": "exact",
+        "match_confidence": "high"
+      }
+    }
+  ]
+}

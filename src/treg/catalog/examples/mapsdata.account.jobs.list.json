@@ -1,7 +1,7 @@
 {
   "data": [
     {
-      "id": "ab73e540-1f0e-4c3f-900f-633b7344a26f",
+      "id": "REDACTED",
       "status": "completed",
       "progress": 100,
       "query": "Plumber",
@@ -40,5 +40,5 @@
     }
   ],
   "has_more": true,
-  "next_cursor": "MjAyNi0xMS0yOFQyMzo1OToxNi41NzE4NjMrMDA6MDB8YWI3M2U1NDAtMWYwZS00YzNmLTkwMGYtNjMzYjczNDRhMjZm"
+  "next_cursor": "REDACTED"
 }

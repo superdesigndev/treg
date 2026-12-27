@@ -189,7 +189,7 @@ async def test_reserve_wait_timeout_never_checks_out_postgres(local_postgres, lo
     async with session_maker() as db:
         org = await db.get(Org, org_id)
         db.expunge(org)
-    caller = SimpleNamespace(org=org, org_id=org_id)
+    caller = SimpleNamespace(org=org, org_id=org_id, role="owner")
     monkeypatch.setattr(get_settings(), "money_admission_enabled", True)
     monkeypatch.setattr(get_settings(), "money_admission_wait_s", 0.03)
     pooled = create_async_engine(local_postgres.url, pool_size=1, max_overflow=0)

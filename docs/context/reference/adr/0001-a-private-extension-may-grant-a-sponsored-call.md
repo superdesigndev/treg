@@ -22,8 +22,8 @@ The deployment's private extension may grant a sponsored call, through three poi
 registered together (`on_sponsor`): the endpoints it opens, listed one by one in a pool per payer
 (the deployment's own, or a sponsor's), how many calls a team can make now in each pool, admission of
 one call, and its finish. treg keeps the parts every deployment shares public: the points and their failure
-behavior, and a scope rule that bounds what any extension may open (synchronous GET or POST endpoints with
-a fixed price per call, served on the deployment's own keys). treg checks the list against the catalog and that rule at startup and does not start
+behavior, and a scope rule that bounds what any extension may open (synchronous GET or POST endpoints
+served on the deployment's own keys). treg checks the list against the catalog and that rule at startup and does not start
 when an id is unknown or out of scope, so a wrong list fails the deploy instead of leaving an endpoint
 silently closed. The one exception is a provider with no key configured on the deployment: its
 endpoints are closed with an error line at startup, so a key removed from the settings cannot stop
@@ -36,8 +36,9 @@ failing open. The policy API version stays 1; extensions detect the points by fe
 ## Consequences
 
 - Without an extension nothing is sponsored, so a self-hosted treg behaves exactly as before.
-- An extension can now cost the deployment money, bounded per call by the public scope rule: the price
-  of one call is known before it is made, and the extension counts it against its own budget.
+- An extension can now cost the deployment money. It learns what a paid call of the same request would
+  hold before the call is made, and what the call really cost after it, so the cap on one call and the
+  budget are the extension's.
 - A sponsored call skips `call_admission`, so a team rule that must hold on both is the extension's to
   run in `sponsor_admission` as well. Both get the same `CallAdmissionContext`, with `funding`
   `sponsored` on this path, so one rule runs on both.
@@ -55,3 +56,6 @@ failing open. The policy API version stays 1; extensions detect the points by fe
 - An extension predicate per endpoint, narrowed by the scope rule at run time: an out-of-scope or
   misspelled id deployed fine and stayed closed without anyone noticing, and opening a whole provider
   logged one warning per out-of-scope endpoint. Provider-wide opening and "all eligible" go with it.
+- A scope rule that admits only a fixed price per call: it bounded the cost of one call without the
+  extension's help, but closed every provider that charges per row returned, most company and people
+  searches among them, so a sponsored routed call could not reach the providers a paid one uses.

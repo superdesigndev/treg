@@ -32,9 +32,9 @@ Only platforms where treg can read a follower list. X is the main one; get it ri
 
 | Platform | Follower list | Bio | Per follower, all in |
 |---|---|---|---|
-| **X** (main) | `tikhub.x.twitter-web-fetch-user-followers`, ~50 a page, USD 0.001 | not in the list: `treg.x.user.profile`, from USD 0.00019 | ~USD 0.00024 |
-| **TikTok** | `tikhub.x.tiktok-app-v3-fetch-user-follower-list`, USD 0.001 a page | in the row (`signature`) | ~USD 0.00005 |
-| **Instagram** | `tikhub.x.instagram-v2-fetch-user-followers`, ~50 a page, USD 0.002 | not in the list: `treg.instagram.user.profile`, from USD 0.00084 | ~USD 0.0009 |
+| **X** (main) | `tikhub.twitter-web-fetch-user-followers`, ~50 a page, USD 0.001 | not in the list: `treg.x.user.profile`, from USD 0.00019 | ~USD 0.00024 |
+| **TikTok** | `tikhub.tiktok-app-v3-fetch-user-follower-list`, USD 0.001 a page | in the row (`signature`) | ~USD 0.00005 |
+| **Instagram** | `tikhub.instagram-v2-fetch-user-followers`, ~50 a page, USD 0.002 | not in the list: `treg.instagram.user.profile`, from USD 0.00084 | ~USD 0.0009 |
 
 YouTube is not supported: it publishes no subscriber list. If asked, say so in one line; do not
 substitute commenters and call them followers.
@@ -192,18 +192,18 @@ Save each page to `leads/followers.csv` with the date and platform as it arrives
 with no cursor before the total is reached → retry once with the last cursor, then stop and
 report how many were read.
 
-- **X**: `tikhub.x.twitter-web-fetch-user-followers` query {"screen_name":"HANDLE"}; next page
+- **X**: `tikhub.twitter-web-fetch-user-followers` query {"screen_name":"HANDLE"}; next page
   with `cursor` = `data.next_cursor` while `data.more_users` is true. No other query options.
   Rows: `screen_name`, `name`, `profile_image` (swap `_normal` for `_200x200`), `followers_count`,
   `location`, `blue_verified`, `created_at`, and the company badge
   (`description` under `label` inside `affiliates`) when `affiliates` is an object. `description` is null here.
   Fallback: `anyapi.twitter.followers` {"username":…}, `nextCursor`; no badge.
-- **TikTok**: `tikhub.x.tiktok-app-v3-fetch-user-follower-list` query {user_id, sec_user_id,
+- **TikTok**: `tikhub.tiktok-app-v3-fetch-user-follower-list` query {user_id, sec_user_id,
   count, min_time: 0}; next page with `page_token` = `data.next_page_token` while
   `data.has_more`. Rows: `unique_id`, `nickname`, `signature` (the bio), `follower_count`,
   `region`, `avatar_300x300.url_list[0]`, `twitter_name`, `ins_id`. Avatar URLs expire: download
   the ones the card and map use during the run. Rows are large; keep only these fields.
-- **Instagram**: `tikhub.x.instagram-v2-fetch-user-followers` query {"username":…}; next page
+- **Instagram**: `tikhub.instagram-v2-fetch-user-followers` query {"username":…}; next page
   with `pagination_token`. Rows hold username and full name; private accounts are kept as rows
   but never judged ("private").
 

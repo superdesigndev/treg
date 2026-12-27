@@ -98,6 +98,28 @@ async def test_async_observations_read_reconciled_buckets_without_charge_inferen
     assert got[ASYNC]["p50_ms"] == got[ASYNC]["p95_ms"] == 100
 
 
+@pytest.mark.parametrize("former_reconciled", [True, False])
+async def test_the_days_before_a_rename_count_for_the_tool(
+    clients, catalog_endpoints, no_raw_observation_reads, monkeypatch, former_reconciled,
+):
+    for endpoint_id in (SYNC, ASYNC):
+        monkeypatch.setitem(catalog_endpoints.id_aliases, f"{endpoint_id}.former", endpoint_id)
+    await _cursor()
+    await _bucket(SYNC)
+    await _bucket(f"{SYNC}.former", n=10, ok=4, bad=6)
+    await _bucket(f"{ASYNC}.former", reconciled=former_reconciled)
+    read = PostgresEndpointObservationReader(session_maker).get_many([SYNC, ASYNC])
+    if former_reconciled:
+        got = await read
+        assert got[ASYNC]["hit_samples"] == 20
+    else:
+        with pytest.raises(EndpointObservationUnavailable) as caught:
+            await read
+        got = caught.value.completed
+    assert set(got) == ({SYNC, ASYNC} if former_reconciled else {SYNC})
+    assert got[SYNC]["samples"] == 34 and got[SYNC]["ok_rate"] == round(28 / 34, 4)
+
+
 async def test_one_unreconciled_async_day_preserves_other_endpoints_as_partial_results(
     clients, catalog_endpoints, no_raw_observation_reads,
 ):
@@ -179,3 +201,31 @@ async def test_samples_are_decoded_and_published_off_the_event_loop(
     assert (got[SYNC]["p50_ms"], got[SYNC]["p95_ms"]) == (100, 900)
     assert {kind for kind, _ in seen} == {"json", "publish"}
     assert all(thread != loop_thread for _, thread in seen), seen
+
+
+async def test_a_refresh_holds_one_endpoints_samples_at_a_time(
+    clients, catalog_endpoints, no_raw_observation_reads, monkeypatch,
+):
+    await _cursor()
+    today = utcnow_naive()
+    for endpoint_id in (SYNC, ASYNC, NO_ADAPTER):
+        for back in range(2):
+            await _bucket(endpoint_id, day=(today - timedelta(days=back)).strftime("%Y-%m-%d"))
+    order, times = [], set()
+    decoded, published = json.loads, stats.publish
+
+    def loads(*args, **kwargs):
+        order.append("decode")
+        return decoded(*args, **kwargs)
+
+    def publish(*args, **kwargs):
+        order.append("publish")
+        times.add(kwargs["now"])
+        return published(*args, **kwargs)
+
+    monkeypatch.setattr(stats, "publish", publish)
+    monkeypatch.setattr("treg.infra.catalog_observations.json.loads", loads)
+    got = await PostgresEndpointObservationReader(session_maker).get_many([SYNC, ASYNC, NO_ADAPTER])
+    assert {row["samples"] for row in got.values()} == {48}
+    assert order == ["decode", "decode", "publish"] * 3
+    assert len(times) == 1, "one refresh ages every endpoint from the same moment"
