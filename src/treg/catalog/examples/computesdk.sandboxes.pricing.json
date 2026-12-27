@@ -1,0 +1,26 @@
+{
+  "updatedAt": "2026-12-21T23:29:07.810Z",
+  "rates": [
+    {
+      "provider": "agent37",
+      "size": "large",
+      "resources": "4 vCPU · 8 GB · 5722 MB disk",
+      "product": "sandbox",
+      "rate": {
+        "usd": 0.01208,
+        "per": "hour"
+      }
+    },
+    {
+      "provider": "agent37",
+      "size": "medium",
+      "resources": "2 vCPU · 4 GB · 3814 MB disk",
+      "product": "sandbox",
+      "rate": {
+        "usd": 0.00604,
+        "per": "hour"
+      }
+    },
+    "… 165 more item(s) truncated"
+  ]
+}

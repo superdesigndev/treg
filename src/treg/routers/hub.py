@@ -24,7 +24,7 @@ from ..application.call.types import CallerSnapshot, ClientInfo, Origin
 from ..application.hub.runner import RUN_MAX_COST_HEADER
 from ..config import get_settings
 from ..domain.hub import ManifestError
-from ..domain.identity.access import Caller, _require_can_register, require_member, require_superadmin
+from ..domain.identity.access import Caller, require_can_register, require_member, require_superadmin
 from ..infra.db import get_admin_session, get_session
 from ..models import HubTool
 from . import call_request
@@ -100,7 +100,7 @@ async def _publish(body: PublishIn, caller: Caller, db: AsyncSession, *, origin:
                    must_exist: bool) -> dict:
     _require_hub(caller)
     maker = CallerSnapshot.capture(caller)
-    _require_can_register(caller)
+    require_can_register(caller)
     if must_exist:
         name = body.manifest.get("name") if isinstance(body.manifest, dict) else None
         exists = (await db.execute(select(HubTool.id).where(
@@ -286,7 +286,7 @@ async def run_hub_folder(
 ) -> Response:
     _require_hub(caller)
     _refuse_end_user(request)
-    _require_can_register(caller)
+    require_can_register(caller)
     from ..application.call.service import create_call_context, execute_call
     from ..application.call.types import CallFailure, CallInput, CallerSnapshot
     from ..application.hub import limits as hub_limits
@@ -400,7 +400,7 @@ async def retire_hub_tool(
     """Retire every version of one of your team's tools: off the call road at once, the rows kept
     (earnings and run history stay readable)."""
     _require_hub(caller)
-    _require_can_register(caller)
+    require_can_register(caller)
     base, _ = hub_app.split_id(tool_id)
     n = await hub_app.retire(db, org_id=caller.org_id, tool_id=base)
     if n == 0:
@@ -426,7 +426,7 @@ async def set_hub_tool_price(
     """Change the seller's price and/or the listing switches of the newest live version; applies
     to later runs, no version bump. The reply carries exactly the fields that were set."""
     _require_hub(caller)
-    _require_can_register(caller)
+    require_can_register(caller)
     if body.price_usd is None and body.listed is None and body.public_log is None:
         raise HTTPException(status_code=422, detail={"error": "manifest_invalid", "field": "body",
                                                      "rule": "give price_usd, listed or public_log"})

@@ -16,7 +16,6 @@ endpoints:
     ignore_paths: ["jobId", "credits"]
   domain: contacts
   capability: people.email.find
-  platform: people
   scope: any_account
   method: POST
   path: /job/find_email
@@ -62,26 +61,31 @@ endpoints:
       fullName: erol Toker
       domain: trykitt.ai
       realtime: true
-  cost:
-    type: per_success
-    value: 0.005
-    reported_charge:
-      path: credits.jobCredits
-      unit: usd
+  price:
+    value: '0.005'
     currency: USD
     per: 1
     unit: call
+    note: Only found verified B2B emails are charged; email=no-results-found is a free miss. Found emails include Kitt verification. Base rate for the first million finds per billing period; subsequent finds are documented at $0.0025. Billing period starts on the day of first credit purchase. Platform settlement uses credits.jobCredits in USD, including explicit zero; missing/null billing falls back to the base rate after miss detection. remainingCredits is a delayed balance, never per-call cost.
+  provenance:
     source: observed
     source_url: https://trykitt.ai/pricing
     checked: '2026-09-09'
     confidence: verified
-    note: Only found verified B2B emails are charged; email=no-results-found is a
-      free miss. Found emails include Kitt verification. Base rate for the first million
-      finds per billing period; subsequent finds are documented at $0.0025. Billing
-      period starts on the day of first credit purchase. Platform settlement uses
-      credits.jobCredits in USD, including explicit zero; missing/null billing falls
-      back to the base rate after miss detection. remainingCredits is a delayed balance,
-      never per-call cost.
+  settle: {reported: {path: response.credits.jobCredits, unit: usd, ok_only: true}}
+  error:
+    when:
+      - {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}
+      - any:
+          - {path: response.email, op: absent}
+          - {path: response.email, op: empty}
+          - {path: response.email, op: equals, value: no-results-found}
+  miss:
+    when:
+      any:
+        - {path: response.email, op: absent}
+        - {path: response.email, op: empty}
+        - {path: response.email, op: equals, value: no-results-found}
   verified: '2026-09-09'
   added: '2026-09-08'
   example_response: examples/trykitt.people.email.find.json
@@ -91,7 +95,6 @@ endpoints:
     ignore_paths: ["jobId", "credits"]
   domain: contacts
   capability: people.email.verify
-  platform: people
   scope: any_account
   method: POST
   path: /job/verify_email
@@ -128,25 +131,23 @@ endpoints:
     body:
       email: erol@trykitt.ai
       realtime: true
-  cost:
-    type: per_success
-    value: 0.0015
-    reported_charge:
-      path: credits.jobCredits
-      unit: usd
+  price:
+    value: '0.0015'
     currency: USD
     per: 1
     unit: call
+    note: Completed verification costs $0.0015 including invalid, unknown and catchall results. Valid and invalid charges were observed; unknown/catchall billing is documented in the pricing FAQ, not live-tested. Platform settlement uses credits.jobCredits in USD, including explicit zero; missing/null billing falls back to the base rate after miss detection. remainingCredits is a delayed balance, never per-call cost.
+  provenance:
     source: observed
     source_url: https://trykitt.ai/pricing
     checked: '2026-09-09'
     confidence: verified
-    note: Completed verification costs $0.0015 including invalid, unknown and catchall
-      results. Valid and invalid charges were observed; unknown/catchall billing is
-      documented in the pricing FAQ, not live-tested. Platform settlement uses credits.jobCredits
-      in USD, including explicit zero; missing/null billing falls back to the base
-      rate after miss detection. remainingCredits is a delayed balance, never per-call
-      cost.
+  settle: {reported: {path: response.credits.jobCredits, unit: usd, ok_only: true}}
+  error:
+    when:
+      - {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}
+      - {path: response.validity, op: absent}
+  miss: {when: {path: response.validity, op: absent}}
   verified: '2026-09-09'
   added: '2026-09-08'
   example_response: examples/trykitt.people.email.verify.json

@@ -48,7 +48,7 @@ from ..call.types import (
 from ..call import allowance as call_allowance
 from ..call import suppression as call_suppression
 from ..call import suppression_answer
-from ..call.reserve import reserve_admission
+from ..call.reserve import balance_recovery, reserve_admission
 from ..call.settle import hold_admission_wait_s
 
 RUN_MAX_COST_HEADER = "X-Treg-Run-Max-Cost"
@@ -443,13 +443,20 @@ async def _reserve_price(parent: CallContext, tool: HubTool, run_id: str, reserv
                 return reserve_micro
         # The team's allowance counter holds money the balance does not show; outside the
         # session, since giving it back takes the team's money admission itself.
-        if retry and await call_allowance.onto_balance(caller.org_id, short.required_micro):
-            continue
+        if retry:
+            onto = await call_allowance.onto_balance_or_short(caller.org_id, short.required_micro)
+            if onto.moved:
+                continue
+            shown = onto.shown_micro
+        else:
+            shown = await call_allowance.shown_when_short(caller.org_id)
+        balance = short.balance_micro if shown is None else shown
         raise ResolutionFailed("hub_price_unaffordable", status_code=402, detail={
             "error": "insufficient_balance", "tool_id": tool.tool_id,
-            "balance_micro": short.balance_micro, "price_micro": reserve_micro,
+            "balance_micro": balance, "price_micro": reserve_micro,
+            "recovery": balance_recovery(caller.org),
             "message": f"this tool can cost up to ${reserve_micro / 1e6:.6g} per run from its "
-                       f"maker, before its steps; your balance is ${short.balance_micro / 1e6:.4f}"})
+                       f"maker, before its steps; your balance is ${balance / 1e6:.4f}"})
     raise AssertionError("unreachable")
 
 

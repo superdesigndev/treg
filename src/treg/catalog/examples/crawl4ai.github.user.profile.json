@@ -1,0 +1,104 @@
+{
+  "data": {
+    "meta": {
+      "blocked": [],
+      "elapsed_ms": 1169,
+      "from_cache": false,
+      "llm_calls": 0,
+      "pages_fetched": 2,
+      "partial": false,
+      "warnings": [
+        "module: github-user: torvalds · 13 public repositories"
+      ]
+    },
+    "recipe": "github-user",
+    "usage": {
+      "boxes": [
+        "gate",
+        "recipe"
+      ],
+      "cache": "miss",
+      "engine": "recipe",
+      "lines": [
+        {
+          "about": "the call",
+          "boxes": [
+            "gate"
+          ],
+          "cache": "miss",
+          "call": "recipes",
+          "engine": "gate",
+          "units": 1
+        },
+        {
+          "attempts": 1,
+          "cache": "api",
+          "call": "scrape",
+          "engine": "api",
+          "units": 1,
+          "url": "https://api.github.com/…"
+        },
+        "… 1 more item(s) truncated"
+      ],
+      "units": 3
+    },
+    "version": 1
+  },
+  "request_id": "req_29453ee6c51f380d",
+  "rows": [
+    {
+      "login": "torvalds",
+      "url": "https://github.com/torvalds",
+      "id": 1024025,
+      "is_organization": false,
+      "is_verified": null,
+      "name": "Linus Torvalds",
+      "bio": null,
+      "company": "Linux Foundation",
+      "location": "Portland, OR",
+      "website": null,
+      "x_handle": null,
+      "avatar": "https://avatars.githubusercontent.com/u/1024025?v=4",
+      "followers": 335332,
+      "following": 0,
+      "public_repos": 13,
+      "public_gists": 1,
+      "created": "2011-09-03T15:26:22Z",
+      "updated": "2026-11-01T20:12:14Z",
+      "top_repositories": [
+        {
+          "description": "Linux kernel source tree",
+          "forks": 66837,
+          "is_archived": false,
+          "is_fork": false,
+          "language": "C",
+          "license": "NOASSERTION",
+          "name": "linux",
+          "pushed": "2026-12-23T22:51:28Z",
+          "stars": 257653,
+          "topics": [],
+          "url": "https://github.com/torvalds/linux"
+        },
+        {
+          "description": "Random digital audio effects",
+          "forks": 234,
+          "is_archived": false,
+          "is_fork": false,
+          "language": "C",
+          "license": "GPL-2.0",
+          "name": "AudioNoise",
+          "pushed": "2026-05-08T17:20:22Z",
+          "stars": 4549,
+          "topics": [],
+          "url": "https://github.com/torvalds/AudioNoise"
+        },
+        "… 1 more item(s) truncated"
+      ]
+    }
+  ],
+  "took_ms": 1171,
+  "tool": "github-user",
+  "usage": {
+    "credits": 1.65
+  }
+}

@@ -225,7 +225,7 @@ def test_a_catalogued_hidden_job_is_recalled():
     """A job whose members are account/utility still belongs in recall, so searching for it is
     not a catalog gap. An uncatalogued hidden endpoint stays out (the existing usage row)."""
     cat = _cat()
-    extra = _ep("x.x.media-upload", "x.media.upload", "x", "x", "Upload a media file",
+    extra = _ep("x.media-upload", "x.media.upload", "x", "x", "Upload a media file",
                 "Upload media", kind="utility")
     eps = list(cat.endpoints) + [extra]
     cat = store.Catalog(
@@ -234,7 +234,7 @@ def test_a_catalogued_hidden_job_is_recalled():
         endpoints=eps, by_id={e["id"]: e for e in eps}, aliases=cat.aliases)
     ix = fr.build(cat)
     kinds = {u.id: u.kind for u in ix.units}
-    assert kinds["x.media.upload"] == fr.JOB and kinds["x.x.media-upload"] == fr.ENDPOINT
+    assert kinds["x.media.upload"] == fr.JOB and kinds["x.media-upload"] == fr.ENDPOINT
     assert "hunter.account.usage" not in kinds
-    assert "x.x.media-upload" not in {e["id"] for e in fr.shown_endpoints(cat)}
+    assert "x.media-upload" not in {e["id"] for e in fr.shown_endpoints(cat)}
     assert "x.media.upload" in _ids(fr.recall("x media upload", ix, cat.aliases))

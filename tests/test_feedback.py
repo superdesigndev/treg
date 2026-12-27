@@ -1,4 +1,4 @@
-"""Feedback reaches durable storage through HTTP, CLI and both MCP surfaces."""
+"""Feedback reaches durable storage through HTTP, CLI and MCP."""
 
 import io
 import json
@@ -162,7 +162,7 @@ async def test_team_mcp_submits_to_the_intake(clients):
 
 
 async def test_mcp_exposes_the_small_category_enum():
-    from treg.mcp import mcp, directory_mcp
+    from treg.mcp import mcp
 
     tool = next(tool for tool in await mcp.list_tools() if tool.name == "feedback")
     properties = tool.input_schema["properties"]
@@ -171,8 +171,6 @@ async def test_mcp_exposes_the_small_category_enum():
     assert tool.annotations.read_only_hint is False
     assert tool.annotations.destructive_hint is False
     assert tool.annotations.open_world_hint is True
-    # the directory listing was submitted without it
-    assert "feedback" not in {tool.name for tool in await directory_mcp.list_tools()}
 
 
 async def test_deleting_a_team_removes_its_feedback(clients):

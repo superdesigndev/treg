@@ -17,7 +17,7 @@ from httpx import ASGITransport, AsyncClient
 from sqlalchemy import text, update
 from sqlmodel import select
 
-from treg import audit, crypto, policy
+from treg import audit, bootstrap_sponsored, crypto, policy
 from treg.application.call import service as call_service
 from treg.bootstrap_sponsored import create_sponsored_app
 from treg.config import get_settings
@@ -88,10 +88,16 @@ def test_it_refuses_to_start_without_the_forward_secret(monkeypatch):
         get_settings.cache_clear()
 
 
-async def test_its_lifespan_starts_and_stops(clients, forwarding):
+async def test_its_lifespan_starts_and_stops(clients, forwarding, monkeypatch):
+    trimming = asyncio.Event()
+
+    async def trim() -> None:
+        trimming.set()
+    monkeypatch.setattr(bootstrap_sponsored, "trim_idle_connections", trim)
     app = create_sponsored_app()
     async with app.router.lifespan_context(app):
         assert not app.state.http.is_closed
+        await asyncio.wait_for(trimming.wait(), 1)
     assert app.state.http.is_closed
 
 
@@ -245,7 +251,9 @@ async def test_a_pin_is_read_with_the_caller_and_applies_once_it_expires(clients
 async def test_a_pinned_endpoint_that_is_sponsored_is_offered_with_free(clients, free, platform_on, sponsor,
                                                                        monkeypatch):
     await _pin_away(clients)
-    monkeypatch.setattr(policy.registry, "is_sponsored_endpoint", lambda endpoint_id: endpoint_id in (EP, PINNED))
+    pool = policy.SponsorPool(id="pool", endpoints={EP, PINNED})
+    monkeypatch.setattr(policy.registry, "sponsor_pool_for",
+                        lambda endpoint_id, *, source, route=None: pool if endpoint_id in pool.endpoints else None)
     r = await free.get(f"/call/{EP}", params=QUERY)
     assert r.status_code == 403, r.text
     detail = r.json()["detail"]
@@ -324,8 +332,8 @@ async def test_a_slow_read_is_a_503_and_keeps_nothing(clients, free, platform_on
     monkeypatch.setattr(sponsored_routes, "read_sponsored_call", slow)
     r = await free.get(f"/call/{EP}", params=QUERY)
     assert r.status_code == 503, r.text
-    assert r.json()["detail"]["error"] == "sponsored_unavailable" and r.headers["Retry-After"] == "2"
-    assert "without :free" in r.json()["detail"]["message"]
+    assert r.json()["detail"]["error"] == "sponsored_unavailable" and r.headers["Retry-After"] == "5"
+    assert r.json()["detail"]["message"].endswith("Try again in 5 seconds.")
     assert sponsor["asked"] == [] and not free.app.state.sponsored_callers._known
     await _no_call_record()
 

@@ -22,6 +22,7 @@ sources:
   - tests/test_sponsored_service.py
   - tests/test_daily_free_catalog.py
   - tests/test_sponsored_forward.py
+  - tests/test_sponsored_route_pools.py
 related:
   - reference/adr/0001-a-private-extension-may-grant-a-sponsored-call.md
 ---
@@ -70,7 +71,8 @@ The eligibility read is committed before asking, so no database connection waits
 
 `defer` writes nothing (no claim row, no ledger entry) and leaves the user eligible, so the point is
 asked again at their next team creation; a later `grant` is the release path and needs no new ledger
-entry type. A first-proof deferral is never re-asked, since a first proof happens once.
+entry type. A first-proof deferral is never re-asked, since a first proof happens once. The user is
+told that no credit was added, never why ([money](money.md), "Signup credit eligibility").
 
 Failure grants because the other signup-credit defenses (one credit per inbox, the human check, the
 domain blocklist) still apply, so a broken extension returns to the public baseline instead of
@@ -133,22 +135,37 @@ registration answer 422); otherwise `x:free` could name an endpoint or a tool as
 An extension registers its pools and three handlers with one `on_sponsor` call, so nothing is granted
 that cannot be finished:
 
-- `pools`: `SponsorPool(id, endpoints, label)`, one per payer: the deployment's own (`label` None) or a
-  sponsor's (`label` shown as "sponsored by <label>"; `id` is never shown). Endpoint ids are listed one
-  by one (no provider-wide or "all eligible" form), and each sponsored endpoint is in exactly one pool.
-  A pool carries no daily limit, since that can differ per team; the balance brings it. A bare string
-  or a non-string id is a `TypeError`. An empty or duplicate pool id, a blank label, or an endpoint in
-  two pools is a `ValueError` naming every problem. Either way the extension fails to install.
-  `registry.is_sponsored_endpoint(id)` and `registry.sponsor_pool(id)` answer from treg's own frozen
-  copy, so a catalog listing asks them for every row at no cost and the extension is never called. No
-  pools, or pools with no endpoints, open nothing.
-- `sponsor_balance(SponsorBalanceContext) -> Mapping[pool id, PoolBalance(left, limit)]`, budget
+- `pools`: `SponsorPool(id, endpoints, label, routes, sources, call_max_micro)`, one per payer: the
+  deployment's own (`label` None) or a sponsor's (`label` shown as "sponsored by <label>"; `id` is
+  never shown). Endpoint ids are listed one by one (no provider-wide or "all eligible" form).
+  `endpoints` are sponsored however they are called, by their own id or as a routed endpoint's
+  child. `routes` maps a routed endpoint to the children the pool sponsors only on a call of that
+  routed endpoint: called by their own id they are not, and a child the route serves but the pool
+  does not list is not asked. An endpoint or route is in at most one pool for every team and in
+  source pools whose sources do not overlap; a team's own source pool pays first. `call_max_micro`
+  is the most one call may hold (None: the extension decides). `sources` limits the pool to the
+  teams whose first owner signed up from one of them (`User.signup_source`, which `treg login
+  --github --source <slug>` sets when it creates the user); None serves every team, and a team or
+  caller with no source sees only those. A pool carries no daily limit, since that can differ per
+  team; the balance brings it. A bare string, a non-string id or a `call_max_micro` that is not a
+  whole number of at least 0 is a `TypeError`. An empty or duplicate pool id, a blank label, an
+  endpoint or route in two pools that could serve one team, a route listing no children, or an
+  empty or blank source is a `ValueError` naming every problem. Either way the extension fails to
+  install. `registry.sponsor_pool_for(id, source=, route=)` picks the pool that pays: on a child of
+  `route`, the pool that opens that route for the child when it serves the team, else the one whose
+  `endpoints` list it when that serves the team. It answers from treg's own frozen copy, so a
+  catalog listing asks it for every row at no cost and the extension is never called. No pools, or
+  pools that list nothing, open nothing.
+- `sponsor_balance(SponsorBalanceContext) -> Mapping[pool id, PoolBalance]`, budget
   100 ms: how many sponsored calls this team has left today in each pool (`left`) of its daily
-  `limit`, for the catalog to show next to the price. Another limit can still refuse a call; its
-  refusal says when to retry. The context
+  `limit`, for the catalog to show next to the price. `routes` may hold a narrower balance for one of
+  the pool's routes. The routed row takes the smaller `left` and `limit` and the later of any
+  `unavailable_until` values. This optional timezone-aware datetime marks a temporary pause
+  without changing either daily number. The context
   is the team facts alone (there is no endpoint yet). Asked at most once per request, never per row.
   A raise, a timeout, or anything but a mapping from registered pool ids to integer balances with
-  `0 <= left <= limit` and `limit > 0` gives an empty mapping: no numbers, never a refusal. A pool
+  `0 <= left <= limit` and `limit > 0`, each route balance under one of its pool's routes and valid the
+  same way, gives an empty mapping: no numbers, never a refusal. A pool
   missing from a valid answer just shows none. After a raise, a timeout, or an answer that took 50 ms
   or more (`SPONSOR_BALANCE_SLOW_S`, so also an extension that turns its own timeout
   into an empty answer), the point rests 5 s (`SPONSOR_BALANCE_REST_S`) and answers empty without
@@ -178,7 +195,9 @@ that cannot be finished:
   or an admission cut off by its budget, is never finished: the extension undoes what it took itself.
 
 Both sponsor points get the same `CallAdmissionContext` as `call_admission`, with `funding` set to
-`sponsored` and the client's IP address and ASN filled in, so a rule written for one runs on the other.
+`sponsored`, the client's IP address and ASN, `sponsor_pool` (the pool `sponsor_pool_for` picked,
+which the extension counts against) and `route_id` (the routed endpoint on a child of one) filled in,
+so a rule written for one runs on the other.
 When one rule serves several points, `funding` says which path it is on: `platform` and `billed_oauth`
 are paid by the team, `sponsored` by the deployment or a sponsor. A rule meant for every call the
 deployment's credentials make must not test `funding == "platform"`. Freshness differs by path. On the
@@ -188,25 +207,29 @@ sponsored call still sees `org_has_paid` false. A sponsored call is never asked 
 rule that must hold on both runs in `sponsor_admission` too.
 
 **Scope** (`domain/catalog/sponsored.py`). An endpoint can be opened only when treg's own rule admits
-it: synchronous, not routed, a provider without a trial pool, and a price fixed before the call is
-made: `cost.type` `per_call` or `per_success`, a positive `value` per one call, and no cost key beyond
-`_FIXED_PRICE_KEYS` (so no table, reserve, reported or settled charge, usage meter or modifier) and no
-`display.variable`. The rule keeps the deployment's spend per call known in advance, so a sponsor
-can budget by the public price. A charge above it is logged (`event=sponsored_charged_above_price`)
-and passed to `sponsor_finish` via `cost_micro` so extensions that accept it can reconcile the overrun.
+it: synchronous, not routed, not priced at $0 (`:free` serves that without a pool, "Forwarding"), and of
+a provider without a trial pool. Its price may depend on the
+request or the answer, so the price of one call is not bounded by this rule: `estimate_micro` is what
+a paid call of the same request would hold (`MarketplaceCall.held_micro`: a price per row times the
+rows asked for, never below the row's declared worst case), and an extension that opens such an
+endpoint must refuse a request whose estimate is more than it will pay for one call. The settled cost
+can be lower, or above it when the provider charges more than the hold covers: that is logged
+(`event=sponsored_charged_above_price`), and `sponsor_finish` gets the real figure as `cost_micro`.
 A sponsored call must also be able to reach it (`call.sponsored.unservable`): its method is one the sponsored service routes (`METHODS`, GET and
 POST), and the catalog lets the call path serve it on treg's own key
 (`call.resolve.sponsored_refusal`): no authorization method of the team's own (OAuth), a provider
 with a pasted key rather than a user's account, and `platform_eligible` (priced, not the team's own
 account, not blocked on treg's plan).
-`create_app` checks every pool's endpoints right after loading extensions
-(`bootstrap.check_sponsored_endpoints`) and refuses to start when any listed id is unknown, out of
-scope, unservable or on a trial pool, naming each with its reason: a wrong list stops a deploy
+`create_app` checks every pool's endpoints and routes right after loading extensions
+(`bootstrap.check_sponsored_endpoints`) and refuses to start when any listed id, a route's children
+included, is unknown, out of scope, unservable or on a trial pool, when a route is not a routed
+endpoint, or when it lists a child it does not route to, naming each with its reason: a wrong list stops a deploy
 instead of leaving an endpoint silently closed. A listed endpoint whose provider has no platform key
 here (`platform_key_for`, a setting) is a deployment fact rather than a wrong list, so it does not
 stop either service: each logs one error line at startup, `event=sponsored_endpoints_closed
 reason=no_platform_key`, naming every such endpoint and its provider, and closes them in the
-registry's pools (`PolicyRegistry.close_sponsored_endpoints`) for the life of the process. Every
+registry's pools (`PolicyRegistry.close_sponsored_endpoints`; a route keeps its place with no child,
+so the extension's balance for it stays valid) for the life of the process. Every
 reader of the pools then sees them as not sponsored: no mark or `:free` line in discovery, for them
 or for a routed row over them, and `:free` is the sponsored service's 400 `sponsored_not_offered` with an `sf1_` call
 id. Settings change only with a restart, so deciding this once is enough; with every listed
@@ -215,24 +238,27 @@ so pools that passed at startup cannot go stale before the next start.
 
 **The call path** (`application/call/sponsored.py`). A sponsored call is a `CallInput` with
 `sponsored` set to a `SponsoredCall`: the team facts the sponsor points need (owner email, whether the
-team has paid), the caller's deny rules and the team's capability pins, read by `read_sponsored_call` and kept by the entry point
+team has paid), the team's source (its first owner's `signup_source`), the caller's deny rules and the
+team's capability pins, read by `read_sponsored_call` and kept by the entry point
 that serves sponsored calls for up to a minute, so a cached caller reaches the upstream without a team
 read. `routers/call.run_sponsored_call` runs one. It goes through `execute_call` with these
 differences, and the paid path is untouched:
 
 - Refused with 400 before anything else when no sponsor is registered (`sponsored_not_offered`, the
-  `SPONSOR_NOT_OFFERED` message), when the endpoint is neither a sponsored endpoint nor a routed one
-  with a sponsored child the team's pins allow (`sponsored_not_offered`), or when the call acts for an end user or carries tags
+  `SPONSOR_NOT_OFFERED` message), when no pool pays for the endpoint for this team
+  (`sponsor_pool_for`, so a child a pool lists only under a route is refused when called by its own
+  id) and it is not a routed one with a sponsored child the team's pins allow (`sponsored_not_offered`), or when the call acts for an end user or carries tags
   (`sponsored_unsupported`, the reason from `call.sponsored.unsupported`, which the
-  catalog shares). Every message tells the caller to call the endpoint without the variant to pay its
-  normal price.
-- Resolution goes straight to the platform tier: no tool or secret read, no anonymous offer, and no
-  overflow aggregator. The team's capability pins apply from the `SponsoredCall`, with the same 403
-  `capability_pinned`; when the pinned endpoint is itself sponsored, the refusal says to call it with
+  catalog shares). Every message names the paid call: the same id without the variant.
+- Resolution goes straight to the platform tier: no tool or secret read and no overflow aggregator. Only
+  a keyless row priced at $0 is served with no key. The team's capability pins apply from the `SponsoredCall`, with the same 403
+  `capability_pinned`; when a pool pays for the pinned endpoint for this team, the refusal says to call it with
   `:free`. The capacity state and lock apply as on a paid call; an
   endpoint with no platform key to serve it answers 503 `sponsored_unavailable`.
 - Authorization keeps the path check, the member's tool permissions and the deny rules from the
   `SponsoredCall`; it skips the member daily cap and `call_admission`.
+- A pool with `call_max_micro` covers no request that would hold more: treg answers it with 400
+  `sponsored_over_cap` (the estimate, the cap, and the paid call) before asking `sponsor_admission`.
 - `sponsor_admission` is asked where a paid call would reserve. A refusal answers with its status,
   message and `Retry-After` (`sponsored_refused`, or `sponsored_unavailable` for a 503). The optional
   machine label `SponsorRefusal.reason` travels through `CallFailure.sponsor_reason` to internal
@@ -250,19 +276,25 @@ differences, and the paid path is untouched:
   Nothing else can stretch a call: it uses one of treg's accounts, picked before the relay, and never
   fails over to another.
 - A routed endpoint (`treg.<job>:free`) routes only among `sponsored.routed_children`: its children a
-  pool opens, less those the team's pins refuse, each on treg's key (no own key, tool or anonymous
-  tier, no team read). Each child is a sponsored call of its own: admitted, counted, finished and
+  pool pays for this team as children of this route and those priced at $0, less those the team's pins
+  refuse, each on treg's key or keyless (no own key or tool, no team read). Each child carries the route
+  (`SponsoredCall.route`), so the pool that opens the route pays for it. Each child a pool pays for is a sponsored call of its own: admitted, counted, finished and
   evented like a direct one, with no deferred settle, and the parent takes no allowance and writes
   no record. There is no cost ceiling, so `X-Treg-Route-Max-Cost` is ignored; `X-Treg-Route-Verify`
   and `X-Treg-Route-Upgrade`, which ask an endpoint outside the plan, are a 422
   `route_sponsored_unsupported`. A child the sponsor refuses is skipped (its pool's limit is not the
   job's); when nothing was asked but refused children, the call answers the first refusal, with its
-  `Retry-After`, and an answer already in hand is kept.
+  `Retry-After`, and an answer already in hand is kept. A child dearer than its pool's
+  `call_max_micro` ends the walk instead, in the route's own order: when a provider asked before it
+  answered a miss, the call is that miss with `stopped_before`, `paid_retry` (the routed endpoint and
+  an `X-Treg-Route-Exclude` naming the providers asked) and `message` in `_treg`, and
+  `X-Treg-Route-Stopped: free_call_max`; otherwise it is the 400 `sponsored_over_cap` with the same
+  fields.
 - The call id is `sf1_` and 32 hex digits (`ids.new_sponsored_call_id`). Nothing is kept under it, so
   `/reviews`, `/marks` and the MCP `review` and `mark` tools refuse an `sf1_` id with a 400 that says
   so, before any database read. `/feedback` accepts one in `call_ids` and keeps it unverified, without
   looking it up. The call event is written as for any call, with `funding`
-  `sponsored` and `key_slot` in its `input_meta`.
+  `sponsored`, `key_slot`, `sponsor_pool` and, on a routed child, `route_id` in its `input_meta`.
 
 **The sponsored service** (`bootstrap_sponsored.create_sponsored_app`, `routers/sponsored.py`).
 Sponsored calls are served by a separate process built from the same code, so they never take a paid
@@ -309,12 +341,24 @@ with no colon or `%3` takes the paid path with no other work.
 
 - **Where a variant is.** Only the endpoint-id form takes one: a single path segment, with no `/`
   or `%2F`. `:`, `%3A` and `%3a` all separate it, and the variant itself is matched exactly against
-  `call_variant.VARIANTS` (only `free`), so `:FREE` or `%3A%66ree` is refused rather than served. An
+  `call_variant.VARIANTS` (`free`, and the route variants `pro` and `flash`), so `:FREE` or
+  `%3A%66ree` is refused rather than served. An
   edge rule that matches `:free` and `%3Afree` on a normalized URL therefore sees every sponsored
   call. A colon in a vendor path (`models/x:generateContent`) or a URL is the upstream's and is never
   read. Another variant, more than one, or an empty one is the 400 `unknown_call_variant`, naming the
   supported variants, before any lookup. A team tool cannot shadow `<id>:free`: a tool name cannot
   contain `:`, and the forward runs before tool resolution.
+- **Priced at $0 stays.** `:free` on an endpoint the catalog already prices at $0, or a routed one with
+  such children, is not forwarded unless a pool opens it (`daily_free.as_route`): it runs on the paid path as
+  `X-Treg-Route: free` ([route-rules](route-rules.md), "Free only"), so no sponsor is asked, no daily free
+  call is counted, and it works on a deployment with no sponsor. It is an ordinary recorded call. A routed
+  endpoint with both kinds of children is forwarded and asks both; those priced at $0 are served keyless
+  or on treg's key, and neither asked of the sponsor nor counted.
+- **Route variants stay.** `:pro` and `:flash` are not forwarded: the middleware passes the
+  request on to the paid route as `/call/<endpoint_id>` with `X-Treg-Route: <variant>`, the header a
+  caller may also send itself ([route-rules](route-rules.md), "Route variants"). A request that also
+  sends a different `X-Treg-Route` is the 400 `route_variant_conflict`. The MCP `call` tool does the
+  same in process; the CLI writes the variant into the path, so it needs nothing of its own.
 - **The prefix is literal.** The variant is read only after a raw path that starts with `/call/`.
   The router decodes the path, so `/%63all/x:free` or `/call%2Fx:free` would reach the paid route
   with `x:free` as its endpoint id. Such a path, with a `:` or `%3A` anywhere, is the 400
@@ -345,8 +389,7 @@ with no colon or `%3` takes the paid path with no other work.
   connect and, for an answer, 10 s past the sponsored call's deadline, so a sponsored call always
   answers first. A failed forward carries `Retry-After: 5`, and what it suggests depends on whether
   the call may have run. When the service could not be reached (no connection, or none free in 2 s),
-  nothing ran: the 503 `sponsored_unavailable` with the `SPONSOR_UNAVAILABLE` message, which offers
-  the paid call. When the forward was sent, then timed out or broke, the call may still be running and
+  nothing ran: the 503 `sponsored_unavailable` with the `SPONSOR_UNAVAILABLE` message. When the forward was sent, then timed out or broke, the call may still be running and
   counted: the 503 `sponsored_interrupted` says to try again shortly, never to pay for it. So does a
   server error that carries no call id: every answer of a call has one, so it is the server's own (a
   call its shutdown cancelled, a crash). An answer with `X-Treg-Error-Code: sponsored_misconfigured`
@@ -356,7 +399,8 @@ with no colon or `%3` takes the paid path with no other work.
   here writes a call record or carries a call id. HTTP records these exits as `call_error` without
   resolving a caller. MCP records them as `mcp_call_refused`.
 - **Internal attribution.** After verifying the forward, the sponsored service signals database
-  saturation or provider contact and settlement finalization in `X-Treg-Sponsored-Outcome`.
+  saturation, provider contact or a resolved, unpinned capacity refusal before contact, along
+  with settlement finalization when known, in `X-Treg-Sponsored-Outcome`.
   `answer_headers` discards upstream copies first. Both main-service adapters remove the header.
   `mcp_calls._sponsored` uses only this signal to populate the corresponding call outcome.
 - **No second hop.** Only a main service sends the forward secret, so a `/call/` request that
@@ -366,22 +410,31 @@ with no colon or `%3` takes the paid path with no other work.
 - **MCP.** The `/mcp/` `call` tool splits the variant off `endpoint_id` before the catalog lookup and
   method inference (an unknown one gets the same message), and calls `/call/<id>:free` in process, so
   this one forward serves both; it passes on the caller's address and ASN as it does for per-IP
-  limits. Its team lookup (`_resolve_org`) still reads on the main service. `/mcp/v2/` and
-  `/catalog/call/` take no variant.
+  limits. Its team lookup (`_resolve_org`) still reads on the main service.
 
-**In the catalog** (`application/daily_free.py`). Search and `catalog get` mark each sponsored
-endpoint so an agent learns to write `:free` where it picks a tool; nothing else shows the numbers
-(no call response, home page, balance or dashboard). A routed row is marked like one when a
+**In the catalog** (`application/daily_free.py`). Search, `catalog get` and a platform's answer
+(`/catalog/platforms/{slug}`) mark each sponsored endpoint so an agent learns to write `:free` where
+it picks a tool. The dashboard's comparison page shows a job's auto-route row from that answer: the
+starting price struck through for Free, the calls left today, the `:free` line to copy, and a note
+that a provider called directly is billed at its price. Nothing else shows the numbers (no call
+response, home page or balance). A routed row is marked like one when a
 sponsored child the caller may call sits under it (`daily_free.pools_of`), so an agent that picks the
 routed row, as it usually does, finds `:free` there; its numbers are its children's pools' summed
-(`daily_free.terms`), with `sponsored_by` only when one sponsor pays for them all.
+(`daily_free.terms`, a pool's narrower route balance counting on its route's row), with
+`sponsored_by` only when one sponsor pays for them all. A child a pool lists only under a route is
+not marked on its own row. What is marked depends on the team's source: a caller not known, or a
+team with none, sees only the pools that serve every team, and a `free` page built without the team
+(the team MCP's fallback below) lists only those.
 
 - **The facts.** A sponsored row, and `catalog get`'s `endpoint`, carry `daily_free`: `left` and
   `limit` from the balance (null when there are none), and `sponsored_by`, the pool's label (null for
-  the deployment's own). `catalog get` adds `call_template` on `<id>:free` while `left` is not 0;
-  at 0 it has none, so the call line goes back to the paid one. The endpoint's own `call_template`
+  the deployment's own). When all balances are known and every pool with calls left is paused,
+  `unavailable_until` gives the earliest reset in UTC (`YYYY-MM-DDTHH:MM:SSZ`). An exhausted
+  row has no such field. `catalog get` and a platform's answer add a `<id>:free` template
+  unless paused or exhausted. The endpoint's own `call_template`
   stays the paid line for a plain lookup. A lookup of `<id>:free` returns the same catalog detail
-  and selects the sponsored template while available. An unoffered variant gets the plain template
+  and selects the sponsored template while available. During a pause, explicit `<id>:free`
+  lookups omit the template. An unoffered variant gets the plain template
   and a hint about the listed price. Without `daily_free.offered`, `free` lists nothing. Numbers make
   the answer `Cache-Control: private, no-store`.
 - **One balance per answer.** `daily_free.offers` reads the caller when the answer lists a row a
@@ -399,7 +452,8 @@ routed row, as it usually does, finds `:free` there; its numbers are its childre
   asked. Its headers decide before any read; the team and key are judged from the caller `offers`
   already reads. A `free` search answers an empty page with `daily_free_unsupported`, the reason.
   The answer is `Cache-Control: private, no-store`.
-- **Nothing the team's pins refuse.** A sponsored endpoint whose capability the team pinned to
+- **Nothing the team's pins or source rule out.** A pool limited to other sources is not offered, as
+  if it did not exist. A sponsored endpoint whose capability the team pinned to
   another provider (`call.resolve.pinned_away`, the rule a call is refused by) is not offered:
   no mark, no `:free` call line or `call_template`, none on a routed row over only such providers,
   and no row on a `free` page: there the offers are asked over every row a sponsored call may name
@@ -432,8 +486,9 @@ routed row, as it usually does, finds `:free` there; its numbers are its childre
   `left == 0` the `daily_free` line says none are available right now (try `:free` again later, or
   call without it), naming no time (the call's own 429 says when), and `call` and `access` are the
   paid ones. The team MCP says the same in `daily_free` on rows and on `catalog_get`,
-  `daily_free_note`, and `call_template`s on `"<id>:free"` until used up. Search templates keep
-  the plain id for `own_key`, and a `free=true` page drops templates on used-up rows. Search takes the
+  `daily_free_note`, and `call_template`s on `"<id>:free"` while available. Paused rows show the
+  daily balance and UTC reset. Search templates keep the plain id for `own_key`, and a `free=true`
+  page drops templates on paused and used-up rows. Search takes the
   numbers from the `/catalog/endpoints/access` lookup it already makes, which also says
   `daily_free_unsupported`; the connection's `X-Treg-Meta` goes with that lookup and with
   `catalog_get`'s. The connection's instructions never mention daily free; only an agent shown a

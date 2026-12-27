@@ -1,0 +1,33 @@
+{
+  "code": 0,
+  "data": {
+    "query": "reserved example domains",
+    "queries": [
+      "reserved example domains"
+    ],
+    "search_results": [
+      {
+        "query": "reserved example domains",
+        "results": [
+          {
+            "title": "Example Domains",
+            "url": "https://www.iana.org/help/example-domains",
+            "highlight": "IANA maintains domains reserved for documentation and examples.",
+            "authors": "IANA",
+            "time_published": "",
+            "time_last_crawled": "2026-09-15T18:04:11Z"
+          }
+        ],
+        "latency": 116
+      }
+    ]
+  },
+  "request_id": "req_example",
+  "meta": {
+    "usage": {
+      "num_search_queries": 1,
+      "full_content_extra_count": 0
+    },
+    "latency": 116
+  }
+}

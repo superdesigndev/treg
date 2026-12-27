@@ -152,10 +152,10 @@
     directives:{stickyHeader:StickyHeader},
     components:{ArenaTaskTabs,TregTryItOut:TregAgentSetup.TryItOut,TregAgentPicker:TregAgentSetup.AgentPicker,TregSetupInstructions:TregAgentSetup.SetupInstructions,ArenaFighters,ArenaResultTable:{directives:{stickyHeader:StickyHeader},inject:['arena'],props:{rows:{type:Array,required:true},entryView:Boolean},methods:{resultLabel(r){return this.arena.providerName(r.provider)+(this.entryView?' · '+this.arena.entryLabel(this.arena.runEntries[r.entry_index||0]):'');}},template:'#arena-result-table-template'}},
     provide(){return {arena:this};},
-    data:()=>({benchmark:(location.pathname||'').endsWith('/people-search-bench'),benchCategories:[],benchCategory:'',benchLoading:false,benchError:'',leaderboard:(location.pathname||'').endsWith('/leaderboard'),setupStep:1,setupTeamName:'',setupExampleCopied:'',setupAgentId:'claude-code',setupToken:null,setupShowToken:false,setupCopied:false,setupError:'',setupLoading:false,setupSequence:0,tasks:[],taskId:'people.email.find',variant:0,inputs:{},extraInputs:[],showAllEntries:false,selectedEntry:null,selectedVendor:'',resultFilter:'all',mode:'waterfall',autoVerify:true,verificationHintHidden:false,verificationQuotes:{},verificationPending:{},
+    data:()=>({benchmark:(location.pathname||'').endsWith('/people-search-bench'),benchCategories:[],benchCategory:'',benchLoading:false,benchError:'',leaderboard:(location.pathname||'').endsWith('/leaderboard'),setupStep:1,setupTeamName:'',setupExampleCopied:'',setupAgentId:'claude-code',setupToken:null,setupShowToken:false,setupCopied:false,setupDisabled:false,setupError:'',setupLoading:false,setupSequence:0,tasks:[],taskId:'people.email.find',variant:0,inputs:{},extraInputs:[],showAllEntries:false,selectedEntry:null,selectedVendor:'',resultFilter:'all',mode:'waterfall',autoVerify:true,verificationHintHidden:false,verificationQuotes:{},verificationPending:{},
       user:null,teams:[],team:'',balance:null,meta:{},intercomStarted:false,intercomIdentity:'',busy:false,error:'',run:null,quote:null,history:[],customServices:false,services:[],
       insights:null,insightsState:'idle',insightsTimer:null,statsView:'rate',chartFocus:null,metricTooltip:null,requestDone:false,requestBusy:false,requestError:'',requestQuery:'',requestForm:{capability:'',note:'',contact:''},
-      manualQuotes:{},manualPending:{},reporting:'',reportDrafts:{},pricing:false,quoteTimer:null,quoteSequence:0,pricedKey:'',expandedResults:[],email:'',code:'',emailStep:'email',authMode:'email',ssoTeams:[],devCode:'',authBusy:false,authError:'',
+      manualQuotes:{},manualPending:{},reporting:'',reportDrafts:{},pricing:false,quoteTimer:null,quoteSequence:0,pricedKey:'',expandedResults:[],email:'',code:'',emailStep:'email',authMode:'email',ssoTeams:[],devCode:'',resendWait:0,resendTimer:null,resendNote:'',authBusy:false,authError:'',
       newTeamName:'',pendingSubmit:false,pollTimer:null,pollFailures:0,scrollOnComplete:'',runTeam:'',booted:false,draftRestored:false,historySequence:0,historyLoading:false,historyHasMore:false,linkedRunPending:false,urlPopHandler:null}),
     watch:{
       'run.id'(){this.selectedVendor='';},
@@ -526,7 +526,7 @@
       async changeTeam(){this.quote=null;this.run=null;this.history=[];this.historySequence++;clearTimeout(this.pollTimer);remove(ACTIVE);this.linkedRunPending=false;this.syncUrl();this.syncIntercom();try{localStorage.setItem('treg.arena.team',this.team);this.identify();await this.loadBalance();await this.refreshHistory();}catch(e){this.error=e.message;}},
       setupIcon(icon){return TregAgentSetup.iconUrl(icon);},
       async openSetup(){
-        this.setupStep=this.user&&!this.team?0:1;this.setupTeamName='';this.setupToken=null;this.setupShowToken=false;this.setupCopied=false;this.setupError='';this.setupLoading=false;this.setupSequence++;
+        this.setupStep=this.user&&!this.team?0:1;this.setupTeamName='';this.setupToken=null;this.setupShowToken=false;this.setupCopied=false;this.setupDisabled=false;this.setupError='';this.setupLoading=false;this.setupSequence++;
         try{const saved=localStorage.getItem('treg-agent');if([...TregAgentSetup.agents,...TregAgentSetup.moreAgents].some(a=>a.id===saved))this.setupAgentId=saved;}catch{}
         await this.$nextTick();this.$refs.setupDialog.showModal();
       },
@@ -543,16 +543,22 @@
         }catch(e){this.setupError=e.message;}
         finally{this.setupLoading=false;}
       },
+      rememberSetupTeam(){try{localStorage.setItem('treg-active',this.team);}catch{}},
       async prepareSetup(){
         if(this.setupLoading)return;
         if(this.user&&!this.team){this.setupStep=0;return;}
         const sequence=++this.setupSequence,team=this.team,user=this.user;
-        this.setupLoading=true;this.setupError='';this.setupToken=null;this.setupShowToken=false;this.setupCopied=false;
+        this.setupLoading=true;this.setupError='';this.setupToken=null;this.setupShowToken=false;this.setupCopied=false;this.setupExampleCopied='';this.setupDisabled=false;
         try{
           try{localStorage.setItem('treg-agent',this.setupAgentId);}catch{}
           if(user&&team){
             const result=await this.api('/auth/cli-token',{},team);
             if(sequence!==this.setupSequence||team!==this.team||user!==this.user)return;
+            if(result.default_key_state==='disabled'){
+              this.setupStep=1;this.setupDisabled=true;
+              this.setupError="This team's Default key is disabled. A team admin can enable it in Team > API Keys.";
+              return;
+            }
             if(!result.token)throw new Error('Could not load your setup key. Please try again.');
             this.setupToken=result.token;
           }
@@ -567,7 +573,7 @@
         try{await navigator.clipboard.writeText(text);if(sequence!==this.setupSequence)return;this.setupCopied=!exampleKey;this.setupExampleCopied=exampleKey;setTimeout(()=>{if(sequence===this.setupSequence){this.setupCopied=false;this.setupExampleCopied='';}},1400);}
         catch{if(sequence===this.setupSequence)this.setupError='Could not copy. Select the setup text and copy it manually.';}
       },
-      async openLogin(pending){this.track('arena_signup_opened');this.pendingSubmit=pending;this.authError='';this.emailStep='email';this.authMode='email';this.ssoTeams=[];this.code='';this.devCode='';this.saveDraft(pending);await this.$nextTick();this.$refs.loginDialog.showModal();},
+      async openLogin(pending){this.track('arena_signup_opened');this.pendingSubmit=pending;this.authError='';this.emailStep='email';this.authMode='email';this.ssoTeams=[];this.code='';this.devCode='';this.resendNote='';this.saveDraft(pending);await this.$nextTick();this.$refs.loginDialog.showModal();},
       closeLogin(){remove(SIGNUP_SETUP);this.pendingSubmit=false;this.saveDraft(false);this.$refs.loginDialog.close();},
       socialLogin(provider){this.saveDraft(this.pendingSubmit);write(SIGNUP_SETUP,{at:Date.now()});const target=(location.pathname||'/enrich-arena')+(location.search||'');location.assign('/auth/'+provider+'?return_to='+encodeURIComponent(target));},
       startSSO(slug){this.saveDraft(this.pendingSubmit);write(SIGNUP_SETUP,{at:Date.now()});const target=(location.pathname||'/enrich-arena')+(location.search||'');location.assign('/auth/sso/'+encodeURIComponent(slug)+'/start?return_to='+encodeURIComponent(target));},
@@ -580,7 +586,10 @@
         if(!this.user)return false;
         await this.finishSignup();return true;
       },
-      async sendCode(){this.authBusy=true;this.authError='';try{const captcha_token=window.tregCaptcha?await window.tregCaptcha.token('email_start'):'';const r=await this.api('/auth/email/start',{method:'POST',body:JSON.stringify({email:this.email,captcha_token})},'');this.emailStep='code';this.devCode=r.dev_code||'';}catch(e){this.authError=e.message;}finally{this.authBusy=false;}},
+      async changeEmail(){this.emailStep='email';this.code='';this.devCode='';this.authError='';this.resendNote='';await this.$nextTick();this.$el.querySelector('dialog[open] input[type=email]')?.focus();},
+      async resendCode(){await this.sendCode();if(this.authError)return;this.code='';this.resendNote='New code sent to '+this.email.trim()+'. Check spam too. Only the newest code works.';},
+      resendCountdown(){const until=Date.now()+30000;clearInterval(this.resendTimer);const tick=()=>{this.resendWait=Math.max(0,Math.ceil((until-Date.now())/1000));if(!this.resendWait)clearInterval(this.resendTimer);};this.resendTimer=setInterval(tick,500);tick();},
+      async sendCode(){this.authBusy=true;this.authError='';this.resendNote='';try{const captcha_token=window.tregCaptcha?await window.tregCaptcha.token('email_start'):'';const r=await this.api('/auth/email/start',{method:'POST',body:JSON.stringify({email:this.email,captcha_token})},'');this.emailStep='code';this.devCode=r.dev_code||'';this.resendCountdown();}catch(e){this.authError=e.message;}finally{this.authBusy=false;}},
       async verifyEmail(){this.authBusy=true;this.authError='';try{await this.api('/auth/email/verify',{method:'POST',body:JSON.stringify({email:this.email,code:this.code})},'');this.$refs.loginDialog.close();await this.loadIdentity();await this.restoreLinkedRun();await this.finishSignup();}catch(e){this.authError=e.message;this.error=e.message;}finally{this.authBusy=false;}},
       async createTeam(){this.authBusy=true;this.authError='';try{await this.api('/orgs',{method:'POST',body:JSON.stringify({name:this.newTeamName})},'');this.$refs.teamDialog.close();await this.loadIdentity();await this.prepare();}catch(e){this.authError=e.message;}finally{this.authBusy=false;}},
       inputError(){

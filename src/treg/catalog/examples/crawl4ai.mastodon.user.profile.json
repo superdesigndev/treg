@@ -1,0 +1,149 @@
+{
+  "data": {
+    "meta": {
+      "blocked": [],
+      "elapsed_ms": 3770,
+      "from_cache": false,
+      "llm_calls": 0,
+      "pages_fetched": 2,
+      "partial": false,
+      "warnings": [
+        "module: mastodon-profile: Mastodon@mastodon.social read from mastodon.social · 575 posts in all · 40 rows read"
+      ]
+    },
+    "recipe": "mastodon-profile",
+    "usage": {
+      "boxes": [
+        "gate",
+        "recipe"
+      ],
+      "cache": "miss",
+      "engine": "recipe",
+      "lines": [
+        {
+          "about": "the call",
+          "boxes": [
+            "gate"
+          ],
+          "cache": "miss",
+          "call": "recipes",
+          "engine": "gate",
+          "units": 1
+        },
+        {
+          "attempts": 1,
+          "cache": "api",
+          "call": "scrape",
+          "engine": "api",
+          "units": 1,
+          "url": "https://mastodon.social/…"
+        },
+        "… 1 more item(s) truncated"
+      ],
+      "units": 3
+    },
+    "version": 2
+  },
+  "next_cursor": "c1.sin.AbR2uSC5Z_nWKQw8qbOo80TKdtO7TNgMUfo5uqdvYmw8HVQYHjt5ylwRsUwofqLxtX_GRzKhRe5cGldgEUGwjk4HLEF1HBQbuOaBnTM0zR88Tr6j_bhqhSWFSCE3-1U6DbyGhx0Oi8VuHDhB6Sp6d92RqTy_q2qKsreDFVY1vznLqIBJRijhUsh1MyzlXGfMZMo9edN6c_Tr56VbjGtHlO_stlw1-xuLQ0HvTYcBfQ",
+  "request_id": "req_fca0021d77346f24",
+  "rows": [
+    {
+      "id": "https://mastodon.social/users/Mastodon/statuses/117824890129817707",
+      "url": "https://mastodon.social/@Mastodon/117824890129817707",
+      "text": "How do you ensure that residents of your city are able to access up-to-date news  from the city government, even if they don't want to log in to a big tech platform? \n\nHow sure are you that your official accounts aren't being spoofed or impersonated? \n\nWe just published a case study about why the city of Blois's communication team decided to not just create an account on Mastodon, but also have their own Mastodon server hosted by us.\n\nThanks @villedeblois !\n\nhttps://blog.joinmastodon.org/2026/12… [531 chars total]",
+      "content_warning": null,
+      "posted": "2026-12-21T14:59:04Z",
+      "likes": 750,
+      "reposts": 599,
+      "replies": 18,
+      "quotes": 18,
+      "language": "en",
+      "hashtags": [],
+      "link": "https://blog.joinmastodon.org/2026/12/the-city-of-blois-on-mastodon/",
+      "poll_choices": null,
+      "images": [],
+      "videos": [],
+      "is_reply": false,
+      "is_repost": false,
+      "reposted_at": null,
+      "author": "Mastodon@mastodon.social",
+      "author_name": "Mastodon",
+      "author_url": "https://mastodon.social/@Mastodon",
+      "author_avatar": "https://files.mastodon.social/accounts/avatars/000/013/179/original/b4ceb19c9c54ec7e.png",
+      "read_from": "mastodon.social",
+      "handle": "Mastodon@mastodon.social",
+      "name": "Mastodon",
+      "profile_url": "https://mastodon.social/@Mastodon",
+      "bio": "Our mission is to connect the world through thriving online communities.\n\nThis is the primary account for the Mastodon project.\n\nFor technical software updates, follow @MastodonEngineering\n\nFor news and updates on the Mastodon servers that we operate (like this one!), follow @staff",
+      "profile_fields": [
+        {
+          "name": "Homepage",
+          "value": "https://joinmastodon.org"
+        },
+        {
+          "name": "Source Code",
+          "value": "https://github.com/mastodon"
+        },
+        "… 2 more item(s) truncated"
+      ],
+      "followers": 882265,
+      "following": 51,
+      "posts_count": 575,
+      "is_bot": false,
+      "avatar": "https://files.mastodon.social/accounts/avatars/000/013/179/original/b4ceb19c9c54ec7e.png",
+      "joined": "2016-11-23"
+    },
+    {
+      "id": "https://mastodon.social/users/Mastodon/statuses/117762358651459689",
+      "url": "https://mastodon.social/@Mastodon/117762358651459689",
+      "text": "Mastodon is getting a $250k commitment from Lou Reynolds to improve portability starting early 2027. We aim to make moving whole communities across infrastructure providers repeatable, reduce manual steps in account migrations, and explore content migration via the LOLA for ActivityPub draft. Leaving a service shouldn't mean starting your digital life over.\n\nhttps://blog.joinmastodon.org/2026/12/improving-portability-on-mastodon/",
+      "content_warning": null,
+      "posted": "2026-12-10T13:56:30Z",
+      "likes": 874,
+      "reposts": 392,
+      "replies": 22,
+      "quotes": 23,
+      "language": "en",
+      "hashtags": [],
+      "link": "https://blog.joinmastodon.org/2026/12/improving-portability-on-mastodon/",
+      "poll_choices": null,
+      "images": [],
+      "videos": [],
+      "is_reply": false,
+      "is_repost": false,
+      "reposted_at": null,
+      "author": "Mastodon@mastodon.social",
+      "author_name": "Mastodon",
+      "author_url": "https://mastodon.social/@Mastodon",
+      "author_avatar": "https://files.mastodon.social/accounts/avatars/000/013/179/original/b4ceb19c9c54ec7e.png",
+      "read_from": "mastodon.social",
+      "handle": "Mastodon@mastodon.social",
+      "name": "Mastodon",
+      "profile_url": "https://mastodon.social/@Mastodon",
+      "bio": "Our mission is to connect the world through thriving online communities.\n\nThis is the primary account for the Mastodon project.\n\nFor technical software updates, follow @MastodonEngineering\n\nFor news and updates on the Mastodon servers that we operate (like this one!), follow @staff",
+      "profile_fields": [
+        {
+          "name": "Homepage",
+          "value": "https://joinmastodon.org"
+        },
+        {
+          "name": "Source Code",
+          "value": "https://github.com/mastodon"
+        },
+        "… 2 more item(s) truncated"
+      ],
+      "followers": 882265,
+      "following": 51,
+      "posts_count": 575,
+      "is_bot": false,
+      "avatar": "https://files.mastodon.social/accounts/avatars/000/013/179/original/b4ceb19c9c54ec7e.png",
+      "joined": "2016-11-23"
+    },
+    "… 1 more item(s) truncated"
+  ],
+  "took_ms": 3772,
+  "tool": "mastodon-profile",
+  "usage": {
+    "credits": 0.45
+  }
+}

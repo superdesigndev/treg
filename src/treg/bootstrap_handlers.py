@@ -11,6 +11,7 @@ from sqlalchemy.exc import DBAPIError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from . import analytics, call_variant
+from .application import old_calls
 from .application.call.types import ClientInfo
 from .call_surface import split_call_path
 from .client_identity import _norm_client, mcp_host_of
@@ -36,6 +37,11 @@ def token_refusal(detail: object) -> dict | None:
     if not (isinstance(detail, str) and detail in _TOKEN_REFUSALS):
         return None
     base = get_settings().public_url.rstrip("/")
+    if detail == "disabled key":
+        return {"detail": detail, "hint": (
+            "Signing in again does not enable it, but `treg login` lets you pick another team. "
+            f"A team admin can enable it in Team > API Keys: {base}/app#orgs/keys"
+        )}
     return {"detail": detail, "hint": f"Sign in with `treg login`, or use a current key from {base}."}
 
 
@@ -92,14 +98,18 @@ async def _pool_saturated(request: Request, exc: Exception) -> JSONResponse:
 
 
 def report_busy(exc: ReportBusy) -> dict:
-    """The body of a 429 for a report refused at its gate or cut off by its statement timeout."""
+    """The shared HTTP and MCP error body for a retryable report failure."""
     return {"detail": "this report is busy — retry in a moment", "report_busy": exc.reason}
 
 
 async def _report_busy(request: Request, exc: ReportBusy) -> JSONResponse:
-    """A dashboard report was refused at its gate or cut off by its statement timeout. A 429, not
-    a 503: the service is up and the dashboard should retry later. No `db_pool` fault."""
+    """Ask the client to retry the report without recording a `db_pool` fault."""
     return JSONResponse(report_busy(exc), status_code=429, headers={"Retry-After": "2"})
+
+
+async def _old_calls_unavailable(request: Request, exc: old_calls.OldCallsUnavailable) -> JSONResponse:
+    return JSONResponse({"detail": old_calls.UNAVAILABLE}, status_code=503,
+                        headers={"Retry-After": str(old_calls.RETRY_AFTER_S)})
 
 
 async def _mark_treg_own_errors(request: Request, exc: StarletteHTTPException):

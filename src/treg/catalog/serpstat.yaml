@@ -59,7 +59,6 @@ endpoints:
   - id: serpstat.google.domain.overview
     added: '2026-07-28'
     capability: google.domain.overview
-    platform: google
     scope: any_account
     method: POST
     path: /
@@ -82,7 +81,6 @@ endpoints:
   - id: serpstat.google.domain.ranked_keywords
     added: '2026-07-28'
     capability: google.domain.ranked_keywords
-    platform: google
     scope: any_account
     method: POST
     path: /
@@ -113,7 +111,6 @@ endpoints:
   - id: serpstat.google.domain.competitors
     added: '2026-07-28'
     capability: google.domain.competitors
-    platform: google
     scope: any_account
     method: POST
     path: /
@@ -138,7 +135,6 @@ endpoints:
   - id: serpstat.google.keywords.volume
     added: '2026-07-28'
     capability: google.keywords.volume
-    platform: google
     scope: any_account
     method: POST
     path: /
@@ -163,7 +159,6 @@ endpoints:
   - id: serpstat.google.keywords.ideas
     added: '2026-07-28'
     capability: google.keywords.ideas
-    platform: google
     scope: any_account
     method: POST
     path: /
@@ -193,7 +188,6 @@ endpoints:
   - id: serpstat.google.serp.organic
     added: '2026-07-28'
     capability: google.serp.organic
-    platform: google
     scope: any_account
     method: POST
     path: /
@@ -235,7 +229,6 @@ endpoints:
   - id: serpstat.web.backlinks.summary
     added: '2026-07-28'
     capability: web.backlinks.summary
-    platform: web
     scope: any_account
     method: POST
     path: /
@@ -257,7 +250,6 @@ endpoints:
   - id: serpstat.web.backlinks.list
     added: '2026-07-28'
     capability: web.backlinks.list
-    platform: web
     scope: any_account
     method: POST
     path: /
@@ -288,7 +280,6 @@ endpoints:
   - id: serpstat.web.linking_domains.list
     added: '2026-07-28'
     capability: web.linking_domains.list
-    platform: web
     scope: any_account
     method: POST
     path: /
@@ -315,7 +306,6 @@ endpoints:
   - id: serpstat.web.anchors.list
     added: '2026-07-28'
     capability: web.anchors.list
-    platform: web
     scope: any_account
     method: POST
     path: /
@@ -344,7 +334,6 @@ endpoints:
   - id: serpstat.web.site.top_pages
     added: '2026-07-28'
     capability: web.site.top_pages
-    platform: web
     scope: any_account
     method: POST
     path: /
@@ -373,7 +362,6 @@ endpoints:
     added: '2026-07-28'
     kind: account
     capability: account.usage
-    platform: account
     scope: own_account
     method: POST
     path: /

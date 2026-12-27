@@ -497,6 +497,11 @@ export class Catalog {
     });
   }
 
+  /** Public catalog rates in USD, grouped by capability. */
+  pricing(): Promise<Record<string, unknown>> {
+    return this.client.request("GET", "/catalog/pricing");
+  }
+
   /** One tool: its parameters, method and an example. */
   get(id: string): Promise<Record<string, unknown>> {
     return this.client.request("GET", `/catalog/endpoints/${enc(id)}`);
@@ -506,10 +511,20 @@ export class Catalog {
 /** What treg kept of one call. An answer on your end user's own account is never stored. */
 export interface StoredCall {
   stored: boolean;
-  /** Why there is no stored answer. */
+  /** Identifies a routed answer's source or explains why an answer is unavailable. */
   note: string | null;
+  /** Set when a routed call returns the served child's raw provider answer. */
+  served_call_ref?: string;
+  served_endpoint_id?: string | null;
+  served_provider?: string | null;
+  children?: Record<string, unknown>[];
   request: Record<string, unknown> | null;
-  /** The stored answer, its text in `body_text`. */
+  /** Temporary bearer URL for a direct answer delivered as a file. */
+  download_url?: string;
+  content_type?: string;
+  size_bytes?: number;
+  expires_at?: string;
+  /** Inline answer with `body_text`, or null for a download. */
   response: Record<string, unknown> | null;
   [key: string]: unknown;
 }

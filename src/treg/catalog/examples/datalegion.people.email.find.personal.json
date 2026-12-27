@@ -2,19 +2,15 @@
   "matches": [
     {
       "person": {
-        "legion_id": "a1b2c3d4-e5f6-5a1b-8c3d-4e5f6a1b2c3d",
-        "full_name": "jane doe",
-        "linkedin_url": "linkedin.com/in/jane-doe",
-        "job_title": "software engineer",
-        "company_name": "techcompany",
+        "legion_id": "5a4d1b0c-7e57-5e57-8e57-da7a1e910001",
+        "full_name": "jane legion",
+        "job_title": "senior software engineer",
+        "company_name": "data legion",
+        "linkedin_url": "https://www.linkedin.com/in/jane-legion-linkedin-test",
         "emails": [
           {
-            "address": "jane.doe.qx81@gmail.com",
-            "confidence": "high"
-          },
-          {
-            "address": "janedoe84.qx81@yahoo.com",
-            "confidence": "low"
+            "address": "jane-legion@gmail.com",
+            "confidence": "moderate"
           }
         ]
       },

@@ -18,8 +18,8 @@ from treg.infra.db import session_maker
 from treg.models import AsyncResourceRecord, AsyncTaskRecord, CallRecord
 from conftest import verified_signup
 
-POST = "dataforseo.x.business-data-google-reviews-task-post"
-GET = "dataforseo.x.business-data-google-reviews-task-get"
+POST = "dataforseo.business-data-google-reviews-task-post"
+GET = "dataforseo.business-data-google-reviews-task-get"
 TASK_A, TASK_B = "10151200-0000-0000-0000-00000000000a", "10151200-0000-0000-0000-00000000000b"
 
 
@@ -200,30 +200,30 @@ async def test_an_on_page_crawl_is_readable_only_by_the_team_that_paid_for_it(
         return answers.pop(0)
 
     monkeypatch.setattr(call_service, "relay", fake_relay)
-    crawl = await clients.post("/call/dataforseo.x.on-page-task-post",
+    crawl = await clients.post("/call/dataforseo.on-page-task-post",
                                json=[{"target": "example.com", "max_crawl_pages": 10}])
     assert crawl.status_code == 200
-    summary = await clients.get("/call/dataforseo.x.on-page-summary-id", params={"id": TASK_A})
+    summary = await clients.get("/call/dataforseo.on-page-summary-id", params={"id": TASK_A})
     assert summary.status_code == 200
-    pages = await clients.post("/call/dataforseo.x.on-page-pages", json=[{"id": TASK_A, "limit": 10}])
+    pages = await clients.post("/call/dataforseo.on-page-pages", json=[{"id": TASK_A, "limit": 10}])
     assert pages.status_code == 200
 
     async def must_not_relay(*args, **kwargs):
         raise AssertionError("an unowned crawl reached treg's DataForSEO account")
 
     monkeypatch.setattr(call_service, "relay", must_not_relay)
-    smuggled = await clients.post("/call/dataforseo.x.on-page-pages",
+    smuggled = await clients.post("/call/dataforseo.on-page-pages",
                                   json=[{"id": TASK_A}, {"id": TASK_B}])
     assert smuggled.status_code == 400
     other = await verified_signup(clients, json={"email": "crawl-stranger@example.com"})
-    denied = await clients.post("/call/dataforseo.x.on-page-pages", json=[{"id": TASK_A}],
+    denied = await clients.post("/call/dataforseo.on-page-pages", json=[{"id": TASK_A}],
                                 headers={"X-Treg-Token": other.json()["token"]})
     assert denied.status_code == 403
 
 
 @pytest.mark.parametrize("endpoint, body", [
     (POST, [{"keyword": "hedonism wines", "location_name": "London,England,United Kingdom"}]),
-    ("dataforseo.x.on-page-task-post", [{"target": "example.com", "max_crawl_pages": 10}]),
+    ("dataforseo.on-page-task-post", [{"target": "example.com", "max_crawl_pages": 10}]),
 ])
 async def test_a_task_submission_is_never_answered_from_the_archive(
     clients: AsyncClient, monkeypatch, dfs_platform, endpoint, body,

@@ -68,6 +68,15 @@ def test_today_and_unknown_endpoints_are_left_out():
     assert [r["calls"] for r in out["tools"]["7d"]] == [10]
 
 
+def test_a_renamed_tool_keeps_the_calls_recorded_under_its_former_id(monkeypatch):
+    (a,) = _sync_endpoints(1)
+    monkeypatch.setitem(store.load().id_aliases, "some.former.id", a["id"])
+    rows = _rows("some.former.id", {1: 30, 8: 20}) + _rows(a["id"], {0: 10})
+    out = rankings.build(rows, store.load(), LAST)
+    assert [(r["id"], r["calls"]) for r in out["endpoints"]["7d"]] == [(a["id"], 40)]
+    assert [(r["id"], r["calls"]) for r in out["endpoints"]["30d"]] == [(a["id"], 60)]
+
+
 def test_no_change_without_a_full_week_before():
     (a,) = _sync_endpoints(1)
     out = rankings.build(_rows(a["id"], _week(5_000)), store.load(), LAST)

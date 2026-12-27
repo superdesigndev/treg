@@ -373,8 +373,7 @@ async def test_a_direct_check_leaves_its_hold_with_the_find(clients: AsyncClient
         object.__setattr__(contract, "check", original)
 
 
-async def test_both_mcp_servers_pass_the_header_through(monkeypatch):
-    """`/mcp/` and `/mcp/v2/` differ on purpose; both already relay `X-Treg-Route-*` from `headers`."""
+async def test_mcp_passes_the_header_through(monkeypatch):
     import httpx
 
     from treg import mcp
@@ -389,5 +388,4 @@ async def test_both_mcp_servers_pass_the_header_through(monkeypatch):
     monkeypatch.setattr(mcp, "_resolve_org", _org)
     ctx = type("Ctx", (), {"headers": {"authorization": "Bearer test"}})()
     await mcp.call(FIND, params=ASK, headers=ON, ctx=ctx)
-    await mcp.directory_catalog_call_write(FIND, params=ASK, headers=ON, ctx=ctx)
-    assert [call.request.headers.get("X-Treg-Route-Verify") for call in sent] == ["true", "true"]
+    assert [call.request.headers.get("X-Treg-Route-Verify") for call in sent] == ["true"]

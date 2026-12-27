@@ -13,7 +13,7 @@ from httpx import AsyncClient
 from treg import crypto
 from treg.config import get_settings
 from treg.domain.identity import api_keys as managed_keys
-from treg.domain.identity.access import PUBLIC_DEMO_DOMAIN
+from treg.domain.identity.emails import PUBLIC_DEMO_DOMAIN
 from treg.infra.db import session_maker
 from treg.models import Membership, Org, User
 

@@ -33,6 +33,11 @@ def _scrape(**data: object) -> dict:
     (_scrape(statusCode=200, markdown=None), True),
     (_scrape(statusCode=200, markdown=[]), True),
     (_scrape(statusCode=200), True),
+    (_scrape(statusCode=200, html="<h1>Example Domain</h1>"), False),
+    (_scrape(statusCode=200, rawHtml="<h1>Example Domain</h1>"), False),
+    (_scrape(statusCode=404, html="<h1>Not Found</h1>"), True),
+    (_scrape(statusCode=200, html="", rawHtml=None), True),
+    (_scrape(statusCode=200, markdown="", html="<div id=app></div>"), True),
     (_scrape(statusCode=200, markdown={}), False),
     (_scrape(statusCode=200, markdown=0), False),
     ({"output": {"found": False, "data": None}, "costUsd": 0}, True),
@@ -40,7 +45,7 @@ def _scrape(**data: object) -> dict:
     ([], True),
     (None, True),
 ])
-def test_scrape_miss_reads_the_target_status_and_the_markdown(body, missed):
+def test_scrape_miss_reads_the_target_status_and_the_requested_formats(body, missed):
     assert anyapi.scrape_miss(None, _answer(body)) is missed
 
 

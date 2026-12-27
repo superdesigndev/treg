@@ -32,8 +32,11 @@ See the [Claude.ai setup guide](https://treg.to/connectors/claude).
 
 The Claude plugin directory bundle in `plugins/treg-claude/` also connects to `/mcp/`. Its
 connector-only skill comes from `CLAUDE_DIRECTORY_SKILL` in `scripts/build_plugin.py` and focuses
-on data APIs. The deprecated `/mcp/v2/` endpoint remains in maintenance-only compatibility mode
-for existing connections migrating to `/mcp/`.
+on data APIs.
+
+The old `/mcp/v2/` URL is an alias. Reconnect at `/mcp/` to replace the old OAuth grant, verify
+the selected team with `balance` and use `call` with the arguments previously passed to
+`catalog_call_read` or `catalog_call_write`.
 
 ## Listing runbook
 
