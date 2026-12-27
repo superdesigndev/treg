@@ -1,16 +1,21 @@
 """Private, content-addressed object storage. SDK imports stay inside the server factory."""
+import asyncio
 from collections.abc import AsyncIterator
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+import gzip
 import hashlib
 import re
 from typing import Protocol
+import zlib
 
 
 @dataclass(frozen=True)
 class ObjectInfo:
     content_hash: str
     size: int
+    stored_size: int | None = field(default=None, compare=False)   # bytes sent by a put
 
 
 R2_ENDPOINT_RE = re.compile(r"https://[0-9a-f]{32}(?:\.(?:eu|fedramp))?\.r2\.cloudflarestorage\.com")
@@ -87,6 +92,40 @@ _HTTP_STATUS = re.compile(
     r" - Server returned non-2xx status code: ([0-9]{3})\b")
 
 
+# A hash-named object holds the body itself or one gzip of it, under the same name: the SHA-256 of
+# the body. The name decides which one was read, never the first bytes, so an answer that is itself
+# gzip data is returned as it is.
+_GZIP_MAGIC = b"\x1f\x8b\x08"
+_GZIP_LEVEL = 6
+_COMPRESS_MIN_BYTES = 256
+_INLINE_BYTES = 16 * 1024
+# One thread, not the shared pool: that one also opens credentials for calls.
+_compressor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="archive-compress")
+
+
+def _compressed(body: bytes) -> bytes:
+    """The body as gzip when that is smaller, else the body."""
+    packed = gzip.compress(body, _GZIP_LEVEL, mtime=0)
+    return packed if len(packed) < len(body) else body
+
+
+def _body_of(stored: bytes, key: str, max_bytes: int) -> bytes:
+    """The body named `key`, from either stored form. Never expands past `max_bytes` + 1."""
+    if hashlib.sha256(stored).hexdigest() == key:
+        return stored
+    if not stored.startswith(_GZIP_MAGIC):
+        raise ObjectStoreError("hash_mismatch")
+    try:
+        body = zlib.decompressobj(wbits=31).decompress(stored, max_bytes + 1)
+    except zlib.error:
+        raise ObjectStoreError("hash_mismatch") from None
+    if len(body) > max_bytes:
+        raise ObjectStoreError("too_large")
+    if hashlib.sha256(body).hexdigest() != key:
+        raise ObjectStoreError("hash_mismatch")
+    return body
+
+
 def failure_reason(exc: Exception) -> str:
     if isinstance(exc, ObjectStoreError):
         return exc.reason if exc.reason in _FAILURE_REASONS else "store_error"
@@ -104,22 +143,32 @@ def exception_name(exc: Exception) -> str:
 
 
 class R2ObjectStore:
-    def __init__(self, client, max_body_bytes: int, *, auth_errors=(), status_errors=()):
+    def __init__(self, client, max_body_bytes: int, *, auth_errors=(), status_errors=(),
+                 compress: bool = False):
         self._client, self._max_bytes = client, max_body_bytes
+        self._compress = compress   # hash-named puts only; every get reads both forms
         self._auth_errors = (PermissionError, *auth_errors)
         self._status_errors = status_errors
 
     async def put(self, body: bytes, *, content_hash: str | None = None) -> ObjectInfo:
         key = _key(content_hash) if content_hash is not None else hashlib.sha256(body).hexdigest()
-        await self._put(key, body)
-        return ObjectInfo(key, len(body))
+        stored = body
+        if self._compress and _COMPRESS_MIN_BYTES <= len(body) <= self._max_bytes:
+            stored = (_compressed(body) if len(body) <= _INLINE_BYTES else
+                      await asyncio.get_running_loop().run_in_executor(_compressor, _compressed, body))
+        if stored is body:
+            await self._put(key, body)
+        else:
+            # Never Content-Encoding: HTTP clients would undo it on their own, some of them unbounded.
+            await self._put(key, stored, content_type="application/gzip")
+        return ObjectInfo(key, len(body), len(stored))
 
-    async def _put(self, key: str, body: bytes) -> None:
+    async def _put(self, key: str, body: bytes, *, content_type: str = "application/octet-stream") -> None:
         if len(body) > self._max_bytes:
             raise ValueError("object body too large")
         try:
             await self._client.put_async(
-                key, body, attributes={"Content-Type": "application/octet-stream"}, use_multipart=False)
+                key, body, attributes={"Content-Type": content_type}, use_multipart=False)
         except Exception as exc:  # noqa: BLE001 - wrap every storage failure; from None keeps keys out
             raise self._failure(exc) from None
 
@@ -140,6 +189,7 @@ class R2ObjectStore:
             raise self._failure(exc) from None
 
     async def head(self, content_hash: str) -> ObjectInfo | None:
+        """`size` is what the store holds, so less than the body's for a compressed object."""
         key = _key(content_hash)
         try:
             meta = await self._client.head_async(key)
@@ -151,10 +201,12 @@ class R2ObjectStore:
 
     async def get(self, content_hash: str) -> bytes | None:
         key = _key(content_hash)
-        body = await self._get(key)
-        if body is not None and hashlib.sha256(body).hexdigest() != key:
-            raise ObjectStoreError("hash_mismatch")
-        return body
+        stored = await self._get(key)
+        if stored is None:
+            return None
+        if stored.startswith(_GZIP_MAGIC) and len(stored) > _INLINE_BYTES:
+            return await asyncio.to_thread(_body_of, stored, key, self._max_bytes)
+        return _body_of(stored, key, self._max_bytes)
 
     async def delete(self, content_hash: str) -> None:
         """Remove one archive body. The only delete the store offers, used by the erasure sweep
@@ -286,9 +338,9 @@ class R2ObjectStore:
         return ObjectStoreError(reason, exception_type=type(exc).__name__)
 
 
-def build_r2(settings, *, max_body_bytes: int, timeout_s: float) -> R2ObjectStore:
+def build_r2(settings, *, max_body_bytes: int, timeout_s: float, compress: bool = False) -> R2ObjectStore:
     """A store on the archive's bucket and credentials. `timeout_s` bounds a whole request,
-    body transfer included."""
+    body transfer included. `compress` covers hash-named puts, never named objects."""
     from obstore.exceptions import GenericError, PermissionDeniedError, UnauthenticatedError
     from obstore.store import S3Store
 
@@ -303,7 +355,8 @@ def build_r2(settings, *, max_body_bytes: int, timeout_s: float) -> R2ObjectStor
         client_options={"timeout": f"{timeout_s}s", "connect_timeout": f"{timeout_s}s"},
         retry_config={"max_retries": 0})
     return R2ObjectStore(client, max_body_bytes,
-                         auth_errors=(PermissionDeniedError, UnauthenticatedError), status_errors=(GenericError,))
+                         auth_errors=(PermissionDeniedError, UnauthenticatedError), status_errors=(GenericError,),
+                         compress=compress)
 
 
 @asynccontextmanager
@@ -311,4 +364,5 @@ async def open_r2(settings):
     # One shared Rust HTTP pool for the lifespan. S3Store has no explicit close operation;
     # dropping the store after archive drains releases its client and pool.
     yield build_r2(settings, max_body_bytes=settings.archive_max_body_bytes,
-                   timeout_s=max(settings.archive_r2_timeout_s, settings.archive_r2_read_timeout_s))
+                   timeout_s=max(settings.archive_r2_timeout_s, settings.archive_r2_read_timeout_s),
+                   compress=settings.archive_body_compress)

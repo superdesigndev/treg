@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Opt-in dev-bucket smoke: PUT, HEAD, GET. Leaves one tiny content-addressed object.
+"""Opt-in dev-bucket smoke: PUT, HEAD, GET. Leaves two tiny content-addressed objects.
 
 TREG_ARCHIVE_OBJECT_STORE_* credentials must refer to the explicitly named dev/test bucket.
 Run with: uv run --extra server python scripts/smoke_archive_r2.py
@@ -32,7 +32,15 @@ async def run():
         assert uploaded.content_hash == digest
         assert await store.head(digest) == uploaded
         assert await store.get(digest) == body
-    print('PASS: upload checksum, HEAD, and exact GET verified in dev bucket')
+    # The compressed form over the real wire: what is stored is smaller, what is read is the same.
+    body = b'treg archive R2 dev smoke, compressed v1\n' * 1000
+    async with open_r2(settings.model_copy(update={'archive_body_compress': True})) as store:
+        uploaded = await store.put(body)
+        assert uploaded.stored_size < len(body)
+        assert (await store.head(uploaded.content_hash)).size == uploaded.stored_size
+    async with open_r2(settings) as store:
+        assert await store.get(uploaded.content_hash) == body
+    print('PASS: upload checksum, HEAD, and exact GET verified, plain and compressed, in dev bucket')
 
 
 if __name__ == '__main__':
