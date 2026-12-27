@@ -2812,8 +2812,8 @@ SHAPERS = OAuthProvider(
         "Open Account → API keys, create a key, and copy it. Keys look like sk_dm_…",
     ),
     setup_note=(
-        "Tool calls spend monthly company credits (find_candidates 25, find_similar_projects 3, "
-        "get_profile 1). POST /mcp initialize is free and is the connect probe. Alternatively pay "
+        "Tool calls spend monthly company credits (find_candidates 15, find_similar_projects 3, "
+        "get_profile 2). POST /mcp initialize is free and is the connect probe. Alternatively pay "
         "per call in USDC via x402 without a key — treg injects the key, so BYOK uses credits."
     ),
     auth_uri="", token_uri="",
