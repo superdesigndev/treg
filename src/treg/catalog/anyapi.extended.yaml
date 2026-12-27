@@ -2577,6 +2577,10 @@ endpoints:
         type: string
         required: false
         note: Comma-separated two-letter country codes (e.g. "US,CA,MX").
+      cursor:
+        type: string
+        required: false
+        note: Opaque pagination cursor from a previous response's `nextCursor`; omit for the first page.
       endDate:
         type: string
         required: false
@@ -2588,7 +2592,7 @@ endpoints:
       paginationToken:
         type: string
         required: false
-        note: Opaque pagination token from a previous response's nextCursor.
+        note: Legacy pagination alias. Prefer `cursor`; omit both fields for the first page.
       startDate:
         type: string
         required: false
