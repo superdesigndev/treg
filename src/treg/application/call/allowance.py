@@ -1280,16 +1280,19 @@ class _ChargeWriter:
             # its transaction at the first write: there the insert comes first and the hold is
             # read under the write lock it took.
             row_locks = db.get_bind().dialect.name == "postgresql"
-            holds = await allowance.holds_behind(db, [org_id]) if row_locks else {}
+            if row_locks:
+                there, behind = await allowance.team_and_hold_behind(db, org_id)
+            else:
+                there, behind = await allowance.team_exists(db, org_id), None
             # A charge admitted for a team that has been deleted is nobody's: neither queued
             # nor marked as a paid question.
-            if not await allowance.team_exists(db, org_id):
+            if not there:
                 log.error("allowance_charges_orphaned org_id=%s dropped=%s: the team they were "
                           "admitted for has been deleted", org_id, len(rows))
                 return False
             new = await allowance.record_charges(db, [charge for charge, _ in rows])
             if not row_locks:
-                holds = await allowance.holds_behind(db, [org_id])
+                behind = (await allowance.holds_behind(db, [org_id])).get(org_id)
             # A row that was already there was committed by an earlier attempt, which marked its
             # paid question too. On a rewrite, so was a row that is new only because the earlier
             # attempt's row has been applied and deleted since: its call has a settle entry, and
@@ -1301,7 +1304,7 @@ class _ChargeWriter:
                 await archive.note_org_uses_in_transaction(db, uses)
             await db.commit()
         return any(_overran(charge)
-                   or (charge.epoch is not None and holds.get(org_id) != charge.epoch)
+                   or (charge.epoch is not None and behind != charge.epoch)
                    for charge, _ in rows)
 
 

@@ -266,6 +266,18 @@ async def holds_behind(db: AsyncSession, org_ids: Sequence[int]) -> dict[int, in
     return {row.org_id: _epoch_of(row.created_at) for row in rows}
 
 
+async def team_and_hold_behind(db: AsyncSession, org_id: int) -> tuple[bool, int | None]:
+    """`team_exists` and `holds_behind` for one team, read together, for PostgreSQL's charge
+    writer: whether there is a team to charge, and the epoch of its allowance hold. The guard comes
+    first, in a statement of its own: a read that waited for it would answer from before the wait."""
+    with money_stage(db, "lock_allowance"):
+        await team_guard.share(db, org_id, guard=team_guard.HOLD_GUARD)
+        team, opened = (await db.execute(select(
+            select(Org.id).where(Org.id == org_id).scalar_subquery(),
+            select(Hold.created_at).where(Hold.id == allowance_id(org_id)).scalar_subquery()))).one()
+    return team is not None, None if opened is None else _epoch_of(opened)
+
+
 async def _guard_hold(db: AsyncSession, org_id: int) -> None:
     """Wait for every charge write of the team in progress and keep new ones out until this
     transaction ends: for an operation that may delete the team's allowance hold, before it
