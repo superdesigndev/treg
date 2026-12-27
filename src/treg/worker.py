@@ -13,6 +13,8 @@
     treg-worker billing autotopup-blocked [--min-refusals 20]   # paying teams their own auto top-up refuses (hourly)
     treg-worker lifecycle free-credit-used-up [--limit 200] [--lookback-hours 3]   # owners of unpaid teams out of free credit (hourly)
     treg-worker lifecycle balance-refused [--dry-run]   # owners of refused teams with a saved card and auto top-up off (hourly)
+    treg-worker lifecycle second-day [--dry-run]     # owners whose team called on one day, two days ago (every 5 minutes)
+    treg-worker lifecycle second-day-results         # who called again in the 7 days after: emailed against not emailed
     treg-worker spend rollup [--max-rows 50000]      # fold new ledger settles into per-key daily spend
     treg-worker usage rollup [--max-rows 500000]     # fold new audit rows into per-member daily call counts
     treg-worker usage keep-last-seen [--on-primary]  # keep the last activity of members and teams idle since before that
@@ -626,6 +628,25 @@ async def _lifecycle_balance_refused(args) -> int:
     await verify_db()
     print(json.dumps(await lifecycle_email.run_refused(
         limit=args.limit, lookback_s=args.lookback_hours * 3600, dry_run=args.dry_run), sort_keys=True))
+    return 0
+
+
+async def _lifecycle_second_day(args) -> int:
+    from .application import lifecycle_email
+    from .infra.db import verify_db
+
+    await verify_db()
+    print(json.dumps(await lifecycle_email.run_second_day(limit=args.limit, dry_run=args.dry_run),
+                     sort_keys=True))
+    return 0
+
+
+async def _lifecycle_second_day_results(args) -> int:
+    from .application import lifecycle_email
+    from .infra.db import verify_db
+
+    await verify_db()
+    print(json.dumps(await lifecycle_email.second_day_results(), sort_keys=True))
     return 0
 
 
@@ -1295,6 +1316,15 @@ def main(argv: list[str] | None = None) -> int:
                           help="balance refusals this recent count")
     lrefused.add_argument("--dry-run", action="store_true", help="count who would be emailed; send and write nothing")
     lrefused.set_defaults(fn=_lifecycle_balance_refused)
+    lsecond = lifecyclesub.add_parser("second-day",
+                                      help="email owners of new teams that called on one day only, two days ago")
+    lsecond.add_argument("--limit", type=_positive_int, default=200, help="emails to send in one run at most")
+    lsecond.add_argument("--dry-run", action="store_true",
+                         help="count the teams due in the last 24 hours, per group; send and write nothing")
+    lsecond.set_defaults(fn=_lifecycle_second_day)
+    lresults = lifecyclesub.add_parser("second-day-results",
+                                       help="who called again within 7 days, emailed teams against the comparison group")
+    lresults.set_defaults(fn=_lifecycle_second_day_results)
     usage = sub.add_parser("usage", help="call-count read models derived from the audit table")
     usagesub = usage.add_subparsers(dest="cmd", required=True)
     urollup = usagesub.add_parser("rollup", help="fold new audit rows into per-member, per-tool, per-day call counts")

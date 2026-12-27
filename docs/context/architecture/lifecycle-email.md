@@ -10,6 +10,7 @@ sources:
   - src/treg/alembic/versions/0142_lifecycle_email.py
   - tests/test_lifecycle_email.py
   - tests/test_lifecycle_balance_refused.py
+  - tests/test_lifecycle_second_day.py
 ---
 
 # Lifecycle email
@@ -86,11 +87,52 @@ money calls in flight hold; the job's (`_balance`) counts the whole allowance ho
 cannot see the counter. The job's is never the lower one, so every team it emails is under the
 banner's limit too.
 
+## `second_day`
+
+Who: the first owner of a new team (created in the last `NEW_TEAM_S`, ten days) that called on one
+UTC day only, had at least one answer (`org.first_call_at`, on that day), never paid and holds nine tenths
+of its free credit (`_credit_left`). The text is fixed; it says what kind of job the agent did and names
+a related one. Off until `TREG_LIFECYCLE_SECOND_DAY_ENABLED` is true and the sender is set.
+
+Left out, on top of the reach rules above: a team without signup credit; an owner on a blocked email domain; an owner with another team that
+called, bought credit or was suspended; an owner with any `LifecycleEmail` row in the last `RECENT_S`
+(seven days). One person gets this email once, whichever team it is about. Just before each send, the replica
+is asked for a call after the last one known, and the primary for everything else. A free call
+(`<id>:free`) leaves no call record, so a team that came back only with those is not recognised.
+
+**When.** The text says "two days ago", so a team is due only from exactly 48 hours after its last call
+to the end of that quarter of an hour (`_due`): every time zone's midnight falls on a quarter hour, so the
+date did not change for any reader in between (a clock change aside). Schedule it every five minutes, off
+the quarter (`2-57/5 * * * *`). A team whose last call fell in the last minutes of a quarter is missed, in
+either group alike; it is not sent late.
+
+**Groups** (`second_day_group`), from a hash of the team id, `TREG_LIFECYCLE_SECOND_DAY_COMPARISON_PERCENT`
+(50) of the teams never get the email, `TREG_LIFECYCLE_SECOND_DAY_EMAIL_PERCENT` (50) get it; with
+smaller shares nothing is written about the rest. **Neither setting may change during a test**: a team could change side before
+it is recorded, and the weeks would no longer hold the same mix. When the two exceed 100, the comparison group keeps its share. A comparison team is recorded at the moment and
+after the checks an emailed one is, as a `LifecycleEmail` row with step 0, which is no email. It counts as one in
+the seven-day rule, so both groups lose the same people. An email
+the mail provider refused keeps its row without a message id: it is not tried again, and the team still counts as
+emailed, so a refusal does not remove teams from one group only.
+
+**Result.** `treg-worker lifecycle second-day-results` counts whole UTC days: a team came back if it called on the
+day it was recorded (it had not called yet that day) or on one of the `MEASURED_DAYS` (seven) after it, and is counted
+once those days are over. The groups are compared inside each week of recording; `difference_points` combines the
+weeks by size (Mantel-Haenszel).
+
+**Words.** `email.JOBS` holds the sentence per kind of tool. The kind comes from the catalog platform of the
+tool in use at the last call, and only when that kind was also charged that day, which proves it answered
+(`_since_last_call`). Any other tool, the team's own and own-account ones included, gets the general sentence, and so does
+a day on which anyone but the receiver made a call, an agent with its own identity included: the owner is not told
+what another member did.
+
+`--dry-run` counts, on or off, the teams due in the last 24 hours, per group, and writes nothing.
+
 ## Sending once
 
 A step is claimed before Resend is asked: a `LifecycleEmail` row, unique on person, flow and step.
 Resend gets an `Idempotency-Key` naming the same three. Accepted, the row takes Resend's id; refused,
-the row is deleted and the next run tries again. A row without an id is a send whose outcome is
+the row is deleted and the next run tries again (`second_day` keeps it instead). A row without an id is a send whose outcome is
 unknown (the process stopped between the two); it is never retried, so nobody gets a step twice.
 
 `--limit` bounds the emails one run sends. Off while `TREG_LIFECYCLE_EMAIL_FROM` is empty;

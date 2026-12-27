@@ -2067,7 +2067,12 @@ class Settings(BaseSettings):
     updates_resend_api_key: str = ""
     # `treg-worker lifecycle balance-refused` sends only while this is true as well; its dry run always counts.
     lifecycle_balance_refused_enabled: bool = False
-    # The dashboard banner for the same teams, apart from the email.
+    # `treg-worker lifecycle second-day` sends only while this is true as well. Percent of teams that get
+    # it, and percent in the comparison group, which never does. Neither may change during a test.
+    lifecycle_second_day_enabled: bool = False
+    lifecycle_second_day_email_percent: int = 50
+    lifecycle_second_day_comparison_percent: int = 50
+    # The dashboard banner for the same teams as `balance-refused`, apart from the email.
     balance_refused_banner_enabled: bool = False
 
 
