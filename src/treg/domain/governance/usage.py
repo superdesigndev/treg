@@ -52,7 +52,9 @@ async def take_daily_slot(db: AsyncSession | AsyncConnection, membership_id: int
 
     The WHERE is the check and the SET is the count, so N concurrent calls cannot each read a
     compliant figure and together overshoot - the same idiom as `money.reserve`. The first event
-    of a new UTC day resets the counter to 1 instead of adding to yesterday. A refused event is not
+    of a new UTC day resets the counter to 1 instead of adding to yesterday. An event that waited
+    for the row past midnight and finds the new day's count is admitted and leaves that count as it
+    is: it belongs to the day that ended. A refused event is not
     counted: the counter is "admitted today", so a capped member hammering the gate reads exactly
     `cap`, not a runaway number. Does not commit; the caller's transaction owns it. A busy member's
     row is a lock every one of their calls queues on, so the call gate runs this on an autocommit
@@ -65,7 +67,11 @@ async def take_daily_slot(db: AsyncSession | AsyncConnection, membership_id: int
     result = await db.execute(
         update(Membership)
         .where(Membership.id == membership_id, used_today < cap)
-        .values(calls_today=used_today + 1, calls_today_day=today)
+        .values(
+            calls_today=case((Membership.calls_today_day > today, Membership.calls_today),
+                             else_=used_today + 1),
+            calls_today_day=case((Membership.calls_today_day > today, Membership.calls_today_day),
+                                 else_=today))
     )
     return result.rowcount == 1
 

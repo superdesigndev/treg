@@ -1904,7 +1904,12 @@ through `PATCH /orgs/{id}/settings` (0 = follow the default) and reads it with `
 ONE primary-key read of `Org.spent_today_micro` / `spent_today_day`. `domain/money` keeps that counter
 inside the same UPDATE that moves the balance: reserve adds the estimate, settle adds the consumed
 amount and removes the estimate, release removes the estimate, each only when the hold was opened
-today. The first movement of a new UTC day resets it (`_spent_today_values`). A journal aggregate
+today. The first movement of a new UTC day resets it, and the day never moves backwards
+(`_spent_today_values`): a movement that waited for the team's row past midnight and finds the new
+day there leaves that counter alone, because its amount belongs to the day that ended. One instant
+per movement decides the counter's day, whether its hold was counted that day, and the time on the
+settle entry or the hold it opens; two clock reads could straddle midnight and disagree with the
+journal. A journal aggregate
 cannot replace it: a busy org's rows touch most heap pages of the day, so no index makes the
 aggregate cheaper than reading the day. `spent_today_from_ledger` computes the same number for
 reconciliation, and `tests/test_daily_spend_counter.py` asserts they agree.

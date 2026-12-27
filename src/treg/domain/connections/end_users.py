@@ -40,11 +40,15 @@ def effective_limit(own: int | None, team: int | None) -> int | None:
 
 async def take_call_slot(db: AsyncSession, end_user_id: int, cap: int, today: date) -> bool:
     """Count one call against the end user's daily limit, or say no. One conditional UPDATE, so
-    calls at the same moment cannot pass the limit together. Does not commit."""
+    calls at the same moment cannot pass the limit together. A call that waited for the row past
+    midnight and finds the new day's count leaves it as it is. Does not commit."""
     used = case((EndUser.calls_today_day == today, EndUser.calls_today), else_=0)
     result = await db.execute(
         update(EndUser).where(EndUser.id == end_user_id, used < cap)
-        .values(calls_today=used + 1, calls_today_day=today))
+        .values(
+            calls_today=case((EndUser.calls_today_day > today, EndUser.calls_today), else_=used + 1),
+            calls_today_day=case((EndUser.calls_today_day > today, EndUser.calls_today_day),
+                                 else_=today)))
     return result.rowcount == 1
 
 
