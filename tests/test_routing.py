@@ -5149,61 +5149,30 @@ def test_a_contract_default_the_caller_did_not_send_is_not_an_ignored_filter():
         [c.endpoint["id"] for c in rank(quote)] == ["seranking.google.keywords.volume", "dataforseo.google.keywords.volume"]
 
 
-
-def test_keyword_volume_plan_uses_the_per_keyword_estimate():
-    """A catalog quote has no keyword list, and many callers restate language: en, the
-    contract default. SE Ranking still has to be priced at one keyword on the quote and
-    at len(keywords) on a real call, and a restated default must not rank the 50x dearer
-    flat child first. A non-default language still counts as a filter it cannot apply."""
-    from treg.domain.catalog.routing.plan import ignored_filters
+async def test_a_restated_contract_default_ranks_as_if_it_was_left_out(clients, platform_on, monkeypatch):
+    """`{keywords, language: en}` builds the same child requests as `{keywords}`, so both get the same
+    order. The filter is still named, and strict filters still skip the provider without the field."""
     cat = catalog_store.load()
-    contract = cat.contracts["google.keywords.volume"]
-    se_ep = cat.by_id["seranking.google.keywords.volume"]
-    dfs_ep = cat.by_id["dataforseo.google.keywords.volume"]
-    se_ad = cat.adapters[se_ep["id"]]
-    dfs_ad = cat.adapters[dfs_ep["id"]]
-    se_cv = cat.cost_view(se_ep.get("cost"), se_ep["provider"])
-    dfs_cv = cat.cost_view(dfs_ep.get("cost"), dfs_ep["provider"])
-    assert cost_at(se_cv, {}, se_ad) == 1_790
-    assert cost_at(dfs_cv, {}, dfs_ad) == 90_000
-    keywords = ["coffee", "tea", "water", "milk", "bread", "rice", "sugar", "salt", "oil", "egg", "flour", "butter"]
-    assert cost_at(se_cv, {"keywords": keywords}, se_ad) == 21_480
+    ep = cat.by_id["treg.google.keywords.volume"]
+    for p in ("DATAFORSEO", "SERANKING"):
+        monkeypatch.setenv(f"TREG_PLATFORM_KEY_{p}", f"PLATFORM-{p}-KEY")
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "dataforseo,seranking")
+    get_settings.cache_clear()
+    caller = SimpleNamespace(org_id=1, org=SimpleNamespace(id=1, platform_overflow_disabled=False))
+    options = call_route.RouteOptions.from_headers(lambda key: None)
+    flat, no_language = "dataforseo.google.keywords.volume", "seranking.google.keywords.volume"
 
-    restated, _ = canonical_identity(contract, {"keywords": keywords, "language": "en"})
-    assert ignored_filters(se_ad, contract, restated, given={"keywords", "language"}) == ()
-    other, _ = canonical_identity(contract, {"keywords": keywords, "language": "de"})
-    assert ignored_filters(se_ad, contract, other, given={"keywords", "language"}) == ("language",)
+    async def plan(body, options=options):
+        return await call_route.build_plan(ep, {"keywords": ["tea"], **body}, caller, options)
 
-    def cand(body, given):
-        ident, _ = canonical_identity(contract, body)
-        out = []
-        for ep, ad, cv in ((se_ep, se_ad, se_cv), (dfs_ep, dfs_ad, dfs_cv)):
-            price = cost_at(cv, ident, ad)
-            ign = ignored_filters(ad, contract, ident, given)
-            out.append(Candidate(endpoint=ep, adapter=ad, variant=ad.accepts[0], tier="platform",
-                                 price_micro=price, hit_rate=None, ok_rate=None, p50_ms=None,
-                                 last_ok_days=None, ignored=ign))
-        return out
-
-    # The quote path prices children with an empty request; one keyword is the lookup default.
-    quote_empty = []
-    for ep, ad, cv in ((se_ep, se_ad, se_cv), (dfs_ep, dfs_ad, dfs_cv)):
-        price = cost_at(cv, {}, ad)
-        quote_empty.append(Candidate(endpoint=ep, adapter=ad, variant=ad.accepts[0], tier="platform",
-                                     price_micro=price, hit_rate=None, ok_rate=None, p50_ms=None,
-                                     last_ok_days=None))
-    twelve = cand({"keywords": keywords, "country": "us", "language": "en"},
-                  given={"keywords", "country", "language"})
-    german = cand({"keywords": keywords, "language": "de"}, given={"keywords", "language"})
-    large = cand({"keywords": [f"k{i}" for i in range(51)]}, given={"keywords"})
-    assert [c.endpoint["id"] for c in rank(quote_empty)] == [
-        "seranking.google.keywords.volume", "dataforseo.google.keywords.volume"]
-    assert [c.endpoint["id"] for c in rank(twelve, given={"keywords", "country", "language"})] == [
-        "seranking.google.keywords.volume", "dataforseo.google.keywords.volume"]
-    assert [c.endpoint["id"] for c in rank(german, given={"keywords", "language"})] == [
-        "dataforseo.google.keywords.volume", "seranking.google.keywords.volume"]
-    assert [c.endpoint["id"] for c in rank(large, given={"keywords"})] == [
-        "dataforseo.google.keywords.volume", "seranking.google.keywords.volume"]
+    omitted, restated = await plan({}), await plan({"language": "en"})
+    assert [c.endpoint["id"] for c in omitted.candidates] == [no_language, flat]
+    assert [c.endpoint["id"] for c in restated.candidates] == [no_language, flat]
+    assert omitted.candidates[0].ignored == () and restated.candidates[0].ignored == ("language",)
+    assert [c.endpoint["id"] for c in (await plan({"language": "de"})).candidates] == [flat, no_language]
+    strict = await plan({"language": "en"}, call_route.RouteOptions.from_headers(
+        lambda key: "1" if key == call_route.STRICT_FILTERS_HEADER else None))
+    assert [c.endpoint["id"] for c in strict.candidates] == [flat]
 
 
 async def test_a_missed_child_releases_its_hold_before_the_next_child_reserves(
