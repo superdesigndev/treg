@@ -21,8 +21,17 @@ ROOT = WEB.parents[2]
 async def test_tutorial_offers_current_docs_without_losing_the_walkthrough(clients: AsyncClient):
     page = await clients.get("/tutorial", follow_redirects=False)
     assert page.status_code == 200
-    assert 'href="https://docs.treg.to">Open Treg Docs</a>' in page.text
+    head, body = page.text.split("<body>", 1)
+    assert 'href="/media/landing/launch-bar.css"' in head
+    announcement, _ = body.split('<header class="top">', 1)
+    assert announcement.strip().startswith('<aside class="launch-bar"')
+    assert 'data-dismiss-key="treg_launch_bar_dismissed_docs_move"' in announcement
+    assert 'href="https://docs.treg.to"' in announcement
+    assert "Moved to docs.treg.to" in announcement
+    assert 'src="/media/landing/launch-bar.js"' in announcement
     assert re.search(r'src="/tutorial\.js\?v=\d+"', page.text)
+    for asset in ("launch-bar.css", "launch-bar.js"):
+        assert (await clients.get(f"/media/landing/{asset}")).status_code == 200
 
 
 async def test_docs_and_api_links_stay_distinct_outside_the_api_reference(clients: AsyncClient):
