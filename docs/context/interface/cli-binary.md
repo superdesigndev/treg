@@ -122,6 +122,32 @@ again, on the channel its config names, and never falls back to the Python CLI.
   migrates). Fields this version does not know are kept in their order, so a newer writer's
   additions survive; `channel` and `auto_update` are the binary's own. `admin_token`, the retired
   admin command's secret, is removed on save. `ad-link` beside it is the Python CLI's file too.
+- **Sign-in (binary only).** The frozen Python CLI saves before its best-effort team lookup.
+  The binary verifies `--token` with `/auth/me` and uses only the fresh credential or session
+  throughout login. Email and GitHub select an explicit `--org` from `/orgs` before the active
+  team and exchange the new session cookie for its Default key. A missing or inaccessible
+  target leaves the saved login unchanged, including under `--source`. Only a successful empty
+  list without a target saves a teamless credential.
+- **Browser pairing (binary only).** Poll until the pairing expires (ten minutes by default),
+  once a second for three minutes, then every three seconds. A token pinned to the approved
+  team is ready to save. Refuse conflicting claims or an explicit `--org` for a different
+  team. Legacy credentials still use `/auth/cli-token`, keeping the polled token on a 404.
+- **Team selection (binary only).** `--org` and `TREG_ORG` select a team for one command.
+  Check an Additional or Agent key's own team with `/auth/me` before acting, including before
+  MCP installation. Keep a temporary Default key and canonical team slug in memory only.
+  Account changes such as logout and team creation bypass that exchange. `org use` saves the
+  canonical slug after a rename and `org ls` honors the registry's active marker. A disabled
+  destination key leaves the old login intact whether the exchange returns 200 or 409.
+  `TREG_TOKEN` never inherits the saved team. With it, `org use` refuses and `org create`
+  leaves the local login alone. Explicit login still saves the newly authenticated identity.
+- **Identity and refusals (binary only).** `whoami` trusts `/auth/me`, including an agent's
+  team and role, consulting `/orgs` only for a missing team. A failed lookup never displays
+  cached identity. `feedback`, `review` and `mark` keep a single JSON error line and add
+  recovery advice for recognized key, SSO and suspension refusals.
+- **Uploads and OAuth (binary only).** A registry 401 or 403 stops a batch immediately.
+  Failed uploads exit 1 and are excluded from the registered items. Existing items skipped
+  on conflict are not failures. Both OAuth connection paths stop polling on a 4xx except
+  429, and retry pending responses and transient server errors.
 - **Affiliate partner code (binary only).** `treg login --ref`, `treg org create --ref`, `TREG_REF`
   and the `ref` file beside the config (left by `install.sh --ref` or `install-bin.sh --ref`) exist
   only in the binary; the frozen Python CLI has none of them. `commands/ref.go` validates the code,
@@ -134,6 +160,9 @@ again, on the channel its config names, and never falls back to the Python CLI.
   JSON and shows `daily_free` only under `--json`.
 - **GitHub device sign-in (binary only).** `treg login --github [--source NAME]` exists only in the
   binary; it prints GitHub's code, opens `github.com/login/device` and polls at GitHub's interval.
+  With `--source`, a person still without a team gets a first one, named after their email, or "My
+  team" when the registry refuses that name as reserved: the tool that started the sign-in copies
+  the saved token, and a token without a team cannot call.
 - **Requests.** `api/url.go` reproduces httpx's encoding, the only one the registry and every
   upstream behind `/call/` have seen: dot segments resolved after the path joins the base URL,
   existing `%XX` kept, everything outside httpx's `PATH_SAFE` percent-encoded; the query is
@@ -142,10 +171,15 @@ again, on the channel its config names, and never falls back to the Python CLI.
   request, the login, MCP and telemetry ones included. The proxy is httpx's: the `*_proxy`
   environment variables when any is set, else the macOS or Windows system proxy with its
   exceptions (`api/proxy.go`); a loopback host is never proxied.
-- **Output.** stdout carries the answer and treg's lines go to stderr, as in [cli](cli.md). Under
-  `--json` stdout is exactly one JSON value and stderr only a note for a person (the large-answer
-  hint, a byte-order mark taken off `--data`) or a failure with no answer to wrap, so a caller
-  reads stdout and the exit status, never whether stderr is empty. A JSON
+- **Output.** stdout carries the answer and treg's lines go to stderr, as in [cli](cli.md). In text
+  a refusal goes to stderr too, whoever decided it (the Python CLI printed the registry's on
+  stdout). Two exceptions keep it on stdout: `call`, whose body is the provider's answer whatever
+  its status, and `feedback`, `review` and `mark`, which always answer in JSON. Under
+  `--json` stdout is one JSON value, on failure as on success: the registry's refusal as sent, or
+  for one the CLI decided (`output.Refuse`) `{"detail": {"code", "error", "hint"}}` with `code`
+  `usage_error`, `unreachable` or `command_failed`. stderr then holds only a note for a person (the
+  large-answer hint, a byte-order mark taken off `--data`) or what followed an answer already
+  printed, so a caller reads stdout and the exit status, never whether stderr is empty. A JSON
   body is re-indented by two spaces like the Python CLI's, but strings and numbers keep the
   upstream's spelling (the Python CLI escapes non-ASCII as `\uXXXX` and normalizes numbers): the
   parsed values are equal, the bytes are not. treg's own lines use a plain dash where the Python
@@ -160,8 +194,13 @@ again, on the channel its config names, and never falls back to the Python CLI.
   tests and the call parity suite check both forms.
 - **Views.** Bare `treg`, `catalog`, `balance` and `feedback get` send `X-Treg-View: 1` and print
   the registry's `text`; `--json` prints its `data` ([api](api.md), "Views"). A registry without
-  views gets its JSON printed and one stderr line saying so. The client prints only what the
+  views gets its JSON printed and one stderr line saying so. Catalog search sends
+  `X-Treg-Catalog-Output` (`text` or `json`) to distinguish which half it will print, and under
+  `--json` without `--full` (binary only) `X-Treg-Catalog-Rows: brief`. The client prints only what the
   registry cannot know: the `treg:` line (version and path) and a `registry:` line off treg.to.
+  The `balance` view prints `signup_credit_note` when the registry sends it (an owner whose account
+  was left without signup credit, on a team with nothing to spend); the frozen Python CLI builds its own text
+  and shows that member only under `--json`.
 - **`call --await`** follows the registry's task (`/tasks/{call_id}`, [tasks](../architecture/tasks.md))
   and never reads `X-Treg-Async` itself; a registry without the task endpoint gets exit 1 naming it and the registry release that has it.
 - **Bodies and files.** JSON is `encoding/json/v2`, and `internal/ojson` the values whose member
@@ -179,15 +218,21 @@ again, on the channel its config names, and never falls back to the Python CLI.
   normalized.
   `treg host` takes the media type from the extension: its own table for the image, audio and video
   formats vendors fetch, else the system's (`mime.TypeByExtension`).
+- **Agent key rotation (`org agent-new`).** Omitted settings take the registry defaults on creation and
+  stay unchanged on rotation. The frozen Python CLI always sends a role, daily call cap, local-run
+  setting and tool access. Without a tool flag, the binary omits `tool_access` on Enter or when
+  there is no terminal. Choosing all tools sends `null`, choosing none sends `[]`, and
+  cancelling stops the command before it creates or rotates a key.
 - **Prompts.** A command asks only where the Python CLI asks, and only a person at a terminal
   (`internal/prompt`): the tool-access checklist of `org agent-new`, a pasted key read without echo
-  from the controlling terminal, the auto top-up consent. Without a terminal the access is every
-  tool, a pasted-key connect needs `--key-stdin`, and the consent is no, even for a `y` piped in;
-  no command reads an agent's idle pipe.
+  from the controlling terminal, the auto top-up consent. Without a terminal a pasted-key connect
+  needs `--key-stdin` and the consent is no, even for a `y` piped in. No command reads an agent's
+  idle pipe.
 - **Commands only the binary has.** `treg mark` and `treg review --rows`
   ([feedback](../architecture/feedback.md), "Call marks" and "Call reviews"). The binary sends
-  `X-Treg-Hints: review,mark,feedback`. It prints the registry's `X-Treg-Hint-Text` when sent
-  (under `--json`, `_treg.hint_text`) and uses built-in review and feedback lines otherwise.
+  `X-Treg-Hints: review,mark,feedback,notice`. It prints the registry's `X-Treg-Hint-Text` when sent
+  (under `--json`, `_treg.hint_text`), as `user_notice: ...` when `X-Treg-Hint-Audience` is `user`
+  (`_treg.user_notice`), and uses built-in review and feedback lines otherwise.
   The frozen Python CLI sends no declaration and prints its own review and feedback lines.
 - **`treg --skill` (binary only)** prints the registry's current `/skill.md` and writes nothing, for an
   agent with no copy or an old one: an installed copy is refreshed only by the installer, `treg update`

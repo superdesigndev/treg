@@ -17,6 +17,7 @@ ENTRY_MODULES = {
         "rules",
         "segment_lookup",
         "segments",
+        "x_operators",
     },
     "treg.domain.catalog.schema": {"paths"},
 }

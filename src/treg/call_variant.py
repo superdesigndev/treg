@@ -12,8 +12,12 @@ SPONSORED = "free"
 SPONSORED_OUTCOME = "x-treg-sponsored-outcome"
 ROUTE_HEADER = "x-treg-route"
 ROUTE_VARIANTS = ("pro", "flash")
-# The route variant a call that asks for none gets: its rules are the ones without a variant.
-DEFAULT_ROUTE = "flash"
+# The route variant a paid call that names none runs (`route._default_route`). A free call (`:free`,
+# `X-Treg-Route: free`) names none and runs the base rules.
+DEFAULT_ROUTE = "pro"
+# The variant the rules without a variant are: what a variant with no rule of its own for the call
+# falls back to, and what a free call runs.
+BASE_ROUTE = "flash"
 ROUTE_VALUES = (*ROUTE_VARIANTS, SPONSORED)   # what `X-Treg-Route` takes; `free`: charge nothing, or refuse
 VARIANTS = (SPONSORED, *ROUTE_VARIANTS)
 _SEPARATOR = re.compile(r":|%3[Aa]")
@@ -35,14 +39,15 @@ _PRO_GETS = {
                       ("Use it when the list goes to outreach and a wrong person costs more than the call.",) * 2),
     "people.enrich": (("the most complete, correct profile",) * 2,
                       ("Use it when the profile feeds outreach or a decision.",) * 2),
+    "companies.enrich": (("the most complete, correct company profile",) * 2,
+                         ("Use it when the profile feeds account research, scoring or a decision.",) * 2),
 }
 _PRO_GENERAL = (("the best answer",) * 2, ("Use it when a wrong or missing answer costs more than the call.",) * 2)
 _ORDER = {"people.search": "Providers that return the most matching people for queries like this are asked "
                            "ahead of cheaper ones."}
 _ORDER_GENERAL = "Providers that answer best for this kind of input are asked first, ahead of cheaper ones."
 _ANSWER = {"people.email.find": "email", "people.email.find.personal": "email", "people.phone.find": "number"}
-_FLASH = ("Treg Router Flash: the cheaper, faster order. On some inputs it asks fewer providers and skips "
-          "the check Treg Router Pro runs, so it can cost less and find less.")
+_FLASH_USE = "Use it for bulk or exploratory lookups where price matters more than"
 
 
 def offered_routes() -> tuple[str, ...]:
@@ -76,12 +81,17 @@ def _inputs(inputs: list) -> str:
 _ANSWERS = {"email": "addresses", "number": "numbers", "answer": "answers"}
 
 
+def _verified(verifies: list | tuple) -> bool:
+    """Whether an answer reads as verified: every rule drops what the check rejects (`strict`, `name`);
+    `true` checks and returns anyway."""
+    return bool(verifies) and len(set(verifies)) == 1 and verifies[0] in ("strict", "name")
+
+
 def _pro_parts(capability: str, verifies: list, hops: list, inputs: list) -> tuple[str, str]:
     """Pro on `capability`: (the one-line offer, the details a caller about to use it needs)."""
     (checked_gets, plain_gets), (checked_use, plain_use) = _PRO_GETS.get(capability, _PRO_GENERAL)
     check = _pro_check(capability, verifies, hops)
-    # "verified" only where every rule drops what the check rejects; `true` checks and returns anyway.
-    full = bool(verifies) and len(set(verifies)) == 1 and verifies[0] in ("strict", "name")
+    full = _verified(verifies)
     gets, use = (checked_gets, checked_use) if full else (plain_gets, plain_use)
     if full:
         answers = _ANSWERS[_ANSWER.get(capability, "answer")]
@@ -91,35 +101,88 @@ def _pro_parts(capability: str, verifies: list, hops: list, inputs: list) -> tup
              else " on the inputs its rules cover")
     note = f"{NAMES['pro']}: {gets}{scope}. {use}"
     how = check or _ORDER.get(capability, _ORDER_GENERAL)
-    others = f" Other inputs run {NAMES[DEFAULT_ROUTE]}" + (", unchecked." if check else ".")
+    others = f" Other inputs run {NAMES[BASE_ROUTE]}" + (", unchecked." if check else ".")
     price = " The check and any further find are billed at their own price." if check else ""
     return note, f"{how}{others}{price}"
 
 
+def _flash_note(capability: str, verifies: list, hops: list, inputs: list, checks: bool = False) -> str:
+    """Flash beside Pro on `capability`, said from what Pro's rules add (`verifies`, `inputs`).
+    `checks`: a published `flash` rule runs a check of its own, so "no check" would be untrue."""
+    (checked_gets, plain_gets), _ = _PRO_GETS.get(capability, _PRO_GENERAL)
+    full = _verified(verifies)
+    if checks:
+        what = f"with the {_ANSWER.get(capability, 'answer')} checked only on some inputs"
+    elif any(verifies):
+        what = f"with no {_ANSWER.get(capability, 'answer')} check"
+    else:
+        what = "with cheaper providers asked first"
+    return f"{NAMES['flash']}: the same lookup tuned for price, {what}. {_FLASH_USE} {checked_gets if full else plain_gets}."
+
+
+# When Pro is worth it, in the few words a search row has room for.
+_PRO_WHEN = {"people.email.find": "before you send", "people.email.find.personal": "before you send",
+             "people.phone.find": "numbers you will call", "people.search": "lists for outreach",
+             "people.enrich": "profiles for outreach or a decision",
+             "companies.enrich": "accounts you will score or act on"}
+_PRO_WHEN_GENERAL = "when it must be right"
+
+
+def search_line(variant: str, capability: str | None = None, *, verifies: list | tuple = (),
+                inputs: list | tuple = (), flash_checks: bool = False) -> str:
+    """The short line a catalog search row gives a route variant on `capability`, from the same facts
+    as `route_note` (the Pro rules' `verifies` and `inputs`; `flash_checks`: a `flash` rule runs a
+    check). Pro: what it gets, for the input types its rules cover, and when it is worth it. Flash:
+    the same lookup tuned for price, and what it leaves out; never a promise that a call costs less."""
+    (checked, plain), _ = _PRO_GETS.get(capability or "", _PRO_GENERAL)
+    if variant == "pro":
+        default = " (default)" if DEFAULT_ROUTE == "pro" else ""
+        gets = checked if _verified(verifies) else plain
+        scope = f" for {_inputs(inputs)} inputs" if inputs and None not in inputs else " on some inputs"
+        return f"{NAMES['pro']}{default}: {gets}{scope}; {_PRO_WHEN.get(capability or '', _PRO_WHEN_GENERAL)}"
+    answer = _ANSWER.get(capability or "", "answer")
+    what = (f"the {answer} checked only on some inputs" if flash_checks
+            else f"no {answer} check" if any(verifies) else "cheaper providers first")
+    default = " (default)" if DEFAULT_ROUTE == "flash" else ""
+    return f"{NAMES['flash']}{default}: the same lookup tuned for price, {what}; for bulk or exploring"
+
+
 def _tail(variant: str) -> str:
+    """What a call with no suffix runs, said beside `:<variant>`."""
     return f"Without :{variant} the call runs {NAMES[DEFAULT_ROUTE]}, the default" + (
         ", tuned for price." if DEFAULT_ROUTE == "flash" else ".")
 
 
 def route_note(variant: str, capability: str | None = None, *, verifies: list | tuple = (),
-               hops: list | tuple = (), inputs: list | tuple = ()) -> str:
-    """The one line a catalog entry offers `:<variant>` with (`call_<variant>_note`). For Pro: what
-    it gets on `capability`, for the inputs its rules cover (`inputs`, each rule's `input_type`, None
-    where a rule covers no whole type), and when to use it. "Verified" only where every rule
-    (`verifies`) drops what the check rejects. The details are `route_details`."""
-    if variant != "pro":
-        return _FLASH
-    return _pro_parts(capability or "", list(verifies), list(hops), list(inputs))[0]
+               hops: list | tuple = (), inputs: list | tuple = (), flash_checks: bool = False) -> str:
+    """The one line a catalog entry gives a route variant on `capability`: beside `call_<variant>`
+    for an offered one, as `call_note` for the default. For Pro: what it gets, for the inputs its
+    rules cover (`inputs`, each Pro rule's `input_type`, None where a rule covers no whole type), and
+    when to use it; "verified" only where every Pro rule (`verifies`) drops what the check rejects.
+    For Flash: the same lookup for less, said from what those Pro rules add. The facts are always the
+    Pro rules'. The details are `route_details`."""
+    parts = (capability or "", list(verifies), list(hops), list(inputs))
+    return _pro_parts(*parts)[0] if variant == "pro" else _flash_note(*parts, checks=flash_checks)
 
 
 def route_details(variant: str, capability: str | None = None, *, verifies: list | tuple = (),
                   hops: list | tuple = (), inputs: list | tuple = ()) -> str:
-    """What a caller about to use `:<variant>` needs beside its note: how its rules get the answer
-    (the check, `max_hops` as `hops`, said only as far as every rule runs it; else the order), that
-    other inputs run the default, what is billed, and what a call with no suffix runs."""
-    if variant != "pro":
-        return _tail(variant)
-    return f"{_pro_parts(capability or '', list(verifies), list(hops), list(inputs))[1]} {_tail(variant)}"
+    """What a caller about to use `variant` needs beside its note. For Pro: how its rules get the
+    answer (the check, `max_hops` as `hops`, said only as far as every rule runs it; else the order),
+    that other inputs run the base rules, and what is billed. Then, for an offered variant, what a
+    call with no suffix runs."""
+    pro = _pro_parts(capability or "", list(verifies), list(hops), list(inputs))[1] if variant == "pro" else ""
+    tail = "" if variant == DEFAULT_ROUTE else _tail(variant)
+    return " ".join(x for x in (pro, tail) if x)
+
+
+def default_hint(endpoint_id: str, note: str, details: str, *, mcp: bool = False) -> str:
+    """What a catalog entry's hints say about a call with no suffix where the default variant's rules
+    order some calls: its note and details, and that `:<base>` runs the base rules."""
+    names = ("The receipt's route_variant names the order that ran." if mcp
+             else "X-Treg-Route-Variant names the order that ran.")
+    return (f'"{endpoint_id}" with no suffix runs {NAMES[DEFAULT_ROUTE]}, the default. {note} {details} '
+            f"{names}")
 
 
 def route_hint(endpoint_id: str, variant: str, note: str, details: str, *, mcp: bool = False) -> str:

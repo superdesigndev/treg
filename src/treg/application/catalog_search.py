@@ -1,4 +1,4 @@
-"""Catalog search for agents - the use case behind MCP `catalog_search` on both surfaces.
+"""Catalog search for agents - the use case behind MCP `catalog_search`.
 
 The lexical page is the shipped ranker: `store.rank_band` over a band wider than the page (so a
 routed group can collapse without starving it), the evidence rerank, the listed hub tools merged by

@@ -1,0 +1,108 @@
+{
+  "data": {
+    "meta": {
+      "blocked": [],
+      "elapsed_ms": 0,
+      "from_cache": true,
+      "llm_calls": 0,
+      "pages_fetched": 0,
+      "partial": false,
+      "warnings": []
+    },
+    "recipe": "nextdoor-local",
+    "usage": {
+      "boxes": [
+        "gate"
+      ],
+      "cache": "hit",
+      "engine": "recipe",
+      "lines": [
+        {
+          "about": "the call",
+          "boxes": [
+            "gate"
+          ],
+          "cache": "miss",
+          "call": "recipes",
+          "engine": "gate",
+          "units": 1
+        }
+      ],
+      "units": 1
+    },
+    "version": 1
+  },
+  "request_id": "req_38fa27419913a945",
+  "rows": [
+    {
+      "place": "Austin",
+      "kind": "city",
+      "city": "Austin",
+      "state": "TX",
+      "url": "https://nextdoor.com/city/austin--tx/",
+      "description": "Austin, Texas is a vibrant city known for its live music scene and tech industry. Nextdoor Neighbors appreciate its walkability and family-friendly atmosphere. It's a dog-friendly city with plenty of trees and peaceful neighborhoods.",
+      "residents": 958202,
+      "average_age": 34,
+      "average_income": 87000,
+      "homeowners_percent": 44,
+      "affordability_score": 60,
+      "family_score": 96,
+      "friendliness_score": 86,
+      "latitude": 30.306861051474662,
+      "longitude": -97.75547714199764,
+      "interests": [
+        "dogs",
+        "home improvement & diy",
+        "… 8 more item(s) truncated"
+      ],
+      "liked_for": [
+        "community",
+        "dog friendly",
+        "… 8 more item(s) truncated"
+      ],
+      "facts": [
+        {
+          "answer": "Nextdoor Neighbors in Austin rate their top interests as dogs, home improvement & diy, walking, gardening & landscape, hiking & trails, cooking, books, seeing live music, travel, and volunteering.",
+          "question": "What do people in Austin like to do for fun?"
+        },
+        {
+          "answer": "The top reasons Nextdoor Neighbors love Austin are: community, dog friendly, family friendly, friendly, neighbors, peaceful, quiet, trees, walkability, and walking.",
+          "question": "Is Austin a good place to live?"
+        },
+        "… 5 more item(s) truncated"
+      ],
+      "neighborhoods_count": 859,
+      "neighborhoods": [
+        {
+          "name": "1601 Stassney",
+          "url": "https://nextdoor.com/neighborhood/1601stassneytx--austin--tx/"
+        },
+        {
+          "name": "34th/Lamar",
+          "url": "https://nextdoor.com/neighborhood/34thlamar--austin--tx/"
+        },
+        "… 857 more item(s) truncated"
+      ],
+      "top_businesses": [
+        {
+          "faves": 793,
+          "name": "Proven Plumbing",
+          "section": "Services",
+          "url": "https://nextdoor.com/pages/proven-plumbing-austin-tx/"
+        },
+        {
+          "faves": 773,
+          "name": "Rumbles Handyman Service",
+          "section": "Services",
+          "url": "https://nextdoor.com/pages/rumbles-handyman-service-georgetown-tx/"
+        },
+        "… 22 more item(s) truncated"
+      ]
+    }
+  ],
+  "took_ms": 3,
+  "tool": "nextdoor-local",
+  "usage": {
+    "credits": 0.64
+  }
+}

@@ -90,7 +90,6 @@ endpoints:
 
   - id: lusha.contacts-lookalike
     domain: contacts
-    platform: people
     method: POST
     path: /v3/contacts/lookalike
     name: "Find lookalike contacts from 5-100 seed contacts"
@@ -144,7 +143,6 @@ endpoints:
   - id: lusha.contacts-signals
     added: '2026-07-28'
     domain: contacts
-    platform: people
     method: POST
     path: /v3/contacts/signals
     name: "Job-change and promotion signals for contact ids"
@@ -264,7 +262,6 @@ endpoints:
     status_note: "Lusha removed POST /v3/contacts/decision-makers on 2026-08-12 (API changelog 2.9.0) in favour of POST /v3/contacts/buying-group, the only operation that accepts contactsLimit and personas. A legacy handler still answers companies-only bodies on the old path, but it rejects contactsLimit and personas with 400 'property … should not exist', so the per-company spend cap documented here never applied: every call ran uncapped at Lusha's 60-contacts-per-company default, 1 credit per contact. Retired 2026-09-09."
     superseded_by: lusha.buying-group
     domain: contacts
-    platform: people
     method: POST
     path: /v3/contacts/decision-makers
     name: "Buying-committee contacts (retired path)"
@@ -288,7 +285,6 @@ endpoints:
   - id: lusha.buying-group
     added: '2026-09-19'
     domain: contacts
-    platform: people
     method: POST
     path: /v3/contacts/buying-group
     name: "Find the buying-committee contacts at a company"
@@ -344,6 +340,8 @@ endpoints:
     added: '2026-07-28'
     example_response: examples/lusha.webhook-subscriptions-list.json
     docs_url: https://docs.lusha.com/apis/openapi/webhooks/listsubscriptions
+    price: null
+    error: null
 
   - id: lusha.webhook-subscriptions-create
     people_data: false
@@ -381,6 +379,8 @@ endpoints:
         id: {type: string, required: true, note: "a subscription id returned by create/list"}
     skipped: "verified live in-session (GET returned 200 with the subscription created by lusha.webhook-subscriptions-create) but the id is ephemeral — it was deleted again via lusha.webhook-subscriptions-delete in the same session and no stable id survives to ship as a replayable test_request. Re-verify by chaining: create -> read its returned id -> GET here -> delete"
     docs_url: https://docs.lusha.com/apis/openapi/webhooks
+    price: null
+    error: null
 
   - id: lusha.webhook-subscription-update
     added: '2026-07-28'
@@ -398,6 +398,8 @@ endpoints:
         note: {type: object, required: false, note: "partial update of the subscription's target/URL/signal-type fields"}
     skipped: "not called — same ephemeral-id constraint as lusha.webhook-subscription-get, and a create -> list -> get -> delete cycle already exercised this session's throwaway subscription end to end; a 5th mutating call on the same resource added no new evidence about auth or routing"
     docs_url: https://docs.lusha.com/apis/openapi/webhooks
+    price: null
+    error: null
 
   - id: lusha.webhook-subscriptions-delete
     kind: account
@@ -433,6 +435,8 @@ endpoints:
         id: {type: string, required: true, note: "a subscription id returned by create/list"}
     skipped: "not called — same ephemeral-id constraint as lusha.webhook-subscription-get; triggering a mock delivery to example.com (the throwaway subscription's URL) also has no observable receiver on our side to confirm against"
     docs_url: https://docs.lusha.com/apis/openapi/webhooks
+    price: null
+    error: null
 
   - id: lusha.webhook-audit-logs
     kind: account
@@ -448,6 +452,8 @@ endpoints:
     added: '2026-07-28'
     example_response: examples/lusha.webhook-audit-logs.json
     docs_url: https://docs.lusha.com/apis/openapi/webhooks
+    price: null
+    error: null
 
   - id: lusha.webhook-audit-log-stats
     kind: account
@@ -463,6 +469,8 @@ endpoints:
     added: '2026-07-28'
     example_response: examples/lusha.webhook-audit-log-stats.json
     docs_url: https://docs.lusha.com/apis/openapi/webhooks
+    price: null
+    error: null
 
   - id: lusha.webhook-secret-get
     added: '2026-07-28'
@@ -478,6 +486,8 @@ endpoints:
       queryParams: {}
     unverified: "http 404 — {\"message\":\"Account secret not found. Please generate one first.\"} on this account, called live 2026-07-28. This is an account-state fact, not a broken route: no secret has ever been generated (see lusha.webhook-secret-regenerate); the endpoint responded correctly to a real request"
     docs_url: https://docs.lusha.com/apis/openapi/webhooks
+    price: null
+    error: null
 
   - id: lusha.webhook-secret-regenerate
     added: '2026-07-28'
@@ -491,6 +501,8 @@ endpoints:
       note: "no parameters; destructive — invalidates the current secret immediately"
     skipped: "not called deliberately — this account has no signing secret yet (lusha.webhook-secret-get: unverified 404), so this call would be the FIRST generation, not a rotation, and there is no way to test 'invalidates the previous one' without first creating a secret something else may come to depend on"
     docs_url: https://docs.lusha.com/apis/openapi/webhooks
+    price: null
+    error: null
 
   - id: lusha.webhook-opt-out-subscribe
     people_data: true
@@ -505,3 +517,5 @@ endpoints:
       note: "same subscription shape as the signal webhooks (target URL, HTTPS required in production)"
     skipped: "not called — creates a persistent opt-out subscription and the exact body schema is not confirmed from the reachable docs; lusha.webhook-subscriptions-create/list/get/delete already verify the family's auth, creation and deletion mechanics on the standard signal-subscription path"
     docs_url: https://docs.lusha.com/apis/openapi/webhooks
+    price: null
+    error: null

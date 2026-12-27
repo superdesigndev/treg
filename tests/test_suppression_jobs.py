@@ -170,7 +170,7 @@ async def _relayed(status: int, document: dict, kwargs: dict):
 
 # --- a free result download is read whole and checked, not streamed ---
 
-DOWNLOAD = "dataforseo.x.ai-optimization-chat-gpt-llm-responses-models"
+DOWNLOAD = "dataforseo.ai-optimization-chat-gpt-llm-responses-models"
 
 
 @pytest.fixture

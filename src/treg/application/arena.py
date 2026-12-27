@@ -32,7 +32,7 @@ from ..models import ApiKey, ArenaEvaluation, ArenaRun, LedgerEntry, Membership,
 from ..timeutil import utcnow_naive as now
 from .call import allowance as call_allowance
 from .call import async_bridge, route, service
-from .call.resolve import _marketplace_pricing
+from .call.resolve import example_estimate_micro
 from .call.types import CallInput, CallerSnapshot, CallFailure, CallOptions, ClientInfo, Origin
 
 log = logging.getLogger(__name__)
@@ -77,8 +77,8 @@ def public_tasks() -> list[dict]:
                 provider = ep["provider"]
                 cv = cat.cost_view(ep.get("cost"), provider)
                 query, body = adapter.to_upstream(identity, accepted)
-                estimate = money.with_margin(_marketplace_pricing(
-                    provider, ep["id"], cv, query, json.dumps(body).encode())[0]) if cv and cv.get("usd") is not None else None
+                estimate = money.with_margin(example_estimate_micro(
+                    ep, query, json.dumps(body).encode())) if cv and cv.get("usd") is not None else None
                 item = {"provider": provider, "endpoint_id": ep["id"], "estimate_micro": estimate,
                         "price_type": (ep.get("cost") or {}).get("type"), "tier": "catalog"}
                 previous = providers.get(provider)
@@ -158,8 +158,8 @@ async def manual_plan(caller, run_id, attempt_id):
     cv = cat.cost_view(ep.get("cost"), provider)
     if candidate.tier == "platform" and (not cv or cv.get("usd") is None):
         raise rules.ArenaError("Price unavailable for this service.", 409)
-    estimate = money.with_margin(_marketplace_pricing(provider, ep["id"], cv, query,
-        json.dumps(body).encode())[0]) if candidate.tier == "platform" else 0
+    estimate = money.with_margin(example_estimate_micro(
+        ep, query, json.dumps(body).encode())) if candidate.tier == "platform" else 0
     if estimate > 10_000_000:
         raise rules.ArenaError("This service exceeds the Arena per-call limit.")
     required = estimate + (payload.get("auto_verify") or {}).get("estimate_micro", 0)
@@ -399,8 +399,8 @@ async def _plan_entry(cat, caller, capability, identity, providers):
             dropped.append({"endpoint_id": ep["id"], "why": "price unavailable"})
             continue
         # Exact adapter request, including modifiers: a catalog base price is not a quote.
-        estimate = money.with_margin(_marketplace_pricing(
-            p, ep["id"], cv, query, json.dumps(body).encode())[0]) if c.tier == "platform" else 0
+        estimate = money.with_margin(example_estimate_micro(
+            ep, query, json.dumps(body).encode())) if c.tier == "platform" else 0
         seen.add(p)
         chosen.append({"id": uuid.uuid4().hex, "provider": p, "endpoint_id": ep["id"],
                        "tier": c.tier, "estimate_micro": estimate, "query": query, "body": body,

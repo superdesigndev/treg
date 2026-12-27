@@ -19,6 +19,7 @@ from treg.domain.catalog import store as catalog_store
 from treg.infra.db import session_maker
 from treg.models import Hold, LedgerEntry, Secret, Tool
 
+from test_call_events import _flushed, events_on  # noqa: F401
 from test_marketplace_call import _balance, platform_on  # noqa: F401
 from test_route_verify_phone import FIND, _quickenrich, _tomba
 
@@ -121,6 +122,19 @@ async def test_a_missing_name_is_looked_up_once(clients: AsyncClient, name_on, m
     async with session_maker() as db:
         settled = {e.call_id for e in (await db.execute(select(LedgerEntry))).scalars() if e.kind == "settle"}
     assert {f"{call_id}:n:r0", f"{call_id}:v", f"{call_id}:v2"} < settled
+
+
+async def test_the_name_lookup_event_is_a_child_of_the_find(clients: AsyncClient, name_on, events_on, monkeypatch):
+    r, _ = await _ask(clients, monkeypatch, {
+        "quickenrich": [_quickenrich("4155550142", "US")], "dropleads": [PERSON], "trestle": [_trestle(True)]}, body=URL)
+    call_id = r.headers["X-Treg-Call-Id"]
+    events = {e["call_ref"]: e for e in await _flushed(events_on)}
+    lookup, attempt = events[f"{call_id}:n"], events[f"{call_id}:n:r0"]
+    assert lookup["endpoint_id"] == "treg.people.enrich" and lookup["credential_tier"] == "routed"
+    assert lookup["parent_ref"] == call_id and lookup["step"] == "n"
+    assert lookup.get("waterfall_position") is None
+    assert attempt["parent_ref"] == f"{call_id}:n" and attempt["step"] == "r0"
+    assert [ref for ref, e in events.items() if e.get("parent_ref") is None] == [call_id], "the caller made one call"
 
 
 @pytest.mark.parametrize("person", [{"name": "Jon"}, {"name": "Jon S."}, {"first_name": "Mary Ann"}, {"last_name": "De La Cruz"},

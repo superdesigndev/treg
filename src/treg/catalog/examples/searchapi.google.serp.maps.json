@@ -1,0 +1,215 @@
+{
+  "search_metadata": {
+    "id": "search_DWmO1QkoEbuV0Rzrl4J2r8Ga",
+    "status": "Success",
+    "created_at": "2026-12-13T23:58:39Z",
+    "request_time_taken": 0.87,
+    "parsing_time_taken": 0.01,
+    "total_time_taken": 0.88,
+    "request_url": "https://www.google.com/maps/search/Restaurants/@40.7009973,-73.994778,12z?hl=en",
+    "html_url": "https://www.searchapi.io/api/v1/searches/search_DWmO1QkoEbuV0Rzrl4J2r8Ga.html",
+    "json_url": "https://www.searchapi.io/api/v1/searches/search_DWmO1QkoEbuV0Rzrl4J2r8Ga"
+  },
+  "search_parameters": {
+    "engine": "google_maps",
+    "q": "Restaurants",
+    "ll": "@40.7009973,-73.994778,12z",
+    "hl": "en"
+  },
+  "search_information": {
+    "query_displayed": "Restaurants",
+    "state": "Showing results for exact spelling."
+  },
+  "ads": [
+    {
+      "position": 1,
+      "ludocid": "6449985865285971052",
+      "place_id": "ChIJIdDbQENnwokRbCypkvjzglk",
+      "kgmid": "/g/1thf9gzf",
+      "data_id": "0x89c2674340dbd021:0x5982f3f892a92c6c",
+      "title": "Resorts World New York City",
+      "address": "110-00 Rockaway Boulevard, Jamaica, NY 11420",
+      "timezone": "America/New_York",
+      "phone": "(888) 888-8801",
+      "rating": 3.8,
+      "reviews": 17067,
+      "gps_coordinates": {
+        "latitude": 40.673104,
+        "longitude": -73.832617
+      },
+      "type": "Casino",
+      "types": [
+        "Casino"
+      ],
+      "tracking_title": "East Meets West Concept",
+      "tracking_link": "https://www.google.com/aclk?sa=L&ai=DChsSEwjcmpyiy9GYAxUbVH8AHS3PCNAYACICCAEQRxoCb2E&co=1&ase=2&gclid=EAIaIgocChMI3JqcosvRmAMVG1R_AB0tzwjQEBAYASDIARICWeHw_wcB&cid=CAASugHkaHH0D9g6wn9ZbMr0vocKls4sG9Xj6sNG2Un__-myCIFWlgZw9BAiawrGjBufGbnjndYpDSV5Bktsu3-BN6HildfF2CFfhMjjUxFb2Zxq-opPXVV-1izXu010o8GQTGCbyQqghjvRNvE96GIV8U2AUuRZttVl-uFEzaYds7qpqVorHWLJURSSC087b4mbB2HklAt4SELMr8e9iBGwsHNvNVNagnAEIqDNIAlktZQBLOU6H02jM8DipCk&cce=2&category=acrcp_v1_32&sig=AOD64_01lIqspQ8Ht0-VnHflq-t5PaZ1Dw&adurl&lsa=CBAQA… [578 chars total]",
+      "open_state": "Open",
+      "hours": "Open 24 hours",
+      "open_hours": {
+        "sunday": "Open 24 hours",
+        "monday": "Open 24 hours",
+        "tuesday": "Open 24 hours",
+        "wednesday": "Open 24 hours",
+        "thursday": "Open 24 hours",
+        "friday": "Open 24 hours",
+        "saturday": "Open 24 hours"
+      },
+      "images": [
+        "https://lh3.googleusercontent.com/grass-cs/AABkmLetb0wflwAp4WgehP4Q6gY3Oip2ZLJ_GafEgVSL1Vs9t9lzDRv05CZaRzq5svdL-89v3U8Xn7J3XY3UvUoXDE5R4clHeYinuXPOAQ3___UcEM_ZNu9MsiHARSa4NirTgzB8Zs-1V98wq6A=k-no",
+        "https://lh3.googleusercontent.com/grass-cs/AABkmLf67cYhr34JIZbgQJajqkqMK32anOMPW-j81NpfNpxJNvBnIa2y4M23h8OTXwjKGDDjuc5Duhdp-B53yT3FBc2LiTLcd5V82WZufDKuMftBrBPy9FGOghiVuAq4QsNr6WTzizhL=k-no",
+        "… 3 more item(s) truncated"
+      ],
+      "thumbnail": "https://lh3.googleusercontent.com/grass-cs/AABkmLetb0wflwAp4WgehP4Q6gY3Oip2ZLJ_GafEgVSL1Vs9t9lzDRv05CZaRzq5svdL-89v3U8Xn7J3XY3UvUoXDE5R4clHeYinuXPOAQ3___UcEM_ZNu9MsiHARSa4NirTgzB8Zs-1V98wq6A=k-no"
+    }
+  ],
+  "local_results": [
+    {
+      "position": 1,
+      "ludocid": "17265977311962815756",
+      "place_id": "ChIJX6erawBdwokRDF1_2-ISne8",
+      "kgmid": "/g/11yd6gtz8q",
+      "data_id": "0x89c25d006baba75f:0xef9d12e2db7f5d0c",
+      "title": "BKB | Brooklyn Brasserie",
+      "address": "327 Stuyvesant Ave, Brooklyn, NY 11233",
+      "city": "Brooklyn, NY",
+      "country_code": "US",
+      "timezone": "America/New_York",
+      "phone": "(929) 234-3202",
+      "rating": 4.8,
+      "reviews": 279,
+      "reviews_link": "https://search.google.com/local/reviews?placeid=ChIJX6erawBdwokRDF1_2-ISne8&q=Restaurants&hl=en&gl=US",
+      "website": "http://bkbnyc.com/",
+      "domain": "bkbnyc.com",
+      "gps_coordinates": {
+        "latitude": 40.6832459,
+        "longitude": -73.9318718
+      },
+      "type": "French restaurant",
+      "types": [
+        "French restaurant",
+        "Belgian restaurant",
+        "… 4 more item(s) truncated"
+      ],
+      "highlights": [
+        "LGBTQ+ friendly"
+      ],
+      "open_state": "Open",
+      "hours": "Open · Closes 12 AM",
+      "open_hours": {
+        "sunday": "10 AM–12 AM",
+        "monday": "4 PM–12 AM",
+        "tuesday": "4 PM–12 AM",
+        "wednesday": "4 PM–12 AM",
+        "thursday": "4 PM–12:30 AM",
+        "friday": "11 AM–12:30 AM",
+        "saturday": "10 AM–12:30 AM"
+      },
+      "reservation": {
+        "link": "https://resy.com/cities/new-york-ny/venues/bkb?rwg_token=ALcMQYZzGTTSipSb4bTk9Jwa85aEwPthUzm9Hw-gHwNQyfeKi9rJoRWPkDaEL7QnJLcKSwPBERKdKcu0RKJaAod3gwPVAEnIdpYC3z-mWrJIyeJf0ynznvg%3D",
+        "source": "resy.com"
+      },
+      "reservation_links": [
+        {
+          "text": "Reserve a table",
+          "link": "https://www.google.com/maps/reserve/v/dine/c/aiVNv39QWeM?source=pa&opi=79508299&hl=en-US&gei=LzEfa_mbKZC-p84P4f_IkAM&ahbb=1&sourceurl=https://www.google.com/search?q%3DRestaurants%26hl%3Den%26tbm%3Dmap%26pb%3D!4m9!1m3!1d96792.7460392319!2d-73.994778!3d40.7009973!2m0!3m2!1i784!2i644!4f13.1!7i20!8i0!10b1!12m8!1m1!18b1!2m3!5m1!6e2!20e3!10b1!16b1!19m4!2m3!1i360!2i120!4i8!20m57!2m2!1i203!2i100!3m2!2i4!5b1!6m6!1m2!1i86!2i86!1m2!1i408!2i240!7m42!1m3!1e1!2b0!3e3!1m3!1e2!2b1!3e2!1m3!1e2!2b0!3e3!1m3!1e3!2… [1244 chars total]"
+        },
+        {
+          "text": "Order online",
+          "link": "https://www.google.com/searchviewer/42?cvd=CLw_EicKJeICIjIgEhkiF9LX29IPEQoNL2cvMTF5ZDZndHo4cRgAOgMI8A0%3D&hl=en-US&gl=us&fo_m=MfohQo559jFvMUOzJVpjPL1YMfZ3bInYwBDuMfaXTPp5KXh-&utm_source=tactile&gei=LzEfa_mbKZC-p84P4f_IkAM&ei=LzEfa_mbKZC-p84P4f_IkAM&fo_s=OA,SOE&opi=79508299&ebb=1&cs=0&foub=mcpp"
+        }
+      ],
+      "extensions": [
+        {
+          "title": "Accessibility",
+          "items": [
+            {
+              "title": "Wheelchair accessible entrance",
+              "value": "Has wheelchair accessible entrance"
+            },
+            {
+              "title": "Wheelchair accessible restroom",
+              "value": "Has wheelchair accessible restroom"
+            },
+            "… 2 more item(s) truncated"
+          ]
+        }
+      ],
+      "thumbnail": "https://lh3.googleusercontent.com/grass-cs/AABkmLcQZ3LG0MJtzZjEzmDDXfmMUFFUMW-2vZ69dbrIT4LM7DFFla2LUdYAGOTBEkV9iKy-ilza_2k_67bKs_jk1DmRFZTGfzDxYo50NCRA1MKL8kCkilGLhuN6K3j7Ss6Zsgs9QsAQ24EYbMQ=w80-h106-k-no"
+    },
+    {
+      "position": 2,
+      "ludocid": "7931502341252330255",
+      "place_id": "ChIJFWiC8blbwokRDzOGQVtbEm4",
+      "kgmid": "/g/1thl_c57",
+      "data_id": "0x89c25bb9f1826815:0x6e125b5b4186330f",
+      "title": "Black Iris",
+      "description": "Corner Middle Eastern eatery. Beaded curtains and exotic prints work well with the Middle Eastern menu served at this corner spot.",
+      "address": "120 Lafayette Ave, Brooklyn, NY 11238",
+      "city": "Brooklyn, NY",
+      "country_code": "US",
+      "timezone": "America/New_York",
+      "phone": "(718) 852-9800",
+      "rating": 4.6,
+      "reviews": 1485,
+      "reviews_link": "https://search.google.com/local/reviews?placeid=ChIJFWiC8blbwokRDzOGQVtbEm4&q=Restaurants&hl=en&gl=US",
+      "website": "https://blackirisny.com/?utm_source=google",
+      "domain": "blackirisny.com",
+      "gps_coordinates": {
+        "latitude": 40.6873087,
+        "longitude": -73.9724778
+      },
+      "type": "Mediterranean restaurant",
+      "types": [
+        "Mediterranean restaurant",
+        "Brunch restaurant",
+        "… 5 more item(s) truncated"
+      ],
+      "highlights": [
+        "LGBTQ+ friendly"
+      ],
+      "open_state": "Open",
+      "hours": "Open · Closes 10 PM",
+      "open_hours": {
+        "sunday": "10 AM–10 PM",
+        "monday": "11 AM–10 PM",
+        "tuesday": "11 AM–10 PM",
+        "wednesday": "11 AM–10 PM",
+        "thursday": "11 AM–10 PM",
+        "friday": "11 AM–10 PM",
+        "saturday": "10 AM–10 PM"
+      },
+      "reservation": {
+        "link": "https://resy.com/cities/new-york-ny/venues/black-iris?rwg_token=ALcMQYZoNb3_GFW3QE4E_l2QNGg15CTuqxyQFCbg_JP6LfpGg0N3h1eH97k9pZ5aomwFEF6c7R7LlJ7z-HQJyWpPjsmPl-Opmw%3D%3D",
+        "source": "resy.com"
+      },
+      "reservation_links": [
+        {
+          "text": "Reserve a table",
+          "link": "https://www.google.com/maps/reserve/v/dine/c/mhE6cj_uFW0?source=pa&opi=79508299&hl=en-US&gei=LzEfa_mbKZC-p84P4f_IkAM&ahbb=1&sourceurl=https://www.google.com/search?q%3DRestaurants%26hl%3Den%26tbm%3Dmap%26pb%3D!4m9!1m3!1d96792.7460392319!2d-73.994778!3d40.7009973!2m0!3m2!1i784!2i644!4f13.1!7i20!8i0!10b1!12m8!1m1!18b1!2m3!5m1!6e2!20e3!10b1!16b1!19m4!2m3!1i360!2i120!4i8!20m57!2m2!1i203!2i100!3m2!2i4!5b1!6m6!1m2!1i86!2i86!1m2!1i408!2i240!7m42!1m3!1e1!2b0!3e3!1m3!1e2!2b1!3e2!1m3!1e2!2b0!3e3!1m3!1e3!2… [1244 chars total]"
+        },
+        {
+          "text": "Order online",
+          "link": "https://www.google.com/searchviewer/42?cvd=CLw_EiUKI-ICIDIeEhciFdLX29IPDwoLL2cvMXRobF9jNTcYADoDCPAN&hl=en-US&gl=us&fo_m=MfohQo559jFvMUOzJVpjPL1YMfZ3bInYwBDuMfaXTPp5KXh-&utm_source=tactile&gei=LzEfa_mbKZC-p84P4f_IkAM&ei=LzEfa_mbKZC-p84P4f_IkAM&fo_s=OA,SOE&opi=79508299&ebb=1&cs=0&foub=mcpp"
+        }
+      ],
+      "extensions": [
+        {
+          "title": "Accessibility",
+          "items": [
+            {
+              "title": "Wheelchair accessible entrance",
+              "value": "Has wheelchair accessible entrance"
+            },
+            {
+              "title": "Wheelchair accessible parking lot",
+              "value": "Has wheelchair accessible parking lot"
+            },
+            "… 2 more item(s) truncated"
+          ]
+        }
+      ],
+      "thumbnail": "https://lh3.googleusercontent.com/grass-cs/AABkmLcShhzDiWnaHvvg3TSoABpuxd_-k6MRDMtr4K1ppG7TBGNrB6nDGSPpw9bDklDDvnheDfTK6uxDJH5RRGY4u8oL1rkhIx_cLXT3888ki-gK-JB5XvQQzOr5SbrHMjnJFOxyPx6N=w122-h92-k-no"
+    },
+    "… 18 more item(s) truncated"
+  ]
+}

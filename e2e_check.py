@@ -110,7 +110,7 @@ def main() -> int:
     attempts = [
         ("spyfu.google.domain.ranked_keywords", "?domain=", "spyfu, empty required param"),
         ("serpapi.bing-search", "?q=", "serpapi, empty query"),
-        ("tikhub.x.twitter-web-fetch-search-timeline", "?keyword=", "tikhub, empty keyword"),
+        ("tikhub.twitter-web-fetch-search-timeline", "?keyword=", "tikhub, empty keyword"),
     ]
     captured = None
     for ep, qs, label in attempts:

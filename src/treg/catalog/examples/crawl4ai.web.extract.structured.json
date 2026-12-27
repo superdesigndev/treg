@@ -21,11 +21,6 @@
       "llm_model": "gemini-3.1-flash-lite",
       "llm_prompt_tokens": 2243,
       "llm_tokens": 2353,
-      "remaining_before": {
-        "concurrent": 9,
-        "requests": 29,
-        "search": 120
-      },
       "units": 1
     }
   },

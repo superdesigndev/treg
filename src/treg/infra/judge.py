@@ -11,12 +11,19 @@ recall); each gets its own question wording. Extra questions about the same stat
 request: a Noul answers with a probability, a Choice with the option picked, its confidence and
 every option's probability.
 
-Answers are cached in-process by the request itself (model, state, questions): an agent that repeats
-a query, or several agents asking the same thing, pays the judge once. Bounded and TTL'd because
-the catalog changes and the process is long-lived.
+Answers are cached by the request itself (model, URL, state, questions): an agent that repeats a
+query, or several agents asking the same thing, pays the judge once. The catalog's words are part of
+the request, so a changed card, job or platform list is another key. Two layers: this process's
+memory, bounded and TTL'd, then the shared store (`infra.kv`) for `search_judge_shared_ttl_s`, so
+other processes and the next release reuse the answer. The shared entry is optional: a store that is
+slow, down or wrong is a miss, and every search asks it afresh. Its key is a hash and its value holds
+only numbers, the caller's question ids and platform slugs, never the query. Nothing waits for another
+process's answer: several asking the same new thing at once each ask the judge, and the last one
+written stays.
 """
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import json
 import logging
@@ -26,11 +33,15 @@ from dataclasses import dataclass
 
 import httpx
 
+from ..config import get_settings
+from . import kv
+
 log = logging.getLogger("treg.judge")
 
 _CACHE_MAX = 5000
 _CACHE_TTL_S = 3600.0
 _cache: "OrderedDict[str, tuple[float, tuple[list[float], dict]]]" = OrderedDict()
+_shared_writes: set[asyncio.Task] = set()
 
 # A refusal that every later request will meet too (no credit, a bad or revoked key) is an
 # outage, not a slow answer: search keeps serving the keyword page, so nothing else says so.
@@ -113,9 +124,9 @@ def request(query: str, candidates: list[dict], criteria: dict | None = None,
     return state, questions
 
 
-def _cache_key(model: str, state: dict, questions: dict) -> str:
+def _cache_key(model: str, url: str, state: dict, questions: dict) -> str:
     same_task = {**state, "task": state["task"].strip().lower()}
-    return hashlib.sha256(json.dumps([model, same_task, questions]).encode()).hexdigest()
+    return hashlib.sha256(json.dumps([model, url, same_task, questions]).encode()).hexdigest()
 
 
 def _extra_answer(answer: dict) -> float | dict:
@@ -144,6 +155,64 @@ def _cache_put(key: str, answer: tuple[list[float], dict]) -> None:
         _cache.popitem(last=False)
 
 
+def _shared_key(key: str) -> str:
+    return f"treg:search-judge:v1:{key}"
+
+
+def _shared_ttl_s() -> int:
+    """How long the shared store keeps an answer; 0 when there is no shared store or it is off."""
+    return get_settings().search_judge_shared_ttl_s if kv.configured() else 0
+
+
+def _whole(text: str, candidates: int, extra: dict[str, dict]) -> tuple[list[float], dict] | None:
+    """The stored answer when it answers every question asked, else None."""
+    def p(value) -> float:
+        if not 0.0 <= float(value) <= 1.0:
+            raise ValueError("not a probability")
+        return float(value)
+    try:
+        probs, extras = json.loads(text)
+        if len(probs) != candidates or extras.keys() != extra.keys():
+            return None
+        read: dict[str, float | dict] = {}
+        for k, question in extra.items():
+            if question.get("type") != "choice":
+                read[k] = p(extras[k])
+            elif extras[k]["choice"] in question["criteria"]:
+                read[k] = {"choice": extras[k]["choice"], "confidence": p(extras[k]["confidence"]),
+                           "probabilities": {o: p(v) for o, v in extras[k]["probabilities"].items()}}
+            else:
+                return None
+        return [p(v) for v in probs], read
+    except Exception:  # noqa: BLE001 - an entry that cannot be read is a missing one
+        return None
+
+
+async def _shared_get(key: str, candidates: int, extra: dict[str, dict]) -> tuple[list[float], dict] | None:
+    try:
+        text = await kv.store().get_text(_shared_key(key)) if _shared_ttl_s() > 0 else None
+    except Exception:  # noqa: BLE001 - an unread answer is a missing one
+        return None
+    return _whole(text, candidates, extra) if text else None
+
+
+def _shared_put(key: str, answer: tuple[list[float], dict], extra: dict[str, dict]) -> None:
+    """Share a whole answer from a task of its own: the caller has its answer and waits for nothing."""
+    ttl_s = _shared_ttl_s()
+    text = json.dumps(answer, separators=(",", ":"))
+    if ttl_s <= 0 or _whole(text, len(answer[0]), extra) is None:
+        return
+
+    async def write() -> None:
+        try:
+            await kv.store().set_text(_shared_key(key), text, ttl_s)
+        except Exception:  # noqa: BLE001 - the next search that misses writes it
+            pass
+    task = asyncio.create_task(write(), name="treg-search-judge-share")
+    _shared_writes.add(task)
+    task.add_done_callback(_shared_writes.discard)
+
+
 def clear_cache() -> None:
     _cache.clear()
     _outage_logged.clear()
@@ -164,8 +233,12 @@ async def judge(query: str, candidates: list[dict], *, api_key: str, model: str,
     if not candidates and not extra:
         return Judgement(probs=[], ms=0, extra={})
     state, questions = request(query, candidates, criteria, extra, job_criteria)
-    key = _cache_key(model, state, questions)
+    key = _cache_key(model, url, state, questions)
     cached = _cache_get(key)
+    if cached is None:
+        cached = await _shared_get(key, len(candidates), extra or {})
+        if cached is not None:
+            _cache_put(key, cached)
     if cached is not None:
         return Judgement(probs=cached[0], ms=0, cached=True, extra=cached[1])
     reply = await ask(state, questions, api_key=api_key, model=model, url=url,
@@ -179,6 +252,7 @@ async def judge(query: str, candidates: list[dict], *, api_key: str, model: str,
         log.warning("relevance judge failed: %s", exc)
         return Judgement(probs=None, ms=reply.ms, error=type(exc).__name__)
     _cache_put(key, (probs, extras))
+    _shared_put(key, (probs, extras), extra or {})
     return Judgement(probs=probs, ms=reply.ms, tokens_in=reply.tokens_in, tokens_out=reply.tokens_out,
                      extra=extras)
 

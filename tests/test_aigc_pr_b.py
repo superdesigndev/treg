@@ -302,12 +302,12 @@ def test_ingesters_are_byte_deterministic(tmp_path, monkeypatch):
     (tmp_path / "replicate.yaml").write_text("provider: replicate\nendpoints: []\n")
     (tmp_path / "openrouter.extended.yaml").write_text(
         "provider: openrouter\nendpoints:\n"
-        "  - id: openrouter.x.minimax-hailuo-test\n    method: POST\n    path: /videos\n"
+        "  - id: openrouter.minimax-hailuo-test\n    method: POST\n    path: /videos\n"
         "    capability: video-gen.from_text\n    platform: video-gen\n"
         "    verified: '2026-09-02'\n    example_response: examples/openrouter.json\n")
     (tmp_path / "replicate.extended.yaml").write_text(
         "provider: replicate\nendpoints:\n"
-        "  - id: replicate.x.vendor-video-model\n    method: POST\n"
+        "  - id: replicate.vendor-video-model\n    method: POST\n"
         "    path: /models/vendor/video-model/predictions\n"
         "    capability: video-gen.from_text\n    platform: video-gen\n"
         "    verified: '2026-09-02'\n    example_response: examples/replicate.json\n")
@@ -336,7 +336,8 @@ def test_ingesters_are_byte_deterministic(tmp_path, monkeypatch):
         "owner": "vendor", "name": "video-model", "is_official": True,
         "description": "A video model", "url": "https://replicate.com/vendor/video-model",
         "latest_version": {"openapi_schema": {"components": {"schemas": {"Input": {
-            "required": ["prompt"], "properties": {"prompt": {"type": "string", "x-order": 0}}
+            "required": ["prompt"],
+            "properties": {"prompt": {"type": "string", "x-order": 0, "description": "What to show"}}
         }}}}},
     }
 
@@ -354,7 +355,8 @@ def test_ingesters_are_byte_deterministic(tmp_path, monkeypatch):
     assert priced["input"]["body"]["generate_audio"]["default"] is True
     assert [row["value"] for row in priced["price"]["table"]] == ["0.05", "0.1"]
     assert float(priced["price"]["fallback"]["value"]) >= 0.5
-    assert "provenance" not in priced and "settle" not in priced and "tier" not in priced
+    assert priced["provenance"]["checked"] == ingest.OPENROUTER_CHECKED
+    assert "settle" not in priced and "tier" not in priced
     assert priced["domain"] == "models"
     assert "capability" not in priced
     assert priced["verified"] == "2026-09-02"
@@ -372,6 +374,11 @@ def test_ingesters_are_byte_deterministic(tmp_path, monkeypatch):
     generated = doc["endpoints"][0]
     input_spec = generated["input"]["body"]["input"]
     assert input_spec["properties"]["prompt"]["required"] is True
+    assert input_spec["properties"]["prompt"]["note"] == "What to show"
+    assert "description" not in input_spec["properties"]["prompt"]
+    assert generated["price"]["value"] is None and generated["provenance"]["confidence"] == "unknown"
+    assert generated["provenance"]["source_url"] == "https://replicate.com/vendor/video-model"
+    assert "cost" not in generated and "tier" not in generated and "async" not in doc
     assert generated["domain"] == "models"
     assert "capability" not in generated
     assert generated["verified"] == "2026-09-02"

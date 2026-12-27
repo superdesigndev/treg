@@ -4,8 +4,6 @@ slug: /use-cases/lead-enrichment-for-ai-agents/
 seo_title: "Waterfall Enrichment: Find and Verify Work Emails | treg.to"      # 53
 meta_description: "Waterfall enrichment for AI agents: find companies, identify decision-makers and verify work emails through one key. Replace Clay workflows. $1.00 free."  # 149
 h1: "Waterfall Enrichment: Find and Verify Work Emails"
-hub_title: "Lead enrichment"
-hub_blurb: "Find companies, identify the decision-maker, verify the work email. Misses are free."
 price_old: "$142/mo"
 price_old_label: "Apollo + Hunter + Lusha, at list"
 price_new: "$3.62"

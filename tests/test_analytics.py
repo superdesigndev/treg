@@ -424,6 +424,20 @@ def test_a_storm_costs_one_event_per_window_but_reports_every_occurrence(enabled
     assert _occurrences() == 100  # ...and nothing was approximated away
 
 
+def test_a_fault_recurring_all_hour_costs_a_dozen_events_and_keeps_its_count(enabled, monkeypatch):
+    now = [100.0]
+    monkeypatch.setattr(analytics.time, "monotonic", lambda: now[0])
+
+    for _ in range(3600):
+        analytics.capture_fault(TimeoutError("op=use timeout_s=1.0"), component="kv")
+        now[0] += 1.0
+        analytics._emit_fault_summaries()
+    analytics._emit_fault_summaries(force=True)
+
+    assert len(_exception_events()) <= 13
+    assert _occurrences() == 3600
+
+
 def test_a_loud_fault_cannot_silence_an_unrelated_one(enabled, monkeypatch):
     """The bug the global bucket had: one key exhausting a shared budget dropped every OTHER key,
     including a first sighting — the highest-information event there is, and the one least likely

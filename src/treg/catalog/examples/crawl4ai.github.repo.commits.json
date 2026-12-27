@@ -1,0 +1,84 @@
+{
+  "data": {
+    "meta": {
+      "blocked": [],
+      "elapsed_ms": 1523,
+      "from_cache": false,
+      "llm_calls": 0,
+      "pages_fetched": 1,
+      "partial": false,
+      "warnings": [
+        "module: github-commits: cli/cli · 50 commits read"
+      ]
+    },
+    "recipe": "github-commits",
+    "usage": {
+      "boxes": [
+        "gate",
+        "recipe"
+      ],
+      "cache": "miss",
+      "engine": "recipe",
+      "lines": [
+        {
+          "about": "the call",
+          "boxes": [
+            "gate"
+          ],
+          "cache": "miss",
+          "call": "recipes",
+          "engine": "gate",
+          "units": 1
+        },
+        {
+          "attempts": 1,
+          "cache": "api",
+          "call": "scrape",
+          "engine": "api",
+          "units": 1,
+          "url": "https://api.github.com/…"
+        }
+      ],
+      "units": 2
+    },
+    "version": 2
+  },
+  "next_cursor": "c1.sin.AfiPbj3tdW62dOt4sqXgAKkSlzCpkVNov6Ox4xnNjzx0oSx6ua85oZJBUGxKgABX_4yfbBI6Ts_ATAF1Upeqv5mF0GM1gZabJkaCk43Up81qrfZxy41CbmZG8FG4nNSwgDeBQQK0tpObLfvA8QvboPlGSDdAXN0E6mHkwA0gjiR0xw5l0KfGIPAyEJfXYjTOb0dI3toHjUR_r2V5-8yld6knL3g",
+  "request_id": "req_6cd26eba420233e7",
+  "rows": [
+    {
+      "sha": "0c8853fe5d5b5ec65e967daaf026b1f8ea130771",
+      "url": "https://github.com/cli/cli/commit/0c8853fe5d5b5ec65e967daaf026b1f8ea130771",
+      "message": "Migrate cli-exercise to tui-test (#15428)",
+      "author": "BagToad",
+      "author_name": "Kynan Ware",
+      "authored": "2026-12-23T17:26:42Z",
+      "committer": "web-flow",
+      "committer_name": "GitHub",
+      "committed": "2026-12-23T17:26:42Z",
+      "is_merge": false,
+      "verified": true,
+      "comments": 0
+    },
+    {
+      "sha": "fd25ccd29659dc33f971e9639dcc8e169af533e2",
+      "url": "https://github.com/cli/cli/commit/fd25ccd29659dc33f971e9639dcc8e169af533e2",
+      "message": "Require explanations for bug bounty non-participation (#15431)",
+      "author": "BagToad",
+      "author_name": "Kynan Ware",
+      "authored": "2026-12-23T17:24:31Z",
+      "committer": "web-flow",
+      "committer_name": "GitHub",
+      "committed": "2026-12-23T17:24:31Z",
+      "is_merge": false,
+      "verified": true,
+      "comments": 0
+    },
+    "… 1 more item(s) truncated"
+  ],
+  "took_ms": 1525,
+  "tool": "github-commits",
+  "usage": {
+    "credits": 0.99
+  }
+}

@@ -72,7 +72,7 @@ _SERVER_DISTINCT_ID = SERVER_DISTINCT_ID  # older name, kept for callers
 # one, so personless server events go out under an id nothing ever person-processes.
 _PERSONLESS_SERVER_ID = "treg-server-personless"
 _FAULT_VALUE_MAX = 500
-_FAULT_WINDOW_S = 10.0     # one event per (fault type, site) per window; the rest are counted
+_FAULT_WINDOW_S = 300.0    # one event per (fault type, site) per window; the rest are counted
 _FAULT_MAX_KEYS = 500      # bound the ledger — it is what caps the cost, so it must be finite
 _FAULT_QUEUE_SHARE = 0.5   # faults may fill at most this much of the shared queue
 _QUOTA_WINDOW_S = 60.0

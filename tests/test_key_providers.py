@@ -737,21 +737,6 @@ def test_a_public_provider_not_enabled_is_logged_as_treg_side(monkeypatch):
     from treg.domain.catalog import store as catalog_store
     monkeypatch.setitem(P.REGISTRY, "financialdatasets", dataclasses.replace(
         P.REGISTRY["financialdatasets"], auth_kind="public"))
-    monkeypatch.setattr(get_settings(), "platform_providers", "")
-    ep = catalog_store.load().by_id["financialdatasets.prices.snapshot"]
-    monkeypatch.setitem(ep, "platform_auth", "anonymous")
-    monkeypatch.setitem(ep, "cost", {"type": "free", "value": 0, "currency": "USD", "unit": "call"})
-    exc = R._marketplace_no_credential("financialdatasets", ep["id"], P.REGISTRY["financialdatasets"], ep)
-    assert exc.log_kind == "platform_key_missing", exc.log_kind
-
-
-def test_an_unenabled_public_provider_refusal_logs_platform_key_missing(monkeypatch):
-    import dataclasses
-    from treg.application.call import resolve as R
-    from treg.config import get_settings
-    from treg.domain.catalog import store as catalog_store
-    monkeypatch.setitem(P.REGISTRY, "financialdatasets", dataclasses.replace(
-        P.REGISTRY["financialdatasets"], auth_kind="public"))
     ep = catalog_store.load().by_id["financialdatasets.prices.snapshot"]
     monkeypatch.setitem(ep, "platform_auth", "anonymous")
     monkeypatch.setitem(ep, "cost", {"type": "free", "value": 0, "currency": "USD", "unit": "call"})

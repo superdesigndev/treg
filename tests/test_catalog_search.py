@@ -33,8 +33,8 @@ def _v2(monkeypatch, **over):
     _on(monkeypatch, search_experiment="v2", **over)
 
 
-async def _search(q, limit=8, surface=None):
-    return await _mcp._catalog_search_impl(q, limit, ctx=None, surface=surface or _mcp._TEAM_SURFACE)
+async def _search(q, limit=8):
+    return await _mcp._catalog_search_impl(q, limit, ctx=None)
 
 
 async def _rows():
@@ -455,16 +455,6 @@ async def test_unresolved_mcp_missing_address_shares_fallback_bucket(clients, mo
     assert second["verdict"] == "keyword"
     logs, _ = await _rows()
     assert [row.judge_error for row in logs] == [None, "rate_limited"]
-
-
-async def test_the_directory_surface_answers_the_same_way(clients, monkeypatch):
-    _v2(monkeypatch)
-    monkeypatch.setattr(judge_infra, "judge", _fake_v2({JOB: 0.92}))
-    out = await _search("work email", limit=4, surface=_mcp._DIRECTORY_SURFACE)
-    assert out["verdict"] == "strong" and out["jobs"][0]["capability"] == JOB
-    assert "catalog_call_read" in out["next"]
-    logs, _ = await _rows()
-    assert logs[0].source == "claude-connector" and logs[0].verdict == "strong"
 
 
 async def test_unresolved_callers_share_one_cap_bucket(clients, monkeypatch):

@@ -9,7 +9,7 @@ from conftest import drain_background_writes, make_upstream
 
 from treg import crypto
 from treg.api import app
-from treg.domain.identity.access import SANDBOX_DOMAIN
+from treg.domain.identity.emails import SANDBOX_DOMAIN
 from treg.infra.db import reset_db, session_maker
 from treg.models import Membership, Org, User
 

@@ -1,0 +1,65 @@
+{
+  "data": {
+    "meta": {
+      "blocked": [],
+      "elapsed_ms": 305,
+      "from_cache": false,
+      "llm_calls": 0,
+      "pages_fetched": 6,
+      "partial": false,
+      "warnings": [
+        "module: linkedin-company-people: Stripe · 25 people from 5 searches of our public search (35 results read)"
+      ]
+    },
+    "recipe": "linkedin-company-people",
+    "usage": {
+      "boxes": [
+        "gate",
+        "recipe"
+      ],
+      "cache": "miss",
+      "engine": "recipe",
+      "lines": [
+        {
+          "about": "the call",
+          "boxes": [
+            "gate"
+          ],
+          "cache": "miss",
+          "call": "recipes",
+          "engine": "gate",
+          "units": 1
+        },
+        {
+          "call": "recipes",
+          "step": "linkedin-company",
+          "units": 0
+        }
+      ],
+      "units": 6
+    },
+    "version": 5
+  },
+  "request_id": "req_…",
+  "took_ms": 307,
+  "tool": "linkedin-company-people",
+  "usage": {
+    "credits": 3.6
+  },
+  "rows": [
+    {
+      "connection_degree": null,
+      "headline": "President at Stripe",
+      "location": "San Francisco",
+      "name": "John Collison",
+      "profile_url": "https://www.linkedin.com/in/johnbcollison"
+    },
+    {
+      "connection_degree": null,
+      "headline": "Head of Startups at Stripe",
+      "location": null,
+      "name": "Brent Dance",
+      "profile_url": "https://www.linkedin.com/in/brentdance"
+    }
+  ]
+}

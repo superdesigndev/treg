@@ -1,29 +1,29 @@
 {
   "credits": {
-    "total": 50,
-    "used": 22,
-    "remaining": 28
+    "total": 100,
+    "used": 100,
+    "remaining": 100
   },
   "rateLimits": {
     "daily": {
       "limit": 100,
-      "used": 15,
-      "remaining": 85,
-      "resetsAt": "2026-07-31T12:26:56.553Z"
+      "used": 100,
+      "remaining": 100,
+      "resetsAt": "2026-01-01T00:00:00Z"
     },
     "hourly": null,
     "minute": {
-      "limit": 40,
-      "used": 1,
-      "remaining": 39,
-      "resetsAt": "2026-07-31T01:56:10.085Z"
+      "limit": 100,
+      "used": 100,
+      "remaining": 100,
+      "resetsAt": "2026-01-01T00:00:00Z"
     }
   },
   "plan": {
-    "category": "free",
-    "renewalType": "month",
-    "startDate": "2026-07-28T04:39:48.755Z",
-    "endDate": "2026-08-28T04:39:48.755Z"
+    "category": "PLAN",
+    "renewalType": "REDACTED",
+    "startDate": "2026-01-01T00:00:00Z",
+    "endDate": "2026-01-01T00:00:00Z"
   },
   "pricing": {
     "companySearch": {
