@@ -79,7 +79,7 @@ def _during_recount(callback):
 
     def before_execute(connection, cursor, statement, parameters, context, executemany):
         normalized = " ".join(statement.lower().split())
-        if "from callrecord" in normalized and "callrecord.id <=" in normalized:
+        if "from callrecord" in normalized and "callrecord.endpoint_id =" in normalized:
             callback(connection)
 
     event.listen(engine, "before_cursor_execute", before_execute)
@@ -200,7 +200,7 @@ async def test_a_day_that_call_records_do_not_hold_whole_keeps_its_counts(
         hot_clock, monkeypatch, first_whole_day, replaced, swapped):
     """A repair replaces a day with what `callrecord` still holds: on a day it lost, with nothing."""
     day, row_ids = await _seed(3)
-    whole, real = [], catalog_stats._repair_bucket
+    whole, real = [], catalog_stats._repair_slice
 
     async def swap():
         async with session_maker() as db:
@@ -216,7 +216,7 @@ async def test_a_day_that_call_records_do_not_hold_whole_keeps_its_counts(
             await swap()
         return await real(*args)
     monkeypatch.setattr(catalog_stats, "whole_from", whole_from)
-    monkeypatch.setattr(catalog_stats, "_repair_bucket", repair)
+    monkeypatch.setattr(catalog_stats, "_repair_slice", repair)
     if swapped == "before the pass":
         await swap()
     result = await catalog_stats.refresh(session_maker, now=BASE)

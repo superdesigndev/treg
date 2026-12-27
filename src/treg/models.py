@@ -3040,6 +3040,10 @@ class EndpointStatDirty(SQLModel, table=True):
     it read, so another correction during a recount remains queued. A successful full recount
     advances a retained marker's age bound to the source scan start; failures preserve its age.
     This is lossy analytics, separate from the durable task status and money transaction.
+
+    A day is recounted in slices. `scan` is an unfinished recount: the marker's `queued_at` and
+    `revision` and the time when it started, the counts so far (`tally`), the last row read (`after`,
+    None once the day is read) and the highest call id it covers (`upto`). It is never published.
     """
 
     __table_args__ = (Index("ix_endpointstatdirty_retry_at_endpoint_id_day",
@@ -3050,7 +3054,10 @@ class EndpointStatDirty(SQLModel, table=True):
     revision: int = Field(
         default=1, sa_column=Column(BigInteger, nullable=False, server_default=text("1")))
     queued_at: NaiveUTC = Field(default_factory=_now)  # oldest uncovered correction's age bound
-    retry_at: NaiveUTC = Field(default_factory=_now)
+    retry_at: NaiveUTC = Field(default_factory=_now)  # not before; also the order days are served in
+    failures: int = Field(  # tries in a row that saved no slice
+        default=0, sa_column=Column(Integer, nullable=False, server_default=text("0")))
+    scan: dict | None = Field(default=None, sa_column=Column(JSON(none_as_null=True), nullable=True))
 
 
 class EndpointStatCursor(SQLModel, table=True):

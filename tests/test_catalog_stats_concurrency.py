@@ -141,7 +141,7 @@ async def test_terminal_correction_commits_during_recount_and_keeps_new_revision
             assert marker.revision == 2
             assert marker.queued_at == scan_started_at
             assert marker.queued_at < clock[0], "commit time must not hide post-snapshot corrections"
-            assert marker.retry_at == originally_queued
+            assert marker.retry_at == NOW, "a day just served waits behind the others"
             assert (await reader.get_many([EP]))[EP]["hit_samples"] == 1
 
             # Keeping the append cursor healthy cannot indefinitely hide a stranded correction.
@@ -291,7 +291,7 @@ async def test_acknowledgement_does_not_move_a_newer_markers_age_backwards(postg
                                  queued_at=queued_at, retry_at=retry_at))
         await db.commit()
     async with session_maker() as db:
-        await catalog_stat_dirty.acknowledge(db, EP, DAY, 1, scanned_at=NOW)
+        await catalog_stat_dirty.acknowledge(db, EP, DAY, 1, scanned_at=NOW, at=NOW)
         await db.commit()
     marker, = await _markers()
     assert marker.revision == 2
