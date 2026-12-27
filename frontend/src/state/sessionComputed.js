@@ -42,6 +42,7 @@ cliShowHtml(){
       ].join('\n');
       return this.tutHL(t,'cmd');
     },
+credentialScope(){ return [this.activeOrgId, this.activeSlugNow, this.activeOrg?.slug, this.sessionMode ? null : this.token]; },
 activeOrgId(){ return this.activeOrg ? this.activeOrg.org_id : null; },
 canAdmin(){ return ['admin','owner'].includes(this.activeRole); },
 canRegister(){ return this.activeRole!=='viewer'; },

@@ -1,0 +1,19 @@
+{
+  "status_code": 200,
+  "profile": {
+    "url": "https://www.linkedin.com/in/routing-fixture",
+    "fullName": "Routing Fixture",
+    "headline": "Software Engineer at Example",
+    "company": {
+      "name": "Example",
+      "domain": "example.invalid"
+    },
+    "workEmail": [
+      "routing-fixture@example.invalid"
+    ],
+    "email": "routing-fixture.personal@example.invalid",
+    "phone": [
+      "+1 555 010 0100"
+    ]
+  }
+}

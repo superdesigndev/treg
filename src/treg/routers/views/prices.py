@@ -1,10 +1,4 @@
-"""How a price reads in the price output experiments (`application.output_experiments`), on the CLI and
-MCP alike. `routed_price=typical_p90` shows a routed row's typical cost per successful call and its p90
-across teams (`stats.routed_costs`); `price_units=per_1k` shows every price of one answer per 1K of its
-billing unit when their median is under $0.1, and none otherwise. Every other arm, and no arm, reads as
-the control output. In a non-control arm an MCP row also carries `price`, the text the CLI prints;
-numeric price fields (`usd_per_call`, `usd_range`, `cost`) never change.
-"""
+"""Catalog price text for the CLI and MCP. The price experiments never change numeric fields."""
 
 from __future__ import annotations
 
@@ -62,6 +56,12 @@ class Prices:
     routed: Mapping[str, Estimate] = field(default_factory=dict)
     per_1k: bool = False
     active: bool = False
+    eligible: int = 0
+    show_p90: bool = True
+
+    def search_properties(self) -> dict[str, int | bool]:
+        return {"routed_price_eligible": self.eligible, "routed_price_shown": len(self.routed),
+                "price_per_1k": self.per_1k}
 
     def routed_text(self, endpoint_id: str) -> str | None:
         """`~$0.00421/success (p90 $0.00987)`, or None without an estimate."""
@@ -69,7 +69,8 @@ class Prices:
         if est is None:
             return None
         k, unit = (1000, "1K successes") if self.per_1k else (1, "success")
-        return f"~{money(est.typical_usd * k)}/{unit} (p90 {money(est.p90_usd * k)})"
+        typical = f"~{money(est.typical_usd * k)}/{unit}"
+        return f"{typical} (p90 {money(est.p90_usd * k)})" if self.show_p90 else typical
 
     def text(self, price: str | None) -> str | None:
         """A printed price with each `$X/unit` or `$X-$Y/unit` per 1K units, where the answer shows
@@ -92,20 +93,23 @@ CONTROL = Prices()
 
 
 def prices(arms: Mapping[str, str], page: Iterable[tuple[str | None, str | None]],
-           routed_costs: Mapping[str, Mapping] | None = None) -> Prices:
+           routed_costs: Mapping[str, Mapping] | None = None, *, search: bool = False) -> Prices:
     """The caller's `Prices` for one answer: from its arms, the prices the answer shows (`page`:
-    each once, as its tool's id and its control text) and, under `routed_price=typical_p90`, the routed costs of its routed ids."""
+    each once, as its tool's id and its control text) and the routed costs of its routed ids."""
     typical, per_1k = wants_routed_costs(arms), arms.get("price_units") == "per_1k"
     if not (typical or per_1k):
         return CONTROL
     routed = {i: est for i, cost in (routed_costs or {}).items() if (est := estimate(cost))} if typical else {}
     tops = [top for endpoint_id, text in page
             for top in ([routed[endpoint_id].typical_usd] if endpoint_id in routed else _tops(text))] if per_1k else []
-    return Prices(routed, bool(tops) and median(tops) < PER_1K_BELOW, True)
+    arm = arms.get("routed_price_v2")
+    return Prices(routed={} if arm == "control" else routed,
+                  per_1k=bool(tops) and median(tops) < PER_1K_BELOW,
+                  active=True, eligible=len(routed), show_p90=not (search and arm == "typical"))
 
 
 def wants_routed_costs(arms: Mapping[str, str]) -> bool:
-    return arms.get("routed_price") == "typical_p90"
+    return "routed_price_v2" in arms or arms.get("routed_price") == "typical_p90"
 
 
 def with_price(fields: dict, price: str | None, *, after: str) -> dict:

@@ -6,7 +6,7 @@ import pytest
 from conftest import verified_signup
 from test_asynctasks import _response
 
-from treg.application.call import resolve, service, settle
+from treg.application.call import resolve, service
 from treg.config import get_settings
 from treg.domain.catalog import store
 from treg.infra.db import session_maker
@@ -41,24 +41,6 @@ def test_any_other_request_is_refused_on_every_key(ep, body):
 def test_the_call_example_is_a_whole_first_page_and_no_fixture_is_captured(ep):
     assert set(store.call_template_parts(ep).body) == set(FIRST)
     assert not ep.get("test_request")
-
-
-@pytest.mark.parametrize("body", [FIRST, {"cursor": "abc"}])
-def test_both_pages_hold_ten_rows(ep, body):
-    cost = store.load().cost_view(ep["cost"], "sixtyfour")
-    assert resolve._platform_estimate_micro(cost, {}, json.dumps(body).encode()) == 300_000
-
-
-@pytest.mark.parametrize(("rows", "charge", "micro"), [
-    (0, None, 0), (1, None, 30_000), (1, 0.1, 30_000), (1, 0.2, 60_000), (2, 0, 0),
-])
-def test_a_null_charge_settles_at_the_rows_returned(rows, charge, micro):
-    mk = resolve.MarketplaceCall(
-        tool=None, upstream="https://api.sixtyfour.ai/search/query", consumed=set(), provider="sixtyfour",
-        endpoint_id="sixtyfour.people.search", tier="platform", estimate_micro=300_000,
-        cost_type="per_result", unit_micro=300_000, reported_charge_unit_micro=300_000, request_data={})
-    body = json.dumps({"results": [{}] * rows, "charge_credits": charge}).encode()
-    assert settle._observed_cost_micro(mk, body) == micro
 
 
 @pytest.mark.parametrize("account", ["primary", "b"])

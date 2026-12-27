@@ -16,7 +16,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import select
 
 from .. import oauth_providers, reconcile
-from ..application import enterprise_sso, evidence_retention, referrals as referral_app
+from ..application.call_record_partitions import whole_from
+from ..application import account_deletion, evidence_retention, referrals as referral_app
+from ..application.call import notice as call_notice
 from ..application import promo_campaigns as promo_campaign_app
 from ..domain.identity import promotions
 from ..config import get_settings
@@ -26,12 +28,7 @@ from ..domain import money, referrals as referral_domain
 from ..models import ArchiveEndpointStat, ArchiveSnapshot, Bundle, CallRecord, EndpointDayStat, LedgerEntry, Membership, Org, Referral, Secret, Tool, User
 from ..timeutil import utcnow_naive as _utcnow_naive
 from ..domain.identity.access import require_superadmin, staff_actor
-from ..domain.governance.teams import (
-    cascade_delete_org,
-    delete_membership,
-    drop_member_deny_rules,
-    lock_allowance_holds,
-)
+from ..domain.governance.teams import cascade_delete_org
 
 
 app = APIRouter()
@@ -80,8 +77,12 @@ async def admin_stats(_: str = Depends(require_superadmin), db: AsyncSession = D
     calls_7d, _ok_7d = await calls_since(7)
     calls_30d, ok_30d = await calls_since(30)
     if db.bind.dialect.name == "postgresql":
-        total_calls = await n(text(
-            "SELECT GREATEST(reltuples, 0)::bigint FROM pg_class WHERE oid = 'callrecord'::regclass"))
+        # The planner's estimate, never a count. A partitioned table has no rows of its own: sum its
+        # partitions. `callrecord_legacy` is left out: its recent rows are the same calls.
+        total_calls = await n(text("""
+            SELECT COALESCE(SUM(GREATEST(c.reltuples, 0)), 0)::bigint FROM pg_class c
+            WHERE (c.oid = 'callrecord'::regclass AND c.relkind = 'r')
+               OR c.oid IN (SELECT inhrelid FROM pg_inherits WHERE inhparent = 'callrecord'::regclass)"""))
     else:
         total_calls = await n(select(func.count()).select_from(CallRecord))
     return {
@@ -361,13 +362,16 @@ async def admin_calls(
     if provider:
         q = q.where(CallRecord.provider == provider)
     rows = (await db.execute(q.limit(limit))).scalars().all()
+    # As `/admin/errors`: evidence past its window is not shown, whether or not the purge has run.
+    cutoff = evidence_retention.cutoff()
     return [{"id": c.id, "org_id": c.org_id, "user": c.user_email, "tool": c.tool_name,
              "method": c.method, "status": c.status_code, "at": c.created_at.isoformat(),
              "endpoint_id": c.endpoint_id, "provider": c.provider, "tier": c.credential_tier,
              "call_ref": c.call_ref, "charged_micro": c.cost_charged_micro,
              "observed_micro": c.cost_observed_micro, "duration_ms": c.duration_ms,
              "upstream_ms": c.upstream_ms, "cached": c.cached,
-             "error_reason": _error_reason(c.error_response)} for c in rows]
+             "error_reason": None if c.created_at < cutoff else _error_reason(c.error_response)}
+            for c in rows]
 
 
 _ERROR_EVIDENCE_TTL_DAYS = evidence_retention.ERROR_EVIDENCE_TTL_DAYS
@@ -429,7 +433,7 @@ async def admin_errors(
     """
     from ..application import catalog_stats
     cutoff = evidence_retention.cutoff()
-    since = _utcnow_naive() - timedelta(days=max(1, min(days, 90)))
+    since = await _held_since(db, _utcnow_naive() - timedelta(days=max(1, min(days, 90))))
     # The window as an id bound, found by bisection on the primary key, beside the time bound:
     # the report reads newest first down the primary key and stops at the bound, whatever the
     # planner makes of a status or provider filter. On the time bound alone, a narrow window with
@@ -496,6 +500,11 @@ app = APIRouter()
 reports_router = app
 
 
+async def _held_since(db: AsyncSession, since: datetime) -> datetime:
+    """The window a report over `callrecord` really covers: it says so instead of the one asked for."""
+    return max(since, await whole_from(db) or since)
+
+
 # Reconciliation: is the money real?
 # Cross-org aggregates over platform spend, so `require_superadmin` and nothing weaker — an org admin
 # may see their own bill (`/orgs/{id}/balance`), never the platform's margin. See reconcile.py.
@@ -506,7 +515,7 @@ async def admin_reconcile_drift(
 ) -> dict:
     """Endpoints whose observed cost has wandered from the catalog's estimate. Only the providers that
     report their own charge in-band appear (see `reconcile.price_drift`)."""
-    since = reconcile.window_start(since_days)
+    since = await _held_since(db, reconcile.window_start(since_days))
     rows = await reconcile.price_drift(db, since, max(1, min_calls))
     return {"since": since.isoformat(), "since_days": since_days, "min_calls": min_calls,
             "tolerance": reconcile.DRIFT_TOLERANCE,
@@ -529,7 +538,7 @@ async def admin_reconcile_repeats(
     _: str = Depends(require_superadmin), db: AsyncSession = Depends(get_admin_report_session),
 ) -> dict:
     """How much of the bill was the same query twice — the cache-worthiness measurement."""
-    since = reconcile.window_start(since_days)
+    since = await _held_since(db, reconcile.window_start(since_days))
     return {"since": since.isoformat(), "since_days": since_days,
             **await reconcile.repeat_rate(db, since, top=top)}
 
@@ -583,6 +592,7 @@ async def admin_archive(
         select(CallRecord.endpoint_id, func.count(CallRecord.id))
         .where(CallRecord.cached.is_(True)).group_by(CallRecord.endpoint_id))).all()
     hits_by_ep = {ep: int(n) for ep, n in hit_rows}
+    held_from = await whole_from(db)
     today = _utcnow_naive().replace(hour=0, minute=0, second=0, microsecond=0)
     hits_today = (await db.execute(
         select(func.count(CallRecord.id))
@@ -616,6 +626,7 @@ async def admin_archive(
               "change_statistics_scope": "lifetime_mixed_comparison_modes",
             "keys": int(totals[0]), "snapshots": int(totals[1]),
             "bodies_kept": int(totals[2]), "kept_bytes": int(totals[3]),
+            "hits_since": held_from.isoformat() if held_from else None,  # None: from the first call on
             "hits_today": int(hits_today), "refreshes_today": int(refreshes_today),
             "endpoints": rows}
     _archive_report_cache[top] = (_time.monotonic(), report)
@@ -863,43 +874,35 @@ async def admin_suspend_user(
     return {"user_id": user_id, "suspended": user.suspended}
 
 
+@app.get("/admin/users/{user_id}/deletion-plan")
+async def admin_user_deletion_plan(user_id: int, _: str = Depends(require_superadmin)) -> dict:
+    """What deleting this account would take with it. Changes nothing."""
+    plan = await account_deletion.read_plan(user_id)
+    if plan is None:
+        raise HTTPException(status_code=404, detail="user not found")
+    return plan.to_json()
+
+
 @app.delete("/admin/users/{user_id}")
 async def admin_delete_user(
-    user_id: int, principal: str = Depends(require_superadmin), db: AsyncSession = Depends(get_admin_session)
+    user_id: int, fingerprint: str = Query(..., min_length=1), principal: str = Depends(require_superadmin),
 ) -> dict:
-    user = await db.get(User, user_id)
-    if user is None:
+    """Delete an account as its deletion plan said, and every team it leaves with no person.
+
+    `fingerprint` is the plan's. Answers 409 when the plan changed, something blocks it, or the
+    account or a team it takes along is not suspended; 503 when it was rolled back and may be sent
+    again."""
+    try:
+        done = await account_deletion.execute(user_id, fingerprint, actor=principal)
+    except account_deletion.DeletionRefused as exc:
+        raise HTTPException(status_code=409, detail={
+            "error": exc.code, "message": exc.message, "plan": exc.plan.to_json()}) from exc
+    except account_deletion.DeletionUnfinished as exc:
+        raise HTTPException(status_code=503, detail={
+            "error": "deletion_unfinished", "message": str(exc)}) from exc
+    if done is None:
         raise HTTPException(status_code=404, detail="user not found")
-    mem = (await db.execute(select(Membership).where(Membership.user_id == user_id))).scalars().all()
-    affected = {m.org_id for m in mem}
-    # Every team this may delete, in one order, before any membership changes: another erasure
-    # in the same team then waits here holding nothing, instead of holding a membership row the
-    # first one needs to hand ownership to.
-    await lock_allowance_holds(db, list(affected))
-    for m in mem:
-        await delete_membership(db, m, actor_email=principal)
-    await db.flush()
-    emptied = []
-    for oid in affected:
-        survivors = (
-            await db.execute(select(Membership).where(Membership.org_id == oid).order_by(Membership.id))
-        ).scalars().all()
-        if not survivors:  # an org left with zero members is dead — cascade it away
-            org = await db.get(Org, oid)
-            if org is not None:
-                await cascade_delete_org(org, db)
-                emptied.append(oid)
-        elif not any(m.role == "owner" for m in survivors):
-            # Deleting the sole owner would leave an ungovernable org (no one can pass _require_owner_of).
-            # Promote the earliest-joined survivor so ownership never evaporates.
-            survivors[0].role = "owner"
-    # The USER row is about to go, so member-scoped rules must go from EVERY org — `DenyRule.user_id`
-    # is a foreign key, and a surviving row would dangle (a hard error on Postgres).
-    await drop_member_deny_rules(db, user_id)
-    await enterprise_sso.erase_user_links(db, user_id)
-    await db.delete(user)
-    await db.commit()
-    return {"deleted_user": user_id, "deleted_empty_orgs": emptied}
+    return {"deleted_user": user_id, "deleted_empty_orgs": [t["org_id"] for t in done.teams]}
 
 
 @app.post("/admin/orgs/{org_id}/suspend")
@@ -975,6 +978,7 @@ class CreditIn(BaseModel):
     ref: str
     reason: str
     actor: str | None = None
+    customer_note: str | None = Field(default=None, min_length=1, max_length=300)
 
 
 @app.post("/admin/orgs/{org_id}/credit")
@@ -996,6 +1000,8 @@ async def admin_credit_org(
     sequential-reuse guard as scripts/manual_grant.py. It is NOT concurrency-safe: two simultaneous
     requests with the same ref can both pass the scan. For an HTTP endpoint called by one ops person
     at a time, that is acceptable; if it ever stops being true, the fix is a unique column.
+
+    `reason` is the internal record; `customer_note` is shown to the team on its billing page.
 
     Returns the org_id, credited amount, new balance, block id, and ref — enough for ops to confirm.
     """
@@ -1025,7 +1031,8 @@ async def admin_credit_org(
     block = await money.grant(
         db, org_id, amount_micro=micro, kind="promotional", once=False,
         meta={"ref": ref, "reason": reason, "source": "admin_credit_org",
-              "principal": staff_actor(body.actor) if body.actor else principal},
+              "principal": staff_actor(body.actor) if body.actor else principal,
+              **({"customer_note": body.customer_note} if body.customer_note else {})},
     )
     await db.commit()
 
@@ -1044,11 +1051,48 @@ async def admin_credit_org(
     }
 
 
+class UserNoticeIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    id: str = Field(pattern=r"^[a-z0-9][a-z0-9-]{0,63}$")
+    text: str = Field(min_length=1, max_length=400, pattern=r"^[ -~]+$")
+    days: int = Field(default=30, ge=1, le=90)
+
+
+@app.put("/admin/orgs/{org_id}/user-notice")
+async def admin_leave_user_notice(
+    org_id: int, body: UserNoticeIn, _: str = Depends(require_superadmin),
+    db: AsyncSession = Depends(get_admin_session)
+) -> dict:
+    """Leave a team one line for its person, carried once by its next fresh answer."""
+    if await db.get(Org, org_id) is None:
+        raise HTTPException(status_code=404, detail="org not found")
+    await db.rollback()
+    if await call_notice.already_shown(org_id, body.id):
+        raise HTTPException(status_code=409, detail=f"notice {body.id!r} was already shown to org {org_id}")
+    if not await call_notice.leave(org_id, body.id, body.text, body.days * 86_400):
+        raise HTTPException(status_code=503, detail="the key-value store did not answer")
+    return {"org_id": org_id, "id": body.id, "days": body.days}
+
+
+@app.delete("/admin/orgs/{org_id}/user-notice")
+async def admin_withdraw_user_notice(org_id: int, _: str = Depends(require_superadmin)) -> dict:
+    return {"org_id": org_id, "withdrawn": await call_notice.withdraw(org_id)}
+
+
+class PromoCampaignTier(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    spots: int = Field(gt=0, le=10_000_000)
+    amount_usd: str | int | float
+
+
 class PromoCampaignIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     code: str = Field(min_length=1, max_length=40)
     amount_usd: str | int | float
+    tiers: list[PromoCampaignTier] | None = None
     cap: int = Field(ge=0, le=10_000_000)
     ends_at: datetime | None = None
     video_allowed: StrictBool = False
@@ -1059,12 +1103,19 @@ class PromoCampaignChange(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     amount_usd: str | int | float | None = None
+    tiers: list[PromoCampaignTier] | None = None
+    clear_tiers: StrictBool = False
     cap: int | None = Field(default=None, ge=0, le=10_000_000)
     ends_at: datetime | None = None
     clear_ends_at: StrictBool = False
     video_allowed: StrictBool | None = None
     active: StrictBool | None = None
     note: str | None = Field(default=None, max_length=500)
+
+
+def _tiers_micro(tiers: list[PromoCampaignTier] | None) -> list[dict] | None:
+    return None if tiers is None else [
+        {"spots": tier.spots, "amount_micro": _usd_to_micro(tier.amount_usd)} for tier in tiers]
 
 
 def _naive_utc(value: datetime | None) -> datetime | None:
@@ -1076,10 +1127,12 @@ def _naive_utc(value: datetime | None) -> datetime | None:
 @app.post("/admin/promo-campaigns")
 async def admin_create_promo_campaign(body: PromoCampaignIn, _: str = Depends(require_superadmin)) -> dict:
     """Create a promo link `/?promo=<code>`: a new verified user's first team made through it gets
-    `amount_usd` in place of the signup gift, for the first `cap` teams, until `ends_at`."""
+    `amount_usd` in place of the signup gift, for the first `cap` teams, until `ends_at`. `tiers`
+    price the first spots in order (`[{"spots": 500, "amount_usd": 40}]`); `amount_usd` pays the rest."""
     try:
         return await promo_campaign_app.create(
-            code=body.code, amount_micro=_usd_to_micro(body.amount_usd), cap=body.cap,
+            code=body.code, amount_micro=_usd_to_micro(body.amount_usd),
+            tiers=_tiers_micro(body.tiers), cap=body.cap,
             ends_at=_naive_utc(body.ends_at), video_allowed=body.video_allowed, note=body.note)
     except promotions.CampaignError as exc:
         raise HTTPException(400, str(exc)) from exc
@@ -1096,6 +1149,10 @@ async def admin_change_promo_campaign(
         ("note", body.note)) if value is not None}
     if body.amount_usd is not None:
         changes["amount_micro"] = _usd_to_micro(body.amount_usd)
+    if body.clear_tiers:
+        changes["tiers"] = None
+    elif body.tiers is not None:
+        changes["tiers"] = _tiers_micro(body.tiers)
     if body.clear_ends_at:
         changes["ends_at"] = None
     elif body.ends_at is not None:

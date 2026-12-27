@@ -1,0 +1,26 @@
+{
+  "region": "global",
+  "generated_at": "2026-12-23T09:31:47.286Z",
+  "data": [
+    {
+      "ranking": 12,
+      "trend": {
+        "id": "e4ff5d1a-4c8f-4c59-90df-80d9aa4ce66c",
+        "name": "Royal Family Christmas Card Reveal",
+        "description": "Prince William and Kate Middleton's informal family Christmas card has garnered attention for its relatable portrayal of royal family life, appealing to audiences worldwide.",
+        "created_at": "2026-12-21T12:04:31.969477+00:00",
+        "category": "entertainment"
+      },
+      "status": "rising",
+      "momentum_score": 0.693,
+      "views_per_hour": 2915,
+      "region": "global",
+      "detected_at": "2026-12-21T07:02:21.942+00:00",
+      "last_seen_at": "2026-12-21T18:08:00.307+00:00",
+      "exemplar_count": 63,
+      "id": "7915ef6a-3437-4911-8abc-b18628cb1384",
+      "trend_id": "e4ff5d1a-4c8f-4c59-90df-80d9aa4ce66c",
+      "top_exemplars": []
+    }
+  ]
+}

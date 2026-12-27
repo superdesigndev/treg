@@ -49,10 +49,8 @@ def test_a_row_ceiling_param_overrides_the_provider_rule(monkeypatch):
     cat = catalog_store.Catalog(
         by_id={
             "demo.one": {"provider": "demo", "cost": {"type": "per_call", "value": 1}},
-            "demo.two": {"provider": "demo", "cost": {
-                "type": "per_call", "value": 1,
-                "ceiling_param": {"in": "query", "name": "cap", "unit": "usd"},
-            }},
+            "demo.two": {"provider": "demo", "cost": {"type": "per_call", "value": 1},
+                         "ceiling_param": {"in": "query", "name": "cap", "unit": "usd"}},
             "other.one": {"provider": "other", "cost": {"type": "per_call", "value": 1}},
         },
         ceiling_params={"demo": {"in": "query", "name": "max_cost_usd", "unit": "usd"}},

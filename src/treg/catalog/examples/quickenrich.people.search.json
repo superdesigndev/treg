@@ -38,7 +38,6 @@
     "credits_used": 0,
     "next_cursor": "WzIyMy4xMjE1LDE3ODQ2MjI4MjQ4MTYsInFlX2VtcF8yMTg3NTEwMDUiXQ",
     "has_more": true,
-    "max_pages": 5,
-    "remaining_credits": 300
+    "max_pages": 5
   }
 }

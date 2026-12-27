@@ -258,7 +258,7 @@ async def test_making_a_team_drops_the_parked_promo_code(c):
 async def test_a_duplicate_code_that_slips_past_the_check_is_a_400(c, monkeypatch):
     await _campaign(c, cap=1)
 
-    async def unchecked(db, *, code, amount_micro, cap, ends_at=None, video_allowed=False, note=""):
+    async def unchecked(db, *, code, amount_micro, cap, **_):
         campaign = PromoCampaign(code=code, amount_micro=amount_micro, cap=cap)
         db.add(campaign)
         return campaign
@@ -286,3 +286,49 @@ async def test_the_first_team_reply_says_what_the_link_gave(c):
     assert linked.json()["campaign_credit_micro"] == 20_000_000
     plain = await verified_signup(c, json={"email": "quiet@example.org"})
     assert "campaign_credit_micro" not in plain.json()
+
+
+async def test_a_tiered_campaign_pays_each_spot_by_its_number(c):
+    await _campaign(c, amount_usd=30, cap=3, tiers=[{"spots": 2, "amount_usd": 40}])
+    assert "$40 in free credit" in (await c.get("/?promo=creator")).text
+    paid = []
+    for n in range(3):
+        org = await _signup(c, f"tier{n}@example.org", "creator")
+        paid += [amount for kind, amount, _ in await _blocks(org) if kind == "campaign"]
+    assert paid == [40_000_000, 40_000_000, 30_000_000]
+    [row] = (await c.get("/admin/promo-campaigns", headers=STAFF)).json()["campaigns"]
+    assert row["tiers"] == [{"spots": 2, "amount_micro": 40_000_000}] and row["spots_left"] == 0
+
+
+async def test_several_tiers_pay_in_order_then_the_campaign_amount(c):
+    tiers = [{"spots": 1, "amount_usd": 40}, {"spots": 2, "amount_usd": 30}]
+    await _campaign(c, amount_usd=20, cap=4, tiers=tiers)
+    paid = []
+    for n in range(4):
+        org = await _signup(c, f"step{n}@example.org", "creator")
+        paid += [amount for kind, amount, _ in await _blocks(org) if kind == "campaign"]
+    assert paid == [40_000_000, 30_000_000, 30_000_000, 20_000_000]
+
+
+async def test_tiers_added_to_a_running_campaign_count_spots_already_taken(c):
+    await _campaign(c, amount_usd=20, cap=5)
+    await _signup(c, "early@example.org", "creator")
+    r = await c.patch("/admin/promo-campaigns/creator", headers=STAFF,
+                      json={"tiers": [{"spots": 2, "amount_usd": 40}], "amount_usd": 30})
+    assert r.status_code == 200 and r.json()["next_amount_micro"] == 40_000_000
+    second = await _signup(c, "second@example.org", "creator")
+    assert ("campaign", 40_000_000) in [(k, a) for k, a, _ in await _blocks(second)]
+    assert "$30 in free credit" in (await c.get("/?promo=creator")).text
+    cleared = await c.patch("/admin/promo-campaigns/creator", headers=STAFF, json={"clear_tiers": True})
+    assert cleared.json()["tiers"] is None and cleared.json()["next_amount_micro"] == 30_000_000
+
+
+async def test_bad_tiers_are_refused(c):
+    six = [{"spots": 1, "amount_usd": 10}] * 6
+    for tiers in (six, [], [{"spots": 1, "amount_usd": 5000}]):
+        r = await c.post("/admin/promo-campaigns", headers=STAFF,
+                         json={"code": "creator", "amount_usd": 20, "cap": 9, "tiers": tiers})
+        assert r.status_code == 400, (tiers, r.text)
+    r = await c.post("/admin/promo-campaigns", headers=STAFF,
+                     json={"code": "creator", "amount_usd": 20, "cap": 9, "tiers": [{"spots": 0, "amount_usd": 10}]})
+    assert r.status_code == 422

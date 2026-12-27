@@ -50,7 +50,7 @@ def test_settings_and_stable_independent_arms(monkeypatch):
                       {"mcp_email_deadline_s": 0.9}, {"mcp_email_deadline_s": 60.1}):
         with pytest.raises(ValidationError):
             Settings(**overrides)
-    tokens = [mcp_oauth.make_access_token(user_id=9, org_id=6, audience=mcp_oauth.mcp_resource_url("v1"),
+    tokens = [mcp_oauth.make_access_token(user_id=9, org_id=6, audience=mcp_oauth.mcp_resource_url(),
                                          scope="treg:call", ttl=ttl) for ttl in (300, 900)]
     assert tokens[0] != tokens[1]
     for arm in ("off", "treatment", "control", "unenrolled"):
@@ -58,9 +58,8 @@ def test_settings_and_stable_independent_arms(monkeypatch):
         assert [mcp._email_deadline_arm(token) for token in tokens] == [arm, arm]
 
     monkeypatch.setattr(get_settings(), "mcp_email_deadline_rate", 0.5)
-    monkeypatch.setattr(get_settings(), "mcp_call_projection_rate", 0.5)
     monkeypatch.setattr(mcp, "_mcp_caller_id", lambda token: token)
-    assert any(mcp._email_deadline_arm(str(i)) != mcp._call_projection_arm(str(i)) for i in range(10))
+    assert any(mcp._email_deadline_arm(str(i)) != mcp._caller_arm(str(i), 0.5, "other-salt") for i in range(10))
     monkeypatch.setattr(mcp, "_mcp_caller_id", lambda _: pytest.fail("unexpected caller lookup"))
     assert mcp._email_deadline_arm("") == "off"
     monkeypatch.setattr(get_settings(), "mcp_email_deadline_rate", 0)
@@ -98,8 +97,8 @@ def clock(monkeypatch):
 
 
 @pytest.mark.parametrize("arm,submission_s,wait_s,polls", [
-    ("off", 0, 60, 5), ("unenrolled", 0, 60, 5), ("control", 0, 60, 5),
-    ("treatment", 0, 15, 1), ("treatment", 16, 0, 0),
+    ("off", 0, 60, 6), ("unenrolled", 0, 60, 6), ("control", 0, 60, 6),
+    ("treatment", 0, 15, 2), ("treatment", 16, 0, 0),
 ])
 async def test_pending_keeps_the_task_and_hold(clients, providers, clock, posthog_events, monkeypatch,
                                                arm, submission_s, wait_s, polls):
@@ -196,24 +195,25 @@ async def test_other_surfaces_and_variants_are_not_enrolled(clients, monkeypatch
     monkeypatch.setattr(mcp, "_email_deadline_arm", lambda _: pytest.fail("ineligible call bucketed"))
     seen = stub_mcp_calls(monkeypatch, lambda _: httpx.Response(200, json={}))
     async with paired_mcp_session() as client:
-        for endpoint, tool, path in ((FIND + ":free", "call", "/mcp/"), (FIND + ":pro", "call", "/mcp/"),
+        for endpoint, tool, path in ((FIND + ":free", "call", "/mcp/"), (FIND + ":flash", "call", "/mcp/"),
                                      ("treg.people.phone.find", "call", "/mcp/"), (FIND, "call_media", "/mcp/"),
-                                     (FIND, "catalog_call_write", "/mcp/v2/")):
+                                     (FIND + ":flash", "call", "/mcp/v2/")):
             out = await _call_tool(client, tool, {"endpoint_id": endpoint, "body": BODY},
                                    clients.headers["X-Treg-Token"], path=path)
             assert out["status"] == 200, out
     assert len(seen) == 5 and await posthog_events(EVENT) == []
 
 
-async def test_every_way_of_asking_for_the_default_order_is_enrolled_and_pro_is_not(clients, monkeypatch):
+async def test_every_way_of_asking_for_the_default_order_is_enrolled_and_flash_is_not(clients, monkeypatch):
     monkeypatch.setattr(get_settings(), "mcp_email_deadline_rate", 1)
     bucketed = []
     monkeypatch.setattr(mcp, "_email_deadline_arm", lambda token: bucketed.append(token) or "off")
     stub_mcp_calls(monkeypatch, lambda _: httpx.Response(200, json={}))
     async with paired_mcp_session() as client:
-        for endpoint, headers, enrolled in ((FIND, {}, True), (FIND + ":flash", {}, True),
-                                            (FIND, {"X-Treg-Route": "flash"}, True),
-                                            (FIND, {"X-Treg-Route": "pro"}, False)):
+        for endpoint, headers, enrolled in ((FIND, {}, True), (FIND + ":pro", {}, True),
+                                            (FIND, {"X-Treg-Route": "pro"}, True),
+                                            (FIND, {"X-Treg-Route": "flash"}, False),
+                                            (FIND + ":flash", {}, False)):
             before = len(bucketed)
             out = await _call_tool(client, "call", {"endpoint_id": endpoint, "body": BODY, "headers": headers},
                                    clients.headers["X-Treg-Token"], path="/mcp/")
@@ -276,3 +276,40 @@ async def test_nested_check_uses_the_root_start(clients, verifiers_on, clock, mo
     props = event["properties"]
     assert props["attempts"] == 1 and props["hit"] is True
     assert props["async_polls"] == 0 and props["budget_exhausted"] is True
+
+
+@pytest.mark.parametrize("wait_s,final_body,expected_pending", [
+    (20, (200, {"id": "check-1", "status": "success", "result": "deliverable"}), False),
+    (30, (200, {"id": "check-1", "status": "success", "result": "deliverable"}), False),
+    (20, (200, {"id": "check-1", "status": "verifying", "try_again_at": 1}), True),
+])
+async def test_nested_check_polls_once_at_deadline_when_budget_is_within_interval(
+    clients, verifiers_on, clock, monkeypatch, posthog_events, wait_s, final_body, expected_pending,
+):
+    monkeypatch.setattr(get_settings(), "mcp_email_deadline_rate", 1)
+    hit = (200, {"data": {"email": "jane@example.com", "score": 99, "verification": {"status": "valid"}}})
+    verifying = (200, {"id": "check-1", "status": "verifying", "try_again_at": 1})
+    seen = []
+    monkeypatch.setattr(service, "relay", _relay({"tomba": [hit], "bounceban": [verifying, final_body]}, seen))
+    run_routed = route.run_routed
+
+    async def delayed(parent, *args, **kwargs):
+        if parent.routed_root is None:
+            clock.now += 55 - wait_s
+        return await run_routed(parent, *args, **kwargs)
+
+    monkeypatch.setattr(route, "run_routed", delayed)
+    async with paired_mcp_session() as client:
+        headers = {"X-Treg-Route-Prefer": "tomba", "X-Treg-Route-Verify": "true"}
+        out = await _call_tool(client, "call", {**ARGS, "headers": headers},
+                               clients.headers["X-Treg-Token"], path="/mcp/")
+    assert out["status"] == 200
+    assert seen == ["tomba", "bounceban", "bounceban"]
+    assert clock.wait.await_args.kwargs["timeout_s"] == wait_s
+    verification = out["body"]["_treg"]["verification"]
+    assert bool(verification.get("pending")) is expected_pending
+    if not expected_pending:
+        assert verification["checked"] is True and verification["verdict"] == "valid"
+    [event] = await posthog_events(EVENT)
+    props = event["properties"]
+    assert props["async_polls"] == 1 and props["budget_exhausted"] is expected_pending

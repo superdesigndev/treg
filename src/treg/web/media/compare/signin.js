@@ -1,4 +1,4 @@
-/* Every "Start free" / "Get started" link to /app on a comparison page: signed in, go to the app;
+/* Every "Start free" / "Get started" link to /app on a landing page: signed in, go to the app;
    signed out, open the sign-in dialog here, without leaving the page. The link's `ref` is kept in
    `treg-ref` as /app?ref= would keep it (frontend boot.js), so the sign-up still names its page. */
 (function () {
@@ -17,7 +17,7 @@
     a.addEventListener('click', function (e) {
       var ref = refOf(a.getAttribute('href'));
       stash(ref);
-      track('compare_cta_click', { ref: ref });
+      track(ref === 'last30days' ? 'last30days_cta_click' : 'compare_cta_click', { ref: ref });
       if (e.metaKey || e.ctrlKey || e.shiftKey || e.button === 1) return; /* let new-tab clicks be */
       e.preventDefault();
       next = a.getAttribute('href');

@@ -7,7 +7,6 @@ import pytest
 import yaml
 from httpx import AsyncClient, MockTransport
 
-from scripts import catalog_ingest as ingest
 from scripts import catalog_validate as validator
 from tests.test_marketplace_call import (EP_CALL, EP_CALL_MICRO, _balance, _dropleads_response, _entries,
                                          _telemetry, platform_on)  # noqa: F401 - a fixture
@@ -18,7 +17,7 @@ from treg.domain.catalog import store as catalog_store
 from treg.domain.hub.manifest import ManifestError, _validate_uses
 from treg.infra import org_endpoint_quota
 
-ALIAS = "scrapecreators.v1-facebook-group"
+ALIAS = "scrapecreators.x.v1-facebook-group"
 
 
 def test_a_lookup_finds_the_row_by_either_id_and_iteration_lists_it_once():
@@ -41,9 +40,8 @@ def test_a_result_stored_under_a_former_id_is_read_by_the_tools_own_adapter():
     assert sorted(cat.recorded_as([tool, "no.such.tool"])) == [tool, former, "no.such.tool"]
 
 
-@pytest.mark.parametrize("surface", ["call", "catalog/call"])
 async def test_a_call_by_alias_is_priced_limited_and_recorded_as_the_tool(
-        clients: AsyncClient, monkeypatch, platform_on, surface):
+        clients: AsyncClient, monkeypatch, platform_on):
     admitted, paths = [], []
 
     async def admit(org_id, endpoint_id):
@@ -61,7 +59,7 @@ async def test_a_call_by_alias_is_priced_limited_and_recorded_as_the_tool(
         for i, tool in enumerate((EP_CALL, ALIAS)):
             before = await _balance(clients)
             # a different question each time, so the second is never an archive hit
-            response = await clients.get(f"/{surface}/{tool}", params={"group_id": str(366190054572553 + i)})
+            response = await clients.get(f"/call/{tool}", params={"group_id": str(366190054572553 + i)})
             assert response.status_code == 200, response.text
             row = await _telemetry(clients)
             seen.append((before - await _balance(clients), row["tool_name"], row["endpoint_id"],
@@ -112,33 +110,25 @@ def test_a_hub_recipe_may_name_a_tool_by_alias():
 def test_a_bad_alias_fails_the_load(tmp_path, aliases, says):
     (tmp_path / "example.yaml").write_text(yaml.safe_dump({"provider": "example", "endpoints": [
         {"id": f"example.{n}", "platform": "web", "method": "GET", "path": f"/{n}", "summary": n,
-         "tier": "core", "added": "2026-08-01"} for n in ("one", "two")]}))
+         "added": "2026-08-01"} for n in ("one", "two")]}))
     assert set(catalog_store.load(directory=tmp_path).by_id) == {"example.one", "example.two"}
     (tmp_path / "id_aliases.yaml").write_text(json.dumps({"aliases": aliases}))
     with pytest.raises(schema.CatalogSchemaError, match=says):
         catalog_store.load(directory=tmp_path)
 
 
-def test_the_validator_refuses_a_new_id_with_the_tier_marker():
+def test_the_validator_refuses_an_id_with_the_tier_marker():
     rows = {
-        "example.x.kept": {"capability": ""},
+        "example.kept": {"capability": ""},
         "example.x.user.profile": {"capability": "x.user.profile"},
         "example.x.user.profile.by_id": {"capability": "x.user.profile"},
     }
     errors: list[str] = []
-    validator.check_ids(rows, {"example.kept": "example.x.kept"}, errors)
+    validator.check_ids(rows, {"example.x.kept": "example.kept"}, errors)
     assert errors == []
-    validator.check_ids(rows | {"example.x.twitter-user": {"capability": "x.user.profile"}},
-                        {"example.kept": "example.x.kept", "other.kept": "example.x.kept"}, errors)
-    assert len(errors) == 2
+    validator.check_ids(rows | {"example.x.twitter-user": {"capability": "x.user.profile"},
+                                "example.x.old": {"capability": ""}},
+                        {"example.x.kept": "example.kept", "other.kept": "example.kept"}, errors)
+    assert len(errors) == 3
     assert "other.kept" in errors[0] and "another provider" in errors[0]
-    assert "'example.twitter-user'" in errors[1]
-
-
-def test_ingest_keeps_a_listed_marked_id_and_marks_no_new_one(tmp_path, monkeypatch):
-    monkeypatch.setattr(ingest, "CATALOG", tmp_path)
-    listed = tmp_path / "example.extended.yaml"
-    listed.write_text("provider: example\nendpoints:\n- id: example.x.v1-old\n")
-    assert ingest.slug_id("example", "/v1/old") == "example.x.v1-old"
-    assert ingest.slug_id("example", "/v1/new") == "example.v1-new"
-    assert ingest.slug_id("unlisted", "/v1/new") == "unlisted.v1-new"
+    assert "'example.twitter-user'" in errors[1] and "'example.old'" in errors[2]

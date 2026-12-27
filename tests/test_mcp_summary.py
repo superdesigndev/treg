@@ -12,7 +12,7 @@ _INIT_PARAMS = {
 }
 
 
-async def test_team_mcp_wire_surfaces_share_domain_summary_and_leave_v2_unchanged(clients):
+async def test_team_mcp_wire_surfaces_share_domain_summary_on_both_paths(clients):
     token = clients.headers["X-Treg-Token"]
     summary = mcp._CATALOG_DOMAINS_SUMMARY
 
@@ -46,14 +46,14 @@ async def test_team_mcp_wire_surfaces_share_domain_summary_and_leave_v2_unchange
         )
         assert openai_init.status_code == 200, openai_init.text
         openai_instr = openai_init.json()["result"]["instructions"]
-        assert openai_instr == mcp._BASE_INSTRUCTIONS
+        assert openai_instr == mcp._OPENAI_INSTRUCTIONS
         assert mcp._REVIEW_INSTRUCTION not in openai_instr
 
         v2_init = await _rpc(client, "initialize", _INIT_PARAMS, token=token, path="/mcp/v2/")
         assert v2_init.status_code == 200, v2_init.text
-        assert summary not in (v2_init.json()["result"].get("instructions") or "")
+        assert v2_init.json()["result"]["instructions"] == team_instr
 
         v2_tools = await _rpc(client, "tools/list", token=token, path="/mcp/v2/")
         assert v2_tools.status_code == 200, v2_tools.text
         v2_by_name = {t["name"]: t["description"] for t in v2_tools.json()["result"]["tools"]}
-        assert summary not in v2_by_name["catalog_search"]
+        assert v2_by_name == team_by_name

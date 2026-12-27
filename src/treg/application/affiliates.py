@@ -19,7 +19,7 @@ from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from ..config import get_settings
-from ..domain.identity.access import is_machine_email
+from ..domain.identity.emails import is_machine_email
 from ..domain.identity.promotions import promo_inbox
 from ..infra import dub
 from . import affiliate_bonus

@@ -1429,6 +1429,8 @@ def _verifier_prices(monkeypatch, usd: dict[str, float]):
     for provider, value in usd.items():
         endpoint = by_id[f'{provider}.people.email.verify']
         monkeypatch.setitem(endpoint, 'cost', {**endpoint['cost'], 'value': value, 'currency': 'USD'})
+        if 'price' in endpoint:
+            monkeypatch.setitem(endpoint, 'price', {**endpoint['price'], 'value': str(value), 'currency': 'USD'})
 
 
 async def test_cheapest_verifier_is_selected_and_charged_for_auto_verification(clients, enrichment_on, monkeypatch):

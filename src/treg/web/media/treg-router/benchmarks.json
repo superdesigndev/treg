@@ -2333,7 +2333,7 @@
               "w": 5.8
             },
             {
-              "e": "hunter.x.discover-companies",
+              "e": "hunter.discover-companies",
               "v": "hunter",
               "s": 85.3,
               "c": 0.0,
@@ -2839,7 +2839,7 @@
               "w": 1.1
             },
             {
-              "e": "hunter.x.discover-companies",
+              "e": "hunter.discover-companies",
               "v": "hunter",
               "s": 86.9,
               "c": 0.0022,
@@ -4417,6 +4417,115 @@
       "month": "Dec 2026"
     }
   ],
+  "routingExample": {
+    "month": "Dec 2026",
+    "countryCases": 73,
+    "industryCases": 388,
+    "cases": 15,
+    "rows": [
+      {
+        "v": "getleadsio",
+        "e": "getleadsio.people.search",
+        "au": 65.8,
+        "it": 72.9,
+        "headcount": 75,
+        "right": 13,
+        "wrong": 0,
+        "s": 86.7,
+        "c": 0.0034
+      },
+      {
+        "v": "contactout",
+        "e": "contactout.people.search",
+        "au": 69.9,
+        "it": 70.9,
+        "headcount": 68,
+        "right": 12,
+        "wrong": 1,
+        "s": 73.3
+      },
+      {
+        "v": "leadocean",
+        "e": "leadocean.people.search",
+        "au": 72.6,
+        "it": 70.4,
+        "headcount": 84,
+        "right": 11,
+        "wrong": 0,
+        "s": 73.3
+      },
+      {
+        "v": "fiber-ai",
+        "e": "fiber-ai.people.search",
+        "au": 67.1,
+        "it": 75.3,
+        "headcount": 88,
+        "right": 10,
+        "wrong": 0,
+        "s": 66.7
+      },
+      {
+        "v": "companyenrich",
+        "e": "companyenrich.people.search",
+        "au": 67.1,
+        "it": 64.2,
+        "headcount": 78,
+        "right": 9,
+        "wrong": 0,
+        "s": 60.0
+      },
+      {
+        "v": "hunter",
+        "e": "hunter.companies.emails",
+        "au": 53.4,
+        "it": 50.5,
+        "headcount": 84,
+        "right": 9,
+        "wrong": 0,
+        "s": 60.0
+      },
+      {
+        "v": "findymail",
+        "e": "findymail.search.domain",
+        "au": 46.6,
+        "it": 38.4,
+        "headcount": 65,
+        "right": 8,
+        "wrong": 0,
+        "s": 53.3
+      },
+      {
+        "v": "leadmagic",
+        "e": "leadmagic.people.search",
+        "au": 63.0,
+        "it": 58.0,
+        "headcount": 82,
+        "right": 9,
+        "wrong": 1,
+        "s": 53.3
+      },
+      {
+        "v": "lusha",
+        "e": "lusha.people.search",
+        "au": 69.9,
+        "it": 75.3,
+        "headcount": 85,
+        "right": 8,
+        "wrong": 0,
+        "s": 53.3
+      },
+      {
+        "v": "wiza",
+        "e": "wiza.people.search",
+        "au": 63.0,
+        "it": 60.8,
+        "headcount": 79,
+        "right": 9,
+        "wrong": 1,
+        "s": 53.3
+      }
+    ]
+  },
   "comparison": [
     {
       "task": "Work email",
@@ -4453,6 +4562,10 @@
         "Apollo": {
           "score": 32.3,
           "cost": 0.046
+        },
+        "Monid": {
+          "score": 25.6,
+          "cost": 0.119
         },
         "Exa": {
           "score": 10.9,
@@ -4504,6 +4617,10 @@
           "score": 32.2,
           "cost": 0.047
         },
+        "Monid": {
+          "score": 24.7,
+          "cost": 0.08
+        },
         "Exa": {
           "score": -5.3,
           "cost": 0.042
@@ -4538,6 +4655,10 @@
         "Firecrawl": {
           "score": 46.7,
           "cost": 0.64
+        },
+        "Monid": {
+          "score": 44.7,
+          "cost": 0.352
         },
         "Deepline": {
           "score": 26.0,
@@ -4593,6 +4714,10 @@
           "score": 65.0,
           "cost": 0.499
         },
+        "Monid": {
+          "score": 64.5,
+          "cost": 0.187
+        },
         "Clay": {
           "score": 58.0,
           "cost": 0.91
@@ -4642,6 +4767,10 @@
         "Deepline": {
           "score": 69.0,
           "cost": 0.21
+        },
+        "Monid": {
+          "score": 50.8,
+          "cost": 0.164
         },
         "Apollo": {
           "score": 39.1,
@@ -4712,6 +4841,10 @@
           "score": 53.3,
           "cost": 0.011
         },
+        "Monid": {
+          "score": 50.9,
+          "cost": 0.068
+        },
         "Clay": {
           "score": 44.1,
           "cost": 0.052
@@ -4759,6 +4892,10 @@
           "score": 85.3,
           "cost": 0.25
         },
+        "Monid": {
+          "score": 84.7,
+          "cost": 0.113
+        },
         "Exa": {
           "score": 59.7,
           "cost": 0.009
@@ -4799,6 +4936,10 @@
         "Exa": {
           "score": 74.0,
           "cost": 0.008
+        },
+        "Monid": {
+          "score": 67.0,
+          "cost": 0.061
         },
         "Clay": {
           "score": 63.3,
@@ -4852,6 +4993,10 @@
         "Clay": {
           "score": 85.6,
           "cost": 0.053
+        },
+        "Monid": {
+          "score": 84.5,
+          "cost": 0.011
         },
         "Deepline": {
           "score": 82.8,

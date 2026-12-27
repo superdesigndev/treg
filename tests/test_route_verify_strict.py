@@ -68,6 +68,20 @@ async def test_a_rejected_hit_goes_on_and_the_next_passing_one_is_returned(clien
     assert len(settled) == 4 and {f"{call_id}:v:r0", f"{call_id}:v2:r0"} < set(settled), "each child settles once"
 
 
+@pytest.mark.parametrize("verdict", [BAD, _bb("risky", is_accept_all=True)])
+async def test_true_keeps_the_strict_check_of_a_pro_call(
+        clients: AsyncClient, verifiers_on, monkeypatch, published, verdict):
+    """Older guides send `true` on every email find: on a Pro call it must not bring back an address
+    the call would have looked past without the header."""
+    await published(envelope(version=2, rules=[{
+        "id": "q", "capability": "people.email.find", "match": {"input_type": "domain+full_name"},
+        "order": ["tomba", "hunter"], "variant": "pro", "verify": "strict"}]))
+    r, seen = await _ask(clients, monkeypatch, {"tomba": [TOMBA_HIT], "hunter": [HUNTER_HIT], "bounceban": [verdict, GOOD]},
+                         **{"X-Treg-Route-Verify": "true"})
+    assert seen == ["tomba", "bounceban", "hunter", "bounceban"] and r.headers["x-treg-route-variant"] == "pro"
+    assert r.json()["output"]["email"] == "pc@stripe.com" and r.json()["_treg"]["verification"]["verdict"] == "valid"
+
+
 async def test_a_first_hit_that_passes_costs_what_true_costs(clients: AsyncClient, verifiers_on, monkeypatch):
     r, seen = await _ask(clients, monkeypatch, {"tomba": [TOMBA_HIT], "bounceban": [GOOD]})
     v = r.json()["_treg"]["verification"]
@@ -349,3 +363,32 @@ async def test_an_upgraded_address_is_checked_too(clients: AsyncClient, verifier
     assert meta["upgrade"]["upgraded"] is upgraded
     if not upgraded:
         assert meta["upgrade"]["reason"] == "check_rejected"
+
+
+@pytest.mark.parametrize("suffix", ["", ":pro"])
+async def test_an_upgraded_address_is_checked_once_when_its_own_lookup_has_a_pro_rule(
+        clients: AsyncClient, verifiers_on, monkeypatch, published, suffix):
+    """The upgrade's lookup by email matches a strict Pro rule too. It does not run that rule's check
+    of its own: the find checks the new address once, and the balance falls by the stated cost."""
+    await published(envelope(version=2, rules=[
+        {"id": key, "capability": "people.email.find.personal", "match": {"input_type": key},
+         "variant": "pro", "order": ["limadata"], "verify": "strict"} for key in ("linkedin_url", "email")]))
+    monkeypatch.setenv("TREG_PLATFORM_KEY_LIMADATA", "PLATFORM-LIMADATA-KEY")
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "limadata,bounceban")
+    get_settings.cache_clear()
+    seen: list = []
+    inner = _relay({"bounceban": [GOOD, GOOD],
+                    "tomba": [(200, {"emails": ["first@gmail.com"]}), (200, {"emails": ["second@gmail.com"]})]}, seen)
+
+    async def relay(request, upstream_url, *a, **kw):
+        return await inner(request, upstream_url if "bounceban" in upstream_url else "tomba", *a, **kw)
+    monkeypatch.setattr(call_service, "relay", relay)
+    before = await _balance(clients)
+    r = await clients.post(f"/call/treg.people.email.find.personal{suffix}",
+                           json={"linkedin_url": "https://www.linkedin.com/in/x-y"}, headers={"X-Treg-Route-Upgrade": "email"})
+    assert r.status_code == 200, r.text
+    assert r.json()["output"]["email"] == "second@gmail.com"
+    assert seen == ["tomba", "bounceban", "tomba", "bounceban"]
+    assert before - await _balance(clients) == int(r.headers["X-Treg-Cost-Micro"]) == r.json()["_treg"]["charged_micro"]
+    async with session_maker() as db:
+        assert (await db.execute(select(Hold))).scalars().all() == []

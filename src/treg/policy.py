@@ -22,9 +22,10 @@ normally.
 
 The sponsor points (`on_sponsor`) are the one granting category: the deployment pays for a call the
 team does not. They fail closed instead: a failing admission refuses the call. The endpoints they
-open are listed one by one in pools, one pool per payer, and checked against the catalog when treg
-starts (`bootstrap`), so a list naming an endpoint that cannot be opened stops treg instead of leaving
-it silently closed. Extensions find them by feature detection
+open are listed one by one in pools, one pool per payer, either on their own or under the routed
+endpoint whose calls alone they serve, and checked against the catalog when treg starts
+(`bootstrap`), so a list naming an endpoint that cannot be opened stops treg instead of leaving it
+silently closed. Extensions find them by feature detection
 (`hasattr(registry, "on_sponsor")`); the API version stays the same.
 """
 from __future__ import annotations
@@ -115,6 +116,10 @@ class CallAdmissionContext:
     # when unknown.
     client_ip: str = ""
     client_asn: str = ""
+    # Sponsored only: the pool treg chose to pay for this call (`PolicyRegistry.sponsor_pool_for`), and
+    # the routed endpoint whose child this is, when the call is one.
+    sponsor_pool: str | None = None
+    route_id: str | None = None
 
 
 class CallDecision(StrEnum):
@@ -128,18 +133,49 @@ class CallDecision(StrEnum):
 class SponsorPool:
     """The sponsored endpoints one payer covers: the deployment's own pool (`label` None), or a
     sponsor's, shown to callers as "sponsored by <label>". `id` is the extension's own and never
-    shown. A pool has no daily limit: that can differ per team, so it comes with `PoolBalance`."""
+    shown. A pool has no daily limit: that can differ per team, so it comes with `PoolBalance`.
+
+    `endpoints` are sponsored however they are called: by their own id, or as a child of a routed
+    endpoint. `routes` maps a routed endpoint to the children the pool sponsors only on a call of
+    that routed endpoint; called by their own id, they are not. `sources` limits the pool to the
+    teams whose source (their first owner's `User.signup_source`) it names; None serves every team.
+    `call_max_micro` is the most one sponsored call may hold: treg refuses a dearer one before asking
+    `sponsor_admission`, and a routed walk stops there. None leaves it to the extension."""
     id: str
-    endpoints: frozenset[str]  # any iterable of endpoint ids; frozen here
+    endpoints: frozenset[str] = frozenset()  # any iterable of endpoint ids; frozen here
     label: str | None = None
+    routes: Mapping[str, frozenset[str]] = MappingProxyType({})  # any mapping of iterables; frozen here
+    sources: frozenset[str] | None = None  # any iterable of sources; frozen here
+    call_max_micro: int | None = None
 
     def __post_init__(self) -> None:
-        if isinstance(self.endpoints, str):
-            raise TypeError("a pool's endpoints must be a collection of endpoint ids, not one string")
-        endpoints = frozenset(self.endpoints)
-        if not all(isinstance(e, str) for e in endpoints):
-            raise TypeError("every sponsored endpoint must be an endpoint id string")
-        object.__setattr__(self, "endpoints", endpoints)
+        if self.call_max_micro is not None and (isinstance(self.call_max_micro, bool)
+                                                or not isinstance(self.call_max_micro, int) or self.call_max_micro < 0):
+            raise TypeError(f"a pool's call_max_micro must be a whole number of micro-USD, got {self.call_max_micro!r}")
+        object.__setattr__(self, "endpoints", _ids(self.endpoints, "a pool's endpoints"))
+        if not isinstance(self.routes, Mapping):
+            raise TypeError("a pool's routes must map a routed endpoint id to its children")
+        object.__setattr__(self, "routes", MappingProxyType(
+            {_id(route, "a pool's route"): _ids(children, f"the children of {route}")
+             for route, children in self.routes.items()}))
+        if self.sources is not None:
+            object.__setattr__(self, "sources", _ids(self.sources, "a pool's sources"))
+
+    def serves(self, source: str) -> bool:
+        """Whether a team whose source is `source` ('' for none) may use this pool."""
+        return self.sources is None or source in self.sources
+
+
+def _id(value: object, what: str) -> str:
+    if not isinstance(value, str):
+        raise TypeError(f"{what} must be a string, got {value!r}")
+    return value
+
+
+def _ids(values: object, what: str) -> frozenset[str]:
+    if isinstance(values, str):
+        raise TypeError(f"{what} must be a collection of strings, not one string")
+    return frozenset(_id(v, f"every one of {what}") for v in values)
 
 
 @dataclass(frozen=True)
@@ -158,9 +194,13 @@ class SponsorBalanceContext:
 @dataclass(frozen=True)
 class PoolBalance:
     """This team's sponsored calls in one pool: `left` today of its daily `limit`,
-    0 <= left <= limit, limit > 0. Another limit can still refuse a call; its refusal says when."""
+    0 <= left <= limit, limit > 0. `routes` may hold a narrower balance for calls through one of the
+    pool's `routes`, valid the same way. `unavailable_until` is the timezone-aware reset of a
+    temporary pause. It does not reduce the daily balance."""
     left: int
     limit: int
+    routes: Mapping[str, "PoolBalance"] = MappingProxyType({})
+    unavailable_until: datetime | None = None
 
 
 @dataclass(frozen=True)
@@ -190,9 +230,9 @@ class SponsorOutcome(StrEnum):
 
 
 SPONSOR_NOT_OFFERED = SponsorRefusal(
-    400, "This deployment does not offer sponsored calls. Call the endpoint without :free to pay its normal price.")
+    400, "Free calls are not offered here. Paid call: the same id without `:free`.")
 SPONSOR_UNAVAILABLE = SponsorRefusal(
-    503, "Sponsored calls are unavailable right now. Call the endpoint without :free to pay its normal price.")
+    503, "Free calls are unavailable right now. Try again in 5 seconds.", retry_after_s=5)
 
 
 def _valid_refusal(refusal: SponsorRefusal) -> bool:
@@ -214,7 +254,8 @@ _NO_BALANCE: Mapping[str, PoolBalance] = MappingProxyType({})
 @dataclass(frozen=True)
 class _Sponsor:
     pools: tuple[SponsorPool, ...]
-    pool_of: Mapping[str, SponsorPool]  # endpoint id -> the one pool that opens it
+    pool_of: Mapping[str, tuple[SponsorPool, ...]]  # endpoint id -> the pools that open it, `_first` order
+    route_of: Mapping[str, tuple[SponsorPool, ...]]  # routed endpoint id -> the pools that open it
     admission: SponsorAdmissionHandler
     finish: SponsorFinishHandler
     balance: SponsorBalanceHandler
@@ -229,14 +270,44 @@ def _takes_cost(handler: SponsorFinishHandler) -> bool:
     return True
 
 
-def _pool_of(pools: tuple[SponsorPool, ...]) -> Mapping[str, SponsorPool]:
-    return MappingProxyType({e: pool for pool in pools for e in pool.endpoints})
+def _first(pools: list[SponsorPool]) -> tuple[SponsorPool, ...]:
+    """A pool for some sources before the pool for every team, so a team's own source pool pays."""
+    return tuple(sorted(pools, key=lambda pool: pool.sources is None))
+
+
+def _pool_of(pools: tuple[SponsorPool, ...]) -> Mapping[str, tuple[SponsorPool, ...]]:
+    found: dict[str, list[SponsorPool]] = {}
+    for pool in pools:
+        for e in pool.endpoints:
+            found.setdefault(e, []).append(pool)
+    return MappingProxyType({e: _first(owners) for e, owners in found.items()})
+
+
+def _route_of(pools: tuple[SponsorPool, ...]) -> Mapping[str, tuple[SponsorPool, ...]]:
+    found: dict[str, list[SponsorPool]] = {}
+    for pool in pools:
+        for route in pool.routes:
+            found.setdefault(route, []).append(pool)
+    return MappingProxyType({route: _first(owners) for route, owners in found.items()})
+
+
+def _serving(owners: tuple[SponsorPool, ...], source: str) -> SponsorPool | None:
+    return next((pool for pool in owners if pool.serves(source)), None)
+
+
+def _overlap(a: SponsorPool, b: SponsorPool) -> bool:
+    """Whether neither pool comes first for some team: both serve every team, or both name one
+    source. A pool for some sources beside the one for every team is fine (`_first`)."""
+    if (a.sources is None) != (b.sources is None):
+        return False
+    return a.sources is None or bool(a.sources & b.sources)
 
 
 def _pool_problems(pools: tuple[SponsorPool, ...]) -> list[str]:
     problems: list[str] = []
     ids: set[str] = set()
-    owner: dict[str, str] = {}
+    owner: dict[str, list[SponsorPool]] = {}
+    route_owner: dict[str, list[SponsorPool]] = {}
     for pool in pools:
         if not isinstance(pool.id, str) or not pool.id.strip():
             problems.append(f"pool id {pool.id!r} is empty or not a string")
@@ -247,14 +318,21 @@ def _pool_problems(pools: tuple[SponsorPool, ...]) -> list[str]:
         if pool.label is not None and (not isinstance(pool.label, str) or not pool.label.strip()):
             problems.append(f"pool {pool.id!r} has a label that is neither None nor a non-empty string")
         for endpoint_id in sorted(pool.endpoints):
-            if endpoint_id in owner:
-                problems.append(f"{endpoint_id} is in pools {owner[endpoint_id]!r} and {pool.id!r}")
-            else:
-                owner[endpoint_id] = pool.id
+            problems += [f"{endpoint_id} is in pools {other.id!r} and {pool.id!r}"
+                         for other in owner.get(endpoint_id, ()) if _overlap(other, pool)]
+            owner.setdefault(endpoint_id, []).append(pool)
+        for route, children in sorted(pool.routes.items()):
+            problems += [f"route {route} is in pools {other.id!r} and {pool.id!r}"
+                         for other in route_owner.get(route, ()) if _overlap(other, pool)]
+            route_owner.setdefault(route, []).append(pool)
+            if not children:
+                problems.append(f"route {route} in pool {pool.id!r} lists no children")
+        if pool.sources is not None and (not pool.sources or not all(s.strip() for s in pool.sources)):
+            problems.append(f"pool {pool.id!r} has sources that are neither None nor non-empty strings")
     return list(dict.fromkeys(problems))
 
 
-def _valid_balances(answer: object, pool_ids: set[str]) -> dict[str, PoolBalance] | None:
+def _valid_balances(answer: object, pools: Mapping[str, SponsorPool]) -> dict[str, PoolBalance] | None:
     if not isinstance(answer, Mapping):
         return None
     try:
@@ -262,10 +340,23 @@ def _valid_balances(answer: object, pool_ids: set[str]) -> dict[str, PoolBalance
     except Exception:  # noqa: BLE001 - a mapping that cannot be read is a bad answer
         return None
     for pool_id, b in balances.items():
-        if not (type(pool_id) is str and pool_id in pool_ids and isinstance(b, PoolBalance)
-                and type(b.left) is int and type(b.limit) is int and 0 <= b.left <= b.limit and b.limit > 0):
+        if not (type(pool_id) is str and pool_id in pools and _valid_balance(b)):
+            return None
+        try:
+            routes = dict(b.routes)
+        except Exception:  # noqa: BLE001 - as above
+            return None
+        if not all(type(r) is str and r in pools[pool_id].routes and _valid_balance(rb) and not rb.routes
+                   for r, rb in routes.items()):
             return None
     return balances
+
+
+def _valid_balance(b: object) -> bool:
+    return (isinstance(b, PoolBalance) and type(b.left) is int and type(b.limit) is int
+            and 0 <= b.left <= b.limit and b.limit > 0 and isinstance(b.routes, Mapping)
+            and (b.unavailable_until is None or isinstance(b.unavailable_until, datetime)
+                 and b.unavailable_until.utcoffset() is not None))
 
 
 class PolicyRegistry:
@@ -294,9 +385,11 @@ class PolicyRegistry:
 
     def on_sponsor(self, *, pools: Iterable[SponsorPool], admission: SponsorAdmissionHandler,
                    finish: SponsorFinishHandler, balance: SponsorBalanceHandler) -> None:
-        """Offer sponsored calls on the endpoints of `pools`, each in exactly one. They come together,
-        so nothing is granted that cannot be finished. Pools that contradict themselves raise here,
-        naming every problem; `bootstrap` then checks their endpoints against the catalog."""
+        """Offer sponsored calls on the endpoints and routes of `pools`. An endpoint or route is in at
+        most one pool for every team, and in source pools whose sources do not overlap; a team's own
+        source pool pays before the one for every team. They come together, so nothing is granted
+        that cannot be finished. Pools that contradict themselves raise here, naming every problem;
+        `bootstrap` then checks their endpoints against the catalog."""
         if self._sponsor is not None:
             raise RuntimeError("sponsor handlers are already registered")
         if isinstance(pools, str):
@@ -306,7 +399,8 @@ class PolicyRegistry:
             raise TypeError("every pool must be a SponsorPool")
         if problems := _pool_problems(pools):
             raise ValueError(f"sponsor pools are invalid: {', '.join(problems)}")
-        self._sponsor = _Sponsor(pools, _pool_of(pools), admission, finish, balance, _takes_cost(finish))
+        self._sponsor = _Sponsor(pools, _pool_of(pools), _route_of(pools), admission, finish, balance,
+                                 _takes_cost(finish))
 
     def close_sponsored_endpoints(self, endpoint_ids: Iterable[str]) -> None:
         """Take `endpoint_ids` out of their pools for the life of the process, so nothing reads them
@@ -315,8 +409,10 @@ class PolicyRegistry:
         if self._sponsor is None:
             return
         closed = frozenset(endpoint_ids)
-        pools = tuple(replace(pool, endpoints=pool.endpoints - closed) for pool in self._sponsor.pools)
-        self._sponsor = replace(self._sponsor, pools=pools, pool_of=_pool_of(pools))
+        pools = tuple(replace(pool, endpoints=pool.endpoints - closed, routes={
+            route: children - closed for route, children in pool.routes.items()})
+            for pool in self._sponsor.pools)
+        self._sponsor = replace(self._sponsor, pools=pools, pool_of=_pool_of(pools), route_of=_route_of(pools))
 
     @property
     def asks_call_admission(self) -> bool:
@@ -343,12 +439,17 @@ class PolicyRegistry:
         their endpoints against the catalog at startup."""
         return self._sponsor.pools if self._sponsor is not None else ()
 
-    def sponsor_pool(self, endpoint_id: str) -> SponsorPool | None:
-        """The one pool that opens the endpoint, or None when it is not sponsored."""
-        return self._sponsor.pool_of.get(endpoint_id) if self._sponsor is not None else None
-
-    def is_sponsored_endpoint(self, endpoint_id: str) -> bool:
-        return self.sponsor_pool(endpoint_id) is not None
+    def sponsor_pool_for(self, endpoint_id: str, *, source: str, route: str | None = None) -> SponsorPool | None:
+        """The pool that pays for a sponsored call of `endpoint_id` by a team whose source is `source`,
+        or None. A child of the routed endpoint `route` is paid by the pool that opens that route for
+        this child, when it serves the team; otherwise, as any call, by the one that lists the
+        endpoint, when it serves the team."""
+        if self._sponsor is None:
+            return None
+        pool = _serving(self._sponsor.route_of.get(route, ()), source) if route is not None else None
+        if pool is not None and endpoint_id in pool.routes[route]:
+            return pool
+        return _serving(self._sponsor.pool_of.get(endpoint_id, ()), source)
 
     async def sponsor_balance(self, ctx: SponsorBalanceContext) -> Mapping[str, PoolBalance]:
         """The calls this team has left today per pool id, read-only. Default and failure empty: no numbers.
@@ -368,7 +469,7 @@ class PolicyRegistry:
         if _clock() - started >= SPONSOR_BALANCE_SLOW_S:
             self._balance_rests_until = _clock() + SPONSOR_BALANCE_REST_S
             _failed("sponsor_balance", "Slow", None, "rest")
-        balances = _valid_balances(answer, {pool.id for pool in self._sponsor.pools})
+        balances = _valid_balances(answer, {pool.id: pool for pool in self._sponsor.pools})
         if balances is None:
             return _failed("sponsor_balance", "BadOutcome", _NO_BALANCE, "empty")
         return MappingProxyType(balances)
