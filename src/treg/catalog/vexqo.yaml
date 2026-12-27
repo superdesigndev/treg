@@ -2,7 +2,7 @@ provider: vexqo
 source:
   docs: https://docs.vexqo.dev/api-overview
   openapi: https://api.vexqo.dev/openapi.json
-  curated: '2026-12-26'
+  curated: '2026-12-27'
 limits: "Trial: 10 requests/minute, 1 concurrent. Starter: 30 requests/minute, 2 concurrent. GET /account reports account-specific limits and credit costs."
 pricing_url: https://vexqo.dev/#pricing
 defaults:
@@ -92,3 +92,73 @@ endpoints:
       body: {url: "https://www.gymshark.com/products/gymshark-arrival-5-shorts-silhouette-grey-aw22"}
     price: {value: '2', currency: credit, per: 1, unit: call}
     docs_url: https://docs.vexqo.dev/shopify
+
+  - id: vexqo.reddit.search.posts
+    added: '2026-12-27'
+    capability: reddit.search.posts
+    scope: any_account
+    method: GET
+    path: /reddit/search
+    name: "Search public Reddit posts"
+    summary: "Find public Reddit posts by keyword, optionally within one subreddit."
+    note: "Nonempty results report partial=true and has_more=null. Collection is bounded and has no client pagination."
+    input:
+      queryParams:
+        q: {type: string, required: true, minLength: 1, maxLength: 500, example: "python"}
+        subreddit: {type: string, required: false, note: "Subreddit name without r/", example: "learnpython"}
+        sort: {type: string, required: false, enum: [relevance, hot, top, new, comments], default: relevance, example: relevance}
+        limit: {type: integer, required: false, min: 1, max: 100, default: 25, example: 1}
+    test_request:
+      queryParams: {q: "python", limit: 1}
+    price: {value: '14', currency: credit, per: 25, unit: result, round: up, note: "Minimum 14 credits for a successful empty search; failed calls cost zero. X-Credits-Used gives the actual charge."}
+    reserve: {rows: {param: query.limit, default: {value: 25, source: docs}, max: 100}}
+    bill: {miss: charged}
+    miss: {when: {path: response.posts, op: empty}}
+    provenance: {source: observed, source_url: 'https://api.vexqo.dev/account', checked: '2026-12-27', confidence: verified}
+    docs_url: https://docs.vexqo.dev/reddit
+
+  - id: vexqo.reddit.subreddit.posts
+    added: '2026-12-27'
+    capability: reddit.subreddit.posts
+    scope: any_account
+    method: GET
+    path: /reddit/r/{subreddit}/posts
+    name: "Read a public subreddit feed"
+    summary: "Read recent public posts and available community rules from one subreddit."
+    note: "Nonempty results report partial=true and has_more=null. Collection is bounded and has no client pagination."
+    input:
+      pathParams:
+        subreddit: {type: string, required: true, note: "Subreddit name without r/", example: "learnpython"}
+      queryParams:
+        sort: {type: string, required: false, enum: [hot, new, top], default: hot, example: hot}
+        limit: {type: integer, required: false, min: 1, max: 100, default: 25, example: 1}
+    test_request:
+      pathParams: {subreddit: "learnpython"}
+      queryParams: {limit: 1}
+    price: {value: '14', currency: credit, per: 25, unit: result, round: up, note: "Minimum 14 credits for a successful empty feed; failed calls cost zero. X-Credits-Used gives the actual charge."}
+    reserve: {rows: {param: query.limit, default: {value: 25, source: docs}, max: 100}}
+    bill: {miss: charged}
+    miss: {when: {path: response.posts, op: empty}}
+    provenance: {source: observed, source_url: 'https://api.vexqo.dev/account', checked: '2026-12-27', confidence: verified}
+    docs_url: https://docs.vexqo.dev/reddit
+
+  - id: vexqo.reddit.post.comments
+    added: '2026-12-27'
+    capability: reddit.post.comments
+    scope: any_account
+    method: GET
+    path: /reddit/posts
+    name: "Read a Reddit post and visible comments"
+    summary: "Read one public Reddit post and a bounded set of its visible comments."
+    note: "Comments are not a complete thread and cannot be paginated. Set comment_limit=0 for the post alone."
+    input:
+      queryParams:
+        target: {type: string, required: true, minLength: 3, maxLength: 2048, note: "Public HTTPS Reddit post URL or post ID", example: "1k0ni6s"}
+        sort: {type: string, required: false, enum: [best, top, new, old, controversial], default: best, example: best}
+        comment_limit: {type: integer, required: false, min: 0, max: 50, default: 20, example: 1}
+    test_request:
+      queryParams: {target: "1k0ni6s", comment_limit: 1}
+    price: {value: '14', currency: credit, per: 1, unit: call, note: "One successful post read costs 14 credits, including visible comments. Failed calls cost zero."}
+    miss: {status: [404], means: "The public post was not found"}
+    provenance: {source: observed, source_url: 'https://api.vexqo.dev/account', checked: '2026-12-27', confidence: verified}
+    docs_url: https://docs.vexqo.dev/reddit
