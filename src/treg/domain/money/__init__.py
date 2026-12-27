@@ -57,6 +57,7 @@ from sqlmodel import select
 from ...config import get_settings
 from ...ids import new_id
 from ...infra import empty_balance
+from ...infra.day_counter import newer_day
 from ...infra.money_trace import mark_money, money_stage
 from ...models import (
     AsyncTaskRecord,
@@ -178,18 +179,20 @@ def _spent_today_values(delta_micro: int, at: datetime) -> dict:
     UPDATE), so it costs no extra lock and cannot disagree with the balance about which
     transaction it belongs to.
 
-    The day never moves backwards. A statement can wait for the row behind one that commits after
+    The day does not move backwards at midnight. A statement can wait for the row behind one that commits after
     midnight, and then finds a newer day than its own: its amount belongs to the day that ended,
-    whose total nothing reads any more, so the new day's counter stays as it is. `at` must be the
+    whose total nothing reads any more, so the new day's counter stays as it is. A day the
+    database has not reached is replaced instead (`newer_day`). `at` must be the
     instant the movement is recorded with (the settle entry, the hold it opens), so the journal
     puts it on the same day.
     """
     day = at.date()
+    newer = newer_day(Org.spent_today_day, day)
     return {
         "spent_today_micro": case(
             (Org.spent_today_day == day, Org.spent_today_micro + delta_micro),
-            (Org.spent_today_day > day, Org.spent_today_micro), else_=delta_micro),
-        "spent_today_day": case((Org.spent_today_day > day, Org.spent_today_day), else_=day),
+            (newer, Org.spent_today_micro), else_=delta_micro),
+        "spent_today_day": case((newer, Org.spent_today_day), else_=day),
     }
 
 

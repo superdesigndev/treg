@@ -9,6 +9,7 @@ sources:
   - src/treg/domain/money/__init__.py
   - tests/test_free_credit_video.py
   - src/treg/domain/money/settlement.py
+  - src/treg/infra/day_counter.py
   - src/treg/domain/money/allowance.py
   - tests/test_money_allowance.py
   - src/treg/infra/kv.py
@@ -1904,9 +1905,12 @@ through `PATCH /orgs/{id}/settings` (0 = follow the default) and reads it with `
 ONE primary-key read of `Org.spent_today_micro` / `spent_today_day`. `domain/money` keeps that counter
 inside the same UPDATE that moves the balance: reserve adds the estimate, settle adds the consumed
 amount and removes the estimate, release removes the estimate, each only when the hold was opened
-today. The first movement of a new UTC day resets it, and the day never moves backwards
-(`_spent_today_values`): a movement that waited for the team's row past midnight and finds the new
-day there leaves that counter alone, because its amount belongs to the day that ended. One instant
+today. The first movement of a new UTC day resets it, and midnight never moves the
+day back (`_spent_today_values`): a movement that waited for the team's row past midnight and finds the new
+day there leaves that counter alone, because its amount belongs to the day that ended. A stored day
+later than the database's own (plus one minute, `infra/day_counter.py`) is not treated as newer and is
+replaced by the next movement, because a server whose clock is ahead would otherwise switch the cap
+off until that date. One instant
 per movement decides the counter's day, whether its hold was counted that day, and the time on the
 settle entry or the hold it opens; two clock reads could straddle midnight and disagree with the
 journal. A journal aggregate
