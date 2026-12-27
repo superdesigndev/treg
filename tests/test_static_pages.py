@@ -18,6 +18,25 @@ WEB = Path(__file__).resolve().parents[1] / "src" / "treg" / "web"
 ROOT = WEB.parents[2]
 
 
+async def test_tutorial_offers_current_docs_without_losing_the_walkthrough(clients: AsyncClient):
+    page = await clients.get("/tutorial", follow_redirects=False)
+    assert page.status_code == 200
+    assert 'href="https://docs.treg.to">Open Treg Docs</a>' in page.text
+    assert re.search(r'src="/tutorial\.js\?v=\d+"', page.text)
+
+
+async def test_docs_and_api_links_stay_distinct_outside_the_api_reference(clients: AsyncClient):
+    for path in ("/pricing", "/docs"):
+        page = await clients.get(path)
+        assert page.status_code == 200
+        docs = "/tutorial" if path == "/docs" else "https://docs.treg.to"
+        header = page.text.split("</nav>", 1)[0]
+        footer = page.text.split("<footer>", 1)[1]
+        for links in (header, footer):
+            assert f'href="{docs}"' in links, path
+            assert 'href="/docs"' in links, path
+
+
 async def test_static_pages_fill_the_catalog_size(clients: AsyncClient):
     endpoints, providers = catalog_store.headline_counts(catalog_store.load())
     for path in ("/", "/jev"):
@@ -198,7 +217,7 @@ async def test_smart_router_landing(clients: AsyncClient):
     for slug in ("people", "linkedin", "google", "meta-ads", "app-store"):
         assert f'href="/catalog/{slug}"' in page.text
     footer = page.text.split('<footer class="site-foot">')[1].split("</footer>")[0]
-    for link in ("/catalog", "/tutorial", "/privacy", "/compare", "https://x.com/treg_ai"):
+    for link in ("/catalog", "https://docs.treg.to", "/docs", "/privacy", "/compare", "https://x.com/treg_ai"):
         assert f'href="{link}"' in footer
     assert 'href="/catalog"' in page.text and 'href="/app?ref=treg-router"' in page.text
     assert 'id="signin-scrim"' in page.text and 'src="/media/compare/signin.js"' in page.text
