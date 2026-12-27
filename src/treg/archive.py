@@ -2160,6 +2160,21 @@ async def note_org_use_in_transaction(db, org_id: int, key_hash: str) -> None:
     await note_org_uses_in_transaction(db, [(org_id, key_hash)])
 
 
+def org_use_with_settlement(org_id: int, key_hash: str):
+    """`note_org_use_in_transaction` as a part of the one-statement settlement (PostgreSQL)."""
+    from sqlalchemy import DateTime, Integer, String
+
+    from .domain.money import AlsoWrite
+
+    return AlsoWrite(
+        """INSERT INTO archivekeyorg AS mark (org_id, key_hash, first_call_at, last_call_at, calls)
+SELECT :use_org, :use_key, :use_at, :use_at, 1 FROM moved
+ON CONFLICT (org_id, key_hash)
+DO UPDATE SET calls = mark.calls + 1, last_call_at = excluded.last_call_at""",
+        {"use_org": org_id, "use_key": key_hash, "use_at": _utcnow()},
+        {"use_org": Integer, "use_key": String, "use_at": DateTime})
+
+
 # The look for a delete mark before an upload: it holds a write slot, outside the write's own budget.
 _DELETING_CHECK_S = 1.0
 

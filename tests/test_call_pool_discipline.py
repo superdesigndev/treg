@@ -186,6 +186,7 @@ def test_other_database_errors_are_not_busy():
     assert answers_db_busy(InterfaceError("connect", {}, CannotConnectNowError("starting up")))
 
 
+@pytest.mark.usefixtures("close_by_statements")
 async def test_a_settle_whose_connection_is_refused_once_retries_and_still_charges(
     clients: AsyncClient, platform_on, monkeypatch,
 ):
@@ -315,6 +316,7 @@ async def test_http_and_mcp_catalog_search_share_one_nonblocking_refresh(
     await asyncio.wait_for(A.app.state.endpoint_observation_reader.wait_for_idle(), timeout=10)
 
 
+@pytest.mark.usefixtures("close_by_statements")
 async def test_a_settle_that_loses_the_pool_once_retries_and_still_charges(
     clients: AsyncClient, platform_on, monkeypatch,
 ):
@@ -395,6 +397,7 @@ async def test_a_reserve_the_money_statement_timeout_cancelled_answers_a_typed_5
         assert await ledger.balance_of(db, org_id) == before
 
 
+@pytest.mark.usefixtures("close_by_statements")
 @pytest.mark.parametrize('sqlstate,failures,attempts', [('40P01', 1, 2), ('40P01', 2, 2),
                                                      ('57014', 1, 2), ('57014', 2, 2),
                                                      ('P0001', 1, 1)])

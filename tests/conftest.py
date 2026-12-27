@@ -187,6 +187,15 @@ def no_own_key_fallback(monkeypatch):
 
 
 @pytest.fixture
+def close_by_statements(monkeypatch):
+    """A test of the close that stages its writes in a transaction, the form SQLite, a batch and a
+    `purchased_only` hold always take (`money_one_statement`)."""
+    from treg.application.call import settle
+
+    monkeypatch.setattr(settle, "_closes_alone", lambda: False)
+
+
+@pytest.fixture
 async def load_db_module(monkeypatch):
     """`load(**settings)` imports a fresh `treg.infra.db` built from those settings, without
     replacing the application's imported engines and makers; each one is disposed afterwards."""

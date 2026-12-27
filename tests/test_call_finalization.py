@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 
+import pytest
 from httpx import AsyncClient
 from sqlalchemy import select
 
@@ -71,6 +72,7 @@ async def test_success_and_cancellation_race_has_one_terminal_money_effect(
         assert tags == []
 
 
+@pytest.mark.usefixtures("close_by_statements")
 async def test_persistent_settlement_failure_keeps_response_path_non_raising(
     clients: AsyncClient, monkeypatch,
 ) -> None:

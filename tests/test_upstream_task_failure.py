@@ -165,6 +165,7 @@ async def test_an_unconfirmed_settlement_keeps_the_failure_under_its_key(clients
     assert before - await _balance(clients) == 2000, "the provider's charge lands once"
 
 
+@pytest.mark.usefixtures("close_by_statements")
 async def test_a_reported_cost_the_balance_did_not_cover_keeps_the_key(clients, dfs_platform, monkeypatch):
     """The provider reported a charge for the failed task, but the team's balance covered none of
     it: the call cost the provider account all the same, so a retry must not pay it again."""

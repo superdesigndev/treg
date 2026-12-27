@@ -27,7 +27,7 @@ from ...domain.money import settlement as settlement_basis
 from ...domain.catalog import store as catalog_store
 from ...infra.db import DB_BUSY_ERRORS, is_db_busy, session_maker
 from ...infra import money_admission
-from ...infra.money_session import money_session
+from ...infra.money_session import ONE_STATEMENT_LIMIT_S, money_session
 from ...infra.money_timing import observe_money
 from ...infra.money_trace import mark_money, money_stage
 from ...models import Org
@@ -50,8 +50,9 @@ from .types import GatewayFailed, UpstreamResponse
 # ledger is not.
 _NOT_THE_CALLERS_FAULT = frozenset({401, 402, 403, 405, 407, 408, 429})
 # A close that failed with one of these rolled back whole, so one fresh attempt is safe:
-# a deadlock victim, and a statement cancelled (by the money session's statement_timeout).
-_RETRIED_SQLSTATES = frozenset({"40P01", "57014"})
+# a deadlock victim, and a statement cancelled (by the money session's statement_timeout, or by
+# the lock_timeout a one-statement close sets for itself).
+_RETRIED_SQLSTATES = frozenset({"40P01", "57014", "55P03"})
 
 
 def _consumes_blocks(*, billable: bool, actual_micro: int | None, reserved_micro: int | None) -> bool:
@@ -774,6 +775,21 @@ async def _platform_settle(
 
     async def _close() -> int:
         with observe_money("close", call_id=call_id) as timing:
+            if _closes_alone():
+                alone = await _close_alone(
+                    ledger.HoldClose(call_id, billable, actual,
+                                     reason or f"not_billable_{status_code}",
+                                     meta if billable else {
+                                         "provider": mk.provider, "cost_type": mk.cost_type,
+                                         "status_code": status_code}),
+                    operation="close", org_id=mk.payer_org_id, reserved_micro=mk.reserved_micro,
+                    reserved_at=mk.reserved_at, admission_operation=admission_operation,
+                    archive_use=archive_use, timing=timing, finalized=finalized)
+                if alone is not None:
+                    charged, frozen = alone
+                    if frozen is not None:
+                        await asyncio.shield(frozen)
+                    return charged
             async with (
                 money_admission.admit(admission_orgs, operation=admission_operation,
                                       max_wait_s=hold_admission_wait_s([mk.reserved_at])),
@@ -821,6 +837,61 @@ async def _platform_settle(
             "settle/release failed for call %s (%s, status %s): %s",
             call_id, mk.endpoint_id, status_code, exc, exc_info=True)
     return charged, observed
+
+
+def _closes_alone() -> bool:
+    """Whether a close that is a transaction of its own goes as one statement. SQLite has neither
+    the statement nor a round trip to save."""
+    return (get_settings().money_one_statement
+            and session_maker.kw["bind"].dialect.name == "postgresql")
+
+
+async def _close_alone(
+    closing: ledger.HoldClose, *, operation: str, org_id: int | None, reserved_micro: int | None,
+    reserved_at: float | None, admission_operation: str, archive_use: tuple[int, str] | None,
+    timing, finalized: Callable[[], None] | None = None,
+) -> tuple[int, asyncio.Future | None] | None:
+    """Close one hold in one statement, committed when it answers -> (charged_micro, the freeze
+    it owed, if any). None when the statement claimed nothing: the ordinary close decides.
+
+    A failure the server reports rolled the whole statement back. A statement this process had to
+    cancel (`ONE_STATEMENT_LIMIT_S`) is None too: whether it committed first shows in the hold,
+    which the ordinary close finds open or gone. A lost connection leaves the outcome unknown,
+    like a COMMIT whose answer is lost: it is not tried again, and a hold left open is the
+    reaper's."""
+    also = (archive.org_use_with_settlement(*archive_use)
+            if closing.settle and archive_use is not None else None)
+    async with (
+        money_admission.admit(money_admission.require_balance_orgs([org_id]),
+                              operation=admission_operation,
+                              max_wait_s=hold_admission_wait_s([reserved_at])),
+        money_session(session_maker(), autocommit=True) as db,
+    ):
+        mark_money(db, operation, call_id=closing.call_id)
+        with timing.phase("ledger"):
+            try:
+                async with asyncio.timeout(ONE_STATEMENT_LIMIT_S):
+                    closed = await ledger.close_hold_alone(db, closing, also=also)
+            except TimeoutError:
+                closed = None
+        if closed is None:
+            return None
+        with timing.phase("commit"):
+            await db.commit()
+        charged = closed.amount_micro if closing.settle else 0
+        try:
+            # Read after the charge is committed: an allowance opened since is seen, and one
+            # whose refill has not committed yet reads the balance after the charge.
+            overran = await allowance_runtime.overran(db, org_id, charged, reserved_micro)
+        except asyncio.CancelledError:
+            allowance_runtime.freeze(org_id)   # the charge stands, and nobody asks again
+            raise
+        except Exception:  # noqa: BLE001 - unread is owed: a freeze too many costs one refill
+            overran = True
+        frozen = allowance_runtime.freeze(org_id) if overran else None
+        if finalized is not None:
+            finalized()
+        return charged, frozen
 
 
 async def _once_more_if_busy(close):
@@ -897,6 +968,16 @@ async def close_deferred(items: list[DeferredSettle], *, charge: bool, why: str 
 
     async def _close_all() -> tuple[int, list]:
         with observe_money("deferred", batch_size=len(pending)) as timing:
+            if len(pending) == 1 and _closes_alone():
+                d, settles = pending[0], charge and pending[0].billable
+                alone = await _close_alone(
+                    ledger.HoldClose(d.call_id, settles, d.actual_micro,
+                                     d.reason if charge else (why or "routed_call_failed"), d.meta),
+                    operation="deferred", org_id=d.payer_org_id, reserved_micro=d.reserved_micro,
+                    reserved_at=d.reserved_at, admission_operation=admission_operation,
+                    archive_use=d.archive_use, timing=timing)
+                if alone is not None:
+                    return (alone[0] if settles else 0), [alone[1]]
             async with (
                 money_admission.admit(
                     admission_orgs, operation=admission_operation,
