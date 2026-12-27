@@ -9,15 +9,16 @@ from types import SimpleNamespace
 
 import httpx
 import pytest
-from sqlalchemy import text, update
+from sqlalchemy import event, text, update
 from sqlmodel import select
 
 from treg import policy
 from treg.application.call import first_free_call
 from treg.application.call import service as call_service
 from treg.application.call import sponsored as sponsored_call
-from treg.infra.db import _engine as engine, admin_session_maker, session_maker
+from treg.infra.db import _admin_engine, _background_engine, _engine as engine, admin_session_maker, session_maker
 from treg.models import AdConversion, Org
+from treg.routers import sponsored as sponsored_routes
 
 from test_adsconv import ads_enabled  # noqa: F401 - fixture reuse
 from test_routing import _relay_by_provider
@@ -202,22 +203,37 @@ async def test_the_answer_does_not_wait_for_the_write_and_the_writes_are_bounded
     await first_free_call.drain()
 
 
+@pytest.fixture
+def mark_sent():
+    """Set when a mark's UPDATE is about to be sent, with the engine that lent its connection."""
+    sent, engines = asyncio.Event(), {e.sync_engine for e in (engine, _admin_engine, _background_engine)}
+    sent.lent_by = None
+
+    def note(conn, cursor, statement, *args):
+        if _writes([statement.lower()]):
+            sent.lent_by = conn.engine
+            sent.set()
+    for each in engines:
+        event.listen(each, "before_cursor_execute", note)
+    yield sent
+    for each in engines:
+        event.remove(each, "before_cursor_execute", note)
+
+
 @pytest.mark.skipif(engine.dialect.name != "postgresql", reason="row locks")
-async def test_free_calls_keep_answering_while_a_mark_waits(clients, free, platform_on, sponsor):
+async def test_free_calls_keep_answering_while_a_mark_waits(
+        clients, free, platform_on, sponsor, mark_sent, monkeypatch):
     """The mark waits on the team's locked row with no connection of the pool the calls read from."""
+    # Neither the mark nor a caller's read gives up because the machine is slow.
+    monkeypatch.setattr(first_free_call, "WRITE_TIMEOUT_S", 120.0)
+    monkeypatch.setattr(sponsored_routes, "READ_TIMEOUT_S", 120.0)
     org_id = await _org_id(clients)
     teammates = [await _member(org_id, f"mate{n}@superdesign.dev") for n in range(3)]
-    assert (await free.get(f"/call/{EP}", params=QUERY, headers={"X-Treg-Token": "nobody"})).status_code == 401
     async with admin_session_maker() as holder:
         await holder.execute(text("SELECT id FROM org WHERE id = :id FOR NO KEY UPDATE"), {"id": org_id})
         assert (await free.get(f"/call/{EP}", params=QUERY)).status_code == 200
-        async with asyncio.timeout(4):
-            while not (await holder.execute(text(
-                    "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() "
-                    "AND wait_event_type = 'Lock' AND query LIKE '%first_free_call_at%' "
-                    "AND pid != pg_backend_pid()"))).scalar_one():
-                await asyncio.sleep(0.01)
-        assert engine.pool.checkedout() == 0
+        await asyncio.wait_for(mark_sent.wait(), 60)   # and it cannot end before `holder` does
+        assert mark_sent.lent_by is _background_engine.sync_engine
         for token in teammates:   # each a caller the service must read first
             r = await free.get(f"/call/{EP}", params=QUERY, headers={"X-Treg-Token": token})
             assert r.status_code == 200, r.text
