@@ -10,8 +10,13 @@ defaults:
   settle: {reported: {header: x-credits-used, unit: credit, ok_only: true}}
 proposed_capabilities:
   hackernews.search.stories: "Search Hacker News"
+  hackernews.stories.front: "Hacker News: front page stories"
+  hackernews.story.detail: "Read one public Hacker News story"
+  hackernews.story.comments: "Get a Hacker News story with all its comments"
+  hackernews.user.profile: "Get a Hacker News account and its posts"
   shopify.product.detail: "Read one public Shopify product's price, variants and availability by URL"
 proposed_people_data:
+  hackernews.user.profile: true
   shopify.product.detail: true
 endpoints:
   - id: vexqo.meta-ads.library.search
@@ -162,3 +167,82 @@ endpoints:
     miss: {status: [404], means: "The public post was not found"}
     provenance: {source: observed, source_url: 'https://api.vexqo.dev/account', checked: '2026-12-27', confidence: verified}
     docs_url: https://docs.vexqo.dev/reddit
+
+  - id: vexqo.hackernews.stories.front
+    added: '2026-12-27'
+    capability: hackernews.stories.front
+    scope: any_account
+    method: GET
+    path: /hackernews/stories
+    name: "List public Hacker News stories"
+    summary: "Read one bounded page of the top Hacker News stories with source links and metrics."
+    note: "When limit is below the source page size, remaining stories on that source page are omitted."
+    input:
+      queryParams:
+        feed: {type: string, required: false, enum: [top, new, best, ask, show, jobs], default: top, example: top}
+        page: {type: integer, required: false, min: 1, max: 50, default: 1, example: 1}
+        limit: {type: integer, required: false, min: 1, max: 100, default: 10, example: 1}
+    test_request:
+      queryParams: {feed: top, limit: 1}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: "Each successful feed read costs 1 credit; failed calls cost zero."}
+    bill: {miss: charged}
+    miss: {when: {path: response.items, op: empty}}
+    provenance: {source: observed, source_url: 'https://api.vexqo.dev/account', checked: '2026-12-27', confidence: verified}
+    docs_url: https://docs.vexqo.dev/hackernews
+
+  - id: vexqo.hackernews.story.detail
+    added: '2026-12-27'
+    capability: hackernews.story.detail
+    scope: any_account
+    method: GET
+    path: /hackernews/story
+    name: "Read a Hacker News story"
+    summary: "Read one public Hacker News story by numeric item ID."
+    input:
+      queryParams:
+        id: {type: string, required: true, note: "Numeric Hacker News story ID", example: '50772169'}
+    test_request:
+      queryParams: {id: '50772169'}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: "A successful read costs 1 credit; failed calls cost zero."}
+    miss: {status: [404], means: "The public story was not found"}
+    provenance: {source: observed, source_url: 'https://api.vexqo.dev/account', checked: '2026-12-27', confidence: verified}
+    docs_url: https://docs.vexqo.dev/hackernews
+
+  - id: vexqo.hackernews.story.comments
+    added: '2026-12-27'
+    capability: hackernews.story.comments
+    scope: any_account
+    method: GET
+    path: /hackernews/story/comments
+    name: "Read visible Hacker News comments"
+    summary: "Read a bounded visible preview of comments on one public Hacker News story."
+    note: "This is a visible preview, not a complete discussion tree."
+    input:
+      queryParams:
+        id: {type: string, required: true, note: "Numeric Hacker News story ID", example: '50772169'}
+        limit: {type: integer, required: false, min: 1, max: 100, default: 10, example: 1}
+    test_request:
+      queryParams: {id: '50772169', limit: 1}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: "A successful comment read costs 1 credit; failed calls cost zero."}
+    miss: {status: [404], means: "The public story was not found"}
+    provenance: {source: observed, source_url: 'https://api.vexqo.dev/account', checked: '2026-12-27', confidence: verified}
+    docs_url: https://docs.vexqo.dev/hackernews
+
+  - id: vexqo.hackernews.user.profile
+    added: '2026-12-27'
+    capability: hackernews.user.profile
+    people_data: true
+    scope: any_account
+    method: GET
+    path: /hackernews/profile
+    name: "Read a public Hacker News profile"
+    summary: "Read a Hacker News user's public account details and about text."
+    input:
+      queryParams:
+        username: {type: string, required: true, note: "Public Hacker News username", example: pg}
+    test_request:
+      queryParams: {username: pg}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: "A successful profile read costs 1 credit; failed calls cost zero."}
+    miss: {status: [404], means: "The public profile was not found"}
+    provenance: {source: observed, source_url: 'https://api.vexqo.dev/account', checked: '2026-12-27', confidence: verified}
+    docs_url: https://docs.vexqo.dev/hackernews
