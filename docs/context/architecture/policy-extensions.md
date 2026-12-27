@@ -306,7 +306,8 @@ child gave it. (`<id>:free` of a row priced at $0 is an ordinary recorded call o
 it sets `Org.first_call_at`.) A refusal, an upstream failure, a timeout, a cancelled call, a routed miss and a
 `per_success` miss note nothing. Every sponsored call has a team: a caller `require_member` refuses never reaches it.
 The write is one conditional `UPDATE` in a task of its own, after the upstream has answered: the answer never
-waits for it, and it has its own session, `WRITE_TIMEOUT_S` and at most `MAX_WRITES` at once. A team
+waits for it, and it runs one at a time (`MAX_WRITES`) for up to `WRITE_TIMEOUT_S` on the `background`
+pool, so a write waiting on a locked team row takes no connection a call needs. A team
 already marked is known from the kept caller, and one just asked about is not asked again for
 `ASK_AGAIN_S`, so a failed or skipped write is made up by a later free call. `Org.first_call_at` is
 untouched: it stays the first call on the paid path, which the ads conversion reports

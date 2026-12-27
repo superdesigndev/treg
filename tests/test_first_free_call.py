@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 from dataclasses import replace
 from datetime import datetime
+from types import SimpleNamespace
 
 import httpx
 import pytest
@@ -14,7 +15,8 @@ from sqlmodel import select
 from treg import policy
 from treg.application.call import first_free_call
 from treg.application.call import service as call_service
-from treg.infra.db import _engine as engine, session_maker
+from treg.application.call import sponsored as sponsored_call
+from treg.infra.db import _engine as engine, admin_session_maker, session_maker
 from treg.models import AdConversion, Org
 
 from test_adsconv import ads_enabled  # noqa: F401 - fixture reuse
@@ -23,7 +25,7 @@ from test_sponsored_call import (  # noqa: F401 - fixture reuse
     EP, QUERY, _nothing_recorded, _org_id, _statements, forwarding, free, platform_on, sponsor)
 from test_sponsored_forward import sponsored_service  # noqa: F401 - fixture reuse
 from test_sponsored_routed import JOBS, PAID_JOBS, jobs_on  # noqa: F401 - fixture reuse
-from test_sponsored_service import clock  # noqa: F401 - fixture reuse
+from test_sponsored_service import _member, clock  # noqa: F401 - fixture reuse
 
 
 async def _org(clients) -> Org:
@@ -169,7 +171,7 @@ async def test_a_failed_write_leaves_the_answer_alone_and_a_later_call_makes_it_
     def refused():
         raise ConnectionRefusedError("down")
     with monkeypatch.context() as m:
-        m.setattr(first_free_call, "session_maker", refused)
+        m.setattr(first_free_call, "background_session_maker", refused)
         for _ in range(3):
             assert (await free.get(f"/call/{EP}", params=QUERY)).status_code == 200
         await first_free_call.drain()
@@ -201,13 +203,47 @@ async def test_the_answer_does_not_wait_for_the_write_and_the_writes_are_bounded
 
 
 @pytest.mark.skipif(engine.dialect.name != "postgresql", reason="row locks")
-async def test_a_locked_team_row_delays_only_the_mark(clients, free, platform_on, sponsor):
+async def test_free_calls_keep_answering_while_a_mark_waits(clients, free, platform_on, sponsor):
+    """The mark waits on the team's locked row with no connection of the pool the calls read from."""
     org_id = await _org_id(clients)
-    assert (await free.get("/healthz")).status_code == 200
-    async with session_maker() as holder:
-        await holder.execute(text("SELECT id FROM org WHERE id = :id FOR UPDATE"), {"id": org_id})
-        r = await asyncio.wait_for(free.get(f"/call/{EP}", params=QUERY), 3)
-        assert r.status_code == 200, r.text
-        assert first_free_call._writing
+    teammates = [await _member(org_id, f"mate{n}@superdesign.dev") for n in range(3)]
+    assert (await free.get(f"/call/{EP}", params=QUERY, headers={"X-Treg-Token": "nobody"})).status_code == 401
+    async with admin_session_maker() as holder:
+        await holder.execute(text("SELECT id FROM org WHERE id = :id FOR NO KEY UPDATE"), {"id": org_id})
+        assert (await free.get(f"/call/{EP}", params=QUERY)).status_code == 200
+        async with asyncio.timeout(4):
+            while not (await holder.execute(text(
+                    "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() "
+                    "AND wait_event_type = 'Lock' AND query LIKE '%first_free_call_at%' "
+                    "AND pid != pg_backend_pid()"))).scalar_one():
+                await asyncio.sleep(0.01)
+        assert engine.pool.checkedout() == 0
+        for token in teammates:   # each a caller the service must read first
+            r = await free.get(f"/call/{EP}", params=QUERY, headers={"X-Treg-Token": token})
+            assert r.status_code == 200, r.text
+        assert len(first_free_call._writing) == 1, "still waiting"
         await holder.rollback()
     assert (await _org(clients)).first_free_call_at is not None
+
+
+async def test_a_routed_call_cut_off_after_its_answer_is_not_counted(monkeypatch):
+    """Its deadline fires while the answered call is still finishing: the caller gets a 504."""
+    noted = []
+    monkeypatch.setattr(first_free_call, "note", noted.append)
+    context = SimpleNamespace(sponsorship=None, marketplace=None,
+                              input=SimpleNamespace(caller="team", sponsored=SimpleNamespace(route=None)))
+    response = SimpleNamespace(status=200, raw_headers=((b"X-Treg-Route-Outcome", b"hit"),))
+
+    async def cut_short():
+        try:
+            await asyncio.Event().wait()
+        finally:
+            await sponsored_call.finish(context, response)
+    task = asyncio.create_task(cut_short())
+    await asyncio.sleep(0)
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    assert noted == []
+    await sponsored_call.finish(context, response)
+    assert noted == ["team"]

@@ -191,6 +191,11 @@ async def admit(context: CallContext, mk: MarketplaceCall) -> None:
                               detail={"error": kind, "endpoint_id": mk.endpoint_id, "message": answer.message})
 
 
+def _cancelling() -> bool:
+    task = asyncio.current_task()
+    return task is not None and task.cancelling() > 0
+
+
 async def finish(context: CallContext, response: UpstreamResponse | None = None) -> None:
     """Hand the grant back once: `SERVED` when the settle found a charge a paid call would have
     paid, else `FAILED`. A call cancelled before it returned (its deadline, a shutdown) is `FAILED`
@@ -202,13 +207,12 @@ async def finish(context: CallContext, response: UpstreamResponse | None = None)
         _note_first(context, response, served=False)
         return
     mk = context.marketplace
-    task = asyncio.current_task()
     raw_cost = getattr(mk, "sponsored_cost_micro", None) if mk is not None else None
     if raw_cost is None and mk is not None and (mk.sponsored_charge_micro or 0) > 0:
         raw_cost = mk.sponsored_charge_micro
     cost = max(0, int(raw_cost or 0))
     served = (mk is not None and (mk.sponsored_charge_micro or 0) > 0 and cost > 0
-              and not (task is not None and task.cancelling()))
+              and not _cancelling())
     _note_first(context, response, served=served)
     await policy.registry.sponsor_finish(
         *sponsorship, policy.SponsorOutcome.SERVED if served else policy.SponsorOutcome.FAILED,
@@ -218,8 +222,9 @@ async def finish(context: CallContext, response: UpstreamResponse | None = None)
 def _note_first(context: CallContext, response: UpstreamResponse | None, *, served: bool) -> None:
     """Note the team's first free call (`first_free_call`) when this one answered: a direct call by
     its grant, a routed one by its own outcome, whichever child gave it. A provider may charge for a
-    refusal of its own, which spends the grant but answers nobody."""
-    if response is None or not 200 <= response.status < 400:
+    refusal of its own, which spends the grant but answers nobody, and a cancelled call answers nobody
+    either."""
+    if response is None or not 200 <= response.status < 400 or _cancelling():
         return
     facts = context.input.sponsored
     if facts is None or facts.route is not None:   # not a sponsored call, or a child of one

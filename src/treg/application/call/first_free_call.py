@@ -2,7 +2,8 @@
 (docs/context/architecture/policy-extensions.md, "The first free call").
 
 Written beside the call, never by it: the answer waits for nothing here, and a failed write is only
-logged. A team is asked about at most once per `ASK_AGAIN_S` in a process, whatever came of it. That
+logged. It takes a `background` connection, so a write waiting on a locked team row takes none from
+the calls. A team is asked about at most once per `ASK_AGAIN_S` in a process, whatever came of it. That
 outlasts the minute the sponsored service keeps a caller, so by then `caller.org` is a fresh read
 and, once the time is set, says so itself."""
 from __future__ import annotations
@@ -14,14 +15,14 @@ from collections import OrderedDict
 
 from sqlalchemy import update
 
-from ...infra.db import session_maker
+from ...infra.db import background_session_maker
 from ...models import Org
 from ...timeutil import utcnow_naive
 from .types import CallerSnapshot
 
 ASK_AGAIN_S = 120.0
 WRITE_TIMEOUT_S = 5.0
-MAX_WRITES = 4   # connections this may hold at once; a team past it is left to its next free call
+MAX_WRITES = 1   # `BACKGROUND_CONSUMERS` holds one slot for it; a team past it is left to its next free call
 MAX_TEAMS = 10_000
 _clock = time.monotonic
 _asked: OrderedDict[int, float] = OrderedDict()
@@ -48,7 +49,7 @@ def note(caller: CallerSnapshot) -> None:
 async def _record(org_id: int) -> None:
     """A conditional UPDATE, so of several processes that saw it empty only one writes."""
     try:
-        async with asyncio.timeout(WRITE_TIMEOUT_S), session_maker() as db:
+        async with asyncio.timeout(WRITE_TIMEOUT_S), background_session_maker() as db:
             await db.execute(update(Org).where(Org.id == org_id, Org.first_free_call_at.is_(None))
                              .values(first_free_call_at=utcnow_naive()))
             await db.commit()
