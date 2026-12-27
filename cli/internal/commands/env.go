@@ -81,7 +81,8 @@ func (e *Env) Note(key, value string) { e.Telemetry[key] = value }
 // kind for telemetry.
 func (e *Env) unreachable(err error) error {
 	e.Note("error", api.FailureKind(err))
-	return output.Fail("treg: could not reach %s: %s", e.Registry(), transportReason(err))
+	return &output.Exit{Code: 1, Kind: "unreachable",
+		Message: fmt.Sprintf("treg: could not reach %s: %s", e.Registry(), transportReason(err))}
 }
 
 // transportReason is why a request got no answer, in the system's words, without the operation
@@ -115,8 +116,8 @@ func (e *Env) do(c *api.Client, r api.Request) (*api.Response, error) {
 	return resp, nil
 }
 
-func outf(format string, a ...any) { fmt.Fprintf(os.Stdout, format, a...) }
+func outf(format string, a ...any) { fmt.Fprintf(output.Stdout, format, a...) }
 
-func outln(a ...any) { fmt.Fprintln(os.Stdout, a...) }
+func outln(a ...any) { fmt.Fprintln(output.Stdout, a...) }
 
 func errln(a ...any) { fmt.Fprintln(os.Stderr, a...) }

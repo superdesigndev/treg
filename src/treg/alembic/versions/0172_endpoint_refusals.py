@@ -1,7 +1,7 @@
 """provider refusals per endpoint and day, and the team-hour rows they are counted from
 
 Revision ID: 0172
-Revises: 0170
+Revises: 0171
 Create Date: 2026-12-27
 
 `treg-worker catalog stats` counts a provider's 429s on treg's shared key
@@ -22,7 +22,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "0172"
-down_revision: str | Sequence[str] | None = "0170"
+down_revision: str | Sequence[str] | None = "0171"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

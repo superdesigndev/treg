@@ -59,7 +59,7 @@ export default {
             <button @click="avatarDialog=true; elements.accountMenu.open=false">Your avatar</button>
             <button @click="toggleTheme">{{theme==='dark'?'Light appearance':'Dark appearance'}}</button>
             <button v-if="billing" @click="orgTab='billing'; go('orgs'); elements.accountMenu.open=false">Billing</button>
-            <a href="/tutorial">Tutorial</a>
+            <a href="https://docs.treg.to">Docs</a>
             <a href="https://github.com/superdesigndev/treg" target="_blank" rel="noopener">GitHub</a>
             <a href="https://discord.gg/6mQYYfFMAn" target="_blank" rel="noopener">Discord</a>
             <a href="https://x.com/treg_ai" target="_blank" rel="noopener">Follow on X</a>

@@ -34,6 +34,7 @@ from ..domain.capacity.routes_view import view as overflow_routes_view
 from ..domain.catalog import pricing
 from ..domain.catalog import store as catalog_store
 from ..domain.catalog import stats as endpoint_stats
+from ..domain.catalog import unknown_id
 from ..domain.catalog.routing.contracts import Contract
 from . import view
 from .views import account as account_views
@@ -1109,6 +1110,7 @@ async def endpoint_answer(endpoint_id: str, who_reads: CatalogReader,
         # Name the near misses. An id that is one segment off is the common miss, and a bare 404
         # ends the search → get → call loop at its first step with nothing to try next.
         raise HTTPException(status_code=404, detail={
+            "code": unknown_id.CODE,
             "error": f"unknown endpoint {endpoint_id!r}",
             "hint": catalog_store.unknown_id_hint(endpoint_id, cat),
             "did_you_mean": catalog_store.near_ids(endpoint_id, cat)})
@@ -1388,7 +1390,7 @@ async def _platform_view(answer: view.Answer) -> str:
 
 
 @view.renders(catalog_search)
-async def _search_view(answer: view.Answer) -> str:
+async def _search_view(answer: view.Answer) -> str | view.Rendered:
     if answer.status != 200:
         return _refusal_text(answer)
     pending = getattr(answer.request.state, "price_search_event", None)
@@ -1404,6 +1406,9 @@ async def _search_view(answer: view.Answer) -> str:
         rendered = toon.printed(*catalog_views.search(
             body, query=params.get("q", ""), days=None if days is None else int(days),
             sort=params.get("sort") or "best", connected=lambda: held, shown=shown))
+        if answer.request.headers.get("x-treg-catalog-rows") == "brief":
+            data = json.dumps(catalog_views.brief_search(body), ensure_ascii=False, separators=(",", ":"))
+            return view.Rendered(rendered, data.encode(), answer.status)
         return rendered
     finally:
         if pending:

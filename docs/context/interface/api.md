@@ -232,7 +232,9 @@ membership.
 `GET /orgs/{id}/first-call` (any member, `no-store`) reports Getting started's progress. Once
 `Org.first_call_at` is set, `connected` is true and `first_call` gives the team's earliest successful
 call as `{tool, at}` (`tool` is null if the audit row was shed, or if `callrecord` begins later than
-that call: the oldest call it still has could be a second one). Until then `first_call` is null.
+that call: the oldest call it still has could be a second one). A team with only
+`Org.first_free_call_at` gets the same with `tool` null and `free: true`, since a free call leaves no
+record to name its tool. Until either is set `first_call` is null.
 The first match in this sequence of indexed `EXISTS` checks sets `connected` to true.
 
 1. A team call or check-in with `user_email > ""`. This index range skips anonymous refresh-reuse audits.
@@ -616,6 +618,11 @@ runs (a rejected token) or by an exception handler is rendered too. Routes with 
   anonymous): `own_key` from the caller's connections, `access` from the endpoint access use case,
   and a capability pin hides the providers it refuses in `catalog get`. Each is best-effort
   (`view.quietly`), as the extra requests the CLI made for them were.
+- `/catalog/search` with `X-Treg-Catalog-Rows: brief` shortens the view's `data`: each row keeps
+  the fields that choose and call a tool (`views/catalog.brief_search`), under their usual names.
+  Without the header, or without a view, rows are whole, as older CLIs and the SDKs read them.
+- An id not in the catalog is `detail.code: unknown_endpoint` in `data` and the same word in `text`;
+  both name one search (`domain/catalog/unknown_id.py`).
 - A sponsored endpoint's `daily_free` is printed into a search row's price, a closing `daily_free`
   line, and `catalog get`'s
   `daily_free`, `access` and `call` lines

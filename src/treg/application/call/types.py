@@ -308,6 +308,7 @@ class OrgSnapshot:
     autotopup_disabled_reason: str | None = None
     autotopup_failures: int = 0
     autotopup_last_attempt_at: Any = None
+    first_free_call_at: Any = None
 
 
 @dataclass(frozen=True)
@@ -382,6 +383,7 @@ class CallerSnapshot:
                 autotopup_disabled_reason=getattr(org, "autotopup_disabled_reason", None),
                 autotopup_failures=int(getattr(org, "autotopup_failures", 0) or 0),
                 autotopup_last_attempt_at=getattr(org, "autotopup_last_attempt_at", None),
+                first_free_call_at=getattr(org, "first_free_call_at", None),
             ),
             api_key_id=key.id if key else None,
             api_key_name=key.name if key else None,

@@ -16,7 +16,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.responses import Response
 
 from . import analytics, audit, bootstrap, bootstrap_handlers, call_events, policy
-from .application.call import keyslots
+from .application.call import first_free_call, keyslots
 from .application.call import sponsored as sponsored_call
 from .application.call import segment_lookup
 from .application.call import route_rules as route_rules_app
@@ -74,6 +74,7 @@ async def _lifespan(app: FastAPI):
     finally:
         try:
             await policy.drain_sponsor_finishes()
+            await first_free_call.drain()
             for task in workers:
                 task.cancel()
             await asyncio.gather(*workers, return_exceptions=True)
