@@ -59,8 +59,30 @@ those.
 TypeSafe's System One API (Jev). One request carries the query and every candidate as `state`, one
 Noul question per candidate, and returns a probability per row. A caller may attach Noul `criteria`
 and `extra` questions (Noul, or Choice with each option's probability); a candidate in `job_view`'s
-shape is asked about a whole job under `JOB_CRITERIA`. Answers are cached in-process by the request
-(model, state, questions).
+shape is asked about a whole job under `JOB_CRITERIA`.
+
+**Remembered answers.** An answer is kept by a hash of the whole request (model, URL, state,
+questions). The candidates' words, the platform list and the question wording are in the request, so
+a catalog or wording change asks again; a new model behind an unchanged model name does not, until
+the entry expires. Each process keeps answers in memory for an hour; behind it, with a `TREG_KV_URL`,
+the shared key-value store keeps them for `search_judge_shared_ttl_s` (a day; 0 turns sharing off),
+so an answer is at most that plus the hour old.
+
+- Only what the judge said is kept: a fit per candidate, by position, and the extra answers. Rows,
+  prices, paused providers and evidence come from the live catalog on every search, before and after
+  the judge.
+- A query may hold personal data. It is never written: the key is a hash and the value holds
+  numbers, question ids and platform slugs. The hash is not secret; whoever reads the store and
+  rebuilds the exact request can tell that it was asked.
+- Failures, and answers that miss a question or hold something else than a probability, are not
+  shared (`_whole`, checked before the write and after the read).
+- The read has the store's short optional timeout, the write runs in its own task. An unanswered
+  read is a miss; no state is kept about the store, so the next search asks it again.
+- The judge can answer the same request differently, so an unlucky answer stays until it expires. To
+  clear stored answers, delete the `treg:search-judge:v1:*` keys, or raise the version in
+  `_shared_key`; each process's memory still holds its own for up to an hour, or until a restart.
+  Setting the life to 0 stops reading and writing them but does not delete them.
+- No lock: processes asking the same new query at once each ask the judge, and the last write stays.
 
 A question names its candidate by its key in the state (`job people.email.find`), never by position:
 asked about `candidates[24]`, Jev can score the neighbour. A kept job whose own endpoints score low

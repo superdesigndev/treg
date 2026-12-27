@@ -972,6 +972,10 @@ class Settings(BaseSettings):
     typesafe_url: str = "https://api.typesafe.ai/v1/systemone"
     # Past this the search answers from the baseline alone; the row records `judge_error=timeout`.
     typesafe_timeout_s: float = 2.5
+    # How long the shared store (`kv_url`) keeps one search judgement for every process (infra/judge.py).
+    # A new answer behind an unchanged model name shows only once the kept one expires. 0 turns the
+    # sharing off, leaving each process its own memory; so does no `kv_url`.
+    search_judge_shared_ttl_s: int = Field(default=86_400, ge=0, le=604_800)
     # Review judging (application.review_judge): reviews per Jev request, and how long one request may
     # take. It runs from a cron, so its wait is not a caller's.
     review_judge_batch: int = Field(default=25, ge=1, le=100)
