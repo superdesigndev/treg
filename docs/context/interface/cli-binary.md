@@ -171,10 +171,15 @@ again, on the channel its config names, and never falls back to the Python CLI.
   request, the login, MCP and telemetry ones included. The proxy is httpx's: the `*_proxy`
   environment variables when any is set, else the macOS or Windows system proxy with its
   exceptions (`api/proxy.go`); a loopback host is never proxied.
-- **Output.** stdout carries the answer and treg's lines go to stderr, as in [cli](cli.md). Under
-  `--json` stdout is exactly one JSON value and stderr only a note for a person (the large-answer
-  hint, a byte-order mark taken off `--data`) or a failure with no answer to wrap, so a caller
-  reads stdout and the exit status, never whether stderr is empty. A JSON
+- **Output.** stdout carries the answer and treg's lines go to stderr, as in [cli](cli.md). In text
+  a refusal goes to stderr too, whoever decided it (the Python CLI printed the registry's on
+  stdout). Two exceptions keep it on stdout: `call`, whose body is the provider's answer whatever
+  its status, and `feedback`, `review` and `mark`, which always answer in JSON. Under
+  `--json` stdout is one JSON value, on failure as on success: the registry's refusal as sent, or
+  for one the CLI decided (`output.Refuse`) `{"detail": {"code", "error", "hint"}}` with `code`
+  `usage_error`, `unreachable` or `command_failed`. stderr then holds only a note for a person (the
+  large-answer hint, a byte-order mark taken off `--data`) or what followed an answer already
+  printed, so a caller reads stdout and the exit status, never whether stderr is empty. A JSON
   body is re-indented by two spaces like the Python CLI's, but strings and numbers keep the
   upstream's spelling (the Python CLI escapes non-ASCII as `\uXXXX` and normalizes numbers): the
   parsed values are equal, the bytes are not. treg's own lines use a plain dash where the Python
@@ -190,7 +195,8 @@ again, on the channel its config names, and never falls back to the Python CLI.
 - **Views.** Bare `treg`, `catalog`, `balance` and `feedback get` send `X-Treg-View: 1` and print
   the registry's `text`; `--json` prints its `data` ([api](api.md), "Views"). A registry without
   views gets its JSON printed and one stderr line saying so. Catalog search sends
-  `X-Treg-Catalog-Output` (`text` or `json`) to distinguish which half it will print. The client prints only what the
+  `X-Treg-Catalog-Output` (`text` or `json`) to distinguish which half it will print, and under
+  `--json` without `--full` (binary only) `X-Treg-Catalog-Rows: brief`. The client prints only what the
   registry cannot know: the `treg:` line (version and path) and a `registry:` line off treg.to.
   The `balance` view prints `signup_credit_note` when the registry sends it (an owner whose account
   was left without signup credit, on a team with nothing to spend); the frozen Python CLI builds its own text

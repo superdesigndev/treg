@@ -133,8 +133,10 @@ CATALOG_CASES = ([pytest.param(a, False, True, id=" ".join(a) + "-text-signed-in
 def test_catalog(tmp_path, live, team, go_bin, argv, json_flag, signed_in):
     if argv[1:2] == ["get"] and len(argv) > 2:
         _warm_observations(live, argv[2])
-    py, go = _pair(tmp_path, live.url, go_bin, (["--json"] if json_flag else []) + argv,
-                   config=_signed_in(team) if signed_in else {})
+    full = ["--full"] if json_flag and argv[1:2] == ["search"] else []
+    config = _signed_in(team) if signed_in else {}
+    py, _ = _pair(tmp_path, live.url, go_bin, (["--json"] if json_flag else []) + argv, config=config)
+    go = run([str(go_bin), *(["--json"] if json_flag else []), *argv, *full], home=tmp_path / "go", env=NO_PROXY)
     _same(py, go) if not json_flag else _same_json(py, go)
 
 
@@ -270,8 +272,45 @@ def test_search_is_catalog_search(tmp_path, live, team, go_bin, words, json_flag
     flag = ["--json"] if json_flag else []
     full, short = (run([str(go_bin), *flag, *command, *words], home=home, env=NO_PROXY)
                    for command in (["catalog", "search"], ["search"]))
-    assert (short.code, short.out) == (full.code, full.out)
-    assert short.err.replace("treg search --help", "treg catalog --help") == full.err
+    as_catalog = (text.replace("treg search --help", "treg catalog --help") for text in (short.text, short.err))
+    assert (short.code, *as_catalog) == (full.code, full.text, full.err)
+
+
+SEARCH_ROW = {"id", "kind", "name", "capability", "added", "daily_free", "call_template", "cost"}
+
+
+def test_json_search_is_brief_unless_full(tmp_path, live, team, go_bin):
+    home = tmp_path / "go"
+    write_config(home, base_url=live.url, **_signed_in(team))
+    argv = [str(go_bin), "--json", "catalog", "search", "tiktok", "comments"]
+    brief, full = (run(argv + extra, home=home, env=NO_PROXY) for extra in ([], ["--full"]))
+    assert brief.code == full.code == 0 and brief.err == full.err == ""
+    short, whole = json.loads(brief.out), json.loads(full.out)
+    assert {k: v for k, v in short.items() if k != "results"} == {k: v for k, v in whole.items() if k != "results"}
+    assert [r["id"] for r in short["results"]] == [r["id"] for r in whole["results"]] and short["results"]
+    for row, source in zip(short["results"], whole["results"], strict=True):
+        assert set(row) <= SEARCH_ROW and row["call_template"] == source["call_template"]
+        assert row["cost"].items() <= source["cost"].items()
+    assert "input" in whole["results"][0]
+    assert len(brief.out) * 4 < len(full.out)
+
+
+@pytest.mark.parametrize(("argv", "code", "kind"), [
+    (["nosuch"], 2, "usage_error"), (["catalog", "search", "x", "--bogus"], 2, "usage_error"),
+    (["catalog", "get"], 1, "command_failed"), (["--org"], 1, "usage_error"),
+    (["catalog"], 1, "unreachable"), (["catalog", "get", "no.such.tool"], 1, "unknown_endpoint")])
+def test_a_refusal_is_on_stderr_as_text_and_on_stdout_as_json(tmp_path, live, go_bin, argv, code, kind):
+    url = "http://127.0.0.1:9" if kind == "unreachable" else live.url
+    home = _home_dir(tmp_path, "go", url)
+    text = run([str(go_bin), *argv], home=home, env=NO_PROXY)
+    assert (text.code, text.out) == (code, b"") and text.err
+    as_object = run([str(go_bin), "--json", *argv], home=home, env=NO_PROXY)
+    assert (as_object.code, as_object.err) == (code, "")
+    detail = json.loads(as_object.out)["detail"]
+    assert detail["code"] == kind and detail["error"]
+    if kind == "unknown_endpoint":
+        assert "error: unknown_endpoint" in text.err
+        assert "treg catalog search 'such tool'" in text.err and "treg catalog search 'such tool'" in detail["hint"]
 
 
 # ---- balance and feedback ----------------------------------------------------------------------

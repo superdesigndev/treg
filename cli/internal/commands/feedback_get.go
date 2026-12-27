@@ -27,7 +27,7 @@ func feedbackGetCmd(env *Env) *cobra.Command {
 }
 
 // feedbackGet prints the report, or a refusal that never repeats what the registry answered:
-// the same JSON in both output modes.
+// the same JSON on stdout in both output modes.
 func (e *Env) feedbackGet(id int) error {
 	if id < 1 {
 		return feedbackError("invalid_id", "Feedback ID must be a positive integer from a submission receipt.", nil)

@@ -23,6 +23,7 @@ Flags:
   --new [DAYS]    search: only tools added in the last DAYS days (default 30, max 365); words are optional
   --sort SORT     search: best match (best, the default) or newest first (newest)
   --free          search: only tools marked daily free (a few calls a day at no cost); words are optional
+  --full          search with --json: every field of each result, not only id, name, capability, cost and call line
   --all           include management endpoints (account/utility CRUD) hidden from the browse by default
 
 Examples:
@@ -44,6 +45,7 @@ type catalogArgs struct {
 	days  *int
 	sort  string
 	all   bool
+	full  bool
 	free  bool
 }
 
@@ -142,6 +144,8 @@ func parseCatalogArgs(argv []string) (catalogArgs, bool, error) {
 			a.sort = v
 		case arg == "--all":
 			a.all = true
+		case arg == "--full":
+			a.full = true
 		case arg == "--free":
 			a.free = true
 		case isOption(arg):
@@ -225,8 +229,11 @@ func (e *Env) catalogSearch(query string, a catalogArgs) error {
 	if e.JSON {
 		mode = "json"
 	}
-	return e.catalogPage(e.Client(), api.Request{Path: "/catalog/search", Query: q,
-		Header: [][2]string{{"X-Treg-Catalog-Output", mode}}}, "")
+	header := [][2]string{{"X-Treg-Catalog-Output", mode}}
+	if e.JSON && !a.full {
+		header = append(header, [2]string{"X-Treg-Catalog-Rows", "brief"})
+	}
+	return e.catalogPage(e.Client(), api.Request{Path: "/catalog/search", Query: q, Header: header}, "")
 }
 
 func (e *Env) catalogGet(id string, limit *int) error {
@@ -255,7 +262,7 @@ func (e *Env) catalogPage(c *api.Client, r api.Request, id string) error {
 	if e.JSON {
 		return e.Out.ShowRaw(resp, v)
 	}
-	outf("%s", v.Text)
+	e.Out.WriteView(resp, v)
 	if resp.Status < 400 {
 		return nil
 	}

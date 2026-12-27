@@ -46,7 +46,8 @@ pin a job to one provider (`treg org pin`, in the Python CLI), and then calls to
 Bare `treg` and `treg catalog …` print TOON (older CLIs print tables):
 `key: value` lines, and tables as `name[N]{field,…}:` with one row per line. The `call` line and the
 `help[N]` commands print exactly as you type them; `param_examples` shows each parameter's own
-example, not a request to send; `--json` prints the server's JSON instead. `treg call` itself prints
+example, not a request to send; `--json` prints JSON instead (`catalog search` keeps each
+result short; `--full` adds the rest). `treg call` itself prints
 the provider's answer as it came, save one thing in a Meta (Graph API) answer: the token treg
 injected reads `access_token=***` in its `paging.next` and `paging.previous` links, so ask for the
 next page through treg with its cursor, never by following such a link. `treg --json call` wraps

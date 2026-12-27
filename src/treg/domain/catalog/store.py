@@ -26,7 +26,7 @@ from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from . import params, schema
+from . import params, schema, unknown_id
 from .schema import CONFIDENCES, COST_SOURCES, COST_UNITS  # noqa: F401 - re-exported vocabulary
 
 # The YAML data ships at the package root (`src/treg/catalog/`), not next to this module.
@@ -1402,8 +1402,7 @@ def unknown_id_hint(endpoint_id: str, cat: Catalog) -> str:
     near = near_ids(endpoint_id, cat)
     if near:
         return "did you mean " + ", ".join(near) + "?"
-    tail = endpoint_id.split(".")[-1].replace("-", " ").replace("_", " ")
-    return f"search for it instead: treg catalog search {tail!r}"
+    return f"search for it instead: {unknown_id.search_command(endpoint_id)}"
 
 
 _SPLIT = re.compile(r"[^a-z0-9\u3400-\u9fff]+")
