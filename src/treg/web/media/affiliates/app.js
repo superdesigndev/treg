@@ -115,8 +115,9 @@
   /* partner kit: the slug only ever reaches the page through textContent, or a fixed https prefix */
   const input = $("#slug"), help = $("#slug-help"), state = $("#slug-state"), slots = $$("[data-slug]"), refs = $$("[data-ref]"), BLANK = "yourname", HELP = help.textContent;
   function readSlug(raw) {
-    let s = String(raw).replace(/<[^>]*>/g, "").trim();
-    if (!s) return { slug: BLANK, is: s === String(raw).trim() ? "empty" : "bad" };
+    let s = String(raw).trim();
+    if (!s) return { slug: BLANK, is: "empty" };
+    if (s.includes("<") || s.includes(">")) return { slug: BLANK, is: "bad" };
     const host = s.match(/^(?:https?:\/\/)?(?:www\.)?go\.treg\.to(?:\/|$)/i);
     if (host) s = s.slice(host[0].length);
     else if (/^[a-z][a-z0-9+.-]*:/i.test(s) || s.includes("/")) return { slug: BLANK, is: "host" };
