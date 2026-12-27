@@ -855,25 +855,25 @@ day a step is done on; when the swap moves, S moves, and so do steps 5 and 6. Wh
    **Stop** if not: counts of days that are not copied whole can no longer be worked out. The upgrade
    refuses while one of the four is not so. Never delete a cursor or a marker to get past it, nor add one.
 
-   That last count need not reach 0 by itself. `catalog stats` gives one endpoint and day 10 s, and a
-   large one fails every time. Then shortly before the release:
-   - Pause the `catalog stats` cron, let its run end, and wait a minute: a day that just failed is not
-     tried again sooner. A cron run beside this one would wait for its lock, count that as a failure, and
+   That last count need not be 0 yet: a large day takes several runs, and one that failed waits up to
+   30 minutes for its next try. Then shortly before the release:
+   - Pause the `catalog stats` cron, let its run end, and wait a minute: a day that failed once is
+     not tried again sooner. A cron run beside this one would wait for its lock, count that as a failure, and
      put off days that this run then skips.
    - In a process of its own:
      `treg-worker catalog stats --bucket-timeout-seconds 180 --max-repair-seconds 3600 --max-dirty-buckets 200`.
    - Look at the count again, and run it again until it is 0. A run that exits 0 with `repair_failed: 0`
      can still leave old days: it takes no more than its number of days and its time, in the order they
-     fell due and not the oldest first. With `repair_failed` above 0 wait a minute and give the next run a
-     longer bucket timeout. `repair_pending` counts later days too, which can still be repaired after the
+     fell due and not the oldest first. With `repair_failed` above 0 wait until the `retry_at` its log line
+     names and give the next run a longer slice timeout. `repair_pending` counts later days too, which can still be repaired after the
      swap and get new markers all the time: only the count decides. Start the cron again only in step 17.
 
    What that run holds up, for as long as it lasts: it locks the row of `endpointstatcursor` while it counts
-   one endpoint and day, so for up to the bucket timeout at a time. Only another `catalog stats` waits for
+   one slice of an endpoint and day, so for up to the slice timeout at a time. Only another `catalog stats` waits for
    that row, without a limit; calls, audit rows and all readers of the catalog do not. An audit correction
    of the very day it writes waits for that short write only. New calls are not folded meanwhile, and after
-   two hours without a fold the catalog shows reliability as unmeasured, so end it before then. Each count
-   is also one open transaction and a large read on the primary: vacuum cannot clean up behind it, and
+   two hours without a fold the catalog shows reliability as unmeasured, so end it before then. Each slice
+   is also one open transaction and a read on the primary: vacuum cannot clean up behind it, and
    the backfill, `tagspend rollup` and the upgrade wait for it. Let it end before step 11.
 8. If `TREG_API_DATABASE_URL` is set, first check the connection budget the processes log at startup
    against `max_connections`: the API pool needs direct connections for now. Then unset it and release
@@ -1049,8 +1049,16 @@ Unlike active commands, `treg-worker compare collect` remains a compatibility no
 - **`catalog stats`** also repairs marked endpoint/day buckets within `--max-dirty-buckets`,
   `--max-repair-seconds` and `--bucket-timeout-seconds` (zero pauses repairs, not folding). Web
   readers read only these summaries: missing or stale worker evidence shows reliability as
-  unmeasured, and the reader logs `endpoint stats fold unavailable`. A persistently failing bucket
-  needs investigation, not unlimited time. Writers older than the summary schema must be retired
+  unmeasured, and the reader logs `endpoint stats fold unavailable`. A day is recounted in slices
+  over as many runs as it needs, and the timeout is for one slice; a run that reached
+  `--max-repair-seconds` still ends the slice it is in. The ERROR `catalog day repair stuck:
+  endpoint=… day=… failures=… retry_at=…` means five or more tries in a row saved nothing: that
+  endpoint keeps its old counts, and shows as unmeasured once its correction is two hours old. Read
+  the exception below the line (a timeout: look for a lock, a slow disk or a missing index on
+  `callrecord (endpoint_id, created_at)`) and repair that cause. Nothing needs a restart or a
+  deleted marker: tries go on at most 30 minutes apart, and the first slice that is saved ends the
+  state. `repair_stuck` in the output counts such days and `repair_oldest_s` is the age of the oldest
+  open correction. Writers older than the summary schema must be retired
   before a historical correction, or their unmarked changes need another one. `repair_pending > 0`
   on active buckets is normal.
 - **`rankings refresh`** rebuilds /rankings from `endpointdaystat`, as its own job so a failure only

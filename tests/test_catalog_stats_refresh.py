@@ -346,7 +346,8 @@ async def test_a_dead_worker_makes_observations_unavailable_without_a_live_scan(
 async def test_an_empty_audit_table_caught_up_immediately(clients):
     result = await catalog_stats.refresh(session_maker, now=_now())
     assert result == {"rows": 0, "buckets": 0, "caught_up": True, "cursor": 0,
-                      "repaired": 0, "repair_failed": 0, "repair_pending": 0}
+                      "repaired": 0, "repair_failed": 0, "repair_pending": 0,
+                      "repair_stuck": 0, "repair_oldest_s": 0}
     folded = await PostgresEndpointObservationReader(session_maker).get_many([EP])
     assert folded[EP]["samples"] == 0 and folded[EP]["ok_rate"] is None
 
