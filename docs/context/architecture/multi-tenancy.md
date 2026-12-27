@@ -27,6 +27,12 @@ sources:
   - src/treg/application/callers.py
   - tests/test_caller_cache.py
   - tests/test_identity_changes.py
+  - src/treg/application/call/team_config.py
+  - src/treg/infra/team_config_version.py
+  - src/treg/alembic/versions/0174_team_config_version.py
+  - tests/test_team_config.py
+  - tests/test_team_config_version.py
+  - tests/team_config_guard.py
   - src/treg/domain/identity/session.py
   - src/treg/application/enterprise_sso.py
   - src/treg/alembic/versions/0079_enterprise_sso.py
@@ -139,7 +145,7 @@ what the token proves after its signature is checked: a short-lived identity tok
 `exp` (each MCP tool call mints a fresh one), otherwise the token's hash, plus `X-Treg-Org`. It is
 bounded, one read serves concurrent misses, and refusals are not kept. A browser session and every
 management route still read the database on each request. Deny rules, secrets, tools and balances
-are not in it: each call reads them.
+are not in it: each call reads them, or compares the version of its team snapshot (below).
 
 A commit in this process that changes a `User`, `Org`, `Membership`, `ApiKey` or `EnterpriseSSO`
 row drops every answer resting on that row at once (`domain.identity.changes`, listeners on every
@@ -152,6 +158,49 @@ drop nothing; a column belongs there only if no caller's identity, rights or sna
 token-version revocation, a removed membership, a disabled, revoked or rotated key, required SSO, a
 role, tool or project access, caps, and the team settings the snapshot carries, the archive opt-out
 among them.
+
+### The team snapshot
+
+With `TREG_TEAM_CONFIG_CACHE` on (off by default), `/call/` and every road that runs a call keep the
+team's setup in the process: its tools, its credentials' metadata, its capability pins and its deny
+rules (`application/call/team_config.py`). Never a credential's value: a call on the team's own key
+reads that one row by id, as before. Balances, end users' connections and everything about the caller
+are not in it. Off, each call reads the tables, and nothing below but the version's writes runs.
+
+**Every call reads the version first.** `teamconfigversion` holds one number per team, and row 0 for a
+change that names no single team. A call reads both in one statement outside a transaction and uses
+the snapshot only when it was built at exactly those numbers; otherwise it reads the rows, version
+first, in one `REPEATABLE READ` transaction that concurrent misses share. A change committed before a
+call began is therefore in that call, whichever process made it. A call that had to
+wait for its request body (`TeamConfig.body`), or whose version read is older than `RECHECK_S`, reads
+the version again before tier 1 and before the deny rules, because those rows were always read after
+the body; each routed child is a call of its own.
+
+**Every write moves the version in its own commit** (`infra/team_config_version.py`, listeners on
+every `Session`, installed by `infra/db.py` so that no process can open a session without them):
+
+- `REMEMBERED` names the columns the snapshot holds. A write to any of them moves the team's number;
+  one that touches only others (a health mark, a resealed value, `last_error`) does not. The views
+  have exactly those fields, so a call that reads a new column fails until it is listed.
+- An ORM change moves its row's team. A bulk `update()` or `delete()` moves the team its condition
+  plainly names, or the team of the one row id it names, and row 0 otherwise. An end user's
+  connection moves nothing.
+- The move is the last statement before `COMMIT`, teams in ascending order. The version row is
+  locked for those two round trips, no other lock is taken after it, and a reader takes none. Two
+  commits that change one team's setup take turns there; calls and other teams never do.
+- A team's row outlives the team: a number that started again could equal one still remembered.
+
+SQL sent outside a `Session` moves nothing. `tests/team_config_guard.py` fails any test whose code
+commits such a write, and a migration that changes these rows must run `MOVE_EVERY_TEAM`. A snapshot
+is also read again after `KEEP_S` (60 s) whatever its number says, which bounds a write nobody saw.
+
+**Bounds.** `MAX_TEAMS` and `MAX_BYTES` per process, least recently used out first. A team over
+`MAX_TEAM_BYTES` is not kept: its calls read the tables as before and it is tried again after
+`KEEP_S`. A failed version read fails the call as a failed table read did.
+
+**Turning it on, and back.** A build before alembic 0174 changes the rows without moving the version,
+so the order matters: [deploy](../ops/deploy.md#the-team-snapshot). Who the caller is has no part in
+this: suspensions, removed members and revoked keys keep the caller cache's own 60 s (above).
 
 ## Access control
 

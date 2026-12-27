@@ -88,6 +88,7 @@ EXPECTED_MAKERS: dict[str, set[str]] = {
     "application/call/authorize.py": {API}, "application/call/idempotency.py": {API, "read_session_maker"},
     "application/call/intake.py": {API}, "application/call/overflow_budget.py": {API},
     "application/call/reserve.py": {API}, "application/call/resolve.py": {API},
+    "application/call/team_config.py": {API},
     "application/call/route.py": {API}, "application/call/service.py": {API},
     "application/call/settle.py": {API},
     "application/call/allowance.py": {API},  # refills and charge inserts are part of the call that needs them

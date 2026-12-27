@@ -77,6 +77,8 @@ sources:
   - src/treg/alembic/versions/0169_call_record_swap.py
   - src/treg/alembic/versions/0171_org_first_free_call_at.py
   - src/treg/alembic/versions/0172_endpoint_refusals.py
+  - src/treg/alembic/versions/0174_team_config_version.py
+  - src/treg/infra/team_config_version.py
   - src/treg/application/call_record_partitions.py
   - src/treg/domain/governance/call_removals.py
   - tests/test_call_removals.py
@@ -252,6 +254,10 @@ Rollups and analytics tables are optional read models: they never determine a mo
 - **`DenyRule`**: an empty field means any, so a rule with only `method="DELETE"` blocks every
   delete, a request that asks its upstream to run it as DELETE included ([proxy-model](proxy-model.md),
   "Authorization and deny rules"). `delete_project` sweeps rules naming the project.
+- **`TeamConfigVersion`** moves in every commit that changes a team's tools, credential metadata, pins or
+  deny rules; `infra/team_config_version.py` is its only writer, through listeners on every
+  `Session` ([multi-tenancy](multi-tenancy.md#the-team-snapshot)). Team deletion keeps the row (a
+  team id and a number), and it has no foreign key.
 - **`Tool.bindings`** is a list and a request applies all of them (google-ads is an OAuth bearer
   plus a `developer-token` header); injection is in [auth-secrets](auth-secrets.md).
 - **Enterprise SSO**: team deletion removes the team-scoped rows before the `Org`, and an active
@@ -899,7 +905,8 @@ The request session commits before the relay ([proxy-model](proxy-model.md)).
 transaction, committed by the server before it answers. Use it for one conditional UPDATE of a
 row many concurrent requests update, where the row lock would otherwise last until this process
 sends `COMMIT`; under load that wait, not the statement, is what the next request queues on. The
-per-member daily call counter (`take_daily_slot` on `/call/`) is its user. The commit still waits
+per-member daily call counter (`take_daily_slot` on `/call/`) is its user, and so is the team
+snapshot's version read, for which it saves the `BEGIN` and `ROLLBACK`. The commit still waits
 for the WAL flush. `background=True` takes the connection from the background pool; the archive's
 first recording of a question uses it (`archive._store_first`), and that statement turns the WAL
 wait off for itself.

@@ -572,7 +572,8 @@ and never to raw own-tool relays.
 
 After resolution `application.call.authorize` runs path, tool/project ACL, deny and member cap gates
 in that order, each where the controls table has the call's entry run it, with no hold and no
-upstream access, and closes its session before reserve.
+upstream access, and closes its session before reserve. The deny rules, tools, pins and own-key lookups
+come from the [team snapshot](multi-tenancy.md#the-team-snapshot) when it is on.
 
 The path gate refuses with `400 invalid_target` an upstream path holding a `.` or `..` segment in
 any spelling (`%2e%2e`, twice-encoded, behind `%2f` or `\`; `access.has_dot_segment`): the upstream

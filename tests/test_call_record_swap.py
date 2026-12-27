@@ -31,7 +31,7 @@ from treg.application import evidence_retention, old_calls
 from treg.config import get_settings
 from treg.domain.governance.teams import cascade_delete_org
 from treg.infra import db
-from treg.models import CallRecord, EndpointRefusalHour, CallUsageCursor, Org
+from treg.models import CallRecord, EndpointRefusalHour, CallUsageCursor, Org, TeamConfigVersion
 from treg.timeutil import utcnow_naive
 from tests.test_alembic_baseline import _drop_everything, _upgrade_to
 
@@ -68,7 +68,9 @@ async def get_team(session, org_id: int) -> Org:
 
 async def add_later_team_tables(session) -> None:
     """The team tables newer than this schema, which today's team deletion also clears."""
-    await (await session.connection()).run_sync(EndpointRefusalHour.__table__.create)
+    connection = await session.connection()
+    for model in (EndpointRefusalHour, TeamConfigVersion):
+        await connection.run_sync(model.__table__.create)
 
 
 async def _swap_in_process() -> None:

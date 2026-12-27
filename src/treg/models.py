@@ -1212,6 +1212,16 @@ class CapabilityPin(SQLModel, table=True):
     created_at: NaiveUTC = Field(default_factory=_now)
 
 
+class TeamConfigVersion(SQLModel, table=True):
+    """Moves in the commit that changes a team's tools, credentials' metadata, capability pins or deny
+    rules, so a process that remembers them knows when to read them again. Row 0 is every team's.
+    `infra/team_config_version.py` is its only writer. A deleted team's row stays: a version that
+    started again could equal one a process still remembers."""
+
+    org_id: int = Field(primary_key=True, sa_column_kwargs={"autoincrement": False})
+    version: int = Field(sa_type=BigInteger)
+
+
 class DenyRule(SQLModel, table=True):
     """A policy rule evaluated on every proxied call: block this host / path / method.
 

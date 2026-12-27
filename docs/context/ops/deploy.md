@@ -250,6 +250,38 @@ before it times out.
   window. On a busy database, an index removal can be done out of band with
   `DROP INDEX CONCURRENTLY IF EXISTS` first, so the deploy only records the revision.
 
+## The team snapshot
+
+`TREG_TEAM_CONFIG_CACHE` trusts every process to move a team's version in the commit that changes its
+setup ([multi-tenancy](../architecture/multi-tenancy.md#the-team-snapshot)). A build before alembic
+`0174` does not, and its changes would reach calls only when a snapshot is read again
+(`team_config.KEEP_S`). So the release and the switch are two steps.
+
+**Turning it on:**
+
+1. Release with the setting off, then redeploy every other process that opens the database: the
+   sponsored service, each worker and each scheduled job ("Release order with scheduled workers").
+   They move the version from now on; no call reads it yet.
+2. Confirm that nothing runs an older build. Every web process and every `treg-worker` command writes
+   one line to stderr when it starts (`infra.db.announce_process`), which an older build does not:
+   `event=process_started role=<role> build=<commit> schema=<this build's head> team_config_cache=off`.
+   Search the log of each service, and of the last run of each scheduled job, for it: `schema` must be
+   `0174` or later in all of them, and no process that started before the release may still run (an
+   old web process draining, a long worker run).
+3. Confirm that nobody changes `tool`, `secret`, `capabilitypin` or `denyrule` with SQL sent outside
+   a treg `Session`. An operator's own repair tool must refuse them, or run
+   `team_config_version.MOVE_EVERY_TEAM` in the same transaction.
+4. Set `TREG_TEAM_CONFIG_CACHE=true` on the services that answer calls and on the workers. While they
+   restart, processes with it on and off run side by side: both move the version. Their
+   `event=process_started` line then says `team_config_cache=on`.
+
+**Turning it off** is setting it to false: calls read the tables as before, and nothing has to be
+cleaned up.
+
+**Rolling the release back:** turn it off first and wait until no process has it on, then run the older build.
+The revision's `downgrade` keeps the table, because processes of the newer build write it in every
+setup and token-refresh commit until they exit.
+
 ## Database pools
 
 `POOL_SPECS` in `infra/db.py` defines three PostgreSQL pools: `api` (request handlers), `admin`
@@ -457,6 +489,8 @@ meaning is not obvious from the field:
 - `TREG_TIME_ORDERED_IDS` (off by default) makes new ledger entry, credit block and call ids
   time-ordered (UUID version 7) instead of random; old rows keep their ids, and turning it off
   returns new ids to random ([data model](../architecture/data-model.md#callrecord-and-ledgerentry-indexes-are-throughput)).
+- `TREG_TEAM_CONFIG_CACHE` (off by default) keeps each team's setup in memory, checked against its
+  version on every call. Turn it on and off only in the order of ["The team snapshot"](#the-team-snapshot).
 
 Credentials stay in the deployment secret store.
 

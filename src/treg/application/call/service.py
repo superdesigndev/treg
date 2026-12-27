@@ -48,7 +48,8 @@ from .. import call_events as call_event_app
 from .. import media as media_app
 from .. import team_accounts as team_accounts_app
 from ...domain import asynctasks as asynctasks_rules
-from . import admission, call_errors, keyslots, resource_facts, suppression, suppression_observe, suppression_rehearse, trial
+from . import (admission, call_errors, keyslots, resource_facts, suppression, suppression_observe, suppression_rehearse,
+               team_config, trial)
 from . import suppression_answer, suppression_paid
 from . import controls
 from . import sponsored as sponsored_call
@@ -1529,6 +1530,9 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
     own_tool_miss: dict | None = None
     ep: dict | None = None
     hub_row = None
+    # A sponsored call reads none of the team's tools or connections, and brings its own rules.
+    team = request.context.team = None if sponsored is not None else await _await_before_reserve(
+        team_config.current(caller.org_id), request, call_ref)
     if sponsored_ep is not None:
         ep = sponsored_ep
     elif request.context.input.catalog_only:
@@ -1540,7 +1544,7 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
     else:
         try:
             target = await _await_before_reserve(
-                resolve_call_target(rest, caller, _resolve_call), request, call_ref)
+                resolve_call_target(rest, caller, _resolve_call, team), request, call_ref)
             request.context.target = target
             tool, upstream_url = target.tool, target.upstream
             request.context.tool_name = tool.name
@@ -1652,11 +1656,12 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
             return _now_ms() - started
 
         try:
+            reading = team.body if team is not None else (lambda body: body)
             if suppression.watches(ep):
                 await _check_suppression(request, ep, await _await_before_reserve(
-                    _scan_read(request), request, call_ref))
+                    reading(_scan_read(request)), request, call_ref))
             request.context.quota_pending += ((caller.org_id, ep["id"]),)
-            body_bytes = await _await_before_reserve(request.body(), request, call_ref)
+            body_bytes = await _await_before_reserve(reading(request.body()), request, call_ref)
             response, charged = await routed.run_routed(
                 request.context, ep, body_bytes, request.context.input.options.route_option,
                 upstream_client, execute_call, elapsed_ms=elapsed_ms,
@@ -1749,6 +1754,7 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                 capability_pin=controls.enforces(Control.CAPABILITY_PIN, entry),
                 capability_pins=sponsored.pins if sponsored is not None else None,
                 sponsor_source=sponsored.source if sponsored is not None else "",
+                team=team,
             ), request, call_ref)
         except CallFailure as mkexc:
             # Catalog resolution is allowed to fall through from a named miss, but its own 404 must
@@ -1810,6 +1816,7 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                 headers=request.headers.raw,
                 query=request.query_params.items,
                 deny_rules=sponsored.deny_rules if sponsored is not None else None,
+                team=team,
             ),
             request,
             call_ref,
