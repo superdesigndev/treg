@@ -1,19 +1,23 @@
 """The single writer of the lossy endpoint/day correction queue.
 
-Audit marks corrected days; the catalog worker seeds, acknowledges, defers and prunes them.
+Audit marks corrected days; the catalog worker seeds, acknowledges, defers and prunes them,
+and keeps the position of an unfinished recount on the marker.
 Every operation stays inside its caller's transaction and never commits.
 """
 
 from __future__ import annotations
 
 from collections.abc import Collection
-from datetime import datetime
+from datetime import datetime, timedelta
 
-from sqlalchemy import delete, literal, select, update
+from sqlalchemy import case, delete, literal, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..models import EndpointDayStat, EndpointStatDirty
 from ..timeutil import utcnow_naive
+
+RETRY_FIRST_S = 60
+RETRY_MAX_S = 1800
 
 
 def _insert(db: AsyncSession):
@@ -59,8 +63,20 @@ async def seed_legacy(db: AsyncSession, mutable_ids: Collection[str], since_day:
     await db.execute(stmt.on_conflict_do_nothing(index_elements=["endpoint_id", "day"]))
 
 
+def _at_least(column, value: datetime):
+    return case((column < value, value), else_=column)
+
+
+async def save_scan(db: AsyncSession, endpoint_id: str, day: str, scan: dict, *, at: datetime) -> None:
+    """Keep the position and counts of an unfinished recount; the day goes behind those that waited
+    longer. Progress ends a row of failures."""
+    await db.execute(update(EndpointStatDirty).where(
+        EndpointStatDirty.endpoint_id == endpoint_id, EndpointStatDirty.day == day)
+        .values(scan=scan, failures=0, retry_at=_at_least(EndpointStatDirty.retry_at, at)))
+
+
 async def acknowledge(db: AsyncSession, endpoint_id: str, day: str, revision: int, *,
-                      scanned_at: datetime) -> None:
+                      scanned_at: datetime, at: datetime) -> None:
     """Clear covered work, retaining newer corrections with the successful scan's age bound.
 
     A revision changed during the scan is still dirty, but the replacement covered all source
@@ -73,15 +89,25 @@ async def acknowledge(db: AsyncSession, endpoint_id: str, day: str, revision: in
         EndpointStatDirty.revision == revision))
     await db.execute(update(EndpointStatDirty).where(
         EndpointStatDirty.endpoint_id == endpoint_id, EndpointStatDirty.day == day,
-        EndpointStatDirty.revision > revision,
-        EndpointStatDirty.queued_at < scanned_at).values(queued_at=scanned_at))
+        EndpointStatDirty.revision > revision).values(
+            scan=None, failures=0, queued_at=_at_least(EndpointStatDirty.queued_at, scanned_at),
+            retry_at=_at_least(EndpointStatDirty.retry_at, at)))
 
 
-async def defer(db: AsyncSession, endpoint_id: str, day: str, retry_at: datetime) -> None:
-    """Back off a failed repair without changing its age or any concurrent correction revision."""
+async def defer(db: AsyncSession, endpoint_id: str, day: str, at: datetime) -> tuple[int, datetime]:
+    """Back off a failed repair, longer after each failure in a row and never for good, without
+    changing its age, its saved scan or any concurrent correction revision. Returns the failures in
+    a row and the time of the next try."""
+    failures = (await db.execute(update(EndpointStatDirty).where(
+        EndpointStatDirty.endpoint_id == endpoint_id, EndpointStatDirty.day == day)
+        .values(failures=EndpointStatDirty.failures + 1)
+        .returning(EndpointStatDirty.failures))).scalar_one_or_none() or 0
+    wait = min(RETRY_FIRST_S * 2 ** min(max(failures - 1, 0), 10), RETRY_MAX_S)
+    retry_at = at + timedelta(seconds=wait)
     await db.execute(update(EndpointStatDirty).where(
         EndpointStatDirty.endpoint_id == endpoint_id, EndpointStatDirty.day == day)
         .values(retry_at=retry_at))
+    return failures, retry_at
 
 
 async def prune(db: AsyncSession, since_day: str) -> None:

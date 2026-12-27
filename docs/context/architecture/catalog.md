@@ -947,9 +947,10 @@ team's own key are unaffected.
   It decodes one endpoint at a time: the window's samples held together take hundreds of megabytes,
   and glibc keeps what a pool thread frees in that thread's own heap.
 - **Late terminal evidence** marks its endpoint-day dirty in the same transaction as the audit
-  update, and the worker re-folds that day. An async endpoint publishes only when every day is
-  reconciled: one untrustworthy day suppresses its whole observation, because dropping the day
-  would bias the rate.
+  update, and the worker re-folds that day, slice by slice, replacing the published bucket only
+  when the whole day is counted (the docstring of `application/catalog_stats.py`). An async endpoint
+  publishes only when every day is reconciled: one untrustworthy day suppresses its whole
+  observation, because dropping the day would bias the rate.
 - **Merging days weights each day's latency sample by its calls**, or the window's p95 would be the
   quiet days'. `tests/test_catalog_stats_refresh.py` holds fold and SQL equal.
 - **Routed cost per hit** (`stats.routed_costs`) is a sample-based estimate (audit sheds rows under

@@ -1230,9 +1230,9 @@ def main(argv: list[str] | None = None) -> int:
     stats.add_argument("--max-dirty-buckets", type=int, default=20,
                        help="maximum endpoint/day corrections to attempt in one run (zero pauses repairs)")
     stats.add_argument("--max-repair-seconds", type=float, default=60.0,
-                       help="total time budget for late-terminal corrections after the append fold")
+                       help="time in which a late-terminal correction may start a slice, after the append fold")
     stats.add_argument("--bucket-timeout-seconds", type=float, default=10.0,
-                       help="timeout for one endpoint/day replacement; failures stay queued for retry")
+                       help="timeout for one slice of an endpoint/day; a failure keeps the slices before it")
     stats.set_defaults(fn=_catalog_stats)
     showcase = sub.add_parser("showcase", help="the /showcase leaderboard's read models")
     showcasesub = showcase.add_subparsers(dest="cmd", required=True)
