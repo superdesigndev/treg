@@ -16,7 +16,8 @@ ROUTED_NOTE = "lets treg select a provider and fall back automatically; its pric
 COMPARE_NOTE = ("answered = share of calls without an error; found = share that returned a result; "
                 "last_ok_days is measured, verified is the catalog's hand-run stamp")
 COMPARE_FIELDS = ("id", "price", "answered", "calls", "found", "typical_time", "last_ok_days", "verified")
-ROUTE_FIELDS = ("id", "price", "accepts", "answered", "found", "typical_time", "skipped")
+ROUTE_FIELDS = ("id", "price", "skipped")
+ROUTE_DIRECT_NOTE = "to call one of them directly, get its own page first: it takes its own parameters, not these"
 ROUTES_SHOWN = 3
 GENERAL_OPTIONS = frozenset(f"X-Treg-Route-{name}" for name in (
     "Waterfall", "Max-Cost", "Prefer", "Exclude", "Strict-Filters"))
@@ -796,9 +797,6 @@ def compare_view(e: dict, body: dict, limit: int | None, pinned: Callable[[str |
     routing = body.get("routing") or {}
     if routing.get("plan"):
         plan = [{"id": c["endpoint_id"], "price": plan_price(c, shown),
-                 "accepts": " | ".join("+".join(v) for v in minimal(c.get("accepts") or [])) or None,
-                 "answered": pct(c.get("works")), "found": pct(c.get("hit_rate")),
-                 "typical_time": duration(c.get("p50_ms")),
                  "skipped": c.get("skipped") or ("exhausted" if c.get("exhausted") else None)}
                 for c in routing["plan"]]
         also = [{"id": a["endpoint_id"], "price": plan_price(a, shown)}
@@ -806,7 +804,7 @@ def compare_view(e: dict, body: dict, limit: int | None, pinned: Callable[[str |
         shown_rows, not_routed = _routed_rows(plan, also, limit)
         lead = (f"first {len(shown_rows)} of the {len(plan)} it routes to" if len(shown_rows) < len(plan)
                 else f"the {len(plan)} it routes to")
-        notes = [f"{lead}, in base order; a route rule may reorder a call by its input"]
+        notes = [f"{lead}, in base order; a route rule may reorder a call by its input", ROUTE_DIRECT_NOTE]
         if any("~$" in (row["price"] or "") for row in shown_rows):
             notes.append("~$/call is one call at the default size")
         return {"routes_note": "; ".join(notes),
