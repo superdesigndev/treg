@@ -14,7 +14,7 @@
 # Bumping the Graph version is a base_url change in oauth_providers.py, not an edit here.
 # 
 # treg's app requests ads_read, business_management (+ ads_management for the `manage` capability).
-# 8 entries need a scope beyond that and carry `scope_gap:`. Meta gates most of those behind
+# 8 entries need a scope beyond that. Meta gates most of those behind
 # App Review with a screencast per permission, so a scope gap here is a product decision, not
 # a config change.
 # 
@@ -32,64 +32,56 @@ source:
 endpoints:
 - id: meta-ads.me-businesses
   added: '2026-07-28'
-  tier: extended
   platform: meta-ads
   method: GET
   path: /me/businesses
   name: "Business Manager accounts for your Meta login"
   summary: The Business Manager accounts this login belongs to
   scope: own_account
-  cost:
-    type: free
-    value: 0
+  price:
+    value: '0'
     currency: USD
     unit: call
     note: no per-call charge; counted against the app's Graph API rate limit
   docs_url: https://developers.facebook.com/docs/marketing-api/reference
 - id: meta-ads.account
   added: '2026-07-28'
-  tier: extended
   platform: meta-ads
   method: GET
   path: /{ad_account_id}
   name: "Your Meta ad account — currency, spend cap, status"
   summary: The ad account itself — name, currency, timezone, spend cap, amount_spent, account_status
   scope: own_account
-  cost:
-    type: free
-    value: 0
+  price:
+    value: '0'
     currency: USD
     unit: call
     note: no per-call charge; counted against the app's Graph API rate limit
   docs_url: https://developers.facebook.com/docs/marketing-api/reference
 - id: meta-ads.account-activities
   added: '2026-07-28'
-  tier: extended
   platform: meta-ads
   method: GET
   path: /{ad_account_id}/activities
   name: "Change history of your Meta ad account"
   summary: 'The change log: who changed what on the account and when'
   scope: own_account
-  cost:
-    type: free
-    value: 0
+  price:
+    value: '0'
     currency: USD
     unit: call
     note: no per-call charge; counted against the app's Graph API rate limit
   docs_url: https://developers.facebook.com/docs/marketing-api/reference
 - id: meta-ads.account-adcreatives
   added: '2026-07-28'
-  tier: extended
   platform: meta-ads
   method: GET
   path: /{ad_account_id}/adcreatives
   name: "Ad creatives in your Meta ad account"
   summary: The creatives — body, title, image/video, link and call-to-action
   scope: own_account
-  cost:
-    type: free
-    value: 0
+  price:
+    value: '0'
     currency: USD
     unit: call
     note: no per-call charge; counted against the app's Graph API rate limit
@@ -97,81 +89,70 @@ endpoints:
 - id: meta-ads.adcreative-create
   added: '2026-07-28'
   kind: action
-  tier: extended
   platform: meta-ads
   method: POST
   path: /{ad_account_id}/adcreatives
   name: "Create an ad creative in your Meta ad account"
   summary: Create an ad creative
   scope: own_account
-  cost:
-    type: free
-    value: 0
+  price:
+    value: '0'
     currency: USD
     unit: call
     note: no per-call charge; counted against the app's Graph API rate limit
   docs_url: https://developers.facebook.com/docs/marketing-api/reference
-  scope_gap: treg's OAuth app does not request this; needs ads_management
 - id: meta-ads.account-adimages
   added: '2026-07-28'
-  tier: extended
   platform: meta-ads
   method: GET
   path: /{ad_account_id}/adimages
   name: "Images uploaded to your Meta ad account"
   summary: Images uploaded to the ad account, with hash, dimensions and permalink
   scope: own_account
-  cost:
-    type: free
-    value: 0
+  price:
+    value: '0'
     currency: USD
     unit: call
     note: no per-call charge; counted against the app's Graph API rate limit
   docs_url: https://developers.facebook.com/docs/marketing-api/reference
 - id: meta-ads.account-adlabels
   added: '2026-07-28'
-  tier: extended
   platform: meta-ads
   method: GET
   path: /{ad_account_id}/adlabels
   name: "Ad labels in your Meta ad account"
   summary: Labels used to group campaigns, ad sets and ads
   scope: own_account
-  cost:
-    type: free
-    value: 0
+  price:
+    value: '0'
     currency: USD
     unit: call
     note: no per-call charge; counted against the app's Graph API rate limit
   docs_url: https://developers.facebook.com/docs/marketing-api/reference
 - id: meta-ads.account-adrules-library
   added: '2026-07-28'
-  tier: extended
   platform: meta-ads
   method: GET
   path: /{ad_account_id}/adrules_library
   name: "Automated rules on your Meta ad account"
   summary: Automated rules on the account — their conditions and actions
   scope: own_account
-  cost:
-    type: free
-    value: 0
+  price:
+    value: '0'
     currency: USD
     unit: call
     note: no per-call charge; counted against the app's Graph API rate limit
   docs_url: https://developers.facebook.com/docs/marketing-api/reference
 - id: meta-ads.account-ads
   added: '2026-07-28'
-  tier: extended
   platform: meta-ads
   method: GET
   path: /{ad_account_id}/ads
   name: "Every ad in your Meta ad account, with status"
   summary: Every ad in the account with its creative, status and effective review status
   scope: own_account
-  cost:
-    type: free
-    value: 0
+  price:
+    value: '0'
     currency: USD
     unit: call
     note: no per-call charge; counted against the app's Graph API rate limit
@@ -179,33 +160,28 @@ endpoints:
 - id: meta-ads.ad-create
   added: '2026-07-28'
   kind: action
-  tier: extended
   platform: meta-ads
   method: POST
   path: /{ad_account_id}/ads
   name: "Create an ad in a Meta ad set from a creative"
   summary: Create an ad from a creative inside an ad set
   scope: own_account
-  cost:
-    type: free
-    value: 0
+  price:
+    value: '0'
     currency: USD
     unit: call
     note: no per-call charge; counted against the app's Graph API rate limit
   docs_url: https://developers.facebook.com/docs/marketing-api/reference
-  scope_gap: treg's OAuth app does not request this; needs ads_management
 - id: meta-ads.account-adsets
   added: '2026-07-28'
-  tier: extended
   platform: meta-ads
   method: GET
   path: /{ad_account_id}/adsets
   name: "Ad sets in your Meta ad account — budget, targeting"
   summary: Every ad set in the account with budget, schedule, optimisation goal and targeting
   scope: own_account
-  cost:
-    type: free
-    value: 0
+  price:
+    value: '0'
     currency: USD
     unit: call
     note: no per-call charge; counted against the app's Graph API rate limit
@@ -213,49 +189,42 @@ endpoints:
 - id: meta-ads.adset-create
   added: '2026-07-28'
   kind: action
-  tier: extended
   platform: meta-ads
   method: POST
   path: /{ad_account_id}/adsets
   name: "Create a Meta ad set — targeting, budget, schedule"
   summary: Create an ad set (targeting, budget, schedule, optimisation goal)
   scope: own_account
-  cost:
-    type: free
-    value: 0
+  price:
+    value: '0'
     currency: USD
     unit: call
     note: no per-call charge; counted against the app's Graph API rate limit
   docs_url: https://developers.facebook.com/docs/marketing-api/reference
-  scope_gap: treg's OAuth app does not request this; needs ads_management
 - id: meta-ads.account-adspixels
   added: '2026-07-28'
-  tier: extended
   platform: meta-ads
   method: GET
   path: /{ad_account_id}/adspixels
   name: "Meta pixels on your ad account, with last fired time"
   summary: Meta pixels on the account and when each last fired
   scope: own_account
-  cost:
-    type: free
-    value: 0
+  price:
+    value: '0'
     currency: USD
     unit: call
     note: no per-call charge; counted against the app's Graph API rate limit
   docs_url: https://developers.facebook.com/docs/marketing-api/reference
 - id: meta-ads.account-advideos
   added: '2026-07-28'
-  tier: extended
   platform: meta-ads
   method: GET
   path: /{ad_account_id}/advideos
   name: "Videos uploaded to your Meta ad account"
   summary: Videos uploaded to the ad account
   scope: own_account
-  cost:
-    type: free
-    value: 0
+  price:
+    value: '0'
     currency: USD
     unit: call
     note: no per-call charge; counted against the app's Graph API rate limit
@@ -263,49 +232,42 @@ endpoints:
 - id: meta-ads.campaign-create
   added: '2026-07-28'
   kind: action
-  tier: extended
   platform: meta-ads
   method: POST
   path: /{ad_account_id}/campaigns
   name: "Create a Meta ad campaign — objective, status"
   summary: Create a campaign (objective, status, special ad categories)
   scope: own_account
-  cost:
-    type: free
-    value: 0
+  price:
+    value: '0'
     currency: USD
     unit: call
     note: no per-call charge; counted against the app's Graph API rate limit
   docs_url: https://developers.facebook.com/docs/marketing-api/reference
-  scope_gap: treg's OAuth app does not request this; needs ads_management
 - id: meta-ads.account-customaudiences
   added: '2026-07-28'
-  tier: extended
   platform: meta-ads
   method: GET
   path: /{ad_account_id}/customaudiences
   name: "Custom and lookalike audiences in your Meta ad account"
   summary: Custom and lookalike audiences with approximate size and delivery status
   scope: own_account
-  cost:
-    type: free
-    value: 0
+  price:
+    value: '0'
     currency: USD
     unit: call
     note: no per-call charge; counted against the app's Graph API rate limit
   docs_url: https://developers.facebook.com/docs/marketing-api/reference
 - id: meta-ads.account-customconversions
   added: '2026-07-28'
-  tier: extended
   platform: meta-ads
   method: GET
   path: /{ad_account_id}/customconversions
   name: "Custom conversions on your Meta ad account"
   summary: Custom conversions defined on the account and their rules
   scope: own_account
-  cost:
-    type: free
-    value: 0
+  price:
+    value: '0'
     currency: USD
     unit: call
     note: no per-call charge; counted against the app's Graph API rate limit
@@ -313,16 +275,14 @@ endpoints:
 - id: meta-ads.account-delivery-estimate
   added: '2026-07-28'
   kind: utility
-  tier: extended
   platform: meta-ads
   method: GET
   path: /{ad_account_id}/delivery_estimate
   name: "Estimate reach and bid for a Meta targeting spec"
   summary: Estimated daily reach and bid range for a targeting spec, before you spend anything
   scope: own_account
-  cost:
-    type: free
-    value: 0
+  price:
+    value: '0'
     currency: USD
     unit: call
     note: no per-call charge; counted against the app's Graph API rate limit
@@ -330,16 +290,14 @@ endpoints:
 - id: meta-ads.account-reachestimate
   added: '2026-07-28'
   kind: utility
-  tier: extended
   platform: meta-ads
   method: GET
   path: /{ad_account_id}/reachestimate
   name: "Estimate audience size for a Meta targeting spec"
   summary: Estimated audience size for a targeting spec
   scope: own_account
-  cost:
-    type: free
-    value: 0
+  price:
+    value: '0'
     currency: USD
     unit: call
     note: no per-call charge; counted against the app's Graph API rate limit
@@ -347,16 +305,14 @@ endpoints:
 - id: meta-ads.account-targetingbrowse
   added: '2026-07-28'
   kind: utility
-  tier: extended
   platform: meta-ads
   method: GET
   path: /{ad_account_id}/targetingbrowse
   name: "Browse Meta's ad targeting taxonomy as a tree"
   summary: Browse the targeting taxonomy as a tree
   scope: own_account
-  cost:
-    type: free
-    value: 0
+  price:
+    value: '0'
     currency: USD
     unit: call
     note: no per-call charge; counted against the app's Graph API rate limit
@@ -364,16 +320,14 @@ endpoints:
 - id: meta-ads.account-targetingsearch
   added: '2026-07-28'
   kind: utility
-  tier: extended
   platform: meta-ads
   method: GET
   path: /{ad_account_id}/targetingsearch
   name: "Search Meta ad targeting options by keyword"
   summary: Search Meta's targeting taxonomy (interests, behaviours, demographics) by keyword
   scope: own_account
-  cost:
-    type: free
-    value: 0
+  price:
+    value: '0'
     currency: USD
     unit: call
     note: no per-call charge; counted against the app's Graph API rate limit
@@ -381,32 +335,28 @@ endpoints:
 - id: meta-ads.account-targetingsuggestions
   added: '2026-07-28'
   kind: utility
-  tier: extended
   platform: meta-ads
   method: GET
   path: /{ad_account_id}/targetingsuggestions
   name: "Meta targeting interests related to ones you target"
   summary: Interests related to ones you already target
   scope: own_account
-  cost:
-    type: free
-    value: 0
+  price:
+    value: '0'
     currency: USD
     unit: call
     note: no per-call charge; counted against the app's Graph API rate limit
   docs_url: https://developers.facebook.com/docs/marketing-api/reference
 - id: meta-ads.ad
   added: '2026-07-28'
-  tier: extended
   platform: meta-ads
   method: GET
   path: /{ad_id}
   name: "One Meta ad — creative, status, review status"
   summary: A single ad — its creative, status, tracking specs and review status
   scope: own_account
-  cost:
-    type: free
-    value: 0
+  price:
+    value: '0'
     currency: USD
     unit: call
     note: no per-call charge; counted against the app's Graph API rate limit
@@ -414,68 +364,58 @@ endpoints:
 - id: meta-ads.ad-update
   added: '2026-07-28'
   kind: action
-  tier: extended
   platform: meta-ads
   method: POST
   path: /{ad_id}
   name: "Update a Meta ad — pause it or swap its creative"
   summary: Update an ad — pause it or swap its creative
   scope: own_account
-  cost:
-    type: free
-    value: 0
+  price:
+    value: '0'
     currency: USD
     unit: call
     note: no per-call charge; counted against the app's Graph API rate limit
   docs_url: https://developers.facebook.com/docs/marketing-api/reference
-  scope_gap: treg's OAuth app does not request this; needs ads_management
 - id: meta-ads.ad-leads
   people_data: false
   added: '2026-07-28'
-  tier: extended
   platform: meta-ads
   method: GET
   path: /{ad_id}/leads
   name: "Leads collected by one of your Meta lead ads"
   summary: The leads a lead ad has collected
   scope: own_account
-  cost:
-    type: free
-    value: 0
+  price:
+    value: '0'
     currency: USD
     unit: call
     note: no per-call charge; counted against the app's Graph API rate limit
   docs_url: https://developers.facebook.com/docs/marketing-api/reference
-  scope_gap: treg's OAuth app does not request this; needs leads_retrieval
 - id: meta-ads.ad-previews
   added: '2026-07-28'
   kind: utility
-  tier: extended
   platform: meta-ads
   method: GET
   path: /{ad_id}/previews
   name: "Preview a Meta ad rendered in a placement"
   summary: A rendered preview of an ad in a given placement, as an iframe
   scope: own_account
-  cost:
-    type: free
-    value: 0
+  price:
+    value: '0'
     currency: USD
     unit: call
     note: no per-call charge; counted against the app's Graph API rate limit
   docs_url: https://developers.facebook.com/docs/marketing-api/reference
 - id: meta-ads.adset
   added: '2026-07-28'
-  tier: extended
   platform: meta-ads
   method: GET
   path: /{adset_id}
   name: "One Meta ad set — targeting, budget, schedule"
   summary: A single ad set — targeting, schedule, budget, optimisation goal and billing event
   scope: own_account
-  cost:
-    type: free
-    value: 0
+  price:
+    value: '0'
     currency: USD
     unit: call
     note: no per-call charge; counted against the app's Graph API rate limit
@@ -483,65 +423,56 @@ endpoints:
 - id: meta-ads.adset-update
   added: '2026-07-28'
   kind: action
-  tier: extended
   platform: meta-ads
   method: POST
   path: /{adset_id}
   name: "Update a Meta ad set — pause, budget, targeting"
   summary: Update an ad set — pause it, change budget, schedule or targeting
   scope: own_account
-  cost:
-    type: free
-    value: 0
+  price:
+    value: '0'
     currency: USD
     unit: call
     note: no per-call charge; counted against the app's Graph API rate limit
   docs_url: https://developers.facebook.com/docs/marketing-api/reference
-  scope_gap: treg's OAuth app does not request this; needs ads_management
 - id: meta-ads.adset-ads
   added: '2026-07-28'
-  tier: extended
   platform: meta-ads
   method: GET
   path: /{adset_id}/ads
   name: "Ads inside one Meta ad set"
   summary: The ads inside one ad set
   scope: own_account
-  cost:
-    type: free
-    value: 0
+  price:
+    value: '0'
     currency: USD
     unit: call
     note: no per-call charge; counted against the app's Graph API rate limit
   docs_url: https://developers.facebook.com/docs/marketing-api/reference
 - id: meta-ads.business-owned-ad-accounts
   added: '2026-07-28'
-  tier: extended
   platform: meta-ads
   method: GET
   path: /{business_id}/owned_ad_accounts
   name: "Ad accounts owned by a Business Manager"
   summary: The ad accounts a Business Manager owns
   scope: own_account
-  cost:
-    type: free
-    value: 0
+  price:
+    value: '0'
     currency: USD
     unit: call
     note: no per-call charge; counted against the app's Graph API rate limit
   docs_url: https://developers.facebook.com/docs/marketing-api/reference
 - id: meta-ads.campaign
   added: '2026-07-28'
-  tier: extended
   platform: meta-ads
   method: GET
   path: /{campaign_id}
   name: "One Meta campaign — objective, budget, status"
   summary: A single campaign — objective, status, budget, bid strategy and spend cap
   scope: own_account
-  cost:
-    type: free
-    value: 0
+  price:
+    value: '0'
     currency: USD
     unit: call
     note: no per-call charge; counted against the app's Graph API rate limit
@@ -549,49 +480,42 @@ endpoints:
 - id: meta-ads.campaign-update
   added: '2026-07-28'
   kind: action
-  tier: extended
   platform: meta-ads
   method: POST
   path: /{campaign_id}
   name: "Update a Meta campaign — pause, rename, budget"
   summary: Update a campaign — pause it, rename it, change its budget
   scope: own_account
-  cost:
-    type: free
-    value: 0
+  price:
+    value: '0'
     currency: USD
     unit: call
     note: no per-call charge; counted against the app's Graph API rate limit
   docs_url: https://developers.facebook.com/docs/marketing-api/reference
-  scope_gap: treg's OAuth app does not request this; needs ads_management
 - id: meta-ads.campaign-ads
   added: '2026-07-28'
-  tier: extended
   platform: meta-ads
   method: GET
   path: /{campaign_id}/ads
   name: "Ads inside one Meta campaign"
   summary: The ads inside one campaign
   scope: own_account
-  cost:
-    type: free
-    value: 0
+  price:
+    value: '0'
     currency: USD
     unit: call
     note: no per-call charge; counted against the app's Graph API rate limit
   docs_url: https://developers.facebook.com/docs/marketing-api/reference
 - id: meta-ads.campaign-adsets
   added: '2026-07-28'
-  tier: extended
   platform: meta-ads
   method: GET
   path: /{campaign_id}/adsets
   name: "Ad sets inside one Meta campaign"
   summary: The ad sets inside one campaign
   scope: own_account
-  cost:
-    type: free
-    value: 0
+  price:
+    value: '0'
     currency: USD
     unit: call
     note: no per-call charge; counted against the app's Graph API rate limit

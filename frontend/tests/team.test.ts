@@ -1,3 +1,6 @@
+import activity from '../src/state/activity.js'
+import keys from '../src/state/keys.js'
+import tickets from '../src/state/tickets.js'
 import { expect, test } from 'vitest'
 import team from '../src/state/team.js'
 
@@ -27,4 +30,18 @@ test('a member on another tab sees no funds note', async () => {
   await ctx.loadOrgAdmin()
   expect(ctx.memberFunds).toBe(false)
   expect(asked).toEqual([])
+})
+
+test('Activity reloads the key list and omits the prior team’s key filter after a reset', async () => {
+  const paths: string[] = []
+  const vm: any = {
+    ...activity, ...keys, ...tickets, elements: {}, activeOrgId: 5, orgSequence: 1,
+    apiKeys: [], activityKey: '7', spendFilter: { key: '7' },
+    api: async (path: string) => { paths.push(path); return path.startsWith('/activity') ? { rows: [] } : [{ id: 8 }] },
+  }
+  vm.resetActivity()
+  await vm.loadCalls()
+  expect(paths).toEqual(['/orgs/5/api-keys', '/activity?limit=100'])
+  expect(vm.spendFilter.key).toBe('')
+  expect(vm.apiKeys).toEqual([{ id: 8 }])
 })

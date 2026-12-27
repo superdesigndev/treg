@@ -4,10 +4,12 @@ recorded but its call event (docs/context/architecture/policy-extensions.md, "Sp
 from __future__ import annotations
 
 import asyncio
+import math
 from collections.abc import Iterable
 
 from ... import policy
 from ...config import get_settings
+from ...domain import money
 from ...domain.governance import access as access_policy
 from ...infra.db import session_maker
 from ...domain.catalog.store import Catalog, load as load_catalog, zero_price
@@ -17,11 +19,14 @@ from .resolve import (END_USER_HEADER, MarketplaceCall, _catalog_endpoint_for, c
 from .types import (AuthorizationFailed, CallContext, CallerSnapshot, GatewayFailed, ResolutionFailed,
                     SponsoredCall)
 
-_WITHOUT_FREE = "Call it without :free to pay its normal price."
 # What the sponsored service routes on `/call/`.
 METHODS = ("GET", "POST")
 DEADLINE_MARGIN_S = 5
 RETRY_AFTER_S = 5
+
+
+def paid_call(endpoint_id: str) -> str:
+    return f"Paid call: `{endpoint_id}` without `:free`."
 
 
 def unservable(ep: dict) -> str | None:
@@ -55,7 +60,7 @@ def past_deadline(endpoint_id: str | None) -> GatewayFailed:
     """A call `deadline_s` stopped; its grant was finished `failed`."""
     return GatewayFailed("sponsored_timeout", status_code=504, retry_after_s=RETRY_AFTER_S, detail={
         "error": "sponsored_timeout", "endpoint_id": endpoint_id,
-        "message": (f"The sponsored call did not finish within {deadline_s():g} s and was stopped, so it "
+        "message": (f"The free call did not finish within {deadline_s():g} s and was stopped, so it "
                     f"does not count as one. Try again in {RETRY_AFTER_S} s.")})
 
 
@@ -63,7 +68,7 @@ def internal_error(endpoint_id: str | None) -> GatewayFailed:
     """An exception treg did not expect while serving a sponsored call."""
     return GatewayFailed("unexpected_exception", status_code=500, detail={
         "error": "unexpected_exception", "endpoint_id": endpoint_id,
-        "message": f"treg failed while serving this sponsored call. Try again in {RETRY_AFTER_S} s."})
+        "message": f"treg failed while serving this free call. Try again in {RETRY_AFTER_S} s."})
 
 
 async def read_sponsored_call(caller: CallerSnapshot) -> SponsoredCall:
@@ -82,9 +87,9 @@ def unsupported(caller: CallerSnapshot | None, *, end_user: bool, tags: bool) ->
     whether the request carries tags of its own; a key's pinned tags count too. With no `caller`
     (not known yet, or anonymous) only the request decides."""
     if end_user:
-        return f"A sponsored call cannot act for an end user: send it without {END_USER_HEADER}."
+        return f"A free call cannot act for an end user: send it without {END_USER_HEADER}."
     if tags or (caller is not None and caller.membership.pinned_tags):
-        return "A sponsored call cannot carry tags: send it without X-Treg-Meta, from a key with no pinned tags."
+        return "A free call cannot carry tags: send it without X-Treg-Meta, from a key with no pinned tags."
     return None
 
 
@@ -115,12 +120,23 @@ def sponsored_endpoint(rest: str, caller: CallerSnapshot, facts: SponsoredCall, 
                           or zero_price(ep) or routed_children(ep, facts.pins, source=facts.source)):
         raise ResolutionFailed("sponsored_not_offered", status_code=400, detail={
             "error": "sponsored_not_offered", "endpoint_id": rest,
-            "message": f"{rest} is not a sponsored endpoint on this deployment. {_WITHOUT_FREE}"})
+            "message": f"`{rest}` has no free calls. {paid_call(rest)}"})
     why = unsupported(caller, end_user=end_user, tags=tags)
     if why is None:
         return ep
     raise ResolutionFailed("sponsored_unsupported", status_code=400, detail={
-        "error": "sponsored_unsupported", "endpoint_id": ep["id"], "message": f"{why} {_WITHOUT_FREE}"})
+        "error": "sponsored_unsupported", "endpoint_id": ep["id"], "message": f"{why} {paid_call(ep['id'])}"})
+
+
+def fewer_rows_fit(endpoint: dict, cap_micro: int) -> bool:
+    """Whether asking `endpoint` for fewer rows can bring a request under a free call's cap: it bills
+    per row, and its smallest request (one row, or one block of `per` rows) fits, raw like the hold
+    the cap is checked against (`MarketplaceCall.held_micro`)."""
+    cost = load_catalog().cost_view(endpoint.get("cost"), endpoint.get("provider")) or {}
+    usd = cost.get("usd")
+    if cost.get("type") != "per_result" or not isinstance(usd, (int, float)):
+        return False
+    return math.ceil(round(usd * (cost.get("per") or 1) * 1_000_000, 3)) <= cap_micro
 
 
 async def admit(context: CallContext, mk: MarketplaceCall) -> None:
@@ -135,7 +151,17 @@ async def admit(context: CallContext, mk: MarketplaceCall) -> None:
     if pool is None:
         raise ResolutionFailed("sponsored_not_offered", status_code=400, detail={
             "error": "sponsored_not_offered", "endpoint_id": mk.endpoint_id,
-            "message": f"{mk.endpoint_id} is not a sponsored endpoint on this deployment. {_WITHOUT_FREE}"})
+            "message": f"`{mk.endpoint_id}` has no free calls. {paid_call(mk.endpoint_id)}"})
+    if pool.call_max_micro is not None and mk.held_micro > pool.call_max_micro:
+        named = facts.route or mk.endpoint_id
+        fewer = fewer_rows_fit(_catalog_endpoint_for(mk.endpoint_id) or {}, pool.call_max_micro)
+        raise AuthorizationFailed("sponsored_over_cap", status_code=400, detail={
+            "error": "sponsored_over_cap", "endpoint_id": mk.endpoint_id,
+            "estimated_cost_usd": money.usd(mk.held_micro), "free_call_max_usd": money.usd(pool.call_max_micro),
+            "message": f"This request can cost ${money.usd(mk.held_micro):g}; a free call covers up to "
+                       f"${money.usd(pool.call_max_micro):g}. "
+                       + (f"Ask for fewer results, or make a paid call: `{named}` without `:free`." if fewer
+                          else paid_call(named))})
     ask = policy.CallAdmissionContext(
         org_id=caller.org_id,
         user_id=caller.user.id,

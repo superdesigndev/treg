@@ -112,6 +112,23 @@ def test_base_guard_compares_by_id_across_files(tmp_path, monkeypatch):
     assert helper.main(["--base", "main", "--allow-change"]) == 0
 
 
+def test_ingest_writes_no_derived_platform_and_prints_the_scope_gaps(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(ingest, "CATALOG", tmp_path)
+    (tmp_path / "example.extended.yaml").write_text(
+        "provider: example\nendpoints:\n"
+        "- id: example.shop\n  capability: tiktok-shop.product.get\n  method: GET\n  path: /shop\n")
+    fresh = {"platform": "tiktok", "method": "GET", "summary": "s", "scope_gap": "needs: dm.read"}
+    out = ingest.write_extended("example", {}, [
+        {"id": "example.shop", "path": "/shop", **fresh}, {"id": "example.plain", "path": "/plain", **fresh}], [])
+
+    rows = {row["id"]: row for row in yaml.safe_load(out.read_text())["endpoints"]}
+    assert "platform" not in rows["example.shop"]
+    assert rows["example.shop"]["capability"] == "tiktok-shop.product.get"
+    assert rows["example.plain"]["platform"] == "tiktok"
+    assert not any("scope_gap" in row for row in rows.values())
+    assert "scope gap on 2 route(s): needs: dm.read" in capsys.readouterr().err
+
+
 def test_ingest_carries_added_by_id_even_when_the_route_moved(tmp_path, monkeypatch):
     monkeypatch.setattr(ingest, "CATALOG", tmp_path)
     (tmp_path / "example.yaml").write_text(
@@ -147,8 +164,8 @@ def test_ingest_carries_reviewed_prices_rules_and_status_but_not_a_superseded_bl
     (tmp_path / "example.extended.yaml").write_text(
         "provider: example\nendpoints:\n"
         "- id: example.x.priced\n  method: POST\n  path: /priced\n  added: '2026-08-02'\n"
-        "  cost: {type: per_call, value: 0.6, currency: USD, unit: call}\n"
-        "  observed_cost: 0.5\n  expect: {json_path: ok, equals: true}\n  status: retired\n"
+        "  price: {value: '0.6'}\n  provenance: {source: docs}\n"
+        "  expect: {path: response.ok, op: equals, value: true}\n  status: retired\n"
         "  untestable: needs a crawl\n  platform_blocked: no owner\n"
         "- id: example.x.reader\n  method: GET\n  path: /reader\n  added: '2026-08-02'\n"
         "  platform_blocked: no owner\n")
@@ -159,8 +176,8 @@ def test_ingest_carries_reviewed_prices_rules_and_status_but_not_a_superseded_bl
     ]
     ingest.carry_verification("example", endpoints)
     priced, reader = endpoints
-    assert priced["cost"]["value"] == 0.6 and priced["observed_cost"] == 0.5
-    assert priced["expect"] == {"json_path": "ok", "equals": True}
+    assert priced["price"] == {"value": "0.6"} and priced["provenance"] == {"source": "docs"}
+    assert priced["expect"] == {"path": "response.ok", "op": "equals", "value": True}
     assert priced["status"] == "retired" and priced["untestable"] == "needs a crawl"
     assert priced["platform_blocked"] == "no owner"
     assert "platform_blocked" not in reader

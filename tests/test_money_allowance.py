@@ -50,7 +50,7 @@ async def _open(org_id: int, amount: int, *, age: timedelta = timedelta(0)) -> s
                     allowance=True, created_at=ledger._now() - age))
         await db.execute(update(Org).where(Org.id == org_id).values(
             balance_micro=Org.balance_micro - amount,
-            **(ledger._spent_today_values(amount) if not age else {})))
+            **(ledger._spent_today_values(amount, ledger._now()) if not age else {})))
         await db.commit()
     return allowance.allowance_id(org_id)
 

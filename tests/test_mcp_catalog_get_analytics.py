@@ -13,13 +13,13 @@ from conftest import OUTPUT_AA as AA, mcp_text_result, seed_teams, verified_sign
 from test_catalog_find import _abstain
 from test_mcp_directory import _rpc, paired_mcp_session
 
-from treg import analytics, mcp
+from treg import analytics, audit, mcp
 from treg.api import app
-from treg.application import output_experiments
+from treg.application import callers, output_experiments
 from treg.application.caller_keys import caller_key
 from treg.config import get_settings
 from treg.domain.catalog import store
-from treg.domain.identity import mcp_oauth, session
+from treg.domain.identity import api_keys, mcp_oauth, session
 from treg.infra import db, judge as judge_infra
 from treg.models import HubListing, HubTool
 from treg.routers import catalog as catalog_routes
@@ -287,6 +287,10 @@ async def test_auth_and_query_budget(clients, monkeypatch, posthog_events, auth_
             return out
 
         async def measured_lookup():
+            # Writes an earlier call left running are not this one's.
+            await audit.drain()
+            await api_keys.drain_last_used()
+            callers.clear()
             http_calls.clear()
             statements.clear()
             out = await inspect()
@@ -300,6 +304,7 @@ async def test_auth_and_query_budget(clients, monkeypatch, posthog_events, auth_
             try:
                 with monkeypatch.context() as off:
                     off.setattr(settings, "posthog_key", "")
+                    await inspect()  # the key's first use writes when it was last used, once
                     with monkeypatch.context() as without_capture:
                         without_capture.setattr(mcp, "_capture_catalog_get", lambda *args, **kwargs: None)
                         baseline = await measured_lookup()

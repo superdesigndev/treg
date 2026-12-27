@@ -216,9 +216,10 @@ async def _apply_charges(db: AsyncSession, org_id: int, hold: Hold | None, claim
         hold.amount_micro -= covered
     # The daily counter holds what settled today plus holds opened today, so the covered part
     # leaves it only when this hold was counted today.
-    counted = covered if hold is not None and hold.created_at >= _day_start() else 0
+    counted = covered if hold is not None and hold.created_at >= _day_start(folded_at) else 0
     if covered != consumed or consumed != counted:
-        await _add_balance(db, org_id, covered - consumed, spent_delta_micro=consumed - counted)
+        await _add_balance(db, org_id, covered - consumed, spent_delta_micro=consumed - counted,
+                           at=folded_at)
     return Folded(len(charges), charged, consumed, orphaned)
 
 
@@ -418,6 +419,20 @@ async def credit_bound(db: AsyncSession, org_id: int) -> int:
     return max(0, int(bound or 0))
 
 
+async def unspent(db: AsyncSession, org_id: int) -> int:
+    """The team's money no call has spent yet: `credit_bound` plus its open call holds, in one
+    statement. A hold is money set aside, not money spent: its call may settle for less, or for
+    nothing. Not a balance to spend against: the holds are out of every other call's reach."""
+    from_hold, outright = _charge_parts(org_id)
+    queued = func.coalesce(select(func.sum(from_hold + outright)).where(
+        CallCharge.org_id == org_id).scalar_subquery(), 0)
+    held = func.coalesce(select(func.sum(Hold.amount_micro)).where(
+        Hold.org_id == org_id).scalar_subquery(), 0)
+    found = (await db.execute(
+        select(Org.balance_micro + held - queued).where(Org.id == org_id))).scalar()
+    return max(0, int(found or 0))
+
+
 async def committed_today(db: AsyncSession, org_id: int) -> int:
     """The most a team can turn out to have spent today from what is already committed: the
     number a daily cap is checked against. One statement.
@@ -551,7 +566,9 @@ async def refill_allowance_in_transaction(
     add += grow
     debited, counted = False, {}
     if hold is not None and add:
-        counted = _spent_today_values(add) if hold.created_at >= _day_start() else {}
+        debited_at = _now()
+        if hold.created_at >= _day_start(debited_at):
+            counted = _spent_today_values(add, debited_at)
         with money_stage(db, "reserve_balance"):
             debited = (await db.execute(
                 update(Org).where(Org.id == org_id, Org.balance_micro >= add)
@@ -565,11 +582,11 @@ async def refill_allowance_in_transaction(
         )).scalar() or 0)
     if debited and free < 0:
         # Undo the debit as it was made: the growth alone when that leaves the rest covered,
-        # all of it otherwise. The day's counter is taken back from the day the debit counted
-        # it on, whatever the clock says now: a midnight between the two must not open the new
-        # day below zero.
+        # all of it otherwise. The day's counter is taken back as of the debit's own
+        # instant, whatever the clock says now: a midnight between the two must not open the new
+        # day below zero, and a debit the counter left out has nothing to take back.
         back = grow if 0 < grow and free + grow >= 0 else add
-        uncounted = {"spent_today_micro": Org.spent_today_micro - back} if counted else {}
+        uncounted = _spent_today_values(-back, debited_at) if counted else {}
         with money_stage(db, "update_balance"):
             await db.execute(update(Org).where(Org.id == org_id).values(
                 balance_micro=Org.balance_micro + back, **uncounted))
@@ -723,13 +740,6 @@ async def queued_teams(db: AsyncSession, queued_before: datetime, *, limit: int 
     return [(row[0], row[1]) for row in rows]
 
 
-async def orgs_with_queued_charges(db: AsyncSession, queued_before: datetime, *,
-                                   limit: int = 500, shard: Shard | None = None) -> list[int]:
-    """The team numbers of `queued_teams`' first page."""
-    return [org_id for org_id, _ in await queued_teams(
-        db, queued_before, limit=limit, shard=shard)]
-
-
 async def _close(db: AsyncSession, org_id: int, hold: Hold | None, reason: str,
                  release_micro: int | None) -> Closed:
     folded = await _apply_charges(db, org_id, hold, await _claim_all_charges(db, org_id))
@@ -739,8 +749,9 @@ async def _close(db: AsyncSession, org_id: int, hold: Hold | None, reason: str,
         max(0, int(release_micro)), hold.amount_micro)
     if released:
         hold.amount_micro -= released
-        counted = -released if hold.created_at >= _day_start() else 0
-        await _add_balance(db, org_id, released, spent_delta_micro=counted)
+        released_at = _now()
+        counted = -released if hold.created_at >= _day_start(released_at) else 0
+        await _add_balance(db, org_id, released, spent_delta_micro=counted, at=released_at)
         await _entry(db, org_id=org_id, kind="release", amount_micro=released, call_id=hold.id,
                      meta={"allowance": True, "reason": reason, "hold_micro": hold.amount_micro})
     remaining = hold.amount_micro

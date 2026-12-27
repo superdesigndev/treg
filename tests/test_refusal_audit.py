@@ -130,7 +130,7 @@ async def test_retired_catalog_call_is_actionable_audited_and_does_not_shadow_an
     # cross-provider sibling is the only migration path left. This is the exact endpoint the org in
     # the report was calling, and the alternative is the one the capability rescue restored.
     assert "another provider serves linkedin.search.people:" in response.json()["detail"]
-    assert "justoneapi.linkedin-search-user-v1" in response.json()["detail"]
+    assert "harvestapi.linkedin.profile.search" in response.json()["detail"]
     assert not relayed
     (record,) = await _rows()
     assert record.status_code == 410

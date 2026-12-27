@@ -147,12 +147,13 @@ treg call hunter.people.email.find --query domain=reddit.com --query full_name="
 The anonymous price assumes the caller does not send a provider credential header. The faithful
 relay preserves caller headers, so a caller-supplied provider key can use that key's credits.
 Your own credential always beats treg's, so connecting a key you already pay for makes those calls
-free of the balance rather than duplicating them. An endpoint treg has no published price for is
+free of the balance rather than duplicating them. What the team already made on treg's key (a cloned
+voice, a phone number) stays in treg's account, so calls on it keep using treg's key. An endpoint treg has no published price for is
 **refused**, not served free — you are told to connect your own key instead. Where several providers
 serve one capability, `treg catalog search` shows them side by side with prices; **choosing is
 yours** — treg does not silently pick or fail over between providers for you. (When treg's own
 account for a provider is out it may serve the *same* endpoint through a treg-owned relay account,
-disclosed on the response; a team can opt out.) The exception you opt into: `treg.<capability>` routed endpoints, where treg picks the provider for you and names it. For common jobs (scraping a page, web search, Google results, finding an email) start with the routed endpoint, such as `treg.web.extract` or `treg.web.search`, rather than a provider you remember by name. On `treg.people.email.find` and `treg.people.phone.find`, `X-Treg-Route-Verify: true` also checks the found address or number in the same call, as its own charge, and says what the check found.
+disclosed on the response; a team can opt out.) The exception you opt into: `treg.<capability>` routed endpoints, where treg picks the provider for you and names it. For common jobs (scraping a page, web search, Google results, finding an email) start with the routed endpoint, such as `treg.web.extract` or `treg.web.search`, rather than a provider you remember by name. `treg.people.email.find` checks a found address in the same call, as its own charge, on the inputs Treg Router Pro (the default) covers, and returns one the check calls `valid` or could not check; add `:flash` to skip that check. On `treg.people.phone.find`, and on an email find Pro does not check, `X-Treg-Route-Verify: true` checks the found number or address, as its own charge, and says what the check found.
 
 ```bash
 treg balance          # credit left, calls in flight, recent spend

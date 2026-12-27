@@ -8,6 +8,8 @@ sources:
   - src/treg/alembic/versions/0146_end_user.py
   - src/treg/alembic/versions/0147_enduserjob.py
   - src/treg/alembic/versions/0148_end_user_limits.py
+  - src/treg/alembic/versions/0166_managed_auth_on_for_every_team.py
+  - src/treg/application/signup.py
 related:
   - architecture/auth-secrets.md
   - architecture/proxy-model.md
@@ -33,8 +35,11 @@ them**. An end user never signs in to treg; the team names them with its own id 
   with the end user.
 - `org.connect_return_hosts`: the hosts a connect may send an end user back to (team settings,
   admin).
-- `org.end_users_enabled`: the feature is on for this team. Off by default; only
-  `POST /admin/orgs/{id}/end-users` sets it, because these people consent to treg's own apps. Off
+- `org.end_users_enabled`: the feature is on for this team. A team made by `signup.create_org`
+  starts with it on and `end_user_providers` set to `end_user_default_providers` (empty setting:
+  off). Revision 0166 turned it on once for every team that existed then, adding the four Google
+  providers to any list an operator had chosen; other team rows (demo, agent payer) start off. Only
+  `POST /admin/orgs/{id}/end-users` changes it, because these people consent to treg's own apps. Off
   refuses new connect links and calls with the header (`end_users_disabled`, 403) and keeps every
   connection; reads and removals still work. The dashboard shows the tab only when it is on.
 - `org.end_user_providers`: the providers this team's end users may connect, set by the same route

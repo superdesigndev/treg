@@ -53,6 +53,7 @@
   }
 }
 </script>
+<link rel="stylesheet" href="/media/landing/launch-bar.css">
 <script src="/click-id.js"></script>
 <script src="/gtag.js"></script>
 <script src="/captcha.js" defer></script>
@@ -124,7 +125,7 @@ h2[data-r]{filter:blur(10px);transition:opacity .9s var(--ease),transform 1s var
 h2[data-r].in{filter:none}
 
 /* nav */
-.nav{position:fixed;inset:0 0 auto;z-index:90;border-bottom:1px solid transparent;transition:background .3s,border-color .3s}
+.nav{position:sticky;top:0;margin-bottom:-65px;z-index:90;border-bottom:1px solid transparent;transition:background .3s,border-color .3s}
 .nav.scrolled{background:rgba(251,251,248,.84);-webkit-backdrop-filter:saturate(1.4) blur(14px);backdrop-filter:saturate(1.4) blur(14px);border-color:var(--line)}
 .nav-in{width:min(var(--w),100% - 48px);margin:0 auto;height:64px;padding:0 var(--pad);display:grid;grid-template-columns:1fr auto 1fr;align-items:center}
 .brand{display:flex;align-items:center;gap:9px;font-size:15px;letter-spacing:-.01em;justify-self:start}
@@ -466,6 +467,19 @@ h1 .px{color:var(--acc);letter-spacing:-.035em}
 </head>
 <body data-signed-in="{SIGNED_IN}">
 <svg width="0" height="0" style="position:absolute"><symbol id="arr" viewBox="0 0 16 16"><path d="M3 8h10M9 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol></svg>
+
+<aside class="launch-bar" aria-label="Announcement">
+  <a href="/smart-router?utm_source=homepage&amp;utm_medium=announcement&amp;utm_campaign=smart_router_launch">
+    <em>New</em>
+    <strong>Treg Smart Router</strong>
+    <span>Every call routed to the best provider at the best price</span>
+    <svg aria-hidden="true" width="15" height="15" viewBox="0 0 16 16"><path d="M2 8h12m-5-5 5 5-5 5"/></svg>
+  </a>
+  <button type="button" aria-label="Dismiss announcement" hidden>
+    <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16"><path d="M3 3l10 10M3 13 13 3"/></svg>
+  </button>
+</aside>
+<script src="/media/landing/launch-bar.js"></script>
 
 <nav class="nav" id="nav"><div class="nav-in">
   <a class="brand" href="/"><img src="/media/home-v2/logos/treg.svg" alt=""><b>treg</b></a>

@@ -631,6 +631,10 @@ class Store(Protocol):
     async def clear_calls_in_flight(self, call_refs: list[str]) -> None:
         """`clear_call_in_flight` of each, in one round trip. Best-effort."""
 
+    async def take_text(self, key: str) -> str | None:
+        """Read a text value and remove it in one step, so one reader gets it; None when absent or the
+        store cannot answer."""
+
     async def get_text(self, key: str) -> str | None:
         """The text value, or None when it is missing, expired or the store cannot answer."""
 
@@ -703,6 +707,11 @@ class LocalStore:
     async def clear_calls_in_flight(self, call_refs: list[str]) -> None:
         for call_ref in call_refs:
             await self.clear_call_in_flight(call_ref)
+
+    async def take_text(self, key: str) -> str | None:
+        value = await self.get_text(key)
+        self._texts.pop(key, None)
+        return value
 
     async def get_text(self, key: str) -> str | None:
         expires, value = self._texts.get(key, (0.0, ""))
@@ -1094,6 +1103,18 @@ class RedisStore:
                 await self._client.delete(*(_in_flight_key(call_ref) for call_ref in call_refs))
         except Exception as exc:  # noqa: BLE001 - the marks expire on their own
             _note_fault(exc, op="clear_calls_in_flight", timeout_s=_OPTIONAL_TIMEOUT_S, started=started)
+
+    async def take_text(self, key: str) -> str | None:
+        started = _clock()
+        try:
+            async with asyncio.timeout(_OPTIONAL_TIMEOUT_S):
+                value = await self._client.getdel(key)
+        except Exception as exc:  # noqa: BLE001 - an unread value is a missing one
+            _note_fault(exc, op="take_text", timeout_s=_OPTIONAL_TIMEOUT_S, started=started)
+            return None
+        if value is None:
+            return None
+        return value.decode() if isinstance(value, bytes) else str(value)
 
     async def get_text(self, key: str) -> str | None:
         started = _clock()

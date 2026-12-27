@@ -24,7 +24,7 @@ import logging
 from collections.abc import Callable
 from datetime import date, datetime, timedelta
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -807,3 +807,9 @@ async def vote(db: AsyncSession, user: User, app_id: int, up: bool, client_ip: s
         await db.execute(delete(ShowcaseVote).where(ShowcaseVote.app_id == app_id, ShowcaseVote.user_id == user.id))
     await db.commit()
     return {"id": app_id, "up": up, "upvotes": (await _upvotes(db, app_id)).get(app_id, 0)}
+
+
+async def erase_user(db: AsyncSession, user_id: int) -> None:
+    """Delete the person's votes. Their team's apps stay, without the name of who applied."""
+    await db.execute(delete(ShowcaseVote).where(ShowcaseVote.user_id == user_id))
+    await db.execute(update(ShowcaseApp).where(ShowcaseApp.submitted_by == user_id).values(submitted_by=None))

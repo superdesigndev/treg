@@ -36,11 +36,6 @@
           "url": "https://www.linkedin.com/feed/update/urn:li:activity:7502080571335155713/"
         }
       ],
-      "remaining_before": {
-        "concurrent": 99,
-        "requests": 175,
-        "search": 3000
-      },
       "units": 2
     },
     "version": 2

@@ -30,15 +30,11 @@
           "units": 1
         }
       ],
-      "remaining_before": {
-        "concurrent": 99,
-        "requests": 155,
-        "search": 3000
-      },
       "units": 1
     },
     "version": 3
   },
+  "next_cursor": "c1.example-next-page-token",
   "request_id": "req_…",
   "rows": [
     {

@@ -1,0 +1,115 @@
+{
+  "data": {
+    "meta": {
+      "blocked": [],
+      "elapsed_ms": 2729,
+      "from_cache": false,
+      "llm_calls": 0,
+      "pages_fetched": 1,
+      "partial": false,
+      "warnings": [
+        "module: mastodon-hashtag: #opensource on mastodon.social · 40 posts read"
+      ]
+    },
+    "recipe": "mastodon-hashtag",
+    "usage": {
+      "boxes": [
+        "gate",
+        "recipe"
+      ],
+      "cache": "miss",
+      "engine": "recipe",
+      "lines": [
+        {
+          "about": "the call",
+          "boxes": [
+            "gate"
+          ],
+          "cache": "miss",
+          "call": "recipes",
+          "engine": "gate",
+          "units": 1
+        },
+        {
+          "attempts": 1,
+          "cache": "api",
+          "call": "scrape",
+          "engine": "api",
+          "units": 1,
+          "url": "https://mastodon.social/…"
+        }
+      ],
+      "units": 2
+    },
+    "version": 2
+  },
+  "next_cursor": "c1.sin.AV-hGvQcKD-75G4icIKKAqwz1yzDUHKKRgom2V7IB23dtjNnlEZYZvI54GZc13VHhN2OVXVQ4CpflZWiSRYaIQiGzBKkWZskMNw6DRtCDnre02qL6qtT3kDHWLZ3x0jfdNmR3Wl5fWtq4oU90yDLhAZkbqljzLmCzQau9lj78XocAHNJyJ9gKL_neO6oS3crsQS8jAkAM8_DaRDzPZva",
+  "request_id": "req_5aea502e27b7d35f",
+  "rows": [
+    {
+      "id": "https://joomla.social/users/joomla/statuses/117838055738461884",
+      "url": "https://joomla.social/@joomla/117838055738461884",
+      "text": "Pizza, Bugs & Fun!\nReady to make Joomla! even better?\nJoin Joomlers worldwide on January 8–9, 2027, for two days of testing, learning, and community spirit!\nNo experience needed. Just bring your curiosity!\n🌍 Online & in person 👉 https://pizza-bugs-fun.com\n\n#Joomla #PBF2027 #OpenSource",
+      "content_warning": null,
+      "posted": "2026-12-23T22:47:16Z",
+      "likes": 0,
+      "reposts": 0,
+      "replies": 0,
+      "quotes": 0,
+      "language": "en",
+      "hashtags": [
+        "joomla",
+        "pbf2027",
+        "… 1 more item(s) truncated"
+      ],
+      "link": null,
+      "poll_choices": null,
+      "images": [
+        "https://files.mastodon.social/cache/media_attachments/files/117/838/055/884/202/301/original/0e9bdef1c2b9fcd7.png"
+      ],
+      "videos": [],
+      "is_reply": false,
+      "is_repost": false,
+      "reposted_at": null,
+      "author": "joomla@joomla.social",
+      "author_name": "Joomla!",
+      "author_url": "https://joomla.social/@joomla",
+      "author_avatar": "https://files.mastodon.social/cache/accounts/avatars/113/017/795/233/061/894/original/7c1970ac307e5d42.png",
+      "read_from": "mastodon.social"
+    },
+    {
+      "id": "https://igeek.gamer-geek-news.com/users/feed/statuses/01MAJHAZQ47FZSKCK0BA0E6WR6",
+      "url": "https://igeek.gamer-geek-news.com/@feed/statuses/01MAJHAZQ47FZSKCK0BA0E6WR6",
+      "text": "📰 Linux 7.5 Merges Change To Confirm AMD Zen 6 CPUs Not Affected By VMScape\n\nLinux 7.5 landed a patch today so VMScape security mitigations are no longer unnecessarily applied to new AMD Zen 6 Ryzen and EPYC processors...\n\n📰 Source: Phoronix\n🔗 Link: https://www.phoronix.com/news/Linux-7.5-No-Zen-6-VMScape\n\n#Linux #OpenSource",
+      "content_warning": null,
+      "posted": "2026-12-23T22:46:19Z",
+      "likes": 0,
+      "reposts": 0,
+      "replies": 0,
+      "quotes": 0,
+      "language": "en",
+      "hashtags": [
+        "linux",
+        "opensource"
+      ],
+      "link": "https://www.phoronix.com/news/Linux-7.5-No-Zen-6-VMScape",
+      "poll_choices": null,
+      "images": [],
+      "videos": [],
+      "is_reply": false,
+      "is_repost": false,
+      "reposted_at": null,
+      "author": "feed@igeek.gamer-geek-news.com",
+      "author_name": "input",
+      "author_url": "https://igeek.gamer-geek-news.com/@feed",
+      "author_avatar": "https://files.mastodon.social/cache/accounts/avatars/116/070/447/239/053/927/original/3d061316f2df51d6.jpeg",
+      "read_from": "mastodon.social"
+    },
+    "… 1 more item(s) truncated"
+  ],
+  "took_ms": 2731,
+  "tool": "mastodon-hashtag",
+  "usage": {
+    "credits": 0.65
+  }
+}

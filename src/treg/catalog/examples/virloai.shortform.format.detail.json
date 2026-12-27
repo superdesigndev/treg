@@ -1,0 +1,115 @@
+{
+  "data": {
+    "id": 327,
+    "name": "Doomsday movie interview meme",
+    "recipe": "Lip-sync to an interview clip of Robert Downey Jr. talking about the movie 'Doomsday' to describe a situation where you are obsessed with a topic that others don't care about.",
+    "constant_part": "Audio of Robert Downey Jr. saying 'Doomsday. Doomsday. You like that? Not really.'",
+    "swapped_part": "The specific interest or situation described in the on-screen text or caption.",
+    "lifecycle": "rising",
+    "lifecycle_since": "2026-12-23T00:07:00.026931+00:00",
+    "spotted_on": "2026-12-15",
+    "first_seen_on": "2026-12-09",
+    "last_seen_on": "2026-12-22",
+    "peak_on": "2026-12-15",
+    "peak_creators": 122.3,
+    "creators_3d_avg": 17,
+    "creators_7d": 456,
+    "creators_prev_7d": 203,
+    "creators_total": 901,
+    "videos_total": 912,
+    "videos_verified": 110,
+    "views_total": 219916621,
+    "top_views": 12887555,
+    "platforms": {
+      "tiktok": 912,
+      "instagram": 0,
+      "youtube": 0
+    },
+    "made_with_ai_tool": false,
+    "tool_name": null,
+    "is_sound_meme": true,
+    "sound_title": "original sound",
+    "language": "en",
+    "region": "MIXED",
+    "audience_tags": [
+      "general"
+    ],
+    "brand_safety": "safe",
+    "effort": "low",
+    "tone": "funny",
+    "people": "one",
+    "client_fit": {
+      "b2b_saas": {
+        "fit": "maybe",
+        "how": "A SaaS company can use the text overlay to joke about their passion for a very specific, technical software update that their users might find boring."
+      },
+      "consumer_brand": {
+        "fit": "maybe",
+        "how": "Use the 'Doomsday' audio to show a brand's obsession with a specific product feature or a niche customer interest that they are overly excited about."
+      },
+      "local_business": {
+        "fit": "maybe",
+        "how": "A shop owner could lip-sync to the audio to describe their excitement about a new shipment or a specific service that customers might not fully appreciate yet."
+      },
+      "clinic_healthcare": {
+        "fit": "no",
+        "how": "The casual and slightly dismissive tone of the audio ('Not really') could undermine the professional and caring image required for healthcare providers."
+      }
+    },
+    "series": [
+      {
+        "date": "2026-12-09",
+        "creators": 1,
+        "partial": false
+      },
+      {
+        "date": "2026-12-10",
+        "creators": 10,
+        "partial": false
+      },
+      "… 13 more item(s) truncated"
+    ],
+    "examples": [
+      {
+        "video_id": "7a8184a4-00e5-4a1c-b3f6-81712c46fa66",
+        "url": "REDACTED",
+        "platform": "tiktok",
+        "views": 2361584,
+        "likes": 264732,
+        "comments": 294,
+        "thumbnail_url": "https://media.virlo.ai/thumbnails/bb73b20ae84ac405f55636169d72120a746db415cf83754d4aaeaf9e546ede3a.jpg",
+        "publish_date": "2026-12-16T00:50:33",
+        "author": {
+          "username": "REDACTED",
+          "avatar_url": "REDACTED",
+          "verified": false,
+          "followers": 1580281
+        },
+        "is_paid": false,
+        "verified_fit": true
+      },
+      {
+        "video_id": "b81c9811-ef23-4747-b3ee-735ec465de5b",
+        "url": "REDACTED",
+        "platform": "tiktok",
+        "views": 1758549,
+        "likes": 347802,
+        "comments": 282,
+        "thumbnail_url": "https://media.virlo.ai/thumbnails/783fc08cc1eb41584ef750d44cface14bdb8e84bc08b6b735eb3a1b16ec72633.jpg",
+        "publish_date": "2026-12-16T04:47:33",
+        "author": {
+          "username": "REDACTED",
+          "avatar_url": "REDACTED",
+          "verified": true,
+          "followers": 10100000
+        },
+        "is_paid": false,
+        "verified_fit": true
+      },
+      "… 14 more item(s) truncated"
+    ]
+  },
+  "meta": {
+    "updated_at": "2026-12-23T09:07:11.761937+00:00"
+  }
+}
