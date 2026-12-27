@@ -7,18 +7,10 @@ from collections.abc import Callable
 
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlmodel import select
 
 from .. import ratestore
-from ..domain.identity import api_keys as managed_keys
-from ..domain.identity import session as identity_session
-from ..domain.identity.access import (
-    membership_by_token,
-    resolve_org,
-    user_from_identity_token,
-    user_from_session,
-)
-from ..models import Membership, ToolRequest, User
+from ..domain.identity.access import optional_credential
+from ..models import ToolRequest
 from . import catalog_search as search_app
 
 TOOLREQ_HIT_NS = "toolreq"
@@ -57,26 +49,11 @@ async def file(db: AsyncSession, body: ToolRequestIn, *, client_ip: str, credent
     if len(capability) > 200:
         raise Refused(422, "capability is a headline — keep it under 200 chars")
     org_id, user_email = None, ""
-    if credential:
-        m = await membership_by_token(credential, db)
-        user = await db.get(User, m.user_id) if m else await user_from_identity_token(credential, db)
-        if user is not None and not user.suspended:
-            org_id, user_email = (m.org_id if m else None), user.email
-            if m is None:
-                claims = identity_session.read_identity_claims(credential)
-                org = await resolve_org((claims or {}).get("org", ""), db)
-                membership = (await db.execute(select(Membership).where(
-                    Membership.user_id == user.id,
-                    Membership.org_id == org.id,
-                ))).scalar_one_or_none() if org is not None else None
-                if membership is not None:
-                    key = await managed_keys.ensure_default_key(db, membership, user)
-                    if key is not None and key.state == managed_keys.ACTIVE:
-                        org_id = membership.org_id
-    elif session_cookie:
-        user = await user_from_session(session_cookie, db)
-        if user is not None:
-            user_email = user.email
+    identity = await optional_credential(credential, session_cookie, db)
+    if identity is not None and not identity.user.suspended:
+        user_email = identity.user.email
+        if identity.membership is not None:
+            org_id = identity.membership.org_id
     query = body.query.strip()[:300]
     source = body.source if body.source in TOOLREQ_SOURCES else "api"
     row = ToolRequest(

@@ -221,7 +221,12 @@ func (e *Env) catalogSearch(query string, a catalogArgs) error {
 	} else if !added {
 		q = append(q, [2]string{"engine", "agent"})
 	}
-	return e.catalogPage(e.Client(), api.Request{Path: "/catalog/search", Query: q}, "")
+	mode := "text"
+	if e.JSON {
+		mode = "json"
+	}
+	return e.catalogPage(e.Client(), api.Request{Path: "/catalog/search", Query: q,
+		Header: [][2]string{{"X-Treg-Catalog-Output", mode}}}, "")
 }
 
 func (e *Env) catalogGet(id string, limit *int) error {

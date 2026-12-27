@@ -39,11 +39,6 @@
           "url": "https://www.linkedin.com/in/williamhgates"
         }
       ],
-      "remaining_before": {
-        "concurrent": 99,
-        "requests": 172,
-        "search": 3000
-      },
       "units": 2
     },
     "version": 3

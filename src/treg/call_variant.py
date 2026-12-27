@@ -39,6 +39,8 @@ _PRO_GETS = {
                       ("Use it when the list goes to outreach and a wrong person costs more than the call.",) * 2),
     "people.enrich": (("the most complete, correct profile",) * 2,
                       ("Use it when the profile feeds outreach or a decision.",) * 2),
+    "companies.enrich": (("the most complete, correct company profile",) * 2,
+                         ("Use it when the profile feeds account research, scoring or a decision.",) * 2),
 }
 _PRO_GENERAL = (("the best answer",) * 2, ("Use it when a wrong or missing answer costs more than the call.",) * 2)
 _ORDER = {"people.search": "Providers that return the most matching people for queries like this are asked "
@@ -79,12 +81,17 @@ def _inputs(inputs: list) -> str:
 _ANSWERS = {"email": "addresses", "number": "numbers", "answer": "answers"}
 
 
+def _verified(verifies: list | tuple) -> bool:
+    """Whether an answer reads as verified: every rule drops what the check rejects (`strict`, `name`);
+    `true` checks and returns anyway."""
+    return bool(verifies) and len(set(verifies)) == 1 and verifies[0] in ("strict", "name")
+
+
 def _pro_parts(capability: str, verifies: list, hops: list, inputs: list) -> tuple[str, str]:
     """Pro on `capability`: (the one-line offer, the details a caller about to use it needs)."""
     (checked_gets, plain_gets), (checked_use, plain_use) = _PRO_GETS.get(capability, _PRO_GENERAL)
     check = _pro_check(capability, verifies, hops)
-    # "verified" only where every rule drops what the check rejects; `true` checks and returns anyway.
-    full = bool(verifies) and len(set(verifies)) == 1 and verifies[0] in ("strict", "name")
+    full = _verified(verifies)
     gets, use = (checked_gets, checked_use) if full else (plain_gets, plain_use)
     if full:
         answers = _ANSWERS[_ANSWER.get(capability, "answer")]
@@ -103,7 +110,7 @@ def _flash_note(capability: str, verifies: list, hops: list, inputs: list, check
     """Flash beside Pro on `capability`, said from what Pro's rules add (`verifies`, `inputs`).
     `checks`: a published `flash` rule runs a check of its own, so "no check" would be untrue."""
     (checked_gets, plain_gets), _ = _PRO_GETS.get(capability, _PRO_GENERAL)
-    full = bool(verifies) and len(set(verifies)) == 1 and verifies[0] in ("strict", "name")
+    full = _verified(verifies)
     if checks:
         what = f"with the {_ANSWER.get(capability, 'answer')} checked only on some inputs"
     elif any(verifies):
@@ -111,6 +118,33 @@ def _flash_note(capability: str, verifies: list, hops: list, inputs: list, check
     else:
         what = "with cheaper providers asked first"
     return f"{NAMES['flash']}: the same lookup tuned for price, {what}. {_FLASH_USE} {checked_gets if full else plain_gets}."
+
+
+# When Pro is worth it, in the few words a search row has room for.
+_PRO_WHEN = {"people.email.find": "before you send", "people.email.find.personal": "before you send",
+             "people.phone.find": "numbers you will call", "people.search": "lists for outreach",
+             "people.enrich": "profiles for outreach or a decision",
+             "companies.enrich": "accounts you will score or act on"}
+_PRO_WHEN_GENERAL = "when it must be right"
+
+
+def search_line(variant: str, capability: str | None = None, *, verifies: list | tuple = (),
+                inputs: list | tuple = (), flash_checks: bool = False) -> str:
+    """The short line a catalog search row gives a route variant on `capability`, from the same facts
+    as `route_note` (the Pro rules' `verifies` and `inputs`; `flash_checks`: a `flash` rule runs a
+    check). Pro: what it gets, for the input types its rules cover, and when it is worth it. Flash:
+    the same lookup tuned for price, and what it leaves out; never a promise that a call costs less."""
+    (checked, plain), _ = _PRO_GETS.get(capability or "", _PRO_GENERAL)
+    if variant == "pro":
+        default = " (default)" if DEFAULT_ROUTE == "pro" else ""
+        gets = checked if _verified(verifies) else plain
+        scope = f" for {_inputs(inputs)} inputs" if inputs and None not in inputs else " on some inputs"
+        return f"{NAMES['pro']}{default}: {gets}{scope}; {_PRO_WHEN.get(capability or '', _PRO_WHEN_GENERAL)}"
+    answer = _ANSWER.get(capability or "", "answer")
+    what = (f"the {answer} checked only on some inputs" if flash_checks
+            else f"no {answer} check" if any(verifies) else "cheaper providers first")
+    default = " (default)" if DEFAULT_ROUTE == "flash" else ""
+    return f"{NAMES['flash']}{default}: the same lookup tuned for price, {what}; for bulk or exploring"
 
 
 def _tail(variant: str) -> str:

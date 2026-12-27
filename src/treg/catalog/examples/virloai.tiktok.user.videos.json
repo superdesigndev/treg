@@ -1,0 +1,80 @@
+{
+  "data": [
+    {
+      "id": "7721813467463978271",
+      "platform": "tiktok",
+      "url": "https://www.tiktok.com/@khaby.lame/video/7721813467463978271",
+      "caption": "Yup… definitely getting fired. Possibly getting sued too#learnfromkhaby #comedy",
+      "hashtags": [
+        "learnfromkhaby",
+        "comedy"
+      ],
+      "published_at": "2026-12-21T17:40:09.000Z",
+      "duration_seconds": 27,
+      "thumbnail_url": "https://p19-common-sign.tiktokcdn-us.com/tos-useast8-p-0068-tx2/okQLkRBreKSyPFi37YxDPAEEV4EfAEAE0Q0EEW~tplv-tiktokx-origin.image?dr=9636&x-expires=1798189200&x-signature=zXUpzO7%2FBEwLZKnTydO8gX1o9lQ%3D&t=4d5b0474&ps=13740610&shp=81f88b70&shcp=43f4a2f9&idc=useast8",
+      "author": {
+        "id": null,
+        "handle": "khaby.lame",
+        "display_name": null,
+        "avatar_url": null,
+        "verified": null
+      },
+      "stats": {
+        "views": 5500000,
+        "likes": 461700,
+        "comments": 6423,
+        "shares": 12100,
+        "saves": 19600
+      },
+      "sound": {
+        "id": "7721813481699232542",
+        "title": "original sound - khaby.lame",
+        "artist": "Khabane lame"
+      },
+      "platform_data": {
+        "is_duet": false,
+        "is_stitch": false
+      }
+    },
+    {
+      "id": "7715566325514489118",
+      "platform": "tiktok",
+      "url": "https://www.tiktok.com/@khaby.lame/video/7715566325514489118",
+      "caption": "Less explaining. More creating. Try @adobefirefly for free today. #adobepartner",
+      "hashtags": [
+        "adobepartner"
+      ],
+      "published_at": "2026-12-04T21:38:01.000Z",
+      "duration_seconds": 51,
+      "thumbnail_url": "https://p19-common-sign.tiktokcdn-us.com/tos-useast8-p-0068-tx2/ostBiAqvZCw3OYhTIBVrivUeqMiJ1IAtyiLIAR~tplv-tiktokx-origin.image?dr=9636&x-expires=1798189200&x-signature=sKMK0GsvJhEpnA%2F2GQBfc%2FMihuc%3D&t=4d5b0474&ps=13740610&shp=81f88b70&shcp=43f4a2f9&idc=useast8",
+      "author": {
+        "id": null,
+        "handle": "khaby.lame",
+        "display_name": null,
+        "avatar_url": null,
+        "verified": null
+      },
+      "stats": {
+        "views": 2400000,
+        "likes": 108900,
+        "comments": 4831,
+        "shares": 1390,
+        "saves": 6654
+      },
+      "sound": {
+        "id": "7715566346423110430",
+        "title": "original sound - khaby.lame",
+        "artist": "Khabane lame"
+      },
+      "platform_data": {
+        "is_duet": false,
+        "is_stitch": false
+      }
+    },
+    "… 13 more item(s) truncated"
+  ],
+  "pagination": {
+    "next_cursor": "sjL2V52H07EzbJI6_TZVCLzApkVStV02aGUW4g7URMfxsBSfW09CGG7KybZM_Cjc2Zqorc20xIt1PPh9-xfz60Kmxr93XEo_JiAhBkgfSHQlldaHL85SF-dRRFzigxwSFLDc7ddP1yFKM2wRY6Mzii3k6xPGzTbtR6sqXaa4w1F4iXtI__Qz7e-uzh2bPhPuJTi5WXF5Fy3MVp1KNHDZhyYBV25R3FUv202sChUjyvs8SOygqe_D8sbNtEOjtemNoqHKy1yYrTJkksUVLsWqNxHJUFheh_nyDZdJ4bVsH_osLskhO1Qc3394ZgGj3N7c9_57yNKEY-4S0l1SkJw",
+    "has_more": true
+  }
+}

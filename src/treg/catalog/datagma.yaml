@@ -9,11 +9,13 @@ source:
 pricing_url: https://datagma.com/pricing
 limits: "Datagma documents a maximum of 10 requests per second."
 proposed_capabilities: {}
+defaults:
+  settle: {reported: {path: response.creditBurn, unit: credit, ok_only: true}}
+  error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
 endpoints:
   - id: datagma.people.email.find
     domain: contacts
     capability: people.email.find
-    platform: people
     scope: any_account
     method: GET
     path: /api/ingress/v8/findEmail
@@ -28,17 +30,22 @@ endpoints:
         linkedInSlug: {type: string, required: false, note: LinkedIn profile slug.}
       note: Provide fullName or firstName + lastName, together with company; linkedInSlug can improve the match. Only a verified email is treated as a hit. A cached repeat or miss can report creditBurn 0 and is not charged.
     test_request: {queryParams: {fullName: Patrick Collison, company: stripe.com}}
-    cost: &one_credit
-      type: per_success
-      value: 1
+    price:
+      value: '1'
       currency: credit
       per: 1
       unit: result
+      note: Datagma reports the exact charge in creditBurn. A fresh verified email used one credit; a cached repeat reported zero.
+    provenance:
       source: observed
       source_url: https://datagmaapi.readme.io/reference/find-email-from-full-name-company
       checked: '2026-09-18'
       confidence: verified
-      note: Datagma reports the exact charge in creditBurn. A fresh verified email used one credit; a cached repeat reported zero.
+    error:
+      when:
+        - {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}
+        - {path: response.email, op: absent}
+    miss: {when: {path: response.email, op: absent}}
     verified: '2026-09-18'
     added: '2026-09-18'
     example_response: examples/datagma.people.email.find.json
@@ -47,7 +54,6 @@ endpoints:
   - id: datagma.people.enrich
     domain: contacts
     capability: people.enrich
-    platform: people
     scope: any_account
     method: GET
     path: /api/ingress/v2/full
@@ -67,9 +73,22 @@ endpoints:
       note: This fixed basic-person mode excludes phone and optional premium expansions so the price stays one credit.
     test_request:
       queryParams: {data: datagma.com, fullName: Raphael Azot, companyPremium: false, companyFull: false, personFull: false, phoneFull: false, deepTraffic: false, debug: false}
-    cost:
-      <<: *one_credit
+    price:
+      value: '1'
+      currency: credit
+      per: 1
+      unit: result
       note: Datagma reports the exact charge in creditBurn. A successful basic-person enrichment used one credit.
+    provenance:
+      source: observed
+      source_url: https://datagmaapi.readme.io/reference/find-email-from-full-name-company
+      checked: '2026-09-18'
+      confidence: verified
+    error:
+      when:
+        - {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}
+        - {path: response.person.basic.name, op: absent}
+    miss: {when: {path: response.person.basic.name, op: absent}}
     verified: '2026-09-18'
     added: '2026-09-18'
     example_response: examples/datagma.people.enrich.json
@@ -78,7 +97,6 @@ endpoints:
   - id: datagma.companies.enrich
     domain: companies
     capability: companies.enrich
-    platform: companies
     scope: any_account
     method: GET
     path: /api/ingress/v2/full
@@ -96,9 +114,30 @@ endpoints:
       note: Premium and full company data are requested together for the same verified one-credit charge. Person and phone expansions stay off.
     test_request:
       queryParams: {data: algolia.com, companyPremium: true, companyFull: true, personFull: false, phoneFull: false, deepTraffic: false, debug: false}
-    cost:
-      <<: *one_credit
+    price:
+      value: '1'
+      currency: credit
+      per: 1
+      unit: result
       note: Datagma reports the exact charge in creditBurn. A successful premium + full company enrichment used one credit.
+    provenance:
+      source: observed
+      source_url: https://datagmaapi.readme.io/reference/find-email-from-full-name-company
+      checked: '2026-09-18'
+      confidence: verified
+    error:
+      when:
+        - {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}
+        - {path: response.company.premium.name, op: absent}
+        - {path: response.company.full.properties.title, op: absent}
+    miss:
+      when:
+        - any:
+            - {path: response.company.premium.name, op: absent}
+            - {path: response.company.premium.name, op: empty}
+        - any:
+            - {path: response.company.full.properties.title, op: absent}
+            - {path: response.company.full.properties.title, op: empty}
     verified: '2026-09-18'
     added: '2026-09-18'
     example_response: examples/datagma.companies.enrich.json
@@ -107,7 +146,6 @@ endpoints:
   - id: datagma.people.phone.find
     domain: contacts
     capability: people.phone.find
-    platform: people
     scope: any_account
     method: GET
     path: /api/ingress/v1/search
@@ -121,17 +159,17 @@ endpoints:
         whatsapp_check: {type: boolean, required: false, default: false}
       note: Provide email, username, or both. A successful result costs 30 credits, a $0.6774 base cost before the configured platform margin. Responses reporting creditBurn 0 are not charged; a geographic or privacy restriction was observed returning a free 403. This high-cost tool is direct-only and is not an automatic routed fallback or Enrich Arena contender.
     test_request: {queryParams: {email: dshah@hubspot.com, username: https://www.linkedin.com/in/dharmesh, minimumMatch: 1, whatsapp_check: false}}
-    cost:
-      type: per_success
-      value: 30
+    price:
+      value: '30'
       currency: credit
       per: 1
       unit: result
+      note: Datagma reports the exact charge in creditBurn. A successful mobile lookup used 30 credits; a restricted lookup used zero.
+    provenance:
       source: observed
       source_url: https://datagmaapi.readme.io/reference/find-mobile-phone
       checked: '2026-09-18'
       confidence: verified
-      note: Datagma reports the exact charge in creditBurn. A successful mobile lookup used 30 credits; a restricted lookup used zero.
     verified: '2026-09-18'
     added: '2026-09-18'
     example_response: examples/datagma.people.phone.find.json
@@ -140,7 +178,6 @@ endpoints:
   - id: datagma.people.job-change.detect
     domain: contacts
     capability: people.signals
-    platform: people
     scope: any_account
     method: GET
     path: /api/ingress/v4/update
@@ -153,9 +190,17 @@ endpoints:
         jobTitle: {type: string, required: false}
       note: Compare the supplied employment data with Datagma's current record. Status NO_NEW_COMPANY means no employer change was detected.
     test_request: {queryParams: {fullName: Raphael Azot, companyName: Datagma, jobTitle: CEO}}
-    cost:
-      <<: *one_credit
+    price:
+      value: '1'
+      currency: credit
+      per: 1
+      unit: result
       note: Datagma reports the exact charge in creditBurn. A completed job-change check used one credit.
+    provenance:
+      source: observed
+      source_url: https://datagmaapi.readme.io/reference/find-email-from-full-name-company
+      checked: '2026-09-18'
+      confidence: verified
     verified: '2026-09-18'
     added: '2026-09-18'
     example_response: examples/datagma.people.job-change.detect.json

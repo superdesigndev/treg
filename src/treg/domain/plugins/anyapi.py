@@ -10,8 +10,9 @@ from . import Answer, Request
 def scrape_miss(request: Request | None, answer: Answer) -> bool:
     """A scrape that brought back no page: the target site answered an HTTP error (a 4xx or 5xx in
     `output.data.statusCode`, a number or a numeric string, is the site's error page, not the page),
-    or `output.data.markdown` is missing, null, empty or an empty list. An infinite `statusCode` is
-    never a miss, whatever the markdown says."""
+    or `output.data.markdown` is null, empty or an empty list. AnyAPI returns only the formats the
+    request named, so a page without `markdown` is a miss only when `html` and `rawHtml` are empty
+    too. An infinite `statusCode` is never a miss, whatever the page says."""
     data = answer.body
     for key in ("output", "data"):
         data = data.get(key) if isinstance(data, dict) else None
@@ -23,7 +24,8 @@ def scrape_miss(request: Request | None, answer: Answer) -> bool:
         failed = 400 <= int(status) <= 599
     except (TypeError, ValueError, OverflowError):
         failed = False
-    return failed or data.get("markdown") in (None, "", [])
+    page = [data["markdown"]] if "markdown" in data else [data.get("html"), data.get("rawHtml")]
+    return failed or all(part in (None, "", []) for part in page)
 
 
 def scrape_error(request: Request | None, answer: Answer) -> bool:

@@ -66,14 +66,12 @@ def test_without_returns_the_same_bytes_when_there_is_nothing_to_remove(path, bo
     assert without(path, body) is body
 
 
-def test_the_path_is_the_one_the_settlement_reads_in_either_spelling():
+def test_the_path_is_the_one_the_settlement_reads():
     by_id = catalog_store.load().by_id
     assert path_of(by_id[EP]) == "response.credits_charged"
     assert path_of(by_id["hlrlookup.people.phone.verify"]) == "response.results.0.credits_spent"
-    assert path_of({"cost": {"reported_charge": {"path": "costUsd", "unit": "usd"}}}) == "response.costUsd"
     assert path_of({"bill": {}, "settle": {"reported": {"header": "X-Credits", "unit": "credit"}}}) is None
     assert path_of({"bill": {}, "settle": {"count": {"path": "response.data"}}}) is None
-    assert path_of({"cost": {"type": "per_call", "value": 0.01}}) is None
     assert path_of(None) is None
 
 

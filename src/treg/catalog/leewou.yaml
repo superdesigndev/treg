@@ -12,7 +12,6 @@ endpoints:
   - id: leewou.creators.search
     added: '2026-12-07'
     capability: creators.search
-    platform: creators
     scope: any_account
     method: POST
     path: /creators/search
@@ -38,7 +37,6 @@ endpoints:
   - id: leewou.creators.lookalike
     added: '2026-12-07'
     capability: creators.lookalike
-    platform: creators
     scope: any_account
     method: POST
     path: /creators/search
@@ -63,7 +61,6 @@ endpoints:
   - id: leewou.creators.profile
     added: '2026-12-07'
     capability: creators.profile
-    platform: creators
     scope: any_account
     method: POST
     path: /creators/profile
@@ -84,7 +81,6 @@ endpoints:
   - id: leewou.creators.analytics
     added: '2026-12-07'
     capability: creators.analytics
-    platform: creators
     scope: any_account
     method: POST
     path: /creators/report
@@ -108,7 +104,6 @@ endpoints:
   - id: leewou.creators.profile.contacts
     added: '2026-12-07'
     capability: creators.profile
-    platform: creators
     scope: any_account
     method: POST
     path: /creators/contacts
@@ -131,7 +126,6 @@ endpoints:
   - id: leewou.creators.post.details
     added: '2026-12-07'
     capability: creators.post.details
-    platform: creators
     scope: any_account
     method: POST
     path: /live/post
@@ -152,7 +146,6 @@ endpoints:
   - id: leewou.creators.post.details.comments
     added: '2026-12-07'
     capability: creators.post.details
-    platform: creators
     scope: any_account
     method: POST
     path: /live/comments
@@ -175,7 +168,6 @@ endpoints:
   - id: leewou.creators.post.details.transcript
     added: '2026-12-07'
     capability: creators.post.details
-    platform: creators
     scope: any_account
     method: POST
     path: /live/transcript
@@ -198,7 +190,6 @@ endpoints:
   - id: leewou.creators.filters.values
     added: '2026-12-07'
     capability: creators.filters.values
-    platform: creators
     scope: any_account
     kind: utility
     method: GET
@@ -219,7 +210,6 @@ endpoints:
   - id: leewou.creators.filters.values.languages
     added: '2026-12-07'
     capability: creators.filters.values
-    platform: creators
     scope: any_account
     kind: utility
     method: GET
@@ -238,7 +228,6 @@ endpoints:
   - id: leewou.creators.filters.values.interests
     added: '2026-12-07'
     capability: creators.filters.values
-    platform: creators
     scope: any_account
     kind: utility
     method: GET
@@ -257,7 +246,6 @@ endpoints:
   - id: leewou.creators.filters.values.topics
     added: '2026-12-07'
     capability: creators.filters.values
-    platform: creators
     scope: any_account
     kind: utility
     method: GET
@@ -278,7 +266,6 @@ endpoints:
   - id: leewou.account.usage
     added: '2026-12-07'
     capability: account.usage
-    platform: account
     scope: own_account
     kind: account
     domain: account

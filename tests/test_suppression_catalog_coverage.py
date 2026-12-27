@@ -162,3 +162,24 @@ def test_every_people_tool_example_answer_with_a_listed_person_hits_the_prefilte
     assert checked
     assert not missed, "the answer prefilter misses a listed person:\n" + "\n".join(missed)
     assert not set(ANSWER_EXCEPTIONS) - used, "stale ANSWER_EXCEPTIONS"
+
+
+def test_a_company_slug_equal_to_a_listed_persons_slug_is_not_refused():
+    """A parameter that names a company is no person's profile field: on every people tool, a
+    company whose slug a listed person shares is still served."""
+    refused, checked = [], 0
+    for row in _people_rows():
+        fields = suppression.slug_fields(row)
+        for where, path, _ in validator.input_params(row.get("input")):
+            name = rules.field_key(path[-1])
+            if len(path) != 1 or "linkedin" in name or not any(w in name for w in ORGANISATION_WORDS):
+                continue
+            for value in (SLUG, f"https://www.linkedin.com/company/{SLUG}"):
+                request = _request(row, where, path, value)
+                if request is None:
+                    continue
+                checked += 1
+                if _refused(row, request, fields):
+                    refused.append(f"{row['id']} {where} {path[0]} = {value!r}")
+    assert checked
+    assert not refused, "a company is refused as a person:\n" + "\n".join(refused)

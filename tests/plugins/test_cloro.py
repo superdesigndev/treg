@@ -6,6 +6,7 @@ from treg.application.call import cost
 from treg.application.call.resolve import QueryValues, price_call
 from treg.domain.catalog import store
 from treg.domain.money import settlement
+from treg.domain.plugins import Request, cloro
 
 
 @pytest.mark.parametrize(("options", "credits"), [
@@ -37,3 +38,20 @@ def test_bing_search_requests_within_the_hold_max_are_accepted(options):
     endpoint = catalog.by_id["cloro.bing.serp.organic"]
     body = json.dumps({"country": "US", "query": "treg", **options}).encode()
     cost.require_plugin_max(endpoint, catalog, settlement.request_evidence([], body))
+
+
+@pytest.mark.parametrize("units,base", [
+    (cloro.four_credit_scrape_units, 4),
+    (cloro.five_credit_scrape_units, 5),
+    (cloro.seven_credit_scrape_units, 7),
+])
+@pytest.mark.parametrize("body,added", [
+    ({"prompt": "x", "state": "CA"}, 2),
+    ({"prompt": "x", "state": ""}, 0),
+    ({"prompt": "x", "state": None}, 0),
+    ({"prompt": "x"}, 0),
+    (None, 0),
+])
+def test_a_named_state_adds_two_credits_to_the_scrape(units, base, body, added):
+    held = units(Request(method="POST", query={}, body=body))
+    assert 0 <= (base + added) / base - held < 1e-8

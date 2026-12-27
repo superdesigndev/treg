@@ -35,16 +35,10 @@
           "cache": "api",
           "call": "scrape",
           "engine": "api",
-          "proxy": "none",
           "units": 1,
           "url": "https://query1.finance.yahoo.com/…"
         }
       ],
-      "remaining_before": {
-        "concurrent": 99,
-        "requests": 181,
-        "search": 3000
-      },
       "units": 4
     },
     "version": 2

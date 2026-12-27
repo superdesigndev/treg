@@ -110,7 +110,7 @@ def test_a_hub_recipe_may_name_a_tool_by_alias():
 def test_a_bad_alias_fails_the_load(tmp_path, aliases, says):
     (tmp_path / "example.yaml").write_text(yaml.safe_dump({"provider": "example", "endpoints": [
         {"id": f"example.{n}", "platform": "web", "method": "GET", "path": f"/{n}", "summary": n,
-         "tier": "core", "added": "2026-08-01"} for n in ("one", "two")]}))
+         "added": "2026-08-01"} for n in ("one", "two")]}))
     assert set(catalog_store.load(directory=tmp_path).by_id) == {"example.one", "example.two"}
     (tmp_path / "id_aliases.yaml").write_text(json.dumps({"aliases": aliases}))
     with pytest.raises(schema.CatalogSchemaError, match=says):

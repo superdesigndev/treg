@@ -12,7 +12,7 @@ opted out of the archive first (or gone), which is what makes the job safe: with
 nothing of the team's is being recorded while its rows are removed, so there is no in-flight
 writer to coordinate with and nothing to retry later.
 
-Objects before rows, in separate sessions, because a request holds no database connection while
+Archive objects before rows, in separate sessions, because a request holds no database connection while
 object I/O is in flight (AGENTS.md, non-negotiable 3) and because a row that outlives a failed
 object delete is what makes a retry possible. The row rules live in `governance.teams`
 (`private_archive_key_ids`, `archive_bodies_only_under`, `erase_archive_rows`); team deletion's
@@ -33,12 +33,14 @@ from sqlalchemy import select, text
 from .. import archive_bodies
 from ..domain.feedback import comparisons
 from ..domain.governance.teams import (
+    ErasedArchive, finish_archive_erasure,
     archive_bodies_only_under, archive_mark_count, archive_mark_hashes, archive_snapshots_under,
     erase_archive_keys, erase_archive_rows, private_archive_key_ids, sole_public_archive_key_ids,
     still_sole_public,
 )
 from ..infra.db import session_maker
 from ..models import Org
+from . import media
 
 _log = logging.getLogger("treg.archive.erasure")
 
@@ -63,10 +65,10 @@ async def _bounded(db) -> None:
 
 
 async def _delete_objects(hashes: set[str]) -> int:
-    """Remove the given bodies from the object store -> how many could not be removed. Without a
-    configured store there is nothing to do: bodies then live only in the rows. The in-process
-    upload cache forgets the hash too, so an identical answer recorded later is uploaded again
-    instead of pointing at bytes that are gone."""
+    """Remove the given bodies from the object store -> how many; raises if one could not be.
+    Without a configured store none is removed. The in-process upload cache forgets the hash
+    too, so an identical answer recorded later is uploaded again instead of pointing at bytes that
+    are gone."""
     store = archive_bodies._store
     failed = 0
     if store is None:
@@ -78,7 +80,23 @@ async def _delete_objects(hashes: set[str]) -> int:
         except Exception as exc:  # noqa: BLE001 - one object failing must not stop the rest
             failed += 1
             _log.warning("archive erasure: object %s not deleted: %s", content_hash[:12], exc)
-    return failed
+    if failed:
+        raise RuntimeError(f"{failed} archive object(s) could not be deleted")
+    return len(hashes)
+
+
+async def _erase_batch(key_ids: list[int], orphans: set[str], erase, session_factory) -> tuple[int, int]:
+    """One batch: its objects, then its rows in a fresh transaction -> (keys, objects) deleted.
+    Every object the rows named is recorded for a later check, the deleted ones too: the same body
+    may have been uploaded again since, for a snapshot that goes with these rows."""
+    deleted = await _delete_objects(orphans)
+    async with session_factory() as db:
+        await _bounded(db)
+        erased = ErasedArchive()
+        keys = await erase(db, key_ids, erased=erased)
+        await finish_archive_erasure(db, erased)
+        await db.commit()
+    return keys, deleted
 
 
 async def erase_org(org_id: int, *, include_sole_public: bool = False,
@@ -109,13 +127,16 @@ async def erase_org(org_id: int, *, include_sole_public: bool = False,
         result["public_keys"], public_objects = await _erase_sole_public(
             org_id, session_factory, progress)
     result["keys"], result["objects"] = await _erase_passes(
-        org_id, private_archive_key_ids, lambda db, ids: erase_archive_rows(db, org_id, ids),
+        org_id, private_archive_key_ids,
+        lambda db, ids, **kw: erase_archive_rows(db, org_id, ids, **kw),
         session_factory, progress)
     async with session_factory() as db:
         await _bounded(db)
         await erase_archive_rows(db, org_id, [])      # the marks alone, when no key was left
         await comparisons.delete_for_org(db, org_id)
+        keys = await media.delete_answer_rows(db, org_id)
         await db.commit()
+    await media.delete_objects(keys)
     if include_sole_public:
         result["objects"] += public_objects
     _log.info("archive erasure for org %s: %s", org_id, result)
@@ -134,14 +155,8 @@ async def _erase_passes(org_id: int, find, erase, session_factory,
             orphans = await archive_bodies_only_under(db, key_ids) if key_ids else set()
         if not key_ids:
             return keys, objects
-        failed = await _delete_objects(orphans)
-        if failed:
-            raise RuntimeError(f"{failed} archive object(s) could not be deleted")
-        objects += len(orphans)
-        async with session_factory() as db:
-            await _bounded(db)
-            keys += await erase(db, key_ids)
-            await db.commit()
+        batch_keys, removed = await _erase_batch(key_ids, orphans, erase, session_factory)
+        keys, objects = keys + batch_keys, objects + removed
         after = key_ids[-1]
         if progress:
             progress({"phase": "private", "keys": keys, "objects": objects})
@@ -184,14 +199,8 @@ async def _erase_sole_public(org_id: int, session_factory,
             orphans = await archive_bodies_only_under(db, key_ids) if key_ids else set()
         if not key_ids:
             continue
-        failed = await _delete_objects(orphans)
-        if failed:
-            raise RuntimeError(f"{failed} archive object(s) could not be deleted")
-        objects += len(orphans)
-        async with session_factory() as db:
-            await _bounded(db)
-            keys += await erase_archive_keys(db, key_ids)
-            await db.commit()
+        batch_keys, removed = await _erase_batch(key_ids, orphans, erase_archive_keys, session_factory)
+        keys, objects = keys + batch_keys, objects + removed
         if progress:
             progress({"phase": "public", "keys": keys, "objects": objects,
                       "candidates_left": max(len(candidates) - start - _KEY_BATCH, 0)})

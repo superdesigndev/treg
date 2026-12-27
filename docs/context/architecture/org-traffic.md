@@ -3,6 +3,7 @@ title: Process-local organization traffic logs
 status: shipped
 sources:
   - src/treg/infra/org_traffic.py
+  - src/treg/infra/request_cpu.py
   - src/treg/infra/structured_logging.py
   - src/treg/bootstrap.py
   - src/treg/routers/call.py
@@ -12,6 +13,7 @@ sources:
   - src/treg/application/call/types.py
   - src/treg/application/call/service.py
   - tests/test_org_traffic.py
+  - tests/test_request_cpu.py
   - tests/test_org_concurrency.py
 related:
   - architecture/org-flow-control.md
@@ -56,6 +58,21 @@ are not aggregated. A sponsored forward refused by the main service supplies its
 to the MCP request line without a caller lookup. Children (routing, verification, overflow, hub
 steps) never count as roots;
 direct `/hub/run`, provider-resource, arena and background work are out of scope.
+
+## CPU by kind of request
+
+With `TREG_REQUEST_CPU_LOG` on (off by default), each web worker writes one `request_cpu` line a
+minute. It answers which requests use the event loop's one core, which no per-process figure can.
+
+- `kinds` maps a kind to `[requests ended, CPU ms]`: `call`, `call routed` (`treg.*`), `table`,
+  `mcp <tool or method>`, else the route template. Names come from fixed sets, never from a request.
+- `infra.request_cpu` wraps every task on the loop and charges each step to the request whose context
+  the task inherited, so children and work left running behind an answer count as that request's.
+  Work still running a full window after its request ended is `background`, as are the server's own
+  workers. A request the app sends itself in process (MCP) is part of the outer one.
+- `loop_ms` is all CPU of the loop's thread; `outside_tasks_ms` is the part no task ran: socket reads
+  and TLS, HTTP parsing, database rows decoded as they arrive. `process_ms` adds the other threads.
+- A request that spans two windows is counted where it ended; its CPU stays where it was used.
 
 ## Failed child attempts
 

@@ -33,6 +33,11 @@ def _drop_present(connection) -> None:
 
 async def _drop_everything() -> None:
     async with db._engine.begin() as connection:
+        if connection.dialect.name == "postgresql":
+            # A background read an earlier test left behind stays open when that test's loop ends.
+            await connection.execute(text(
+                "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = current_database() "
+                "AND pid <> pg_backend_pid() AND state LIKE 'idle in transaction%'"))
         await connection.run_sync(_drop_present)
         await connection.execute(text("DROP TABLE IF EXISTS alembic_version"))
 
@@ -44,7 +49,14 @@ async def _upgrade_to(revision: str) -> None:
 
 
 def _autogenerate_diff(connection) -> list[Any]:
-    context = MigrationContext.configure(connection)
+    # `callrecord_partitioned` (alembic 0165) is staging for a later swap, and a week partition is
+    # storage created by `application.call_record_partitions`; neither is a model table.
+    partitions = set()
+    if connection.dialect.name == "postgresql":
+        partitions = set(connection.execute(text(
+            "SELECT inhrelid::regclass::text FROM pg_inherits")).scalars()) | {"callrecord_partitioned"}
+    context = MigrationContext.configure(connection, opts={
+        "include_name": lambda name, kind, parents: kind != "table" or name not in partitions})
     return compare_metadata(context, SQLModel.metadata)
 
 

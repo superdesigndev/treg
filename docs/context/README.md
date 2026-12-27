@@ -16,7 +16,7 @@ Regenerate this index with `python3 .agents/skills/tools-registry-context/script
 | [Archive - versioned history and cache admission](architecture/archive.md) | building |
 | [Auth & secrets - injectors, encryption, OAuth freshness, health](architecture/auth-secrets.md) | shipped |
 | [Call events - one pseudonymous event per call, to an Iceberg table outside Postgres](architecture/call-events.md) | shipped |
-| [Catalog schema - the strict models every catalog reader shares, in today's spelling and v2](architecture/catalog-schema.md) | building |
+| [Catalog schema - the strict models every catalog reader shares](architecture/catalog-schema.md) | building |
 | [Endpoint catalog - what you can DO with a connected key, and which provider should do it](architecture/catalog.md) | shipped |
 | [Application composition and deployment roles](architecture/composition.md) | shipped |
 | [Data model — the registry tables, async DB, audit writer](architecture/data-model.md) | shipped |
@@ -33,11 +33,13 @@ Regenerate this index with `python3 .agents/skills/tools-registry-context/script
 | [Media hosting - reference files a vendor can fetch (`treg host`)](architecture/media.md) | shipped |
 | [Money - prepaid balance, the ledger, Stripe, and the reports that check it](architecture/money.md) | shipped |
 | [Multi-tenancy - orgs, memberships, invites, per-org scoping](architecture/multi-tenancy.md) | shipped |
+| [Old calls - call records before a fixed line are read from an operator's ClickHouse](architecture/old-calls.md) | built, off until an address is configured |
 | [Exact organization and endpoint call allowances](architecture/org-endpoint-quota.md) | shipped |
 | [Org admission - published pause, rate and concurrency limits, with optional defaults](architecture/org-flow-control.md) | shipped |
 | [Process-local organization traffic logs](architecture/org-traffic.md) | shipped |
 | [Policy extensions - decision points a private abuse policy can plug into](architecture/policy-extensions.md) | shipped |
 | [The proxy - faithful credential-injecting relay + tool resolution](architecture/proxy-model.md) | shipped |
+| [Public skills - a skill site's list in search and get](architecture/public-skills.md) | shipped |
 | [Replay - recorded exchanges re-run through one checkout's billing, outcome and routing code](architecture/replay.md) | shipped |
 | [Route rules - a published provider order per segment of a routed capability](architecture/route-rules.md) | building |
 | [SDKs - thin TypeScript and Python clients over the HTTP API, released apart from the CLI](architecture/sdks.md) | building |
@@ -47,6 +49,7 @@ Regenerate this index with `python3 .agents/skills/tools-registry-context/script
 | [People opt-out list - the request check and the answer rule](architecture/suppression.md) | shipped |
 | [The table layer - one call, answered as rows and columns (`/table/`)](architecture/table.md) | shipped |
 | [Async tasks - `/tasks/{call_id}` follows the task an async call started](architecture/tasks.md) | building |
+| [Team accounts - treg's account at a provider, one per team, opened by treg](architecture/team-accounts.md) | building |
 | [Workbench table storage](architecture/workbench-storage.md) | foundational |
 
 ## Interfaces (API · CLI · skill)

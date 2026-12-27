@@ -46,6 +46,9 @@ async def test_org_delete_clears_EVERY_org_scoped_table(clients):
     assert without_foreign_key - after_guard_only <= covered
     assert not any(fk.column.table.name == "org" for model in ORG_ROWS_WITHOUT_FOREIGN_KEY
                    for fk in model.__table__.foreign_keys)
+    # The one table that must outlive the team: it tells copies outside the database of the deletion.
+    assert "CallRecordRemoval" not in covered | without_foreign_key
+    assert not m.CallRecordRemoval.__table__.foreign_keys
     # And there is only ONE list: a reaper that names its own tables misses the next one added.
     from treg.application.onboard import demo
 

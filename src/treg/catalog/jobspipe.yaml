@@ -25,7 +25,6 @@ endpoints:
     added: '2026-11-14'
     domain: jobs
     capability: companies.jobs.search
-    platform: companies
     scope: any_account
     method: POST
     path: /v1/jobs/search
@@ -74,7 +73,6 @@ endpoints:
     added: '2026-11-14'
     domain: jobs
     capability: companies.jobs.new
-    platform: companies
     scope: any_account
     method: POST
     path: /v1/jobs/search
@@ -112,7 +110,6 @@ endpoints:
     added: '2026-11-14'
     domain: jobs
     capability: companies.jobs.detail
-    platform: companies
     scope: any_account
     method: POST
     path: /v1/jobs/search
@@ -146,7 +143,6 @@ endpoints:
     added: '2026-11-14'
     domain: jobs
     capability: companies.jobs
-    platform: companies
     scope: any_account
     method: POST
     path: /v1/jobs/search
@@ -183,7 +179,6 @@ endpoints:
     added: '2026-11-14'
     domain: jobs
     capability: companies.jobs.search.count
-    platform: companies
     scope: any_account
     method: POST
     path: /v1/jobs/export/estimate
@@ -209,7 +204,6 @@ endpoints:
     kind: utility
     domain: jobs
     capability: companies.autocomplete
-    platform: companies
     scope: any_account
     method: GET
     path: /v1/companies/suggest
@@ -228,7 +222,6 @@ endpoints:
     added: '2026-11-14'
     domain: jobs
     capability: companies.search
-    platform: companies
     scope: any_account
     method: POST
     path: /v1/jobs/companies
@@ -261,7 +254,6 @@ endpoints:
     added: '2026-11-14'
     domain: jobs
     capability: jobs.salary.benchmark
-    platform: jobs
     scope: any_account
     method: POST
     path: /v1/insights/salary/benchmark
@@ -291,7 +283,6 @@ endpoints:
     added: '2026-11-14'
     domain: jobs
     capability: companies.tech_stack
-    platform: companies
     scope: any_account
     method: GET
     path: /v1/companies/{key}/technologies

@@ -1,0 +1,128 @@
+{
+  "data": {
+    "uuid": "00000l1",
+    "funding_detail": {
+      "investors": [
+        {
+          "name": "Robinhood Ventures Fund I",
+          "date_of_entry": {
+            "day": 24,
+            "year": 2026,
+            "month": 6
+          },
+          "rounds_participated": [
+            {
+              "code": "series_unknown",
+              "label": "Series Unknown"
+            }
+          ]
+        },
+        {
+          "name": "Fidelity",
+          "type": {
+            "code": "private",
+            "label": "Private"
+          },
+          "uuid": "00002k3",
+          "website": "https://www.fidelity.com",
+          "date_of_entry": {
+            "day": 20,
+            "year": 2025,
+            "month": 8
+          },
+          "rounds_participated": [
+            {
+              "code": "secondary_market",
+              "label": "Secondary Market"
+            }
+          ]
+        },
+        "… 8 more item(s) truncated"
+      ],
+      "funding_rounds": [
+        {
+          "id": "funding_00000l1_2026-06-24_a7f3ae",
+          "date": {
+            "day": 24,
+            "year": 2026,
+            "month": 6
+          },
+          "news": [
+            {
+              "url": "https://fxnewsgroup.com/forex-news/retail-forex/robinhood-ventures-puts-25-million-into-ai-design-tool-canva/",
+              "title": "Robinhood Ventures puts $25 million into AI design tool Canva",
+              "publisher": "fxnewsgroup"
+            },
+            {
+              "url": "https://www.investing.com/news/stock-market-news/robinhood-ventures-invests-25m-in-design-platform-canva-93CH-4761104",
+              "title": "Robinhood Ventures invests $25M in design platform Canva By Investing.com",
+              "publisher": "investing"
+            },
+            "… 1 more item(s) truncated"
+          ],
+          "round": {
+            "code": "series_unknown",
+            "label": "Series Unknown"
+          },
+          "status": "closed",
+          "investors": [
+            {
+              "name": "Robinhood Ventures Fund I",
+              "lead_investor": true
+            }
+          ],
+          "amount_usd": 25000000,
+          "total_investors": 1
+        },
+        {
+          "id": 5660,
+          "date": {
+            "day": 20,
+            "year": 2025,
+            "month": 8
+          },
+          "round": {
+            "code": "secondary_market",
+            "label": "Secondary Market"
+          },
+          "investors": [
+            {
+              "name": "Fidelity",
+              "type": {
+                "code": "private",
+                "label": "Private"
+              },
+              "uuid": "00002k3",
+              "lead_investor": true
+            },
+            {
+              "name": "J.P. Morgan Asset Management",
+              "type": {
+                "code": "private",
+                "label": "Private"
+              },
+              "uuid": "0000bcq",
+              "lead_investor": false
+            },
+            "… 1 more item(s) truncated"
+          ],
+          "total_investors": 3
+        },
+        "… 8 more item(s) truncated"
+      ],
+      "funding_overview": {
+        "funding_stage": {
+          "code": "private_equity",
+          "label": "Private Equity"
+        },
+        "last_funding_date": {
+          "day": 24,
+          "year": 2026,
+          "month": 6
+        },
+        "total_funding_usd": 2533450682
+      }
+    }
+  },
+  "credits_consumed": 3.0
+}

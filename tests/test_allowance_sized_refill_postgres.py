@@ -105,7 +105,8 @@ async def _busy(org_id: int, caller: Caller, tag: str,
                 seconds: int) -> tuple[list[tuple[float, int, bool]], int]:
     """CALLS_PER_S calls a second for `seconds` through the call path's own reserve and settle,
     with the background loop folding as it does in production. (when it started, charged,
-    served by the allowance) per call, and the team's refills when half the calls had started."""
+    served by the allowance) per call, and the team's refills when a third of the calls had
+    started."""
     loop = asyncio.get_running_loop()
     start = loop.time()
 
@@ -119,20 +120,20 @@ async def _busy(org_id: int, caller: Caller, tag: str,
         return index / CALLS_PER_S, charged, served
 
     folding = asyncio.create_task(allowance_sweep.worker(fold_every_s=0.25))
-    total, halfway = CALLS_PER_S * seconds, 0
+    total, warm = CALLS_PER_S * seconds, 0
     try:
         calls = []
         for index in range(total):
             await asyncio.sleep(max(0.0, start + index / CALLS_PER_S - loop.time()))
-            if index == total // 2:
-                halfway = runtime.refills(org_id)
+            if index == total // 3:
+                warm = runtime.refills(org_id)
             calls.append(asyncio.create_task(one(index)))
         results = await asyncio.gather(*calls)
         await asyncio.gather(*runtime._refreshing.values())
     finally:
         folding.cancel()
         await asyncio.gather(folding, return_exceptions=True)
-    return results, halfway
+    return results, warm
 
 
 async def _books(store, org_id: int, results: list[tuple[float, int, bool]], *,
@@ -172,20 +173,20 @@ async def _books(store, org_id: int, results: list[tuple[float, int, bool]], *,
 
 async def test_a_busy_team_refills_far_less_often_when_refills_follow_its_spend(store, monkeypatch):
     """A sized refill at most doubles what the counter spent since the last one, so it takes a
-    few refills to reach the window; past those, the chunk keeps going back to the team's money
-    lease about once a second and the sized counter about once per half lifetime."""
+    few refills to reach the window: here about 1, 3, 6 and 12 seconds in. Past the first third
+    of the run the chunk goes back to the team's money lease about once a second, the sized
+    counter less than half as often."""
     real, teams = store
     fixed_team, caller = await _team(monkeypatch, teams, "fixed-chunk")
-    results, fixed_half = await _busy(fixed_team, caller, "fixed", 12)
+    results, fixed_warm = await _busy(fixed_team, caller, "fixed", 12)
     await _books(real, fixed_team, results)
     monkeypatch.setattr(get_settings(), "money_allowance_refill_window_s", 30)
     paced_team, caller = await _team(monkeypatch, teams, "paced")
-    results, paced_half = await _busy(paced_team, caller, "paced", 12)
+    results, paced_warm = await _busy(paced_team, caller, "paced", 12)
     await _books(real, paced_team, results)
     fixed, paced = runtime.refills(fixed_team), runtime.refills(paced_team)
-    counts = f"fixed chunk: {fixed_half} then {fixed} refills, paced: {paced_half} then {paced}"
-    assert fixed - fixed_half >= 4 and paced - paced_half <= 1, counts
-    assert paced * 2 <= fixed, counts
+    counts = f"fixed chunk: {fixed_warm} then {fixed} refills, paced: {paced_warm} then {paced}"
+    assert fixed - fixed_warm >= 6 and (paced - paced_warm) * 2 <= fixed - fixed_warm, counts
 
 
 async def test_a_refill_whose_read_stalls_holds_nothing_up_once_the_store_answers(

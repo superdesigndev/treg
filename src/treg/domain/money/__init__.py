@@ -45,6 +45,8 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from datetime import datetime, timedelta, timezone
+from fractions import Fraction
+from functools import lru_cache
 from typing import NamedTuple
 
 from sqlalchemy import case, delete, func, literal_column, or_, update
@@ -120,15 +122,24 @@ def _id() -> str:
     return new_id()
 
 
+@lru_cache(maxsize=16)
+def margin_ratio(margin: float) -> tuple[int, int]:
+    """The multiplier `1 + margin` as an exact integer fraction `(numerator, denominator)`.
+
+    The rate is read as the decimal it is configured as (0.1 is one tenth), not as the binary
+    float nearest to it, so every amount is computed in integers."""
+    rate = Fraction(str(margin))
+    return rate.numerator + rate.denominator, rate.denominator
+
+
 def with_margin(cost_micro: int) -> int:
-    """Provider cost → what the org is charged, in micro-USD. Rounds UP (int + 1 on any remainder):
+    """Provider cost → what the org is charged, in micro-USD. Rounds UP on any remainder:
     never charge less than the call cost us, and a sub-micro remainder is not representable."""
     margin = get_settings().platform_margin
     if margin <= 0:
         return int(cost_micro)
-    scaled = int(cost_micro) * (1.0 + margin)
-    whole = int(scaled)
-    return whole + 1 if scaled > whole else whole
+    numerator, denominator = margin_ratio(margin)
+    return -(-int(cost_micro) * numerator // denominator)
 
 
 def usd(amount_micro: int) -> float:
@@ -976,6 +987,35 @@ def record_free_tag_calls_in_transaction(db: AsyncSession, org_id: int, call_id:
                         settled=True, created_at=now))
 
 
+async def holdless_calls(db: AsyncSession, org_id: int, call_ids: list[str],
+                         tags: dict[str, str] | None) -> set[str]:
+    """Which of these are free calls served without a hold, carrying every one of `tags`: known
+    by their tag rows alone. A call with a ledger entry is judged by that entry's own tags."""
+    rows = (await db.execute(select(TagSpend.hold_id, TagSpend.dim, TagSpend.val).where(
+        TagSpend.org_id == org_id, TagSpend.hold_id.in_(call_ids),
+        ~select(LedgerEntry.id).where(LedgerEntry.org_id == org_id,
+                                      LedgerEntry.call_id == TagSpend.hold_id).exists()))).all()
+    found: dict[str, dict[str, str]] = {}
+    for call_id, dim, val in rows:
+        found.setdefault(call_id, {})[dim] = val
+    wanted = (tags or {}).items()
+    return {call_id for call_id, own in found.items() if wanted <= own.items()}
+
+
+async def charged_micro(db: AsyncSession, org_id: int, call_ids: Sequence[str]) -> dict[str, int]:
+    """What each of these calls cost the team: its `settle` entry, 0 once its hold was released, or
+    its charge while that waits to be applied. One with none of these is left out."""
+    # The queue first: a fold moves a charge into the ledger in one transaction, so a call is in the
+    # first read or the second, and the entry wins when it is in both.
+    queued = (await db.execute(select(CallCharge.call_id, CallCharge.amount_micro).where(
+        CallCharge.org_id == org_id, CallCharge.call_id.in_(call_ids)))).tuples().all()
+    settled = case((LedgerEntry.kind == "settle", -LedgerEntry.amount_micro), else_=0)
+    entries = (await db.execute(select(LedgerEntry.call_id, func.sum(settled)).where(
+        LedgerEntry.org_id == org_id, LedgerEntry.call_id.in_(call_ids),
+        LedgerEntry.kind.in_(("settle", "release"))).group_by(LedgerEntry.call_id))).tuples().all()
+    return {**dict(queued), **{call_id: int(amount) for call_id, amount in entries}}
+
+
 async def tag_calls_since(db: AsyncSession, org_id: int, dim: str, val: str, since: datetime) -> int:
     """How many billable calls one tag has made since `since`.
 
@@ -1150,6 +1190,15 @@ async def entries_of(db: AsyncSession, org_id: int, *, limit: int = 50, offset: 
         .offset(offset).limit(limit)
     )).scalars().all()
     return list(rows)
+
+
+async def noted_credits_of(db: AsyncSession, org_id: int, *, limit: int = 20) -> list[LedgerEntry]:
+    """The team's credits that carry a `customer_note`, newest first."""
+    note = LedgerEntry.meta["customer_note"].as_string()
+    return list((await db.execute(
+        select(LedgerEntry).where(LedgerEntry.org_id == org_id, LedgerEntry.kind == "grant", note.is_not(None))
+        .order_by(LedgerEntry.created_at.desc(), LedgerEntry.id.desc()).limit(limit)
+    )).scalars().all())
 
 
 async def open_holds_of(db: AsyncSession, org_id: int) -> list[Hold]:
