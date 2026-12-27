@@ -38,11 +38,6 @@
           "url": "https://www.glassdoor.com/Job/jobs.htm?sc.keyword=rust+developer"
         }
       ],
-      "remaining_before": {
-        "concurrent": 99,
-        "requests": 192,
-        "search": 3000
-      },
       "units": 2
     },
     "version": 1

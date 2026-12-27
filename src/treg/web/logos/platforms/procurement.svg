@@ -1,0 +1,9 @@
+<svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Public procurement">
+  <!-- Not a brand: government tenders and contracts, drawn as a document with a seal. -->
+  <path fill="#4A6FA5" d="M6 2.5h8.2L19 7.3V20c0 .8-.7 1.5-1.5 1.5h-11C5.7 21.5 5 20.8 5 20V4c0-.8.7-1.5 1-1.5z"/>
+  <path fill="#fff" opacity=".55" d="M14 2.5V7c0 .4.3.7.7.7H19z"/>
+  <rect x="8" y="10" width="8" height="1.4" rx=".7" fill="#fff"/>
+  <rect x="8" y="12.9" width="6" height="1.4" rx=".7" fill="#fff"/>
+  <circle cx="14.6" cy="17.4" r="2.3" fill="#fff"/>
+  <circle cx="14.6" cy="17.4" r="1.2" fill="#4A6FA5"/>
+</svg>

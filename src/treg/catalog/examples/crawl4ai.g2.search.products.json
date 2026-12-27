@@ -38,11 +38,6 @@
           "url": "https://www.g2.com/search/products?query=crm&max=20"
         }
       ],
-      "remaining_before": {
-        "concurrent": 1499,
-        "requests": 1996,
-        "search": 0
-      },
       "units": 2
     },
     "version": 1

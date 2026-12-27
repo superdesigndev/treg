@@ -1,0 +1,108 @@
+{
+  "data": {
+    "meta": {
+      "blocked": [],
+      "elapsed_ms": 2462,
+      "from_cache": false,
+      "llm_calls": 0,
+      "pages_fetched": 1,
+      "partial": false,
+      "warnings": [
+        "module: boamp-tenders: 50 of 188 notices read from today, 50 rows so far"
+      ]
+    },
+    "recipe": "boamp-tenders",
+    "usage": {
+      "boxes": [
+        "gate",
+        "recipe"
+      ],
+      "cache": "miss",
+      "engine": "recipe",
+      "lines": [
+        {
+          "about": "the call",
+          "boxes": [
+            "gate"
+          ],
+          "cache": "miss",
+          "call": "recipes",
+          "engine": "gate",
+          "units": 1
+        },
+        {
+          "attempts": 1,
+          "cache": "api",
+          "call": "scrape",
+          "engine": "api",
+          "units": 1,
+          "url": "https://data.opendatasoft.com/…"
+        }
+      ],
+      "units": 2
+    },
+    "version": 1
+  },
+  "next_cursor": "c1.sin.ARvHpDcT9wMKqBotwF2OHOoHYmZ9bwPYUxTsZK7K-HEQ6goRxU5rqkbyYjW1szTCwODfcDicNXA4F4V8sX20OJXKDc72P9oRyrngQHnIzqUKHgrhjoUDWeuDObdisVF-keC4cStB5uD716C_fE000tSR5O7zM6Cmj3KC8slhchFFcabnqqdqso275POzVHucfFugngy90A3FLIqx14wT6oCRYZOOKppEEgBHuk_P968",
+  "request_id": "req_c00f18e55ea5825b",
+  "rows": [
+    {
+      "source_id": "26-124552",
+      "source": "boamp",
+      "title": "FOURNITURE, TRANSPORT ET MISE EN OEUVRE DE GRAVES EMULSION",
+      "description": "La présente consultation concerne la fourniture, transport et la mise en oeuvre de graves émulsion pour reprofilage des voies communautaires sur le territoire de la Communauté de Communes du Pays de Lure (23 communes).\n\nLe marché commence à la date de l'accusé de réception de sa notification jusqu'au 31/12/2027.\nIl est renouvelable 2 fois par reconduction expresse par période de 12 mois.\n\n- Montant  minimum pour la période initiale : 100 000 euros HT \n- Montant maximum pour la période initiale :… [1177 chars total]",
+      "language": "fr",
+      "buyer": "Communauté de Communes du Pays de Lure",
+      "country": "FR",
+      "place": "70",
+      "status": "open",
+      "notice_type": "Avis de marché",
+      "published": "2026-12-23",
+      "deadline": "2027-01-29T12:00:00+01:00",
+      "value": null,
+      "currency": null,
+      "value_kind": null,
+      "winners": null,
+      "category_codes": [
+        "45233141"
+      ],
+      "category_scheme": "cpv",
+      "category": "Voirie",
+      "procedure_id": null,
+      "ted_id": null,
+      "url": "https://www.boamp.fr/pages/avis/?q=idweb:26-124552"
+    },
+    {
+      "source_id": "26-124009",
+      "source": "boamp",
+      "title": "RELANCE MARCHE PUBLIC DE TRANSPORT SCOLAIRE DE LA COMMUNE DE SAINT-DENIS – LOT K",
+      "description": "La présente consultation concerne les conditions d'exploitation des services de transports des élèves résidant sur le territoire de la CINOR, principalement sur la commune de Saint-Denis et de façon complémentaire sur les autres communes limitrophes, et fréquentant différents établissements scolaires situés sur le département de la Réunion tels que décrits dans le dossier technique joint en annexe du cahier des clauses particulières. La valeur estimée mentionnée à la rubrique 2.1.3 du présent av… [570 chars total]",
+      "language": "fr",
+      "buyer": "COMMUNAUTE INTERCOMMUNALE NORD REUNION",
+      "country": "FR",
+      "place": "974",
+      "status": "open",
+      "notice_type": "Avis de marché",
+      "published": "2026-12-23",
+      "deadline": "2027-02-12T12:00:00+04:00",
+      "value": 1590761.1,
+      "currency": "EUR",
+      "value_kind": "estimated",
+      "winners": null,
+      "category_codes": [
+        "60130000"
+      ],
+      "category_scheme": "cpv",
+      "category": "Prestations de services",
+      "procedure_id": "9b771ea5-bb6f-4344-bd2a-6fa168df7736",
+      "ted_id": null,
+      "url": "https://www.boamp.fr/pages/avis/?q=idweb:26-124009"
+    },
+    "… 1 more item(s) truncated"
+  ],
+  "took_ms": 2464,
+  "tool": "boamp-tenders",
+  "usage": {
+    "credits": 0.64
+  }
+}

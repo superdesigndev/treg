@@ -17,7 +17,6 @@ endpoints:
   - id: marketstack.eod
     domain: stocks
     capability: stocks.eod.history
-    platform: stocks
     scope: any_account
     method: GET
     path: /eod
@@ -42,7 +41,6 @@ endpoints:
   - id: marketstack.eod.latest
     domain: stocks
     capability: stocks.eod.latest
-    platform: stocks
     scope: any_account
     method: GET
     path: /eod/latest
@@ -62,7 +60,6 @@ endpoints:
   - id: marketstack.intraday
     domain: stocks
     capability: stocks.intraday
-    platform: stocks
     scope: any_account
     method: GET
     path: /intraday
@@ -86,7 +83,6 @@ endpoints:
   - id: marketstack.tickers
     domain: stocks
     capability: stocks.tickers.search
-    platform: stocks
     scope: any_account
     method: GET
     path: /tickers
@@ -98,7 +94,9 @@ endpoints:
         limit: {type: integer, required: false, note: "default 100, max 1000"}
         offset: {type: integer, required: false}
     test_request: {queryParams: {search: "apple", limit: "3"}}
-    cost: {type: per_call, value: 1, currency: credit, per: 1, unit: call, source_url: "https://marketstack.com/product", checked: "2026-11-30", confidence: documented}
+    price: {value: '1', currency: credit, per: 1, unit: call}
+    provenance: {source: docs, source_url: "https://marketstack.com/product", checked: '2026-11-30', confidence: documented}
+    bill: {miss: charged, error: charged}
     verified: 2026-08-15
     added: '2026-08-16'
     example_response: examples/marketstack.tickers.json
@@ -106,7 +104,6 @@ endpoints:
   - id: marketstack.exchanges
     domain: stocks
     capability: stocks.exchanges.list
-    platform: stocks
     scope: any_account
     method: GET
     path: /exchanges
@@ -118,7 +115,9 @@ endpoints:
         limit: {type: integer, required: false}
         offset: {type: integer, required: false}
     test_request: {queryParams: {limit: "3"}}
-    cost: {type: per_call, value: 1, currency: credit, per: 1, unit: call, source_url: "https://marketstack.com/product", checked: "2026-11-30", confidence: documented}
+    price: {value: '1', currency: credit, per: 1, unit: call}
+    provenance: {source: docs, source_url: "https://marketstack.com/product", checked: '2026-11-30', confidence: documented}
+    bill: {miss: charged, error: charged}
     verified: 2026-08-15
     added: '2026-08-16'
     example_response: examples/marketstack.exchanges.json
@@ -126,7 +125,6 @@ endpoints:
   - id: marketstack.splits
     domain: stocks
     capability: stocks.actions.splits
-    platform: stocks
     scope: any_account
     method: GET
     path: /splits
@@ -149,7 +147,6 @@ endpoints:
   - id: marketstack.dividends
     domain: stocks
     capability: stocks.actions.dividends
-    platform: stocks
     scope: any_account
     method: GET
     path: /dividends

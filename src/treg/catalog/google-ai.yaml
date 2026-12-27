@@ -17,7 +17,6 @@ limits: "Synchronous: one generateContent call takes about 25-70 seconds and ans
 endpoints:
   - id: google-ai.image-gen.gemini-3-pro-image
     capability: image-gen.gemini-3-pro-image.generate
-    platform: image-gen
     domain: models
     scope: any_account
     method: POST
@@ -56,27 +55,30 @@ endpoints:
       pathParams: {model: gemini-3-pro-image}
       queryParams: {fields: "candidates(content(parts(text,inlineData)),finishReason),usageMetadata,modelVersion,responseId,promptFeedback"}
       body: {contents: [{parts: [{text: "A clean editorial illustration of a paper airplane."}]}], generationConfig: {responseModalities: [IMAGE], imageConfig: {imageSize: 1K, aspectRatio: "1:1"}}}
-    cost:
-      type: per_success
+    price:
       table:
-        - {when: {body.generationConfig.imageConfig.imageSize: 1K}, value: 0.15}
-        - {when: {body.generationConfig.imageConfig.imageSize: 2K}, value: 0.15}
-        - {when: {body.generationConfig.imageConfig.imageSize: 4K}, value: 0.26}
-      fallback: {value: 0.26, note: "One 4K image with its prompt, thinking and reference-image tokens; the reported token meters settle."}
+        - {when: [{path: body.generationConfig.imageConfig.imageSize, op: equals, value: 1K}], value: '0.15'}
+        - {when: [{path: body.generationConfig.imageConfig.imageSize, op: equals, value: 2K}], value: '0.15'}
+        - {when: [{path: body.generationConfig.imageConfig.imageSize, op: equals, value: 4K}], value: '0.26'}
+      fallback:
+        value: '0.26'
+        note: One 4K image with its prompt, thinking and reference-image tokens; the reported token meters settle.
       currency: USD
-      settle: usage
+      note: 'Token-metered at Google''s paid-tier rates: input $2/M, text and thinking output $12/M, image output $120/M (the image term adds $108/M on top of candidatesTokenCount, which already counts it at $12/M). One 1K or 2K image is 1,120 image tokens ($0.1344), a 4K image 2,000 ($0.24); a reference image adds about 258 input tokens. The row is the hold; usageMetadata settles. A blocked image answers HTTP 200 with finishReason IMAGE_SAFETY, empty content and no image: live, it settled its prompt and thinking tokens only ($0.003956), not the hold. Check finishReason before reading parts.'
+    provenance:
+      source: docs
+      source_url: https://ai.google.dev/gemini-api/docs/pricing
+      checked: '2026-09-29'
+      confidence: documented
+    settle:
       usage:
         unit: usd
         terms:
-          - {path: usageMetadata.promptTokenCount, rate: 0.000002}
-          - {path: usageMetadata.candidatesTokenCount, rate: 0.000012}
-          - {path: usageMetadata.thoughtsTokenCount, rate: 0.000012}
-          - {path: "usageMetadata.candidatesTokensDetails[modality=IMAGE].tokenCount", rate: 0.000108}
-      source: docs
-      source_url: https://ai.google.dev/gemini-api/docs/pricing
-      checked: 2026-09-29
-      confidence: documented
-      note: "Token-metered at Google's paid-tier rates: input $2/M, text and thinking output $12/M, image output $120/M (the image term adds $108/M on top of candidatesTokenCount, which already counts it at $12/M). One 1K or 2K image is 1,120 image tokens ($0.1344), a 4K image 2,000 ($0.24); a reference image adds about 258 input tokens. The row is the hold; usageMetadata settles. A blocked image answers HTTP 200 with finishReason IMAGE_SAFETY, empty content and no image: live, it settled its prompt and thinking tokens only ($0.003956), not the hold. Check finishReason before reading parts."
+          - {path: response.usageMetadata.promptTokenCount, rate: '0.000002'}
+          - {path: response.usageMetadata.candidatesTokenCount, rate: '0.000012'}
+          - {path: response.usageMetadata.thoughtsTokenCount, rate: '0.000012'}
+          - path: response.usageMetadata.candidatesTokensDetails[modality=IMAGE].tokenCount
+            rate: '0.000108'
     verified: 2026-09-29
     added: '2026-09-29'
     example_response: examples/google-ai.image-gen.gemini-3-pro-image.json
@@ -84,7 +86,6 @@ endpoints:
 
   - id: google-ai.image-gen.gemini-3-1-flash-image
     capability: image-gen.gemini-3-1-flash-image.generate
-    platform: image-gen
     domain: models
     scope: any_account
     method: POST
@@ -154,7 +155,6 @@ endpoints:
 
   - id: google-ai.image-gen.gemini-nano-banana-3
     capability: image-gen.gemini-nano-banana-3.generate
-    platform: image-gen
     domain: models
     scope: any_account
     method: POST
@@ -229,7 +229,6 @@ endpoints:
 
   - id: google-ai.image-gen.gemini-nano-banana-2-1
     capability: image-gen.gemini-nano-banana-2-1.generate
-    platform: image-gen
     domain: models
     scope: any_account
     method: POST
@@ -297,7 +296,6 @@ endpoints:
 
   - id: google-ai.image-gen.gemini-3-1-flash-lite-image
     capability: image-gen.gemini-3-1-flash-lite-image.generate
-    platform: image-gen
     domain: models
     scope: any_account
     method: POST
@@ -333,25 +331,28 @@ endpoints:
       pathParams: {model: gemini-3.1-flash-lite-image}
       queryParams: {fields: "candidates(content(parts(text,inlineData)),finishReason),usageMetadata,modelVersion,responseId,promptFeedback"}
       body: {contents: [{parts: [{text: "A clean editorial illustration of a paper airplane."}]}], generationConfig: {responseModalities: [IMAGE], imageConfig: {imageSize: "1K", aspectRatio: "1:1"}}}
-    cost:
-      type: per_success
+    price:
       table:
-        - {when: {body.generationConfig.imageConfig.imageSize: "1K"}, value: 0.04}
-      fallback: {value: 0.04, note: "One 1K image with its prompt, text and reference-image tokens; the reported token meters settle."}
+        - {when: [{path: body.generationConfig.imageConfig.imageSize, op: equals, value: 1K}], value: '0.04'}
+      fallback:
+        value: '0.04'
+        note: One 1K image with its prompt, text and reference-image tokens; the reported token meters settle.
       currency: USD
-      settle: usage
+      note: 'Token-metered at Google''s paid-tier rates: input $0.25/M, text and thinking output $1.50/M, image output $30/M (the image term adds $28.50/M on top of candidatesTokenCount). Only 1K exists: live 2026-09-30, 512, 2K and 4K each answered 400 ''not supported for this model''. A 1K image reads 1,120 image tokens ($0.0336) plus about 400 text tokens; an answer is about 2.2 MB, so it is buffered, not spooled. The row is the hold; usageMetadata settles.'
+    provenance:
+      source: docs
+      source_url: https://ai.google.dev/gemini-api/docs/pricing
+      checked: '2026-09-30'
+      confidence: documented
+    settle:
       usage:
         unit: usd
         terms:
-          - {path: usageMetadata.promptTokenCount, rate: 0.00000025}
-          - {path: usageMetadata.candidatesTokenCount, rate: 0.0000015}
-          - {path: usageMetadata.thoughtsTokenCount, rate: 0.0000015}
-          - {path: "usageMetadata.candidatesTokensDetails[modality=IMAGE].tokenCount", rate: 0.0000285}
-      source: docs
-      source_url: https://ai.google.dev/gemini-api/docs/pricing
-      checked: 2026-09-30
-      confidence: documented
-      note: "Token-metered at Google's paid-tier rates: input $0.25/M, text and thinking output $1.50/M, image output $30/M (the image term adds $28.50/M on top of candidatesTokenCount). Only 1K exists: live 2026-09-30, 512, 2K and 4K each answered 400 'not supported for this model'. A 1K image reads 1,120 image tokens ($0.0336) plus about 400 text tokens; an answer is about 2.2 MB, so it is buffered, not spooled. The row is the hold; usageMetadata settles."
+          - {path: response.usageMetadata.promptTokenCount, rate: '0.00000025'}
+          - {path: response.usageMetadata.candidatesTokenCount, rate: '0.0000015'}
+          - {path: response.usageMetadata.thoughtsTokenCount, rate: '0.0000015'}
+          - path: response.usageMetadata.candidatesTokensDetails[modality=IMAGE].tokenCount
+            rate: '0.0000285'
     verified: 2026-09-30
     added: '2026-09-29'
     example_response: examples/google-ai.image-gen.gemini-3-1-flash-lite-image.json
@@ -359,7 +360,6 @@ endpoints:
 
   - id: google-ai.voice-gen.gemini-3-8-flash-tts
     capability: voice-gen.gemini-3-8-flash-tts.generate
-    platform: voice-gen
     domain: models
     scope: any_account
     method: POST
@@ -392,25 +392,24 @@ endpoints:
     test_request:
       pathParams: {model: gemini-3.8-flash-tts}
       body: {contents: [{parts: [{text: "Welcome to treg, the tool catalog for your agents.", speechMetadata: {style: cheerful}}]}], generationConfig: {responseModalities: [AUDIO], speechConfig: {voiceConfig: {prebuiltVoiceConfig: {voiceName: Kore}}}}}
-    cost:
-      type: per_success
-      value: 0.05
+    price:
+      value: '0.05'
+      currency: USD
       per: 1
       unit: call
-      fallback: {value: 0.05, note: "About 5,500 audio tokens (3.7 minutes); the reported token meters settle, and a long script may settle above it."}
-      currency: USD
-      settle: usage
+      note: 'Token-metered at Google''s paid-tier rates (through 2026-12-31): input $0.50/M, audio output $9/M, about 25 audio tokens a second ($0.00225 per 10 s). Live 2026-09-30 a 7.1 s line read 22 prompt and 228 audio tokens ($0.002063). A five-minute WAV is about 19 MB of base64 and is spooled. About 5,500 audio tokens (3.7 minutes); the reported token meters settle, and a long script may settle above it.'
+    provenance:
+      source: docs
+      source_url: https://ai.google.dev/gemini-api/docs/pricing
+      checked: '2026-09-30'
+      confidence: documented
+    settle:
       usage:
         unit: usd
         terms:
-          - {path: usageMetadata.promptTokenCount, rate: 0.0000005}
-          - {path: usageMetadata.candidatesTokenCount, rate: 0.000009}
-          - {path: usageMetadata.thoughtsTokenCount, rate: 0.000009}
-      source: docs
-      source_url: https://ai.google.dev/gemini-api/docs/pricing
-      checked: 2026-09-30
-      confidence: documented
-      note: "Token-metered at Google's paid-tier rates (through 2026-12-31): input $0.50/M, audio output $9/M, about 25 audio tokens a second ($0.00225 per 10 s). Live 2026-09-30 a 7.1 s line read 22 prompt and 228 audio tokens ($0.002063). A five-minute WAV is about 19 MB of base64 and is spooled."
+          - {path: response.usageMetadata.promptTokenCount, rate: '0.0000005'}
+          - {path: response.usageMetadata.candidatesTokenCount, rate: '0.000009'}
+          - {path: response.usageMetadata.thoughtsTokenCount, rate: '0.000009'}
     verified: 2026-09-30
     added: '2026-09-29'
     example_response: examples/google-ai.voice-gen.gemini-3-8-flash-tts.json
@@ -418,7 +417,6 @@ endpoints:
 
   - id: google-ai.voice-gen.gemini-3-8-flash-lite-tts
     capability: voice-gen.gemini-3-8-flash-lite-tts.generate
-    platform: voice-gen
     domain: models
     scope: any_account
     method: POST
@@ -451,25 +449,24 @@ endpoints:
     test_request:
       pathParams: {model: gemini-3.8-flash-lite-tts}
       body: {contents: [{parts: [{text: "Welcome to treg, the tool catalog for your agents.", speechMetadata: {style: cheerful}}]}], generationConfig: {responseModalities: [AUDIO], speechConfig: {voiceConfig: {prebuiltVoiceConfig: {voiceName: Kore}}}}}
-    cost:
-      type: per_success
-      value: 0.035
+    price:
+      value: '0.035'
+      currency: USD
       per: 1
       unit: call
-      fallback: {value: 0.035, note: "About 5,800 audio tokens (3.9 minutes); the reported token meters settle, and a long script may settle above it."}
-      currency: USD
-      settle: usage
+      note: 'Token-metered at Google''s paid-tier rates: input $0.50/M, audio output $6/M ($0.0015 per 10 s). Live 2026-09-30 a 7.5 s line read 22 prompt and 240 audio tokens ($0.001451). A five-minute WAV is about 19 MB of base64 and is spooled. About 5,800 audio tokens (3.9 minutes); the reported token meters settle, and a long script may settle above it.'
+    provenance:
+      source: docs
+      source_url: https://ai.google.dev/gemini-api/docs/pricing
+      checked: '2026-09-30'
+      confidence: documented
+    settle:
       usage:
         unit: usd
         terms:
-          - {path: usageMetadata.promptTokenCount, rate: 0.0000005}
-          - {path: usageMetadata.candidatesTokenCount, rate: 0.000006}
-          - {path: usageMetadata.thoughtsTokenCount, rate: 0.000006}
-      source: docs
-      source_url: https://ai.google.dev/gemini-api/docs/pricing
-      checked: 2026-09-30
-      confidence: documented
-      note: "Token-metered at Google's paid-tier rates: input $0.50/M, audio output $6/M ($0.0015 per 10 s). Live 2026-09-30 a 7.5 s line read 22 prompt and 240 audio tokens ($0.001451). A five-minute WAV is about 19 MB of base64 and is spooled."
+          - {path: response.usageMetadata.promptTokenCount, rate: '0.0000005'}
+          - {path: response.usageMetadata.candidatesTokenCount, rate: '0.000006'}
+          - {path: response.usageMetadata.thoughtsTokenCount, rate: '0.000006'}
     verified: 2026-09-30
     added: '2026-09-29'
     example_response: examples/google-ai.voice-gen.gemini-3-8-flash-lite-tts.json
@@ -477,7 +474,6 @@ endpoints:
 
   - id: google-ai.music-gen.lyria-3-5
     capability: music-gen.lyria-3-5.generate
-    platform: music-gen
     domain: models
     scope: any_account
     method: POST
@@ -487,7 +483,6 @@ endpoints:
     summary: "Compose a full song (about three minutes) from a text prompt with Lyria 3.5 on Google's own API; the MP3 returns inline as base64 with its lyrics or section markers."
     spooled_response: true
     # A generation Google refuses answers 200 without STOP; only a finished song is billed.
-    expect: {json_path: candidates.0.finishReason, equals: STOP}
     input:
       pathParams:
         model: {type: string, required: true, example: lyria-3.5, note: "treg's key runs only lyria-3.5; your own key can name another model."}
@@ -502,17 +497,18 @@ endpoints:
     test_request:
       pathParams: {model: lyria-3.5}
       body: {contents: [{parts: [{text: "An upbeat lo-fi hip hop instrumental with warm piano chords and soft vinyl crackle."}]}]}
-    cost:
-      type: per_success
-      value: 0.08
+    price:
+      value: '0.08'
+      currency: USD
       per: 1
       unit: call
-      currency: USD
+      note: $0.08 per song, flat. usageMetadata reports tokens but no audio meter and is not the bill. Live 2026-09-30 a prompt returned a 179 s, 192 kbps MP3 (4.3 MB, 5.7 MB as base64) in 36 s; longer songs approach the 8 MiB buffer, so the answer is spooled. Only a STOP answer is billed.
+    provenance:
       source: docs
       source_url: https://ai.google.dev/gemini-api/docs/pricing
-      checked: 2026-09-30
+      checked: '2026-09-30'
       confidence: documented
-      note: "$0.08 per song, flat. usageMetadata reports tokens but no audio meter and is not the bill. Live 2026-09-30 a prompt returned a 179 s, 192 kbps MP3 (4.3 MB, 5.7 MB as base64) in 36 s; longer songs approach the 8 MiB buffer, so the answer is spooled. Only a STOP answer is billed."
+    expect: {path: response.candidates.0.finishReason, op: equals, value: STOP}
     verified: 2026-09-30
     added: '2026-09-29'
     example_response: examples/google-ai.music-gen.lyria-3-5.json
@@ -520,7 +516,6 @@ endpoints:
 
   - id: google-ai.music-gen.lyria-3-clip
     capability: music-gen.lyria-3-clip.generate
-    platform: music-gen
     domain: models
     scope: any_account
     method: POST
@@ -530,7 +525,6 @@ endpoints:
     summary: "Compose a 30-second music clip from a text prompt with Lyria 3 Clip on Google's own API; the MP3 returns inline as base64."
     spooled_response: true
     # A generation Google refuses answers 200 without STOP; only a finished song is billed.
-    expect: {json_path: candidates.0.finishReason, equals: STOP}
     input:
       pathParams:
         model: {type: string, required: true, example: lyria-3-clip-preview, note: "treg's key runs only lyria-3-clip-preview; your own key can name another model."}
@@ -545,17 +539,18 @@ endpoints:
     test_request:
       pathParams: {model: lyria-3-clip-preview}
       body: {contents: [{parts: [{text: "An upbeat lo-fi hip hop instrumental with warm piano chords and soft vinyl crackle."}]}]}
-    cost:
-      type: per_success
-      value: 0.04
+    price:
+      value: '0.04'
+      currency: USD
       per: 1
       unit: call
-      currency: USD
+      note: $0.04 per 30-second clip, flat. Live 2026-09-30 a prompt returned a 30 s, 192 kbps MP3 (0.73 MB) in 14 s. Only a STOP answer is billed.
+    provenance:
       source: docs
       source_url: https://ai.google.dev/gemini-api/docs/pricing
-      checked: 2026-09-30
+      checked: '2026-09-30'
       confidence: documented
-      note: "$0.04 per 30-second clip, flat. Live 2026-09-30 a prompt returned a 30 s, 192 kbps MP3 (0.73 MB) in 14 s. Only a STOP answer is billed."
+    expect: {path: response.candidates.0.finishReason, op: equals, value: STOP}
     verified: 2026-09-30
     added: '2026-09-29'
     example_response: examples/google-ai.music-gen.lyria-3-clip.json
@@ -563,7 +558,6 @@ endpoints:
 
   - id: google-ai.video-understand.gemini-3-8-flash
     capability: video-understand.gemini-3-8-flash.generate
-    platform: video-understand
     domain: models
     scope: any_account
     method: POST

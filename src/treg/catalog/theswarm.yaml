@@ -19,7 +19,6 @@ endpoints:
   - id: theswarm.people.search
     added: '2026-12-15'
     capability: people.search
-    platform: people
     domain: contacts
     scope: any_account
     method: POST
@@ -43,7 +42,6 @@ endpoints:
   - id: theswarm.people.enrich
     added: '2026-12-15'
     capability: people.enrich
-    platform: people
     domain: contacts
     scope: any_account
     method: POST
@@ -71,7 +69,6 @@ endpoints:
   - id: theswarm.companies.search
     added: '2026-12-15'
     capability: companies.search
-    platform: companies
     domain: companies
     scope: any_account
     method: POST
@@ -94,7 +91,6 @@ endpoints:
   - id: theswarm.companies.enrich
     added: '2026-12-15'
     capability: companies.enrich
-    platform: companies
     domain: companies
     scope: any_account
     method: POST
@@ -121,7 +117,6 @@ endpoints:
   - id: theswarm.people.network.search
     added: '2026-12-15'
     capability: people.network.search
-    platform: people
     domain: contacts
     scope: own_account
     method: POST
@@ -143,7 +138,6 @@ endpoints:
   - id: theswarm.account.usage
     added: '2026-12-15'
     capability: account.usage
-    platform: account
     domain: account
     scope: own_account
     kind: account

@@ -1,0 +1,114 @@
+{
+  "data": [
+    {
+      "id": "3422506447952881",
+      "url": "https://www.facebook.com/ads/library/?id=3422506447952881",
+      "advertiser": {
+        "page_id": "15087023444",
+        "name": "Nike",
+        "avatar_url": "https://scontent-lga3-3.xx.fbcdn.net/v/t39.35426-6/913277567_1452153306410995_121221795579728436_n.jpg?stp=dst-jpg_s60x60_tt6&_nc_cat=111&_nc_map=urlgen_bucketless&ccb=1-7&_nc_sid=c53f8f&_nc_ohc=rg1J3d6b3lgQ7kNvwEo1W5Z&_nc_oc=AdoNUHr4ICu3iDb2SPXDuEDpvw3fwQSnEMh018Z4Yqa9pXxkzXf_KrKHV06CsFHf_4E&_nc_zt=14&_nc_ht=scontent-lga3-3.xx&_nc_gid=EcxQ-pycHEJDF22DtgE9fQ&_nc_ss=7b389&oh=00_AQWZOrBU5qGQa5GFfG-LUSF2nnnScNt58fy4PS2LM08pOA&oe=6B317F91",
+        "url": "https://www.facebook.com/nike"
+      },
+      "is_active": true,
+      "started_at": "2026-11-18T08:00:00.000Z",
+      "ended_at": null,
+      "publisher_platforms": [
+        "facebook",
+        "instagram"
+      ],
+      "media_type": "image",
+      "creatives": [
+        {
+          "body": "Get the gear not afraid to put in the work.",
+          "title": "Nike Air Monarch IV",
+          "description": null,
+          "caption": "nike.com",
+          "cta_text": "Shop Now",
+          "cta_type": "shop_now",
+          "link_url": "https://www.nike.com/t/air-monarch-iv-mens-workout-shoes-extra-wide-p8qNlT/416355-001?dplnk=member",
+          "image_urls": [
+            "https://scontent-lga3-3.xx.fbcdn.net/v/t39.35426-6/914352421_2065768810767905_7886145108256442527_n.jpg?_nc_cat=107&_nc_map=urlgen_bucketless&ccb=1-7&_nc_sid=c53f8f&_nc_ohc=w08LN7hYKb0Q7kNvwGoWJeL&_nc_oc=AdqNqt_EVnxllcE3mwpG5bIQeeips4g4PbzK-X_6y8cciLBeqnp8fljSyvPCxTVHf9s&_nc_zt=14&_nc_ht=scontent-lga3-3.xx&_nc_gid=EcxQ-pycHEJDF22DtgE9fQ&_nc_ss=7b389&oh=00_AQXvUIRYqsODFneTXKhmkbZTndK1_afwK665UmjOchhMyQ&oe=6B317393"
+          ],
+          "videos": []
+        },
+        {
+          "body": "Get the gear not afraid to put in the work.",
+          "title": "Nike Air Monarch IV",
+          "description": null,
+          "caption": "nike.com",
+          "cta_text": "Shop Now",
+          "cta_type": "shop_now",
+          "link_url": "https://www.nike.com/t/air-monarch-iv-mens-workout-shoes-p8qNlT/415445-001?dplnk=member",
+          "image_urls": [
+            "https://scontent-lga3-1.xx.fbcdn.net/v/t39.35426-6/911567576_1123003167001379_8684349797530710150_n.jpg?_nc_cat=109&_nc_map=urlgen_bucketless&ccb=1-7&_nc_sid=c53f8f&_nc_ohc=TJdFyqMaKvYQ7kNvwGEOEGR&_nc_oc=AdrTR96fCN3AoGIg2udrSRT4jbvDk5gsTUon7DpGOSmXaYjS2GSn94mCm5zW90QdjAY&_nc_zt=14&_nc_ht=scontent-lga3-1.xx&_nc_gid=EcxQ-pycHEJDF22DtgE9fQ&_nc_ss=7b389&oh=00_AQVUnY780nfmrHNz56TTqWF3j22hmAIF5zQlg1MtR7T4IQ&oe=6B316794"
+          ],
+          "videos": []
+        },
+        "… 4 more item(s) truncated"
+      ],
+      "variant_count": null,
+      "page_categories": [
+        "Sportswear"
+      ],
+      "reach": null,
+      "spend": null,
+      "impressions": null,
+      "platform_data": {
+        "display_format": "dpa",
+        "page_like_count": 39457167,
+        "contains_digitally_created_media": false
+      }
+    },
+    {
+      "id": "1550534860016399",
+      "url": "https://www.facebook.com/ads/library/?id=1550534860016399",
+      "advertiser": {
+        "page_id": "115939511520844",
+        "name": "Perfect themes",
+        "avatar_url": "https://scontent-lga3-1.xx.fbcdn.net/v/t39.35426-6/701421303_1593266515068546_6584706353812290058_n.jpg?stp=dst-jpg_s60x60_tt6&_nc_cat=102&_nc_map=urlgen_bucketless&ccb=1-7&_nc_sid=c53f8f&_nc_ohc=kNG4bdHf-nkQ7kNvwG3Xroh&_nc_oc=AdoLg4cyYpvkrCs60DnTuNoj811pjs5lqekL83_wkMe_Yg_VdrjMKnWjOlK_ky_2UEM&_nc_zt=14&_nc_ht=scontent-lga3-1.xx&_nc_gid=EcxQ-pycHEJDF22DtgE9fQ&_nc_ss=7b389&oh=00_AQUiee-YeqJ_eU_eQN_hDUAcVOZkhfMWyXDj6auBSFt_cQ&oe=6B3161EE",
+        "url": "https://www.facebook.com/100093512920259"
+      },
+      "is_active": true,
+      "started_at": "2026-05-19T07:00:00.000Z",
+      "ended_at": null,
+      "publisher_platforms": [
+        "facebook",
+        "instagram",
+        "… 3 more item(s) truncated"
+      ],
+      "media_type": "image",
+      "creatives": [
+        {
+          "body": "🔥🍭Themepack is a FREE and personalized APP😍 various styles of Theme💎 、Weather💖、Photo😊、Clock、Calendar to pick any widget to dress up your home screen！",
+          "title": "𝕊𝕦𝕡𝕖𝕣 𝕙𝕠𝕥 𝕨𝕚𝕕𝕘𝕖𝕥𝕤 𝕒𝕡𝕡 ！",
+          "description": null,
+          "caption": "play.google.com",
+          "cta_text": "Install now",
+          "cta_type": "install_mobile_app",
+          "link_url": "http://play.google.com/store/apps/details?id=com.iconchanger.widget.theme.shortcut",
+          "image_urls": [
+            "https://scontent-lga3-1.xx.fbcdn.net/v/t39.35426-6/700927950_933331229664450_6487763311056032772_n.jpg?_nc_cat=111&_nc_map=urlgen_bucketless&ccb=1-7&_nc_sid=c53f8f&_nc_ohc=XiBJ8_th2pwQ7kNvwFNZfIa&_nc_oc=Adr2fIhjxtmHYMp8DxNXnvv4LNItqV2TLlYtPvLDKx1kvEjh8smbzZKYT5_uxcEPfBw&_nc_zt=14&_nc_ht=scontent-lga3-1.xx&_nc_gid=EcxQ-pycHEJDF22DtgE9fQ&_nc_ss=7b389&oh=00_AQX_Zc8gAN26-UhHqdMB8hRqrUjd-oOLePgq2TmklEwQ6w&oe=6B315BFA"
+          ],
+          "videos": []
+        }
+      ],
+      "variant_count": null,
+      "page_categories": [
+        "Topic"
+      ],
+      "reach": null,
+      "spend": null,
+      "impressions": null,
+      "platform_data": {
+        "display_format": "image",
+        "page_like_count": 18421,
+        "contains_digitally_created_media": false
+      }
+    },
+    "… 28 more item(s) truncated"
+  ],
+  "pagination": {
+    "next_cursor": "Yx_eHTMzxqQMpisp5hz12A1AHZQypos8zY4-8vgqJHbr5UqS1cWUnhwdwDmT7fYOlLU-jol2vaswtnKfN6VjXrbf248UTUBtz8bV02R-aTWay--Wlh8BRHQVHbZ1jGdyoIanoQfaODSF1sHEEj1GBB1r9VcJrUp8OMZ0VrlxCdVOf-yoabwqqx6oWMA_x5RRGfkxLQACcACQehgIb3FGheTQUZsXp60IBKYmiyub13VcgwzhKLvSGy35o04gV8t7qtLyiXmIjn-o4I-qnjKfXj_RqbFvhpEeeANzwlQhNEU3_qAl9P4LP01G23dL-KvGg3aWPp9xvinuHhVjRNj3VKrC3Qiq3Gf7vBW-FxdhAmdaI9nevL-yrmlnb0muqwX2MEBTpuwpdyE0sVqeajl5Je217XDFOVreQktgwD_-jRNzgYt4atBzZeA79AzKZXc7h0comJQofZSUqUG5q_6dk09euDkaksk2mQZ3ziXW7F8OUK265Au0… [563 chars total]",
+    "has_more": true
+  }
+}

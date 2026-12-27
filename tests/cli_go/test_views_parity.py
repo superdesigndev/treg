@@ -304,3 +304,17 @@ def test_feedback_get(tmp_path, live, team, go_bin):
     assert same_stdout(py, go) and py.code == go.code == 1
     py, go = _pair(tmp_path, live.url, go_bin, ["feedback", "get", "abc"], config=_signed_in(team))
     assert py.code == go.code == 2
+
+
+@pytest.mark.parametrize("mode", ["text", "json"])
+def test_catalog_search_identifies_the_output_it_prints(tmp_path, go_bin, fake, mode):
+    envelope = {"data": {"results": []}, "text": "no results\n"}
+    fake.route("/catalog/search", Canned(200, {"X-Treg-View": "1"}, json.dumps(envelope).encode()))
+    flags = ["--json"] if mode == "json" else []
+    go = run([str(go_bin), *flags, "catalog", "search", "email"], home=_home_dir(tmp_path, "go", fake.url))
+    assert go.code == 0
+    assert fake.seen[-1].headers["x-treg-catalog-output"] == mode
+    if mode == "json":
+        assert json.loads(go.out) == envelope["data"]
+    else:
+        assert go.text == envelope["text"]

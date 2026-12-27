@@ -1582,35 +1582,12 @@ async def test_recordings_reach_the_endpoint_totals_in_one_batched_flush(
     assert (st.keys, st.snapshots) == (3, 3)
 
 
-async def test_a_subtraction_before_the_first_flush_is_not_lost(clients: AsyncClient, shadow, monkeypatch):
+@pytest.mark.parametrize("rolled_back_before", [False, True])
+async def test_a_subtraction_before_the_first_flush_is_not_lost(
+        clients: AsyncClient, shadow, monkeypatch, rolled_back_before):
     """Team deletion subtracts from the row directly. The first recording creates the row in its
-    own transaction, so an erase that lands before the flush still has a row to subtract from."""
-    import asyncio
-
-    from sqlalchemy import update
-
-    from tests.test_marketplace_call import _fake_relay
-    from treg.models import ArchiveEndpointStat
-
-    monkeypatch.setattr(call_service, "relay", _fake_relay(200, b'{"n": 1}'))
-    await clients.get(f"/call/{EP}?aweme_id=7")
-    await asyncio.gather(*list(archive._pending))
-    async with session_maker() as s:
-        await s.execute(update(ArchiveEndpointStat).where(ArchiveEndpointStat.endpoint_id == EP)
-                        .values(keys=ArchiveEndpointStat.keys - 1,
-                                snapshots=ArchiveEndpointStat.snapshots - 1))
-        await s.commit()
-    await archive.flush_stats()
-    async with session_maker() as s:
-        st = (await s.execute(select(ArchiveEndpointStat)
-                              .where(ArchiveEndpointStat.endpoint_id == EP))).scalars().one()
-    assert (st.keys, st.snapshots) == (0, 0)
-
-
-async def test_an_uncommitted_stat_row_is_not_trusted_by_the_next_recording(
-        clients: AsyncClient, shadow, monkeypatch):
-    """A recording whose transaction rolls back after creating the row must not mark the endpoint
-    as having one: the next recording creates it again, so an erase still has a row to hit."""
+    own transaction, so an erase that lands before the flush still has a row to subtract from. A
+    recording that rolled back after creating the row must not mark the endpoint as having one."""
     import asyncio
 
     from sqlalchemy import update
@@ -1619,10 +1596,11 @@ async def test_an_uncommitted_stat_row_is_not_trusted_by_the_next_recording(
     from treg.infra.db import background_session_maker
     from treg.models import ArchiveEndpointStat
 
-    async with background_session_maker() as s:
-        await archive._ensure_stat_row(s, endpoint_id=EP, provider="tikhub", pol="forbidden")
-        await s.rollback()
-    assert EP not in archive._stat_rows
+    if rolled_back_before:
+        async with background_session_maker() as s:
+            await archive._ensure_stat_row(s, endpoint_id=EP, provider="tikhub", pol="forbidden")
+            await s.rollback()
+        assert EP not in archive._stat_rows
 
     monkeypatch.setattr(call_service, "relay", _fake_relay(200, b'{"n": 1}'))
     await clients.get(f"/call/{EP}?aweme_id=7")
@@ -1847,7 +1825,6 @@ async def test_a_late_delta_adds_its_counts_but_not_its_older_fetch(
         assert (st.snapshots, st.newest_fetch, st.policy) == (4, datetime(2026, 1, 1), "forbidden")
 
 
-
 async def test_drain_stops_inside_its_budget_however_many_rows_are_busy(
         clients: AsyncClient, monkeypatch):
     """drain()'s budget bounds the whole pass, not each attempt: with every endpoint's lock wait
@@ -2041,7 +2018,6 @@ async def test_a_flush_cancelled_after_its_commit_does_not_count_it_again(
     assert (await _stat_snapshots())["stats.a"] == (2, 20)
 
 
-
 async def test_drain_retries_a_row_released_after_its_first_lock_timeout(
         clients: AsyncClient, monkeypatch):
     """Shutdown does not give up on a held row at the first lock timeout: drain() retries it
@@ -2068,7 +2044,6 @@ async def test_drain_retries_a_row_released_after_its_first_lock_timeout(
         await draining
     assert (await _stat_snapshots())["stats.b"] == (2, 20)
     assert archive._stat_deltas == {}
-
 
 
 async def test_a_drain_that_runs_out_of_time_leaves_the_timer_to_retry(
@@ -2101,7 +2076,6 @@ async def test_a_drain_that_runs_out_of_time_leaves_the_timer_to_retry(
     await archive.flush_stats()
     assert (await _stat_snapshots())["stats.b"] == (2, 20)
     assert archive._stat_deltas == {}
-
 
 
 async def test_any_other_flush_failure_keeps_only_what_did_not_land(
@@ -2405,6 +2379,73 @@ async def test_same_key_recordings_allocate_distinct_versions(clients: AsyncClie
     keys, snaps = await _rows()
     assert len(keys) == 1
     assert [snap.version for snap in snaps] == list(range(1, 13))
+
+
+async def test_a_first_answer_is_one_read_and_one_transaction(clients: AsyncClient, shadow,
+                                                               monkeypatch):
+    """Where `_store_first` cannot write it (tests/test_archive_first_answer.py)."""
+    from sqlalchemy import event
+    from sqlalchemy.engine import Engine
+
+    async def declines(**_):
+        return False
+
+    monkeypatch.setattr(archive, "_store_first", declines)
+    seen = []
+
+    def statement(conn, cursor, sql, *_):
+        seen.append(" ".join(sql.split()[:3]).lower())
+
+    def commit(conn):
+        seen.append("commit")
+
+    archive._stat_rows.add(EP)   # an endpoint's very first answer also makes its stat row
+    event.listen(Engine, "before_cursor_execute", statement)
+    event.listen(Engine, "commit", commit)
+    try:
+        await archive._store(method="GET", endpoint_id=EP, provider="tikhub",
+                             url="https://api.example/first", caller_body=b"", headers={},
+                             status_code=200, media_type="application/json", body=b'{"v": 1}')
+    finally:
+        event.remove(Engine, "before_cursor_execute", statement)
+        event.remove(Engine, "commit", commit)
+        archive._stat_rows.discard(EP)
+    assert [s for s in seen if s.startswith("select")] == ["select archivekey.id, archivekey.key_hash,"]
+    writes = [s for s in seen if s.startswith(("insert", "update"))]
+    assert writes[:2] == ["insert into archivekey", "insert into archivesnapshot"]
+    assert writes[2:] in ([], ["update archivekey set"])
+    assert seen.count("commit") == 1
+
+
+@pytest.mark.parametrize("believed_absent", [False, True])
+async def test_processes_racing_for_a_first_answer_keep_every_version(clients: AsyncClient, shadow,
+                                                                      monkeypatch, believed_absent):
+    """Each has its own key lock, as processes do, and all may have found no key."""
+    import asyncio as aio
+
+    monkeypatch.setattr(archive, "_get_key_lock", lambda key: aio.Lock())
+    if believed_absent:
+        async def absent(*_):
+            return None
+        monkeypatch.setattr(archive, "_ignored_matches", absent)
+    await aio.gather(*(archive._store(
+        method="GET", endpoint_id=EP, provider="tikhub",
+        url="https://api.example/race", caller_body=b"", headers={}, status_code=200,
+        media_type="application/json", body=b'{"writer": %d}' % i) for i in range(6)))
+    keys, snaps = await _rows()
+    assert len(keys) == 1
+    assert [snap.version for snap in snaps] == list(range(1, 7))
+
+
+async def test_a_first_answer_that_fails_leaves_no_key(clients: AsyncClient, shadow, monkeypatch):
+    async def fails(*_, **__):
+        raise RuntimeError("no stat row")
+    monkeypatch.setattr(archive, "_ensure_stat_row", fails)
+    await archive._store(method="GET", endpoint_id=EP, provider="tikhub",
+                         url="https://api.example/fails", caller_body=b"", headers={},
+                         status_code=200, media_type="application/json", body=b"{}")
+    keys, snaps = await _rows()
+    assert not keys and not snaps
 
 
 # ---- memory-bounded pending work ----------------------------------------------------------------
@@ -2779,7 +2820,6 @@ def test_catalog_preserves_ignore_paths_and_defaults(tmp_path):
     cat = catalog_store.load(directory=tmp_path)
     assert cat.by_id['test.inherit']['cache']['ignore_paths'] == paths
     assert cat.by_id['test.override']['cache'].get('ignore_paths', []) == []
-
 
 
 @pytest.mark.parametrize('old,new,paths,equal', [

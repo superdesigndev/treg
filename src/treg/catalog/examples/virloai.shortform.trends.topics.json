@@ -1,0 +1,43 @@
+{
+  "data": [
+    {
+      "id": "ec946892-27bc-4ec3-aeae-d5ade50b6761",
+      "title": "Topic Trends for Dec 23",
+      "region": "global",
+      "local_date": "2026-12-22",
+      "trends": [
+        {
+          "ranking": 1,
+          "trend": {
+            "id": "9607f55c-1f93-4003-953b-319fe95a7f71",
+            "name": "Legend of Zelda live-action trailer drops",
+            "description": "On December 22, 2026, Nintendo released the official trailer for the live-action film adaptation of The Legend of Zelda during a Nintendo Direct presentation. The film stars Bo Bragason as Princess Zelda and Benjamin Evan Ainsworth as Link, with additional cast members including Uli Latukefu as Ganondorf and the late Sam Neill as King Rhoam. The trailer showcases the iconic world of Hyrule and has generated significant buzz among fans eager to discuss its implications and details ahead of the fi… [531 chars total]",
+            "category": "entertainment"
+          },
+          "momentum": {
+            "score": 1,
+            "status": "fading",
+            "views_per_hour": 217071,
+            "updated_at": "2026-12-23T09:00:01.448Z"
+          },
+          "velocity_today_count": 11,
+          "velocity_median_views": 281276,
+          "detected_at": "2026-12-22T18:04:41.697+00:00",
+          "last_seen_at": "2026-12-23T00:06:46.636+00:00",
+          "origin_region_codes": [
+            "br",
+            "fr",
+            "… 1 more item(s) truncated"
+          ],
+          "global_confidence": null,
+          "exemplar_count": 79,
+          "scrape_status": "success",
+          "id": "94f4ecbd-67e2-456d-ba8b-0d5c41164d90",
+          "trend_id": "9607f55c-1f93-4003-953b-319fe95a7f71",
+          "trend_group_id": "ec946892-27bc-4ec3-aeae-d5ade50b6761",
+          "top_exemplars": []
+        }
+      ]
+    }
+  ]
+}

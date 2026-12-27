@@ -25,7 +25,6 @@
  agentCard.setAttribute('aria-label','Next agent scenario');
  let agentFeedback;
  function nextScenario(){
-  if(document.documentElement.classList.contains('opening-stage'))return;
   agentFeedback?.cancel();
   const quiet=reduced.matches||document.documentElement.classList.contains('motion-off');
   agentFeedback=agentCard.animate([

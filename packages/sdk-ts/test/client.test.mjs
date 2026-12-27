@@ -212,6 +212,13 @@ test("search asks for free tools only when told, and a call variant stays in the
   assert.equal(sent[3].url.pathname, "/catalog/endpoints/acme.search%3Afree");
 });
 
+test("catalog get preserves a paused offer without a template", async () => {
+  const daily_free = { left: 1, limit: 2, sponsored_by: null, unavailable_until: "2030-01-01T15:00:00Z" };
+  const body = { endpoint: { id: "acme.search", daily_free } };
+  const { fetch } = fake({ status: 200, body });
+  assert.deepEqual(await new Treg({ token: "t", fetch }).catalog.get("acme.search:free"), body);
+});
+
 test("an id of dots or no id is refused", () => {
   const treg = new Treg({ token: "t", fetch: fake().fetch });
   for (const id of [".", "..", "", undefined]) {
@@ -268,4 +275,27 @@ test("an end user reads their own calls", async () => {
   await treg.forEndUser("cust_42").calls.get("c_1");
   await treg.calls.result("c_1");
   assert.deepEqual(sent.map((r) => r.headers.get("X-Treg-End-User")), ["cust_42", null]);
+});
+
+test("a routed result keeps the served answer and its source on one read", async () => {
+  const body = { stored: true, note: "raw provider answer", request: null, response: { body_text: '{"hit":true}' },
+    served_call_ref: "c:r1", served_endpoint_id: "example.find", served_provider: "example",
+    children: [{ call_ref: "c:r0" }, { call_ref: "c:r1" }] };
+  const { fetch, sent } = fake({ status: 200, body });
+  assert.deepEqual(await new Treg({ token: "t", fetch }).calls.result("c"), body);
+  assert.deepEqual(sent.map((r) => r.url.pathname), ["/calls/c/result"]);
+});
+
+test("catalog pricing gets the public rate card", async () => {
+  const body = { groups: [] };
+  const { fetch, sent } = fake({ status: 200, body });
+  assert.deepEqual(await new Treg({ token: "t", fetch }).catalog.pricing(), body);
+  assert.equal(sent[0].url.pathname, "/catalog/pricing");
+});
+
+test("a file result returns its private link without fetching it", async () => {
+  const body = { stored: true, response: null, download_url: "/m/file", content_type: "image/png", size_bytes: 42 };
+  const { fetch, sent } = fake({ status: 200, body });
+  assert.deepEqual(await new Treg({ token: "t", fetch }).calls.result("c"), body);
+  assert.deepEqual(sent.map((r) => r.url.pathname), ["/calls/c/result"]);
 });

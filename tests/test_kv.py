@@ -173,6 +173,17 @@ async def test_real_redis_reads_many_texts_in_one_round_trip():
         await store.aclose()
 
 
+@pytest.mark.skipif(not os.environ.get('TREG_TEST_KV_URL'), reason='set TREG_TEST_KV_URL to a scratch Redis')
+async def test_real_redis_gives_a_taken_text_to_one_reader():
+    store, key = kv.RedisStore(os.environ['TREG_TEST_KV_URL']), f'treg-test:take:{time.time_ns()}'
+    try:
+        assert await store.set_text(key, 'one', 30)
+        assert sorted(await asyncio.gather(*(store.take_text(key) for _ in range(5))), key=str) == [None] * 4 + ['one']
+    finally:
+        await store._client.delete(key)
+        await store.aclose()
+
+
 async def test_local_texts_read_in_order():
     store = kv.LocalStore()
     await store.set_text('a', 'one', 30)

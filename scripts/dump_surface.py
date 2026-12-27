@@ -29,7 +29,6 @@ def _configure_test_environment() -> None:
         "sh,echo,true,false,cat,sleep,treg-nonexistent-bin-xyz"
     )
     os.environ["TREG_PROXY_SSRF_CHECK"] = "false"
-    os.environ["TREG_CLAUDE_CONNECTOR_ENABLED"] = "true"
 
     for key in (
         "GOOGLE_CLIENT_ID",
@@ -39,8 +38,6 @@ def _configure_test_environment() -> None:
         "LINKEDIN_CLIENT_SECRET",
         "X_CLIENT_ID",
         "X_CLIENT_SECRET",
-        "SLACK_CLIENT_ID",
-        "SLACK_CLIENT_SECRET",
         "TIKTOK_CLIENT_KEY",
         "TIKTOK_CLIENT_SECRET",
         "META_CLIENT_ID",

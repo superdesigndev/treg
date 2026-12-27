@@ -244,9 +244,9 @@ if printf '%s' "$REF" | grep -qE '^[a-z0-9][a-z0-9-]{2,31}$'; then
   mkdir -p "$dir" && printf '%s\n' "$REF" > "$dir/ref" || true
 fi
 if [ -n "$SKILLS" ]; then
-  "$RUN" skill bootstrap --skills "$SKILLS" || say "(skill bootstrap failed; run: treg skill bootstrap)"
+  "$RUN" skill bootstrap --skills "$SKILLS" || true
 else
-  "$RUN" skill bootstrap || say "(skill bootstrap failed; run: treg skill bootstrap)"
+  "$RUN" skill bootstrap || true
 fi
 if [ -n "$TOKEN" ]; then
   TREG_TOKEN="" "$RUN" login --token "$TOKEN" && "$RUN" mcp install || true

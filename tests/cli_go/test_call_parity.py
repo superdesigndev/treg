@@ -214,9 +214,12 @@ def test_only_the_binary_names_copilot(fake, tmp_path, go_bin, env, runtime):
 
 
 def test_org_override_and_session_headers(fake, tmp_path, go_bin):
+    fake.route("/auth/me", Canned(200, {}, b'{"email":"a@b.c","org":"other","org_id":9,"role":"member"}'))
     fake.route("/call/hdr", Canned(200, {}, b"{}"))
     env = {"TREG_TELEMETRY": "1", "TREG_SESSION_ID": "task-42", "CLAUDECODE": "1", "TREG_ORG": "other"}
     py, go, py_seen, go_seen = _both(fake, tmp_path, go_bin, ["call", "hdr"], env=env)
     _assert_same(py, go)
+    assert [(r.method, r.path) for r in go_seen] == [("GET", "/auth/me"), ("GET", "/call/hdr")]
+    assert go_seen[0].headers["x-treg-token"] == "tok-1" and "x-treg-org" not in go_seen[0].headers
     for key in ("x-treg-session", "x-treg-agent", "x-treg-client", "x-treg-org", "x-treg-token"):
-        assert py_seen[0].headers.get(key) == go_seen[0].headers.get(key), key
+        assert py_seen[0].headers.get(key) == go_seen[1].headers.get(key), key

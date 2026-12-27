@@ -1,0 +1,27 @@
+{
+  "count": 93,
+  "limit": 1,
+  "offset": 0,
+  "data": {
+    "uuid": "00000l1",
+    "posts": [
+      {
+        "id": "WXE15X3GN9",
+        "content_type": "text",
+        "url": "https://www.linkedin.com/feed/update/urn:li:activity:7539993012597084160/",
+        "posted_date": "2026-12-19 10:00:20+00:00",
+        "reposted": false,
+        "has_repost": false,
+        "engagement_metrics": {
+          "total_reaction_count": 29,
+          "comments_count": 5
+        },
+        "text_content": "What's the brand you've always imagined working with? Consider this your sign to make the first move.\n\nWith #Cora's help, you can bring your creative vision to life as a fully editable pitch deck in Canva. ✨\n\nTry it 🔗 https://lnkd.in/dxsE3mSx",
+        "post_classification": "Others",
+        "author": {},
+        "mentions": []
+      }
+    ]
+  },
+  "credits_consumed": 1
+}

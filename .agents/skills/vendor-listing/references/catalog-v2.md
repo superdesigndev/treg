@@ -40,7 +40,7 @@ opts out.
 |---|---|
 | `id` | `<service>.` + the capability: `acmeseo.web.backlinks.summary`; when two endpoints share a capability, the second adds a short suffix that names the difference (`.bulk`, `.preview`, `.by_domain`) |
 | `capability` | from `capabilities.yaml`, or one proposed in this file |
-| `platform` | what the data is about (`web`, `people`, `amazon`), usually the capability's first part |
+| `platform` | only on an endpoint without a `capability`: what the data is about (`web`, `people`, `amazon`). With one, it is the capability's first part and is not written |
 | `scope` | `any_account` (data about anything) or `own_account` (the caller's own account; never served on treg's key) |
 | `method`, `path` | `path` relative to `base_url`; keep a trailing slash the API redirects to |
 | `name`, `summary`, `note` | see "`summary` and `note`" |

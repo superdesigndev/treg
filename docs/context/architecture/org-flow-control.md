@@ -40,7 +40,7 @@ durable cap or a billing quota. Exact one-time org/endpoint call allowances are 
 
 `application.call.run.run_call`, which every root call entry runs, calls `org_flow_control.check` and then
 `org_concurrency.acquire` after trusted `Caller` and context resolution, before money admission,
-body consumption or upstream work. It covers `/call/`, `/catalog/call/`, `/table/`, a `/tasks/`
+body consumption or upstream work. It covers `/call/`, `/table/`, a `/tasks/`
 poll and the MCP adapters that use them,
 on every credential tier (own-key calls included, billing unchanged).
 
@@ -52,7 +52,7 @@ sponsored calls in its own store ([policy extensions](policy-extensions.md), "Th
 
 - Routed, verification, overflow and hub children call the application directly and consume no
   extra root slot or token; a hub run through `/call/` holds one root slot.
-- Outside the gate: direct `POST /hub/run`, `/orgs/{org_id}/provider-resources` (and the MCP
+- Outside the gate: direct `POST /hub/run`, `/orgs/{org_id}/provider-resources` and its `/status` read (and the MCP
   `resources_list` tool that uses it), and background/arena work calling `execute_call`
   directly. Expanding the boundary is a deliberate change, not a fix.
 - Authentication DB work precedes the gate, so it cannot protect identity lookup from saturation.

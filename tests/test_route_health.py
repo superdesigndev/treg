@@ -253,3 +253,294 @@ async def test_a_local_pool_wait_is_not_the_provider_failing(clients, enrichment
     route_health.reset()
     assert (await route_health.read([LEADMAGIC]))[LEADMAGIC].failed == counted
     await _no_holds()
+
+
+# ---- a provider's own failure under a 4xx ----------------------------------------------------
+
+X_SEARCH = "treg.x.search.posts"
+TIKHUB_X = "tikhub.twitter-web-fetch-search-timeline"
+ANYAPI_X = "anyapi.x.search.posts"
+# TikHub's answer for its own short failure, as relayed; `params` echoes the caller's request.
+TIKHUB_RETRY = (400, {"detail": {"code": 400, "message": "Request failed. Please retry. Check the docs below "
+                                 "to verify your parameters.", "router": "/api/v1/twitter/web/fetch_search_timeline",
+                                 "params": {"keyword": "openai", "search_type": "Top"}}})
+TIKHUB_HIT = (200, {"data": {"timeline": [{"tweet_id": "1", "text": "hello"}], "next_cursor": "c1"}})
+ANYAPI_HIT = (200, {"output": {"found": True, "data": {"items": [{"id": "9", "text": "hi"}]}}, "costUsd": 0.00075})
+X_HEADERS = {"X-Treg-Route-Prefer": "tikhub,anyapi", "X-Treg-Route-Exclude": "justoneapi"}
+
+
+@pytest.fixture
+def x_search_on(monkeypatch, platform_on):
+    for p in ("TIKHUB", "ANYAPI"):
+        monkeypatch.setenv(f"TREG_PLATFORM_KEY_{p}", f"PLATFORM-{p}-KEY")
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "tikhub,anyapi")
+    get_settings.cache_clear()
+    yield
+    get_settings.cache_clear()
+
+
+def test_a_declared_failure_body_is_one_providers_exact_answer():
+    retry = b'{"detail":{"code":400,"message":"Request failed. Please retry. Check the docs below"}}'
+    assert rules.failure_body("tikhub", 400, retry)
+    assert not rules.failure_body("tikhub", 422, retry)                 # another status
+    assert not rules.failure_body("scrapecreators", 400, retry)         # another provider
+    assert not rules.failure_body("tikhub", 400, b'{"detail":{"code":400,"message":"Invalid keyword"}}')
+    # TikHub echoes the caller's query under `params`: a caller's own `message` is not TikHub's field
+    for echoed in (b'{"detail":{"message":"Invalid keyword","params":{"message":"Request failed. Please retry"}}}',
+                   b'{"message":"Request failed. Please retry","detail":{"message":"Invalid keyword"}}',
+                   b'{"detail":{"message":"Invalid: Request failed. Please retry"}}',
+                   b'{"detail":"\\"message\\":\\"Request failed. Please retry"}', b'not json', b'[]'):
+        assert not rules.failure_body("tikhub", 400, echoed), echoed
+    assert not rules.failure_body(None, None, None)
+
+
+def test_a_declared_failure_body_is_the_providers_error_and_any_other_400_stays_a_rejection():
+    import json as _json
+    from treg.application.call import route as call_route
+    from treg.domain.catalog import store as catalog_store
+    cat = catalog_store.load()
+    ep, contract, adapter = cat.by_id[TIKHUB_X], cat.contracts["x.search.posts"], cat.adapters[TIKHUB_X]
+    retry = _json.dumps(TIKHUB_RETRY[1]).encode()
+    for tier in ("platform", "credential"):
+        assert call_route.child_outcome(ep, contract, adapter, 400, retry, tier=tier).kind == "error"
+        assert call_route.child_outcome(ep, contract, adapter, 400, b'{"detail":{"message":"bad keyword"}}',
+                                        tier=tier).kind == "rejected"
+
+
+async def _outcomes(endpoint_id: str) -> list[str | None]:
+    from treg import audit
+    from treg.models import CallRecord
+    await audit.drain()
+    async with session_maker() as db:
+        return list((await db.execute(select(CallRecord.outcome).where(
+            CallRecord.endpoint_id == endpoint_id).order_by(CallRecord.id))).scalars().all())
+
+
+async def _second_team(clients):
+    """A client signed in as another team, on the same app."""
+    from httpx import ASGITransport, AsyncClient
+    from conftest import verified_signup
+    other = AsyncClient(transport=ASGITransport(app=clients._transport.app), base_url="http://registry")
+    r = await verified_signup(other, json={"email": "ada@other-team.dev"})
+    assert r.status_code == 200, r.text
+    other.headers["X-Treg-Token"] = r.json()["token"]
+    return other
+
+
+async def test_one_teams_retry_400s_never_demote_the_child_and_two_teams_do_until_it_recovers(
+        clients, x_search_on, quick_trip, monkeypatch):
+    """TikHub sends its retry 400 for its own failures and for requests that never work, so one
+    team's answers alone never move its health: the walk goes on for that team and the child stays
+    in every plan. Once a second team gets one, they all count, calls skip the child without
+    adding to its window, and one window after it answers again it is asked first on every call."""
+    seen = []
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider(
+        {"tikhub": [TIKHUB_RETRY] * 22, "anyapi": [ANYAPI_HIT] * 26}, seen))
+
+    async def call(client=clients):
+        seen.clear()
+        r = await client.post(f"/call/{X_SEARCH}", json={"q": "openai"}, headers=X_HEADERS)
+        assert r.status_code == 200, r.text
+        await asyncio.sleep(0)   # the background store writes
+        return r.json()["_treg"], [s[0] for s in seen]
+
+    # one team, 20 such answers: each call is served by the next provider, the child is never dropped
+    for _ in range(20):
+        doc, asked = await call()
+        assert asked == ["tikhub", "anyapi"] and doc["served_by"] == ANYAPI_X
+        assert (doc["tried"][0]["outcome"], doc["tried"][0]["status"]) == ("error", 400)
+    assert (await route_health.read([TIKHUB_X]))[TIKHUB_X] == rules.Tally(20, 0, 0)
+
+    # a second team gets the same answer: now it is the provider's, and every one of them counts
+    other = await _second_team(clients)
+    try:
+        doc, asked = await call(other)
+        assert asked == ["tikhub", "anyapi"]
+        assert (await route_health.read([TIKHUB_X]))[TIKHUB_X] == rules.Tally(21, 21, 0)
+        doc, asked = await call()                   # the probe turn: asked once more, still failing
+        assert asked == ["tikhub", "anyapi"]
+        # degraded: traffic continues without it, and the calls that skip it do not extend its window
+        for client in (clients, other, clients):
+            doc, asked = await call(client)
+            assert asked == ["anyapi"] and doc["served_by"] == ANYAPI_X
+            assert [d["health"] for d in doc["dropped"] if d["endpoint_id"] == TIKHUB_X] == ["failing"]
+        assert (await route_health.read([TIKHUB_X]))[TIKHUB_X] == rules.Tally(22, 22, 0)
+        assert await _outcomes(TIKHUB_X) == ["failed"] * 22
+
+        # recovered: one window later its failures are gone and it is asked first on every call
+        window_s, width = route_health._window()
+        later = time.time() + window_s + width
+        monkeypatch.setattr(route_health.time, "time", lambda: later)
+        route_health.reset()
+        monkeypatch.setattr(call_service, "relay", _relay_by_provider({"tikhub": [TIKHUB_HIT] * 2}, seen))
+        for client in (clients, other):
+            doc, asked = await call(client)
+            assert asked == ["tikhub"] and doc["served_by"] == TIKHUB_X
+            assert TIKHUB_X not in [d["endpoint_id"] for d in doc.get("dropped", [])]
+        assert (await route_health.read([TIKHUB_X]))[TIKHUB_X] == rules.Tally(2, 0, 0)
+    finally:
+        await other.aclose()
+
+
+async def test_a_direct_calls_retry_400_is_stored_as_on_any_4xx(clients, x_search_on, monkeypatch):
+    """A direct caller's own request can draw the retry 400, so its row carries no `failed`, it is
+    no health strike and it does not move the endpoint's published rate; the answer is relayed as sent."""
+    from treg.domain.catalog import stats as endpoint_stats
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider({"tikhub": [TIKHUB_RETRY] * 6}, []))
+    for _ in range(6):
+        r = await clients.get(f"/call/{TIKHUB_X}", params={"keyword": "openai"})
+        assert r.status_code == 400 and r.json() == TIKHUB_RETRY[1]
+    await asyncio.sleep(0)
+    assert await _outcomes(TIKHUB_X) == [None] * 6
+    assert (await route_health.read([TIKHUB_X])).get(TIKHUB_X, rules.Tally()) == rules.Tally()
+    async with session_maker() as db:
+        seen = (await endpoint_stats.observed(db, [TIKHUB_X]))[TIKHUB_X]
+    assert seen["samples"] == 6 and seen["ok_rate"] is None and seen.get("decided", 0) == 0
+
+
+async def test_failures_kept_under_a_team_count_only_when_two_teams_share_them():
+    store = kv.LocalStore()
+    for _ in range(20):
+        await store.note_route_health("e", 10, failed=True, slow=False, ttl_s=60, team=7)
+    await store.note_route_health("e", 10, failed=True, slow=False, ttl_s=60)        # a 5xx: counts alone
+    assert (await store.read_route_health(["e"], [10, 11])) == {"e": (21, 1, 0)}
+    await store.note_route_health("e", 11, failed=True, slow=False, ttl_s=60, team=8)  # another bucket of the window
+    assert (await store.read_route_health(["e"], [10, 11])) == {"e": (22, 22, 0)}
+    assert (await store.read_route_health(["e"], [11])) == {"e": (1, 0, 0)}           # the first team aged out
+
+
+async def test_a_call_only_tikhubs_retry_400_answered_is_a_route_failure_not_the_callers_fault(
+        clients, x_search_on, monkeypatch):
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider({"tikhub": [TIKHUB_RETRY]}, []))
+    before = await _balance(clients)
+    r = await clients.post(f"/call/{X_SEARCH}", json={"q": "openai"},
+                           headers={"X-Treg-Route-Exclude": "justoneapi,anyapi"})
+    assert r.status_code == 502 and r.json()["detail"]["error"] == "route_failed", r.text
+    assert await _balance(clients) == before
+    await _no_holds()
+
+
+async def test_a_callers_echoed_message_parameter_stays_the_callers_rejection(clients, x_search_on, monkeypatch):
+    """A direct caller can send any undeclared query parameter and TikHub echoes it back: a bad
+    request carrying `message=Request failed. Please retry` is still the caller's, in the walk, in
+    the stored outcome and in the statistics."""
+    import json as _json
+    from treg.application.call import route as call_route
+    from treg.domain.catalog import store as catalog_store
+    echoed = {"detail": {"code": 400, "message": "Invalid search_type", "params": {
+        "keyword": "openai", "message": "Request failed. Please retry"}}}
+    cat = catalog_store.load()
+    assert call_route.child_outcome(cat.by_id[TIKHUB_X], cat.contracts["x.search.posts"], cat.adapters[TIKHUB_X],
+                                    400, _json.dumps(echoed).encode(), tier="platform").kind == "rejected"
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider({"tikhub": [(400, echoed)]}, []))
+    r = await clients.get(f"/call/{TIKHUB_X}", params={"keyword": "openai", "message": "Request failed. Please retry"})
+    assert r.status_code == 400 and r.json() == echoed
+    assert await _outcomes(TIKHUB_X) == [None]
+
+
+def test_a_key_refusal_is_a_401_or_a_403_the_providers_rule_names():
+    invalid = b'{"detail":{"code":403,"message":"API token is invalid, see the docs"}}'
+    assert rules.key_refused("tikhub", 403, invalid)
+    assert rules.key_refused("anyprovider", 401, b"")
+    assert not rules.key_refused("tikhub", 403, b'{"detail":{"message":"This account is private"}}')
+    assert not rules.key_refused("tikhub", 403, b'{"detail":{"message":"x","params":{"message":"API token is invalid"}}}')
+    assert not rules.key_refused("anyprovider", 403, invalid)
+    assert not any(rules.key_refused("tikhub", s, invalid) for s in (400, 404, 200))
+
+
+async def test_a_403_about_the_request_is_neutral_and_a_401_counts_until_the_provider_recovers(
+        clients, x_search_on, quick_trip, monkeypatch):
+    """A 403 no rule names may be about the target: no strike, no statistic. A 401 on treg's key
+    is the account's: strikes, then the child leaves the plan, and one window after it answers
+    again it is asked first on every call."""
+    seen = []
+    private = (403, {"detail": {"code": 403, "message": "This account is private"}})
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider(
+        {"tikhub": [private] * 3, "anyapi": [ANYAPI_HIT] * 3}, seen))
+
+    async def call():
+        seen.clear()
+        r = await clients.post(f"/call/{X_SEARCH}", json={"q": "openai"}, headers=X_HEADERS)
+        assert r.status_code == 200, r.text
+        await asyncio.sleep(0)
+        return [s[0] for s in seen]
+
+    for _ in range(3):
+        assert await call() == ["tikhub", "anyapi"]      # never dropped: three neutral answers
+    assert (await route_health.read([TIKHUB_X]))[TIKHUB_X] == rules.Tally(3, 0, 0)
+    assert await _outcomes(TIKHUB_X) == [None] * 3
+
+    route_health.reset()
+    later = time.time() + sum(route_health._window())
+    monkeypatch.setattr(route_health.time, "time", lambda: later)
+    unauthorized = (401, {"detail": {"code": 401, "message": "Unauthorized"}})
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider(
+        {"tikhub": [unauthorized] * 3, "anyapi": [ANYAPI_HIT] * 5}, seen))
+    for _ in range(3):                                   # two strikes, then the probe turn
+        assert await call() == ["tikhub", "anyapi"]
+    assert (await route_health.read([TIKHUB_X]))[TIKHUB_X] == rules.Tally(3, 3, 0)
+    for _ in range(2):
+        assert await call() == ["anyapi"]                # degraded: skipped, its window not extended
+    assert (await route_health.read([TIKHUB_X]))[TIKHUB_X] == rules.Tally(3, 3, 0)
+    assert (await _outcomes(TIKHUB_X))[3:] == ["failed"] * 3
+
+    later2 = later + sum(route_health._window())
+    monkeypatch.setattr(route_health.time, "time", lambda: later2)
+    route_health.reset()
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider({"tikhub": [TIKHUB_HIT] * 2}, seen))
+    for _ in range(2):
+        assert await call() == ["tikhub"]
+    assert (await route_health.read([TIKHUB_X]))[TIKHUB_X] == rules.Tally(2, 0, 0)
+
+
+# TikHub's answer to a key it does not accept.
+TIKHUB_KEY_REFUSED = (403, {"detail": {"code": 403, "message": "API token is invalid, see the docs for more "
+                                       "information"}})
+
+
+async def test_a_refused_treg_key_counts_against_the_provider(clients, x_search_on, quick_trip, monkeypatch):
+    seen = []
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider(
+        {"tikhub": [TIKHUB_KEY_REFUSED] * 2, "anyapi": [ANYAPI_HIT] * 2}, seen))
+    for _ in range(2):
+        r = await clients.post(f"/call/{X_SEARCH}", json={"q": "openai"}, headers=X_HEADERS)
+        assert r.status_code == 200 and r.json()["_treg"]["served_by"] == ANYAPI_X, r.text
+        await asyncio.sleep(0)
+    assert (await route_health.read([TIKHUB_X]))[TIKHUB_X] == rules.Tally(2, 2, 0)
+    assert await _outcomes(TIKHUB_X) == ["failed", "failed"]
+
+
+async def test_a_teams_own_refused_key_is_never_counted(clients, x_search_on, quick_trip, monkeypatch):
+    """The same 403 on a team's own key is the team's: no health strike, no statistic, and the
+    answer reaches a direct caller as the provider sent it."""
+    await clients.post("/secrets", json={"name": "tikhub", "value": "MY-TIKHUB-KEY"})
+    seen = []
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider(
+        {"tikhub": [TIKHUB_KEY_REFUSED] * 2, "anyapi": [ANYAPI_HIT]}, seen))
+    r = await clients.post(f"/call/{X_SEARCH}", json={"q": "openai"}, headers=X_HEADERS)
+    assert r.json()["_treg"]["tried"][0]["provider"] == "tikhub", r.text
+    r = await clients.get(f"/call/{TIKHUB_X}", params={"keyword": "openai"})
+    assert r.status_code == 403 and r.json() == TIKHUB_KEY_REFUSED[1]
+    await asyncio.sleep(0)
+    assert (await route_health.read([TIKHUB_X])).get(TIKHUB_X, rules.Tally()) == rules.Tally()
+    assert await _outcomes(TIKHUB_X) == [None, None]
+    async with session_maker() as db:
+        from treg.models import CallRecord
+        tiers = (await db.execute(select(CallRecord.credential_tier).where(
+            CallRecord.endpoint_id == TIKHUB_X))).scalars().all()
+    assert tiers == ["credential", "credential"]
+
+
+async def test_a_key_refusal_the_capacity_system_reads_is_not_a_health_strike(clients, enrichment_on, quick_trip,
+                                                                               monkeypatch):
+    """Hunter's per-minute limit is a 403 the signature table reads as a burst: capacity's, never health's."""
+    seen = []
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider(
+        {"hunter": [(403, {"errors": [{"id": "too_many_requests"}]})], "tomba": [TOMBA_MISS]}, seen))
+    r = await clients.post(f"/call/{ROUTED}", json={"email": "a@example.com"},
+                           headers={"X-Treg-Route-Prefer": "hunter,tomba", "X-Treg-Route-Exclude": "leadmagic"})
+    assert r.status_code == 200 and [s[0] for s in seen] == ["hunter", "tomba"], r.text
+    await asyncio.sleep(0)
+    assert (await route_health.read(["hunter.people.email.verify"])).get(
+        "hunter.people.email.verify", rules.Tally()).failed == 0
+    assert await _outcomes("hunter.people.email.verify") == [None]

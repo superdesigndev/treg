@@ -34,7 +34,7 @@ Four doors, same token, same behaviour. Pick by where your code already lives.
 ### HTTP — the one you probably want
 
 ```bash
-curl --get "{BASE}/call/scrapecreators.x.v1-facebook-group" \
+curl --get "{BASE}/call/scrapecreators.v1-facebook-group" \
   --data-urlencode "url=https://www.facebook.com/groups/366190054572553/about" \
   -H "X-Treg-Token: $TREG_TOKEN" \
   -H "X-Treg-Meta: customer=cust_8123"
@@ -353,8 +353,9 @@ Past a limit the call is refused with `429` (`end_user_call_cap_reached`, `end_u
 dollar limit can refuse a call a little before the limit is used up. The same settings hold `end_user_providers`, the platforms
 end users may connect, and `connect_return_hosts`, the domains a connect link may send them back to.
 
-**Where it works.** treg turns Managed Auth on per team (`end_users_disabled` means it is off) and per
-platform (`end_user_provider_off`); ask dev@treg.to. It works on catalog tools, not on the team's own.
+**Where it works.** Every team has Managed Auth on for treg's Google platforms that serve end users
+(Search Console, Analytics, Tag Manager, Business Profile). treg can turn it off per team (`end_users_disabled`) and per
+platform (`end_user_provider_off`); for another platform, ask dev@treg.to. It works on catalog tools, not on the team's own.
 Over MCP, `X-Treg-End-User` is set on the MCP connection itself, not passed in a tool call, and
 `call_result` then lists only that end user's calls of the last 7 days. `GET {BASE}/end-users?q=acme&provider=instagram`
 finds end users (`attention=true`: a connection is broken or about to expire), and `DELETE

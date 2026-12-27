@@ -1,0 +1,26 @@
+{
+  "planCredits": 100,
+  "planStart": "2026-01-01",
+  "created": "2026-01-01",
+  "usage": [
+    {
+      "date": "2026-01-01",
+      "subtitles": 100,
+      "nlp": 100,
+      "entities": 100,
+      "credits": 100,
+      "refresh": 100,
+      "proxies": 100,
+      "videos": 100,
+      "extractions": 100,
+      "facets": 100
+    },
+    "… 2 more item(s) truncated"
+  ],
+  "name": "REDACTED",
+  "plan": "PLAN",
+  "email": "person@example.com",
+  "token": "REDACTED",
+  "status": "active",
+  "_scrubbed": true
+}

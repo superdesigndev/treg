@@ -34,14 +34,15 @@ related:
 
 # Exact organization and endpoint call allowances
 
-`service._admit_org_endpoint` enforces an operator-configured, one-time call allowance for an
-exact trusted Org id and canonical catalog endpoint id, on every credential tier. There is no
-wildcard, replenishment or time window, and it counts admitted logical calls, not money or
-provider credits. Changing a limit preserves `used`; reset is explicit. `limit=0` refuses new
-calls once Redis returns that rule; calls already admitted continue. Clearing a rule keeps a
-disabled tombstone and its count. Unknown Redis state never blocks a call (even a previously
-blocked target), but a confirmed exhausted rule does: this is temporary protection, not a durable
-spending cap.
+`service._admit_org_endpoint` enforces an operator-configured, one-time call allowance for an exact
+trusted Org id and canonical catalog endpoint id, on every credential tier. There is no wildcard,
+replenishment or time window. A renamed tool is also held to a rule set under a former id
+(`id_aliases.yaml`); with a rule under each id, a call counts in both. It counts admitted logical
+calls, not money or provider credits. Changing a limit preserves `used`; reset is explicit.
+`limit=0` refuses new calls once Redis returns that rule; calls already admitted continue. Clearing
+a rule keeps a disabled tombstone and its count. Unknown Redis state never blocks a call (even a
+previously blocked target), but a confirmed exhausted rule does: this is temporary protection, not
+a durable spending cap.
 
 ## Where admission happens
 
