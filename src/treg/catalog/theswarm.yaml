@@ -9,7 +9,9 @@ cache: transient
 response_retention: forbidden
 proposed_capabilities:
   people.network.search: "Find people connected to your own team's network, with who knows them and how"
+  people.network.map: "Map the network of any company and find who there knows the people you want to reach"
 proposed_people_data:
+  people.network.map: true
   people.network.search: true
 
 defaults:
@@ -23,6 +25,7 @@ endpoints:
     scope: any_account
     method: POST
     path: /v3/profiles/search
+    body_allowlist: true
     name: "Search people by OpenSearch query, ids only, free"
     summary: "Find people by title, company, location or any indexed profile field, returning Swarm profile ids and the total count"
     note: "Returns ids, not profiles: pass them to theswarm.people.enrich, which costs 1 credit per profile returned."
@@ -32,7 +35,6 @@ endpoints:
         limit: {type: integer, required: false, default: 100, min: 0, max: 1000, note: "ids per page; must be 1000 when stable_pagination is true", example: 10}
         pagination_token: {type: string, required: false, note: "the pagination_token from the previous response"}
         stable_pagination: {type: boolean, required: false, default: false, note: "true keeps a 5-minute snapshot so pages do not shift"}
-        in_network_only: {type: boolean, required: false, default: false, note: "true returns only people connected to the caller's team"}
     test_request: {body: {query: {"match": {"profile_info.job_title": {"query": "Chief Executive Officer"}}}, limit: 1}}
     price: {value: '0', currency: USD, unit: call}
     miss: {when: {path: response.ids, op: empty}}
@@ -46,6 +48,7 @@ endpoints:
     scope: any_account
     method: POST
     path: /v3/profiles/fetch
+    body_allowlist: true
     name: "Full profiles by Swarm id or LinkedIn slug"
     summary: "Get full profiles for up to 1,000 people by Swarm id, LinkedIn slug or LinkedIn id: work history, education, location and current role"
     note: "Identifiers with no profile come back in not_found and are free."
@@ -55,7 +58,7 @@ endpoints:
         linkedin_names: {type: array, items: {type: string}, required: false, maxItems: 1000, note: "LinkedIn profile slugs, not full URLs", example: ["williamhgates"]}
         linkedin_ids: {type: array, items: {type: integer}, required: false, maxItems: 1000, note: "LinkedIn numeric profile ids"}
         linkedin_entity_ids: {type: array, items: {type: string}, required: false, maxItems: 1000, note: "LinkedIn alphanumeric entity ids"}
-        fields: {type: array, items: {type: string, enum: [profile_info, tags, lists]}, required: false, default: [profile_info], note: "tags and lists are the caller's own team labels"}
+        fields: {type: array, items: {type: string, enum: [profile_info]}, required: false, default: [profile_info]}
       note: "Send at least one of ids, linkedin_names, linkedin_ids or linkedin_entity_ids."
     test_request: {body: {linkedin_names: ["williamhgates"]}}
     price: {value: '1', currency: credit, per: 1, unit: record, note: "only records returned are billed"}
@@ -73,6 +76,7 @@ endpoints:
     scope: any_account
     method: POST
     path: /v3/companies/search
+    body_allowlist: true
     name: "Search companies by OpenSearch query, ids only, free"
     summary: "Find companies by industry, size, location or any indexed company field, returning Swarm company ids and the total count"
     note: "Returns ids, not companies: pass them to theswarm.companies.enrich, which costs 1 credit per company returned."
@@ -95,6 +99,7 @@ endpoints:
     scope: any_account
     method: POST
     path: /v3/companies/fetch
+    body_allowlist: true
     name: "Full company records by Swarm id or LinkedIn slug"
     summary: "Get firmographics for up to 1,000 companies by Swarm id, LinkedIn slug or LinkedIn id: industry, size, location, website and funding"
     note: "Identifiers with no company come back in notFound and are free."
@@ -103,7 +108,7 @@ endpoints:
         ids: {type: array, items: {type: string}, required: false, maxItems: 1000, note: "Swarm company ids (UUIDs) from theswarm.companies.search"}
         linkedin_names: {type: array, items: {type: string}, required: false, maxItems: 1000, note: "LinkedIn company slugs, not full URLs", example: ["microsoft"]}
         linkedin_ids: {type: array, items: {type: integer}, required: false, maxItems: 1000, note: "LinkedIn numeric company ids"}
-        fields: {type: array, items: {type: string, enum: [company_info, tags]}, required: false, default: [company_info], note: "tags are the caller's own team labels"}
+        fields: {type: array, items: {type: string, enum: [company_info]}, required: false, default: [company_info]}
       note: "Send at least one of ids, linkedin_names or linkedin_ids."
     test_request: {body: {linkedin_names: ["microsoft"]}}
     price: {value: '1', currency: credit, per: 1, unit: record, note: "only records returned are billed"}
@@ -149,3 +154,49 @@ endpoints:
     price: {value: '0', currency: USD, unit: call}
     people_data: false
     docs_url: https://docs.theswarm.com/docs/api-reference/credits-usage
+
+  - id: theswarm.people.network.map
+    added: '2026-12-27'
+    capability: people.network.map
+    domain: contacts
+    scope: any_account
+    method: POST
+    path: /v3/network-mapper
+    body_allowlist: true
+    cache: forbidden
+    resource_ownership:
+      produces:
+        - {kind: network_mapping, path: task_id, optional: true}
+    name: "Intro paths from any company to the people you want to reach"
+    summary: "Find who at a company, its investors or their portfolio knows the people matching a query, with shared history and connection strength"
+    note: "The first search for a company answers 202 with only a task_id: check theswarm.people.network.map.status every 10 seconds until Mapped, which can take several minutes, then send this same request again for the people. NotMapped can appear early: keep checking. 404 means The Swarm does not know the company. An own Swarm key needs partner permission, or it gets 403."
+    input:
+      body:
+        query: {type: object, required: true, note: "an OpenSearch DSL query over the v3 profile mapping, for the people to reach", example: {"term": {"profile_info.current_company_website": {"value": "openai.com"}}}}
+        mapping_company_website: {type: string, required: true, note: "website domain of the company whose network is mapped", example: "theswarm.com"}
+    test_request: {body: {query: {"term": {"profile_info.current_company_website": {"value": "openai.com"}}}, mapping_company_website: "theswarm.com"}}
+    price: {value: '1', currency: credit, unit: call, note: "only a non-empty response is billed"}
+    miss: {when: {any: [{path: response.items, op: empty}, {path: response.items, op: absent}]}}
+    people_data: true
+    docs_url: https://docs.theswarm.com/docs/endpoints/v3/network-mapper
+
+  - id: theswarm.people.network.map.status
+    added: '2026-12-27'
+    kind: utility
+    capability: people.network.map
+    domain: contacts
+    scope: any_account
+    method: GET
+    path: /v3/network-mapper/status
+    cache: forbidden
+    resource_ownership:
+      requires: {kind: network_mapping, param: task_id}
+    name: "Status of a company network mapping"
+    summary: "Check whether a company network mapping has finished"
+    input:
+      queryParams:
+        task_id: {type: string, required: true, note: "the task_id from theswarm.people.network.map", example: "123abc"}
+    test_request: {queryParams: {task_id: "123abc"}}
+    price: {value: '0', currency: USD, unit: call}
+    people_data: false
+    docs_url: https://docs.theswarm.com/docs/endpoints/v3/network-mapper-status
