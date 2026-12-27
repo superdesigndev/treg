@@ -184,6 +184,10 @@ class Org(SQLModel, table=True):
     # What every end user gets per UTC day, unless their own row says otherwise. NULL = no limit.
     end_user_daily_cap_micro: int | None = Field(default=None, sa_type=BigInteger)
     end_user_calls_per_day: int | None = Field(default=None)
+    # When the team was first served a free call (`<id>:free`), which leaves no CallRecord and never
+    # sets `first_call_at`: the ads conversion reads that one as a call on the paid path. Set once.
+    # NULL also for a team whose free calls all came before this column. Appended last.
+    first_free_call_at: NaiveUTC | None = Field(default=None)
 
 
 class OrgFlowControlVersion(SQLModel, table=True):

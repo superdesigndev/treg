@@ -15,7 +15,7 @@ from treg.application import team_accounts as team_accounts_app
 from treg.application.hub import runner as hub_runner
 from treg.application.call import allowance as call_allowance
 from treg.application.call import (
-    authorize, idempotency, overflow, overflow_budget, reserve, route, service, settle,
+    authorize, first_free_call, idempotency, overflow, overflow_budget, reserve, route, service, settle, sponsored,
     suppression_answer, suppression_paid, trial,
 )
 from treg.domain import money
@@ -64,6 +64,12 @@ _DATAPLANE_DERIVED_WRITES = {
     ),
     "first_call_adconversion_outbox": (
         (settle._record_first_call, "adsconv.queue"),
+    ),
+    # A served free call leaves no call record and no `first_call_at`, so the team's first one is
+    # marked on its own column: one conditional UPDATE beside the call, on a session of its own.
+    "first_free_call_mark": (
+        (sponsored._note_first, "first_free_call.note"),
+        (first_free_call._record, "update"),
     ),
     "lazy_stale_hold_reap": (
         (money.reserve_in_transaction, "reap_stale_holds"),
@@ -288,6 +294,7 @@ _EXPECTED_DATAPLANE_WRITES = frozenset({
     "auto_topup_task",
     "end_user_call_slot",
     "first_call_adconversion_outbox",
+    "first_free_call_mark",
     "lazy_stale_hold_reap",
     "holdless_tag_rows",
     "capacity_exhausted_mark",
@@ -326,6 +333,8 @@ _DERIVED_WRITE_FILES = {
         "usage_policy.return_daily_slot",
     },
     _SRC / "domain" / "governance" / "usage.py": {"take_daily_slot"},
+    _SRC / "application" / "call" / "sponsored.py": {"first_free_call.note"},
+    _SRC / "application" / "call" / "first_free_call.py": {"update"},
     _SRC / "application" / "call" / "trial.py": {"trial_usage.take", "trial_usage.give_back"},
     _SRC / "application" / "call" / "reserve.py": {
         "billing.maybe_schedule_autotopup", "money_admission.admit", "reserve_admission",
@@ -495,6 +504,8 @@ _EXPECTED_DERIVED_WRITE_SITES = {
     ("application/call/reserve.py", "_platform_reserve",
      "billing.maybe_schedule_autotopup"),
     ("application/call/settle.py", "_record_first_call", "adsconv.queue"),
+    ("application/call/sponsored.py", "_note_first", "first_free_call.note"),
+    ("application/call/first_free_call.py", "_record", "update"),
     ("application/call/settle.py", "_note_capacity_signal", "capacity_marks.strike"),
     ("application/call/settle.py", "_note_capacity_recovery", "capacity_marks.clear"),
     ("application/call/settle.py", "_note_capacity_recovery", "capacity_marks.clear_sweep_state"),

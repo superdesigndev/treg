@@ -1144,7 +1144,7 @@ async def team_first_call(
     org_id: int, response: Response,
     caller: Caller = Depends(require_member), db: AsyncSession = Depends(get_session),
 ) -> dict:
-    """Report the team's first successful tool call. Until then, indexed EXISTS checks look
+    """Report the team's first successful tool call, a served free one included. Until then, indexed EXISTS checks look
     for team activity with a caller, the member's use of an active Default or Additional key,
     or a live MCP OAuth grant for this member and team."""
     if caller.org_id != org_id:
@@ -1169,6 +1169,9 @@ async def team_first_call(
         first_call = ({"tool": row.endpoint_id or row.tool_name, "at": row.created_at.isoformat()}
                       if row else {"tool": None, "at": caller.org.first_call_at.isoformat()})
         return {"connected": True, "first_call": first_call}
+    if caller.org.first_free_call_at is not None:   # it left no call record to name its tool from
+        return {"connected": True, "first_call": {
+            "tool": None, "at": caller.org.first_free_call_at.isoformat(), "free": True}}
     # > "" skips anonymous refresh-reuse audits with a range on the covering (org_id, user_email) index.
     seen = (await db.execute(select(select(CallRecord.id).where(
         CallRecord.org_id == org_id, CallRecord.user_email > "",

@@ -20,7 +20,7 @@ from sqlmodel import select
 
 from treg import archive, audit, crypto, mcp, policy
 from treg.api import app as registry_app
-from treg.application.call import keyslots, service as call_service, sponsored as sponsored_call
+from treg.application.call import first_free_call, keyslots, service as call_service, sponsored as sponsored_call
 from treg.application.call.run import answer_headers
 from treg.bootstrap_sponsored import create_sponsored_app
 from treg.config import PRIMARY_SLOT, get_settings
@@ -185,6 +185,7 @@ async def test_a_known_caller_costs_the_call_no_team_read(clients, free, platfor
     team read at all."""
     assert (await free.get(f"/call/{EP}", params=QUERY)).status_code == 200
     await api_keys.drain_last_used()
+    await first_free_call.drain()
     with _statements() as reads:
         r = await free.get(f"/call/{EP}", params=QUERY)
     assert r.status_code == 200, r.text
