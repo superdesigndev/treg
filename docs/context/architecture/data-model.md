@@ -213,8 +213,8 @@ Rollups and analytics tables are optional read models: they never determine a mo
   it by primary key ([tasks](tasks.md)).
 - **`EndpointRefusalHour`** counts a provider's 429s per team and hour, for
   `EndpointDayStat.limited` ([catalog](catalog.md), "Rules for the published numbers"). Rows go once
-  the fold is a day past theirs, by its watermark and not the clock. A day's count never goes down,
-  so a late row that finds its day pruned changes nothing.
+  the fold is a day past theirs, by its watermark and not the clock. Neither of a day's two counts goes
+  down when its rows are pruned or a team is deleted.
 - **`EndpointStatDirty`**: marker writes never commit on their own; audit marks the day in the
   same transaction as its terminal update, and the worker acknowledges only an unchanged revision.
   `scan` holds the position and counts of an unfinished recount and `failures` its failed tries in a
@@ -331,6 +331,7 @@ hold the team's guard shared, and a take for a team already gone takes nothing
 (`team_guard.share_if_there`). Because those writers take the guard before they lock their row, it
 is deleted only in the last pass, under the guard (`ORG_ROWS_AFTER_GUARD_ONLY`), never in the walk:
 locking its rows first and the guard second would be the opposite order, and the two could deadlock.
+`EndpointRefusalHour` is there too: its writer takes the team rows before its own.
 
 The same trade holds off `org`: the allowance charge writer once took `FOR KEY SHARE` on the
 team's allowance hold row, which every fold and refill updates, and wrote a MultiXact there per

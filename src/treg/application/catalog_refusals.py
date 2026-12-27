@@ -17,7 +17,8 @@ from ..timeutil import utcnow_naive
 
 
 async def compare(session_factory=read_session_maker, *, now: datetime | None = None) -> list[dict]:
-    """One line per tool whose score would change, one per job whose order would, then a summary.
+    """One line per tool whose score would change or that has refusals but too few decided calls for a
+    score (its scores are null), one per job whose order would, then a summary.
 
     A job's order is `store.rerank` of its tools at equal relevance, routed tools left out: their
     place does not come from this score alone."""
@@ -51,7 +52,9 @@ async def compare(session_factory=read_session_maker, *, now: datetime | None = 
 
     changed = [endpoint_id for endpoint_id in current if proposed[endpoint_id] != current[endpoint_id]]
     changed.sort(key=lambda i: (proposed[i]["ok_rate"] - current[i]["ok_rate"], i))
-    tools = [{**both(i), "refusals": counted[i][0], "refused_share": round(counted[i][1], 4)} for i in changed]
+    unscored = sorted(i for i in current if current[i]["ok_rate"] is None and counted[i][0])
+    tools = [{**both(i), "refusals": counted[i][0], "refused_share": round(counted[i][1], 4)}
+             for i in [*changed, *unscored]]
 
     jobs = []
     for job in sorted({cat.by_id[i]["capability"] for i in changed if cat.by_id[i].get("capability")}):
@@ -64,7 +67,8 @@ async def compare(session_factory=read_session_maker, *, now: datetime | None = 
                                    for place, i in enumerate(after, 1) if before[place - 1] != i]})
     return [*tools, *jobs, {
         "tools_scored": sum(o["ok_rate"] is not None for o in current.values()),
-        "tools_changed": len(tools), "tools_changed_group": sum(t["group"][0] != t["group"][1] for t in tools),
+        "tools_changed": len(changed), "tools_without_score": len(unscored),
+        "tools_changed_group": sum(t["group"][0] != t["group"][1] for t in tools),
         "jobs_reordered": len(jobs), "jobs_first_changed": sum(j["first"][0] != j["first"][1] for j in jobs),
         "refusal_days": len({d.day for each in days.values() for d in each
                              if d.limited and d.day >= stats.window_days(at, days=stats.REFUSAL_WINDOW_DAYS)}),

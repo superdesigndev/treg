@@ -1067,7 +1067,11 @@ Unlike active commands, `treg-worker compare collect` remains a compatibility no
   with one that counts provider 429s on treg's key: a JSON line per tool and per job that would move,
   then a summary. It reads `endpointdaystat` once, from the replica when one is configured, and
   writes nothing. Run it with the server's environment, which decides what is callable and any
-  `TREG_RANKING_TIERS`. `refusal_days` says how many days of evidence it had; wait for a full week.
+  `TREG_RANKING_TIERS`. A tool with refusals but too few decided calls
+  for a score is printed with null scores. The deploy day is recorded only in part, so read the
+  result from the eighth day after it, when that day has left the window (`refusal_days` counts the
+  days with refusals). Check by hand every tool that moves: a 429 that means treg's own account at
+  the provider is empty counts like a rate limit.
 - **`rankings refresh`** rebuilds /rankings from `endpointdaystat`, as its own job so a failure only
   leaves rankings a run older.
 - **`capacity sweep`**, **`overflow verify`** (spends real money) and **`overflow sync`**: see

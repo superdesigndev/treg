@@ -125,7 +125,9 @@ async def _add_costs(db: AsyncSession, costs: dict[tuple[str, str, int], list[in
 
 
 async def _add_refusals(db: AsyncSession, refused: dict[tuple[str, str, int, int], int]) -> None:
-    """Add one batch's provider refusals to their team-hour rows, once each like `_add_costs`."""
+    """Add one batch's provider refusals to their team-hour rows, once each like `_add_costs`. The
+    caller holds the team rows: a deletion takes these rows only after its team row
+    (`ORG_ROWS_AFTER_GUARD_ONLY`), so both lock in the same order."""
     if not refused:
         return
     stmt = _insert(db)(EndpointRefusalHour).values([
@@ -136,21 +138,22 @@ async def _add_refusals(db: AsyncSession, refused: dict[tuple[str, str, int, int
         set_={"n": EndpointRefusalHour.n + stmt.excluded.n}))
 
 
-async def _drop_deleted_teams(db: AsyncSession, orgs: set[int]) -> None:
-    """Remove what this batch added for teams that no longer exist.
+async def _lock_teams(db: AsyncSession, orgs: set[int]) -> set[int]:
+    """The teams of `orgs` that still exist, locked against deletion until the commit; the routed cost
+    rows of the others are removed.
 
-    The fold's rows first, the team rows last, as `tag_rollup.replace_day` does: a deletion that
+    The cost rows first, the team rows last, as `tag_rollup.replace_day` does: a deletion that
     removed the team row first loses the team's rows here; one that comes after waits on the lock
     taken here and deletes them in its pass after the team row."""
-    gone = sorted(orgs - await live_orgs(db, orgs, lock=True)) if orgs else []
-    for model in (RoutedCostDay, EndpointRefusalHour) if gone else ():
-        await db.execute(delete(model).where(model.org_id.in_(gone)))
+    live = await live_orgs(db, orgs, lock=True) if orgs else set()
+    if gone := sorted(orgs - live):
+        await db.execute(delete(RoutedCostDay).where(RoutedCostDay.org_id.in_(gone)))
+    return live
 
 
 async def _store_refusals(db: AsyncSession, keys: set[tuple[str, str]]) -> None:
-    """Recount `limited` and `limited_teams` of these endpoint-days from their team-hour rows. A
-    count never goes down: a late row of a day whose team-hour rows are pruned, or whose team was
-    deleted, finds only a part of them."""
+    """Recount `limited` and `limited_teams` of these endpoint-days from their team-hour rows.
+    Neither goes down: after a prune or a team's deletion the rows left are only a part of the day."""
     if not keys:
         return
     cap = stats.REFUSAL_HOUR_CAP
@@ -163,7 +166,8 @@ async def _store_refusals(db: AsyncSession, keys: set[tuple[str, str]]) -> None:
     for endpoint_id, day, limited, teams in counted:
         await db.execute(update(EndpointDayStat).where(
             EndpointDayStat.endpoint_id == endpoint_id, EndpointDayStat.day == day,
-            EndpointDayStat.limited < limited).values(limited=limited, limited_teams=teams))
+        ).values({column: case((column < value, value), else_=column) for column, value in (
+            (EndpointDayStat.limited, limited), (EndpointDayStat.limited_teams, teams))}))
 
 
 async def _seed_corrections(session_factory, at: datetime) -> None:
@@ -460,8 +464,9 @@ async def refresh(session_factory=session_maker, *, max_rows: int = 500_000,
                 await _store_tally(db, endpoint_id, day, t, at,
                                    terminal_reconciled=reconciled[(endpoint_id, day)])
             await _add_costs(db, costs)
+            live = await _lock_teams(db, {k[-1] for k in costs} | {k[-1] for k in refused})
+            refused = {k: n for k, n in refused.items() if k[-1] in live}
             await _add_refusals(db, refused)
-            await _drop_deleted_teams(db, {k[-1] for k in costs} | {k[-1] for k in refused})
             await _store_refusals(db, {k[:2] for k in refused})
             if last is not None:
                 state.cursor_id, state.watermark = last

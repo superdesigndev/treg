@@ -4,12 +4,13 @@ changes no published number (`stats.refusals`, `application.catalog_stats`, `cat
 
 from __future__ import annotations
 
+import asyncio
 import json
 from argparse import Namespace
 from datetime import datetime, timedelta
 
 import pytest
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, text
 
 from conftest import seed_teams
 from treg import worker
@@ -21,6 +22,8 @@ from treg.infra.catalog_stat_dirty import mark_dirty
 from treg.infra.db import session_maker
 from treg.models import CallRecord, EndpointDayStat, EndpointRefusalHour, Org
 from treg.timeutil import utcnow_naive
+
+from test_org_delete_race_postgres import _waiting_on_a_lock
 
 EP = "tikhub.tiktok.user.profile"
 TODAY = utcnow_naive().replace(hour=0, minute=0, second=0, microsecond=0)
@@ -159,6 +162,11 @@ async def test_late_rows_join_their_day_and_never_lower_a_pruned_one(clients):
     await _fold()
     assert await _recorded(old) == (30, 3)
 
+    await _calls(1, CAP, at=old)            # more than the whole day had, from one team only
+    await _calls(1, CAP, at=old + timedelta(hours=1))
+    await _fold()
+    assert await _recorded(old) == (2 * CAP, 3), "the day still counts"
+
     for team in (1, 2, 3):                  # yesterday, one run after another
         await _calls(team, 4)
         await _fold()
@@ -177,6 +185,40 @@ async def test_a_deleted_team_leaves_no_rows(clients):
         await cascade_delete_org(await db.get(Org, 2), db)
         await db.commit()
         assert set((await db.execute(select(EndpointRefusalHour.org_id))).scalars()) == {1}
+    await _calls(1, 10)
+    await _fold()
+    assert await _recorded() == (15, 2)
+
+
+async def test_a_deletion_between_the_folds_two_locks_does_not_deadlock(clients, monkeypatch):
+    async with session_maker() as db:
+        if db.get_bind().dialect.name != "postgresql":
+            pytest.skip("row locks need PostgreSQL")
+    await _calls(1, 5)
+    await _fold()                           # a committed row the deletion could lock first
+    await _calls(1, 5)
+    deletion: list[asyncio.Task] = []
+    add = catalog_stats._add_refusals
+
+    async def delete_team(pid: asyncio.Future) -> None:
+        async with session_maker() as db:
+            pid.set_result((await db.execute(text("SELECT pg_backend_pid()"))).scalar_one())
+            await cascade_delete_org(await db.get(Org, 1), db)
+            await db.commit()
+
+    async def add_while_the_deletion_waits(db, refused):
+        pid = asyncio.get_running_loop().create_future()
+        deletion.append(asyncio.create_task(delete_team(pid)))
+        await _waiting_on_a_lock(await pid)     # for the team row this fold holds
+        await add(db, refused)
+
+    monkeypatch.setattr(catalog_stats, "_add_refusals", add_while_the_deletion_waits)
+    async with asyncio.timeout(20):
+        await _fold()
+        await deletion[0]
+    assert await _recorded() == (10, 1)
+    async with session_maker() as db:
+        assert (await db.execute(select(EndpointRefusalHour))).all() == []
 
 
 async def test_recording_leaves_every_published_number_as_it_was(clients):
@@ -213,15 +255,19 @@ async def test_the_comparison_names_the_tools_and_jobs_that_would_move(clients, 
     for team in (1, 2, 3):
         await _calls(team, CAP, endpoint_id=refused)
     await _calls(1, CAP, endpoint_id=steady)            # one team only: does not count
+    for team in (1, 2, 3):
+        await _calls(team, 10)                          # EP has no decided call
     await _fold()
 
-    tool, moved, summary = await catalog_refusals.compare(session_maker)
+    tool, unscored, moved, summary = await catalog_refusals.compare(session_maker)
     assert tool == {"tool": refused, "score": [1.0, 0.625], "group": [0, 3], "refusals": 60, "refused_share": 0.375}
+    assert unscored == {"tool": EP, "score": [None, None], "group": [2, 2], "refusals": 30, "refused_share": 1.0}
     assert (moved["job"], moved["tools"], moved["first"]) == (job, 2, [refused, steady])
     assert [(m["tool"], m["place"], m["score"]) for m in moved["moved"]] == [
         (steady, [2, 1], [1.0, 1.0]), (refused, [1, 2], [1.0, 0.625])]
-    assert summary == {"tools_scored": 2, "tools_changed": 1, "tools_changed_group": 1, "jobs_reordered": 1,
+    assert summary == {"tools_scored": 2, "tools_changed": 1, "tools_without_score": 1,
+                       "tools_changed_group": 1, "jobs_reordered": 1,
                        "jobs_first_changed": 1, "refusal_days": 1}
 
     assert await worker._catalog_refusals(Namespace()) == 0
-    assert [json.loads(line) for line in capsys.readouterr().out.splitlines()] == [tool, moved, summary]
+    assert [json.loads(line) for line in capsys.readouterr().out.splitlines()] == [tool, unscored, moved, summary]
