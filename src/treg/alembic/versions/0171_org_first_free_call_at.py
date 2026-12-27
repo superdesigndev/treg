@@ -1,7 +1,7 @@
 """org: when the team was first served a free call
 
-Revision ID: 0170
-Revises: 0169
+Revision ID: 0171
+Revises: 0170
 Create Date: 2026-12-27
 
 A free call (`<id>:free`) leaves no call record and never sets `org.first_call_at`, so a team that
@@ -21,8 +21,8 @@ from collections.abc import Sequence
 import sqlalchemy as sa
 from alembic import op
 
-revision: str = "0170"
-down_revision: str | Sequence[str] | None = "0169"
+revision: str = "0171"
+down_revision: str | Sequence[str] | None = "0170"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
