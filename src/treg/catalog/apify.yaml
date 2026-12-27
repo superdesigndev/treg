@@ -700,5 +700,79 @@ endpoints:
     example_response: examples/apify.capterra.product.reviews.json
     docs_url: https://apify.com/azzouzana/capterra-reviews-scraper
 
+  - id: apify.shopee.search.products
+    added: '2026-12-27'
+    capability: shopee.search.products
+    scope: any_account
+    method: POST
+    path: /actors/lergassy~shopee-scraper/run-sync-get-dataset-items
+    name: "Search Shopee products by keyword"
+    summary: "Search Shopee by keyword in one of seven Asian markets and get products with price, original price, discount, rating, shop, seller location and images"
+    input:
+      queryParams:
+        maxItems: {type: integer, required: false, note: "optional row cap; pay-per-event actors that take the row count from their own input ignore it, so maxTotalChargeUsd is the spend limit", example: 20}
+        maxTotalChargeUsd: {type: number, required: false, note: "the spend cap Apify enforces on every event this run bills, in dollars. treg's key requires it, above 0 and at most 1, and holds it for the call", example: 0.1}
+        memory: {type: integer, required: false, note: "MB of run memory. treg's key requires 512, which fixes the actor-start charge; your own key sets any size", example: 512}
+        timeout: {type: integer, required: false, note: "run timeout in seconds. treg's key requires 90 so the run and its rows arrive before any wait gives up; a larger pull should use your own key and the async web.scrape.job.* pair above", example: 90}
+      body:
+        searchTerms: {type: array, items: {type: string}, required: true, minItems: 1, note: "keywords, one per entry; each is searched in `country`. One keyword returns at most 60 products", example: ["water bottle"]}
+        country: {type: string, required: false, default: "ID", enum: [ID, SG, MY, PH, TH, VN, TW], note: "the Shopee market to search; it sets the currency of every price", example: "SG"}
+        maxItems: {type: integer, required: false, default: 40, min: 1, note: "products per keyword. Each one is billed", example: 20}
+        sortBy: {type: string, required: false, default: "relevancy", enum: [relevancy, sales, latest, price_asc, price_desc], example: "relevancy"}
+        minPrice: {type: integer, required: false, min: 0, note: "in the market's own currency"}
+        maxPrice: {type: integer, required: false, min: 0, note: "in the market's own currency"}
+        officialShopOnly: {type: boolean, required: false, note: "true keeps Shopee Mall (official brand) products only"}
+      bodyType: json
+      note: "The response is the dataset items array. Products have `type: product`; the last row has `type: notice` and sums up the run, so filter on `type`. `soldTotal` and `soldRecent` are null in SG, MY, PH, VN and TW. On the Apify Free plan, searches in those five return a notice and no products."
+    body_allowlist: true
+    platform_request: {queryParams.memory: 512, queryParams.timeout: 90}
+    test_request:
+      queryParams: {maxTotalChargeUsd: 0.05, memory: 512, timeout: 90}
+      body: {searchTerms: ["water bottle"], country: "SG", maxItems: 3}
+    price: {value: '0.001', base: '0.005', currency: USD, unit: result, note: 'pay-per-event, TIERED by the caller''s Apify plan; one row = one product: FREE 0.001 (the value here), BRONZE 0.0009, SILVER 0.0006, GOLD 0.00028, plus one apify-actor-start (0.005) per run. Notice rows are free'}
+    provenance: {source: rate_card_api, source_url: 'https://api.apify.com/v2/acts/lergassy~shopee-scraper', checked: '2026-12-27', confidence: documented}
+    settle: {count: {path: 'response[type=product]'}, hold_within_units: 2}
+    miss: {when: {path: 'response[type=product]', op: absent}}
+    docs_url: https://apify.com/lergassy/shopee-scraper
+
+  - id: apify.ebay.search.sold_listings
+    added: '2026-12-27'
+    capability: ebay.search.sold_listings
+    scope: any_account
+    method: POST
+    path: /actors/apimy~ebay-sold-listings-scraper/run-sync-get-dataset-items
+    name: "Search eBay sold listings by keyword"
+    summary: "Search eBay's completed sales by keyword and get what items sold for: sold price, shipping, total, condition, seller and item location"
+    input:
+      queryParams:
+        maxItems: {type: integer, required: false, note: "optional row cap; pay-per-event actors that take the row count from their own input ignore it, so maxTotalChargeUsd is the spend limit", example: 20}
+        maxTotalChargeUsd: {type: number, required: false, note: "the spend cap Apify enforces on every event this run bills, in dollars. treg's key requires it, at most 1, and holds it for the call; this actor refuses a cap below 0.5", example: 0.5}
+        memory: {type: integer, required: false, note: "MB of run memory. treg's key requires 256; your own key sets any size", example: 256}
+        timeout: {type: integer, required: false, note: "run timeout in seconds. treg's key requires 90 so the run and its rows arrive before any wait gives up; a larger pull should use your own key and the async web.scrape.job.* pair above", example: 90}
+      body:
+        keywords: {type: array, items: {type: string}, required: true, minItems: 1, note: "one search per entry. Name the exact model: eBay mixes similar items into the results", example: ["nintendo switch 2"]}
+        site: {type: string, required: false, default: "ebay.com", enum: [ebay.com, ebay.co.uk, ebay.de], note: "the eBay site to search; prices come in its currency", example: "ebay.com"}
+        daysBack: {type: integer, required: false, default: 30, min: 1, max: 90, note: "how many days of sales to look back", example: 30}
+        minPrice: {type: integer, required: false, min: 0, note: "in the site's currency"}
+        maxPrice: {type: integer, required: false, min: 0, note: "in the site's currency"}
+        condition: {type: string, required: false, default: "any", enum: [any, new, used, refurbished, parts]}
+        exactMatch: {type: boolean, required: false, note: "true keeps only sales whose title contains every word of the keyword; the ones removed are not billed", example: true}
+        maxItemsPerKeyword: {type: integer, required: false, default: 200, min: 1, max: 200, note: "most recent sales to keep per keyword. Each one is billed", example: 20}
+        maxItems: {type: integer, required: false, default: 1000, min: 1, note: "sales to keep across all keywords", example: 20}
+      bodyType: json
+      note: "The response is the dataset items array. Sales have `type: sold-listing`; the last row has `type: notice` and sums up the run, so filter on `type`. `matchesKeyword` is false on a similar item. `soldDate` is null when eBay's answer carries no date."
+    body_allowlist: true
+    platform_request: {queryParams.memory: 256, queryParams.timeout: 90}
+    test_request:
+      queryParams: {maxTotalChargeUsd: 0.5, memory: 256, timeout: 90}
+      body: {keywords: ["nintendo switch 2"], site: "ebay.com", maxItemsPerKeyword: 3, maxItems: 3}
+    price: {value: '0.0032', currency: USD, unit: result, note: 'pay-per-event, TIERED by the caller''s Apify plan; one row = one sale: FREE 0.0032 (the value here), BRONZE 0.0028, SILVER 0.0024, GOLD 0.002, no start event. Notice rows are free'}
+    provenance: {source: rate_card_api, source_url: 'https://api.apify.com/v2/acts/apimy~ebay-sold-listings-scraper', checked: '2026-12-27', confidence: documented}
+    settle: {count: {path: 'response[type=sold-listing]'}, hold_within_units: 2}
+    miss: {when: {path: 'response[type=sold-listing]', op: absent}}
+    docs_url: https://apify.com/apimy/ebay-sold-listings-scraper
+
 proposed_capabilities:
   lazada.search.products: "Search Lazada products by keyword across Southeast Asia (SG, MY, VN, TH, PH, ID)"
+  shopee.search.products: "Search Shopee products by keyword"
+  ebay.search.sold_listings: "Search completed eBay sales by keyword to see what items sold for"
