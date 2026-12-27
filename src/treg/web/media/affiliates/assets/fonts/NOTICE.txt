@@ -1,0 +1,5 @@
+Fonts in this folder, all under the SIL Open Font License 1.1.
+Full licence text: Geist-LICENSE.txt and https://openfontlicense.org
+
+Geist-Variable.woff2, GeistPixel-400.woff2: Copyright 2023 Vercel, in collaboration with basement.studio
+DMMono-Regular.woff2, DMMono-Medium.woff2: Copyright 2020 The DM Mono Project Authors

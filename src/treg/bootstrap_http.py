@@ -32,7 +32,7 @@ _LEGACY_HOSTS = set(LEGACY_PUBLIC_HOSTS)
 # than the URLs inside it is cross-submission — a crawler is entitled to ignore the lot. Redirecting
 # both means the legacy name resolves to one crawlable site, not a duplicate of it.
 _REDIRECT_PATHS = {"/", "/login", "/terms", "/privacy", "/support", "/contact", "/help",
-                   "/tutorial", "/robots.txt", "/sitemap.xml", "/catalog"}
+                   "/tutorial", "/robots.txt", "/sitemap.xml", "/sitemap-pages.xml", "/affiliates", "/catalog"}
 # The auth ENTRY points redirect unconditionally, and that is a correctness fix, not a marketing
 # one: each parks a host-scoped cookie and then continues on `public_url` — started on the legacy
 # host, the continuation never sees the cookie. /auth/github + /auth/google set the CSRF state

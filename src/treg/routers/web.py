@@ -97,6 +97,8 @@ app = catalog_pages_router
 _CATALOG_RESERVED = frozenset({"pricing", "platforms", "search", "find", "endpoints", "examples", "call", "providers"})
 
 _GH = "https://github.com/superdesigndev/treg"
+_HOSTED_COMPANY_LINKS = ('<a href="/affiliates">Affiliates</a>'
+                         '<a href="https://trust.treg.to" target="_blank" rel="noopener">Trust ↗</a>')
 # The brand mark: same geometry as web/favicon.svg and the dashboard's BrandMark.vue, so it follows
 # the theme instead of depending on a font's quadrant glyph.
 _GLYPH = ('<span class="glyph" aria-hidden="true"><svg viewBox="0 0 290 290"><rect width="140.5" height="140.5" rx="20"/>'
@@ -219,9 +221,7 @@ def _page(title: str, description: str, path: str, body: str, ld: list[dict],
         + "</script>"
         for b in ld)
     compare_col = ""
-    trust_link = ""
     if _hosted():
-        trust_link = '<a href="https://trust.treg.to" target="_blank" rel="noopener">Trust ↗</a>'
         from .. import compare_pages as cp
         compare_col = ('\n      <div class="foot-col"><div class="lab">Compare</div>\n        '
                        + "".join(f'<a href="/compare/{cp.page_slug(k)}">treg vs {_esc_html(cp.short(k))}</a>'
@@ -289,7 +289,7 @@ def _page(title: str, description: str, path: str, body: str, ld: list[dict],
         ><a href="{_GH}" target="_blank" rel="noopener">GitHub ↗</a></div>
       <div class="foot-col"><div class="lab">Company</div>
         <a href="/resources">Resources</a><a href="/support">Support</a
-        ><a href="/terms">Terms</a><a href="/privacy">Privacy</a>{trust_link}</div>{compare_col}
+        ><a href="/terms">Terms</a><a href="/privacy">Privacy</a>{_HOSTED_COMPANY_LINKS if _hosted() else ""}</div>{compare_col}
     </nav>
   </div>
 </footer>
@@ -3673,6 +3673,7 @@ _SITEMAP_PAGES: tuple[tuple[str, str, str], ...] = (
     ("/plugins/claude", "claude-plugin.html", "0.6"),
     ("/sheets", "sheets.html", "0.6"),
     ("/smart-router", "treg-router.html", "0.8"),
+    ("/affiliates", "affiliates.html", "0.7"),
     ("/jev", "jev.html", "0.8"),
     ("/follower-analysis", "follower-analysis.html", "0.8"),
     ("/terms", "terms.html", "0.2"),
@@ -3729,6 +3730,8 @@ async def sitemap_xml():
         out.append("</url>")
 
     for path, src, priority in _SITEMAP_PAGES:
+        if path == "/affiliates" and not _hosted():
+            continue
         day = cat_day
         if src:
             f = _WEB_DIR / src
@@ -4310,6 +4313,18 @@ _MOVED_PAGES = (
 )
 
 
+@app.get("/sitemap-pages.xml", include_in_schema=False)
+async def sitemap_pages_xml():
+    if not _hosted():
+        raise HTTPException(status_code=404)
+    base = get_settings().public_url.rstrip("/")
+    pages = [name for name in _MOVED_PAGES if not name.endswith(".md")]
+    pages.append("affiliates")
+    urls = "".join(f"<url><loc>{_esc_html(base + '/' + name)}</loc></url>" for name in pages)
+    return Response(f'<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">{urls}</urlset>',
+                    media_type="application/xml; charset=utf-8", headers={"Cache-Control": "max-age=3600"})
+
+
 async def moved_page(request: Request):
     """On any host but treg.to, links to these pages lead to the published one. On treg.to itself a
     request only gets here when the page is gone, and a redirect would loop."""
@@ -4334,6 +4349,21 @@ async def social_search_redirect(request: Request):
     """Keep old links and their campaign attribution when moving to /social."""
     query = request.url.query
     return RedirectResponse("/social" + (f"?{query}" if query else ""), status_code=301)
+
+
+@app.get("/affiliates", include_in_schema=False)
+async def affiliates_page(request: Request):
+    if not _hosted():
+        raise HTTPException(status_code=404)
+    return _static_page("affiliates.html", request)
+
+
+@app.get("/affiliates.md", include_in_schema=False)
+async def affiliates_md():
+    if not _hosted():
+        raise HTTPException(status_code=404)
+    return FileResponse(_WEB_DIR / "affiliates.md", media_type="text/markdown",
+                        headers={"X-Robots-Tag": "noindex"})
 
 
 @app.get("/showcase", include_in_schema=False)

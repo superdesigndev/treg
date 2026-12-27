@@ -249,6 +249,13 @@ catalog search. Over MCP: `hub_create`. `{BASE}/hub.md` has the whole guide.
   per-customer limits, invoicing from the ledger, isolating a customer.
 - [Feedback]({BASE}/feedback.md): what to report and how.
 
+<!--hosted-->
+## Affiliate Program
+
+- [Program terms and partner kit](https://treg.to/affiliates) or [Markdown](https://treg.to/affiliates.md).
+- [Apply through Dub Partners](https://partners.dub.co/treg) to earn 20% on paid top-ups for 6 months after a referred team's first payment.
+<!--/hosted-->
+
 ## Optional
 
 - [Tutorial]({BASE}/tutorial.md): teams, roles, the proxy, tools, skills and credentials, step by

@@ -15,15 +15,13 @@ from fastapi.responses import HTMLResponse, PlainTextResponse, Response
 from .. import compare_pages as cp
 from ..config import get_settings
 from ..domain.catalog import store as catalog_store
-from .web import _GH, _esc_html, _fill_headline, _hosted, _provider_display, og_image
+from .web import _GH, _HOSTED_COMPANY_LINKS, _esc_html, _fill_headline, _hosted, _provider_display, og_image
 
 router = APIRouter()
 
 _LOGO = ('<svg viewBox="0 0 512 512" aria-hidden="true"><rect width="512" height="512" rx="112" '
          'fill="#101010"/><rect x="111" y="111" width="140.5" height="140.5" rx="20" fill="#fff"/>'
          '<rect x="260.5" y="260.5" width="140.5" height="140.5" rx="20" fill="#fff"/></svg>')
-
-_TRUST = '<a href="https://trust.treg.to" target="_blank" rel="noopener">Trust ↗</a>'
 
 
 def _e(s: str) -> str:
@@ -124,7 +122,7 @@ def _shell(*, title: str, description: str, path: str, here: str, body: str, ld:
       <div class="bf-col"><div class="lab">Build</div>
         <a href="/tutorial">Docs</a><a href="/docs">API</a><a href="/llms.txt">llms.txt</a><a href="{_GH}" target="_blank" rel="noopener">GitHub ↗</a></div>
       <div class="bf-col"><div class="lab">Company</div>
-        <a href="/pricing">Pricing</a><a href="/resources">Resources</a><a href="/support">Support</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a>{_TRUST if _hosted() else ""}</div>
+        <a href="/pricing">Pricing</a><a href="/resources">Resources</a><a href="/support">Support</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a>{_HOSTED_COMPANY_LINKS if _hosted() else ""}</div>
     </nav>
   </div>
   <div class="bf-tag">© 2026 treg — OpenRouter for agent tools.</div>

@@ -116,7 +116,34 @@ def _brand(_card: dict) -> str:
     return template.replace("{ENDPOINTS}", endpoints)
 
 
-LAYOUTS = {"vs": _vs, "page": _page, "brand": _brand}
+def _affiliates(card: dict) -> str:
+    assets = WEB / "media" / "affiliates" / "assets"
+    fonts = (assets / "fonts").as_uri()
+    return f"""<!doctype html><html><head><meta charset="utf-8"><style>
+@font-face {{ font-family: Geist; src: url("{fonts}/Geist-Variable.woff2"); font-weight: 100 900; }}
+@font-face {{ font-family: Pixel; src: url("{fonts}/GeistPixel-400.woff2"); }}
+* {{ margin: 0; }}
+body {{ display: flex; flex-direction: column; box-sizing: border-box; height: 100vh; padding: 60px 72px;
+  background: #FBFBF8; color: #10110F; font: 500 38px Geist; font-variant-numeric: tabular-nums; }}
+header {{ display: flex; align-items: center; gap: 12px; font-weight: 650; letter-spacing: -.05em;
+  border-bottom: 2px solid #10110F; padding-bottom: 26px; }}
+header span {{ margin-left: auto; font: 26px Pixel; color: #0F7A4C; letter-spacing: 0; }}
+main {{ flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 24px; }}
+h1 {{ font: 600 102px/1 Geist; letter-spacing: -.065em; }}
+p {{ color: #0F7A4C; letter-spacing: -.035em; }}
+footer {{ border-top: 1px solid #10110F40; padding-top: 20px; font-size: 26px; font-weight: 400;
+  color: #10110FB3; letter-spacing: -.015em; }}
+</style></head><body>
+<header><img width="44" height="44" src="{(assets / 'treg.svg').as_uri()}">treg<span>treg.to/affiliates</span></header>
+<main>
+<h1>{html.escape(card["title"])}</h1>
+<p>{html.escape(card["sub"])}</p>
+</main>
+<footer>90-day cookie · $100 min payout · $5 referral bonus</footer>
+</body></html>"""
+
+
+LAYOUTS = {"vs": _vs, "page": _page, "brand": _brand, "affiliates": _affiliates}
 
 
 def _compare_cards() -> list[dict]:
@@ -142,6 +169,8 @@ def _soft(hex_color: str, alpha: float = .16) -> str:
 # Each group lists its pages; add a function here to give another set of pages its own cards.
 GROUPS = {
     "compare": _compare_cards,
+    "affiliates": lambda: [{"path": "/affiliates", "layout": "affiliates", "title": "treg Affiliate Program",
+                            "sub": "20% cash on every AI agent top-up · 6 months · uncapped"}],
     "site": lambda: [{"path": "/", "layout": "brand"}],
 }
 

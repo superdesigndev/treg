@@ -1241,6 +1241,15 @@
       "GET",
       "HEAD"
     ],
+    "name": "sitemap_pages_xml",
+    "path": "/sitemap-pages.xml"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
     "name": "moved_page",
     "path": "/people-search"
   },
@@ -1630,6 +1639,24 @@
     ],
     "name": "social_search_redirect",
     "path": "/social-search"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "affiliates_page",
+    "path": "/affiliates"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "affiliates_md",
+    "path": "/affiliates.md"
   },
   {
     "kind": "APIRoute",
