@@ -616,6 +616,11 @@ runs (a rejected token) or by an exception handler is rendered too. Routes with 
   anonymous): `own_key` from the caller's connections, `access` from the endpoint access use case,
   and a capability pin hides the providers it refuses in `catalog get`. Each is best-effort
   (`view.quietly`), as the extra requests the CLI made for them were.
+- `/catalog/search` with `X-Treg-Catalog-Rows: brief` shortens the view's `data`: each row keeps
+  the fields that choose and call a tool (`views/catalog.brief_search`), under their usual names.
+  Without the header, or without a view, rows are whole, as older CLIs and the SDKs read them.
+- An id not in the catalog is `detail.code: unknown_endpoint` in `data` and the same word in `text`;
+  both name one search (`domain/catalog/unknown_id.py`).
 - A sponsored endpoint's `daily_free` is printed into a search row's price, a closing `daily_free`
   line, and `catalog get`'s
   `daily_free`, `access` and `call` lines

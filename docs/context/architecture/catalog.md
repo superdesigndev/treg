@@ -4,6 +4,7 @@ status: shipped
 sources:
   - src/treg/domain/catalog/__init__.py
   - src/treg/domain/catalog/store.py
+  - src/treg/domain/catalog/unknown_id.py
   - src/treg/domain/catalog/stats.py
   - src/treg/domain/catalog/results.py
   - src/treg/domain/catalog/rankings.py

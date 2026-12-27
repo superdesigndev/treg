@@ -8,6 +8,7 @@ import shlex
 from collections.abc import Callable, Mapping
 from typing import NamedTuple
 
+from ...domain.catalog import unknown_id
 from . import prices as price_arms
 from . import toon
 
@@ -251,6 +252,22 @@ def search(body: dict, *, query: str, days: int | None, sort: str, connected: Ca
             [f"treg catalog get {skill['id']}   # {SKILL_HELP}", *help_lines])
 
 
+BRIEF_FIELDS = ("id", "kind", "name", "capability", "added", "daily_free", "call_template")
+BRIEF_COST_FIELDS = ("type", "usd", "per", "unit", "varies")
+
+
+def brief_search(body: dict) -> dict:
+    """A search page whose rows keep what choosing and calling a tool needs, under the same names."""
+    def brief(row: dict) -> dict:
+        out = {k: row[k] for k in BRIEF_FIELDS if row.get(k) is not None}
+        if not out.get("name") and row.get("summary"):
+            out["name"] = row["summary"]
+        if isinstance(cost := row.get("cost"), dict):
+            out["cost"] = {k: cost[k] for k in BRIEF_COST_FIELDS if k in cost}
+        return out
+    return body | {"results": [brief(row) for row in body.get("results", [])]}
+
+
 def _search_tools(body: dict, *, query: str, days: int | None, sort: str, connected: Callable[[], set],
                   shown: price_arms.Prices = price_arms.CONTROL) -> View:
     """`days` and `sort` are the options as the caller typed them. `connected()` names the
@@ -340,10 +357,8 @@ def search_routes(rows: list[dict]) -> list[dict]:
 def unknown_endpoint(endpoint_id: str, body: dict) -> Failure:
     detail = body.get("detail")
     near = (detail.get("did_you_mean") or []) if isinstance(detail, dict) else []
-    # The whole id minus its provider, as words: the last segment alone matches half the catalog.
-    terms = " ".join(endpoint_id.split(".")[1:] or [endpoint_id]).replace("-", " ").replace("_", " ").strip()
-    return ("unknown_endpoint", f"no endpoint or job {endpoint_id!r} in the catalog",
-            [f"treg catalog get {near[0]}"] if near else [f"treg catalog search {terms}"],
+    return (unknown_id.CODE, f"no endpoint or job {endpoint_id!r} in the catalog",
+            [f"treg catalog get {near[0]}"] if near else [unknown_id.search_command(endpoint_id)],
             {"did_you_mean": near or None})
 
 

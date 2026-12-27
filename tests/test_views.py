@@ -447,3 +447,10 @@ def test_balance_text_is_what_the_python_cli_prints(monkeypatch, capsys, body, a
     cli.cmd_balance(cli.build_parser().parse_args(["balance"]), {})
     printed = capsys.readouterr().out.replace(" — ", " - ")
     assert printed == account_views.balance(body, team="acme", autotopup=auto)
+
+
+async def test_both_halves_of_an_unknown_id_name_one_code_and_one_search(clients: AsyncClient):
+    env = await _view(clients, "/catalog/endpoints/no.such.tool", status=404)
+    page, detail = decode(env["text"]), env["data"]["detail"]
+    assert page["error"] == detail["code"] == "unknown_endpoint"
+    assert page["help"] == ["treg catalog search 'such tool'"] and page["help"][0] in detail["hint"]

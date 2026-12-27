@@ -146,12 +146,13 @@ treg tool add google-ads --base-url https://googleads.googleapis.com \
 
 | Command | Options | What it does |
 |---|---|---|
-| `treg catalog search` | `"what you want to do"`, `--new [DAYS]`, `--sort newest`, `--free` | find endpoints by capability, with the same search agents get (name a provider, "exa search", to put its tools first); `--new` keeps tools added in the last DAYS days (30 when bare, max 365), `--sort newest` lists newest first, `--free` keeps tools marked daily free (try them with `treg call <id>:free`); with any of them, the words are optional |
+| `treg catalog search` | `"what you want to do"`, `--new [DAYS]`, `--sort newest`, `--free` | find endpoints by capability, with the same search agents get (name a provider, "exa search", to put its tools first); `--new` keeps tools added in the last DAYS days (30 when bare, max 365), `--sort newest` lists newest first, `--free` keeps tools marked daily free (try them with `treg call <id>:free`); with any of them, the words are optional. Under `--json` a result keeps `id`, `kind`, `name`, `capability`, `cost`, `added`, `daily_free` and `call_template`; `--full` prints every field |
 | `treg catalog get` | `ENDPOINT_ID` | docs, parameters, **the price**, and how you would be served |
 | `treg call ENDPOINT_ID` | `--query K=V`, `--data STR` or `--data @FILE` | call it |
 | `treg --json call ENDPOINT_ID` | same | for scripts: one JSON line `{"result": <body>, "_treg": {http_status, call_id, charged_micro}}` on stdout; parse stdout and the exit status, as stderr may carry a note for a person |
 | `treg call ENDPOINT_ID --await` | `--timeout N` (default 900) | a generation call (video/image): submit, poll the provider, print the final response |
 | `treg host FILE` | `--content-type T`, `--json` | host a reference image/audio/video at a public URL a vendor can fetch (30 MB, 7-day TTL, free); prints the URL for `image_urls` / `audio_urls` |
+| any command failing | `--json` | in text the error is on stderr; with `--json` it is one object on stdout, `{"detail": …}`, with a stable `detail.code` for an unknown id (`unknown_endpoint`) and for what the CLI itself refuses (`usage_error`, `unreachable`, `command_failed`). The exit status says whether it worked. `treg call` always prints the provider's answer on stdout |
 | `treg catalog request` | `"what's missing"` | searched, not there? file it — requests steer what gets added next |
 | `treg resources list` | `--provider fishaudio --kind voice` | list Fish-account voices with BYOK, otherwise platform-created voices for the active team |
 
