@@ -1048,7 +1048,6 @@
           "note": {
             "anyOf": [
               {
-                "maxLength": 500,
                 "minLength": 1,
                 "type": "string"
               },
@@ -1782,7 +1781,6 @@
           "reason": {
             "anyOf": [
               {
-                "maxLength": 200,
                 "minLength": 1,
                 "type": "string"
               },

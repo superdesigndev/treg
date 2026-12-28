@@ -1068,7 +1068,7 @@ class PriorReviewIn(BaseModel):
 
     call_id: str = Field(min_length=1, max_length=128, pattern=r"^[A-Za-z0-9_-]+$")
     usefulness: ReviewUsefulness
-    reason: str | None = Field(default=None, min_length=1, max_length=200)
+    reason: feedback_app.ReviewReason | None = None
     rows: list[MarkItemIn] | None = Field(default=None, max_length=200)
 
 

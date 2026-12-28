@@ -131,13 +131,27 @@ async def test_invited_recomputed(clients, monkeypatch, tier, rate, status, cach
 
 @pytest.mark.parametrize('fields', [
     {'call_id': 'private@example.com'}, {'call_id': 'x' * 129},
-    {'usefulness': 'excellent'}, {'reason': '  '}, {'reason': 'x' * 201},
+    {'usefulness': 'excellent'}, {'reason': ''}, {'reason': '  '}, {'reason': 123},
     {'endpoint_id': 'spoofed'}, {'invited': True},
 ])
 async def test_review_validation(clients, fields):
     response = await clients.post('/reviews', json={'call_id': 'id', 'usefulness': 'partly'} | fields)
     assert response.status_code == 422
     assert await rows() == []
+
+
+@pytest.mark.parametrize('reason,expected', [
+    ('Useful\n' * 40, ('Useful\n' * 28).rstrip()),
+    ('界' * 250, '界' * 200),
+    ('short ' + 'x' * 250, 'short ' + 'x' * 194),
+    ('a' * 180 + ' ' + 'b' * 19 + ' more', 'a' * 180 + ' ' + 'b' * 19),
+], ids=['newline', 'unbroken', 'early-space', 'complete-word'])
+async def test_review_clips_long_reason(clients, reason, expected):
+    org = await seed(clients)
+    response = await submit(clients, org, reason=reason)
+    assert response.status_code == 201, response.text
+    row, = await rows()
+    assert row.reason == expected
 
 
 async def test_admin_review_pagination(clients, monkeypatch):
@@ -163,7 +177,11 @@ async def test_admin_review_pagination(clients, monkeypatch):
     assert (await clients.get('/admin/reviews', headers=headers, params={'limit': 101})).status_code == 422
 
 
-async def test_mcp_review_relay(clients, monkeypatch):
+@pytest.mark.parametrize('reason,expected', [
+    ('Some results helped.', 'Some results helped.'),
+    ('Useful ' * 40, ('Useful ' * 28).rstrip()),
+], ids=['short', 'long'])
+async def test_mcp_review_relay(clients, monkeypatch, reason, expected):
     from treg.application import review_targets
     from test_mcp import _call_tool as team_call, mcp_session
 
@@ -171,10 +189,11 @@ async def test_mcp_review_relay(clients, monkeypatch):
     org = await seed(clients, credential_tier='platform')
     async with mcp_session(clients) as client:
         result = await team_call(client, 'review', {'call_id': 'review-call', 'usefulness': 'partly',
-                                             'reason': 'Some results helped.'}, token=org['token'])
+                                                   'reason': reason}, token=org['token'])
     row, = await rows()
     assert result == {'review_id': row.id, 'status': 'received'}
     assert row.usefulness == 'partly'
+    assert row.reason == expected
 
 
 async def test_mcp_review_works_without_read_scope(clients, monkeypatch):
@@ -395,6 +414,23 @@ async def test_prior_review_rides_the_next_call_only_when_shown(clients, monkeyp
         assert await rows() == [] and await marks_for() == []
 
 
+@pytest.mark.parametrize('reason,expected', [
+    ('Useful ' * 40, ('Useful ' * 28).rstrip()),
+    ('  ' + 'x' * 200 + '  ', 'x' * 200),
+], ids=['long', 'padded'])
+async def test_prior_review_keeps_long_reason(clients, monkeypatch, reason, expected):
+    from test_mcp import _call_tool as team_call, mcp_session
+
+    monkeypatch.setattr(get_settings(), 'mcp_prior_review_rate', 1)
+    org = await seed(clients)
+    prior = {'call_id': 'review-call', 'usefulness': 'partly', 'reason': reason}
+    async with mcp_session(clients) as client:
+        await team_call(client, 'call', {'endpoint_id': 'nope.search', 'prior': prior}, token=org['token'])
+        await _priors_done()
+    row, = await rows()
+    assert (row.client, row.reason) == ('mcp-prior', expected)
+
+
 async def test_a_bad_prior_review_never_fails_the_call(clients, monkeypatch):
     from test_mcp import _call_tool as team_call, mcp_session
 
@@ -412,7 +448,9 @@ async def test_a_bad_prior_review_never_fails_the_call(clients, monkeypatch):
 
 @pytest.mark.parametrize('prior,rate', [
     ('unreviewed', 1), (['review-call'], 1),
-    ({'call_id': 'review-call', 'usefulness': 'partly', 'reason': 'x' * 201}, 1),
+    ({'call_id': 'review-call', 'usefulness': 'partly', 'reason': ['x' * 201]}, 1),
+    ({'call_id': 'review-call', 'usefulness': 'partly', 'reason': ''}, 1),
+    ({'call_id': 'review-call', 'usefulness': 'partly', 'reason': '  '}, 1),
     ({'call_id': 'review-call', 'usefulness': 'partly', 'rows': [{'row': 2, 'verdict': 'wrong'}]}, 1),
     ({'call_id': 'review-call', 'usefulness': 'great'}, 0),
 ])
