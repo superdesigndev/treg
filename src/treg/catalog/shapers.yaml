@@ -1,7 +1,7 @@
 provider: shapers
 source:
   docs: https://shapers.si/docs/mcp
-  openapi: https://mcp.shapers.si/openapi.json
+  openapi: https://shapers.si/openapi.json
   curated: '2026-09-03'
 # The public agent surface is three paid tools plus a free rate card. Population-specific tools
 # (defense / mechanical / research) were folded into find_candidates on 2026-08-01: the classifier
@@ -42,7 +42,7 @@ endpoints:
       note: "Takes no parameters. Returns the public rate card."
     test_request: {queryParams: {}}
     price: {value: '0', currency: USD, unit: call, note: "free public rate card; no credits, no x402"}
-    docs_url: https://mcp.shapers.si/openapi.json
+    docs_url: https://shapers.si/openapi.json
 
   - id: shapers.people.search
     added: '2026-11-20'

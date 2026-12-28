@@ -2997,7 +2997,7 @@ SHAPERS = OAuthProvider(
     client_id_setting="", client_secret_setting="",
     category="Enrichment",
     summary="Find engineers and scientists whose public work matches a role or project.",
-    base_url="https://mcp.shapers.si",
+    base_url="https://shapers.si",
     docs_url="https://shapers.si/docs/mcp",
     # No free /account route for API keys (GET /api/account/credits is session-JWT only). POST /mcp
     # initialize is free: a valid key returns JSON-RPC 200, a garbage key returns HTTP 401
