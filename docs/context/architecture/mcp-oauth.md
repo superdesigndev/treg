@@ -77,6 +77,13 @@ MCP replaces the CLI call lines and their notes with `call_template` and route h
 The `limit` argument lists more providers as `--limit` does.
 Multipart templates put fields in `form` and name the files to supply in `uploads`.
 Hub tools keep the example in `endpoint.call_template`.
+
+With `mcp_routed_list_template=output_only`, team `catalog_search` and `catalog_get` add
+`"response_fields":["output"]` to `call` templates for routed tools whose contract requires an
+array in `output`. This includes `:free` templates. A projected reply keeps `_treg` alongside the
+rows. Omit `response_fields` to include `raw`, or use `call_result` to read the served provider's
+answer when stored. The default, `call_media` and error recovery templates stay unchanged.
+
 Direct endpoint siblings carry the advertised USD price where known, the compact price quote
 including any trial limit, all available observations and the team count and shares when reviews
 are present. With `mcp_get_siblings=cap_10`, `catalog_get` keeps the first 10 ranked siblings

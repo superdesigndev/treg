@@ -2323,7 +2323,8 @@ async def _team_free_page(token: str, meta: dict[str, str], query: str, limit: i
 
 
 def _mark_daily_free(out: TeamSearchOut, offered: daily_free.Offers, looked_up: bool, *, free: bool,
-                     shown: price_arms.Prices = price_arms.CONTROL) -> int:
+                     shown: price_arms.Prices = price_arms.CONTROL,
+                     arms: output_experiments.Arms = output_experiments.CONTROL) -> int:
     """`daily_free` on each row the team may try at no cost (`daily_free.pools_of`), a routed one
     included, with its numbers where the access lookup brought them. Own keys keep priority in
     templates. When the lookup answered (`looked_up`), its offers decide, so a row the team's source
@@ -2351,7 +2352,8 @@ def _mark_daily_free(out: TeamSearchOut, offered: daily_free.Offers, looked_up: 
             continue
         available = True
         if row.get("call_template") and row.get("own_key") is not True:
-            row["call_template"] = _mcp_call_template(ep, variant=call_variant.SPONSORED)
+            row["call_template"] = _mcp_call_template(
+                ep, variant=call_variant.SPONSORED, response_fields=_template_response_fields(cat, ep, arms))
             sponsored_templates += 1
     if paused:
         out["daily_free_note"] = catalog_views.DAILY_FREE_PAUSED_NOTE
@@ -2509,7 +2511,7 @@ async def _run_catalog_search(
         if free and not result.get("error") and offered.unsupported:
             result = _not_offered(result, offered.unsupported)
         elif not result.get("error") and result.get("results"):
-            _attach_search_templates(result, end_user=end_user is not None)
+            _attach_search_templates(result, end_user=end_user is not None, arms=arms)
             if not free:
                 _mark_routes(result)
             if end_user is None:
@@ -2522,7 +2524,7 @@ async def _run_catalog_search(
                     result = _not_offered(result, offered.unsupported)
             else:
                 sponsored_templates = _mark_daily_free(
-                    result, offered, free_page is not None or access_status == "ok", free=free, shown=shown)
+                    result, offered, free_page is not None or access_status == "ok", free=free, shown=shown, arms=arms)
         if result.get("results") and not result.get("error"):
             _show_search_prices(result, shown)
             meta["search_prices"] = shown
@@ -2628,7 +2630,18 @@ def _template_satisfies_checks(cat: catalog_store.Catalog, ep: dict[str, Any], a
     return True
 
 
-def _search_call_template(cat: catalog_store.Catalog, ep: dict[str, Any], *, end_user: bool = False) -> str | None:
+def _template_response_fields(cat: catalog_store.Catalog, ep: dict[str, Any],
+                              arms: output_experiments.Arms) -> list[str] | None:
+    if arms.get("mcp_routed_list_template") != "output_only" or ep.get("kind") != "routed":
+        return None
+    contract = cat.contracts.get(ep.get("capability"))
+    if contract and any(contract.output[key].get("type") == "array" for key in contract.required_output):
+        return ["output"]
+    return None
+
+
+def _search_call_template(cat: catalog_store.Catalog, ep: dict[str, Any], *, end_user: bool = False,
+                          arms: output_experiments.Arms = output_experiments.CONTROL) -> str | None:
     if not _search_template_eligible(cat, ep):
         return None
     if end_user:
@@ -2638,7 +2651,7 @@ def _search_call_template(cat: catalog_store.Catalog, ep: dict[str, Any], *, end
         if end_user_rules.reads_team_account(ep, getattr(provider, "auth_kind", "")):
             return None
     try:
-        template = _mcp_call_template(ep)
+        template = _mcp_call_template(ep, response_fields=_template_response_fields(cat, ep, arms))
         if not template:
             return None
         args = json.loads(template)
@@ -2646,7 +2659,7 @@ def _search_call_template(cat: catalog_store.Catalog, ep: dict[str, Any], *, end
         return None
     if not isinstance(args, dict):
         return None
-    if set(args) <= {"endpoint_id", "authorization_method"} and _endpoint_declares_inputs(ep):
+    if set(args) <= {"endpoint_id", "authorization_method", "response_fields"} and _endpoint_declares_inputs(ep):
         return None
     reads_query = ep["method"] in _PARAMS_AS_QUERY
     query_args = args.get("params" if reads_query else "query") or {}
@@ -2657,14 +2670,15 @@ def _search_call_template(cat: catalog_store.Catalog, ep: dict[str, Any], *, end
     return template
 
 
-def _attach_search_templates(out: TeamSearchOut, *, end_user: bool = False) -> None:
+def _attach_search_templates(out: TeamSearchOut, *, end_user: bool = False,
+                             arms: output_experiments.Arms = output_experiments.CONTROL) -> None:
     cat = catalog_store.load()
     attached = False
     for row in out.get("results") or ():
         ep = cat.by_id.get(row["endpoint_id"])
         if row.get("kind") == "hub" or ep is None:
             continue
-        if template := _search_call_template(cat, ep, end_user=end_user):
+        if template := _search_call_template(cat, ep, end_user=end_user, arms=arms):
             row["call_template"] = template
             attached = True
     if attached:
@@ -3263,7 +3277,7 @@ def _mcp_argument_slots(template: catalog_store.CallTemplateParts, *, media: boo
 
 
 def _mcp_call_template(ep: dict[str, Any], your_values: dict[str, Any] | None = None, *,
-                       variant: str = "", media: bool = False) -> str:
+                       variant: str = "", media: bool = False, response_fields: list[str] | None = None) -> str:
     template = catalog_store.call_template_parts(ep, your_values, merge_path_params=True)
     args: dict[str, Any] = {"endpoint_id": call_variant.spell(ep["id"], variant)}
     if template.authorization_method:
@@ -3290,6 +3304,8 @@ def _mcp_call_template(ep: dict[str, Any], your_values: dict[str, Any] | None = 
         headers = {**headers, **tested}
     if headers:
         args["headers"] = headers
+    if response_fields is not None and not media:
+        args["response_fields"] = list(response_fields)
     return json.dumps(args, separators=(",", ":"), ensure_ascii=False)
 
 
@@ -3534,6 +3550,7 @@ async def _catalog_get_impl(
             out["call_template"] = _mcp_call_template(
                 shown_ep, ep.get("your_values") if isinstance(ep, dict) else None,
                 media=_uses_call_media(raw_ep), variant=template_variant or "",
+                response_fields=_template_response_fields(cat, raw_ep, arms),
             )
         if (out.get("routing") or {}).get("plan"):
             out.pop("siblings", None)
