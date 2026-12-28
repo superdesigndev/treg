@@ -31,7 +31,6 @@ endpoints:
     added: '2026-12-21'
     example_response: examples/noise.podcasts.transcript.search.json
     capability: podcasts.transcript.search
-    platform: podcasts
     platform_auth: anonymous
     scope: any_account
     method: GET
@@ -57,7 +56,6 @@ endpoints:
     added: '2026-12-21'
     example_response: examples/noise.podcasts.show.search.json
     capability: podcasts.show.search
-    platform: podcasts
     platform_auth: anonymous
     scope: any_account
     method: GET
@@ -77,7 +75,6 @@ endpoints:
     added: '2026-12-21'
     example_response: examples/noise.podcasts.show.detail.json
     capability: podcasts.show.detail
-    platform: podcasts
     platform_auth: anonymous
     scope: any_account
     method: GET
@@ -97,7 +94,6 @@ endpoints:
     added: '2026-12-21'
     example_response: examples/noise.podcasts.show.similar.json
     capability: podcasts.show.similar
-    platform: podcasts
     platform_auth: anonymous
     scope: any_account
     method: GET
@@ -116,7 +112,6 @@ endpoints:
     added: '2026-12-21'
     example_response: examples/noise.podcasts.episode.search.json
     capability: podcasts.episode.search
-    platform: podcasts
     platform_auth: anonymous
     scope: any_account
     method: GET
@@ -136,7 +131,6 @@ endpoints:
     added: '2026-12-21'
     example_response: examples/noise.podcasts.episode.detail.json
     capability: podcasts.episode.detail
-    platform: podcasts
     platform_auth: anonymous
     scope: any_account
     method: GET
@@ -155,7 +149,6 @@ endpoints:
     added: '2026-12-21'
     example_response: examples/noise.podcasts.person.search.json
     capability: podcasts.person.search
-    platform: podcasts
     platform_auth: anonymous
     scope: any_account
     method: GET
@@ -179,7 +172,6 @@ endpoints:
     added: '2026-12-21'
     example_response: examples/noise.podcasts.person.detail.json
     capability: podcasts.person.detail
-    platform: podcasts
     platform_auth: anonymous
     scope: any_account
     method: GET
@@ -198,7 +190,6 @@ endpoints:
     added: '2026-12-21'
     example_response: examples/noise.podcasts.topic.list.json
     capability: podcasts.topic.list
-    platform: podcasts
     platform_auth: anonymous
     scope: any_account
     method: GET
@@ -213,7 +204,6 @@ endpoints:
     added: '2026-12-21'
     example_response: examples/noise.podcasts.topic.detail.json
     capability: podcasts.topic.detail
-    platform: podcasts
     platform_auth: anonymous
     scope: any_account
     method: GET
@@ -232,7 +222,6 @@ endpoints:
     added: '2026-12-21'
     example_response: examples/noise.podcasts.trend.list.json
     capability: podcasts.trend.list
-    platform: podcasts
     platform_auth: anonymous
     scope: any_account
     method: GET
@@ -247,7 +236,6 @@ endpoints:
     added: '2026-12-21'
     example_response: examples/noise.podcasts.trend.detail.json
     capability: podcasts.trend.detail
-    platform: podcasts
     platform_auth: anonymous
     scope: any_account
     method: GET
