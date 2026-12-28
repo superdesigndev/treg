@@ -24,54 +24,54 @@ proposed_capabilities:
   documents.knowledge.drift_fix: "Replace a template's pasted clause with the entry's field"
   documents.redlines.compare: "Compare a returned document copy with the original"
   documents.redlines.apply: "Apply accepted changes and save a new document version"
-  documents.signatures.prepare: "Prepare a document for e-signature review"
-  documents.signatures.send: "Send a document for e-signature"
-  documents.signatures.status: "Get a signature document's status"
-  documents.signatures.audit_trail: "Get a signature document's audit trail"
-  documents.signatures.download: "Download a signed document"
-  documents.signatures.resend: "Resend signing emails to recipients"
-  documents.signatures.remind: "Send a signing reminder to recipients"
-  documents.signatures.change_email: "Change a signer's email address"
-  documents.signatures.void: "Void a signature document"
-  documents.quotes.list: "List quotes with filters and pipeline stats"
-  documents.quotes.get: "Get a quote with line items and status"
-  documents.quotes.create: "Create a draft quote for a company contact"
-  documents.quotes.update: "Update a draft quote's fields"
-  documents.quotes.delete: "Delete a quote"
-  documents.quotes.pdf: "Download a quote as a PDF"
-  documents.quotes.duplicate: "Duplicate a quote with its line items"
-  documents.quotes.send: "Send a quote to its contact by email"
-  documents.quotes.send_with_document: "Send a quote with a generated document attached"
-  documents.quotes.void: "Void a sent quote"
-  documents.quote_items.add: "Add one or more line items to a quote"
-  documents.quote_items.update: "Update a line item on a quote"
-  documents.quote_items.delete: "Remove a line item from a quote"
-  documents.companies.list: "List companies with pagination and industry filters"
-  documents.companies.create: "Create a company with its contacts"
-  documents.companies.update: "Update a company's details and location"
-  documents.contacts.list: "List contacts with pagination and company filter"
-  documents.contacts.create: "Create a contact for a company"
-  documents.contacts.update: "Update a contact's details and title"
-  documents.products.list: "List the products you quote"
-  documents.products.get: "Get one product by id"
-  documents.products.create: "Create a product to quote"
-  documents.products.update: "Update a product you quote"
-  documents.products.delete: "Delete a product you quote"
-  documents.pricebooks.list: "List price books and their pricing"
-  documents.pricebooks.get: "Get one price book by id"
-  documents.pricebooks.products: "List products priced in a price book"
-  documents.pricebooks.create: "Create a price book with discounts"
-  documents.pricebooks.update: "Update a price book's pricing"
-  documents.pricebooks.delete: "Delete a price book by id"
-  documents.bundles.list: "List product bundles and their prices"
-  documents.bundles.get: "Get one bundle by id"
-  documents.bundles.create: "Create a bundle of products"
-  documents.bundles.update: "Update a bundle and its items"
-  documents.bundles.delete: "Delete a bundle by id"
-  documents.quote_types.list: "List product categories, price book types and industries"
-  documents.quote_types.create: "Create a product category, price book type or industry"
-  documents.quote_types.update: "Rename a product category, price book type or industry"
-  documents.quote_types.delete: "Delete a product category, price book type or industry"
+  esignature.prepare: "Prepare a document for e-signature review"
+  esignature.send: "Send a document for e-signature"
+  esignature.status: "Get a signature document's status"
+  esignature.audit_trail: "Get a signature document's audit trail"
+  esignature.download: "Download a signed document"
+  esignature.resend: "Resend signing emails to recipients"
+  esignature.remind: "Send a signing reminder to recipients"
+  esignature.change_email: "Change a signer's email address"
+  esignature.void: "Void a signature document"
+  quotes.list: "List quotes with filters and pipeline stats"
+  quotes.get: "Get a quote with line items and status"
+  quotes.create: "Create a draft quote for a company contact"
+  quotes.update: "Update a draft quote's fields"
+  quotes.delete: "Delete a quote"
+  quotes.pdf: "Download a quote as a PDF"
+  quotes.duplicate: "Duplicate a quote with its line items"
+  quotes.send: "Send a quote to its contact by email"
+  quotes.send_with_document: "Send a quote with a generated document attached"
+  quotes.void: "Void a sent quote"
+  quotes.items.add: "Add one or more line items to a quote"
+  quotes.items.update: "Update a line item on a quote"
+  quotes.items.delete: "Remove a line item from a quote"
+  quotes.companies.list: "List companies with pagination and industry filters"
+  quotes.companies.create: "Create a company with its contacts"
+  quotes.companies.update: "Update a company's details and location"
+  quotes.contacts.list: "List contacts with pagination and company filter"
+  quotes.contacts.create: "Create a contact for a company"
+  quotes.contacts.update: "Update a contact's details and title"
+  quotes.products.list: "List the products you quote"
+  quotes.products.get: "Get one product by id"
+  quotes.products.create: "Create a product to quote"
+  quotes.products.update: "Update a product you quote"
+  quotes.products.delete: "Delete a product you quote"
+  quotes.pricebooks.list: "List price books and their pricing"
+  quotes.pricebooks.get: "Get one price book by id"
+  quotes.pricebooks.products: "List products priced in a price book"
+  quotes.pricebooks.create: "Create a price book with discounts"
+  quotes.pricebooks.update: "Update a price book's pricing"
+  quotes.pricebooks.delete: "Delete a price book by id"
+  quotes.bundles.list: "List product bundles and their prices"
+  quotes.bundles.get: "Get one bundle by id"
+  quotes.bundles.create: "Create a bundle of products"
+  quotes.bundles.update: "Update a bundle and its items"
+  quotes.bundles.delete: "Delete a bundle by id"
+  quotes.types.list: "List product categories, price book types and industries"
+  quotes.types.create: "Create a product category, price book type or industry"
+  quotes.types.update: "Rename a product category, price book type or industry"
+  quotes.types.delete: "Delete a product category, price book type or industry"
 
 defaults:
   scope: own_account
@@ -426,7 +426,7 @@ endpoints:
   - id: turbodocx.signatures.prepare
     added: '2026-12-28'
     kind: action
-    capability: documents.signatures.prepare
+    capability: esignature.prepare
     method: POST
     path: /turbosign/single/prepare-for-review
     name: "Prepare a document for e-signature review"
@@ -463,7 +463,7 @@ endpoints:
   - id: turbodocx.signatures.send
     added: '2026-12-28'
     kind: action
-    capability: documents.signatures.send
+    capability: esignature.send
     method: POST
     path: /turbosign/single/prepare-for-signing
     name: "Send a document for e-signature"
@@ -500,7 +500,7 @@ endpoints:
 
   - id: turbodocx.signatures.status
     added: '2026-12-28'
-    capability: documents.signatures.status
+    capability: esignature.status
     method: GET
     path: /turbosign/documents/{documentId}/status
     name: "Get a signature document's status"
@@ -514,7 +514,7 @@ endpoints:
 
   - id: turbodocx.signatures.audit_trail
     added: '2026-12-28'
-    capability: documents.signatures.audit_trail
+    capability: esignature.audit_trail
     method: GET
     path: /turbosign/documents/{documentId}/audit-trail
     name: "Get a signature document's audit trail"
@@ -528,7 +528,7 @@ endpoints:
 
   - id: turbodocx.signatures.download
     added: '2026-12-28'
-    capability: documents.signatures.download
+    capability: esignature.download
     method: GET
     path: /turbosign/documents/{documentId}/download
     name: "Download a signed document"
@@ -544,7 +544,7 @@ endpoints:
   - id: turbodocx.signatures.resend
     added: '2026-12-28'
     kind: action
-    capability: documents.signatures.resend
+    capability: esignature.resend
     method: POST
     path: /turbosign/documents/{documentId}/resend-email
     name: "Resend signing emails to recipients"
@@ -563,7 +563,7 @@ endpoints:
   - id: turbodocx.signatures.remind
     added: '2026-12-28'
     kind: action
-    capability: documents.signatures.remind
+    capability: esignature.remind
     method: POST
     path: /turbosign/documents/{documentId}/send-reminder
     name: "Send a signing reminder to recipients"
@@ -582,7 +582,7 @@ endpoints:
   - id: turbodocx.signatures.change_email
     added: '2026-12-28'
     kind: action
-    capability: documents.signatures.change_email
+    capability: esignature.change_email
     method: PATCH
     path: /turbosign/documents/{documentId}/recipients/{recipientId}/email
     name: "Change a signer's email address"
@@ -602,7 +602,7 @@ endpoints:
   - id: turbodocx.signatures.void
     added: '2026-12-28'
     kind: action
-    capability: documents.signatures.void
+    capability: esignature.void
     method: POST
     path: /turbosign/documents/{documentId}/void
     name: "Void a signature document"
@@ -621,7 +621,7 @@ endpoints:
   # --- Quotes, companies and contacts ---
   - id: turbodocx.quotes.list
     added: '2026-12-28'
-    capability: documents.quotes.list
+    capability: quotes.list
     method: GET
     path: /v1/quotes
     name: "List quotes with filters and pipeline stats"
@@ -641,7 +641,7 @@ endpoints:
 
   - id: turbodocx.quotes.get
     added: '2026-12-28'
-    capability: documents.quotes.get
+    capability: quotes.get
     method: GET
     path: /v1/quotes/{id}
     name: "Get a quote with line items and status"
@@ -656,7 +656,7 @@ endpoints:
   - id: turbodocx.quotes.create
     added: '2026-12-28'
     kind: action
-    capability: documents.quotes.create
+    capability: quotes.create
     method: POST
     path: /v1/quotes
     name: "Create a draft quote for a company contact"
@@ -681,7 +681,7 @@ endpoints:
   - id: turbodocx.quotes.update
     added: '2026-12-28'
     kind: action
-    capability: documents.quotes.update
+    capability: quotes.update
     method: PATCH
     path: /v1/quotes/{id}
     name: "Update a draft quote's fields"
@@ -708,7 +708,7 @@ endpoints:
   - id: turbodocx.quotes.delete
     added: '2026-12-28'
     kind: action
-    capability: documents.quotes.delete
+    capability: quotes.delete
     method: DELETE
     path: /v1/quotes/{id}
     name: "Delete a quote"
@@ -722,7 +722,7 @@ endpoints:
 
   - id: turbodocx.quotes.pdf
     added: '2026-12-28'
-    capability: documents.quotes.pdf
+    capability: quotes.pdf
     method: GET
     path: /v1/quotes/{id}/pdf
     name: "Download a quote as a PDF"
@@ -736,7 +736,7 @@ endpoints:
   - id: turbodocx.quotes.duplicate
     added: '2026-12-28'
     kind: action
-    capability: documents.quotes.duplicate
+    capability: quotes.duplicate
     method: POST
     path: /v1/quotes/{id}/duplicate
     name: "Duplicate a quote with its line items"
@@ -751,7 +751,7 @@ endpoints:
   - id: turbodocx.quotes.send
     added: '2026-12-28'
     kind: action
-    capability: documents.quotes.send
+    capability: quotes.send
     method: POST
     path: /v1/quotes/{id}/send
     name: "Send a quote to its contact by email"
@@ -779,7 +779,7 @@ endpoints:
   - id: turbodocx.quotes.send_with_document
     added: '2026-12-28'
     kind: action
-    capability: documents.quotes.send_with_document
+    capability: quotes.send_with_document
     method: POST
     path: /v1/quotes/{id}/send-with-deliverable
     name: "Send a quote with a generated document attached"
@@ -808,7 +808,7 @@ endpoints:
   - id: turbodocx.quotes.void
     added: '2026-12-28'
     kind: action
-    capability: documents.quotes.void
+    capability: quotes.void
     method: POST
     path: /v1/quotes/{id}/void
     name: "Void a sent quote"
@@ -826,7 +826,7 @@ endpoints:
   - id: turbodocx.quote_items.add
     added: '2026-12-28'
     kind: action
-    capability: documents.quote_items.add
+    capability: quotes.items.add
     method: POST
     path: /v1/quotes/{id}/items
     name: "Add one or more line items to a quote"
@@ -856,7 +856,7 @@ endpoints:
   - id: turbodocx.quote_items.update
     added: '2026-12-28'
     kind: action
-    capability: documents.quote_items.update
+    capability: quotes.items.update
     method: PATCH
     path: /v1/quotes/{id}/items/{itemId}
     name: "Update a line item on a quote"
@@ -888,7 +888,7 @@ endpoints:
   - id: turbodocx.quote_items.delete
     added: '2026-12-28'
     kind: action
-    capability: documents.quote_items.delete
+    capability: quotes.items.delete
     method: DELETE
     path: /v1/quotes/{id}/items/{itemId}
     name: "Remove a line item from a quote"
@@ -903,7 +903,7 @@ endpoints:
 
   - id: turbodocx.companies.list
     added: '2026-12-28'
-    capability: documents.companies.list
+    capability: quotes.companies.list
     method: GET
     path: /v1/companies
     name: "List companies with pagination and industry filters"
@@ -921,7 +921,7 @@ endpoints:
   - id: turbodocx.companies.create
     added: '2026-12-28'
     kind: action
-    capability: documents.companies.create
+    capability: quotes.companies.create
     method: POST
     path: /v1/companies
     name: "Create a company with its contacts"
@@ -943,7 +943,7 @@ endpoints:
   - id: turbodocx.companies.update
     added: '2026-12-28'
     kind: action
-    capability: documents.companies.update
+    capability: quotes.companies.update
     method: PATCH
     path: /v1/companies/{id}
     name: "Update a company's details and location"
@@ -966,7 +966,7 @@ endpoints:
 
   - id: turbodocx.contacts.list
     added: '2026-12-28'
-    capability: documents.contacts.list
+    capability: quotes.contacts.list
     method: GET
     path: /v1/contacts
     name: "List contacts with pagination and company filter"
@@ -984,7 +984,7 @@ endpoints:
   - id: turbodocx.contacts.create
     added: '2026-12-28'
     kind: action
-    capability: documents.contacts.create
+    capability: quotes.contacts.create
     method: POST
     path: /v1/contacts
     name: "Create a contact for a company"
@@ -1004,7 +1004,7 @@ endpoints:
   - id: turbodocx.contacts.update
     added: '2026-12-28'
     kind: action
-    capability: documents.contacts.update
+    capability: quotes.contacts.update
     method: PATCH
     path: /v1/contacts/{id}
     name: "Update a contact's details and title"
@@ -1026,7 +1026,7 @@ endpoints:
   # --- Products, price books, bundles and types ---
   - id: turbodocx.products.list
     added: '2026-12-28'
-    capability: documents.products.list
+    capability: quotes.products.list
     method: GET
     path: /v1/products
     name: "List the products you quote"
@@ -1045,7 +1045,7 @@ endpoints:
 
   - id: turbodocx.products.get
     added: '2026-12-28'
-    capability: documents.products.get
+    capability: quotes.products.get
     method: GET
     path: /v1/products/{id}
     name: "Get one product by id"
@@ -1059,7 +1059,7 @@ endpoints:
   - id: turbodocx.products.create
     added: '2026-12-28'
     kind: action
-    capability: documents.products.create
+    capability: quotes.products.create
     method: POST
     path: /v1/products
     name: "Create a product to quote"
@@ -1085,7 +1085,7 @@ endpoints:
   - id: turbodocx.products.update
     added: '2026-12-28'
     kind: action
-    capability: documents.products.update
+    capability: quotes.products.update
     method: PATCH
     path: /v1/products/{id}
     name: "Update a product you quote"
@@ -1113,7 +1113,7 @@ endpoints:
   - id: turbodocx.products.delete
     added: '2026-12-28'
     kind: action
-    capability: documents.products.delete
+    capability: quotes.products.delete
     method: DELETE
     path: /v1/products/{id}
     name: "Delete a product you quote"
@@ -1127,7 +1127,7 @@ endpoints:
 
   - id: turbodocx.pricebooks.list
     added: '2026-12-28'
-    capability: documents.pricebooks.list
+    capability: quotes.pricebooks.list
     method: GET
     path: /v1/pricebooks
     name: "List price books and their pricing"
@@ -1144,7 +1144,7 @@ endpoints:
 
   - id: turbodocx.pricebooks.get
     added: '2026-12-28'
-    capability: documents.pricebooks.get
+    capability: quotes.pricebooks.get
     method: GET
     path: /v1/pricebooks/{id}
     name: "Get one price book by id"
@@ -1157,7 +1157,7 @@ endpoints:
 
   - id: turbodocx.pricebooks.products
     added: '2026-12-28'
-    capability: documents.pricebooks.products
+    capability: quotes.pricebooks.products
     method: GET
     path: /v1/pricebooks/{id}/products
     name: "List products priced in a price book"
@@ -1176,7 +1176,7 @@ endpoints:
   - id: turbodocx.pricebooks.create
     added: '2026-12-28'
     kind: action
-    capability: documents.pricebooks.create
+    capability: quotes.pricebooks.create
     method: POST
     path: /v1/pricebooks
     name: "Create a price book with discounts"
@@ -1199,7 +1199,7 @@ endpoints:
   - id: turbodocx.pricebooks.update
     added: '2026-12-28'
     kind: action
-    capability: documents.pricebooks.update
+    capability: quotes.pricebooks.update
     method: PATCH
     path: /v1/pricebooks/{id}
     name: "Update a price book's pricing"
@@ -1224,7 +1224,7 @@ endpoints:
   - id: turbodocx.pricebooks.delete
     added: '2026-12-28'
     kind: action
-    capability: documents.pricebooks.delete
+    capability: quotes.pricebooks.delete
     method: DELETE
     path: /v1/pricebooks/{id}
     name: "Delete a price book by id"
@@ -1238,7 +1238,7 @@ endpoints:
 
   - id: turbodocx.bundles.list
     added: '2026-12-28'
-    capability: documents.bundles.list
+    capability: quotes.bundles.list
     method: GET
     path: /v1/bundles
     name: "List product bundles and their prices"
@@ -1256,7 +1256,7 @@ endpoints:
 
   - id: turbodocx.bundles.get
     added: '2026-12-28'
-    capability: documents.bundles.get
+    capability: quotes.bundles.get
     method: GET
     path: /v1/bundles/{id}
     name: "Get one bundle by id"
@@ -1270,7 +1270,7 @@ endpoints:
   - id: turbodocx.bundles.create
     added: '2026-12-28'
     kind: action
-    capability: documents.bundles.create
+    capability: quotes.bundles.create
     method: POST
     path: /v1/bundles
     name: "Create a bundle of products"
@@ -1296,7 +1296,7 @@ endpoints:
   - id: turbodocx.bundles.update
     added: '2026-12-28'
     kind: action
-    capability: documents.bundles.update
+    capability: quotes.bundles.update
     method: PATCH
     path: /v1/bundles/{id}
     name: "Update a bundle and its items"
@@ -1324,7 +1324,7 @@ endpoints:
   - id: turbodocx.bundles.delete
     added: '2026-12-28'
     kind: action
-    capability: documents.bundles.delete
+    capability: quotes.bundles.delete
     method: DELETE
     path: /v1/bundles/{id}
     name: "Delete a bundle by id"
@@ -1338,7 +1338,7 @@ endpoints:
 
   - id: turbodocx.quote_types.list
     added: '2026-12-28'
-    capability: documents.quote_types.list
+    capability: quotes.types.list
     method: GET
     path: /v1/types
     name: "List product categories, price book types and industries"
@@ -1356,7 +1356,7 @@ endpoints:
   - id: turbodocx.quote_types.create
     added: '2026-12-28'
     kind: action
-    capability: documents.quote_types.create
+    capability: quotes.types.create
     method: POST
     path: /v1/types
     name: "Create a product category, price book type or industry"
@@ -1372,7 +1372,7 @@ endpoints:
   - id: turbodocx.quote_types.update
     added: '2026-12-28'
     kind: action
-    capability: documents.quote_types.update
+    capability: quotes.types.update
     method: PATCH
     path: /v1/types/{id}
     name: "Rename a product category, price book type or industry"
@@ -1389,7 +1389,7 @@ endpoints:
   - id: turbodocx.quote_types.delete
     added: '2026-12-28'
     kind: action
-    capability: documents.quote_types.delete
+    capability: quotes.types.delete
     method: DELETE
     path: /v1/types/{id}
     name: "Delete a product category, price book type or industry"

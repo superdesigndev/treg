@@ -1,0 +1,6 @@
+<svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Sales quotes">
+  <!-- Not a brand: a page with priced lines and a total. -->
+  <path fill="#8A5A2B" d="M6 2h8l5 5v13c0 1.1-.9 2-2 2H6c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2z"/>
+  <path fill="#fff" fill-opacity=".45" d="M14 2v5h5z"/>
+  <path fill="none" stroke="#fff" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" d="M7.5 10.5h3.5M14.5 10.5h1M7.5 13.3h3.5M14.5 13.3h1M12.5 17.6h3"/>
+</svg>

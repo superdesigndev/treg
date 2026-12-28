@@ -123,7 +123,9 @@ platforms:
   telephony: {label: "Phone calls & SMS", category: "Communication", featured: 1, summary: "Give an AI agent its own phone number, then have it place and answer calls and send texts."}
 
   # --- Documents: templates, generated files, signatures and quotes ---------------------------
-  documents: {label: "Documents, e-signatures & quotes", category: "Documents", featured: 1, summary: "Fill Word and PowerPoint templates, send documents for signature, and build and send sales quotes."}
+  documents: {label: "Documents & templates", category: "Documents", featured: 1, summary: "Fill Word and PowerPoint templates, reuse approved text, and compare the copies people send back."}
+  esignature: {label: "E-signatures", category: "Documents", featured: 2, summary: "Send documents for signature, follow their status, remind signers and download signed copies."}
+  quotes: {label: "Sales quotes", category: "Documents", featured: 3, summary: "Build and send sales quotes from your own products, price books, companies and contacts."}
 
   # --- Advertising: own-account ad platforms ---------------------------------------------------
   microsoft-ads: {label: "Microsoft Advertising (Bing Ads)", category: "Advertising", summary: "Your Microsoft Advertising campaigns, spend and performance on the Bing network."}
