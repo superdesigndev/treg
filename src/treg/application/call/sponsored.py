@@ -107,6 +107,52 @@ def routed_children(ep: dict, pins: Iterable[tuple[str, str]] = (), *, source: s
                  and not pinned_away(by_id.get(child) or {"provider": ""}, pins))
 
 
+def pools_of(endpoint: dict, pins: Iterable[tuple[str, str]] = (), source: str = "") -> tuple[policy.SponsorPool, ...]:
+    """The pools that pay for a sponsored call of `endpoint` by a team whose source is `source` ('' for
+    none, or for a caller not known) and whose capability `pins` allow it: the one that pays for it
+    (`PolicyRegistry.sponsor_pool_for`), or for a routed row those of its sponsored children
+    (`routed_children`). Empty when none does."""
+    registry = policy.registry
+    if endpoint.get("kind") == "routed":
+        return tuple({pool.id: pool for child in routed_children(endpoint, pins, source=source)
+                      if (pool := registry.sponsor_pool_for(child, source=source, route=endpoint["id"]))
+                      is not None}.values())
+    if pinned_away(endpoint, pins):
+        return ()
+    pool = registry.sponsor_pool_for(endpoint.get("id") or "", source=source)
+    return (pool,) if pool is not None else ()
+
+
+def route_balance(balance: policy.PoolBalance | None, route: str | None) -> policy.PoolBalance | None:
+    """`balance` as it counts on `route`: with its narrower one for that route, when it has one."""
+    narrow = balance.routes.get(route) if balance is not None and route is not None else None
+    if narrow is None:
+        return balance
+    resets = (balance.unavailable_until, narrow.unavailable_until)
+    return policy.PoolBalance(left=min(balance.left, narrow.left), limit=min(balance.limit, narrow.limit),
+                              unavailable_until=max((t for t in resets if t is not None), default=None))
+
+
+def balance_context(caller: CallerSnapshot, facts: SponsoredCall) -> policy.SponsorBalanceContext:
+    return policy.SponsorBalanceContext(
+        org_id=caller.org_id,
+        user_id=caller.user.id,
+        caller_email=caller.user.email,
+        owner_email=facts.owner_email,
+        org_has_paid=facts.org_has_paid,
+        org_created_at=caller.org.created_at,
+        api_key_id=caller.api_key_id,
+    )
+
+
+async def has_calls_left(ep: dict, caller: CallerSnapshot, facts: SponsoredCall) -> bool:
+    """Whether a pool that pays for the routed `ep` still has calls for this team now, or its balance
+    is not known."""
+    balances = await policy.registry.sponsor_balance(balance_context(caller, facts))
+    found = [route_balance(balances.get(pool.id), ep["id"]) for pool in pools_of(ep, facts.pins, facts.source)]
+    return any(b is None or (b.left > 0 and b.unavailable_until is None) for b in found)
+
+
 def sponsored_endpoint(rest: str, caller: CallerSnapshot, facts: SponsoredCall, *, tags: bool,
                        end_user: bool) -> dict:
     """The catalog row a sponsored call names, or the 400 that says why there is none to serve: an

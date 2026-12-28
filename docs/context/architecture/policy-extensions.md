@@ -286,7 +286,11 @@ differences, and the paid path is untouched:
   and `X-Treg-Route-Upgrade`, which ask an endpoint outside the plan, are a 422
   `route_sponsored_unsupported`. A child the sponsor refuses is skipped (its pool's limit is not the
   job's); when nothing was asked but refused children, the call answers the first refusal, with its
-  `Retry-After`, and an answer already in hand is kept. A child dearer than its pool's
+  `Retry-After`, and an answer already in hand is kept. When a provider asked before the refusal answered a
+  miss, the call is that miss with `paid_retry`, `retry_after_s` and `message` (the refusal's own) in
+  `_treg`, and `X-Treg-Route-Stopped: free_call_limit`. A child priced at $0 is not counted, but on a route
+  with children a pool pays for it is asked only while `sponsor_balance` shows calls left for the team on
+  that route, or shows no numbers. A child dearer than its pool's
   `call_max_micro` ends the walk instead, in the route's own order: when a provider asked before it
   answered a miss, the call is that miss with `stopped_before`, `paid_retry` (the routed endpoint and
   an `X-Treg-Route-Exclude` naming the providers asked) and `message` in `_treg`, and

@@ -18,6 +18,7 @@ from treg.models import User
 from test_call_events import _flushed, events_on  # noqa: F401
 from test_marketplace_call import platform_on  # noqa: F401
 from test_route_verify import _relay, verifiers_on  # noqa: F401
+from test_routing import _relay_by_provider
 from test_sponsored_call import _nothing_recorded, _org_id, forwarding, free  # noqa: F401
 from test_sponsored_routed import ADDRESS, HUNTER, TOMBA, VERIFY, _word
 
@@ -26,11 +27,11 @@ SOURCE = "last30days"
 
 
 def _registry(*pools: policy.SponsorPool, balances: dict | None = None) -> tuple[policy.PolicyRegistry, dict]:
-    state: dict = {"asked": [], "finished": []}
+    state: dict = {"answer": policy.SponsorGrant(), "asked": [], "finished": []}
 
     async def admission(ctx):
         state["asked"].append(ctx)
-        return policy.SponsorGrant()
+        return state["answer"]
 
     async def finish(ctx, grant, outcome):
         state["finished"].append(outcome)
@@ -120,6 +121,52 @@ async def test_a_pool_for_one_source_serves_a_team_its_owner_signed_up_from(
     r = await free.post(f"/call/{VERIFY}", json=ADDRESS)
     assert r.status_code == 200, r.text
     assert [(ctx.endpoint_id, ctx.sponsor_pool) for ctx in state["asked"]] == [(TOMBA, "routes")]
+
+
+PEOPLE = "treg.people.search"
+ZERO_PRICE, COUNTED = "quickenrich.people.search", "leadocean.people.search"
+
+
+@pytest.fixture
+def people_on(monkeypatch):
+    for p in ("QUICKENRICH", "LEADOCEAN"):
+        monkeypatch.setenv(f"TREG_PLATFORM_KEY_{p}", f"PLATFORM-{p}-KEY")
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "quickenrich,leadocean")
+    get_settings.cache_clear()
+    yield
+    get_settings.cache_clear()
+
+
+def _left(left: int, *, route: int | None = None, paused: bool = False) -> dict:
+    routes = {} if route is None else {PEOPLE: policy.PoolBalance(left=route, limit=30)}
+    until = datetime(2099, 1, 1, tzinfo=UTC) if paused else None
+    return {"routes": policy.PoolBalance(left=left, limit=200, routes=routes, unavailable_until=until)}
+
+
+@pytest.mark.parametrize("balances", [_left(0), _left(170, route=0), _left(170, route=9, paused=True)])
+async def test_a_child_priced_at_zero_is_not_asked_once_the_teams_calls_are_used(
+        clients, free, people_on, pools, monkeypatch, balances):
+    state = pools(policy.SponsorPool(id="routes", routes={PEOPLE: [COUNTED]}), balances=balances)
+    state["answer"] = policy.SponsorRefusal(status=429, message="No more until 00:00 UTC.", retry_after_s=600)
+    seen: list = []
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider({"*": [(200, {})] * 3}, seen))
+    r = await free.post(f"/call/{PEOPLE}", json={"title": "CTO"})
+    assert r.status_code == 429, r.text
+    assert r.headers["X-Treg-Error-Code"] == "sponsored_refused" and r.headers["Retry-After"] == "600"
+    assert r.json()["detail"]["message"] == "No more until 00:00 UTC."
+    assert seen == []
+
+
+@pytest.mark.parametrize("balances", [_left(170, route=9), {}])
+async def test_a_child_priced_at_zero_is_asked_while_calls_are_left_or_not_known(
+        clients, free, people_on, pools, monkeypatch, balances):
+    pools(policy.SponsorPool(id="routes", routes={PEOPLE: [COUNTED]}), balances=balances)
+    seen: list = []
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider({"*": [(200, {})] * 3}, seen))
+    r = await free.post(f"/call/{PEOPLE}", json={"title": "CTO"})
+    assert r.status_code == 200, r.text
+    assert [t["endpoint_id"] for t in r.json()["_treg"]["tried"]] == [ZERO_PRICE, COUNTED]
+    assert len(seen) == 2
 
 
 async def _offer(clients, endpoint_id: str, headers: dict | None = None) -> dict | None:

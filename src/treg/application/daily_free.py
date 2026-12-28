@@ -14,7 +14,7 @@ from ..config import get_settings
 from ..domain import money
 from ..domain.catalog import store as catalog_store
 from .call import sponsored as sponsored_call
-from .call.resolve import pinned_away
+from .call.sponsored import balance_context, pools_of, route_balance
 from .catalog_reader import CatalogReader
 from .call.types import CallerSnapshot, SponsoredCall
 
@@ -41,22 +41,6 @@ def offered() -> bool:
     """Whether this deployment offers daily free at all: it `forwards`, and a pool opens an endpoint
     or a route."""
     return forwards() and any(pool.endpoints or pool.routes for pool in policy.registry.sponsor_pools)
-
-
-def pools_of(endpoint: dict, pins: Iterable[tuple[str, str]] = (), source: str = "") -> tuple[policy.SponsorPool, ...]:
-    """The pools that pay for a sponsored call of `endpoint` by a team whose source is `source` ('' for
-    none, or for a caller not known) and whose capability `pins` allow it: the one that pays for it
-    (`PolicyRegistry.sponsor_pool_for`), or for a routed row those of its sponsored children
-    (`sponsored.routed_children`). Empty when none does."""
-    registry = policy.registry
-    if endpoint.get("kind") == "routed":
-        return tuple({pool.id: pool for child in sponsored_call.routed_children(endpoint, pins, source=source)
-                      if (pool := registry.sponsor_pool_for(child, source=source, route=endpoint["id"]))
-                      is not None}.values())
-    if pinned_away(endpoint, pins):
-        return ()
-    pool = registry.sponsor_pool_for(endpoint.get("id") or "", source=source)
-    return (pool,) if pool is not None else ()
 
 
 def _any_pool(endpoint: dict) -> bool:
@@ -104,7 +88,7 @@ def terms(pools: Iterable[policy.SponsorPool], balances: Mapping[str, policy.Poo
     `call_max_usd`, when every pool caps one call, is the lowest cap. Only when every pool with
     calls left is paused does the row show the first reset."""
     pools = tuple(pools)
-    found = [_balance((balances or {}).get(pool.id), route) for pool in pools]
+    found = [route_balance((balances or {}).get(pool.id), route) for pool in pools]
     known = all(found) and bool(found)
     labels = {pool.label for pool in pools}
     caps = [pool.call_max_micro for pool in pools if pool.call_max_micro is not None]
@@ -117,15 +101,6 @@ def terms(pools: Iterable[policy.SponsorPool], balances: Mapping[str, policy.Poo
     if resets and all(resets):
         offer["unavailable_until"] = min(resets).astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
     return offer
-
-
-def _balance(balance: policy.PoolBalance | None, route: str | None) -> policy.PoolBalance | None:
-    narrow = balance.routes.get(route) if balance is not None and route is not None else None
-    if narrow is None:
-        return balance
-    resets = (balance.unavailable_until, narrow.unavailable_until)
-    return policy.PoolBalance(left=min(balance.left, narrow.left), limit=min(balance.limit, narrow.limit),
-                              unavailable_until=max((t for t in resets if t is not None), default=None))
 
 
 def route_of(endpoint: dict) -> str | None:
@@ -154,18 +129,6 @@ def zero_price_hint(endpoint: dict) -> str:
         return (f"{called} asks only its tools priced at $0 ({', '.join(children)}) and is never charged; "
                 f"{endpoint['id']} asks the paid ones too.")
     return f"{endpoint['id']} is priced at $0, so {called} is never charged and has no daily limit of its own."
-
-
-def balance_context(caller: CallerSnapshot, facts: SponsoredCall) -> policy.SponsorBalanceContext:
-    return policy.SponsorBalanceContext(
-        org_id=caller.org_id,
-        user_id=caller.user.id,
-        caller_email=caller.user.email,
-        owner_email=facts.owner_email,
-        org_has_paid=facts.org_has_paid,
-        org_created_at=caller.org.created_at,
-        api_key_id=caller.api_key_id,
-    )
 
 
 def unsupported(reader: CatalogReader, caller: CallerSnapshot | None = None) -> str | None:
