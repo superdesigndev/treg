@@ -3538,18 +3538,18 @@ CLORO = OAuthProvider(
     # cloro reads the key from Authorization. It accepts "Bearer <key>", "ApiKey <key>" and the bare
     # key; Bearer is the documented form, so that is the one treg sends. Header, so the key never
     # lands in a logged URL. Keys are `sk_live_` / `sk_test_` + 32 hex characters.
-    setup_url="https://dashboard.cloro.dev",
+    setup_url="https://dashboard.cloro.com",
     setup_action_label="Get your cloro API key",
     setup_steps=(
         "Sign in to the cloro dashboard and open API keys.",
         "Create a key and copy it — the full key is shown only once.",
     ),
     setup_note=(
-        "Every monitor call spends credits from your cloro balance (Google Search / Bing Search 5, "
-        "Google AI Mode / Bing AI Mode / Gemini / Meta AI 6, "
-        "ChatGPT 7, each including the +2 sync surcharge; optional "
+        "Every monitor call spends credits from your cloro balance (Google Search / Bing Search 3, "
+        "Google AI Mode / Bing AI Mode / Gemini / Meta AI 4, ChatGPT 5; optional "
         "include flags and US state targeting add more). The free plan grants 500 credits a "
-        "month. Connecting spends nothing — the probe is the free credit-balance route."
+        "month, and up to 3,000 a month with the free-credit rewards. Connecting spends "
+        "nothing — the probe is the free credit-balance route."
     ),
     auth_uri="", token_uri="",
     scopes={},
@@ -3561,7 +3561,7 @@ CLORO = OAuthProvider(
         "Google Search, Google News and Bing Search SERPs."
     ),
     base_url="https://api.cloro.dev",
-    docs_url="https://cloro.dev/docs/api-reference/introduction",
+    docs_url="https://cloro.com/docs/api-reference/introduction",
     # Credit balance: free, charges nothing, and separates a bad key from a good one distinctly.
     # A well-formed but unknown key answers 401 INVALID_OR_EXPIRED_API_KEY, a malformed one 401
     # INVALID_API_KEY_FORMAT, and no header at all 401 MISSING_API_KEY. A valid key answers 200
