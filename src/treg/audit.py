@@ -144,12 +144,12 @@ def record_search_miss(*, query: str, source: str, reason: str | None = None,
 
 
 def record_search(*, query: str, source: str, org_id: int | None, user_email: str | None,
-                  **fields) -> None:
+                  task: str | None = None, **fields) -> None:
     """One judged search (models.SearchLog): the page served and the judge's readings, with the
     caller's identity so a later call can be credited. `fields` are the row's other columns.
     Fire-and-forget, like every write here: a dropped row costs one sample, never a search."""
     _enqueue(SearchLog, dict(query=query[:300], source=source, org_id=org_id,
-                             user_email=user_email, **fields))
+                             user_email=user_email, task=(task or "").strip()[:500] or None, **fields))
 
 
 _shed = 0  # audit rows dropped by back-pressure this process; only ever grows

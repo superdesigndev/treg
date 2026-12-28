@@ -216,9 +216,10 @@ async def _apply_charges(db: AsyncSession, org_id: int, hold: Hold | None, claim
         hold.amount_micro -= covered
     # The daily counter holds what settled today plus holds opened today, so the covered part
     # leaves it only when this hold was counted today.
-    counted = covered if hold is not None and hold.created_at >= _day_start() else 0
+    counted = covered if hold is not None and hold.created_at >= _day_start(folded_at) else 0
     if covered != consumed or consumed != counted:
-        await _add_balance(db, org_id, covered - consumed, spent_delta_micro=consumed - counted)
+        await _add_balance(db, org_id, covered - consumed, spent_delta_micro=consumed - counted,
+                           at=folded_at)
     return Folded(len(charges), charged, consumed, orphaned)
 
 
@@ -565,7 +566,9 @@ async def refill_allowance_in_transaction(
     add += grow
     debited, counted = False, {}
     if hold is not None and add:
-        counted = _spent_today_values(add) if hold.created_at >= _day_start() else {}
+        debited_at = _now()
+        if hold.created_at >= _day_start(debited_at):
+            counted = _spent_today_values(add, debited_at)
         with money_stage(db, "reserve_balance"):
             debited = (await db.execute(
                 update(Org).where(Org.id == org_id, Org.balance_micro >= add)
@@ -579,11 +582,11 @@ async def refill_allowance_in_transaction(
         )).scalar() or 0)
     if debited and free < 0:
         # Undo the debit as it was made: the growth alone when that leaves the rest covered,
-        # all of it otherwise. The day's counter is taken back from the day the debit counted
-        # it on, whatever the clock says now: a midnight between the two must not open the new
-        # day below zero.
+        # all of it otherwise. The day's counter is taken back as of the debit's own
+        # instant, whatever the clock says now: a midnight between the two must not open the new
+        # day below zero, and a debit the counter left out has nothing to take back.
         back = grow if 0 < grow and free + grow >= 0 else add
-        uncounted = {"spent_today_micro": Org.spent_today_micro - back} if counted else {}
+        uncounted = _spent_today_values(-back, debited_at) if counted else {}
         with money_stage(db, "update_balance"):
             await db.execute(update(Org).where(Org.id == org_id).values(
                 balance_micro=Org.balance_micro + back, **uncounted))
@@ -746,8 +749,9 @@ async def _close(db: AsyncSession, org_id: int, hold: Hold | None, reason: str,
         max(0, int(release_micro)), hold.amount_micro)
     if released:
         hold.amount_micro -= released
-        counted = -released if hold.created_at >= _day_start() else 0
-        await _add_balance(db, org_id, released, spent_delta_micro=counted)
+        released_at = _now()
+        counted = -released if hold.created_at >= _day_start(released_at) else 0
+        await _add_balance(db, org_id, released, spent_delta_micro=counted, at=released_at)
         await _entry(db, org_id=org_id, kind="release", amount_micro=released, call_id=hold.id,
                      meta={"allowance": True, "reason": reason, "hold_micro": hold.amount_micro})
     remaining = hold.amount_micro

@@ -184,6 +184,10 @@ class Org(SQLModel, table=True):
     # What every end user gets per UTC day, unless their own row says otherwise. NULL = no limit.
     end_user_daily_cap_micro: int | None = Field(default=None, sa_type=BigInteger)
     end_user_calls_per_day: int | None = Field(default=None)
+    # When the team was first served a free call (`<id>:free`), which leaves no CallRecord and never
+    # sets `first_call_at`: the ads conversion reads that one as a call on the paid path. Set once.
+    # NULL also for a team whose free calls all came before this column. Appended last.
+    first_free_call_at: NaiveUTC | None = Field(default=None)
 
 
 class OrgFlowControlVersion(SQLModel, table=True):
@@ -2481,6 +2485,7 @@ class SearchLog(SQLModel, table=True):
     verdict: str | None = Field(default=None)
     # an agent search's id, also on its `catalog_search_called` event
     search_id: str | None = Field(default=None)
+    task: str | None = Field(default=None)                   # the caller's whole job, in its own words; capped
 
 
 class CapacityPolicy(SQLModel, table=True):
@@ -2994,6 +2999,23 @@ class EndpointDayStat(SQLModel, table=True):
     # Legacy async buckets need a full recount before their mutable terminal evidence is read.
     terminal_reconciled: bool = Field(
         default=False, sa_column=Column(Boolean, nullable=False, server_default=text("false")))
+    # The provider's own 429s on treg's key (`stats.refused_by_provider`), each team's hour capped,
+    # and the teams behind them. Recorded only: no published number reads them.
+    limited: int = Field(default=0, sa_column=Column(Integer, nullable=False, server_default=text("0")))
+    limited_teams: int = Field(default=0, sa_column=Column(Integer, nullable=False, server_default=text("0")))
+
+
+class EndpointRefusalHour(SQLModel, table=True):
+    """How often a provider answered 429 to one team on treg's key, per endpoint and UTC hour: the
+    working rows behind `EndpointDayStat.limited`. `application.catalog_stats.refresh` is the only
+    writer and keeps about two days. Team deletion clears it with the team.
+    """
+
+    endpoint_id: str = Field(primary_key=True)
+    day: str = Field(primary_key=True)  # YYYY-MM-DD, UTC, from CallRecord.created_at
+    hour: int = Field(primary_key=True)
+    org_id: int = Field(primary_key=True)
+    n: int = Field(default=0)
 
 
 class RoutedCostDay(SQLModel, table=True):
@@ -3036,6 +3058,10 @@ class EndpointStatDirty(SQLModel, table=True):
     it read, so another correction during a recount remains queued. A successful full recount
     advances a retained marker's age bound to the source scan start; failures preserve its age.
     This is lossy analytics, separate from the durable task status and money transaction.
+
+    A day is recounted in slices. `scan` is an unfinished recount: the marker's `queued_at` and
+    `revision` and the time when it started, the counts so far (`tally`), the last row read (`after`,
+    None once the day is read) and the highest call id it covers (`upto`). It is never published.
     """
 
     __table_args__ = (Index("ix_endpointstatdirty_retry_at_endpoint_id_day",
@@ -3046,7 +3072,10 @@ class EndpointStatDirty(SQLModel, table=True):
     revision: int = Field(
         default=1, sa_column=Column(BigInteger, nullable=False, server_default=text("1")))
     queued_at: NaiveUTC = Field(default_factory=_now)  # oldest uncovered correction's age bound
-    retry_at: NaiveUTC = Field(default_factory=_now)
+    retry_at: NaiveUTC = Field(default_factory=_now)  # not before; also the order days are served in
+    failures: int = Field(  # tries in a row that saved no slice
+        default=0, sa_column=Column(Integer, nullable=False, server_default=text("0")))
+    scan: dict | None = Field(default=None, sa_column=Column(JSON(none_as_null=True), nullable=True))
 
 
 class EndpointStatCursor(SQLModel, table=True):

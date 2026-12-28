@@ -4,6 +4,7 @@ status: shipped
 sources:
   - src/treg/domain/catalog/__init__.py
   - src/treg/domain/catalog/store.py
+  - src/treg/domain/catalog/unknown_id.py
   - src/treg/domain/catalog/stats.py
   - src/treg/domain/catalog/results.py
   - src/treg/domain/catalog/rankings.py
@@ -21,6 +22,7 @@ sources:
   - src/treg/domain/catalog/routing/synthetic.py
   - src/treg/application/rankings.py
   - src/treg/application/catalog_stats.py
+  - src/treg/application/catalog_refusals.py
   - src/treg/application/provider_resources.py
   - src/treg/domain/provider_resources.py
   - src/treg/routers/provider_resources.py
@@ -36,6 +38,7 @@ sources:
   - src/treg/alembic/versions/0038_endpoint_day_stats.py
   - src/treg/alembic/versions/0066_endpointdaystat_verdicts.py
   - src/treg/alembic/versions/0155_routed_cost_day.py
+  - src/treg/alembic/versions/0172_endpoint_refusals.py
   - src/treg/catalog/capabilities.yaml
   - src/treg/catalog/aliases.yaml
   - src/treg/catalog/id_aliases.yaml
@@ -947,9 +950,10 @@ team's own key are unaffected.
   It decodes one endpoint at a time: the window's samples held together take hundreds of megabytes,
   and glibc keeps what a pool thread frees in that thread's own heap.
 - **Late terminal evidence** marks its endpoint-day dirty in the same transaction as the audit
-  update, and the worker re-folds that day. An async endpoint publishes only when every day is
-  reconciled: one untrustworthy day suppresses its whole observation, because dropping the day
-  would bias the rate.
+  update, and the worker re-folds that day, slice by slice, replacing the published bucket only
+  when the whole day is counted (the docstring of `application/catalog_stats.py`). An async endpoint
+  publishes only when every day is reconciled: one untrustworthy day suppresses its whole
+  observation, because dropping the day would bias the rate.
 - **Merging days weights each day's latency sample by its calls**, or the window's p95 would be the
   quiet days'. `tests/test_catalog_stats_refresh.py` holds fold and SQL equal.
 - **Routed cost per hit** (`stats.routed_costs`) is a sample-based estimate (audit sheds rows under
@@ -981,6 +985,15 @@ team's own key are unaffected.
   never the body's text, because a provider may echo the request. It counts against the endpoint; the same status without it stays the caller's, and a
   team's own key is never marked for a key refusal.
 - **A treg refusal is not evidence**: rows with `refused_by` never reached the provider.
+- **A provider's 429 on treg's own key is recorded, not published.** A tool that refuses calls under
+  its rate limit looks as reliable as one that answers them, because a 429 decides nothing. The fold
+  counts these answers (`stats.refused_by_provider`; never a team's own key, a treg refusal or a task
+  poll) in `EndpointDayStat.limited`, at most `REFUSAL_HOUR_CAP` per team and hour.
+  `stats.refusals` keeps only days with `MIN_REFUSED_TEAMS` teams and the last
+  `REFUSAL_WINDOW_DAYS`, so one team's burst does not count and a tool recovers after the refusals
+  stop. `stats.with_refusals` is the score with them. No reader uses it: search order, routing and
+  every page keep the published score. `treg-worker catalog refusals` prints both scores for the
+  tools and jobs that would move.
 - **Below `MIN_SAMPLES` decided calls only the count is published**: caller 4xxs cannot lift a rate
   into view, and on a quiet endpoint a rate could expose one team's outcome.
 - **Sample size is always visible**, so `100% (8)` cannot beat `99% (121)` by looking rounder.
@@ -1126,6 +1139,13 @@ agent-facing contract is `src/treg/web/skill.md`, and each header's exact behavi
   included. treg's own transient team-level
   refusals are skipped without spending the error allowance; balance and spend-cap refusals end the
   call, with the answer already paid for when there is one.
+- **Error allowance**: up to `MAX_ERROR_FALLBACKS` providers are asked after a failure, one fewer
+  once the walk has run `ERROR_WALK_S`: vendors that share an upstream fail together and fast, so
+  the last one is asked, while a walk of timeouts gets no longer. A request that
+  `MAX_ERROR_FALLBACKS` providers rejected with a 4xx goes no further. The arena keeps its own bound.
+- **A continued page (`cursor`) is asked again once** of the provider that issued the cursor, since
+  no other can read it, when that provider timed out or failed; never after a 429, a refusal of the
+  request or of the key, or an answer over the read bound, nor while its health verdict is failing.
 - **An answer already paid for is returned** (`kept` in `_run_routed`): when a refusal, a later
   child's `not_found` or the end of the plan stops the walk, the call returns the first answer kept
   as weak, unconfirmed, undecided, off-domain, another company's or emptied by filters. A list that

@@ -57,6 +57,7 @@ from sqlmodel import select
 from ...config import get_settings
 from ...ids import new_id
 from ...infra import empty_balance
+from ...infra.day_counter import newer_day
 from ...infra.money_trace import mark_money, money_stage
 from ...models import (
     AsyncTaskRecord,
@@ -165,37 +166,47 @@ async def _entry(
     return row
 
 
-def _day_start() -> datetime:
-    return _now().replace(hour=0, minute=0, second=0, microsecond=0)
+def _day_start(at: datetime | None = None) -> datetime:
+    return (at or _now()).replace(hour=0, minute=0, second=0, microsecond=0)
 
 
-def _spent_today_values(delta_micro: int) -> dict:
-    """SET clause that folds `delta_micro` into the org's daily-spend counter.
+def _spent_today_values(delta_micro: int, at: datetime) -> dict:
+    """SET clause that folds a movement made at `at` into the org's daily-spend counter.
 
-    The counter is "committed since midnight UTC": settled today plus still held from today. One
-    CASE keeps it honest across the day boundary - the first movement of a new UTC day resets it
-    to that movement instead of adding to yesterday's total. Always applied inside the statement
-    that already holds the org row (the balance UPDATE), so it costs no extra lock and cannot
-    disagree with the balance about which transaction it belongs to.
+    The counter is "committed since midnight UTC": settled today plus still held from today. The
+    first movement of a new UTC day resets it to that movement instead of adding to yesterday's
+    total. Always applied inside the statement that already holds the org row (the balance
+    UPDATE), so it costs no extra lock and cannot disagree with the balance about which
+    transaction it belongs to.
+
+    The day does not move backwards at midnight. A statement can wait for the row behind one that commits after
+    midnight, and then finds a newer day than its own: its amount belongs to the day that ended,
+    whose total nothing reads any more, so the new day's counter stays as it is. A day the
+    database has not reached is replaced instead (`newer_day`). `at` must be the
+    instant the movement is recorded with (the settle entry, the hold it opens), so the journal
+    puts it on the same day.
     """
-    today = _now().date()
+    day = at.date()
+    newer = newer_day(Org.spent_today_day, day)
     return {
         "spent_today_micro": case(
-            (Org.spent_today_day == today, Org.spent_today_micro + delta_micro), else_=delta_micro),
-        "spent_today_day": today,
+            (Org.spent_today_day == day, Org.spent_today_micro + delta_micro),
+            (newer, Org.spent_today_micro), else_=delta_micro),
+        "spent_today_day": case((newer, Org.spent_today_day), else_=day),
     }
 
 
 async def _add_balance(db: AsyncSession, org_id: int, delta_micro: int, *,
-                       spent_delta_micro: int = 0) -> None:
+                       spent_delta_micro: int = 0, at: datetime | None = None) -> None:
     """Unconditional balance move (grants, refunds). The CONDITIONAL one lives in `reserve`.
 
     `spent_delta_micro` rides in the same UPDATE: settle and release move the balance AND change
-    what counts as committed today, and the two must land in one statement.
+    what counts as committed today, and the two must land in one statement. `at` is the instant
+    of that movement, the one its caller compared the hold's day with.
     """
     values: dict = {"balance_micro": Org.balance_micro + delta_micro}
     if spent_delta_micro:
-        values.update(_spent_today_values(spent_delta_micro))
+        values.update(_spent_today_values(spent_delta_micro, at or _now()))
     mark_money(db, org_id=org_id)
     if delta_micro > 0:
         empty_balance.credited(db, org_id)
@@ -437,13 +448,14 @@ async def reserve_in_transaction(
     mark_money(db, "reserve", org_id=org_id, call_id=call_id)
     if purchased_only and charged > 0:
         await _purchased_gate(db, org_id, charged)
+    reserved_at = _now()  # the counter's day and the hold's: settle and release compare them
     with money_stage(db, "reserve_balance"):
         result = await db.execute(
             # The gate. One statement: the WHERE is the check and the SET is the debit, so two concurrent
             # callers cannot both pass it. rowcount 0 = the balance was not there.
             update(Org)
             .where(Org.id == org_id, Org.balance_micro >= charged)
-            .values(balance_micro=Org.balance_micro - charged, **_spent_today_values(charged))
+            .values(balance_micro=Org.balance_micro - charged, **_spent_today_values(charged, reserved_at))
         )
     if result.rowcount != 1:
         # The same figure the refusal below reports: what is free of the queue's claims.
@@ -465,10 +477,10 @@ async def reserve_in_transaction(
                 select(Org.balance_micro - _queued_unbacked(org_id)).where(Org.id == org_id)
             )).scalar() or 0)
         if left < 0:
-            await _add_balance(db, org_id, charged, spent_delta_micro=-charged)
+            await _add_balance(db, org_id, charged, spent_delta_micro=-charged, at=reserved_at)
             raise InsufficientBalance(org_id, left + charged, charged)
     db.add(Hold(id=call_id, org_id=org_id, endpoint_id=endpoint_id or "", amount_micro=charged,
-                purchased_only=purchased_only))
+                purchased_only=purchased_only, created_at=reserved_at))
     await _entry(db, org_id=org_id, kind="reserve", amount_micro=-charged, call_id=call_id,
                  endpoint_id=endpoint_id,
                  meta={**(meta or {}),
@@ -650,9 +662,10 @@ async def _settle_claimed(
     # the next reserve is the gate that stops an overrun from compounding.
     # The daily counter: what settled today goes in; the hold it replaces comes out, but only if
     # that hold was counted today (a hold opened yesterday was yesterday's commitment).
-    spent_delta = consumed - (reserved if hold.created_at >= _day_start() else 0)
+    spent_delta = consumed - (reserved if hold.created_at >= _day_start(settled_at) else 0)
     if reserved != consumed or spent_delta:
-        await _add_balance(db, hold.org_id, reserved - consumed, spent_delta_micro=spent_delta)
+        await _add_balance(db, hold.org_id, reserved - consumed, spent_delta_micro=spent_delta,
+                           at=settled_at)
     await _entry(
         db, org_id=hold.org_id, kind="settle", amount_micro=-consumed, call_id=call_id,
         endpoint_id=hold.endpoint_id, created_at=settled_at,
@@ -704,7 +717,7 @@ async def settle_to_in_transaction(
     settled_at = _now()
     consumed, shortfall = await _consume_blocks(db, hold.org_id, pay, call_id, hold.endpoint_id,
                                                 purchased_only=hold.purchased_only)
-    spent_delta = consumed - (amount if hold.created_at >= _day_start() else 0)
+    spent_delta = consumed - (amount if hold.created_at >= _day_start(settled_at) else 0)
     # A refund and a seller credit update two existing balances. Acquire those locks in the same
     # order as multi-org batches, AFTER consuming blocks. Exact-cost payments only update the
     # payee, and must not acquire an otherwise unnecessary payer balance lock.
@@ -713,7 +726,8 @@ async def settle_to_in_transaction(
             await db.execute(select(Org.id).where(Org.id.in_([hold.org_id, payee_org_id]))
                              .order_by(Org.id).with_for_update(key_share=True))
     if amount != consumed or spent_delta:
-        await _add_balance(db, hold.org_id, amount - consumed, spent_delta_micro=spent_delta)
+        await _add_balance(db, hold.org_id, amount - consumed, spent_delta_micro=spent_delta,
+                           at=settled_at)
     await _entry(
         db, org_id=hold.org_id, kind="settle", amount_micro=-consumed, call_id=call_id,
         endpoint_id=hold.endpoint_id, created_at=settled_at,
@@ -770,9 +784,10 @@ async def _release_claimed(
 ) -> int:
     amount = hold.amount_micro
     # Same rule as settle: a hold counted today leaves today's counter; an older one never was in it.
-    spent_delta = -amount if hold.created_at >= _day_start() else 0
+    released_at = _now()
+    spent_delta = -amount if hold.created_at >= _day_start(released_at) else 0
     if amount or spent_delta:
-        await _add_balance(db, hold.org_id, amount, spent_delta_micro=spent_delta)
+        await _add_balance(db, hold.org_id, amount, spent_delta_micro=spent_delta, at=released_at)
     await _entry(db, org_id=hold.org_id, kind="release", amount_micro=amount, call_id=call_id,
                  endpoint_id=hold.endpoint_id, meta={**(meta or {}), "reason": reason})
     # Nothing was billable, so nothing is attributable: the tag rows go with the hold. Leaving them

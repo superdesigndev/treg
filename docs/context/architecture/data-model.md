@@ -75,6 +75,8 @@ sources:
   - src/treg/alembic/versions/0167_call_record_removal.py
   - src/treg/alembic/versions/0168_provider_resource_facts.py
   - src/treg/alembic/versions/0169_call_record_swap.py
+  - src/treg/alembic/versions/0171_org_first_free_call_at.py
+  - src/treg/alembic/versions/0172_endpoint_refusals.py
   - src/treg/application/call_record_partitions.py
   - src/treg/domain/governance/call_removals.py
   - tests/test_call_removals.py
@@ -154,7 +156,7 @@ Single writers (AGENTS.md lists the money, audit and showcase ones):
 
 | Table(s) | Only writer |
 |---|---|
-| `EndpointDayStat`, `EndpointStatCursor`, `RoutedCostDay` | `application/catalog_stats.py` (dirty markers: `infra/catalog_stat_dirty.py`) |
+| `EndpointDayStat`, `EndpointRefusalHour`, `EndpointStatCursor`, `RoutedCostDay` | `application/catalog_stats.py` (dirty markers: `infra/catalog_stat_dirty.py`) |
 | `ApiKeySpendDay`, `ApiKeySpendCursor` | `application/key_spend_rollup.py` (`treg-worker spend rollup`) |
 | `CallUsageDay`, `CallUsageCursor` | `application/call_usage_rollup.py` (`treg-worker usage rollup`) |
 | `TagSpendDay`, `TagSpendRollupCursor` | `domain/money/tag_rollup.py`, run by `treg-worker tagspend rollup` ([money](money.md)) |
@@ -184,6 +186,10 @@ Rollups and analytics tables are optional read models: they never determine a mo
 - **`Org.first_call_at`** is set once by a guarded UPDATE in the call path, never derived from
   `CallRecord`, because audit sheds rows exactly when traffic is highest. The `ad_*` and `utm_*`
   columns are set once at signup and never overwritten ([ads-conversions](ads-conversions.md)).
+- **`Org.first_free_call_at`** is the first served `<id>:free` call, set once beside the call by
+  `application/call/first_free_call.py` ([policy-extensions](policy-extensions.md), "The first free
+  call"). "Has this team ever called" is either column. NULL also for a team whose free calls all came
+  before the column: they left nothing to fill it from.
 - **`ApiKey.last_used_at`** is throttled, best-effort display metadata, never written in the
   authentication transaction. Revoked and rotated rows stay for audit; Activity rows keep their key
   snapshot after rotation, revoke or membership removal.
@@ -210,8 +216,14 @@ Rollups and analytics tables are optional read models: they never determine a mo
 - **`CallTask`** names the provider task of every root async answer, on any tier, by the call id the
   caller holds (a routed pending answer by its parent's). It is no money record; `/tasks/` reads
   it by primary key ([tasks](tasks.md)).
+- **`EndpointRefusalHour`** counts a provider's 429s per team and hour, for
+  `EndpointDayStat.limited` ([catalog](catalog.md), "Rules for the published numbers"). Rows go once
+  the fold is a day past theirs, by its watermark and not the clock. Neither of a day's two counts goes
+  down when its rows are pruned or a team is deleted.
 - **`EndpointStatDirty`**: marker writes never commit on their own; audit marks the day in the
   same transaction as its terminal update, and the worker acknowledges only an unchanged revision.
+  `scan` holds the position and counts of an unfinished recount and `failures` its failed tries in a
+  row; both go with the marker, so deleting one loses the correction and never leaves a half count.
 - **`Ephemeral`** is the DB home for state that must survive restarts and stay correct across
   instances (OTPs, rate windows, CLI pairing); see [api](../interface/api.md), "CLI pairing".
   `rate_check` reads and rewrites a key's hit list without a lock unless called with `atomic=True`
@@ -324,6 +336,7 @@ hold the team's guard shared, and a take for a team already gone takes nothing
 (`team_guard.share_if_there`). Because those writers take the guard before they lock their row, it
 is deleted only in the last pass, under the guard (`ORG_ROWS_AFTER_GUARD_ONLY`), never in the walk:
 locking its rows first and the guard second would be the opposite order, and the two could deadlock.
+`EndpointRefusalHour` is there too: its writer takes the team rows before its own.
 
 The same trade holds off `org`: the allowance charge writer once took `FOR KEY SHARE` on the
 team's allowance hold row, which every fold and refill updates, and wrote a MultiXact there per
@@ -379,7 +392,7 @@ such scan queues every other query and the API pool empties into `503 treg_satur
 - A covering index on `callrecord` for reports was rejected: it would copy wide string columns and
   slow every audit insert. Reports read rollups instead.
 
-**Rollups** (`EndpointDayStat`, `RoutedCostDay`, `ApiKeySpendDay`, `CallUsageDay`) walk their source
+**Rollups** (`EndpointDayStat`, `EndpointRefusalHour`, `RoutedCostDay`, `ApiKeySpendDay`, `CallUsageDay`) walk their source
 by primary key or a `(created_at, id)` watermark and move counts and cursor in one transaction. The
 cursor lock is a no-op UPDATE, because SQLite ignores `SELECT ... FOR UPDATE`. A new cursor deletes
 old day rows in the transaction that creates it, so a rebuild never adds to a previous history;

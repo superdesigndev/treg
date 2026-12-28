@@ -211,6 +211,7 @@ def _identity_encoded(response: UpstreamResponse) -> bool:
 
 async def execute_call(context: CallContext, upstream_client: httpx.AsyncClient) -> UpstreamResponse:
     request = _ApplicationRequest(context)
+    response = None
     try:
         with credential_cipher.call_scope():
             response = await _execute_call(request, upstream_client)
@@ -237,7 +238,7 @@ async def execute_call(context: CallContext, upstream_client: httpx.AsyncClient)
         try:
             await request.db.close()
         finally:
-            await sponsored_call.finish(context)
+            await sponsored_call.finish(context, response)
 
 
 def _log_unaudited_child(request: _ApplicationRequest, status: int, *,
@@ -2539,6 +2540,8 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                         force_identity=force_identity,
                         **relay_options,
                     )
+                    if 400 <= response.status < 500:
+                        request.context.refusals.add(response.status)
                 finally:
                     relay_module.ON_SEND.reset(reached)
                     relay_module.ON_WRITE.reset(wrote)
@@ -2591,6 +2594,8 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                             retry_response = await relay(
                                 upstream_request, upstream_url, tool, secrets, upstream_client,
                                 drop_params=drop_params or None, force_identity=True)
+                            if 400 <= retry_response.status < 500:
+                                request.context.refusals.add(retry_response.status)
                         finally:
                             rate_observe.record(retry_seen, retry_response.status
                                                 if retry_response is not None else None)
@@ -3258,10 +3263,19 @@ def _routed_event(request: _ApplicationRequest, ep: dict, status: int, *,
         verdict=summary.get("verdict"), cost_charged_micro=charged, duration_ms=duration_ms,
         served_by=summary.get("served_by"), tried_count=summary.get("tried_count"),
         check_verdict=summary.get("check_verdict"), route_rule=summary.get("route_rule"),
-        retained_extra=int(summary.get("size") or 0) + answer_size, input_meta=_funding_meta(request, None))
+        retained_extra=int(summary.get("size") or 0) + answer_size,
+        input_meta={**(_funding_meta(request, None) or {}), **_cost_skip_meta(summary)})
     call_errors.emit(status, org_id=request.caller.org_id, call_ref=request.context.call_ref,
                      road="routed", endpoint_id=ep["id"], provider="treg", tier="routed",
                      refused_by=refused_by, failure=failure, answered=failure is None)
+
+
+def _cost_skip_meta(summary: dict) -> dict[str, str]:
+    """The candidates a routed call left unasked because of its cost ceiling, and that ceiling."""
+    if not summary.get("cost_skipped"):
+        return {}
+    return {"route_cost_skipped": ",".join(summary["cost_skipped"]),
+            "route_max_cost_micro": str(summary["max_cost_micro"])}
 
 
 def _finished_on_submission(mk, body: bytes) -> bool:

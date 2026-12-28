@@ -226,6 +226,8 @@ def _page(title: str, description: str, path: str, body: str, ld: list[dict],
         compare_col = ('\n      <div class="foot-col"><div class="lab">Compare</div>\n        '
                        + "".join(f'<a href="/compare/{cp.page_slug(k)}">treg vs {_esc_html(cp.short(k))}</a>'
                                  for k in cp.FOOTER) + '<a href="/compare">All comparisons →</a></div>')
+    docs_url, docs_label = ("/tutorial", "Tutorial") if path == "/docs" else ("https://docs.treg.to", "Docs")
+
     def navlink(href: str, label: str, extra: str = "") -> str:
         cur = ' aria-current="page"' if href == nav_current else ""
         return f'<a href="{href}"{cur}{extra}>{label}</a>'
@@ -268,7 +270,7 @@ def _page(title: str, description: str, path: str, body: str, ld: list[dict],
   <a class="brand" href="/">{_GLYPH} treg</a>
   <div class="links">
     {navlink("/catalog", "Catalog")}
-    {navlink("/tutorial", "Tutorial")}
+    {navlink(docs_url, docs_label)}
     {navlink("/docs", "API")}
     <a class="hidem" href="{_GH}" target="_blank" rel="noopener">GitHub ↗</a>
     <a class="candy" href="/app?ref={ref}">{_esc_html(cta_label)}</a>
@@ -285,7 +287,7 @@ def _page(title: str, description: str, path: str, body: str, ld: list[dict],
       <div class="foot-col"><div class="lab">Explore</div>
         <a href="/catalog">Catalog</a>{hub_links}</div>
       <div class="foot-col"><div class="lab">Build</div>
-        <a href="/tutorial">Docs</a><a href="/docs">API</a><a href="/llms.txt">llms.txt</a
+        <a href="{docs_url}">Docs</a><a href="/docs">API</a><a href="/llms.txt">llms.txt</a
         ><a href="{_GH}" target="_blank" rel="noopener">GitHub ↗</a></div>
       <div class="foot-col"><div class="lab">Company</div>
         <a href="/resources">Resources</a><a href="/support">Support</a

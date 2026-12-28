@@ -51,6 +51,11 @@ ObservationSnapshot: TypeAlias = dict[str, EndpointObservation]
 RoutedCost: TypeAlias = dict[str, int | str | None]
 RoutedCostSnapshot: TypeAlias = dict[str, RoutedCost]
 
+REFUSAL_HOUR_CAP = 20      # refusals counted per team, endpoint and hour, so one burst stays small
+MIN_REFUSED_TEAMS = 3      # teams refused on a day before that day counts at all
+REFUSAL_WINDOW_DAYS = 7    # shorter than `WINDOW_DAYS`, so an endpoint recovers soon after they stop
+MIN_REFUSALS = 20          # counted refusals in the window below which they change nothing
+
 COST_WINDOWS = (7, 30)   # days: the recent window, then the longer one when it is too thin
 MIN_COST_TEAMS = 5       # distinct teams behind a published routed cost, so none is ever one team's
 MIN_SPREAD_TEAMS = 10    # teams with a successful call behind a published median and p90 across teams
@@ -81,6 +86,42 @@ def decided(status_code: int, hit: bool | None, outcome: str | None,
     empty = empty_fails and status_code < 300 and hit is False
     return (status_code < 300 and not empty,
             empty or status_code >= 500 or status_code == 405)
+
+
+def refused_by_provider(*, status_code: int, credential_tier: str | None, refused_by: str | None,
+                        outcome: str | None, kind: str) -> bool:
+    """Whether a row is the provider's rate limit on treg's shared key. A 429 on a team's own key is
+    that team's account, one treg answered itself never reached the provider, one with an `outcome`
+    is already judged by it, and a task poll is no new question."""
+    return (status_code == 429 and credential_tier == "platform" and refused_by is None
+            and outcome is None and kind != "async_poll")
+
+
+@dataclass(frozen=True)
+class RefusalDay:
+    """One endpoint's decided calls and counted refusals on one UTC day (`EndpointDayStat`)."""
+
+    day: str
+    ok: int
+    bad: int
+    limited: int        # at most `REFUSAL_HOUR_CAP` per team and hour
+    limited_teams: int
+
+
+def refusals(days: Iterable[RefusalDay], *, now: datetime | None = None) -> tuple[int, float]:
+    """The refusals of the recent window that count, and their share of its decided calls and them."""
+    first = window_days(now, days=REFUSAL_WINDOW_DAYS)
+    recent = [d for d in days if d.day >= first]
+    counted = sum(d.limited for d in recent if d.limited_teams >= MIN_REFUSED_TEAMS)
+    if counted < MIN_REFUSALS:
+        return counted, 0.0
+    return counted, counted / (sum(d.ok + d.bad for d in recent) + counted)
+
+
+def with_refusals(observed: EndpointObservation, share: float) -> EndpointObservation:
+    """`observed` with refusals counted as failed calls. Not published: `catalog refusals` compares it."""
+    rate = observed["ok_rate"]
+    return observed if rate is None or not share else {**observed, "ok_rate": round(rate * (1 - share), 4)}
 
 
 def found(hit: bool | None, outcome: str | None, hit_from: str) -> bool | None:

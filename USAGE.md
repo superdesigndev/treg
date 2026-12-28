@@ -146,12 +146,13 @@ treg tool add google-ads --base-url https://googleads.googleapis.com \
 
 | Command | Options | What it does |
 |---|---|---|
-| `treg catalog search` | `"what you want to do"`, `--new [DAYS]`, `--sort newest`, `--free` | find endpoints by capability, with the same search agents get (name a provider, "exa search", to put its tools first); `--new` keeps tools added in the last DAYS days (30 when bare, max 365), `--sort newest` lists newest first, `--free` keeps tools marked daily free (try them with `treg call <id>:free`); with any of them, the words are optional |
+| `treg catalog search` | `"what you want to do"`, `--new [DAYS]`, `--sort newest`, `--free` | find endpoints by capability, with the same search agents get (name a provider, "exa search", to put its tools first); `--new` keeps tools added in the last DAYS days (30 when bare, max 365), `--sort newest` lists newest first, `--free` keeps tools marked daily free (try them with `treg call <id>:free`); with any of them, the words are optional. Under `--json` a result keeps `id`, `kind`, `name`, `capability`, `cost`, `added`, `daily_free` and `call_template`; `--full` prints every field |
 | `treg catalog get` | `ENDPOINT_ID` | docs, parameters, **the price**, and how you would be served |
 | `treg call ENDPOINT_ID` | `--query K=V`, `--data STR` or `--data @FILE` | call it |
 | `treg --json call ENDPOINT_ID` | same | for scripts: one JSON line `{"result": <body>, "_treg": {http_status, call_id, charged_micro}}` on stdout; parse stdout and the exit status, as stderr may carry a note for a person |
 | `treg call ENDPOINT_ID --await` | `--timeout N` (default 900) | a generation call (video/image): submit, poll the provider, print the final response |
 | `treg host FILE` | `--content-type T`, `--json` | host a reference image/audio/video at a public URL a vendor can fetch (30 MB, 7-day TTL, free); prints the URL for `image_urls` / `audio_urls` |
+| any command failing | `--json` | in text the error is on stderr; with `--json` it is one object on stdout, `{"detail": …}`, with a stable `detail.code` for an unknown id (`unknown_endpoint`) and for what the CLI itself refuses (`usage_error`, `unreachable`, `command_failed`). The exit status says whether it worked. `treg call` always prints the provider's answer on stdout |
 | `treg catalog request` | `"what's missing"` | searched, not there? file it — requests steer what gets added next |
 | `treg resources list` | `--provider fishaudio --kind voice` | list Fish-account voices with BYOK, otherwise platform-created voices for the active team |
 
@@ -294,7 +295,8 @@ treg catalog get treg.people.email.find      # the ranked plan with prices — s
 
 treg runs the best child — your own keys first, then the cheapest expected cost per hit — and
 returns `{output, raw, _treg: {served_by, tried, charged_micro}}` plus `X-Treg-Served-By` and
-`X-Treg-Providers-Tried`. A provider error falls back to the next candidate (at most two extra); a
+`X-Treg-Providers-Tried`. A provider error falls back to the next candidate (at most three
+extra, two once the call has run a minute); a
 vendor 4xx is your request's fault and stops. A **miss** tries the next provider too (the waterfall,
 on by default), cheapest first, within `X-Treg-Route-Max-Cost` (default $1 per call); every
 attempt settles at its real price and misses on per-success providers are free. `X-Treg-Route-Waterfall: 0`
@@ -354,8 +356,8 @@ With `X-Treg-Route-Waterfall: 0`, or on another routed tool, the header is refus
 and strict mode would look past those addresses too.
 
 `X-Treg-Route-Decisive: true` on `treg.people.email.verify` counts an answer only when it decides:
-`valid` or `invalid`. An `unknown`, `catch_all` or `risky` verdict, or a failed attempt, sends the
-check on to at most two more providers, each at its own price inside `X-Treg-Route-Max-Cost`; those
+`valid` or `invalid`. An `unknown`, `catch_all` or `risky` verdict sends the check on to
+at most two more providers (a failed attempt falls back as on any routed call), each at its own price inside `X-Treg-Route-Max-Cost`; those
 are asked in order of measured verdict quality where the deployment has it, in price order where it
 does not. A catch-all domain is usually where it pays: most cheap verifiers decline it. The answer
 carries `_treg.decision: {decided, decided_by, ordered_by}` and `X-Treg-Route-Decided: true|false`;

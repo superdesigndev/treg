@@ -91,7 +91,8 @@ manage requires Advanced Access for each `instagram_business_*` permission the d
   `health=setup_required` and no tool is created. Provider requests run after the DB session closes.
 - The Page grant reuses Page and Business discovery; the derived Page token is stored inside the
   encrypted OAuth blob.
-- Reconnecting keeps a row's stored method and its widest granted capability.
+- Reconnecting keeps a row's stored method and asks for its narrowest capability that covers every
+  scope the row holds.
 
 ## Calling
 

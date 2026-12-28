@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import secrets
 import time
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
@@ -119,7 +119,7 @@ def search_properties(
     added_within_days: int | None = None, free_only: bool = False, access_status: str | None = None,
     connected_shown: int | None = None, daily_free_template_shown: int | None = None,
     daily_free_unsupported: bool = False, judge_ms: int | None = None, judge_error: str | None = None,
-    baseline_empty: bool | None = None, found: Found | None = None, skill_matched: str | None = None,
+    baseline_empty: bool | None = None, found: Found | None = None, suggested: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     """`catalog_search_called`'s properties for a page of `rows`, in the order shown."""
     jobs: list[str] = []
@@ -149,7 +149,7 @@ def search_properties(
         "daily_free_template_shown": daily_free_template_shown,
         "daily_free_unsupported": daily_free_unsupported,
         "access_status": access_status,
-        "skill_matched": skill_matched,
+        **(suggested or {}),
         "skill_shown": ((body or {}).get("skill") or {}).get("id"),
         "top_endpoint_id": first.endpoint_id if first is not None and first.kind != "hub" else None,
         "judge_ms": judge_ms,

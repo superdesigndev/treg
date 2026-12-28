@@ -150,6 +150,36 @@ async def test_with_no_sponsored_call_left_it_answers_the_refusal(clients, free,
     await _nothing_recorded(await _org_id(clients))
 
 
+@pytest.mark.parametrize("sponsor", [[TOMBA, HUNTER]], indirect=True)
+@pytest.mark.parametrize(("status", "retry_after_s"), [(429, 600), (503, 5)])
+async def test_a_limit_met_after_a_miss_is_named_with_the_paid_rest(
+        clients, free, verifiers_on, sponsor, monkeypatch, status, retry_after_s):
+    seen = []
+
+    async def refuse_the_next(*args, **kwargs):
+        sponsor["answer"] = policy.SponsorRefusal(status=status, message="No more until 00:00 UTC.",
+                                                  retry_after_s=retry_after_s)
+        return await answers(*args, **kwargs)
+    answers = _relay({"tomba-verify": [_word(None)]}, seen)
+    monkeypatch.setattr(call_service, "relay", refuse_the_next)
+    r = await free.post(f"/call/{VERIFY}", json=ADDRESS)
+    assert r.status_code == 200, r.text
+    assert seen == ["tomba-verify"]
+    meta = r.json()["_treg"]
+    assert meta["outcome"] == "miss" and r.headers["X-Treg-Route-Stopped"] == "free_call_limit"
+    assert meta["paid_retry"] == {"endpoint_id": VERIFY, "headers": {"X-Treg-Route-Exclude": "tomba"}}
+    assert meta["retry_after_s"] == retry_after_s and "No more until 00:00 UTC." in meta["message"]
+
+
+@pytest.mark.parametrize("sponsor", [[TOMBA, HUNTER]], indirect=True)
+async def test_a_miss_every_provider_gave_names_no_limit(clients, free, verifiers_on, sponsor, monkeypatch):
+    monkeypatch.setattr(call_service, "relay", _relay(
+        {"tomba-verify": [_word(None)], "hunter-verify": [_word(None)]}, []))
+    r = await free.post(f"/call/{VERIFY}", json=ADDRESS)
+    assert r.json()["_treg"]["outcome"] == "miss", r.text
+    assert "X-Treg-Route-Stopped" not in r.headers and "paid_retry" not in r.json()["_treg"]
+
+
 @pytest.mark.parametrize("sponsor", [["serpapi.google.serp.organic"]], indirect=True)
 async def test_a_routed_endpoint_with_no_sponsored_child_is_not_offered(clients, free, verifiers_on, sponsor, monkeypatch):
     seen = []

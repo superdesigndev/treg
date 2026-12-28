@@ -31,6 +31,7 @@ from ...models import (
     ApiKeyEvent,
     ApiKeySpendDay,
     CallUsageDay,
+    EndpointRefusalHour,
     RoutedCostDay,
     ArchiveEndpointStat,
     ArchiveKey,
@@ -437,11 +438,11 @@ ORG_SCOPED_MODELS = (
 # foreign key to `org`"). `cascade_delete_org` deletes them through ORG_SCOPED_MODELS and once
 # more after the team row is gone, for the rows a call committed while the deletion waited.
 ORG_ROWS_WITHOUT_FOREIGN_KEY = (Hold, IdempotentCall, TagSpend, TagSpendDay, LedgerEntry, CallRecord,
-                                CallComparison, TrialUsage, RoutedCostDay)
+                                CallComparison, TrialUsage, RoutedCostDay, EndpointRefusalHour)
 # Of those, the tables deleted ONLY in that last pass, under the team's guard: their writers take
-# the guard shared before they lock a row, so deleting their rows in the walk, before the guard,
-# would take the two locks in the opposite order and could deadlock with them.
-ORG_ROWS_AFTER_GUARD_ONLY = (TrialUsage,)
+# the guard (`EndpointRefusalHour`: the team row) shared before they lock a row, so deleting their
+# rows in the walk, before both, would take the two locks in the opposite order and could deadlock.
+ORG_ROWS_AFTER_GUARD_ONLY = (TrialUsage, EndpointRefusalHour)
 # Tables with copies of `callrecord` rows while its partitioned replacement is prepared and just
 # after it took the name (`application/call_record_partitions.py`). They have no model.
 CALL_RECORD_COPIES = ("callrecord_partitioned", "callrecord_legacy")

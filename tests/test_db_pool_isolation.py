@@ -93,6 +93,8 @@ EXPECTED_MAKERS: dict[str, set[str]] = {
     "application/call/allowance.py": {API},  # refills and charge inserts are part of the call that needs them
     "application/call/trial.py": {API},  # a trial place is taken and returned by the call itself
     "application/call/sponsored.py": {API},  # a sponsored caller's team facts and deny rules, one read
+    # Once per team, beside a free call: its slot is never one the calls need.
+    "application/call/first_free_call.py": {BACKGROUND},
     "application/team_accounts.py": {API},  # a team account's row, short sessions closed before the provider is asked
     "application/team_account_events.py": {API},  # one provider event: a short write, closed before the email
     "application/team_account_sweep.py": {API},  # the hourly sweep's short deletes and counts, one batch each
@@ -104,6 +106,8 @@ EXPECTED_MAKERS: dict[str, set[str]] = {
     "worker.py": {API, "read_session_maker"},
     # Runs only inside `treg-worker catalog stats`; same reasoning as `worker.py`.
     "application/catalog_stats.py": {API},
+    # Runs only inside `treg-worker catalog refusals` and only reads: the replica when configured.
+    "application/catalog_refusals.py": {"read_session_maker"},
     # Runs only inside `treg-worker billing autotopup-blocked` and only reads: the replica when configured.
     "application/autotopup_watch.py": {"read_session_maker"},
     # Runs only inside the same command, after the read: one short mark read and write per email,
@@ -220,8 +224,10 @@ def test_the_background_pool_fits_every_consumer_not_just_the_throttled_ones():
     trips — drew on the same slots. A guard that names a property it does not check is worse than
     no guard, so this walks `BACKGROUND_CONSUMERS` and the two semaphores must match their entries."""
     from treg import archive, audit
+    from treg.application.call import first_free_call
 
     consumers = infra_db.BACKGROUND_CONSUMERS
+    assert consumers["first_free_call._record"] == first_free_call.MAX_WRITES
     assert consumers["audit._flush"] == audit._MAX_CONCURRENT_WRITES
     assert consumers["archive._store/_touch"] == archive._MAX_CONCURRENT_WRITES
     assert infra_db.POOL_SPECS["background"]["pool_size"] >= sum(consumers.values())
@@ -266,6 +272,7 @@ BACKGROUND_SITES = {
     "archive.py:prune_once": "archive.prune_worker",
     "application/allowance_sweep.py:worker": "allowance_sweep.worker",
     "application/affiliates.py:worker": "affiliates.worker",
+    "application/call/first_free_call.py:_record": "first_free_call._record",
 }
 
 

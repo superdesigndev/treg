@@ -55,3 +55,21 @@ def test_bing_search_requests_within_the_hold_max_are_accepted(options):
 def test_a_named_state_adds_two_credits_to_the_scrape(units, base, body, added):
     held = units(Request(method="POST", query={}, body=body))
     assert 0 <= (base + added) / base - held < 1e-8
+
+
+@pytest.mark.parametrize(("options", "credits"), [
+    ({}, 4),
+    ({"include": {"markdown": True, "ads": False}}, 4),
+    ({"include": None}, 4),
+    ({"include": {"ads": True}}, 5),
+    ({"state": "CA"}, 6),
+    ({"state": "CA", "include": {"ads": True}}, 7),
+])
+def test_bing_ai_mode_units_hold_the_requested_ads_and_state(options, credits):
+    catalog = store.load()
+    endpoint = catalog.by_id["cloro.bing.serp.ai_mode"]
+    body = json.dumps({"country": "US", "prompt": "treg", **options}).encode()
+    price = price_call(endpoint, QueryValues(()), body, set())
+    assert price.reported_charge_unit_micro > 0
+    assert price.estimate_micro == credits * price.reported_charge_unit_micro
+    cost.require_plugin_max(endpoint, catalog, settlement.request_evidence([], body))

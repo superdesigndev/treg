@@ -23,6 +23,7 @@ from sqlalchemy import event, select, text
 from sqlalchemy.engine import Engine
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import create_async_engine
+from sqlalchemy.orm import load_only
 
 from treg import audit, maintenance
 from treg.application import call_record_partitions as partitions
@@ -30,7 +31,7 @@ from treg.application import evidence_retention, old_calls
 from treg.config import get_settings
 from treg.domain.governance.teams import cascade_delete_org
 from treg.infra import db
-from treg.models import CallRecord, CallUsageCursor, Org
+from treg.models import CallRecord, EndpointRefusalHour, CallUsageCursor, Org
 from treg.timeutil import utcnow_naive
 from tests.test_alembic_baseline import _drop_everything, _upgrade_to
 
@@ -44,6 +45,30 @@ _ROWS = text("""
            CAST(:newest AS timestamp) - (:count - n) * CAST(:step AS interval), false
     FROM generate_series(1, :count) AS n
 """)
+
+
+_TEAM = text("""
+    INSERT INTO org (name, slug, suspended, demo, public_demo, balance_micro, autotopup_enabled,
+                     autotopup_threshold_micro, autotopup_amount_micro, autotopup_monthly_cap_micro,
+                     autotopup_failures, primary_dim, daily_cap_micro, platform_overflow_disabled, created_at)
+    VALUES (:slug, :slug, false, false, false, 0, false, 0, 0, 0, 0, 'customer', 0, false, now())
+    RETURNING id
+""")
+
+
+async def insert_team(session, slug: str) -> int:
+    """A team in a database at an old revision, which lacks the columns the `Org` model gained since."""
+    return (await session.execute(_TEAM, {"slug": slug})).scalar_one()
+
+
+async def get_team(session, org_id: int) -> Org:
+    """The team to delete, read without the columns this revision may lack."""
+    return await session.get(Org, org_id, options=[load_only(Org.id)])
+
+
+async def add_later_team_tables(session) -> None:
+    """The team tables newer than this schema, which today's team deletion also clears."""
+    await (await session.connection()).run_sync(EndpointRefusalHour.__table__.create)
 
 
 async def _swap_in_process() -> None:
@@ -75,9 +100,7 @@ async def before_swap(monkeypatch):
     try:
         await _upgrade_to("0164")
         async with db.session_maker() as session:
-            session.add(org := Org(name="swap", slug="swap"))
-            await session.flush()
-            org_id = org.id
+            org_id = await insert_team(session, "swap")
             await session.execute(_ROWS, {"org_id": org_id, "count": 40, "step": timedelta(hours=1),
                                           "newest": utcnow_naive() - timedelta(minutes=1)})
             await session.commit()
@@ -227,12 +250,10 @@ async def test_rows_written_or_changed_after_the_copy_reach_the_new_table(before
     assert (await partitions.backfill(35, batch_rows=10, pause=0))["copied"] == 40
 
     async with db.session_maker() as session:
-        session.add(gone := Org(name="gone", slug="gone"))
-        await session.flush()
-        await session.execute(_ROWS, {"org_id": gone.id, "count": 3, "step": timedelta(seconds=1),
+        gone_id = await insert_team(session, "gone")
+        await session.execute(_ROWS, {"org_id": gone_id, "count": 3, "step": timedelta(seconds=1),
                                       "newest": utcnow_naive()})
         await session.commit()
-        gone_id = gone.id
     # A second run copies only what was written since the first.
     assert (await partitions.backfill(35, batch_rows=10, pause=0))["copied"] == 3
 
@@ -914,9 +935,7 @@ async def test_a_catch_up_batch_lets_an_open_team_deletion_finish_first(before_s
     """A batch that read the live rows before an open deletion committed would put a team that is
     going into the table readers read, after the deletion's last pass."""
     async with db.session_maker() as session:
-        session.add(gone := Org(name="gone", slug="gone"))
-        await session.flush()
-        gone_id = gone.id
+        gone_id = await insert_team(session, "gone")
         await session.execute(_ROWS, {"org_id": gone_id, "count": 5, "step": timedelta(seconds=1),
                                       "newest": utcnow_naive()})
         await session.commit()
@@ -933,7 +952,10 @@ async def test_a_catch_up_batch_lets_an_open_team_deletion_finish_first(before_s
         real_batch(*args)
 
     async with db.session_maker() as session:
-        await cascade_delete_org(await session.get(Org, gone_id), session)
+        await add_later_team_tables(session)
+        await session.commit()
+    async with db.session_maker() as session:
+        await cascade_delete_org(await get_team(session, gone_id), session)
         # As if it began after the swap's wait for older transactions: only the lock is left.
         monkeypatch.setattr(swap, "_confirmed_top", lambda bind, reached, deadline: swap._top(bind))
         monkeypatch.setattr(swap, "_copy_batch", batch_starts)

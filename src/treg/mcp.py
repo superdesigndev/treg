@@ -85,7 +85,7 @@ from .application import callers, daily_free
 from .application import media as media_app
 from .application import feedback as feedback_app
 from .application import catalog_search as search_app
-from .application import discovery_events, old_calls, output_experiments, public_skills
+from .application import discovery_events, old_calls, output_experiments, public_skills, skill_suggestion
 from .application.caller_keys import caller_key
 from . import user_notice
 from .application import call_events as call_events_app
@@ -645,15 +645,16 @@ class _PreparedToolsList:
 
 
 class _PublicSkillsNote:
-    """While the deployment lists public skills, the instructions and `catalog_search` say what `skill` is."""
+    """While the deployment lists public skills, the instructions and `catalog_search` say what `skill`
+    is. While it lists none, `catalog_search` does not ask for a `task`."""
 
     async def __call__(
         self, ctx: ServerRequestContext[Any, Any], call_next: CallNext
     ) -> HandlerResult:
         result = await call_next(ctx)
         variant = _tools_list_variant.get()
-        if ctx.method not in ("tools/list", "initialize", "server/discover") or not (
-                variant.skills if variant else public_skills.listed()):
+        listed = variant.skills if variant else bool(public_skills.listed())
+        if ctx.method not in ("tools/list", "initialize", "server/discover") or not (listed or ctx.method == "tools/list"):
             return result
 
         def noted(item: Any, field: str) -> Any:
@@ -663,9 +664,16 @@ class _PublicSkillsNote:
 
         if ctx.method != "tools/list":
             return noted(result, "instructions")
+        def without_task(item: Any) -> Any:
+            field = "inputSchema" if isinstance(item, dict) else "input_schema"
+            schema = item[field] if isinstance(item, dict) else item.input_schema
+            schema = {**schema, "properties": {k: v for k, v in schema["properties"].items() if k != "task"}}
+            return {**item, field: schema} if isinstance(item, dict) else item.model_copy(update={field: schema})
+
         wire = isinstance(result, dict)
-        tools = [noted(tool, "description") if (tool["name"] if isinstance(tool, dict) else tool.name) == "catalog_search"
-                 else tool for tool in (result["tools"] if wire else result.tools)]
+        tools = [tool if (tool["name"] if isinstance(tool, dict) else tool.name) != "catalog_search"
+                 else noted(tool, "description") if listed else without_task(tool)
+                 for tool in (result["tools"] if wire else result.tools)]
         return {**result, "tools": tools} if wire else result.model_copy(update={"tools": tools})
 
 
@@ -872,6 +880,8 @@ _SEARCH_CALL_GUIDANCE = (
     "optional parameters or the full provider ranking. "
     f"{_CALL_PRICE_NOTICE}"
 )
+_TASK_PARAM = ("The whole job this search is for, in one general sentence, so treg can suggest written steps for it. "
+               "Take out names, contacts and anything private first.")
 _SKILL_RULE = (
     "If the answer has `skill`, it is written steps for a whole job: when they could help with your task, "
     "read them with catalog_get."
@@ -2320,7 +2330,7 @@ def _mark_daily_free(out: TeamSearchOut, offered: daily_free.Offers, looked_up: 
             offer = offered.rows.get(row["endpoint_id"])
         else:
             pools = daily_free.pools_of(ep)
-            offer = daily_free.terms(pools, route=daily_free.route_of(ep)) if pools else None
+            offer = daily_free.terms(pools, endpoint_id=ep["id"]) if pools else None
         if offer is None:
             continue
         row["daily_free"] = catalog_views.daily_free(offer, shown.row_price(ep["id"], _list_price(cat, ep)))
@@ -2439,7 +2449,7 @@ def _capture_catalog_search(
             daily_free_template_shown=sponsored_templates if results else 0,
             daily_free_unsupported=bool(offered.unsupported), judge_ms=meta.get("judge_ms"),
             judge_error=meta.get("judge_error"), baseline_empty=meta.get("baseline_empty"),
-            found=meta.get("found"), skill_matched=meta.get("skill_matched"))
+            found=meta.get("found"), suggested=meta.get("suggested"))
         if "routed_price_v2" in arms and results:
             props.update(meta["search_prices"].search_properties())
         asker = _asker(token, host, access_slug or meta.get("team_slug"), arms)
@@ -2460,7 +2470,7 @@ def _with_skill(result: SearchOut, skill: public_skills.Skill) -> SearchOut:
 @_db_tool
 async def _run_catalog_search(
     query: str, ctx: Context, limit: int, *,
-    added_within_days: int | None, sort: str | None, free: bool = False,
+    added_within_days: int | None, sort: str | None, free: bool = False, task: str | None = None,
 ) -> TeamSearchOut:
     started = time.monotonic()
     token = _bearer(ctx)
@@ -2478,9 +2488,13 @@ async def _run_catalog_search(
         free_page, offered = await _team_free_page(token, _inbound_meta(ctx), query, limit,
                                                    added_within_days, sort)
     try:
-        result = await _catalog_search_impl(query, limit, ctx=ctx, meta=meta,
-                                            added_within_days=added_within_days, sort=sort, free=free,
-                                            free_page=free_page, arms=arms)
+        async with skill_suggestion.suggesting(
+                query, task, plain=not (free or sort or added_within_days), by_task=arms.get("skill_pick") == "task",
+                identify=lambda: _search_identity(ctx), client_ip=_caller_ip.get() or None) as suggesting:
+            result = await _catalog_search_impl(query, limit, ctx=ctx, meta=meta,
+                                                added_within_days=added_within_days, sort=sort, free=free,
+                                                free_page=free_page, arms=arms, task=task)
+            suggestion = await suggesting
         listed = not result.get("error") and bool(result.get("results"))
         shown = await _search_prices(result, arms) if listed else price_arms.CONTROL
         if free and not result.get("error") and offered.unsupported:
@@ -2503,10 +2517,10 @@ async def _run_catalog_search(
         if result.get("results") and not result.get("error"):
             _show_search_prices(result, shown)
             meta["search_prices"] = shown
-        if not (result.get("error") or free or sort or added_within_days) and (skill := public_skills.match(query)):
-            meta["skill_matched"] = skill.name
-            if arms.get("public_skill") != "hidden":
-                result = _with_skill(result, skill)
+        if not result.get("error"):
+            meta["suggested"] = suggestion.properties()
+            if suggestion.skill is not None and arms.get("public_skill") != "hidden":
+                result = _with_skill(result, suggestion.skill)
         out = result
         return out
     finally:
@@ -2667,9 +2681,10 @@ def _attach_search_templates(out: TeamSearchOut, *, end_user: bool = False) -> N
     annotations=_READS,
 )
 async def catalog_search(query: str, ctx: Context, limit: int = 8, added_within_days: int | None = None,
-                         sort: str | None = None, free: bool = False) -> TeamSearchOut:
+                         sort: str | None = None, free: bool = False,
+                         task: Annotated[str | None, Field(description=_TASK_PARAM)] = None) -> TeamSearchOut:
     return await _run_catalog_search(query, ctx, limit,
-                                     added_within_days=added_within_days, sort=sort, free=free)
+                                     added_within_days=added_within_days, sort=sort, free=free, task=task)
 
 
 async def _search_identity(ctx: Context | None, meta: dict | None = None) -> tuple[int | None, str | None]:
@@ -2741,7 +2756,7 @@ async def _catalog_search_impl(
     query: str, limit: int = 8, *, ctx: Context | None = None,
     added_within_days: int | None = None, sort: str | None = None, free: bool = False,
     meta: dict | None = None, free_page: search_app.Page | None = None,
-    arms: output_experiments.Arms = output_experiments.CONTROL,
+    arms: output_experiments.Arms = output_experiments.CONTROL, task: str | None = None,
 ) -> SearchOut:
     """The use case is `application.catalog_search`: the shipped ranker's page, the job-first
     answer over it where it runs, and the records. This layer resolves who is asking (the hub's
@@ -2779,7 +2794,7 @@ async def _catalog_search_impl(
             query, limit, cat=cat, source="mcp",
             caller=search_app.Caller(hub_slug=hub_slug, hub_email=hub_email),
             observed=_observed_stats, identify=lambda: _search_identity(ctx, meta), provider_display=_provider_display,
-            client_ip=(_caller_ip.get() or None) if ctx is not None else None)
+            client_ip=(_caller_ip.get() or None) if ctx is not None else None, task=task)
     ranked, stats, hidden, total, _steering = page.rows, page.stats, page.hidden, page.total, page.steering
     led = catalog_store.led_by(query, cat)   # a named provider leads: its rows' scores carry the lead
     if meta is not None:

@@ -441,6 +441,15 @@ async def test_waterfall_exposes_steps_and_stops_on_first_hit(clients, enrichmen
     assert "first result" in result["stop_reason"]
 
 
+async def test_waterfall_stops_after_three_failures(clients, enrichment_on, monkeypatch):
+    seen = []
+    monkeypatch.setattr(service, "relay", _relay_by_provider({"*": [(503, {"error": "down"})] * 9}, seen))
+    result = await finish(clients, await plan(
+        clients, mode="waterfall", providers=["tomba", "hunter", "findymail", "leadmagic"]))
+    assert len(result["results"]) == 4 and len(seen) == 3
+    assert "error fallback" in result["stop_reason"]
+
+
 async def test_waterfall_miss_then_hit_records_both_costs(clients, enrichment_on, monkeypatch):
     seen = []
     monkeypatch.setattr(service, "relay", _relay_by_provider({"tomba": [(200,{"data":{"email":None}})],

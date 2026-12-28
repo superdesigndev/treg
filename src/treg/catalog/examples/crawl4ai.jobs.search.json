@@ -1,0 +1,70 @@
+{
+  "data": {
+    "meta": {
+      "blocked": [],
+      "elapsed_ms": 0,
+      "from_cache": true,
+      "llm_calls": 0,
+      "pages_fetched": 0,
+      "partial": false,
+      "warnings": [
+        "module: job-search: 'data engineer' in 'New York' remote false skill 'data' · linkedin-jobs 25, indeed-jobs 15 · 5 jobs after merge"
+      ]
+    },
+    "recipe": "job-search",
+    "usage": {
+      "boxes": [
+        "gate"
+      ],
+      "cache": "hit",
+      "engine": "recipe",
+      "lines": [
+        {
+          "about": "the call",
+          "boxes": [
+            "gate"
+          ],
+          "cache": "miss",
+          "call": "recipes",
+          "engine": "gate",
+          "units": 1
+        }
+      ],
+      "units": 1
+    },
+    "version": 2
+  },
+  "request_id": "req_fdcf42103958912b",
+  "rows": [
+    {
+      "age_days": 4,
+      "company": "Gen II Fund Services",
+      "location": "New York, NY",
+      "posted": "2026-12-23",
+      "remote": null,
+      "salary": null,
+      "snippet": null,
+      "source": "linkedin",
+      "title": "Jr Data Engineer",
+      "url": "https://www.linkedin.com/jobs/view/jr-data-engineer-at-gen-ii-fund-services-4494681086"
+    },
+    {
+      "age_days": 6,
+      "company": "Alter Domus",
+      "location": "New York, NY",
+      "posted": "2026-12-21",
+      "remote": true,
+      "salary": "$87,500 - $145,000 a year",
+      "snippet": "Solid understanding of data modelling — star schema, slowly changing dimensions, master data management. Experience in financial services data environments…",
+      "source": "indeed",
+      "title": "Data Engineer Chicago, United States New York, United States Dec. 21, 2026",
+      "url": "https://www.indeed.com/viewjob?jk=f90817719fad5d48"
+    },
+    "… 3 more item(s) truncated"
+  ],
+  "took_ms": 5,
+  "tool": "job-search",
+  "usage": {
+    "credits": 0.15
+  }
+}

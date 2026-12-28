@@ -12,7 +12,8 @@ from typing import Any
 from . import paths as P
 from .contracts import Adapter, Contract, adapter_accepts
 
-MAX_ERROR_FALLBACKS = 2
+MAX_ERROR_FALLBACKS = 3
+ERROR_WALK_S = 60.0  # past this, a routed walk has one error fallback fewer
 # P(hit|2xx) for a child below the `stats.MIN_HIT_SAMPLES` hit-rate publication floor.
 UNMEASURED_HIT_PRIOR = 0.5
 

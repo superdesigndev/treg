@@ -25,6 +25,7 @@ sources:
   - src/treg/application/catalog_search.py
   - src/treg/application/caller_keys.py
   - src/treg/alembic/versions/0154_searchlog_search_id.py
+  - src/treg/alembic/versions/0173_searchlog_task.py
   - src/treg/infra/judge.py
   - src/treg/alembic/versions/0041_searchlog.py
   - scripts/search_agent_bench.py
@@ -317,7 +318,7 @@ All rows are fire-and-forget through `audit`; a dropped row costs one sample.
 
 - **`SearchLog`**, one row per find (mode `find`, source `web-find`, no identity) and per agent
   search with words while v2 runs (source `mcp` or `cli`; with team and email,
-  `search_id`, the served page with each row's owner, `baseline_total` (0 means the lexical gate
+  `search_id`, the caller's `task` when it gave one, the served page with each row's owner, `baseline_total` (0 means the lexical gate
   admitted nothing), judge latency, tokens and error). The retired search experiment's columns
   (`mode`, `arm`, `baseline_ids`, `differs`) stay in the table and are empty on agent rows. Every
   served row in `shown` is `[id, owner, job]`, so a call to any vendor of a shown job can be credited. v2

@@ -70,12 +70,17 @@ async reconnect(c){
       const p=this.providers.find(x=>x.service===c.provider);
       if(!p){ this.connErr='Unknown provider for this connection: '+c.provider; return; }
       const method=(p.authorization_methods||[]).find(m=>m.name===c.authorization_method);
-      const options=method ? method.capabilities : (c.capabilities||p.capabilities||['read']);
-      const granted=new Set(c.capabilities||[]);
-      const cap=[...options].filter(option=>granted.has(option)).sort((a,b)=>
-        ((p.scope_detail[a]||[]).length-(p.scope_detail[b]||[]).length)).slice(-1)[0]
-        || this.methodCapability(p,method);
-      await this.connectProvider(p, cap, c);
+      await this.connectProvider(p, this.reconnectCapability(p, c, method), c);
+    },
+reconnectCapability(p, c, method){
+      // Providers replace the whole grant on re-consent, so this asks for the narrowest level that
+      // keeps every permission the connection holds, even one whose level has since gained scopes.
+      const scopes=cap=>((p.scope_detail||{})[cap]||[]).map(s=>s.scope);
+      const options=[...((method ? method.capabilities : p.capabilities)||[])].sort((a,b)=>scopes(a).length-scopes(b).length);
+      const known=new Set(options.flatMap(scopes));
+      const held=(c.scopes||[]).filter(scope=>known.has(scope));
+      const covering=held.length && options.find(cap=>held.every(scope=>scopes(cap).includes(scope)));
+      return covering || options.filter(cap=>(c.capabilities||[]).includes(cap)).slice(-1)[0] || this.methodCapability(p,method);
     },
 capOptions(ask){
       // Authorization-method capabilities are declared narrowest → broadest for scope

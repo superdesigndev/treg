@@ -45,8 +45,7 @@ def test_skill_ls(tmp_path, live, skills_team, go_bin, argv):
 def test_skill_ls_signed_out(tmp_path, live, go_bin):
     py_m, go_m = pair(tmp_path, registry=live.url)
     py, go = both(py_m, go_m, go_bin, ["skill", "ls"])
-    assert py.code == go.code == 1
-    assert json.loads(py.out) == json.loads(go.out)
+    assert py.code == go.code == 1 and py.out == go.out == b""
     assert scrub(py.err, py_m) == scrub(go.err, go_m)
 
 

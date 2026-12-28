@@ -76,6 +76,7 @@ export default {
                   <p class="rd-panel-label"><span class="rd-status-dot" aria-hidden="true"></span>{{startStage==='waiting' ? 'Waiting for your agent…' : startStage==='connected' ? 'Connected' : 'First call made' + (startProgress.first_call.tool ? ': ' + startProgress.first_call.tool : '')}}</p>
                   <p v-if="startStage==='waiting'" class="rd-token-help">{{startWatching ? 'Send the setup to your agent. This page updates by itself when your agent reaches treg.' : 'Nothing has reached treg yet.'}} <a v-if="!startWatching" href="#start" @click.prevent="pollFirstCall()">Check again</a></p>
                   <p v-else-if="startStage==='connected'" class="rd-token-help">This team has reached treg. Next, send your agent an example from Try it out below.</p>
+                  <p v-else-if="startProgress.first_call.free" class="rd-token-help">It was a free call. Free calls are not listed in Activity.</p>
                   <p v-else class="rd-token-help">See every call in <a href="#activity" @click.prevent="go('activity')">Activity</a>.</p>
                 </section>
                 <section v-if="startStage && startStage!=='first'" class="rd-setup-panel">

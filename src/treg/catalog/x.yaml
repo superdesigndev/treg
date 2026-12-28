@@ -25,7 +25,8 @@
 # connect (treg's app; see oauth_providers.X.platform_billed). A BYO-app connection pays X
 # directly and is never metered.
 #
-# Scopes granted: tweet.read, users.read, offline.access (+ tweet.write and media.write on the `write` capability).
+# Scopes granted: tweet.read, users.read, offline.access (+ tweet.write, media.write, bookmark.read and
+# bookmark.write on the `write` capability).
 provider: x
 source:
   docs: https://docs.x.com/x-api

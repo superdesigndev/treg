@@ -308,6 +308,7 @@ class OrgSnapshot:
     autotopup_disabled_reason: str | None = None
     autotopup_failures: int = 0
     autotopup_last_attempt_at: Any = None
+    first_free_call_at: Any = None
 
 
 @dataclass(frozen=True)
@@ -382,6 +383,7 @@ class CallerSnapshot:
                 autotopup_disabled_reason=getattr(org, "autotopup_disabled_reason", None),
                 autotopup_failures=int(getattr(org, "autotopup_failures", 0) or 0),
                 autotopup_last_attempt_at=getattr(org, "autotopup_last_attempt_at", None),
+                first_free_call_at=getattr(org, "first_free_call_at", None),
             ),
             api_key_id=key.id if key else None,
             api_key_name=key.name if key else None,
@@ -575,6 +577,9 @@ class CallContext:
     # The transport started writing the request to the provider (the relay's `ON_WRITE`): unlike
     # `reached_provider`, never set while the request waits for a connection or for an archive answer.
     dispatched: bool = False
+    # Every 4xx the provider answered this call with, also when its body was never fully read. A
+    # routed parent does not ask again after one (route.py `retry_page`).
+    refusals: set[int] = field(default_factory=set)
     # An overflow aggregator relayed the provider's own answer for this call, served or not
     # (`OverflowOutcome.vendor_answered`): the provider was asked though treg never sent to it.
     overflow_vendor_answered: bool = False

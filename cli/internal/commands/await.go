@@ -125,7 +125,7 @@ func (w *taskWaiter) describe(sub *api.Response) (*awaitedTask, error) {
 		if _, ok := err.(interrupted); ok {
 			return nil, err
 		}
-		return nil, &output.Exit{Code: 3, Message: w.env.unreachable(err).Error() +
+		return nil, &output.Exit{Code: 3, Kind: "unreachable", Message: w.env.unreachable(err).Error() +
 			"; the upstream task is still recoverable"}
 	}
 	t, ok := decodeTask(resp)

@@ -148,6 +148,8 @@ The stream has no map type; they travel as JSON objects (`json` columns):
   routed call ([route-rules.md](route-rules.md)). A sponsored call carries
   `funding` (`sponsored`) and `key_slot` (the platform key slot that served it)
   ([policy-extensions.md](policy-extensions.md)).
+  A routed parent whose cost ceiling left candidates unasked names them in `route_cost_skipped`, with
+  the ceiling in `route_max_cost_micro`: a skipped child has no event of its own.
 - `answer_keys`: `{field: hmac}` for output fields declared `analytics: key`.
 - `answer_values`: `{field: value}` for output fields declared `analytics: value`, as strings
   (capped length), exactly as the adapter produced them, plus `<field>_calling_code` beside every

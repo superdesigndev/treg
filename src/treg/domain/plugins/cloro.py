@@ -1,4 +1,5 @@
-"""Cloro's request-dependent prices: the `state` add-on of its answer scrapes, and Bing Search."""
+"""Cloro's request-dependent prices: the `state` add-on of its answer scrapes, Bing AI Mode's
+ads, and Bing Search."""
 
 import math
 
@@ -35,6 +36,13 @@ def _scrape_units(request: Request, base: int) -> float:
 
 def four_credit_scrape_units(request: Request) -> float:
     return _scrape_units(request, 4)
+
+
+def bing_ai_mode_units(request: Request) -> float:
+    """A four-credit scrape where asking for ads adds one credit, whether or not Bing shows any."""
+    state = not blank(at(request.body, "state"))
+    ads = bool(at(request.body, "include", "ads"))
+    return _units(4 + 2 * state + ads, 4)
 
 
 def five_credit_scrape_units(request: Request) -> float:
