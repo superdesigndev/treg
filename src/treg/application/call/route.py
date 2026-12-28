@@ -340,8 +340,7 @@ def _over_ceiling(held: int | None, remaining: int) -> str:
 
 
 def _free_stop(ep: dict, over_cap: tuple[Candidate, CallFailure], tried: list[Attempt]) -> dict:
-    """What a free routed call that stopped at a dearer provider tells its caller: that provider, its
-    price, and the paid call that goes on from there without asking again whom it already asked."""
+    """Name the first provider skipped for cost and the paid retry that excludes those already asked."""
     cand, exc = over_cap
     detail = exc.detail
     price, cap = detail["estimated_cost_usd"], detail["free_call_max_usd"]
@@ -2462,13 +2461,12 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
                 capacity_waits.append(exc.retry_after_s or CAPACITY_RETRY_AFTER_S)
                 continue
             if exc.kind == "sponsored_over_cap":
-                # The order is the route's own: a free call stops where it would need a dearer
-                # provider rather than skip to a cheaper one further down.
                 tried.append(Attempt(cand.endpoint["id"], cand.endpoint["provider"], "skipped",
                                      exc.status_code, 0, "costs more than a free call covers"))
                 _unsent(not_sent, child, tried[-1])
-                over_cap = (cand, exc)
-                break
+                if over_cap is None:
+                    over_cap = (cand, exc)
+                continue
             if exc.kind in SPONSOR_REFUSALS:
                 tried.append(Attempt(cand.endpoint["id"], cand.endpoint["provider"], "skipped",
                                      exc.status_code, 0, "no daily free call left here"))
@@ -3010,7 +3008,7 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
             _summarize(parent, tried_count=len(tried))
             raise sponsor_refusals[0]
         stop = _free_stop(ep, over_cap, tried) if over_cap is not None else {}
-        if stop and not any(t.outcome == "miss" and t.answered for t in tried):
+        if stop and all(t.outcome == "skipped" for t in tried):
             _summarize(parent, tried_count=len(tried))
             raise AuthorizationFailed("sponsored_over_cap", status_code=400, detail={
                 "error": "sponsored_over_cap", "endpoint_id": ep["id"], "tried": [t.view() for t in tried], **stop})

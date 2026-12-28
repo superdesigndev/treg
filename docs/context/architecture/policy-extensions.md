@@ -8,6 +8,7 @@ sources:
   - src/treg/application/call/admission.py
   - src/treg/domain/identity/promotions.py
   - src/treg/domain/catalog/sponsored.py
+  - src/treg/application/call/route.py
   - src/treg/application/call/sponsored.py
   - src/treg/application/call/first_free_call.py
   - src/treg/bootstrap_sponsored.py
@@ -23,6 +24,7 @@ sources:
   - tests/test_sponsored_service.py
   - tests/test_daily_free_catalog.py
   - tests/test_sponsored_forward.py
+  - tests/test_sponsored_routed.py
   - tests/test_sponsored_route_pools.py
   - tests/test_first_free_call.py
 related:
@@ -259,8 +261,8 @@ differences, and the paid path is untouched:
   endpoint with no platform key to serve it answers 503 `sponsored_unavailable`.
 - Authorization keeps the path check, the member's tool permissions and the deny rules from the
   `SponsoredCall`; it skips the member daily cap and `call_admission`.
-- A pool with `call_max_micro` covers no request that would hold more: treg answers it with 400
-  `sponsored_over_cap` (the estimate, the cap, and the paid call) before asking `sponsor_admission`.
+- A pool with `call_max_micro` covers no request that would hold more. A direct call over the cap
+  gets 400 `sponsored_over_cap` (the estimate, the cap, and the paid call) before `sponsor_admission`.
 - `sponsor_admission` is asked where a paid call would reserve. A refusal answers with its status,
   message and `Retry-After` (`sponsored_refused`, or `sponsored_unavailable` for a 503). The optional
   machine label `SponsorRefusal.reason` travels through `CallFailure.sponsor_reason` to internal
@@ -290,12 +292,15 @@ differences, and the paid path is untouched:
   miss, the call is that miss with `paid_retry`, `retry_after_s` and `message` (the refusal's own) in
   `_treg`, and `X-Treg-Route-Stopped: free_call_limit`. A child priced at $0 is not counted, but on a route
   with children a pool pays for it is asked only while `sponsor_balance` shows calls left for the team on
-  that route, or shows no numbers. A child dearer than its pool's
-  `call_max_micro` ends the walk instead, in the route's own order: when a provider asked before it
-  answered a miss, the call is that miss with `stopped_before`, `paid_retry` (the routed endpoint and
-  an `X-Treg-Route-Exclude` naming the providers asked) and `message` in `_treg`, and
-  `X-Treg-Route-Stopped: free_call_max`; otherwise it is the 400 `sponsored_over_cap` with the same
-  fields.
+  that route, or shows no numbers.
+- The route skips a child whose hold exceeds its pool's `call_max_micro` and tries the next child
+  in order, even after a miss. The skip spends no hop or error allowance. If the route ends in a
+  miss after such a skip, it returns 200 with `X-Treg-Route-Stopped: free_call_max`. In `_treg`,
+  `stopped_before` names the first child skipped for cost, `message` explains the cap, and
+  `paid_retry` names the routed endpoint with `X-Treg-Route-Exclude` listing the providers asked.
+  If all children were skipped, the call returns 400 `sponsored_over_cap` with the same fields
+  unless a sponsor refusal takes precedence. If the providers asked only rejected the request or
+  failed, the usual route error stands.
 - The call id is `sf1_` and 32 hex digits (`ids.new_sponsored_call_id`). Nothing is kept under it, so
   `/reviews`, `/marks` and the MCP `review` and `mark` tools refuse an `sf1_` id with a 400 that says
   so, before any database read. `/feedback` accepts one in `call_ids` and keeps it unverified, without
