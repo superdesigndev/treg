@@ -495,7 +495,7 @@ endpoints:
         expirationWarningInterval: {type: object, required: false, note: Gap between warning emails once they start., properties: {value: {type: integer, required: true, min: 1, max: 23976, example: 3}, unit: {type: string, required: true, enum: [hours, days], example: days}}}
         sendEmail: {type: boolean, required: false, default: true, note: 'Set false when signers sign inside your app: no signing-link emails are sent; passcode and completed-copy emails still go out.'}
     untestable: "Uses an e-signature from the plan and emails the signers."
-    price: {value: '0', currency: USD, unit: call, note: Preparing a document uses one TurboDocx e-signature from your plan's monthly allowance; signatures sent through the API beyond it start at $0.30 each.}
+    price: {value: '0', currency: USD, unit: call, note: Sending a document uses one TurboDocx e-signature from your plan's monthly allowance; signatures sent through the API beyond it start at $0.30 each.}
     docs_url: https://docs.turbodocx.com/docs/API/send-document-for-signature
 
   - id: turbodocx.signatures.status
