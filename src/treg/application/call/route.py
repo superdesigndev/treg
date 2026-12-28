@@ -2183,6 +2183,7 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
     if options.max_cost_micro is not None and all(
             (cand.price_micro or 0) > options.max_cost_micro for cand in plan.candidates):
         cheapest = min(plan.candidates, key=lambda cand: cand.price_micro or 0)
+        _summarize(parent, max_cost_micro=options.max_cost_micro, cost_skipped=tuple(_endpoints(plan.candidates)))
         raise ResolutionFailed("route_max_cost", status_code=402, detail={
             "error": "route_max_cost", "endpoint_id": ep["id"], "max_cost_micro": options.max_cost_micro,
             "cheapest_micro": cheapest.price_micro, "plan": plan.view()["plan"],
@@ -2264,6 +2265,12 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
         if resume and n == 0 and not failing and not child.refusals - {failed_status}:
             queue.append((1, cand))
 
+    def cost_skip(cand: Candidate) -> None:
+        nonlocal cost_capped
+        cost_capped = True
+        skipped = (parent.route_summary or {}).get("cost_skipped", ())
+        _summarize(parent, max_cost_micro=options.max_cost_micro, cost_skipped=(*skipped, cand.endpoint["id"]))
+
     def kept() -> tuple | None:
         """The answer already paid for that the call returns when nothing better turns up. Every
         list that keeps one is read here, and only here."""
@@ -2321,7 +2328,7 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
         if options.max_cost_micro is not None and spent + checks_held + (cand.price_micro or 0) > options.max_cost_micro:
             tried.append(Attempt(cand.endpoint["id"], cand.endpoint["provider"], "skipped", None, 0, "would exceed max cost"))
             not_sent.add(id(tried[-1]))
-            cost_capped = True
+            cost_skip(cand)
             continue
         if rejected_by and (cand.endpoint["provider"] in rejected_by or not _free_on_failure(cand)):
             tried.append(Attempt(cand.endpoint["id"], cand.endpoint["provider"], "skipped", None, 0,
@@ -2388,6 +2395,8 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
                                      _over_ceiling(held, (options.max_cost_micro or 0) - spent - checks_held)))
                 _unsent(not_sent, child, tried[-1])
                 cost_capped = True
+                if id(tried[-1]) in not_sent:
+                    cost_skip(cand)
                 continue
             if exc.kind == "org_endpoint_quota_exceeded":
                 if isinstance(exc.detail, dict) and any(

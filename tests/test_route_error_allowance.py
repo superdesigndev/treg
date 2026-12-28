@@ -1,16 +1,20 @@
-"""How far a routed call goes on after provider failures: the error allowance and a continued
-page's second ask."""
+"""How far a routed call goes on after provider failures: the error allowance, a continued page's
+second ask, and what the call event says about candidates its cost ceiling left unasked."""
 
 import asyncio
+import json
 from dataclasses import replace
 from types import SimpleNamespace
 
 import httpx
 import pytest
 
+from treg import call_events as sink
 from treg.application.call import route as call_route
 from treg.application.call import service
+from treg.config import get_settings
 
+from test_call_events import SECRET
 from test_marketplace_call import _balance, platform_on  # noqa: F401
 from test_route_failed_dependency import _no_holds
 from test_route_people_search_guards import _page, _qe, lists_on  # noqa: F401
@@ -125,3 +129,29 @@ async def test_a_page_refused_before_its_body_broke_off_is_not_asked_again(clien
     r = await _second_page(clients, monkeypatch, [(422, {"error": "bad cursor"})] * 2, seen, broken_refusal)
     assert r.status_code >= 400 and len(seen) == 2, r.text
     await _no_holds()
+
+
+async def test_the_call_event_names_what_the_cost_ceiling_left_unasked(clients, enrichment_on, monkeypatch):
+    monkeypatch.setenv("TREG_CALL_EVENTS_URL", "https://stream.example.invalid")
+    monkeypatch.setenv("TREG_CALL_EVENTS_HMAC_SECRET", SECRET)
+    get_settings.cache_clear()
+    sink.reset()
+    sent: list[dict] = []
+
+    async def capture(batch, **_):
+        sent.extend(json.loads(b"[" + b",".join(batch) + b"]"))
+
+    monkeypatch.setattr(sink, "_post", capture)
+    monkeypatch.setattr(service, "relay", _relay_by_provider({"*": [DOWN] * 10}, []))
+    capped = await clients.post(f"/call/{ROUTED}", json=PERSON, headers={"X-Treg-Route-Max-Cost": "0.012"})
+    await clients.post(f"/call/{ROUTED}", json=PERSON)
+    refused = await clients.post(f"/call/{ROUTED}", json=PERSON, headers={"X-Treg-Route-Max-Cost": "0.000001"})
+    await sink.drain()
+    sink.reset()
+    metas = [e["input_meta"] for e in sent if e["endpoint_id"] == ROUTED and not e.get("parent_ref")]
+    skipped = [t["endpoint_id"] for t in capped.json()["detail"]["tried"] if t["outcome"] == "skipped"]
+    assert skipped and metas[0]["route_cost_skipped"].split(",") == skipped
+    assert metas[0]["route_max_cost_micro"] == "12000"
+    assert "route_cost_skipped" not in metas[1] and "route_max_cost_micro" not in metas[1]
+    assert refused.status_code == 402 and refused.json()["detail"]["error"] == "route_max_cost"
+    assert set(skipped) < set(metas[2]["route_cost_skipped"].split(",")) and metas[2]["route_max_cost_micro"] == "1"

@@ -3263,10 +3263,19 @@ def _routed_event(request: _ApplicationRequest, ep: dict, status: int, *,
         verdict=summary.get("verdict"), cost_charged_micro=charged, duration_ms=duration_ms,
         served_by=summary.get("served_by"), tried_count=summary.get("tried_count"),
         check_verdict=summary.get("check_verdict"), route_rule=summary.get("route_rule"),
-        retained_extra=int(summary.get("size") or 0) + answer_size, input_meta=_funding_meta(request, None))
+        retained_extra=int(summary.get("size") or 0) + answer_size,
+        input_meta={**(_funding_meta(request, None) or {}), **_cost_skip_meta(summary)})
     call_errors.emit(status, org_id=request.caller.org_id, call_ref=request.context.call_ref,
                      road="routed", endpoint_id=ep["id"], provider="treg", tier="routed",
                      refused_by=refused_by, failure=failure, answered=failure is None)
+
+
+def _cost_skip_meta(summary: dict) -> dict[str, str]:
+    """The candidates a routed call left unasked because of its cost ceiling, and that ceiling."""
+    if not summary.get("cost_skipped"):
+        return {}
+    return {"route_cost_skipped": ",".join(summary["cost_skipped"]),
+            "route_max_cost_micro": str(summary["max_cost_micro"])}
 
 
 def _finished_on_submission(mk, body: bytes) -> bool:
