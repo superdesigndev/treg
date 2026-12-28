@@ -249,7 +249,8 @@ async def check_saved_access(caller: Caller, db, rest: str, *, catalog_only: boo
         if ep.get("kind") == "routed":
             route = ep["id"]
             envelope = json.loads(replay) if replay else {}
-            meta = envelope.get("_treg") or {}
+            detail = envelope.get("detail")
+            meta = envelope.get("_treg") or (detail if isinstance(detail, dict) else {})
             routed_tier = meta.get("tier")
             if routed_tier == "credential":
                 raise denied

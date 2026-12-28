@@ -701,3 +701,29 @@ async def test_routed_mixed_own_key_and_platform_merge_replay_uses_individual_ti
     # Revoking OTHER blocks replay even if own-hunter stays granted.
     await _set(env, ["own-hunter"])
     assert (await env.member.post(f"/call/{ROUTED}", json=NAME, headers=headers)).status_code == 403
+
+
+async def test_routed_terminal_failure_replay_reads_detail_contributors(env):
+    headers = {"Idempotency-Key": "routed-failure-1"}
+    await _set(env, [EP])
+    first = await env.member.post(f"/call/{ROUTED}", json=NAME, headers=headers)
+    assert first.status_code == 200, first.text
+    failure_replay = json.dumps({
+        "detail": {
+            "error": "route_failed",
+            "served_by": None,
+            "charged_micro": 1000,
+            "tried": [{"endpoint_id": EP, "provider": "hunter", "outcome": "error", "charged_micro": 1000}],
+        },
+    }).encode()
+    async with session_maker() as db:
+        await db.execute(update(IdempotentCall).where(
+            IdempotentCall.membership_id == env.member_id).values(response_body=failure_replay, response_status=502))
+        await db.commit()
+
+    replay = await env.member.post(f"/call/{ROUTED}", json=NAME, headers=headers)
+    assert replay.status_code == 502 and replay.headers.get("x-treg-idempotent-replay") == "true"
+
+    await _set(env, [])
+    revoked = await env.member.post(f"/call/{ROUTED}", json=NAME, headers=headers)
+    assert revoked.status_code == 403 and revoked.headers.get("x-treg-error-code") == "tool_access_denied"
