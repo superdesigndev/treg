@@ -27,7 +27,7 @@ endpoints:
         fresh: {type: boolean, required: false, default: false, note: "true probes again instead of returning a result cached in the last 24 hours; 10 an hour per key", example: false}
     test_request:
       body: {domain: "example.com"}
-    price: {value: '0.01', currency: USD, per: 1, unit: call, note: "Charged only for a fresh scan that got an HTTP answer from the site; a result served from the 24-hour cache is free"}
+    price: {value: '0.02', currency: USD, per: 1, unit: call, note: "Charged only for a fresh scan that got an HTTP answer from the site; a result served from the 24-hour cache is free"}
     # A 200 can be free: the answer says so in `billing`, and in the X-Billable-Units header.
     bill: {free_when: {path: response.billing.billable, op: equals, value: false}}
     # A site that never answered comes back 200 with a baseline status of 0, and is not billed.
