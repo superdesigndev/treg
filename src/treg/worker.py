@@ -297,8 +297,9 @@ async def _asynctasks_settle(args) -> int:
     async with AsyncExitStack() as stack:
         try:
             await stack.enter_async_context(archive_object_store())
-        except RuntimeError as exc:
-            logging.getLogger("treg.asynctasks").warning("archive object store unavailable: %s", exc)
+        except Exception as exc:  # noqa: BLE001 - settlement must proceed if object storage fails to open
+            detail = str(exc) if isinstance(exc, RuntimeError) else type(exc).__name__
+            logging.getLogger("treg.asynctasks").warning("archive object store unavailable: %s", detail)
         await verify_db()
         try:
             result = await settle_due(limit=args.limit)

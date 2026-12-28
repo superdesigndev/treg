@@ -364,7 +364,7 @@ async def test_arena_worker_owns_object_store_and_flushes_read_events(r2, monkey
     assert archive_bodies._store is None
 
 
-@pytest.mark.parametrize('failure', [None, 'missing_credentials', 'factory_error'])
+@pytest.mark.parametrize('failure', [None, 'missing_credentials', 'factory_error', 'sdk_init_error'])
 async def test_asynctasks_worker_archives_and_drains_even_without_r2(r2, monkeypatch, caplog, failure):
     from contextlib import asynccontextmanager
     from types import SimpleNamespace
@@ -400,7 +400,8 @@ async def test_asynctasks_worker_archives_and_drains_even_without_r2(r2, monkeyp
         assert archive_bodies._store is (None if failure else r2)
         steps.append('drain')
 
-    monkeypatch.setattr(object_store, 'open_r2', opened)
+    if failure != 'sdk_init_error':
+        monkeypatch.setattr(object_store, 'open_r2', opened)
     monkeypatch.setattr(db, 'verify_db', verified)
     monkeypatch.setattr(asynctasks, 'settle_due', settle)
     monkeypatch.setattr(call_events, 'drain', drained)
@@ -408,6 +409,8 @@ async def test_asynctasks_worker_archives_and_drains_even_without_r2(r2, monkeyp
         monkeypatch.setattr(get_settings(), 'archive_object_store_secret_access_key', '')
     elif failure == 'factory_error':
         monkeypatch.setattr(bootstrap, 'archive_object_store', broken)
+    elif failure == 'sdk_init_error':
+        monkeypatch.setenv('AWS_CHECKSUM_ALGORITHM', 'CRC32')
 
     assert await worker._asynctasks_settle(SimpleNamespace(limit=7)) == 0
     assert archive_bodies._store is None
@@ -416,7 +419,10 @@ async def test_asynctasks_worker_archives_and_drains_even_without_r2(r2, monkeyp
     if failure:
         assert steps == ['verify', 'settle', 'drain']
         assert snapshot.body_storage == 'db' and snapshot.body == RAW
-        assert len(warnings) == 1 and warnings[0].startswith('archive object store unavailable: ')
+        if failure == 'sdk_init_error':
+            assert warnings == ['archive object store unavailable: GenericError']
+        else:
+            assert len(warnings) == 1 and warnings[0].startswith('archive object store unavailable: ')
     else:
         assert steps == ['open', 'verify', 'settle', 'drain', 'close']
         assert snapshot.body_storage == 'both' and r2.objects[snapshot.content_hash] == RAW
