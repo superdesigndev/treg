@@ -5245,8 +5245,8 @@ endpoints:
     host: gate.crawl4ai.com
     path: /lead/company
     name: Company enrichment by domain
-    summary: 'Enrich a company from its domain, name or LinkedIn company page: name, description, industry, employee count
-      (the people on record), LinkedIn company URL, logo, website technology stack, the work e-mails and phones
+    summary: 'Enrich a company from its domain, name or LinkedIn company page: name, description, industry, how many of its people
+      are on record (`people_count`, not its headcount), LinkedIn company URL, logo, website technology stack, the work e-mails and phones
       published on its pages, its social links and mail provider. `domain` is the company''s website (stripe.com);
       `linkedin` is its LinkedIn page link or handle (when several domains share the page, the most asked one answers
       and meta.also_on_this_linkedin_page lists the rest); `name` is the company''s name (legal endings such as Inc or
