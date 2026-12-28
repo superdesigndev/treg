@@ -53,9 +53,12 @@ extension every point takes its public default, which is the behavior the rest o
 - One handler per point; a second registration is an error.
 - A slow, raising or out-of-range handler falls back to the point's public default. On a restricting
   point an extension failure is the operator's bug, not something a caller can provoke, so it must
-  cost users nothing beyond treg's default; on a sponsor point the default refuses. It is reported (`event=policy_failed`, fault component `policy`) with the
-  exception type only, never the message, which might name a private rule. An extension that wants to
-  be strict when its own state is missing decides that itself and answers normally.
+  cost users nothing beyond treg's default. On a sponsor point the default refuses. The
+  `event=policy_failed` warning gives the handler's `elapsed_ms` and timeout `budget_ms`.
+  Faults roll up by `policy.<point>.<error>`, using the exception type or the label `BadOutcome`
+  or `Slow`. Neither report includes the exception message, which might name a private rule.
+  An extension that wants to be strict when its own state is missing decides that itself and
+  answers normally.
 - The budget cancels a handler at its next `await`; a handler that blocks the event loop is not
   interrupted, so handlers must not block.
 - Refusals show and log only the point's public outcome, never which rule fired.

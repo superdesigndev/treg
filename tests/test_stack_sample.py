@@ -109,10 +109,12 @@ def test_off_by_default_the_lifespan_installs_and_imports_nothing(tmp_path):
 
 
 async def test_the_lifespan_samples_when_asked_and_leaves_no_trace(monkeypatch, fleet):
+    from treg import mcp
     from treg.bootstrap import create_app
     from treg.infra.db import reset_db
 
     await reset_db()
+    monkeypatch.setattr(mcp, "mcp_app", mcp.build_mcp_app())
     monkeypatch.setattr(get_settings(), "stack_sample_at", _now(-1))
     app = create_app("dataplane")
     async with app.router.lifespan_context(app):
@@ -261,6 +263,19 @@ async def test_one_worker_of_the_fleet_samples_and_one_run_at_a_time(fleet, out)
         await stack_sample.run(_now(-1), 60, 50, out_fd=fd)      # nobody takes over
     assert [line["part"] for line in lines()].count("started") == 1
     assert [line["why"] for line in lines() if line["part"] == "not_started"] == ["already_claimed"] * 3
+
+
+async def test_web_and_sponsored_workers_claim_independently(monkeypatch, fleet, out):
+    fd, lines = out
+    monkeypatch.setattr(Sampler, "limit_reached", lambda self: "time")
+    at = _now(-1)
+    for _ in range(2):
+        await stack_sample.run(at, 60, 50, out_fd=fd)
+        await stack_sample.run(at, 60, 50, out_fd=fd, scope="sponsored")
+    assert [line["part"] for line in lines()].count("started") == 2
+    assert [line["why"] for line in lines() if line["part"] == "not_started"] == ["already_claimed"] * 2
+    assert await fleet.use("treg:stack-sample:v1", 60) == 3
+    assert await fleet.use("treg:stack-sample:v1:sponsored", 60) == 3
 
 
 def test_a_second_sampler_in_one_process_is_refused(out):
