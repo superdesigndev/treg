@@ -492,12 +492,12 @@ async def _web_arena_seed(args) -> int:
 
 async def _catalog_stats(args) -> int:
     from .infra.db import verify_db
-    from .application.catalog_stats import refresh
+    from .application.catalog_stats_clickhouse import run
 
     await verify_db()
-    result = await refresh(max_rows=args.max_rows, max_dirty_buckets=args.max_dirty_buckets,
-                           max_repair_seconds=args.max_repair_seconds,
-                           bucket_timeout_s=args.bucket_timeout_seconds)
+    result = await run(max_rows=args.max_rows, max_dirty_buckets=args.max_dirty_buckets,
+                       max_repair_seconds=args.max_repair_seconds,
+                       bucket_timeout_s=args.bucket_timeout_seconds)
     print(json.dumps(result, sort_keys=True))
     return 0
 

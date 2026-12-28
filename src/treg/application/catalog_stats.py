@@ -33,8 +33,10 @@ The append fold also counts the provider's 429s on treg's shared key: `EndpointR
 and hour, and from it `EndpointDayStat.limited`. A repair leaves those columns alone, because a late
 correction never changes a 429.
 
-This module is the only runtime writer of `endpointdaystat` and `endpointstatcursor`. Audit marks
-dirty buckets; this worker acknowledges them after replacement, in the same transaction.
+This module is the only runtime writer of `endpointdaystat`; it and `catalog_stats_clickhouse`, which
+counts whole days in an operator's ClickHouse instead and stores them through `replace_day`, write
+`endpointstatcursor`. Audit marks dirty buckets; this worker acknowledges them after replacement, in
+the same transaction.
 """
 
 from __future__ import annotations
@@ -43,7 +45,7 @@ import asyncio
 import logging
 import time
 from collections import deque
-from dataclasses import asdict, fields
+from dataclasses import asdict, dataclass, field, fields
 from datetime import datetime, timedelta
 
 from sqlalchemy import case, delete, func, literal, select, text, tuple_, update
@@ -70,6 +72,7 @@ MAX_REPAIR_SECONDS = 60.0
 BUCKET_TIMEOUT_S = 10.0          # for one slice of a day
 SLICE_ROWS = 5_000
 STUCK_AFTER_FAILURES = 5
+_WRITE_ROWS = 500
 log = logging.getLogger("treg.catalog")
 
 
@@ -183,6 +186,95 @@ async def prune(session_factory, at: datetime, watermark: datetime | None) -> No
         await db.commit()
 
 
+@dataclass
+class DayCounts:
+    """Everything the fold keeps of one UTC day, counted from the whole day."""
+
+    tallies: dict[str, stats.Tally] = field(default_factory=dict)
+    refusals: dict[str, tuple[int, int]] = field(default_factory=dict)   # (limited, limited_teams)
+    costs: dict[tuple[str, int], tuple[int, int, int]] = field(default_factory=dict)   # by endpoint and team
+
+    @property
+    def calls(self) -> int:
+        return sum(tally.n for tally in self.tallies.values())
+
+
+_COUNTED = ("n", "ok", "bad", "last_ok_at", "hits", "hit_decided", "paid_hits", "free_misses",
+            "latency_seen", "verdicts", "limited", "limited_teams")
+
+
+def _counted(tally: stats.Tally, refusals: tuple[int, int]) -> tuple:
+    return (tally.n, tally.ok, tally.bad, tally.last_ok, tally.hits, tally.hit_decided, tally.paid_hits,
+            tally.free_misses, tally.latency_seen, tally.verdicts, *refusals)
+
+
+async def stored_day(db: AsyncSession, day: str) -> DayCounts:
+    """The day as it is stored, without its latency samples."""
+    counts = DayCounts()
+    for endpoint_id, n, ok, bad, last_ok, hits, decided, paid, free, seen, verdicts, limited, teams in (
+            await db.execute(select(EndpointDayStat.endpoint_id, *(getattr(EndpointDayStat, c) for c in _COUNTED))
+                             .where(EndpointDayStat.day == day))).all():
+        counts.tallies[endpoint_id] = stats.Tally(
+            n=n, ok=ok, bad=bad, last_ok=last_ok, hits=hits, hit_decided=decided, paid_hits=paid,
+            free_misses=free, latency_seen=seen, verdicts=dict(verdicts or {}))
+        if limited or teams:
+            counts.refusals[endpoint_id] = (limited, teams)
+    for endpoint_id, org_id, calls, hits, charged in (await db.execute(select(
+            RoutedCostDay.endpoint_id, RoutedCostDay.org_id, RoutedCostDay.calls, RoutedCostDay.hits,
+            RoutedCostDay.charged_micro).where(RoutedCostDay.day == day))).all():
+        counts.costs[endpoint_id, org_id] = (calls, hits, charged)
+    return counts
+
+
+async def stored_calls(db: AsyncSession, day: str) -> int:
+    return (await db.execute(select(func.sum(EndpointDayStat.n)).where(EndpointDayStat.day == day))).scalar() or 0
+
+
+async def has_calls(db: AsyncSession, day: datetime, upto: int) -> bool:
+    """Whether `callrecord` has a call of that day, up to that id, that counts."""
+    return (await db.execute(select(CallRecord.id).where(
+        CallRecord.id <= upto, CallRecord.created_at >= day, CallRecord.created_at < day + timedelta(days=1),
+        CallRecord.endpoint_id != "", CallRecord.refused_by.is_(None)).limit(1))).scalar() is not None
+
+
+async def replace_day(db: AsyncSession, day: str, new: DayCounts, at: datetime) -> int:
+    """Make the day's rows say `new`, writing only what differs. The caller holds the cursor lock and
+    commits. Returns how many endpoints were written."""
+    old = await stored_day(db, day)
+    none = (0, 0)
+    unreconciled = set((await db.execute(select(EndpointDayStat.endpoint_id).where(
+        EndpointDayStat.day == day, EndpointDayStat.terminal_reconciled.is_(False)))).scalars())
+    changed = [endpoint_id for endpoint_id, tally in sorted(new.tallies.items())
+               if endpoint_id not in old.tallies or endpoint_id in unreconciled
+               or _counted(tally, new.refusals.get(endpoint_id, none))
+               != _counted(old.tallies[endpoint_id], old.refusals.get(endpoint_id, none))]
+    rows = [dict(zip(_COUNTED, _counted(new.tallies[i], new.refusals.get(i, none)), strict=True),
+                 endpoint_id=i, day=day, latency_sample=new.tallies[i].latencies, updated_at=at,
+                 terminal_reconciled=True) for i in changed]
+    await _upsert(db, EndpointDayStat, ("endpoint_id", "day"), rows)
+    gone = sorted(old.tallies.keys() - new.tallies.keys())
+    for start in range(0, len(gone), _WRITE_ROWS):
+        await db.execute(delete(EndpointDayStat).where(
+            EndpointDayStat.day == day, EndpointDayStat.endpoint_id.in_(gone[start:start + _WRITE_ROWS])))
+    costs = {key: value for key, value in sorted(new.costs.items()) if old.costs.get(key) != value}
+    await _upsert(db, RoutedCostDay, ("endpoint_id", "day", "org_id"), [
+        dict(endpoint_id=endpoint_id, day=day, org_id=org_id, calls=calls, hits=hits, charged_micro=charged)
+        for (endpoint_id, org_id), (calls, hits, charged) in costs.items()])
+    dropped = sorted(old.costs.keys() - new.costs.keys())
+    for start in range(0, len(dropped), _WRITE_ROWS):
+        await db.execute(delete(RoutedCostDay).where(RoutedCostDay.day == day, tuple_(
+            RoutedCostDay.endpoint_id, RoutedCostDay.org_id).in_(dropped[start:start + _WRITE_ROWS])))
+    await _lock_teams(db, {org_id for _, org_id in costs})
+    return len(changed)
+
+
+async def _upsert(db: AsyncSession, model, key: tuple[str, ...], rows: list[dict]) -> None:
+    for start in range(0, len(rows), _WRITE_ROWS):
+        stmt = _insert(db)(model).values(rows[start:start + _WRITE_ROWS])
+        await db.execute(stmt.on_conflict_do_update(
+            index_elements=list(key), set_={k: getattr(stmt.excluded, k) for k in rows[0] if k not in key}))
+
+
 async def _seed_corrections(session_factory, at: datetime) -> None:
     """Queue legacy mutable buckets without scanning CallRecord or re-marking existing work."""
     cat = catalog_store.load()
@@ -220,7 +312,7 @@ def _can_resume(scan: dict | None, marker: EndpointStatDirty, cursor_id: int) ->
     `queued_at`), the fold cursor was not set back below it, and a tally still has the same fields."""
     return (scan is not None and scan["queued_at"] == marker.queued_at.isoformat()
             and scan["upto"] <= cursor_id
-            and scan["tally"].keys() == {field.name for field in fields(stats.Tally)})
+            and scan["tally"].keys() == {f.name for f in fields(stats.Tally)})
 
 
 async def _repair_slice(session_factory, endpoint_id: str, day: str, at: datetime) -> bool | None:

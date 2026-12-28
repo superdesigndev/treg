@@ -1240,10 +1240,15 @@ class Settings(BaseSettings):
     old_calls_user: str = ""
     old_calls_password: str = ""
     old_calls_after_days: int = 0
+    # Where `treg-worker catalog stats` counts calls: this database, or the ClickHouse of
+    # `old_calls_url`. `compare` keeps counting here and prints how the other differs.
+    catalog_stats_source: Literal["postgres", "compare", "clickhouse"] = "postgres"
 
     @model_validator(mode="after")
     def _old_calls_configuration(self):
         if not self.old_calls_url:
+            if self.catalog_stats_source != "postgres":
+                raise ValueError("catalog_stats_source needs old_calls_url")
             if self.old_calls_after_days:
                 raise ValueError("old_calls_after_days needs old_calls_url")
             return self

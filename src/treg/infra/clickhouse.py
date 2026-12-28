@@ -48,18 +48,21 @@ def _text(value: object) -> str:
     return text
 
 
-async def query(sql: str, params: dict[str, object], *, max_rows: int, timeout_s: float) -> list[list]:
+async def query(sql: str, params: dict[str, object], *, max_rows: int, timeout_s: float,
+                limit_s: int | None = None) -> list[list]:
     """The rows of `sql`, whole or not at all. `{name:Type}` in it is filled from `params`.
-    `timeout_s` is what is left of the read's `TIMEOUT_S`, the wait for a slot here included."""
+    `timeout_s` is what is left of the read's time, the wait for a slot here included. `limit_s` is for a
+    job whose query may run longer than `TIMEOUT_S`."""
+    limit_s = limit_s or TIMEOUT_S
     s = get_settings()
     form = {"query": (None, f"{sql} FORMAT JSONCompact"),
             **{f"param_{name}": (None, _text(value)) for name, value in params.items()}}
     try:
         async with asyncio.timeout(timeout_s), _slots():
-            async with httpx.AsyncClient(timeout=TIMEOUT_S) as client:
+            async with httpx.AsyncClient(timeout=limit_s) as client:
                 answer = await client.post(
                     s.old_calls_url, files=form,
-                    params={**_SETTINGS, "max_execution_time": TIMEOUT_S, "max_result_rows": max_rows},
+                    params={**_SETTINGS, "max_execution_time": limit_s, "max_result_rows": max_rows},
                     headers={"X-ClickHouse-User": s.old_calls_user, "X-ClickHouse-Key": s.old_calls_password})
         if answer.status_code != 200:
             code = answer.headers.get("X-ClickHouse-Exception-Code", "none")

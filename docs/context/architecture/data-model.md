@@ -156,7 +156,7 @@ Single writers (AGENTS.md lists the money, audit and showcase ones):
 
 | Table(s) | Only writer |
 |---|---|
-| `EndpointDayStat`, `EndpointRefusalHour`, `EndpointStatCursor`, `RoutedCostDay` | `application/catalog_stats.py` (dirty markers: `infra/catalog_stat_dirty.py`) |
+| `EndpointDayStat`, `EndpointRefusalHour`, `EndpointStatCursor`, `RoutedCostDay` | `application/catalog_stats.py`; the cursor also `application/catalog_stats_clickhouse.py` (dirty markers: `infra/catalog_stat_dirty.py`) |
 | `ApiKeySpendDay`, `ApiKeySpendCursor` | `application/key_spend_rollup.py` (`treg-worker spend rollup`) |
 | `CallUsageDay`, `CallUsageCursor` | `application/call_usage_rollup.py` (`treg-worker usage rollup`) |
 | `TagSpendDay`, `TagSpendRollupCursor` | `domain/money/tag_rollup.py`, run by `treg-worker tagspend rollup` ([money](money.md)) |
@@ -397,7 +397,8 @@ by primary key or a `(created_at, id)` watermark and move counts and cursor in o
 cursor lock is a no-op UPDATE, because SQLite ignores `SELECT ... FOR UPDATE`. A new cursor deletes
 old day rows in the transaction that creates it, so a rebuild never adds to a previous history;
 `CallUsageDay` keeps the rows of days before the new history, which no count reads: they still say who was active then.
-`EndpointDayStat` is the exception, merged into instead, so delete its rows with its cursor. Call usage has no
+`EndpointDayStat` is the exception, merged into instead, so delete its rows with its cursor; counted in
+ClickHouse, its days are replaced whole ([catalog](catalog.md), "Observations"). Call usage has no
 recount: audit is lossy by design. A report reads folded rows and the rows after the cursor in one
 statement, so both halves share a snapshot. With no cursor row (the worker never ran, as on a small
 self-hosted registry) reports aggregate `callrecord` live; with a cursor still catching up they say

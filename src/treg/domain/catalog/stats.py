@@ -27,9 +27,12 @@ from __future__ import annotations
 
 import math
 import random
-from collections.abc import Collection, Iterable
+from bisect import bisect_right
+from collections import Counter
+from collections.abc import Collection, Iterable, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
+from itertools import accumulate
 from typing import Protocol, TypeAlias
 
 from sqlalchemy import case, false, func, not_, or_
@@ -265,6 +268,20 @@ class Tally:
             if acc >= target:
                 return int(value)
         return int(pairs[-1][0])
+
+
+def joint_sample(parts: Sequence[tuple[int, list[int]]], rng: random.Random | None = None) -> list[int]:
+    """One uniform sample of at most `LATENCY_SAMPLE` values from several, each given as how many
+    values it was drawn from and a uniform sample of them that is full or holds them all. In random
+    order, because a reader may take only the first few."""
+    pick = rng or random
+    ends = list(accumulate(seen for seen, _ in parts))
+    total = ends[-1] if ends else 0
+    drawn = Counter(bisect_right(ends, place)
+                    for place in pick.sample(range(total), min(total, LATENCY_SAMPLE)))
+    out = [value for i, k in drawn.items() for value in pick.sample(parts[i][1], k)]
+    pick.shuffle(out)
+    return out
 
 
 def publish(endpoint_ids: Iterable[str], tallies: dict[str, Tally], *,
