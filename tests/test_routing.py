@@ -5745,6 +5745,17 @@ def test_routed_miss_count_includes_a_per_success_child_that_bills_a_miss():
     assert row["cost"]["note"] == ("2 of 3 providers also charge when nothing is found (a.find, c.find); "
                                    "a call is capped at $1")
 
+    # A metered miss costs part of the price or nothing: named in the note, and the price stays quoted.
+    metered = {**endpoints[1], "bill": {"miss": "metered"}}
+    mixed = synthetic.routed_endpoint(contract, [endpoints[0], metered, endpoints[2]], adapters, cost_view)
+    assert mixed["cost"]["note"] == ("every provider also charges when nothing is found; b.find only part of its price; "
+                                     "a call is capped at $1")
+    free = {"id": "c.find", "provider": "c", "cost": {"type": "per_success", "value": 3}}
+    only = synthetic.routed_endpoint(contract, [metered, free], adapters, cost_view)
+    assert only["miss_billed_by"] == ["b.find"] and only["cost"].get("varies") is not True
+    assert only["cost"]["note"] == ("1 of 2 providers can also charge part of its price when nothing is found (b.find); "
+                                    "a call is capped at $1")
+
     free_only = [
         {"id": "b.find", "provider": "b", "cost": {"type": "per_success", "value": 2}},
         {"id": "d.find", "provider": "d", "cost": {"type": "per_success", "value": 4}},

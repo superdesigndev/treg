@@ -1076,8 +1076,9 @@ agent-facing contract is `src/treg/web/skill.md`, and each header's exact behavi
 - **The routed row** (`routing/synthetic.py`) is generated for every capability with at least two
   verified children, never hand-written. A contract with `single_provider: true` gets one from a
   single child: callers hold a stable id and row shape, and a second provider joins behind them. When any child bills an answer treg judges a miss, the row
-  discloses billed misses and quotes no single price: a $0 floor read as free to an agent that then paid for
-  hundreds of billed misses. When only some children do, the note names them, and the endpoint's own
+  discloses billed misses. If one bills it in full, the row quotes no single price: a $0 floor read as free to an
+  agent that then paid for hundreds of billed misses. A miss that costs only what the provider metered
+  (`bill.miss: metered`) keeps the quoted price. When only some children do, the note names them, and the endpoint's own
   detail returns them as `miss_billed_by` (`store._charging_on_miss`): the children the note counts,
   so one priced at $0 is left out.
 
