@@ -35,6 +35,7 @@ import httpx
 
 from ..config import get_settings
 from . import kv
+from .tls import cached_ssl_context
 
 log = logging.getLogger("treg.judge")
 
@@ -272,7 +273,7 @@ async def ask(state: dict, questions: dict[str, dict], *, api_key: str, model: s
     The caller reads and validates each answer it asked for."""
     t0 = time.perf_counter()
     try:
-        async with httpx.AsyncClient(timeout=timeout_s, transport=transport) as client:
+        async with httpx.AsyncClient(timeout=timeout_s, transport=transport, verify=cached_ssl_context()) as client:
             r = await client.post(url, json={"state": state, "model": model, "questions": questions},
                                   headers={"Authorization": f"Bearer {api_key}"})
         ms = int((time.perf_counter() - t0) * 1000)
