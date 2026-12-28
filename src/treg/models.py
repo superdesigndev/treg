@@ -2485,6 +2485,7 @@ class SearchLog(SQLModel, table=True):
     verdict: str | None = Field(default=None)
     # an agent search's id, also on its `catalog_search_called` event
     search_id: str | None = Field(default=None)
+    task: str | None = Field(default=None)                   # the caller's whole job, in its own words; capped
 
 
 class CapacityPolicy(SQLModel, table=True):

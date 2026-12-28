@@ -83,6 +83,8 @@
   <ul>
     <li>For each proxied or local-run call: the caller's email, the tool name, HTTP method, request
       path, status code, and timestamp.</li>
+    <li>For each catalog search an agent makes: the caller's email, the search text, the description of the
+      whole job when the agent sends one, and the tools shown.</li>
   </ul>
   <div class="note">
     <p>We may keep a copy of a provider's answer so the same question can be answered without a new
@@ -105,6 +107,7 @@
     <tr><td>Email, team membership</td><td>Provide the account; sign-in; invitations</td><td>Contract</td></tr>
     <tr><td>Stored credentials, OAuth tokens</td><td>Execute the calls you ask for; keep them valid</td><td>Contract</td></tr>
     <tr><td>Call records</td><td>Show teams who used what; enforce caps; investigate abuse</td><td>Legitimate interests / Contract</td></tr>
+    <tr><td>Search records</td><td>Improve which tools and skills a search shows</td><td>Legitimate interests</td></tr>
     <tr><td>Payment records</td><td>Take payments; keep accounting records</td><td>Contract / Legal obligation</td></tr>
     <tr><td>Product analytics, support chat</td><td>Improve the product; answer support questions</td><td>Legitimate interests</td></tr>
     <tr><td>Server logs, rate-limit counters</td><td>Security, abuse prevention, service reliability</td><td>Legitimate interests</td></tr>
@@ -284,6 +287,7 @@
     <tr><td>Credentials and OAuth tokens</td><td>Until you delete them, disconnect the provider, or delete the team</td></tr>
     <tr><td>Skills and tool definitions</td><td>Until deleted by you or a team admin</td></tr>
     <tr><td>Call records</td><td>While the owning team exists; deleted with it</td></tr>
+    <tr><td>Search records</td><td>While the owning team exists; deleted with it</td></tr>
     <tr><td>Copies of answers kept to serve a repeat question</td><td>Until no longer needed, or earlier on request. A team admin can stop the storing at any time in the team's settings</td></tr>
     <tr><td>YouTube answers</td><td>Never kept</td></tr>
     <tr><td>Sign-in codes, rate-limit counters</td><td>Minutes — expired rows are swept automatically</td></tr>

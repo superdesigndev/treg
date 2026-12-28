@@ -432,8 +432,8 @@ def v2_on() -> bool:
 
 async def search(query: str, limit: int, *, cat: catalog_store.Catalog, source: str, caller: Caller,
                  observed: Observed, identify: Identify, provider_display=lambda s: s,
-                 client_ip: str | None = None) -> Page:
-    """The page this caller sees, recorded. The lexical page first; while v2 runs, the job-first
+                 client_ip: str | None = None, task: str | None = None) -> Page:
+    """The page this caller sees, recorded, with the caller's `task` when it gave one. The lexical page first; while v2 runs, the job-first
     answer over it - whatever that does, the result is a page. A served v2 answer files a miss when
     it is a gap, or when it fell back to an empty lexical page."""
     hub = await _hub_rows(query, cat, caller)
@@ -463,7 +463,7 @@ async def search(query: str, limit: int, *, cat: catalog_store.Catalog, source: 
         page.log = dict(baseline_total=lexical_total, **fields,
                         shown=find.shown_rows([ep for ep, _ in page.rows], find.row_owner(page.verdict or "")))
     audit.record_search(query=query.strip(), source=source, org_id=org_id, user_email=email,
-                        search_id=page.search_id, **page.log)
+                        search_id=page.search_id, task=task, **page.log)
     if page.verdict == find.NONE or (page.verdict == find.KEYWORD and page.lexical_empty):
         audit.record_search_miss(query=query.strip(), source=source, engine="v2",
                                  reason=find.miss_reason(page.verdict, page.reason))

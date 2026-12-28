@@ -645,7 +645,8 @@ async def catalog_search(request: Request, response: Response, q: str = "", limi
                 by_task=_arms(request).get("skill_pick") == "task",
                 identify=lambda: _search_identity(who_reads), client_ip=client_ip.of(request)) as suggesting:
             out, private = await search_answer(who_reads, client_ip.of(request), q, limit, added_within_days, sort,
-                                               engine, free, observations, db, callers_of(request.app), meta=meta)
+                                               engine, free, observations, db, callers_of(request.app), meta=meta,
+                                               task=task)
             suggestion = await suggesting
     except HTTPException as exc:
         _cli_search_event(request, who_reads, None, meta, started=started, q=q, sort=sort,
@@ -670,7 +671,7 @@ async def catalog_search(request: Request, response: Response, q: str = "", limi
 async def search_answer(who_reads: CatalogReader, client_ip: str, q: str, limit: int,
                         added_within_days: int | None, sort: str, engine: str, free: bool,
                         observations: endpoint_stats.EndpointObservationReader, db: AsyncSession,
-                        callers, *, meta: dict | None = None) -> tuple[dict, bool]:
+                        callers, *, meta: dict | None = None, task: str | None = None) -> tuple[dict, bool]:
     """`GET /catalog/search`'s answer for `who_reads` asking from `client_ip`, and whether it is
     that reader's own (`_private`). Raises the route's `HTTPException`. `meta`, when given, gets
     what the answer's event needs and the answer does not show (`_agent_search`)."""
@@ -699,7 +700,7 @@ async def search_answer(who_reads: CatalogReader, client_ip: str, q: str, limit:
             out = await _added_search(who_reads, q, limit, opts, cat, observations, db, only=None)
         elif engine == "agent" and q.strip():
             out = await _agent_search(who_reads, client_ip, q, limit, cat, observations,
-                                      {} if meta is None else meta)
+                                      {} if meta is None else meta, task)
         else:
             out = await _keyword_search(who_reads, q, limit, cat, observations, db)
         offered, private = await _offers(who_reads, db, [r["id"] for r in out["results"] if r.get("kind") != "hub"],
@@ -864,7 +865,8 @@ async def _search_identity(who_reads: CatalogReader, meta: dict | None = None) -
 
 
 async def _agent_search(who_reads: CatalogReader, client_ip: str, q: str, limit: int, cat,
-                        observations: endpoint_stats.EndpointObservationReader, meta: dict) -> dict:
+                        observations: endpoint_stats.EndpointObservationReader, meta: dict,
+                        task: str | None) -> dict:
     """`/catalog/search?engine=agent`: `application.catalog_search.search`, the use case behind an
     agent's `catalog_search`, shaped as this route's rows plus the answer's verdict and jobs.
 
@@ -881,7 +883,7 @@ async def _agent_search(who_reads: CatalogReader, client_ip: str, q: str, limit:
     page = await search_app.search(
         q, limit, cat=cat, source="cli", caller=search_app.Caller(hub_slug=slug, hub_email=email),
         observed=lambda ids: _observed_or_empty(observations, ids), identify=lambda: _search_identity(who_reads, meta),
-        provider_display=_provider_display, client_ip=client_ip)
+        provider_display=_provider_display, client_ip=client_ip, task=task)
     meta.update(search_id=page.search_id, judge_ms=page.log.get("judge_ms"),
                 judge_error=page.log.get("judge_error"),
                 baseline_empty=page.lexical_empty if page.log else None,

@@ -223,21 +223,36 @@ async def test_a_filtered_search_never_sends_the_task(recruit, jev, picked_by_ta
 
 
 @pytest.mark.parametrize("fits", [{"reviews": 0.9}, None])
-async def test_the_task_is_kept_nowhere(recruit, jev, search, posthog_events, caplog, monkeypatch, fits):
+async def test_the_task_is_kept_only_on_the_search_record(recruit, jev, search, posthog_events, caplog, monkeypatch, fits):
     async def answers(*_, **__):
         return judge.Judgement(probs=None, ms=1, error="timeout")
     monkeypatch.setattr(get_settings(), "search_experiment", "v2")
     monkeypatch.setattr(judge, "judge", answers)
     jev.fits = fits
+    long_task = TASK + " and" * 200
     with caplog.at_level(logging.DEBUG):
-        await search("zzqx vvqwk", TASK)
+        await search("zzqx vvqwk", long_task)
         await audit.drain()
         events = [event for name in ("catalog_search_called", "$exception") for event in await posthog_events(name)]
     async with session_maker() as db:
-        rows = [row.model_dump() for table in (SearchLog, SearchMiss) for row in (await db.execute(select(table))).scalars()]
-    assert jev.states and events and rows
-    kept = " ".join(map(str, [*rows, *events, caplog.text]))
+        (row,) = (await db.execute(select(SearchLog))).scalars()
+        misses = [miss.model_dump() for miss in (await db.execute(select(SearchMiss))).scalars()]
+    assert row.task == long_task[:500]
+    assert jev.states and events and misses
+    lines = [record.getMessage() for record in caplog.records if record.name != "aiosqlite"]  # the test's own driver
+    kept = " ".join(map(str, [row.model_dump(exclude={"task"}), *misses, *events, *lines]))
     assert "zzqx" in kept and "kettle" not in kept
+
+
+async def test_a_search_without_a_task_records_none(clients, recruit, jev, monkeypatch):
+    async def answers(*_, **__):
+        return judge.Judgement(probs=None, ms=1, error="timeout")
+    monkeypatch.setattr(get_settings(), "search_experiment", "v2")
+    monkeypatch.setattr(judge, "judge", answers)
+    await clients.get("/catalog/search", params={"q": "zzqx vvqwk", "engine": "agent"}, headers=CLI)
+    await audit.drain()
+    async with session_maker() as db:
+        assert (await db.execute(select(SearchLog.task))).scalars().all() == [None]
 
 
 async def test_get_reads_the_skill_as_written(clients, recruit, posthog_events):

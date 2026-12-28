@@ -1,7 +1,7 @@
 """Which public skill a search names beside its tools.
 
-A search may come with its caller's `task`, one sentence on the whole job. It is read by the judge
-to pick a skill and goes nowhere else: no log, record or event may carry it.
+A search may come with its caller's `task`, one sentence on the whole job. The judge reads it to
+pick a skill, and the search's `SearchLog` row keeps it. No event or log line may carry it.
 """
 from __future__ import annotations
 

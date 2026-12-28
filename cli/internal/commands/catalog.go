@@ -24,7 +24,7 @@ Flags:
   --new [DAYS]    search: only tools added in the last DAYS days (default 30, max 365); words are optional
   --sort SORT     search: best match (best, the default) or newest first (newest)
   --task TEXT     search: the whole job this search is for, in one general sentence, so treg can suggest written
-                  steps for it; take out names, contacts and anything private first; not stored
+                  steps for it; take out names, contacts and anything private first
   --free          search: only tools marked daily free (a few calls a day at no cost); words are optional
   --full          search with --json: every field of each result, not only id, name, capability, cost and call line
   --all           include management endpoints (account/utility CRUD) hidden from the browse by default

@@ -881,7 +881,7 @@ _SEARCH_CALL_GUIDANCE = (
     f"{_CALL_PRICE_NOTICE}"
 )
 _TASK_PARAM = ("The whole job this search is for, in one general sentence, so treg can suggest written steps for it. "
-               "Take out names, contacts and anything private first. Not stored.")
+               "Take out names, contacts and anything private first.")
 _SKILL_RULE = (
     "If the answer has `skill`, it is written steps for a whole job: when they could help with your task, "
     "read them with catalog_get."
@@ -2493,7 +2493,7 @@ async def _run_catalog_search(
                 identify=lambda: _search_identity(ctx), client_ip=_caller_ip.get() or None) as suggesting:
             result = await _catalog_search_impl(query, limit, ctx=ctx, meta=meta,
                                                 added_within_days=added_within_days, sort=sort, free=free,
-                                                free_page=free_page, arms=arms)
+                                                free_page=free_page, arms=arms, task=task)
             suggestion = await suggesting
         listed = not result.get("error") and bool(result.get("results"))
         shown = await _search_prices(result, arms) if listed else price_arms.CONTROL
@@ -2756,7 +2756,7 @@ async def _catalog_search_impl(
     query: str, limit: int = 8, *, ctx: Context | None = None,
     added_within_days: int | None = None, sort: str | None = None, free: bool = False,
     meta: dict | None = None, free_page: search_app.Page | None = None,
-    arms: output_experiments.Arms = output_experiments.CONTROL,
+    arms: output_experiments.Arms = output_experiments.CONTROL, task: str | None = None,
 ) -> SearchOut:
     """The use case is `application.catalog_search`: the shipped ranker's page, the job-first
     answer over it where it runs, and the records. This layer resolves who is asking (the hub's
@@ -2794,7 +2794,7 @@ async def _catalog_search_impl(
             query, limit, cat=cat, source="mcp",
             caller=search_app.Caller(hub_slug=hub_slug, hub_email=hub_email),
             observed=_observed_stats, identify=lambda: _search_identity(ctx, meta), provider_display=_provider_display,
-            client_ip=(_caller_ip.get() or None) if ctx is not None else None)
+            client_ip=(_caller_ip.get() or None) if ctx is not None else None, task=task)
     ranked, stats, hidden, total, _steering = page.rows, page.stats, page.hidden, page.total, page.steering
     led = catalog_store.led_by(query, cat)   # a named provider leads: its rows' scores carry the lead
     if meta is not None:

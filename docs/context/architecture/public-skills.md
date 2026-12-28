@@ -36,7 +36,8 @@ everything here off. A team's own uploaded skills are a separate thing, called *
   own, beside the tool search; the best at `FITS_MIN` or more is named, and none is a final answer.
   With no judge key, past the caller's hourly cap (the search's limit, counted apart so a task never
   costs a caller its judged tools), or on a judge that fails or is late, the phrases are matched
-  against the task, where one of three words or more may be missing. The task is never stored or logged.
+  against the task, where one of three words or more may be missing. The search's `SearchLog` row
+  keeps the task; no analytics event or log line may carry it.
 - **MCP clients are told what `skill` is** only while there is a list: the rule is added to the
   instructions and to `catalog_search` as they are served (`_PublicSkillsNote`), and `next` opens with it.
   Without a list `catalog_search` does not offer `task`.
