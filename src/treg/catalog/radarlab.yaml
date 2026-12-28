@@ -27,7 +27,6 @@ endpoints:
   - id: radarlab.ads.advertiser.resolve
     added: '2026-12-18'
     capability: ads.advertiser.resolve
-    platform: ads
     domain: companies
     scope: any_account
     kind: utility
@@ -47,7 +46,6 @@ endpoints:
   - id: radarlab.ads.sponsorships.summary
     added: '2026-12-18'
     capability: ads.sponsorships.summary
-    platform: ads
     domain: companies
     scope: any_account
     method: GET
@@ -63,8 +61,8 @@ endpoints:
     test_request:
       pathParams: {company: "notion.so"}
       queryParams: {view: summary}
-    price: {value: '0.20', currency: USD, per: 1, unit: call, note: "charged only when status is intelligence_found or no_recent_intelligence; misses, partial answers and errors are free; a repeat of the same company within 1 hour is free"}
-    settle: {reported: {path: response.billing.units, unit: credit}}
+    price: {value: '0.20', currency: USD, per: 1, unit: call, note: "charged only when status is intelligence_found or no_recent_intelligence; misses, partial answers and errors are free; on a Scale key, a repeat of the same company within 1 hour is free"}
+    bill: {free_when: {path: response.billing.units, op: equals, value: 0}}
     miss: {when: {path: response.status, op: in, value: [company_found_no_intelligence, no_match, ambiguous_match]}}
     error: {when: {path: response.status, op: in, value: [intelligence_partial, internal_failure, refused, invalid_input]}}
     docs_url: https://getradarlab.com/developers/endpoints/
@@ -72,7 +70,6 @@ endpoints:
   - id: radarlab.ads.sponsorships.list
     added: '2026-12-18'
     capability: ads.sponsorships.list
-    platform: ads
     domain: companies
     scope: any_account
     method: GET
@@ -90,7 +87,7 @@ endpoints:
       pathParams: {company: "notion.so"}
       queryParams: {view: detail}
     price: {value: '0.50', currency: USD, per: 1, unit: call, note: "charged once on page 1, only when status is intelligence_found or no_recent_intelligence; later pages, misses and errors are free; a Summary bought earlier does not reduce it"}
-    settle: {reported: {path: response.billing.units, unit: credit}}
+    bill: {free_when: {path: response.billing.units, op: equals, value: 0}}
     miss: {when: {path: response.status, op: in, value: [company_found_no_intelligence, no_match, ambiguous_match]}}
     error: {when: {path: response.status, op: in, value: [intelligence_partial, internal_failure, refused, invalid_input]}}
     docs_url: https://getradarlab.com/developers/endpoints/
@@ -98,7 +95,6 @@ endpoints:
   - id: radarlab.account.usage
     added: '2026-12-18'
     capability: account.usage
-    platform: account
     domain: account
     scope: own_account
     kind: account
