@@ -29,6 +29,7 @@ from sqlmodel import select
 from . import crypto, localrun, oauth_providers
 from .application import asynctasks as async_task_app
 from .application import call_history as call_history_app
+from .application import daily_free
 from .application import old_calls
 from .application import tool_requests as tool_requests_app
 from .application import end_users as end_user_app
@@ -243,6 +244,7 @@ async def meta(response: Response) -> dict:
             # Whether the hub routes exist here at all (TREG_HUB_ENABLED), so the dashboard asks
             # them nothing when they would only answer 404. Per-team access is still probed.
             "hub": bool(s.hub_enabled),
+            "daily_free": daily_free.offered_to_everyone(),
             # Providers this deployment paused (TREG_PAUSED_PROVIDERS), with the message to show.
             "paused_providers": oauth_providers.paused_listing(),
             # Config only, no database: lets the top-bar referral entry name the reward on every page
