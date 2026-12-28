@@ -1,0 +1,393 @@
+provider: extructapi
+source:
+  docs: https://extructapi.com/docs
+  openapi: null
+  curated: 2026-12-28
+limits: "Free account: 10 calls a minute, 1 at once. From the first $5 top-up: 300 calls a minute, 15 at once."
+pricing_url: https://extructapi.com/pricing
+proposed_capabilities:
+  google.maps.contacts: Get the emails, social profiles and named contacts of a Google Maps place
+  places.detail: "Get a place's details, opening hours, scores and quotable review statements"
+proposed_people_data:
+  google.maps.contacts: true
+# Every 2xx answer states its charge in `meta.costUsd`. An empty search costs one request. A failed
+# call, such as a 404 for a video that does not exist, has no `meta` and is free.
+defaults:
+  provenance: {source: docs, source_url: 'https://extructapi.com/pricing', checked: '2026-12-28', confidence: documented}
+  settle: {reported: {path: response.meta.costUsd, unit: usd, ok_only: true}}
+  bill: {miss: charged, free_when: {path: response.meta.costUsd, op: absent}}
+endpoints:
+  - id: extructapi.google.serp.maps
+    added: '2026-12-28'
+    capability: google.serp.maps
+    domain: search
+    scope: any_account
+    method: POST
+    path: /v1/tools/google/maps/search
+    name: "Search Google Maps"
+    summary: "Search Google Maps places by keyword and area, with rating, address, phone, website and coordinates"
+    input:
+      bodyType: json
+      body:
+        query: {type: string, required: false, note: "required unless searchTerms or nextCursor is sent", example: "best pizza"}
+        searchTerms: {type: array, items: {type: string}, required: false, maxItems: 10, note: "several searches merged into one list without repeats; replaces query"}
+        location: {type: string, required: false, note: "address, city or area; a search needs an area: location, both coordinates, or a field such as city or postalCode", example: "New York, NY"}
+        latitude: {type: number, required: false, min: -90, max: 90, note: "center of the search, sent with longitude"}
+        longitude: {type: number, required: false, min: -180, max: 180}
+        radiusKm: {type: number, required: false, default: 20}
+        country: {type: string, required: false, note: "name or code; with state, city or postalCode the search covers the exact boundary", example: "US"}
+        state: {type: string, required: false}
+        city: {type: string, required: false, example: "Austin"}
+        postalCode: {type: string, required: false}
+        maxResults: {type: integer, required: false, default: 20, min: 1, max: 10000, note: "places over all search terms together", example: 2}
+        minRating: {type: number, required: false, min: 2, max: 4.5}
+        openNow: {type: boolean, required: false}
+        skipClosedPlaces: {type: boolean, required: false}
+        websiteFilter: {type: string, required: false, enum: [all, withWebsite, withoutWebsite], default: all}
+        sortBy: {type: string, required: false, enum: [relevance, distance, price, rating], default: relevance}
+        language: {type: string, required: false, default: en, note: "BCP-47 code"}
+        region: {type: string, required: false, default: us, note: "ISO 3166-1 alpha-2 code"}
+        fields: {type: array, items: {type: string}, required: false, note: 'fields to return; ["*"] returns all'}
+        nextCursor: {type: string, required: false, note: "from the last answer, sent alone; works for 60 minutes"}
+    test_request:
+      body: {query: "best pizza", location: "New York, NY", maxResults: 1}
+    price: {value: '0.0001', currency: USD, per: 100, unit: result, round: up}
+    reserve: {rows: {param: body.maxResults, default: {value: 20, source: docs}, max: 10000}}
+    miss: {status: [404], ok_when: {path: response.data.places, op: empty}, means: "no such area, or no place in it matches"}
+    docs_url: https://extructapi.com/docs/google-maps/search
+
+  - id: extructapi.google.maps.reviews
+    added: '2026-12-28'
+    capability: google.maps.reviews
+    scope: any_account
+    method: POST
+    path: /v1/tools/google/maps/reviews
+    name: "Google Maps reviews"
+    summary: "List the reviews of a Google Maps place with stars, text, date, author and owner response"
+    input:
+      bodyType: json
+      body:
+        url: {type: string, required: false, note: "a Google Maps place URL or a bare Place ID; required unless nextCursor is sent", example: "ChIJifIePKtZwokRVZ-UdRGkZzs"}
+        maxResults: {type: integer, required: false, default: 20, min: 1, max: 10000, example: 10}
+        sort: {type: string, required: false, enum: [relevant, newest, highest, lowest], default: newest}
+        searchQuery: {type: string, required: false, note: "keep only reviews whose text matches"}
+        reviewsNewerThan: {type: string, required: false, note: "date string", example: "2026-01-31"}
+        reviewsOlderThan: {type: string, required: false, note: "date string"}
+        language: {type: string, required: false, default: en, note: "BCP-47 code"}
+        region: {type: string, required: false, default: US, note: "ISO 3166-1 alpha-2 code"}
+        fields: {type: array, items: {type: string}, required: false, note: 'fields to return; ["*"] returns all'}
+        nextCursor: {type: string, required: false, note: "from the last answer, sent alone; works for 60 minutes"}
+    test_request:
+      body: {url: "ChIJifIePKtZwokRVZ-UdRGkZzs", maxResults: 1, sort: relevant}
+    price: {value: '0.0001', currency: USD, per: 100, unit: review, round: up}
+    reserve: {rows: {param: body.maxResults, default: {value: 20, source: docs}, max: 10000}}
+    miss: {status: [404], ok_when: {path: response.data.reviews, op: empty}, means: "no such place, or no review matches"}
+    docs_url: https://extructapi.com/docs/google-maps/reviews
+
+  - id: extructapi.places.detail
+    added: '2026-12-28'
+    capability: places.detail
+    scope: any_account
+    method: POST
+    path: /v1/tools/google/maps/place-details
+    name: "Google Maps place details"
+    summary: "Get the address, phone, website, opening hours, rating and coordinates of Google Maps places"
+    input:
+      bodyType: json
+      body:
+        placeIds: {type: array, items: {type: string}, required: true, minItems: 1, maxItems: 100, note: "Place IDs or Google Maps links; an unknown one is listed in notFound", example: ["ChIJCar0f49ZwokR6ozLV-dHNTE"]}
+        language: {type: string, required: false, default: en, note: "BCP-47 code"}
+        region: {type: string, required: false, default: us, note: "ISO 3166-1 alpha-2 code"}
+        fields: {type: array, items: {type: string}, required: false, note: 'fields to return; ["*"] returns all'}
+    test_request:
+      body: {placeIds: ["ChIJCar0f49ZwokR6ozLV-dHNTE"]}
+    price: {value: '0.0001', currency: USD, per: 1, unit: record, note: "a place that Google does not know costs the same"}
+    reserve: {entities: {from: body.placeIds, max: 100}}
+    miss: {when: {path: response.data.places, op: empty}}
+    docs_url: https://extructapi.com/docs/google-maps/place-details
+
+  - id: extructapi.google.maps.contacts
+    added: '2026-12-28'
+    capability: google.maps.contacts
+    domain: contacts
+    scope: any_account
+    method: POST
+    path: /v1/tools/google/maps/contacts
+    name: "Google Maps contacts"
+    summary: "Get the emails, phone, social profiles and named owners or managers that Google Maps places show on their websites"
+    input:
+      bodyType: json
+      body:
+        placeIds: {type: array, items: {type: string}, required: true, minItems: 1, maxItems: 100, note: "Place IDs or Google Maps links", example: ["ChIJCar0f49ZwokR6ozLV-dHNTE"]}
+        language: {type: string, required: false, default: en, note: "BCP-47 code"}
+        region: {type: string, required: false, default: us, note: "ISO 3166-1 alpha-2 code"}
+        fields: {type: array, items: {type: string}, required: false, note: "fields to return; all by default"}
+    test_request:
+      body: {placeIds: ["ChIJCar0f49ZwokR6ozLV-dHNTE"]}
+    price: {value: '0.0001', currency: USD, per: 1, unit: record, note: "a place without contacts costs the same"}
+    reserve: {entities: {from: body.placeIds, max: 100}}
+    miss: {when: {path: response.data.places, op: empty}}
+    docs_url: https://extructapi.com/docs/google-maps/contacts
+
+  - id: extructapi.reddit.search.posts
+    added: '2026-12-28'
+    capability: reddit.search.posts
+    scope: any_account
+    method: POST
+    path: /v1/tools/reddit/search
+    name: "Search Reddit"
+    summary: "Search Reddit posts and comments by keyword, across Reddit or in one subreddit, with score, date and link"
+    input:
+      bodyType: json
+      body:
+        query: {type: string, required: false, note: "required unless nextCursor is sent", example: "heat pump"}
+        subreddit: {type: string, required: false, note: "with or without r/", example: "homeowners"}
+        sort: {type: string, required: false, enum: [hot, relevance, top, new, comments], default: hot}
+        time: {type: string, required: false, enum: [hour, day, week, month, year, all], default: all, note: "filters posts, not comments"}
+        maxResults: {type: integer, required: false, default: 20, min: 1, max: 10000, note: "limit for posts, and the same limit again for comments", example: 10}
+        includeNsfw: {type: boolean, required: false, default: true}
+        fields: {type: array, items: {type: string}, required: false, note: 'fields to return; ["*"] returns all'}
+        nextCursor: {type: string, required: false, note: "from the last answer, sent alone; works for 60 minutes"}
+    test_request:
+      body: {query: "heat pump", subreddit: "homeowners", sort: top, time: year, maxResults: 1}
+    price: {value: '0.0001', currency: USD, per: 100, unit: result, round: up, note: "posts and comments count together"}
+    reserve: {rows: {param: body.maxResults, default: {value: 20, source: docs}, max: 10000}}
+    miss: {when: {path: response.data.count, op: equals, value: 0}}
+    docs_url: https://extructapi.com/docs/reddit/search
+
+  - id: extructapi.reddit.post.comments
+    added: '2026-12-28'
+    capability: reddit.post.comments
+    scope: any_account
+    method: POST
+    path: /v1/tools/reddit/post
+    name: "Reddit post and comments"
+    summary: "Get a Reddit post and its comment thread as a flat list, with body, author, score and parent of each comment"
+    input:
+      bodyType: json
+      body:
+        url: {type: string, required: false, note: "a post URL, redd.it link, t3_ name or post ID; required unless nextCursor is sent", example: "https://www.reddit.com/r/askscience/comments/1yqlc3p/"}
+        maxComments: {type: integer, required: false, default: 20, min: 1, max: 10000, example: 10}
+        commentSort: {type: string, required: false, enum: [confidence, top, new, controversial, old, qa], default: confidence}
+        expandComments: {type: boolean, required: false, default: true, note: "false keeps only the first page of the thread"}
+        fields: {type: array, items: {type: string}, required: false, note: 'comment fields to return; ["*"] returns all'}
+        nextCursor: {type: string, required: false, note: "from the last answer, sent alone; works for 60 minutes"}
+    test_request:
+      body: {url: "https://www.reddit.com/r/askscience/comments/1yqlc3p/", maxComments: 1}
+    price: {value: '0.0001', currency: USD, per: 100, unit: result, round: up}
+    reserve: {rows: {param: body.maxComments, default: {value: 20, source: docs}, max: 10000}}
+    miss: {status: [404], means: "Reddit has no such post"}
+    docs_url: https://extructapi.com/docs/reddit/post
+
+  - id: extructapi.tiktok.video.comments
+    added: '2026-12-28'
+    capability: tiktok.video.comments
+    scope: any_account
+    method: POST
+    path: /v1/tools/tiktok/video/comments
+    name: "TikTok video comments"
+    summary: "List the comments of a TikTok video, with replies on request, likes, date and author"
+    input:
+      bodyType: json
+      body:
+        videoUrls: {type: array, items: {type: string}, required: false, minItems: 1, maxItems: 1, note: "one full video link with /video/ and the ID; required unless nextCursor is sent", example: ["https://www.tiktok.com/@nasa/video/7670721000471891214"]}
+        maxResults: {type: integer, required: false, default: 20, min: 1, max: 10000, note: "a reply counts as a comment", example: 10}
+        includeReplies: {type: boolean, required: false, default: false}
+        fields: {type: array, items: {type: string}, required: false, note: 'fields to return; ["*"] returns all'}
+        nextCursor: {type: string, required: false, note: "from the last answer, sent alone; works for 60 minutes"}
+    test_request:
+      body: {videoUrls: ["https://www.tiktok.com/@nasa/video/7670721000471891214"], maxResults: 1}
+    price: {value: '0.0001', currency: USD, per: 100, unit: result, round: up}
+    reserve: {rows: {param: body.maxResults, default: {value: 20, source: docs}, max: 10000}}
+    miss: {status: [404], ok_when: {path: response.data.videos.0.comments, op: empty}, means: "no such video, or no comments on it"}
+    docs_url: https://extructapi.com/docs/tiktok/video-comments
+
+  - id: extructapi.tiktok.video.captions
+    added: '2026-12-28'
+    capability: tiktok.video.captions
+    scope: any_account
+    method: POST
+    path: /v1/tools/tiktok/video/transcript
+    name: "TikTok video transcript"
+    summary: "Get the spoken text of TikTok videos as plain text and timed captions, with the video's description and language"
+    input:
+      bodyType: json
+      body:
+        videoUrls: {type: array, items: {type: string}, required: true, minItems: 1, maxItems: 10000, note: "full video links with /video/ and the ID", example: ["https://www.tiktok.com/@nasa/video/7670721000471891214"]}
+        languages: {type: array, items: {type: string}, required: false, note: "caption languages to keep, such as eng-US; all by default"}
+        fields: {type: array, items: {type: string}, required: false, note: 'fields to return; ["*"] returns all'}
+    test_request:
+      body: {videoUrls: ["https://www.tiktok.com/@nasa/video/7670721000471891214"]}
+    price: {value: '0.0001', currency: USD, per: 1, unit: record, note: "a video without captions costs the same"}
+    reserve: {entities: {from: body.videoUrls, max: 10000}}
+    miss: {status: [404], ok_when: {path: response.data.videos.0.transcript, op: absent}, means: "no such video, or no captions in it"}
+    docs_url: https://extructapi.com/docs/tiktok/video-transcript
+
+  - id: extructapi.tiktok.user.profile
+    added: '2026-12-28'
+    capability: tiktok.user.profile
+    scope: any_account
+    method: POST
+    path: /v1/tools/tiktok/user
+    name: "TikTok user profile"
+    summary: "Get the bio, links, verification and follower, like and video counts of TikTok accounts"
+    input:
+      bodyType: json
+      body:
+        profileUrls: {type: array, items: {type: string}, required: true, minItems: 1, maxItems: 10000, note: "profile links or handles", example: ["https://www.tiktok.com/@nasa"]}
+        fields: {type: array, items: {type: string}, required: false, note: 'fields to return; ["*"] returns all'}
+    test_request:
+      body: {profileUrls: ["https://www.tiktok.com/@nasa"]}
+    price: {value: '0.0001', currency: USD, per: 1, unit: record}
+    reserve: {entities: {from: body.profileUrls, max: 10000}}
+    miss: {status: [404], means: "TikTok has no such account"}
+    docs_url: https://extructapi.com/docs/tiktok/user
+
+  - id: extructapi.youtube.video.captions
+    added: '2026-12-28'
+    capability: youtube.video.captions
+    scope: any_account
+    method: POST
+    path: /v1/tools/youtube/transcript
+    name: "YouTube transcript"
+    summary: "Get the transcript of a YouTube video as full text, in a chosen or translated language, with title and channel"
+    input:
+      bodyType: json
+      body:
+        url: {type: string, required: true, note: "a video link or its ID", example: "https://www.youtube.com/watch?v=EJxwWpaGoJs"}
+        language: {type: string, required: false, default: en, note: "a language code; any for the best track, all for every language"}
+        prefer: {type: string, required: false, enum: [manual, automatic], default: manual}
+        strictLanguage: {type: boolean, required: false, note: "true answers 404 when the language is not there"}
+        translateTo: {type: string, required: false, note: "a language code; not together with language all"}
+        format: {type: string, required: false, enum: [srt, vtt, xml, plaintext], note: "adds the transcript as a file in formattedText"}
+        region: {type: string, required: false, default: US, note: "two capital letters"}
+        fields: {type: array, items: {type: string}, required: false, note: 'fields to return; ["*"] returns all'}
+    test_request:
+      body: {url: "https://www.youtube.com/watch?v=EJxwWpaGoJs", language: en}
+    price: {value: '0.0001', currency: USD, per: 1, unit: call}
+    miss: {status: [404], means: "no such video, or no captions in it"}
+    docs_url: https://extructapi.com/docs/youtube/transcript
+
+  - id: extructapi.youtube.video.comments
+    added: '2026-12-28'
+    capability: youtube.video.comments
+    scope: any_account
+    method: POST
+    path: /v1/tools/youtube/comments
+    name: "YouTube video comments"
+    summary: "List the comments of a YouTube video with their replies, author, likes and age"
+    input:
+      bodyType: json
+      body:
+        url: {type: string, required: false, note: "a video link or its ID; required unless nextCursor is sent", example: "https://www.youtube.com/watch?v=aircAruvnKk"}
+        maxResults: {type: integer, required: false, default: 20, min: 1, max: 1000, note: "replies count too", example: 10}
+        sort: {type: string, required: false, enum: [top, newest], default: top}
+        includeReplies: {type: boolean, required: false, default: true}
+        maxReplies: {type: integer, required: false, min: 0, max: 1000, note: "replies below one comment; all by default"}
+        region: {type: string, required: false, default: US, note: "two capital letters"}
+        fields: {type: array, items: {type: string}, required: false, note: 'fields to return; ["*"] returns all'}
+        nextCursor: {type: string, required: false, note: "from the last answer, sent alone; works for 60 minutes"}
+    test_request:
+      body: {url: "https://www.youtube.com/watch?v=aircAruvnKk", maxResults: 1, includeReplies: false}
+    price: {value: '0.0001', currency: USD, per: 100, unit: result, round: up}
+    reserve: {rows: {param: body.maxResults, default: {value: 20, source: docs}, max: 1000}}
+    miss: {status: [404], ok_when: {path: response.data.comments, op: empty}, means: "no such video, or no comments on it"}
+    docs_url: https://extructapi.com/docs/youtube/comments
+
+  - id: extructapi.instagram.user.profile
+    added: '2026-12-28'
+    capability: instagram.user.profile
+    scope: any_account
+    method: POST
+    path: /v1/tools/instagram/profile
+    name: "Instagram profile"
+    summary: "Get the bio, links, category, verification and follower counts of public Instagram profiles"
+    input:
+      bodyType: json
+      body:
+        targets: {type: array, items: {type: string}, required: false, minItems: 1, maxItems: 100, note: "usernames or profile URLs; required unless nextCursor is sent", example: ["nasa"]}
+        addProfileStatistics: {type: boolean, required: false, default: false, note: "adds average likes, comments and engagement rate"}
+        statisticsLimit: {type: integer, required: false, default: 12, min: 1, max: 100, note: "latest posts used for the statistics"}
+        fields: {type: array, items: {type: string}, required: false, note: 'fields to return; ["*"] returns all'}
+        nextCursor: {type: string, required: false, note: "from the last answer, sent alone; works for 60 minutes"}
+    test_request:
+      body: {targets: ["nasa"]}
+    price: {value: '0.0001', currency: USD, per: 1, unit: record, note: "a profile that does not exist is free"}
+    bill: {miss: free, free_when: {path: response.meta.costUsd, op: absent}}
+    reserve: {entities: {from: body.targets, max: 100}}
+    miss: {status: [404], ok_when: {path: response.data.records, op: empty}, means: "no such public profile"}
+    docs_url: https://extructapi.com/docs/instagram/profile
+
+  - id: extructapi.instagram.user.posts
+    added: '2026-12-28'
+    capability: instagram.user.posts
+    scope: any_account
+    method: POST
+    path: /v1/tools/instagram/profile-posts
+    name: "Instagram profile posts"
+    summary: "List the recent posts or reels of an Instagram profile, with caption, media, likes, comments and date"
+    input:
+      bodyType: json
+      body:
+        targets: {type: array, items: {type: string}, required: false, minItems: 1, maxItems: 1, note: "one username or profile URL; required unless nextCursor is sent", example: ["nasa"]}
+        type: {type: string, required: false, enum: [posts, reels], default: posts}
+        maxResults: {type: integer, required: false, default: 20, min: 1, max: 10000, note: "one call reads about 45 posts; nextCursor reads on", example: 10}
+        onlyNewerThan: {type: string, required: false, note: "a UTC date, or a relative time such as 7 days", example: "2026-01-31"}
+        onlyReels: {type: boolean, required: false, default: false}
+        fields: {type: array, items: {type: string}, required: false, note: 'fields to return; ["*"] returns all'}
+        nextCursor: {type: string, required: false, note: "from the last answer, sent alone; works for 60 minutes"}
+    test_request:
+      body: {targets: ["nasa"], maxResults: 1}
+    price: {value: '0.0001', currency: USD, per: 100, unit: post, round: up, note: "a profile that does not exist is free; one without a matching post is one request"}
+    reserve: {rows: {param: body.maxResults, default: {value: 20, source: docs}, max: 10000}}
+    miss: {status: [404], ok_when: {path: response.data.records, op: empty}, means: "no such public profile, or no post matches"}
+    docs_url: https://extructapi.com/docs/instagram/profile-posts
+
+  - id: extructapi.trustpilot.business.reviews
+    added: '2026-12-28'
+    capability: trustpilot.business.reviews
+    scope: any_account
+    method: POST
+    path: /v1/tools/trustpilot/reviews
+    name: "Trustpilot reviews"
+    summary: "List the Trustpilot reviews of a company with stars, title, text, date, author and the company's reply"
+    input:
+      bodyType: json
+      body:
+        business: {type: string, required: false, note: "a domain, a Trustpilot link or a company name; a name reads the first search match, so check business.domain; required unless nextCursor is sent", example: "example.com"}
+        maxResults: {type: integer, required: false, default: 20, min: 1, max: 10000, note: "one star rating gives about 200 reviews at most", example: 10}
+        stars: {type: array, items: {type: string, enum: ["1", "2", "3", "4", "5"]}, required: false, note: "keep only these ratings"}
+        sort: {type: string, required: false, enum: ["createdAt:desc", "relevancy:desc"], default: "createdAt:desc"}
+        language: {type: string, required: false, default: all, note: "a language code such as en"}
+        date: {type: string, required: false, enum: [all, last30days, last3months, last6months, last12months], default: all}
+        search: {type: string, required: false, note: "keep only reviews that match these words"}
+        onlyVerified: {type: boolean, required: false, default: false}
+        onlyWithReplies: {type: boolean, required: false, default: false}
+        fields: {type: array, items: {type: string}, required: false, note: 'fields to return; ["*"] returns all'}
+        nextCursor: {type: string, required: false, note: "from the last answer, sent alone; works for 60 minutes"}
+    test_request:
+      body: {business: "example.com", maxResults: 1}
+    price: {value: '0.0001', currency: USD, per: 100, unit: review, round: up}
+    reserve: {rows: {param: body.maxResults, default: {value: 20, source: docs}, max: 10000}}
+    miss: {status: [404], ok_when: {path: response.data.reviews, op: empty}, means: "no such company, or no review matches"}
+    docs_url: https://extructapi.com/docs/trustpilot/reviews
+
+  - id: extructapi.amazon.product.detail
+    added: '2026-12-28'
+    capability: amazon.product.detail
+    scope: any_account
+    method: POST
+    path: /v1/tools/amazon/product
+    name: "Amazon product"
+    summary: "Get an amazon.com product by ASIN: title, price, stock, seller, rating and review summary"
+    input:
+      bodyType: json
+      body:
+        product: {type: string, required: true, note: "an ASIN or an amazon.com product link", example: "B09B8V1LZ3"}
+        zipCode: {type: string, required: false, default: "10001", note: "US ZIP code; Amazon sets price and stock for it"}
+        fields: {type: array, items: {type: string}, required: false, note: 'fields to return; ["*"] returns all'}
+    test_request:
+      body: {product: "B09B8V1LZ3"}
+    price: {value: '0.0001', currency: USD, per: 1, unit: call}
+    miss: {status: [404], means: "Amazon has no such product"}
+    docs_url: https://extructapi.com/docs/amazon/product
