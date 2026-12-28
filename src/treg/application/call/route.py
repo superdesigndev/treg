@@ -1394,8 +1394,15 @@ async def build_plan(ep: dict, identity_given: dict, caller, options: RouteOptio
                 tier = "credential"
             elif sponsored is None and provider is not None and provider.base_url:
                 methods = connection_authorization.select_endpoint_methods(e, "")
+                probe_query = None
                 try:
-                    tool, secret, _ = await catalog_own_target(e, provider, methods, caller, None, credentials)
+                    mapped_query, _ = ad.to_upstream(identity, v)
+                    probe_query = QueryValues(tuple(mapped_query.items()))
+                except Exception:  # noqa: BLE001
+                    probe_query = None
+                try:
+                    tool, secret, _ = await catalog_own_target(
+                        e, provider, methods, caller, None, credentials, query=probe_query)
                 except ResolutionFailed as exc:
                     if exc.kind != "tool_access_denied":
                         raise

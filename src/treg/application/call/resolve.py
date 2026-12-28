@@ -2215,8 +2215,12 @@ async def catalog_own_target(
             return grant
     else:
         provider = _catalog_provider_profile(endpoint, provider)
-        probe = (_marketplace_upstream(endpoint, provider, query)[0] if query is not None else
-                 provider.base_url.rstrip("/") + "/" + (endpoint["path"] or "/").lstrip("/"))
+        probe = provider.base_url.rstrip("/") + "/" + (endpoint["path"] or "/").lstrip("/")
+        if query is not None:
+            try:
+                probe = _marketplace_upstream(endpoint, provider, query)[0]
+            except ResolutionFailed:
+                pass
         for url in provider.tool_lookup_urls(probe):
             try:
                 target = await _resolve_call(url, caller, db, credentials=credentials)

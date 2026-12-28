@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import replace
+import json
 
 import pytest
 from sqlalchemy import select, update
@@ -12,6 +13,7 @@ from test_route_verify import TOMBA_HIT, _bb, _relay
 from treg import archive
 from treg.application import callers
 from treg.application.call import route, service
+from treg.application.call.types import UpstreamResponse
 from treg.config import get_settings
 from treg.domain.catalog import grants, store as catalog_store
 from treg.infra.db import session_maker
@@ -358,3 +360,34 @@ async def test_unrestricted_bare_secret_access_and_owner_exemption(env):
     callers.clear()
     assert await _direct(env) == 200
     assert await _direct(env, OTHER) == 200
+
+
+async def test_routed_path_scoped_own_tool_matches_mapped_path_params(env, monkeypatch):
+    sid = (await env.owner.post("/secrets", json={"name": "gh-board-key", "value": "TEAM"})).json()["id"]
+    created = await env.owner.post("/tools", json={
+        "name": "discord-board", "base_url": "https://boards-api.greenhouse.io/v1/boards/discord", "secret_id": sid,
+    })
+    assert created.status_code == 200, created.text
+    seen = []
+
+    async def fake_relay(request, upstream_url, tool, secrets, client, **kwargs):
+        seen.append(upstream_url)
+        payload = json.dumps({"jobs": [{"id": 1, "title": "Engineer", "absolute_url": "https://example.com/1"}]}).encode()
+
+        async def stream():
+            yield payload
+
+        async def close():
+            return None
+
+        return UpstreamResponse(200, ((b"content-type", b"application/json"),), stream(), close)
+
+    monkeypatch.setattr(service, "relay", fake_relay)
+    await _set(env, ["discord-board"])
+    response = await env.member.post("/call/treg.companies.jobs", json={"ats": "greenhouse", "board": "discord"})
+    assert response.status_code == 200, response.text
+    assert response.json()["_treg"]["tier"] == "tool"
+    assert any("boards-api.greenhouse.io/v1/boards/discord/jobs" in u for u in seen)
+
+    denied = await env.member.post("/call/treg.companies.jobs", json={"ats": "greenhouse", "board": "other"})
+    assert denied.status_code == 403 and denied.headers.get("x-treg-error-code") == "tool_access_denied"
