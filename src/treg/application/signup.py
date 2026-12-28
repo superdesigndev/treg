@@ -149,7 +149,7 @@ def track_signup(
     """Call only after commit. Existing users (including a concurrent signup's loser) emit nothing.
     `captcha` is the Turnstile outcome of the code request, when the deployment checks one.
     `client` is `cli` (the terminal's email door), `cli_browser` (a browser sign-in that completes a
-    `treg login`), `cli_github` (`treg login --github`) or `browser`. `source` is the tool that
+    `treg login`), `cli_github` (`treg login --github`), `one_tap` (Google One Tap) or `browser`. `source` is the tool that
     started the signup, when it named itself (`treg login --github --source last30days`)."""
     if user.id in created:
         properties = {"signup_method": method, "entry_surface": analytics.funnel_surface(entry_surface),

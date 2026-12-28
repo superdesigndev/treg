@@ -265,6 +265,17 @@
         "title": "AutoTopupIn",
         "type": "object"
       },
+      "Body_auth_google_one_tap_callback_auth_google_one_tap_callback_post": {
+        "properties": {
+          "credential": {
+            "default": "",
+            "title": "Credential",
+            "type": "string"
+          }
+        },
+        "title": "Body_auth_google_one_tap_callback_auth_google_one_tap_callback_post",
+        "type": "object"
+      },
       "Body_auth_social_check_auth_social_check_post": {
         "properties": {
           "captcha_token": {
@@ -5727,6 +5738,62 @@
           }
         },
         "summary": "Auth Google Callback"
+      }
+    },
+    "/auth/google/one-tap/callback": {
+      "post": {
+        "operationId": "auth_google_one_tap_callback_auth_google_one_tap_callback_post",
+        "requestBody": {
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_auth_google_one_tap_callback_auth_google_one_tap_callback_post"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Auth Google One Tap Callback"
+      }
+    },
+    "/auth/google/one-tap/start": {
+      "post": {
+        "description": "What `/media/one-tap.js` needs to ask Google for a prompt; 404 while One Tap is off.",
+        "operationId": "auth_google_one_tap_start_auth_google_one_tap_start_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Auth Google One Tap Start Auth Google One Tap Start Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Auth Google One Tap Start"
       }
     },
     "/auth/invite-signin": {

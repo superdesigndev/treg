@@ -251,6 +251,7 @@ _SOCIAL_HTTP_ERRORS = {
     "github_not_configured": (503, "GitHub login not configured"),
     "google_not_configured": (503, "Google login not configured"),
     "machine_identity": (403, "this address cannot be used to sign in"),
+    "one_tap_off": (404, "Google One Tap is off"),
 }
 
 _SOCIAL_PAGE_ERRORS = {
@@ -350,7 +351,7 @@ def _finish_oauth_login(request: Request, user: User, st: tuple | None) -> Redir
 
 
 def _social_login_failure(exc: auth_use_cases.SocialLoginError) -> HTMLResponse:
-    if exc.kind == "machine_identity":
+    if exc.kind in ("machine_identity", "one_tap_off"):
         raise _social_http_error(exc) from exc
     headline, sub, ok, status = _SOCIAL_PAGE_ERRORS[exc.kind]
     return _auth_page(headline, sub, ok=ok, status=status)
@@ -479,6 +480,38 @@ async def auth_google_callback(
     except auth_use_cases.SocialLoginError as exc:
         return _social_login_failure(exc)
     return await _after_social_proof(request, proof)
+
+
+_ONE_TAP_COOKIE = "treg_one_tap"
+
+
+@app.post("/auth/google/one-tap/start")
+async def auth_google_one_tap_start(request: Request, response: Response) -> dict:
+    """What `/media/one-tap.js` needs to ask Google for a prompt; 404 while One Tap is off."""
+    try:
+        client_id, nonce = auth_use_cases.start_google_one_tap()
+    except auth_use_cases.SocialLoginError as exc:
+        raise _social_http_error(exc) from exc
+    response.headers["Cache-Control"] = "no-store"
+    response.set_cookie(_ONE_TAP_COOKIE, nonce, httponly=True, max_age=3600, path="/auth/google/one-tap",
+                        samesite="strict", secure=_is_https(request))
+    return {"client_id": client_id, "nonce": nonce}
+
+
+@app.post("/auth/google/one-tap/callback")
+async def auth_google_one_tap_callback(request: Request, credential: str = Form("")):
+    try:
+        proof = await auth_use_cases.complete_google_one_tap(
+            lambda: request.app.state.http, credential, request.cookies.get(_ONE_TAP_COOKIE, ""),
+            entry_surface=request.cookies.get("treg_entry_surface", ""),
+        )
+        resp = await _after_social_proof(request, proof)
+        if resp.status_code == 302:
+            resp.status_code = 303
+    except auth_use_cases.SocialLoginError as exc:
+        resp = _social_login_failure(exc)
+    resp.delete_cookie(_ONE_TAP_COOKIE, path="/auth/google/one-tap")
+    return resp
 
 
 app = APIRouter()

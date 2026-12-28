@@ -628,6 +628,22 @@
     "methods": [
       "POST"
     ],
+    "name": "auth_google_one_tap_start",
+    "path": "/auth/google/one-tap/start"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "POST"
+    ],
+    "name": "auth_google_one_tap_callback",
+    "path": "/auth/google/one-tap/callback"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "POST"
+    ],
     "name": "auth_cli_start",
     "path": "/auth/cli/start"
   },
