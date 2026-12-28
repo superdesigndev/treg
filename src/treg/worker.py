@@ -10,6 +10,7 @@
     treg-worker agentpay stripe-address --network tempo|base   # one-time setup for settlement `stripe`
     treg-worker arena insights [--max-seconds 110]   # fold new audit rows into the Arena aggregate
     treg-worker catalog stats [--max-rows 500000]    # fold new audit rows into per-day endpoint stats
+    treg-worker catalog refusals                     # what counting provider 429s would change in reliability (read-only)
     treg-worker billing autotopup-blocked [--min-refusals 20]   # paying teams their own auto top-up refuses (hourly)
     treg-worker lifecycle free-credit-used-up [--limit 200] [--lookback-hours 3]   # owners of unpaid teams out of free credit (hourly)
     treg-worker lifecycle balance-refused [--dry-run]   # owners of refused teams with a saved card and auto top-up off (hourly)
@@ -498,6 +499,16 @@ async def _catalog_stats(args) -> int:
                            max_repair_seconds=args.max_repair_seconds,
                            bucket_timeout_s=args.bucket_timeout_seconds)
     print(json.dumps(result, sort_keys=True))
+    return 0
+
+
+async def _catalog_refusals(args) -> int:
+    from .infra.db import verify_db
+    from .application.catalog_refusals import compare
+
+    await verify_db()
+    for line in await compare():
+        print(json.dumps(line))
     return 0
 
 
@@ -1234,6 +1245,10 @@ def main(argv: list[str] | None = None) -> int:
     stats.add_argument("--bucket-timeout-seconds", type=float, default=10.0,
                        help="timeout for one slice of an endpoint/day; a failure keeps the slices before it")
     stats.set_defaults(fn=_catalog_stats)
+    refusals = catalogsub.add_parser(
+        "refusals", help="print the tools and jobs that would move if provider 429s on treg's key counted; "
+                         "changes nothing")
+    refusals.set_defaults(fn=_catalog_refusals)
     showcase = sub.add_parser("showcase", help="the /showcase leaderboard's read models")
     showcasesub = showcase.add_subparsers(dest="cmd", required=True)
     activity = showcasesub.add_parser("activity", help="add each approved app's new calls to its weekly activity rows")

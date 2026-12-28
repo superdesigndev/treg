@@ -22,6 +22,7 @@ sources:
   - src/treg/domain/catalog/routing/synthetic.py
   - src/treg/application/rankings.py
   - src/treg/application/catalog_stats.py
+  - src/treg/application/catalog_refusals.py
   - src/treg/application/provider_resources.py
   - src/treg/domain/provider_resources.py
   - src/treg/routers/provider_resources.py
@@ -37,6 +38,7 @@ sources:
   - src/treg/alembic/versions/0038_endpoint_day_stats.py
   - src/treg/alembic/versions/0066_endpointdaystat_verdicts.py
   - src/treg/alembic/versions/0155_routed_cost_day.py
+  - src/treg/alembic/versions/0172_endpoint_refusals.py
   - src/treg/catalog/capabilities.yaml
   - src/treg/catalog/aliases.yaml
   - src/treg/catalog/id_aliases.yaml
@@ -983,6 +985,15 @@ team's own key are unaffected.
   never the body's text, because a provider may echo the request. It counts against the endpoint; the same status without it stays the caller's, and a
   team's own key is never marked for a key refusal.
 - **A treg refusal is not evidence**: rows with `refused_by` never reached the provider.
+- **A provider's 429 on treg's own key is recorded, not published.** A tool that refuses calls under
+  its rate limit looks as reliable as one that answers them, because a 429 decides nothing. The fold
+  counts these answers (`stats.refused_by_provider`; never a team's own key, a treg refusal or a task
+  poll) in `EndpointDayStat.limited`, at most `REFUSAL_HOUR_CAP` per team and hour.
+  `stats.refusals` keeps only days with `MIN_REFUSED_TEAMS` teams and the last
+  `REFUSAL_WINDOW_DAYS`, so one team's burst does not count and a tool recovers after the refusals
+  stop. `stats.with_refusals` is the score with them. No reader uses it: search order, routing and
+  every page keep the published score. `treg-worker catalog refusals` prints both scores for the
+  tools and jobs that would move.
 - **Below `MIN_SAMPLES` decided calls only the count is published**: caller 4xxs cannot lift a rate
   into view, and on a quiet endpoint a rate could expose one team's outcome.
 - **Sample size is always visible**, so `100% (8)` cannot beat `99% (121)` by looking rounder.

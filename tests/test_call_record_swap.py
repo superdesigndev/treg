@@ -31,7 +31,7 @@ from treg.application import evidence_retention, old_calls
 from treg.config import get_settings
 from treg.domain.governance.teams import cascade_delete_org
 from treg.infra import db
-from treg.models import CallRecord, CallUsageCursor, Org
+from treg.models import CallRecord, EndpointRefusalHour, CallUsageCursor, Org
 from treg.timeutil import utcnow_naive
 from tests.test_alembic_baseline import _drop_everything, _upgrade_to
 
@@ -64,6 +64,11 @@ async def insert_team(session, slug: str) -> int:
 async def get_team(session, org_id: int) -> Org:
     """The team to delete, read without the columns this revision may lack."""
     return await session.get(Org, org_id, options=[load_only(Org.id)])
+
+
+async def add_later_team_tables(session) -> None:
+    """The team tables newer than this schema, which today's team deletion also clears."""
+    await (await session.connection()).run_sync(EndpointRefusalHour.__table__.create)
 
 
 async def _swap_in_process() -> None:
@@ -946,6 +951,9 @@ async def test_a_catch_up_batch_lets_an_open_team_deletion_finish_first(before_s
         loop.call_soon_threadsafe(copying.set)
         real_batch(*args)
 
+    async with db.session_maker() as session:
+        await add_later_team_tables(session)
+        await session.commit()
     async with db.session_maker() as session:
         await cascade_delete_org(await get_team(session, gone_id), session)
         # As if it began after the swap's wait for older transactions: only the lock is left.
