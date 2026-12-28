@@ -4034,8 +4034,13 @@ async def _call_impl(endpoint_id: str, params: dict | list | None = None,
             "elapsed_ms": _elapsed_ms(started),
             "status_code": r.status_code,
             "attempts": outcome.get("routed_attempts"),
+            "served_by": r.headers.get("X-Treg-Served-By") or None,
             "async_polls": outcome.get("routed_async_polls", 0),
+            "final_async_polls": outcome.get("routed_final_async_polls", 0),
+            "async_skipped_budget": outcome.get("routed_async_skipped_budget", 0),
             "budget_exhausted": bool(outcome.get("routed_budget_exhausted")),
+            "check_pending": bool(outcome.get("routed_check_pending")),
+            "check_reason": outcome.get("routed_check_reason"),
             "route_outcome": route_outcome if route_outcome in ("hit", "weak", "miss", "pending", "error") else None,
             "hit": outcome.get("routed_hit"),
         }, source="mcp", team_slug=slug, host=None if ctx else ("", ""))
@@ -4361,6 +4366,8 @@ def _apply_async_receipt(out: dict[str, Any], r: httpx.Response, document: Any,
                  if use_task_status else " treg tracks settlement in the background.")
     task["hint"] = hint
     out["async_task"] = task
+    if routed and not out.get("hint"):
+        out["hint"] = "Pending: do not treat empty output as a miss. " + hint
 
 
 def _call_result_guidance(out: dict[str, Any], r: httpx.Response, ep: dict | None) -> None:

@@ -219,13 +219,17 @@ async def _caller_call(call: _Call, caller: CallerSnapshot, *, origin: Origin,
         return _ended(ended), ended.failure_kind
 
 
-def _routed_outcome(context: CallContext | None) -> dict[str, int | bool | None]:
+def _routed_outcome(context: CallContext | None) -> dict[str, int | bool | str | None]:
     if context is None or context.route_summary is None:
         return {}
     return {
         "routed_attempts": context.routed_attempts,
         "routed_async_polls": context.routed_async_polls,
+        "routed_final_async_polls": context.routed_final_async_polls,
+        "routed_async_skipped_budget": context.routed_async_skipped_budget,
         "routed_budget_exhausted": context.routed_budget_exhausted,
+        "routed_check_pending": context.routed_check_pending,
+        "routed_check_reason": context.routed_check_reason,
         "routed_hit": context.route_summary.get("hit"),
     }
 
