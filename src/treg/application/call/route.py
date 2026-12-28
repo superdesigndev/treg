@@ -8,8 +8,8 @@ core `output` (via the child's adapter), the child's `raw` body, and `_treg: {se
 
 Fallback follows the overflow rules: on an ERROR (our 5xx/503, a vendor 5xx/429/402, or a vendor
 424 Failed Dependency: what the provider depends on failed) the next candidate is tried, at most
-two extra, idempotent contracts only (when every request sent met a vendor rate limit, the call
-answers 429 with the provider's wait rather than 502); a caller-caused refusal (4xx)
+three extra (two once the walk has run `ERROR_WALK_S`), idempotent contracts only (when every
+request sent met a vendor rate limit, the call answers 429 with the provider's wait rather than 502); a caller-caused refusal (4xx)
 stops at once — it would be the same 4xx everywhere — unless the endpoint's YAML declares that
 status as its "no result" answer (`miss: {status: 404}`), which is a MISS. A declared
 `not_found:` (the target itself does not exist) ends the call with that answer, or with an earlier
@@ -74,7 +74,8 @@ no second provider agrees, it comes back marked unconfirmed rather than as a mis
 
 `X-Treg-Route-Decisive` makes an answer count only when its verdict word is one the contract's
 `verdict.decisive` lists (an email check: valid or invalid). Any other word (unknown, catch-all,
-risky) or a failed attempt sends the call on, at most two more providers, each at its own price;
+risky) sends the call on, at most two more providers, each at its own price, and a failed attempt
+sends it on within the error bound;
 the providers left are then asked in order of measured verdict quality (domain/catalog/routing/
 quality.py) where it is known, in their price order where it is not. When none decides, the first
 undecided answer comes back, reported in `_treg.decision`.
@@ -153,7 +154,7 @@ from ...domain.money import with_margin
 from ...domain.catalog.routing.contracts import (canonical_identity, default_prefer, declared_miss, declared_not_found, split_values,
                                                  flags_off, invalid_identity)
 from ...domain.catalog.routing.plan import (
-    MAX_ERROR_FALLBACKS, Candidate, Plan, candidates_for, cost_at, ignored_filters, miss_charge_micro, miss_units, rank,
+    ERROR_WALK_S, MAX_ERROR_FALLBACKS, Candidate, Plan, candidates_for, cost_at, ignored_filters, miss_charge_micro, miss_units, rank,
     sampled_provider_allowed, unscoped,
 )
 from ... import oauth_providers
@@ -2188,6 +2189,7 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
     spent = 0
     checks_held = 0    # still-running checks' holds: not charged yet, but no longer this call's to spend
     errors = 0
+    rejections = 0  # vendor 4xx answers among them
     too_large = 0  # attempts cut by treg's own routed-read cap, not a provider failing
     rejected_by: set[str] = set()  # providers that answered a vendor 4xx
     winner: tuple[Candidate, dict, dict, bytes] | None = None
@@ -2242,6 +2244,15 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
             return True
         done = hops()
         return provider in done or len(done) < plan.max_hops
+
+    walk_started = time.monotonic()
+
+    def out_of_errors() -> bool:
+        """No failure is left to fall back from. The last fallback is only for a walk that failed
+        fast, so a walk of slow failures takes no longer for having it, and never follows as many
+        rejections: those are the request's own fault."""
+        return (not plan.contract.idempotent or errors > MAX_ERROR_FALLBACKS or rejections >= MAX_ERROR_FALLBACKS
+                or (errors == MAX_ERROR_FALLBACKS and time.monotonic() - walk_started >= ERROR_WALK_S))
 
     def kept() -> tuple | None:
         """The answer already paid for that the call returns when nothing better turns up. Every
@@ -2315,7 +2326,7 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
             errors += 1
             tried.append(Attempt(cand.endpoint["id"], cand.endpoint["provider"], "error", None, 0,
                                  f"adapter.to_upstream failed: {exc}"[:120]))
-            if errors > MAX_ERROR_FALLBACKS or not plan.contract.idempotent:
+            if out_of_errors():
                 break
             continue
         # A filter the caller sent that this adapter never mentions is silently NOT applied - say so
@@ -2355,7 +2366,7 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
             errors += 1
             tried.append(Attempt(cand.endpoint["id"], cand.endpoint["provider"], "error", 504, 0,
                                  f"no answer within {cancel_s:g} s; moved on"))
-            if errors > MAX_ERROR_FALLBACKS or not plan.contract.idempotent:
+            if out_of_errors():
                 break
             continue
         except CallFailure as exc:
@@ -2446,7 +2457,7 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
                 _note_health(cand, child, failed=True, slow=False)
             errors += 1
             tried.append(Attempt(cand.endpoint["id"], cand.endpoint["provider"], "error", exc.status_code, 0, str(exc.detail)[:120]))
-            if errors > MAX_ERROR_FALLBACKS or not plan.contract.idempotent:
+            if out_of_errors():
                 break
             continue
         try:
@@ -2458,7 +2469,7 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
             errors += 1
             tried.append(Attempt(cand.endpoint["id"], cand.endpoint["provider"], "error", 504, 0,
                                  f"answer not finished within {cancel_s:g} s; moved on"))
-            if errors > MAX_ERROR_FALLBACKS or not plan.contract.idempotent:
+            if out_of_errors():
                 break
             continue
         except _ChildTooLarge as exc:
@@ -2469,14 +2480,14 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
             too_large += 1
             tried.append(Attempt(cand.endpoint["id"], cand.endpoint["provider"], "error", response.status, 0,
                                  f"{exc}; call {cand.endpoint['id']} directly, it streams"[:160]))
-            if errors > MAX_ERROR_FALLBACKS or not plan.contract.idempotent:
+            if out_of_errors():
                 break
             continue
         except Exception as exc:  # noqa: BLE001 — failed to read child's response body
             errors += 1
             tried.append(Attempt(cand.endpoint["id"], cand.endpoint["provider"], "error", response.status, 0,
                                  f"failed to read response: {exc}"[:120]))
-            if errors > MAX_ERROR_FALLBACKS or not plan.contract.idempotent:
+            if out_of_errors():
                 break
             continue
         failed, failed_team = _provider_failed(cand, child, response, raw)
@@ -2568,7 +2579,7 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
                 errors += 1
                 tried.append(Attempt(cand.endpoint["id"], cand.endpoint["provider"], "error",
                                      response.status if response else None, 0, waited.detail[:120]))
-                if errors > MAX_ERROR_FALLBACKS or not plan.contract.idempotent:
+                if out_of_errors():
                     break
                 continue
             job = next((d for d in pending if isinstance(d, async_task_app.JobHold)
@@ -2633,13 +2644,15 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
                 tried.append(Attempt(cand.endpoint["id"], cand.endpoint["provider"], "rejected", response.status, charged,
                                      raw[:120].decode("utf-8", "replace")))
                 errors += 1
-                if errors > MAX_ERROR_FALLBACKS or not plan.contract.idempotent:
+                rejections += 1
+                if out_of_errors():
                     break
                 continue
             tried.append(_errored(errored, child.call_ref, Attempt(cand.endpoint["id"], cand.endpoint["provider"], "error", response.status, charged, raw[:120].decode("utf-8", "replace"))))
             rejected_by.add(cand.endpoint["provider"])
             errors += 1
-            if errors <= MAX_ERROR_FALLBACKS and plan.contract.idempotent and any(
+            rejections += 1
+            if not out_of_errors() and any(
                     _free_on_failure(c) and c.endpoint["provider"] not in rejected_by
                     and within_cap(c.endpoint["provider"]) for _, c in queue):
                 continue
@@ -2661,7 +2674,7 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
                 limited, wait = _upstream_rate_limit(cand.endpoint["provider"], response, raw)
                 if limited:
                     rate_limited[id(tried[-1])] = wait
-            if errors > MAX_ERROR_FALLBACKS or not plan.contract.idempotent:
+            if out_of_errors():
                 break
             continue
         if outcome.kind == "adapter_error":
@@ -2671,7 +2684,7 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
             errors += 1
             tried.append(_errored(errored, child.call_ref, Attempt(cand.endpoint["id"], cand.endpoint["provider"], "error", response.status, charged,
                                  outcome.detail)))
-            if errors > MAX_ERROR_FALLBACKS or not plan.contract.idempotent:
+            if out_of_errors():
                 break
             continue
         doc, core = outcome.doc, outcome.core

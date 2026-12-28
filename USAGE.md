@@ -295,7 +295,8 @@ treg catalog get treg.people.email.find      # the ranked plan with prices — s
 
 treg runs the best child — your own keys first, then the cheapest expected cost per hit — and
 returns `{output, raw, _treg: {served_by, tried, charged_micro}}` plus `X-Treg-Served-By` and
-`X-Treg-Providers-Tried`. A provider error falls back to the next candidate (at most two extra); a
+`X-Treg-Providers-Tried`. A provider error falls back to the next candidate (at most three
+extra, two once the call has run a minute); a
 vendor 4xx is your request's fault and stops. A **miss** tries the next provider too (the waterfall,
 on by default), cheapest first, within `X-Treg-Route-Max-Cost` (default $1 per call); every
 attempt settles at its real price and misses on per-success providers are free. `X-Treg-Route-Waterfall: 0`
@@ -355,8 +356,8 @@ With `X-Treg-Route-Waterfall: 0`, or on another routed tool, the header is refus
 and strict mode would look past those addresses too.
 
 `X-Treg-Route-Decisive: true` on `treg.people.email.verify` counts an answer only when it decides:
-`valid` or `invalid`. An `unknown`, `catch_all` or `risky` verdict, or a failed attempt, sends the
-check on to at most two more providers, each at its own price inside `X-Treg-Route-Max-Cost`; those
+`valid` or `invalid`. An `unknown`, `catch_all` or `risky` verdict sends the check on to
+at most two more providers (a failed attempt falls back as on any routed call), each at its own price inside `X-Treg-Route-Max-Cost`; those
 are asked in order of measured verdict quality where the deployment has it, in price order where it
 does not. A catch-all domain is usually where it pays: most cheap verifiers decline it. The answer
 carries `_treg.decision: {decided, decided_by, ordered_by}` and `X-Treg-Route-Decided: true|false`;

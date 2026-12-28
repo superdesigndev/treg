@@ -1139,6 +1139,10 @@ agent-facing contract is `src/treg/web/skill.md`, and each header's exact behavi
   included. treg's own transient team-level
   refusals are skipped without spending the error allowance; balance and spend-cap refusals end the
   call, with the answer already paid for when there is one.
+- **Error allowance**: up to `MAX_ERROR_FALLBACKS` providers are asked after a failure, one fewer
+  once the walk has run `ERROR_WALK_S`: vendors that share an upstream fail together and fast, so
+  the last one is asked, while a walk of timeouts gets no longer. A request that
+  `MAX_ERROR_FALLBACKS` providers rejected with a 4xx goes no further. The arena keeps its own bound.
 - **An answer already paid for is returned** (`kept` in `_run_routed`): when a refusal, a later
   child's `not_found` or the end of the plan stops the walk, the call returns the first answer kept
   as weak, unconfirmed, undecided, off-domain, another company's or emptied by filters. A list that
