@@ -37,6 +37,7 @@ from .call.types import CallInput, CallerSnapshot, CallFailure, CallOptions, Cli
 
 log = logging.getLogger(__name__)
 RUN_SECONDS = 240
+MAX_ERROR_FALLBACKS = 2
 _ARENA_CLIENT = ClientInfo(name="enrich-arena")
 _owners: dict[str, asyncio.Task] = {}
 
@@ -859,7 +860,7 @@ async def _run(run_id, mode, capability, payload, caller, client, client_ip, onl
                     errors[entry] = errors.get(entry, 0) + 1
                     if a.get("status") in route._CALLER_FAULT and not (a["tier"] == "platform" and a.get("status") in {401, 403}):
                         rejected_providers.add(a["provider"])
-                    if errors[entry] > route.MAX_ERROR_FALLBACKS:
+                    if errors[entry] > MAX_ERROR_FALLBACKS:
                         stopped[entry] = "Stopped after the bounded error fallback."
             if not payload["stop_reason"]:
                 count = len(payload.get("identities", [payload["identity"]]))

@@ -8,8 +8,8 @@ core `output` (via the child's adapter), the child's `raw` body, and `_treg: {se
 
 Fallback follows the overflow rules: on an ERROR (our 5xx/503, a vendor 5xx/429/402, or a vendor
 424 Failed Dependency: what the provider depends on failed) the next candidate is tried, at most
-two extra, idempotent contracts only (when every request sent met a vendor rate limit, the call
-answers 429 with the provider's wait rather than 502); a caller-caused refusal (4xx)
+three extra (two once the walk has run `ERROR_WALK_S`), idempotent contracts only (when every
+request sent met a vendor rate limit, the call answers 429 with the provider's wait rather than 502); a caller-caused refusal (4xx)
 stops at once — it would be the same 4xx everywhere — unless the endpoint's YAML declares that
 status as its "no result" answer (`miss: {status: 404}`), which is a MISS. A declared
 `not_found:` (the target itself does not exist) ends the call with that answer, or with an earlier
@@ -74,7 +74,8 @@ no second provider agrees, it comes back marked unconfirmed rather than as a mis
 
 `X-Treg-Route-Decisive` makes an answer count only when its verdict word is one the contract's
 `verdict.decisive` lists (an email check: valid or invalid). Any other word (unknown, catch-all,
-risky) or a failed attempt sends the call on, at most two more providers, each at its own price;
+risky) sends the call on, at most two more providers, each at its own price, and a failed attempt
+sends it on within the error bound;
 the providers left are then asked in order of measured verdict quality (domain/catalog/routing/
 quality.py) where it is known, in their price order where it is not. When none decides, the first
 undecided answer comes back, reported in `_treg.decision`.
@@ -153,7 +154,7 @@ from ...domain.money import with_margin
 from ...domain.catalog.routing.contracts import (canonical_identity, default_prefer, declared_miss, declared_not_found, split_values,
                                                  flags_off, invalid_identity)
 from ...domain.catalog.routing.plan import (
-    MAX_ERROR_FALLBACKS, Candidate, Plan, candidates_for, cost_at, ignored_filters, miss_charge_micro, miss_units, rank,
+    ERROR_WALK_S, MAX_ERROR_FALLBACKS, Candidate, Plan, candidates_for, cost_at, ignored_filters, miss_charge_micro, miss_units, rank,
     sampled_provider_allowed, unscoped,
 )
 from ... import oauth_providers
@@ -296,6 +297,7 @@ _CALLER_FAULT = frozenset({400, 401, 403, 404, 405, 409, 422})
 _CANDIDATE_LOCAL_FAILURES = frozenset({"tool_access_denied", "policy_denied", "capability_pinned",
                                        "org_endpoint_quota_exceeded"})
 _QUOTA_REFUSALS = frozenset({"org_endpoint_quota_exceeded"})
+_UNANSWERED = frozenset({"read_timeout", "connect_failed"})  # the provider gave no answer
 _GLOBAL_REFUSALS = frozenset({"insufficient_balance", "free_credit_excludes_video",
                               "tag_spend_cap_reached", "end_user_spend_cap_reached", "platform_daily_cap_reached",
                               "member_spend_cap_reached", "daily_cap_reached"}) | SUPPRESSION_REFUSALS
@@ -2198,6 +2200,7 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
     if options.max_cost_micro is not None and all(
             (cand.price_micro or 0) > options.max_cost_micro for cand in plan.candidates):
         cheapest = min(plan.candidates, key=lambda cand: cand.price_micro or 0)
+        _summarize(parent, max_cost_micro=options.max_cost_micro, cost_skipped=tuple(_endpoints(plan.candidates)))
         raise ResolutionFailed("route_max_cost", status_code=402, detail={
             "error": "route_max_cost", "endpoint_id": ep["id"], "max_cost_micro": options.max_cost_micro,
             "cheapest_micro": cheapest.price_micro, "plan": plan.view()["plan"],
@@ -2205,6 +2208,7 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
     spent = 0
     checks_held = 0    # still-running checks' holds: not charged yet, but no longer this call's to spend
     errors = 0
+    rejections = 0  # vendor 4xx answers among them
     too_large = 0  # attempts cut by treg's own routed-read cap, not a provider failing
     rejected_by: set[str] = set()  # providers that answered a vendor 4xx
     winner: tuple[Candidate, dict, dict, bytes] | None = None
@@ -2261,6 +2265,30 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
             return True
         done = hops()
         return provider in done or len(done) < plan.max_hops
+
+    walk_started = time.monotonic()
+
+    def out_of_errors() -> bool:
+        """No failure is left to fall back from. The last fallback is only for a walk that failed
+        fast, so a walk of slow failures takes no longer for having it, and never follows as many
+        rejections: those are the request's own fault."""
+        return (not plan.contract.idempotent or errors > MAX_ERROR_FALLBACKS or rejections >= MAX_ERROR_FALLBACKS
+                or (errors == MAX_ERROR_FALLBACKS and time.monotonic() - walk_started >= ERROR_WALK_S))
+
+    def retry_page(n: int, cand: Candidate, child: CallContext, failed_status: int | None = None) -> None:
+        """Ask a continued page's provider once more: its cursor means nothing to another. Not after
+        a 4xx, other than the `failed_status` that is its own failure, and one that is failing right
+        now is asked only the once its health probe allows."""
+        failing = route_health.mode() == "on" and plan.health.get(
+            cand.endpoint["id"], health_rules.OK) not in (health_rules.OK, health_rules.SLOW)
+        if resume and n == 0 and not failing and not child.refusals - {failed_status}:
+            queue.append((1, cand))
+
+    def cost_skip(cand: Candidate) -> None:
+        nonlocal cost_capped
+        cost_capped = True
+        skipped = (parent.route_summary or {}).get("cost_skipped", ())
+        _summarize(parent, max_cost_micro=options.max_cost_micro, cost_skipped=(*skipped, cand.endpoint["id"]))
 
     def kept() -> tuple | None:
         """The answer already paid for that the call returns when nothing better turns up. Every
@@ -2319,7 +2347,7 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
         if options.max_cost_micro is not None and spent + checks_held + (cand.price_micro or 0) > options.max_cost_micro:
             tried.append(Attempt(cand.endpoint["id"], cand.endpoint["provider"], "skipped", None, 0, "would exceed max cost"))
             not_sent.add(id(tried[-1]))
-            cost_capped = True
+            cost_skip(cand)
             continue
         if rejected_by and (cand.endpoint["provider"] in rejected_by or not _free_on_failure(cand)):
             tried.append(Attempt(cand.endpoint["id"], cand.endpoint["provider"], "skipped", None, 0,
@@ -2342,7 +2370,7 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
             errors += 1
             tried.append(Attempt(cand.endpoint["id"], cand.endpoint["provider"], "error", None, 0,
                                  f"adapter.to_upstream failed: {exc}"[:120]))
-            if errors > MAX_ERROR_FALLBACKS or not plan.contract.idempotent:
+            if out_of_errors():
                 break
             continue
         # A filter the caller sent that this adapter never mentions is silently NOT applied - say so
@@ -2382,8 +2410,9 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
             errors += 1
             tried.append(Attempt(cand.endpoint["id"], cand.endpoint["provider"], "error", 504, 0,
                                  f"no answer within {cancel_s:g} s; moved on"))
-            if errors > MAX_ERROR_FALLBACKS or not plan.contract.idempotent:
+            if out_of_errors():
                 break
+            retry_page(n, cand, child)
             continue
         except CallFailure as exc:
             _note_call(parent, plan, cand, child, tried)
@@ -2393,6 +2422,8 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
                                      _over_ceiling(held, (options.max_cost_micro or 0) - spent - checks_held)))
                 _unsent(not_sent, child, tried[-1])
                 cost_capped = True
+                if id(tried[-1]) in not_sent:
+                    cost_skip(cand)
                 continue
             if exc.kind == "org_endpoint_quota_exceeded":
                 if isinstance(exc.detail, dict) and any(
@@ -2473,8 +2504,10 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
                 _note_health(cand, child, failed=True, slow=False)
             errors += 1
             tried.append(Attempt(cand.endpoint["id"], cand.endpoint["provider"], "error", exc.status_code, 0, str(exc.detail)[:120]))
-            if errors > MAX_ERROR_FALLBACKS or not plan.contract.idempotent:
+            if out_of_errors():
                 break
+            if exc.kind in _UNANSWERED:
+                retry_page(n, cand, child)
             continue
         try:
             raw = await _bounded(deadline, _read(response))
@@ -2485,8 +2518,9 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
             errors += 1
             tried.append(Attempt(cand.endpoint["id"], cand.endpoint["provider"], "error", 504, 0,
                                  f"answer not finished within {cancel_s:g} s; moved on"))
-            if errors > MAX_ERROR_FALLBACKS or not plan.contract.idempotent:
+            if out_of_errors():
                 break
+            retry_page(n, cand, child)
             continue
         except _ChildTooLarge as exc:
             # Too big to wrap, not the provider failing: unbilled, no health strike, and the next
@@ -2496,15 +2530,17 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
             too_large += 1
             tried.append(Attempt(cand.endpoint["id"], cand.endpoint["provider"], "error", response.status, 0,
                                  f"{exc}; call {cand.endpoint['id']} directly, it streams"[:160]))
-            if errors > MAX_ERROR_FALLBACKS or not plan.contract.idempotent:
+            if out_of_errors():
                 break
             continue
         except Exception as exc:  # noqa: BLE001 — failed to read child's response body
             errors += 1
             tried.append(Attempt(cand.endpoint["id"], cand.endpoint["provider"], "error", response.status, 0,
                                  f"failed to read response: {exc}"[:120]))
-            if errors > MAX_ERROR_FALLBACKS or not plan.contract.idempotent:
+            if out_of_errors():
                 break
+            if isinstance(exc, httpx.RequestError):
+                retry_page(n, cand, child)
             continue
         failed, failed_team = _provider_failed(cand, child, response, raw)
         _note_health(cand, child, failed=failed, team=failed_team,
@@ -2595,7 +2631,7 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
                 errors += 1
                 tried.append(Attempt(cand.endpoint["id"], cand.endpoint["provider"], "error",
                                      response.status if response else None, 0, waited.detail[:120]))
-                if errors > MAX_ERROR_FALLBACKS or not plan.contract.idempotent:
+                if out_of_errors():
                     break
                 continue
             job = next((d for d in pending if isinstance(d, async_task_app.JobHold)
@@ -2660,13 +2696,15 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
                 tried.append(Attempt(cand.endpoint["id"], cand.endpoint["provider"], "rejected", response.status, charged,
                                      raw[:120].decode("utf-8", "replace")))
                 errors += 1
-                if errors > MAX_ERROR_FALLBACKS or not plan.contract.idempotent:
+                rejections += 1
+                if out_of_errors():
                     break
                 continue
             tried.append(_errored(errored, child.call_ref, Attempt(cand.endpoint["id"], cand.endpoint["provider"], "error", response.status, charged, raw[:120].decode("utf-8", "replace"))))
             rejected_by.add(cand.endpoint["provider"])
             errors += 1
-            if errors <= MAX_ERROR_FALLBACKS and plan.contract.idempotent and any(
+            rejections += 1
+            if not out_of_errors() and any(
                     _free_on_failure(c) and c.endpoint["provider"] not in rejected_by
                     and within_cap(c.endpoint["provider"]) for _, c in queue):
                 continue
@@ -2688,8 +2726,11 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
                 limited, wait = _upstream_rate_limit(cand.endpoint["provider"], response, raw)
                 if limited:
                     rate_limited[id(tried[-1])] = wait
-            if errors > MAX_ERROR_FALLBACKS or not plan.contract.idempotent:
+            if out_of_errors():
                 break
+            if (health_rules.failed_status(response.status)
+                    or health_rules.failure_body(cand.endpoint["provider"], response.status, raw)):
+                retry_page(n, cand, child, response.status)
             continue
         if outcome.kind == "adapter_error":
             # An adapter that throws on unexpected provider output must not crash the parent after
@@ -2698,7 +2739,7 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
             errors += 1
             tried.append(_errored(errored, child.call_ref, Attempt(cand.endpoint["id"], cand.endpoint["provider"], "error", response.status, charged,
                                  outcome.detail)))
-            if errors > MAX_ERROR_FALLBACKS or not plan.contract.idempotent:
+            if out_of_errors():
                 break
             continue
         doc, core = outcome.doc, outcome.core
@@ -3543,8 +3584,12 @@ def _note_call(parent: CallContext, plan: Plan, cand: Candidate, child: CallCont
     if not child.reached_provider:
         return
     route = dict((parent.route_summary or {}).get("route_rule") or {})
-    passed = {t.endpoint_id for t in tried}
     called = cand.endpoint["id"]
+    passed = {t.endpoint_id for t in tried}
+    if called in passed:  # a continued page asked again: no order chose it twice
+        if "route_order" in route:
+            return
+        passed.discard(called)
 
     def next_in(order: str) -> str | None:
         return next((e for e in plan.orders.get(order, ()) if e not in passed), None)
