@@ -243,8 +243,7 @@ async def check_saved_access(caller: Caller, db, rest: str, *, catalog_only: boo
                 return
             raise denied
         route = None
-        routed_tier = None
-        primary_served: set[str] = set()
+        platform_served: set[str] = set()
         endpoints = [ep]
         routed_queries: dict[str, QueryValues] = {}
         if ep.get("kind") == "routed":
@@ -254,9 +253,14 @@ async def check_saved_access(caller: Caller, db, rest: str, *, catalog_only: boo
             routed_tier = meta.get("tier")
             if routed_tier == "credential":
                 raise denied
-            primary_served = set(meta.get("merged_from") or ())
-            if not primary_served and isinstance(meta.get("served_by"), str) and meta["served_by"]:
-                primary_served.add(meta["served_by"])
+            if routed_tier in ("platform", "anonymous") and isinstance(meta.get("served_by"), str) and meta["served_by"]:
+                platform_served.add(meta["served_by"])
+            for item in meta.get("tried") or ():
+                if isinstance(item, dict) and int(item.get("charged_micro") or 0) > 0 and isinstance(item.get("endpoint_id"), str):
+                    platform_served.add(item["endpoint_id"])
+            for aux in (meta.get("verification"), meta.get("upgrade")):
+                if isinstance(aux, dict) and int(aux.get("cost_micro") or 0) > 0 and isinstance(aux.get("served_by"), str):
+                    platform_served.add(aux["served_by"])
             served = _routed_contributors(meta)
             if not served:
                 if catalog_denial(caller, ep, "platform"):
@@ -282,7 +286,7 @@ async def check_saved_access(caller: Caller, db, rest: str, *, catalog_only: boo
             if tool is not None and not on_tregs_account:
                 check_tool_use(caller, tool)
                 needs_platform = (
-                    (endpoint["id"] in primary_served and routed_tier in ("platform", "anonymous"))
+                    endpoint["id"] in platform_served
                     or (route is None and replay_metered
                         and not (getattr(provider, "platform_billed", False)
                                  and endpoint["provider"] in get_settings().oauth_billed_set))

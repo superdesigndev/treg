@@ -660,3 +660,44 @@ async def test_routed_platform_replay_still_requires_catalog_grant_after_own_too
     await _set(env, ["late-hunter"])
     revoked = await env.member.post(f"/call/{ROUTED}", json=NAME, headers=headers)
     assert revoked.status_code == 403 and revoked.headers.get("x-treg-error-code") == "tool_access_denied"
+
+
+async def test_routed_mixed_own_key_and_platform_merge_replay_uses_individual_tiers(env):
+    sid = (await env.owner.post("/secrets", json={"name": "hk-merge", "value": "TEAM"})).json()["id"]
+    created = await env.owner.post("/tools", json={
+        "name": "own-hunter", "base_url": "https://api.hunter.io/v2", "secret_id": sid,
+    })
+    assert created.status_code == 200, created.text
+    headers = {"Idempotency-Key": "mixed-merge-1"}
+    await _set(env, ["own-hunter", OTHER])
+    first = await env.member.post(f"/call/{ROUTED}", json=NAME, headers=headers)
+    assert first.status_code == 200, first.text
+
+    # Simulate a merged replay where own-hunter contributed free (tier=tool) and OTHER was billed on platform.
+    merged_replay = json.dumps({
+        "_treg": {
+            "served_by": OTHER,
+            "tier": "platform",
+            "merged_from": [EP, OTHER],
+            "tried": [
+                {"endpoint_id": EP, "provider": "hunter", "outcome": "weak", "charged_micro": 0},
+                {"endpoint_id": OTHER, "provider": "tomba", "outcome": "hit", "charged_micro": 1000},
+            ],
+        },
+    }).encode()
+    async with session_maker() as db:
+        await db.execute(update(IdempotentCall).where(
+            IdempotentCall.membership_id == env.member_id).values(response_body=merged_replay))
+        await db.commit()
+
+    # Unchanged grants (own-hunter + OTHER catalog grant) must still allow replaying the merged result.
+    replay = await env.member.post(f"/call/{ROUTED}", json=NAME, headers=headers)
+    assert replay.status_code == 200 and replay.headers.get("x-treg-idempotent-replay") == "true"
+
+    # Revoking own-hunter blocks replay.
+    await _set(env, [OTHER])
+    assert (await env.member.post(f"/call/{ROUTED}", json=NAME, headers=headers)).status_code == 403
+
+    # Revoking OTHER blocks replay even if own-hunter stays granted.
+    await _set(env, ["own-hunter"])
+    assert (await env.member.post(f"/call/{ROUTED}", json=NAME, headers=headers)).status_code == 403
