@@ -234,15 +234,9 @@ async def check_saved_access(caller: Caller, db, rest: str, *, catalog_only: boo
                 raise denied
             served = _routed_contributors(meta)
             if not served:
-                if not catalog_denial(caller, ep, "platform"):
-                    return
-                if not replay:
-                    cat = catalog_store.load()
-                    for child_id in ep.get("routed_children") or ():
-                        child = cat.by_id.get(child_id)
-                        if child is not None and not catalog_denial(caller, child, "platform"):
-                            return
-                raise denied
+                if catalog_denial(caller, ep, "platform"):
+                    raise denied
+                return
             cat = catalog_store.load()
             endpoints = [cat.by_id.get(name) for name in served]
             routed_queries = _routed_probe_queries(cat, ep, endpoints, request_body, query)
