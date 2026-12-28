@@ -6,7 +6,7 @@
     <title>Treg Smart Router · Compare people and company data APIs</title>
     <meta
       name="description"
-      content="Compare providers for work emails, phone numbers and more. See benchmark results by task, check costs and let Treg route requests for your agent."
+      content="Treg Smart Router routes each work email, phone, people or company data request across providers in benchmarked order. Compare quality scores and cost per correct result."
     />
     <link rel="canonical" href="{BASE}/smart-router" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
@@ -23,6 +23,7 @@
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
     <meta name="twitter:card" content="summary_large_image" />
+    {ROUTER_LD}
     <link
       rel="preload"
       href="/media/home-v2/fonts/GeistPixel-400.woff2"
@@ -113,6 +114,11 @@
       </div>
     </section>
     <main>
+      <section id="summary" aria-label="Summary">
+        <p><strong>Treg Smart Router</strong> is one API for people and company data that picks the provider for you. An AI agent calls a routed tool such as <code>treg.people.email.find</code>. Treg asks the providers for that job in a benchmarked order and returns the first usable answer. Each call is billed at the provider's own rate, with no subscription and no markup.</p>
+        <p>A provider that fails or hangs is skipped after a few seconds and the next one is asked; if every provider fails, the call returns an error, charges nothing and can be sent again. When a provider finds nothing, the call moves on, and that miss costs only what the provider bills for it, which for many is nothing.</p>
+        <p>In Treg's offline replay of Dec 16, 2026, Router Pro scored higher than Clay on {ROUTER_HIGHER} of {ROUTER_PAIRS} task and input pairs, tied on {ROUTER_TIED}, and cost less per correct result on {ROUTER_CHEAPER}. <a href="#results">See every result</a>.</p>
+      </section>
       <section id="platforms" aria-labelledby="study-verdict" hidden>
         <h2 id="study-verdict">Best quality, <em>Absurdly cheap</em></h2>
         <figure class="price-quality" aria-label="Quality score versus price per correct result" hidden>
@@ -169,7 +175,7 @@
               </div>
               <div>
                 <h3>Cost</h3>
-                <p>The price axis uses a logarithmic scale. Unit cost divides total charges, including verification and paid misses, by correct results. Costs are in US dollars. They exclude subscription minimums, unused credits and volume discounts.</p>
+                <p>The price axis uses a logarithmic scale. Unit cost divides total charges by correct results. The total includes verification fees and whatever a data provider charged for a lookup that found nothing. Many providers charge nothing for one. Costs are in US dollars. They exclude subscription minimums, unused credits and volume discounts.</p>
                 <p>Rates use recorded charges or published monthly plans. For Clay, the calculation uses measured credits at $50 per 500 credits. A reported $0 means no charge was recorded for that test.</p>
               </div>
               <div>
@@ -188,6 +194,27 @@
       </section>
 
       <div id="load-status" role="status">Loading comparison…</div>
+      <section class="proof facts" id="results" aria-labelledby="results-heading">
+        <div class="proof-heading">
+          <h2 id="results-heading">Smart Router vs Clay, <em>task by task</em></h2>
+        </div>
+        <div class="facts-scroll">
+          <table>
+            <caption>Each cell shows the quality score, then the cost per correct result in US dollars. Offline replay by Treg, Dec 16, 2026.</caption>
+            <thead>
+              <tr>
+                <th scope="col">Task</th><th scope="col">Input</th><th scope="col">Treg Router Pro</th>
+                <th scope="col">Treg Router Flash</th><th scope="col">Clay</th><th scope="col">Top-scoring other platform</th>
+              </tr>
+            </thead>
+            <tbody>
+{ROUTER_RESULTS}
+            </tbody>
+          </table>
+        </div>
+        <p class="evidence">The quality score is the percentage of correct results minus the percentage of wrong ones. Router Pro is the highest-scoring route tested for each input and Router Flash is the default route. Some routes were experimental or tuned on the test cases. A cost of $0 means no charge was recorded for that test.</p>
+      </section>
+
       <section id="route-demo" aria-label="How Treg Smart Router works" data-step="0" hidden>
         <div class="demo-pin">
           <h2>
@@ -252,6 +279,27 @@
           <div class="rail" id="rail" role="tablist" aria-label="Job"><span class="lab">Job</span></div>
           <div class="board" id="board"><p class="tt" role="status">Loading benchmark…</p></div>
         </div>
+      </section>
+
+      <section class="proof facts" id="leaders" aria-labelledby="leaders-heading">
+        <div class="proof-heading">
+          <h2 id="leaders-heading">Top-scoring provider <em>for each task</em></h2>
+        </div>
+        <div class="facts-scroll">
+          <table>
+            <caption>The single provider with the highest net score for each task and input, called directly without routing. Treg benchmark, December 2026.</caption>
+            <thead>
+              <tr>
+                <th scope="col">Task</th><th scope="col">Input</th><th scope="col">Providers tested</th>
+                <th scope="col">Top provider</th><th scope="col">Net score</th><th scope="col">Cost</th><th scope="col">Test cases</th>
+              </tr>
+            </thead>
+            <tbody>
+{ROUTER_LEADERS}
+            </tbody>
+          </table>
+        </div>
+        <p class="evidence">The net score counts right answers minus wrong ones per 100 requests. The best provider changes with the task and the input, which is why Smart Router keeps a separate order for each.</p>
       </section>
 
       <section class="proof" id="tools" aria-labelledby="tools-heading">
@@ -462,6 +510,45 @@
           <div class="rate-line"><span aria-hidden="true">$</span><code>provider rate <b>+ $0.000 markup</b> = your price</code></div>
           <p class="rate-note">We earn volume discounts from providers.</p>
           <a class="btn dark agent-setup" href="{START_HREF}">Set up Treg in</a>
+        </div>
+      </section>
+      <section class="proof" id="faq" aria-labelledby="faq-heading">
+        <div class="proof-heading">
+          <h2 id="faq-heading">Questions, <em>answered</em></h2>
+        </div>
+        <div class="faq-list">
+          <div>
+            <h3>What is Treg Smart Router?</h3>
+            <p>Treg Smart Router is a routing layer for AI agents that need people and company data. The agent calls one routed tool, such as <code>treg.people.email.find</code>, and Treg asks the providers for that job in turn until one returns a usable answer. One API key covers every provider.</p>
+          </div>
+          <div>
+            <h3>How does Smart Router choose a provider?</h3>
+            <p>Treg benchmarks providers on the same test cases for each task and input, such as finding a work email from a name and company domain. Router Pro, the default, asks the providers that answer best first. If a provider misses or fails, the call moves on to the next one, up to a spending cap of $1 per call unless you set another.</p>
+          </div>
+          <div>
+            <h3>What is the difference between Router Pro and Router Flash?</h3>
+            <p>Router Pro is the default and goes for the best answer. It asks the best-scoring providers first and, on the inputs it covers, checks a found email or phone number before returning it. Router Flash runs the same lookup tuned for price, without that check. Add <code>:flash</code> to the tool name to use it.</p>
+          </div>
+          <div>
+            <h3>How much does Smart Router cost?</h3>
+            <p>There is no subscription and no per-seat fee. Each call is billed at the provider's own rate, and Treg adds no markup. A routed call that tries several providers pays each one that charges, including for a miss when that provider bills misses. A new verified account gets $1.00 of free credit once.</p>
+          </div>
+          <div>
+            <h3>How does Smart Router compare with Clay?</h3>
+            <p>In Treg's offline replay of Dec 16, 2026, Router Pro scored higher than Clay on {ROUTER_HIGHER} of {ROUTER_PAIRS} task and input pairs and tied on {ROUTER_TIED}. It cost less per correct result on {ROUTER_CHEAPER} of {ROUTER_PAIRS}. Treg ran the test itself, and some routes were experimental or tuned on the test cases, so read the methodology before relying on one number.</p>
+          </div>
+          <div>
+            <h3>How is the quality score calculated?</h3>
+            <p>For email, phone and company enrichment, the score is the percentage of correct results minus the percentage of wrong ones, and a miss scores zero. People enrichment scores job title, employer and location. Cost per correct result divides all charges by the number of correct results. The charges include verification fees and whatever a data provider charged for a lookup that found nothing.</p>
+          </div>
+          <div>
+            <h3>Which tasks does the benchmark cover?</h3>
+            <p>Finding a work email, a personal email or a phone number, enriching a person, finding people, finding companies and enriching a company. Each task is measured separately for each input, such as a LinkedIn URL, a work email or a name and company domain.</p>
+          </div>
+          <div>
+            <h3>How do I try Smart Router with my own agent?</h3>
+            <p>Get a free API key, then ask your coding agent to read <a href="/llms.txt">{BASE}/llms.txt</a> and run a cost and quality test against the provider you use today. It works in Claude Code, Codex, OpenClaw, Hermes, OpenCode and Pi.</p>
+          </div>
         </div>
       </section>
     </main>

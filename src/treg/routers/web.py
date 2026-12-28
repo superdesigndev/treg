@@ -22,7 +22,7 @@ from sqlmodel import select
 import yaml
 
 from ..timeutil import utcnow_naive as _utcnow_naive
-from .. import adsconv, agent_pages, analytics, client_ip, oauth_providers
+from .. import adsconv, agent_pages, analytics, client_ip, oauth_providers, router_page
 from ..domain import referrals
 from ..domain.catalog import store as catalog_store
 from ..domain.identity import session as sess
@@ -4366,6 +4366,7 @@ async def treg_router_page(
     """Public Smart Router benchmarks with the homepage's session-aware navigation."""
     signed_in = bool(treg_session and await user_from_session(treg_session, db))
     response = _static_page("treg-router.html", request, {
+        **router_page.fill(get_settings().public_url.rstrip("/")),
         "{SIGN_IN_LINK}": "" if signed_in else '<a href="/app?ref=treg-router">Sign in</a>',
         "{START_HREF}": "/app" if signed_in else "/app?ref=treg-router",
         "{START_LABEL}": "Open dashboard" if signed_in else "Setup",
