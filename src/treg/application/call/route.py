@@ -93,10 +93,10 @@ The parent's audit row names the child whose answer the caller received
 read with `archive.load_terminal_responses`; the polls' own rows carry no archive link), an
 upgrade's own served child `:u:r<m>`, under a merge the answer whose body is `raw` (not
 `served_by`, the first contributor). It names a child only when that child's body is the `raw`
-returned: a miss or failure names none, nor does an answer the router wrote itself (a declared-miss
-status, a failed async task, a non-JSON body: `raw` is `{}`), nor an answer over `SERVED_CHECK_MAX`
-(not checked, to keep the call path's cost bounded), nor an answer whose value the re-serialized
-`raw` changes (a float past 15 significant digits, a repeated key), nor a pending call's submission
+returned, including a provider's own miss body. A failure or miss without a body names none,
+nor does an answer the router wrote itself (a declared-miss status, a failed async task, a non-JSON
+body), nor an answer over `SERVED_CHECK_MAX`, nor one whose JSON value the router cannot verify
+after re-serialization (a rounded number, a repeated key), nor a pending call's submission
 ticket (the answer later filed under that ref is not what was delivered), nor an answer an overflow
 aggregator served (its row shares the child's ref with the direct attempt's). So NULL means no
 usable link was recorded, not that no answer was served; rows written before 0127 are NULL too.
@@ -1708,10 +1708,9 @@ def _child_input(parent, ep: dict, query: dict[str, str], body: dict,
 # A routed call parses each child's answer, so it holds the whole of it, as settlement does: an
 # anonymous or own-key child would otherwise stream any size into memory.
 ROUTED_BODY_MAX = 8 * 1024 * 1024
-# The largest answer the router checks before linking it (`_delivered_as_received`). The check
-# parses the body again on the request path; past this size it would cost more than a millisecond
-# of event-loop time, so a larger answer is served exactly as before and simply not linked.
-SERVED_CHECK_MAX = 64 * 1024
+# The stdlib JSON parser holds the GIL, so a thread would still pause the event loop.
+# Keep this inline check well below archive_max_body_bytes. Larger answers go unlinked.
+SERVED_CHECK_MAX = 256 * 1024
 
 
 class _ChildTooLarge(Exception):
@@ -3640,29 +3639,57 @@ def _note_call(parent: CallContext, plan: Plan, cand: Candidate, child: CallCont
     _summarize(parent, route_rule=route)
 
 
-class _DuplicateKey(ValueError):
+class _Inexact(ValueError):
     pass
 
 
 def _unique_keys(pairs: list) -> dict:
-    keys = [k for k, _ in pairs]
-    if len(set(keys)) != len(keys):
-        raise _DuplicateKey(keys)
-    return dict(pairs)
+    out = dict(pairs)
+    if len(out) != len(pairs):
+        raise _Inexact("duplicate key")
+    return out
+
+
+def _exact_float(text: str) -> float:
+    value = float(text)
+    if not math.isfinite(value):
+        raise _Inexact("non-finite number")
+    spelling = repr(value)
+    if spelling != text and Decimal(spelling) != Decimal(text):
+        raise _Inexact("rounded number")
+    return value
+
+
+def _no_constant(text: str):
+    raise _Inexact(text)
+
+
+def _same_json(received, doc) -> bool:
+    """Python equality alone treats true as 1 and false as 0, even inside containers."""
+    kind = type(received)
+    if kind is not type(doc):
+        return False
+    if kind is dict:
+        if len(received) != len(doc):
+            return False
+        for key, value in received.items():
+            if key not in doc or not _same_json(value, doc[key]):
+                return False
+        return True
+    if kind is list:
+        return len(received) == len(doc) and all(map(_same_json, received, doc))
+    return received == doc
 
 
 def _delivered_as_received(raw: bytes, doc) -> bool:
-    """Whether the `raw` this call delivers (`doc` serialized again by `_json`) has the same value
-    as the provider's bytes, read exactly: numbers as Decimal, any encoding `json.loads` accepts,
-    and no repeated key (parsing keeps only the last). A float past 15 significant digits
-    (`9007199254740993.0` comes back `...992.0`), an overflow (`1e400` as `Infinity`) or a dropped
-    duplicate fails it. Only then does an archived copy of these bytes stand for what the caller
-    received (`CallRecord.served_content_hash`). Never raises: anything it cannot decide is False,
-    which costs the link, never the call."""
+    """Only link a child whose JSON survives delivery as `raw`. `child_outcome` supplies a
+    json.loads tree and `_json` writes floats with repr, so check that spelling as we parse."""
     try:
-        received = json.loads(raw, parse_float=Decimal, object_pairs_hook=_unique_keys)
-        delivered = json.loads(jsontext.dumps_bytes(doc, separators=(",", ":")), parse_float=Decimal)
-        return bool(received == delivered)
+        # json.loads(bytes) uses surrogatepass. Invalid literal surrogates can merge when escaped.
+        text = raw.decode(json.detect_encoding(raw))
+        received = json.loads(text, parse_float=_exact_float, parse_constant=_no_constant,
+                              object_pairs_hook=_unique_keys)
+        return _same_json(received, doc)
     except Exception:  # noqa: BLE001 - an undecidable body only loses its link
         return False
 
