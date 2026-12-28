@@ -83,8 +83,13 @@ operator serving the raw ASGI app must run the upgrade command on every release.
 - `infra.money_trace_runner` runs on every role regardless of analytics settings; it stops after
   money-producing background work drains. Its records are defined in
   [data-model](data-model.md#product-analytics-writer-analyticspy).
-- `infra.loop_stall` runs in every web worker's lifespan. The loop only stamps a heartbeat and,
-  when a beat comes `STALL_SECONDS` after the last, queues that gap: every such gap is one
+- Each web worker collects and freezes the startup heap just before serving, so full collections
+  skip long-lived startup objects. Only the lifespan that froze it unfreezes it on exit.
+  Freezing again while serving would also pin objects created by requests.
+- `infra.loop_stall` starts after that collection. Once a minute per worker, `loop_lag` reports the
+  longest delay beyond the heartbeat interval (`max_lag_ms`), the number of delays over 100 ms
+  (`over_100ms`), and the count and longest duration of generation-2 collections (`full_gc_count`,
+  `max_gc_ms`). The loop also queues each gap of at least `STALL_SECONDS` between beats as one
   `loop_stall_end`, measured on the loop's own clock (the stall plus at most one heartbeat), even
   when nothing saw it in progress. A daemon thread writes `loop_stall` with the loop thread's stack
   once the stamp is `STALL_SECONDS` old. Lines go straight to the stderr descriptor, not through

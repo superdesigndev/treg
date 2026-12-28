@@ -8,6 +8,7 @@ minute per credential, and each refusal a few seconds; a slow read is a 503.
 from __future__ import annotations
 
 import asyncio
+import gc
 import json
 import re
 
@@ -96,9 +97,12 @@ async def test_its_lifespan_starts_and_stops(clients, forwarding, monkeypatch):
         trimming.set()
     monkeypatch.setattr(bootstrap_sponsored, "trim_idle_connections", trim)
     app = create_sponsored_app()
+    before = gc.get_freeze_count()
     async with app.router.lifespan_context(app):
+        assert gc.get_freeze_count() > before
         assert not app.state.http.is_closed
         await asyncio.wait_for(trimming.wait(), 1)
+    assert gc.get_freeze_count() == 0
     assert app.state.http.is_closed
 
 

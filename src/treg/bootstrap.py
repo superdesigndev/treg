@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import asyncio
+import gc
 import json
 import logging
 import re
+import sys
 import time
-from collections.abc import Sequence
-from contextlib import asynccontextmanager, nullcontext
+from collections.abc import Iterator, Sequence
+from contextlib import asynccontextmanager, contextmanager, nullcontext
 from copy import copy
 from pathlib import Path
 from typing import Literal
@@ -932,6 +934,21 @@ def upstream_http_client() -> httpx.AsyncClient:
     )
 
 
+@contextmanager
+def frozen_startup_heap() -> Iterator[None]:
+    # CPython 3.12 puts immortal tuples in the permanent generation on its own.
+    # An explicit freeze also takes sys.modules out of the generations gc.get_objects() visits.
+    if gc.get_freeze_count() and not any(obj is sys.modules for obj in gc.get_objects()):
+        yield
+        return
+    gc.collect()
+    gc.freeze()
+    try:
+        yield
+    finally:
+        gc.unfreeze()
+
+
 def _lifespan(role: AppRole):
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -989,7 +1006,6 @@ def _lifespan(role: AppRole):
             )
             # Local transaction diagnostics run even when the analytics transport is disabled.
             trace_runner = start_money_trace(role=role)
-            stall_watch = start_loop_stall_watch()
             # The pruner (profit-shaped shelf clearing — see archive.prune_once): runs wherever the
             # archive records, bounded per pass; archive_prune_batch=0 disables it.
             prune_task = (
@@ -1030,11 +1046,11 @@ def _lifespan(role: AppRole):
                 from .infra import stack_sample
                 sample_task = asyncio.create_task(stack_sample.run(
                     settings.stack_sample_at, settings.stack_sample_s, settings.stack_sample_hz))
+            stall_watch = None
             try:
-                if role == "control" or _mcp is None:
-                    yield
-                else:
-                    async with _mcp.mcp_lifespan():
+                async with _mcp.mcp_lifespan() if mcp_reader_bound else nullcontext():
+                    with frozen_startup_heap():
+                        stall_watch = start_loop_stall_watch()
                         yield
             finally:
                 try:
