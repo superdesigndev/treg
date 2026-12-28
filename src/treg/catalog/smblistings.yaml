@@ -25,7 +25,6 @@ defaults:
 endpoints:
   - id: smblistings.companies.for_sale.search
     capability: companies.for_sale.search
-    platform: companies
     domain: acquisitions
     scope: any_account
     method: GET
@@ -85,7 +84,6 @@ endpoints:
 
   - id: smblistings.companies.for_sale.new
     capability: companies.for_sale.new
-    platform: companies
     domain: acquisitions
     scope: any_account
     method: GET
@@ -111,7 +109,6 @@ endpoints:
 
   - id: smblistings.companies.for_sale.detail
     capability: companies.for_sale.detail
-    platform: companies
     domain: acquisitions
     scope: any_account
     method: GET
