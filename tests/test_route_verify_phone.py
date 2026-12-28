@@ -17,7 +17,7 @@ from treg import audit
 from treg.api import app
 from treg.application.call import route as call_route
 from treg.application.call import service as call_service
-from treg.application.call.types import UpstreamResponse
+from treg.application.call.types import CallContext, CallInput, UpstreamResponse
 from treg.config import get_settings
 from treg.domain.catalog import store as catalog_store
 from treg.domain.catalog.routing import paths as P
@@ -162,9 +162,8 @@ async def test_an_hlr_error_is_no_check_and_costs_nothing(clients: AsyncClient, 
 async def test_a_number_not_written_internationally_is_never_sent(phone):
     async def never(child, client):
         raise AssertionError("no call may be made")
-    parent = type("P", (), {})()
-    parent.call_ref, parent.meta = "c1", None
-    parent.input = type("I", (), {"raw_headers": (), "caller": None, "client_ip": "", "catalog_only": False})()
+    call = CallInput(method="POST", raw_rest=FIND, raw_headers=(), query_items=(), raw_query="", body=None, caller=None)
+    parent = CallContext(input=call, call_ref="c1", meta=None)
     check = catalog_store.load().contracts["people.phone.find"].check
     v, cost = await call_route._run_check(parent, check, {"phone": phone}, None, [], never, None)
     assert v == {"verdict": "unknown", "checked": False, "served_by": None, "cost_micro": 0,

@@ -242,10 +242,13 @@ responses on all four paths and checks that retired calls never reach a provider
   defaults to zero. A stable caller hash assigns that share to treatment and the next equal
   share, up to the remaining callers, to control. Only treatment limits each async wait to
   the time left in the routed parent's `TREG_MCP_EMAIL_DEADLINE_S` budget (55 seconds by
-  default). Earlier attempts count toward it.
-  The walk keeps its candidates and synchronous timeouts. Submissions and polls already under
-  way finish normally. At zero time left, an accepted task goes straight to the usual pending
-  receipt. Both groups queue [`mcp_routed_deadline`](data-model.md#product-analytics-writer-analyticspy)
+  default). Earlier attempts count toward it. With less than one minimum poll interval
+  left, the walk skips further async candidates once a non-skipped attempt exists. It can
+  still try synchronous candidates with their usual timeouts. A check that cannot start
+  for lack of time leaves the hit intact with `checked: false` and `reason: budget_exhausted`.
+  A pending check preserves the advice on an unverified hit. Submissions and polls already
+  under way finish normally. An accepted task with no time left to poll goes straight to the
+  pending receipt. Both groups queue [`mcp_routed_deadline`](data-model.md#product-analytics-writer-analyticspy)
   on fresh calls.
 - On `/mcp/`, metered deferred async submissions and routed pending (`202`) calls carry
   `X-Treg-Reserved-Micro` from `/call/` and surface that hold as `reserved_usd` on `call` and
@@ -253,6 +256,9 @@ responses on all four paths and checks that retired calls never reach a provider
   stay in `cost_usd`). Direct deferred calls still send `X-Treg-Cost-Micro` for HTTP/CLI callers.
 - Team `call` and the JSON branch of `call_media` expose a pending `async_task` from the async
   descriptor and submission. Native audio and submissions that already finished omit it.
+  A routed 202 also repeats the task guidance in the top-level `hint` when that field is
+  free, so an empty output is understood as pending. This takes priority over review and
+  feedback invitations.
 - Team `call` and `call_media` lift `X-Treg-Opted-Out-Rows` into `opted_out_rows`: the rows the
   people opt-out took out of the answer ([suppression](suppression.md#enforce-mode)).
   For a static catalog poll, the receipt suggests `task_status` with the submission's `call_id`

@@ -28,10 +28,10 @@ class AsyncResult:
 
 
 Poll = Callable[[str, int], Awaitable[tuple[UpstreamResponse, bytes]]]
+MIN_POLL_INTERVAL_S = 0.05
 
 # Withheld results that release the task: a listed person, or a result the check cannot read.
 _TASK_RELEASED = frozenset({"opted_out_answer", "suppression_answer_unreadable"})
-_MIN_POLL_INTERVAL_S = 0.05
 
 
 async def await_terminal(
@@ -57,12 +57,12 @@ async def await_terminal(
     # A provider that asks callers to stop polling sooner (`max_age`) bounds every waiter.
     timeout_s = min(timeout_s, asynctasks.max_age(descriptor).total_seconds())
     deadline = time.monotonic() + max(0.0, timeout_s)
-    interval = max(_MIN_POLL_INTERVAL_S, float(descriptor.get("interval") or 2))
+    interval = max(MIN_POLL_INTERVAL_S, float(descriptor.get("interval") or 2))
     attempt = 0
     last_detail = ""
     while True:
         remaining = deadline - time.monotonic()
-        if remaining < _MIN_POLL_INTERVAL_S:
+        if remaining < MIN_POLL_INTERVAL_S:
             return AsyncResult("pending", extracted.task_id, detail=last_detail)
         # Poll once at the deadline after a short final sleep instead of returning pending unchecked.
         final_poll = remaining <= interval

@@ -1132,12 +1132,16 @@ request for the view alone cannot establish exposure: even JSON clients request 
 
 Events that identify a call use `call_ref`.
 
-`mcp_routed_deadline` measures non-replayed team `call` replies for the unqualified
-`treg.people.email.find` ID in the two `mcp_email_deadline_rate` groups (off at zero).
+`mcp_routed_deadline` measures non-replayed team `call` replies for the default order of
+`treg.people.email.find` in the two `mcp_email_deadline_rate` groups (off at zero).
 It records `arm`, `endpoint_id`, `budget_s` (null in control), `elapsed_ms`, `status_code`,
-non-skipped `attempts`, `async_polls`, `route_outcome` and the router's nullable `hit`.
-`budget_exhausted` means a shortened wait returned pending, including a wait that began
-with no time left. The event omits call and task IDs, inputs and answers.
+non-skipped `attempts`, `served_by` (the serving endpoint or null), `route_outcome` and the
+router's nullable `hit`. `async_polls` counts all polls including nested checks.
+`final_async_polls` counts only the last async attempt on the root route.
+`async_skipped_budget` counts async candidates skipped for lack of time.
+`check_pending` and `check_reason` describe the returned verification (false and null
+when absent). `budget_exhausted` means a shortened wait returned pending or the budget
+prevented a new async attempt or check. The event omits call and task IDs, inputs and answers.
 
 `mcp_call_refused` counts preflight and forward refusals by fixed `failure_kind` and recognized
 `variant`. A malformed `call.response_fields` selection has `failure_kind="invalid_projection"`.

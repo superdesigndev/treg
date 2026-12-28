@@ -564,7 +564,11 @@ class CallContext:
     routed_async_wait_started: float | None = None
     routed_attempts: int = 0
     routed_async_polls: int = 0
+    routed_final_async_polls: int = 0
+    routed_async_skipped_budget: int = 0
     routed_budget_exhausted: bool = False
+    routed_check_pending: bool = False
+    routed_check_reason: str | None = None
     # A routed parent's served child (`CallRecord.served_call_ref`): set by the router before it
     # writes the parent row; a routed `:u` upgrade's own value is read back by its parent.
     served_call_ref: str | None = None
