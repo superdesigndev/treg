@@ -156,6 +156,10 @@ cannot split them while both use one role.
   instance that has those downgrades; rolling forward resumes at the revision that failed. A
   revision that only drops a constraint the old code never relied on can stay applied: revert the
   code with a forward commit that keeps the revision file, never by deleting it.
+- **Numbers only go up.** A new revision's number must be higher than every one already shipped, a
+  gap in the numbers included: renumber a waiting revision, not only its `down_revision`. A build
+  whose head is `0174` takes a database stamped `0173` that it does not know for a wrong stamp, not
+  for a newer schema, and refuses to start.
 - **Revision-only schema.** An autogenerate drift guard requires Alembic head and
   `SQLModel.metadata` to match exactly. `reset_db()` uses `create_all` only to build a missing test
   schema and stamps it at head.
@@ -268,6 +272,9 @@ setup ([multi-tenancy](../architecture/multi-tenancy.md#the-team-snapshot)). A b
    Search the log of each service, and of the last run of each scheduled job, for it: `schema` must be
    `0174` or later in all of them, and no process that started before the release may still run (an
    old web process draining, a long worker run).
+   Do not skip this step. While an older process still changes setups, a call can for up to 60 seconds
+   go through that a new deny rule should stop, or be charged on the platform's key although the
+   team has just added its own.
 3. Confirm that nobody changes `tool`, `secret`, `capabilitypin` or `denyrule` with SQL sent outside
    a treg `Session`. An operator's own repair tool must refuse them, or run
    `team_config_version.MOVE_EVERY_TEAM` in the same transaction.

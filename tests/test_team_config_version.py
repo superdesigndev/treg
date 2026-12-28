@@ -248,6 +248,40 @@ async def test_the_guard_names_a_write_that_goes_around_the_session(rows):
     guard.unmoved.clear()
 
 
+async def test_a_savepoint_held_open_until_the_sessions_own_commit_moves_the_version(rows):
+    """As several writers hold one: `Session.commit()` ends the savepoint first."""
+    async def held(db):
+        await db.begin_nested()
+        db.add(DenyRule(org_id=1, host="inner.example"))
+        await db.flush()
+
+    assert await _moved_by(held) == TEAM_1
+
+
+async def test_the_guard_names_a_savepoint_left_open_at_the_end_of_a_begin_block(rows):
+    """There SQLAlchemy commits the savepoint's rows without telling the listener which of the two
+    ends, so the version stays. `test_no_session_is_committed_by_a_begin_block` keeps it out."""
+    async with session_maker() as db:
+        async with db.begin():
+            await db.begin_nested()
+            db.add(DenyRule(org_id=1, host="inner.example"))
+            await db.flush()
+    assert len(guard.unmoved) == 1 and "INSERT INTO denyrule" in guard.unmoved[0]
+    guard.unmoved.clear()
+
+
+def test_no_session_is_committed_by_a_begin_block():
+    # A key's last-used stamp: one update(), no savepoint, none of these tables.
+    allowed = {"application/callers.py": 1}
+    found: dict[str, int] = {}
+    for path in SRC.rglob("*.py"):
+        for receiver in re.findall(r"([\w.()]+)\.begin\(", path.read_text()):
+            if "alembic" not in path.parts and re.search(r"(session\w*|\bdb|\bs)(\(\))?$", receiver):
+                name = str(path.relative_to(SRC))
+                found[name] = found.get(name, 0) + 1
+    assert found == allowed, "end a session with `await db.commit()`, which moves the version"
+
+
 def test_the_server_sends_no_hand_written_change_to_these_tables():
     offenders = []
     for path in SRC.rglob("*.py"):

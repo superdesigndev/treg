@@ -191,8 +191,10 @@ every `Session`, installed by `infra/db.py` so that no process can open a sessio
 - A team's row outlives the team: a number that started again could equal one still remembered.
 
 SQL sent outside a `Session` moves nothing. `tests/team_config_guard.py` fails any test whose code
-commits such a write, and a migration that changes these rows must run `MOVE_EVERY_TEAM`. A snapshot
-is also read again after `KEEP_S` (60 s) whatever its number says, which bounds a write nobody saw.
+commits such a write, and a migration that changes these rows must run `MOVE_EVERY_TEAM`. End a
+session with `await db.commit()`: a savepoint still open at the end of a `begin()` block commits its
+rows without moving the version, so a test keeps such blocks out of the code. A snapshot is also read
+again after `KEEP_S` (60 s) whatever its number says, which bounds a write nobody saw.
 
 **Bounds.** `MAX_TEAMS` and `MAX_BYTES` per process, least recently used out first. A team over
 `MAX_TEAM_BYTES` is not kept: its calls read the tables as before and it is tried again after
