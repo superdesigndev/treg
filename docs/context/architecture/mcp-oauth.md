@@ -451,8 +451,8 @@ showed the invitation and why it was dropped if suppressed (rendered `review` an
 events are sampled at `TREG_HINT_EVENT_SAMPLE_PERCENT` with `sample_weight`; `mark`, `custom` and
 suppressed events stay in full).
 Explicit `call_result` calls queue `mcp_call_result_called` with mode, outcome, projection use,
-field count, array limit and outline presence. Only a successful read includes the team's
-stored `call_ref` as `call_id`. When a call suggests alternative providers, `mcp_alternatives_suggested` records
+field count, array limit, outline presence and download metadata. Only a successful read includes
+the team's stored reference as `call_ref` and `call_id`. When a call suggests alternative providers, `mcp_alternatives_suggested` records
 `endpoint_id`, `capability`, `status_code`, `suggested_count` and the ordered `suggested_ids`.
 `balance`, `my_tools`, `resources_list` and `feedback` each
 queue one `mcp_<tool>_called` event per attempt, including authentication, scope and validation

@@ -116,7 +116,7 @@ from .config import PRIMARY_SLOT, Settings, get_settings, platform_setting_name
 from .ids import is_sponsored_call_id
 from .mcp_files import DownloadOut
 from .feedback_contract import (
-    FEEDBACK_DESCRIPTION, MARK_DESCRIPTION, REVIEW_ROWS_DESCRIPTION, FeedbackCategory, MarkBasis,
+    FEEDBACK_DESCRIPTION, MARK_DESCRIPTION, REVIEW_ROWS_DESCRIPTION, REVIEW_USEFULNESS, FeedbackCategory, MarkBasis,
     MarkVerdict, ReviewUsefulness,
 )
 from .domain.catalog.stats import EndpointObservationReader, call_band
@@ -172,7 +172,7 @@ def _uses_call_media(ep: dict) -> bool:
 
 
 def _is_usage_tool(name: Any) -> bool:
-    return name in ("balance", "my_tools", "resources_list", "feedback")
+    return name in ("balance", "my_tools", "resources_list", "feedback", "review")
 
 
 # The SDK can return an unstructured tool error either before or after invoking a tool.
@@ -573,10 +573,12 @@ class _SkillsGate:
         if skill_read and analytics.enabled():
             try:
                 token = _bearer_from_scope(ctx.request.scope) if ctx.request is not None else ""
+                _, team = _auth_kind(token)
                 name, user_agent = _host_of(ctx, headers)
                 host = printable_ascii(name) or user_agent
                 analytics.capture(caller_key(token) or "anonymous", "mcp_skill_read", {
                     **_ANON_MCP_PROPS,
+                    **({"team": team} if team else {}),
                     "mcp_caller": _mcp_caller_id(token),
                     "skill": uri.split("/")[2],
                     "host": host[:100],
@@ -1517,7 +1519,8 @@ def _capture_mcp_event(
             "auth_kind": auth_kind,
             **output_experiments.properties(arms),
             **properties,
-        }, groups={"team": team_slug} if team_slug else None)
+            **({"team": team_slug} if team_slug else {}),
+        })
     except Exception:  # noqa: BLE001 - telemetry must not interrupt the tool
         pass
 
@@ -1627,6 +1630,10 @@ def _capture_call_refused(
         elif scope is not None:
             token = _bearer_from_scope(scope)
             host = ("", Headers(raw=scope.get("headers", [])).get("user-agent", ""))
+        if tool == "review":
+            _capture_review(token, "review", arguments if ctx is not None else {},
+                            _ToolUsage(outcome=failure_kind), host=host)
+            return
         if tool not in _TEAM_CALL_TOOLS:
             outcome = "validation_error" if failure_kind == "invalid_arguments" else failure_kind
             _ToolUsage(outcome=outcome).capture(tool, token, started, host)
@@ -1837,7 +1844,7 @@ def _client_info(token: str, *, client_name: str, invites: bool = False) -> Clie
                       mcp_caller=_mcp_caller_id(token) or None)
 
 
-async def _call_grant(token: str, method: str, endpoint_id: str, *,
+async def _call_grant(token: str, method: str, endpoint_id: str, *, ctx: Context,
                       refused, variant: str | None = None) -> _Grant | dict:
     """The credential and team for this call, or the refusal to return before sending it."""
     try:
@@ -1850,7 +1857,9 @@ async def _call_grant(token: str, method: str, endpoint_id: str, *,
         reply = await mcp_calls.intake_saturated(
             mcp_calls.REQUESTS.build_request(method, url), exc,
             client=_client_info(token, client_name="mcp"))
-        return {**_call_receipt(endpoint_id, reply), "body": _body(reply.response)}
+        out = {**_call_receipt(endpoint_id, reply), "body": _body(reply.response)}
+        _measure_answer(ctx, None, reply, out, _Delivery("error"))
+        return out
     if problem:
         refused("org_lookup_failed", org_problem=problem)
         return problem
@@ -3004,18 +3013,59 @@ async def mark(
     return await _record_feedback(_bearer(ctx), feedback_app.MarkIn, body, feedback_app.mark_from, client="mcp")
 
 
+def _capture_review(token: str, channel: str, body: Any, usage: _ToolUsage, *,
+                    host: tuple[str, str] | None = None) -> None:
+    try:
+        body = body if isinstance(body, dict) else {}
+        ref, usefulness = body.get("call_id"), body.get("usefulness")
+        if isinstance(ref, str):
+            ref = ref.strip()
+        if usage.outcome not in ("inserted", "already_reviewed"):
+            ref = ref if isinstance(ref, str) and re.fullmatch(r"(?:sf1_)?[0-9a-f]{32}", ref) else None
+        outcome = usage.outcome if usage.outcome in ("inserted", "error") else "refused"
+        props = {
+            "review_channel": channel, "outcome": outcome, "sample_weight": 1.0,
+            "call_ref": ref,
+            "usefulness": usefulness if usefulness in REVIEW_USEFULNESS else None,
+            "has_reason": bool(body.get("reason")),
+        }
+        if isinstance(body.get("rows"), list):
+            props["rows"] = len(body["rows"])
+        if outcome != "inserted":
+            props["error_kind"] = usage.failure_kind or ("unexpected" if outcome == "error" else usage.outcome)
+        _capture_mcp_event("mcp_review_submitted", token, props, team_slug=usage.team_slug, host=host)
+    except Exception:  # noqa: BLE001
+        pass
+
+
+@contextmanager
+def _review_submission(token: str, channel: str, body: dict):
+    usage = _ToolUsage()
+    try:
+        yield usage
+    except TimeoutError:
+        usage.failure_kind = "timeout_unknown"
+        raise
+    finally:
+        _capture_review(token, channel, body, usage)
+
+
 async def _review_impl(
     call_id: str, usefulness: ReviewUsefulness, ctx: Context, reason: str | None,
     *, rows: list["MarkItemIn"] | None = None,
 ) -> ReviewOut:
-    if is_sponsored_call_id(call_id):
-        return {"detail": feedback_app.SPONSORED_NOT_REVIEWABLE}
-    token = _bearer(ctx)
+    if (entered := _call_tool_entered.get()) is not None:
+        entered[0] = True
+    token = _bearer(ctx) if ctx else ""
     body = {"call_id": call_id, "usefulness": usefulness, "reason": reason}
-    if rows:
-        body["rows"] = [row.model_dump(exclude_none=True) for row in rows]
-    return await _record_feedback(token, feedback_app.ReviewIn, body, feedback_app.review_from,
-                                  client="mcp")
+    with _review_submission(token, "review", body) as usage:
+        if is_sponsored_call_id(call_id):
+            usage.outcome = "sponsored"
+            return {"detail": feedback_app.SPONSORED_NOT_REVIEWABLE}
+        if rows:
+            body["rows"] = [row.model_dump(exclude_none=True) for row in rows]
+        return await _record_feedback(token, feedback_app.ReviewIn, body, feedback_app.review_from,
+                                      client="mcp", usage=usage)
 
 
 async def _feedback_impl(
@@ -3045,16 +3095,23 @@ async def _record_feedback(token: str, shape: type[BaseModel], body: dict, recor
         if usage is not None:
             usage.outcome = "org_error" if token else "missing_token"
         return _refusal(exc)
-    if usage is not None and isinstance(valid, feedback_app.FeedbackIn):
+    if usage is not None:
         usage.team_slug = caller.org.slug
-        usage.category = valid.category
+        if isinstance(valid, feedback_app.FeedbackIn):
+            usage.category = valid.category
     attribution = {} if client is None else {"client": client, "end_user": _caller_end_user.get()}
     try:
         out = await record(caller, valid, **attribution)
     except feedback_app.Refused as exc:
+        if usage is not None and isinstance(valid, feedback_app.ReviewIn):
+            usage.outcome = f"http_{exc.status_code}"
         return {"detail": exc.detail}
     if usage is not None:
-        usage.outcome = "ok"
+        if isinstance(valid, feedback_app.ReviewIn):
+            if isinstance(out, tuple) and len(out) == 2 and isinstance(out[1], bool):
+                usage.outcome = "inserted" if out[1] else "already_reviewed"
+        else:
+            usage.outcome = "ok"
     return out[0] if isinstance(out, tuple) else out
 
 
@@ -3306,6 +3363,7 @@ def _capture_catalog_get(
     cat: catalog_store.Catalog, raw_ep: dict[str, Any] | None, variant: str | None,
     arms: output_experiments.Arms, call_template_variant: str | None = None, plan_count: int | None = None,
     requested_limit: int | None = None, routed_providers_truncated: bool | None = None,
+    siblings_eligible: bool = False,
 ) -> None:
     if not analytics.enabled():
         return
@@ -3314,6 +3372,7 @@ def _capture_catalog_get(
             outcome=outcome, status_code=status_code, body=out, started=started, cat=cat, raw_ep=raw_ep,
             variant=variant, call_template_variant=call_template_variant if out and raw_ep else None,
             requested_limit=requested_limit, routed_providers_truncated=routed_providers_truncated)
+        props["siblings_eligible"] = siblings_eligible
         if plan_count is not None:
             props["routing_plan_count"] = plan_count
         discovery_events.capture(discovery_events.GET_EVENT, token, _asker(token, host, team_slug, arms),
@@ -3373,6 +3432,7 @@ async def _catalog_get_impl(
     base, variant = call_variant.read(endpoint_id)
     raw_ep = cat.by_id.get(base)
     team_slug = template_variant = plan_count = routed_truncated = None
+    siblings_eligible = False
 
     def finish(out: CatalogGetOut, outcome: str, status_code: int | None = None) -> CatalogGetOut:
         _capture_catalog_get(
@@ -3380,6 +3440,7 @@ async def _catalog_get_impl(
             host=host, token=token, team_slug=team_slug, cat=cat, raw_ep=raw_ep, variant=variant, arms=arms,
             call_template_variant=template_variant, plan_count=plan_count,
             requested_limit=limit, routed_providers_truncated=routed_truncated,
+            siblings_eligible=siblings_eligible,
         )
         return out
 
@@ -3479,8 +3540,10 @@ async def _catalog_get_impl(
             out["routing"] = _compact_routing(out["routing"])
         elif isinstance(out.get("siblings"), list):
             siblings = out["siblings"]
+            capped, total = _cap_siblings(siblings, ranked=ranked)
+            siblings_eligible = len(capped) < len(siblings)
             if arms.get("mcp_get_siblings") == "cap_10":
-                siblings, total = _cap_siblings(siblings, ranked=ranked)
+                siblings = capped
                 if total is not None:
                     out["siblings_total"] = total
             out["siblings"] = _compact_siblings(siblings, cat)
@@ -3636,6 +3699,7 @@ async def call(endpoint_id: str, params: dict | list | None = None,
         try:
             parsed = PriorReviewIn.model_validate(prior)
         except ValidationError:
+            _capture_review(_bearer(ctx), "prior", prior, _ToolUsage(outcome="validation_error"))
             parsed = None
         if parsed is not None:
             _start_prior(parsed, _bearer(ctx))
@@ -3668,11 +3732,12 @@ async def _submit_prior(prior: "PriorReviewIn", token: str) -> None:
     if prior.rows:
         body["rows"] = [row.model_dump(exclude_none=True) for row in prior.rows]
     try:
-        async with asyncio.timeout(PRIOR_TIMEOUT_S):
-            await _record_feedback(token, feedback_app.ReviewIn, body, feedback_app.review_from,
-                                   client=PRIOR_CLIENT)
-    except Exception:  # a prior review is best-effort: it can only be lost
-        logging.getLogger("treg.mcp").info("prior review not recorded", exc_info=True)
+        with _review_submission(token, "prior", body) as usage:
+            async with asyncio.timeout(PRIOR_TIMEOUT_S):
+                await _record_feedback(token, feedback_app.ReviewIn, body, feedback_app.review_from,
+                                       client=PRIOR_CLIENT, usage=usage)
+    except Exception as exc:  # noqa: BLE001 - prior reviews are best-effort
+        logging.getLogger("treg.mcp").info("prior review not recorded (%s)", type(exc).__name__)
 
 
 _IDEMPOTENCY_KEY_MAX = 200  # the server keeps this many characters (application/call/idempotency.py)
@@ -3861,7 +3926,7 @@ async def _call_impl(endpoint_id: str, params: dict | list | None = None,
     # "choose an org (send X-Treg-Org)" 400 — a header hint an MCP caller cannot act on.
     # `_resolve_org` honours the pinned/active team and, when there genuinely is no answer,
     # NAMES the teams so the agent can ask the human.
-    grant = await _call_grant(token, method, endpoint_id, refused=refused, variant=variant)
+    grant = await _call_grant(token, method, endpoint_id, ctx=ctx, refused=refused, variant=variant)
     if isinstance(grant, dict):
         return grant
     slug = grant.team
@@ -4077,8 +4142,9 @@ async def _call_impl(endpoint_id: str, params: dict | list | None = None,
             and not (headers or authorization_method or "content" in kw or "files" in kw)):
         _call_routed_guidance(out, r, cat, query_pairs, kw.get("json"), max_cost_usd=max_cost_usd)
     _call_alternatives_guidance(out, r, ep, outcome=outcome, token=token, slug=slug, ctx=ctx)
+    delivery = _Delivery("error")
     if r.is_success:
-        await _answer_files(out, reply, ctx=ctx, token=token)
+        delivery = await _answer_files(out, reply, ctx=ctx, token=token)
         if (isinstance(out["body"], _Binary) and _response_mime(r).startswith("audio/")
                 and not out.get("downloads") and reply.answer_copy is None):
             out["body"]["hint"] = ("For native MCP audio, use call_media(endpoint_id=..., body=...) with the "
@@ -4089,6 +4155,7 @@ async def _call_impl(endpoint_id: str, params: dict | list | None = None,
         _large_answer_hint(out, r, ctx)
     # Clients that truncate the reply still see the receipt and recovery guidance.
     out["body"] = out.pop("body")
+    _measure_answer(ctx, slug, reply, out, delivery)
     return out
 
 
@@ -5076,7 +5143,7 @@ async def _call_media_impl(
                                           "idempotency-key", "x-treg-meta", "x-treg-hints",
                                           "x-treg-end-user", "x-treg-mcp-caller", "x-treg-mcp-client",
                                           "x-treg-mcp-user-agent")}
-    grant = await _call_grant(token, "POST", endpoint_id, refused=refused, variant=variant)
+    grant = await _call_grant(token, "POST", endpoint_id, ctx=ctx, refused=refused, variant=variant)
     if isinstance(grant, dict):
         return CallToolResult(
             content=[TextContent(type="text", text=json.dumps(grant))],
@@ -5110,20 +5177,24 @@ async def _call_media_impl(
     _call_result_guidance(metadata, response, ep)
     mime = _response_mime(response)
     if response.is_success and mime.startswith("audio/"):
-        await _answer_files(metadata, reply, audio=True)
+        delivery = await _answer_files(metadata, reply, audio=True)
         content = [TextContent(type="text", text=json.dumps(metadata, ensure_ascii=False))]
         if response.content and len(response.content) <= audio_limit:
             content.insert(0, AudioContent(type="audio", data=base64.b64encode(response.content).decode(),
                                            mimeType=mime))
+            delivery = _Delivery("inline")
+        _measure_answer(ctx, grant.team, reply, metadata, delivery)
         return CallToolResult(content=content, structuredContent=metadata)
     document = _body(response, binary_size=reply.binary_size)
     _apply_async_receipt(metadata, response, document, cat, ep)
     _apply_opted_out_receipt(metadata, response)
     metadata["body"] = document
+    delivery = _Delivery("error")
     if response.is_success:
-        await _answer_files(metadata, reply, ctx=ctx, token=token)
+        delivery = await _answer_files(metadata, reply, ctx=ctx, token=token)
     _call_refusal_guidance(metadata, reply, ep)
     metadata["body"] = metadata.pop("body")
+    _measure_answer(ctx, grant.team, reply, metadata, delivery)
     return CallToolResult(
         content=[TextContent(type="text", text=json.dumps(metadata, ensure_ascii=False, default=str))],
         structuredContent=metadata, isError=response.status_code >= 400,
@@ -5242,27 +5313,66 @@ def _add_hint(out: dict, hint: str) -> None:
     out["hint"] = f"{out['hint']} {hint}" if out.get("hint") else hint
 
 
+class _Delivery(NamedTuple):
+    mode: str
+    lift_eligible: bool = False
+
+
+def _measure_answer(ctx: Context, slug: str | None, reply: mcp_calls.Reply,
+                    out: dict, delivery: _Delivery) -> None:
+    try:
+        if not analytics.enabled():
+            return
+        r = reply.response
+        body_bytes = reply.binary_size if reply.binary_size is not None else len(r.content)
+        files = len(out.get("downloads") or [])
+        ref = out.get("call_id")
+        ep = catalog_store.load().by_id.get(out["endpoint_id"].partition("?")[0])
+        keep = (body_bytes >= _CHAT_RESULT_ENVELOPE_BYTES or delivery.lift_eligible or files
+                or delivery.mode == "error" or out.get("upstream_failed")
+                or reply.binary_size is not None or isinstance(out.get("body"), _Binary)
+                or mcp_calls.binary_mime(_response_mime(r))
+                or (ep or {}).get("platform") in catalog_store.GENERATED_MEDIA_PLATFORMS)
+        weight = 1.0 if keep else analytics.sample_weight(
+            get_settings().mcp_answer_rendered_sample_percent, key=ref.partition(":")[0] if ref else None)
+        if weight is None:
+            return
+        # The stateless MCP transport runs the handler and the ASGI sender in separate tasks.
+        ctx.request_context.request.scope["treg.answer_rendered"] = (slug, _caller_host.get(), {
+            "call_ref": ref, "endpoint_id": ep["id"] if ep else None, "body_bytes": body_bytes,
+            "delivery_mode": delivery.mode, "lift_eligible": delivery.lift_eligible,
+            "files": files, "sample_weight": weight,
+        })
+    except Exception:  # noqa: BLE001
+        pass
+
+
 async def _answer_files(out: dict, reply: mcp_calls.Reply, *, ctx: Context | None = None,
-                        token: str = "", audio: bool = False) -> None:
+                        token: str = "", audio: bool = False) -> _Delivery:
     body, call_id = out.get("body"), out.get("call_id")
     binary = audio or isinstance(body, _Binary)
     r, org_id = reply.response, reply.files_org_id
     copy = reply.answer_copy
+    eligible = False
     if call_id and org_id is not None and reply.files_provider:
         if binary and copy is None and reply.binary_size is None and r.content:
             raw = platform_answer_mask(reply.files_provider).mask(r.content)
             copy = media_app.start_answer_copy(
                 org_id=org_id, call_id=call_id, content_type="application/octet-stream",
                 size=len(raw), body=raw, ttl_s=get_settings().answer_copy_ttl_s)
-        elif (isinstance(body, (dict, list)) and not binary and _interactive_host(ctx)
-              and output_experiments.arms(token).get("mcp_media_lift") == "lift"):
-            files = await mcp_files.lift(body, org_id=org_id, call_id=call_id, provider=reply.files_provider)
-            if files:
-                out["downloads"] = files
-                _add_hint(out, "Give the user the file URLs in downloads or save them with curl before expires_at.")
-                return
+        elif isinstance(body, (dict, list)) and not binary and _interactive_host(ctx):
+            try:
+                eligible = analytics.enabled() and mcp_files.lift_eligible(body, len(r.content))
+            except Exception:  # noqa: BLE001
+                pass
+            if output_experiments.arms(token).get("mcp_media_lift") == "lift":
+                files = await mcp_files.lift(body, org_id=org_id, call_id=call_id, provider=reply.files_provider)
+                if files:
+                    out["downloads"] = files
+                    _add_hint(out, "Give the user the file URLs in downloads or save them with curl before expires_at.")
+                    return _Delivery("lifted", eligible)
     if not binary and len(r.content) <= get_settings().archive_max_body_bytes:
-        return
+        return _Delivery("inline", eligible)
     if call_id and reply.replay_org_id is not None:
         ep = catalog_store.load().by_id.get(out["endpoint_id"].partition("?")[0])
         if ep and not answer_copy_forbidden(ep):
@@ -5272,16 +5382,17 @@ async def _answer_files(out: dict, reply: mcp_calls.Reply, *, ctx: Context | Non
             row = await asyncio.wait_for(asyncio.shield(copy), timeout=mcp_files.COPY_WAIT_S)
         except TimeoutError:
             _add_hint(out, f"Still saving. Check call_result(call_id={call_id!r}) for the download link.")
-            return
+            return _Delivery("error", eligible)
         except Exception:  # noqa: BLE001 - losing a download must not lose the paid answer
             row = None
         if row is not None:
             out["downloads"] = [mcp_files.download(row)]
             _add_hint(out, _DOWNLOAD_HINT)
-            return
+            return _Delivery("file" if binary else "stored", eligible)
     if binary:
         _add_hint(out, "Could not save the file. No download link was created." if copy is not None else
                   "File storage is unavailable or disabled for this call. Use the CLI or HTTP for raw bytes.")
+    return _Delivery("error" if binary or copy is not None else "inline", eligible)
 
 
 def _large_answer_hint(out: dict, r: httpx.Response, ctx: Context | None) -> None:
@@ -5474,10 +5585,20 @@ END_USER_CALLS_NOTE = (
     "An older one of theirs is still readable by its call_id.")
 
 
+def _file_class(mime: str) -> str:
+    mime = mime.partition(";")[0].strip().lower()
+    major, _, subtype = mime.partition("/")
+    if major in ("image", "video", "audio"):
+        return major
+    if subtype == "json" or subtype.endswith("+json"):
+        return "json"
+    return "pdf" if mime == "application/pdf" else "other"
+
+
 def _capture_call_result(
     token: str, *, started: float, slug: str | None, outcome: str, reading: bool, matched_call_id: str | None,
     offset: int, max_chars: int, page: dict | None, fields: list[str] | None,
-    max_items: int | None, has_outline: bool,
+    max_items: int | None, has_outline: bool, downloads: list[DownloadOut] | None,
 ) -> None:
     if not analytics.enabled():
         return
@@ -5486,9 +5607,20 @@ def _capture_call_result(
         if reading:
             from .application.call_history import RESULT_PAGE_MAX_CHARS
             limit = max(1, min(max_chars, RESULT_PAGE_MAX_CHARS))
+        files = downloads or []
+        indexes = []
+        for item in files:
+            token_path = urlsplit(item["url"]).path.rsplit("/", 1)[-1]
+            ref = media_app.answer_reference(media_app.token_from_path(token_path))
+            indexes.append(ref[1] if ref else -1)
         _capture_mcp_event("mcp_call_result_called", token, {
             "mode": "read" if reading else "list",
             "call_id": matched_call_id,
+            "call_ref": matched_call_id,
+            "has_download": bool(files),
+            "files": len(files),
+            "file_indexes": indexes,
+            "file_classes": [_file_class(item["mime_type"]) for item in files],
             "outcome": outcome,
             "paged": bool(reading and offset > 0),
             "has_more": page["next_offset"] is not None if reading and outcome == "ok" and page is not None else None,
@@ -5582,7 +5714,7 @@ async def _call_result_impl(call_id: str, limit: int, ctx: Context, *, offset: i
         if call_id:
             if not isinstance(body, dict):
                 return {"error": "could not read the call", "detail": body}
-            matched_call_id = body.get("call_ref")
+            matched_call_id = body.get("call_ref") or body.get("call_id")
             missing, truncated = [], []
             stored = body.get("stored")
             if stored is False and body.get("note") == "not stored yet: the async task is still pending":
@@ -5701,7 +5833,8 @@ async def _call_result_impl(call_id: str, limit: int, ctx: Context, *, offset: i
         _capture_call_result(token, started=started, slug=slug, outcome=outcome, reading=bool(call_id),
                              matched_call_id=matched_call_id if outcome == "ok" else None,
                              offset=offset, max_chars=max_chars, page=page, fields=fields, max_items=max_items,
-                             has_outline=bool(result.get("outline")))
+                             has_outline=bool(result.get("outline")),
+                             downloads=result.get("downloads") if outcome == "ok" else None)
 
 
 async def _call_history(caller: Caller, end_user: str | None, call_id: str | None, **page) -> tuple[int, Any]:
@@ -6247,7 +6380,22 @@ class RequireAuthForProtectedTools:
                 return consumed_messages.pop(0)
             return await receive()
 
-        return await self.app(scope, replay, send)
+        payload_bytes = 0
+
+        async def before_gzip(message):
+            nonlocal payload_bytes
+            if message["type"] == "http.response.body" and "treg.answer_rendered" in scope:
+                payload_bytes += len(message.get("body", b""))
+                if not message.get("more_body", False):
+                    slug, host, props = scope.pop("treg.answer_rendered")
+                    try:
+                        _capture_mcp_event("mcp_answer_rendered", _bearer_from_scope(scope),
+                                           {**props, "payload_bytes": payload_bytes}, team_slug=slug, host=host)
+                    except Exception:  # noqa: BLE001
+                        pass
+            await send(message)
+
+        return await self.app(scope, replay, before_gzip)
 
     async def _refuse_non_post(self, scope, receive, send) -> None:
         """Challenge like a POST, else 405: the stateless transport has no GET stream or session."""

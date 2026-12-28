@@ -1900,16 +1900,25 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                           {"archive_body_write": get_settings().archive_body_write},
                           groups={"team": audit_slug})
 
+    def _result_diagnostics(result: catalog_results.Result | None) -> None:
+        result_aware = catalog_results.has_result_rules(mk.endpoint_id)
+        state = result.state if result else "unknown"
+        cache_diagnostics.update(
+            result_state=state,
+            result_reason=result.reason if result else "async_submission",
+            cache_result_policy="hit_miss" if result_aware else "legacy",
+            cache_admission=("eligible" if state == "found" else state) if result_aware else "not_applicable")
+
     def _overflow_event(props: dict, outcome, charged: int) -> dict:
-        """What a caller rescued by overflow actually experienced: the child's answer at the
-        aggregator's price, tier platform-overflow. The direct attempt keeps its own DB row (the
-        child has one too, on the same call_ref); the dashboard sees ONE event per request, and
-        not a refusal for a request that was answered (2,012 of one night's 4,455 "refusals" were)."""
+        """Both attempts have audit rows, but the product event describes the answer served."""
         status = outcome.response.status
+        result = catalog_results.classify(mk.endpoint_id, status, outcome.body)
+        _result_diagnostics(result)
+        props.pop("failure_kind", None)
         # The root request log, too, reports the answer the caller got, not the direct attempt.
         request.context.credential_tier, request.context.refused_by = "platform-overflow", None
         return props | {"status_code": status, "outcome": _outcome(status, None, answered=True),
-                        "refused_by": None, "tier": "platform-overflow",
+                        "refused_by": None, "tier": "platform-overflow", "hit": result.hit,
                         "served_via": f"overflow:{outcome.aggregator}", "charged_micro": charged,
                         "observed_micro": outcome.observed_micro if outcome.observed_micro is not None else charged,
                         "response_bytes": len(outcome.body)}
@@ -2951,7 +2960,7 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
         platform_failed = (response.status >= 400 or account_out_2xx) and mk.tier == "platform"
         may_overflow = platform_failed and not mk.sponsored
         from ...domain.catalog.results import FAILED as FAILED_OUTCOME
-        from ...domain.catalog.results import classify, has_result_rules, judged_outcome, verdict
+        from ...domain.catalog.results import classify, judged_outcome, verdict
         from ...domain.catalog.routing import health as health_rules
 
         # The submission is only a task ticket. Its contact verdict is learned from the
@@ -2966,14 +2975,7 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
         if (judged is None and mk.tier == "platform" and capacity_signal is None
                 and health_rules.key_refused(mk.provider, response.status, body)):
             judged = FAILED_OUTCOME
-        result_aware = has_result_rules(mk.endpoint_id)
-        result_state = result.state if result else "unknown"
-        cache_diagnostics.update(
-            result_state=result_state,
-            result_reason=result.reason if result else "async_submission",
-            cache_result_policy="hit_miss" if result_aware else "legacy",
-            cache_admission=("eligible" if result_state == "found" else result_state)
-            if result_aware else "not_applicable")
+        _result_diagnostics(result)
         if not deferred and spooled_bytes is None and not served_hit and 200 <= response.status < 300:
             provider_cost = reported_charge.provider_cost_micro(
                 catalog_store.load().by_id.get(mk.endpoint_id), body)

@@ -1047,9 +1047,9 @@ answered (v2 did not run, the caller was rate limited, the judge timed out or fa
 The flags `free_only` and `daily_free_unsupported` describe the request. `daily_free_shown`,
 `daily_free_used_up_shown`, `daily_free_routed_shown` and `daily_free_template_shown` count marked
 rows, exhausted rows, marked routed rows and templates actually using `:free` on the returned page.
-Token-hashed MCP events set `$process_person_profile: false` and `$geoip_disable: true` even when
-grouped, because an OAuth token's digest changes on every refresh and each digest would become a
-person; they therefore carry no team group.
+Token-hashed MCP events set `$process_person_profile: false` and `$geoip_disable: true`. An OAuth
+token's digest changes on every refresh. These events use a plain `team` property when the slug
+is available because PostHog drops group associations on personless events.
 
 **Episode join.** A search, the gets after it and the call it led to join at analysis time: the same
 caller within a time window, where the call's `endpoint_id` or its capability is in the search's
@@ -1096,6 +1096,7 @@ Team MCP always strips string `title` annotations from the schemas in `tools/lis
 `mcp_get_siblings` and `mcp_media_lift`.
 With `mcp_get_siblings=cap_10`, `catalog_get` reports the full count in `siblings_total` when the
 sibling limit applies, and `catalog_get_called.siblings_count` counts the rows shown.
+`siblings_eligible` says whether the cap would remove any rows, including in control.
 With `mcp_media_lift=lift`, interactive clients can receive [download links](mcp-oauth.md#team-mcp-at-mcp)
 in place of embedded media in a JSON answer.
 Team discovery events and `_capture_mcp_event` carry the bearer's assignments when enabled,
@@ -1103,6 +1104,13 @@ including controls. CLI discovery events omit both MCP-only factors.
 Team `call`, `catalog_search` and `catalog_get` always encode dictionary replies as compact JSON
 text. Discovery events measure `response_bytes` as the compact UTF-8 size of the answer before
 `structuredContent` padding and MCP framing.
+
+`mcp_answer_rendered` measures the complete serialized MCP response before gzip in `payload_bytes`.
+`body_bytes` measures the original answer before lifting files or projecting fields. Both arms check
+`lift_eligible` by client, copy policy, embedded file signature and size before the arm decides delivery.
+Answers of at least 224 KiB, eligible answers, downloads, binary or generated media and errors
+stay in full. Other answers use `TREG_MCP_ANSWER_RENDERED_SAMPLE_PERCENT` (default 1, 100 keeps all),
+keyed by the base call reference. Sum `sample_weight` to estimate counts.
 
 The price factors in `routers/views/prices.py` apply to the CLI and team MCP.
 `routed_price_v2` replaces `routed_price`; enabling both invalidates the configuration. Control
@@ -1170,8 +1178,13 @@ in the tool result, with a fixed drop reason when it did not. Rendered `review` 
 events are sampled at `TREG_HINT_EVENT_SAMPLE_PERCENT` (default 1) with `sample_weight`; `mark`,
 `custom` and suppressed (`rendered=false`) events stay in full (`sample_weight = 1.0`).
 
-`mcp_call_result_called` records call history and result reads, including paging. A successful
-read records the authorized result's `call_ref` as `call_id`, even for a lookup by row number.
+`mcp_review_submitted` distinguishes `review` from `prior`. Only a new review counts as
+`inserted`. A duplicate is `refused` with `already_reviewed`, and a timeout is an error with
+unknown persistence. The event carries the rating, reason presence and row count without free text.
+
+`mcp_call_result_called` records call history and result reads, including paging, download presence,
+file count, indexes and media classes. A successful read records the authorized result's reference
+as both `call_ref` and `call_id`, even for a lookup by row number.
 Lists, invalid requests, misses and errors record null. The caller's lookup string stays private.
 `mcp_alternatives_suggested` records the failed
 catalog `endpoint_id`, its `capability` and `status_code`, plus `suggested_count` and ordered

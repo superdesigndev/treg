@@ -263,6 +263,15 @@ def is_answer_copy(row: Media) -> bool:
     return row.token.startswith(_ANSWER_PREFIX) or (row.object_key or "").startswith(ANSWER_KEY_PREFIX)
 
 
+def answer_reference(token: str) -> tuple[str, int] | None:
+    """Read a stored copy's call reference and file number without its bearer suffix."""
+    match = re.match(r"^a~([0-9a-f]{32})(?:-r([0-9]+))?~~(?:-f([0-9]))?_", token)
+    if not match:
+        return None
+    ref, attempt, index = match.groups()
+    return (f"{ref}:r{attempt}" if attempt else ref, int(index) if index else -1)
+
+
 def answer_url(row: Media) -> str:
     return f"{get_settings().public_url.rstrip('/')}/m/{row.token}{extension_for(row.content_type)}"
 

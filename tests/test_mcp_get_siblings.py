@@ -43,6 +43,7 @@ async def test_catalog_get_siblings_follow_http_ranking(clients, monkeypatch, po
             assert "siblings_total" not in answer
     props = await _props(posthog_events)
     assert props.get("exp_mcp_get_siblings") == arm
+    assert props["siblings_eligible"] is True
     assert props["siblings_count"] == len(expected)
 
 
@@ -67,7 +68,7 @@ async def test_cli_discovery_omits_mcp_sibling_arm(clients, monkeypatch, posthog
 
 
 @pytest.mark.parametrize("count", [0, 10])
-async def test_short_lists_keep_the_original_order_without_a_total(clients, monkeypatch, count):
+async def test_short_lists_keep_the_original_order_without_a_total(clients, monkeypatch, posthog_events, count):
     rows = [{"id": f"option-{i}", "kind": "routed" if i == 9 else "data"} for i in range(count)]
 
     async def answer(endpoint_id, reader, *, include_daily_free):
@@ -78,6 +79,7 @@ async def test_short_lists_keep_the_original_order_without_a_total(clients, monk
     async with paired_mcp_session() as client:
         text, structured = await _get(client, clients.headers["X-Treg-Token"], CHILD_ID)
     assert text["siblings"] == structured["siblings"] == rows
+    assert (await _props(posthog_events))["siblings_eligible"] is False
     assert "siblings_total" not in text and "siblings_total" not in structured
 
 

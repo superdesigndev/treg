@@ -300,6 +300,65 @@ async def test_mcp_review_relays_rows(clients):
     assert mark.items == [{'index': 1, 'field': 'title', 'verdict': 'stale'}]
 
 
+async def test_mcp_review_event_requires_a_new_review_and_omits_free_text(clients, monkeypatch, posthog_events):
+    from conftest import OUTPUT_AA
+    from test_mcp_directory import _call_tool, _rpc, paired_mcp_session
+    from treg.application import output_experiments
+
+    monkeypatch.setattr(get_settings(), 'output_experiments', OUTPUT_AA)
+    org = await seed(clients)
+    token = org['token']
+    slug = next(row['slug'] for row in (await clients.get('/orgs')).json() if row['org_id'] == org['org_id'])
+    args = {'call_id': 'review-call', 'usefulness': 'partly', 'reason': 'private explanation',
+            'rows': [{'index': 0, 'field': 'private_field', 'verdict': 'wrong'}]}
+    async with paired_mcp_session() as client:
+        for status in ('received', 'already_reviewed'):
+            result = await _call_tool(client, 'review', args, token)
+            assert result['status'] == status
+        mark = await _call_tool(client, 'mark', {
+            'call_id': 'review-call', 'basis': 'impression', 'items': args['rows']}, token)
+        assert 'mark_id' in mark
+        for invalid in ({'call_id': 'unknown'}, {'reason': ' '}, {'call_id': 'sf1_abc'}, {'usefulness': 'invalid'}):
+            await _rpc(client, 'tools/call', {'name': 'review', 'arguments': args | invalid}, token)
+    events = await posthog_events('mcp_review_submitted')
+    assert len(await rows()) == 1
+    assert [e['properties'].get('error_kind') for e in events] == [
+        None, 'already_reviewed', 'http_404', 'validation_error', 'sponsored', 'invalid_arguments']
+    assert [e['properties']['outcome'] for e in events] == ['inserted'] + ['refused'] * 5
+    p = events[0]['properties']
+    assert p['team'] == slug and p['review_channel'] == 'review' and p['call_ref'] == 'review-call'
+    assert p['usefulness'] == 'partly' and p['has_reason'] is True and p['rows'] == 1
+    assert p['exp_aa'] == output_experiments.arms(token)['aa'] and p['sample_weight'] == 1.0
+    assert p['$process_person_profile'] is False and p['$geoip_disable'] is True and '$groups' not in p
+    assert all(secret not in str(events) for secret in (token, 'private explanation', 'private_field'))
+
+
+async def test_review_errors_and_analytics_failure_are_independent(clients, monkeypatch, posthog_events):
+    from types import SimpleNamespace
+    from treg import mcp
+
+    org = await seed(clients)
+    ctx = SimpleNamespace(headers={'authorization': 'Bearer ' + org['token']})
+
+    async def failed_record(*args, **kwargs):
+        raise RuntimeError('private error')
+
+    with monkeypatch.context() as patch:
+        patch.setattr(mcp.feedback_app, 'review_from', failed_record)
+        with pytest.raises(RuntimeError, match='private error'):
+            await mcp.review('review-call', 'useful', ctx)
+    event, = await posthog_events('mcp_review_submitted')
+    assert event['properties']['outcome'] == 'error' and event['properties']['error_kind'] == 'unexpected'
+    assert 'private error' not in str(event) and await rows() == []
+
+    def fail_capture(*args, **kwargs):
+        raise RuntimeError('capture failed')
+
+    monkeypatch.setattr(mcp, '_capture_mcp_event', fail_capture)
+    assert (await mcp.review('review-call', 'useful', ctx))['status'] == 'received'
+    assert len(await rows()) == 1
+
+
 async def _call_schema(client, token):
     from test_mcp import _rpc
     await _rpc(client, 'initialize', {'protocolVersion': '2025-06-18', 'capabilities': {},
@@ -309,7 +368,7 @@ async def _call_schema(client, token):
 
 
 @pytest.mark.parametrize('rate', [0, 1])
-async def test_prior_review_rides_the_next_call_only_when_shown(clients, monkeypatch, rate):
+async def test_prior_review_rides_the_next_call_only_when_shown(clients, monkeypatch, posthog_events, rate):
     from test_mcp import _call_tool as team_call, mcp_session
 
     monkeypatch.setattr(get_settings(), 'mcp_prior_review_rate', rate)
@@ -321,12 +380,18 @@ async def test_prior_review_rides_the_next_call_only_when_shown(clients, monkeyp
         assert ('prior' in schema['properties']) is bool(rate)
         await team_call(client, 'call', {'endpoint_id': 'nope.search', 'prior': prior}, token=org['token'])
         await _priors_done()
+    events = await posthog_events('mcp_review_submitted')
     if rate:
+        event, = events
+        p = event['properties']
+        assert (p['review_channel'], p['outcome'], p['call_ref']) == ('prior', 'inserted', 'review-call')
+        assert p['rows'] == 1 and p['has_reason'] is False and p['usefulness'] == 'partly'
         row, = await rows()
         assert (row.client, row.usefulness) == ('mcp-prior', 'partly')
         mark, = await marks_for()
         assert mark.review_id == row.id and mark.items == [{'index': 0, 'field': 'email', 'verdict': 'wrong'}]
     else:
+        assert not events
         assert await rows() == [] and await marks_for() == []
 
 
@@ -351,7 +416,7 @@ async def test_a_bad_prior_review_never_fails_the_call(clients, monkeypatch):
     ({'call_id': 'review-call', 'usefulness': 'partly', 'rows': [{'row': 2, 'verdict': 'wrong'}]}, 1),
     ({'call_id': 'review-call', 'usefulness': 'great'}, 0),
 ])
-async def test_a_malformed_prior_review_is_dropped_and_the_call_runs(clients, monkeypatch, prior, rate):
+async def test_a_malformed_prior_review_is_dropped_and_the_call_runs(clients, monkeypatch, posthog_events, prior, rate):
     from test_mcp import _call_tool as team_call, mcp_session
 
     monkeypatch.setattr(get_settings(), 'mcp_prior_review_rate', rate)
@@ -363,6 +428,12 @@ async def test_a_malformed_prior_review_is_dropped_and_the_call_runs(clients, mo
         await _priors_done()
     assert with_prior == plain
     assert await rows() == []
+    events = await posthog_events('mcp_review_submitted')
+    assert len(events) == rate
+    if rate:
+        p = events[0]['properties']
+        assert (p['review_channel'], p['outcome'], p['error_kind']) == ('prior', 'refused', 'validation_error')
+        assert 'unreviewed' not in str(p) and 'x' * 201 not in str(p)
 
 
 async def _priors_done():
@@ -399,7 +470,7 @@ async def test_a_slow_prior_review_does_not_hold_the_call(clients, monkeypatch):
         await asyncio.gather(*list(mcp._PRIOR_TASKS), return_exceptions=True)
 
 
-async def test_the_real_submission_gives_up_after_its_timeout(clients, monkeypatch):
+async def test_the_real_submission_gives_up_after_its_timeout(clients, monkeypatch, posthog_events):
     import asyncio
     from treg import mcp
 
@@ -409,6 +480,9 @@ async def test_the_real_submission_gives_up_after_its_timeout(clients, monkeypat
         await asyncio.sleep(3600)
     monkeypatch.setattr(mcp, '_member', slow_member)
     await asyncio.wait_for(mcp._submit_prior(mcp.PriorReviewIn(call_id='c1', usefulness='useful'), 't'), 1)
+    event, = await posthog_events('mcp_review_submitted')
+    p = event['properties']
+    assert (p['review_channel'], p['outcome'], p['error_kind']) == ('prior', 'error', 'timeout_unknown')
 
 
 async def test_review_rows_spend_the_mark_allowance(clients, monkeypatch):

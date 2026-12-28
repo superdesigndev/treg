@@ -63,7 +63,7 @@ def _assert_event(captured, token, *, source="mcp", auth_kind="token", slug=None
     assert p["auth_kind"] == auth_kind
     assert captured["distinct_id"] == (caller_key(token) or "anonymous")
     assert p["mcp_caller"] == mcp._mcp_caller_id(token)
-    assert p.get("$groups") == ({"team": slug} if slug else None)
+    assert "$groups" not in p and p.get("team") == slug
     assert p["mcp_user_agent"] == user_agent
     assert p["mcp_client"] == client
     if duration:
@@ -514,6 +514,17 @@ async def test_media_preflight_and_sdk_validation(clients, posthog_events):
     assert PRIVATE_ID not in json.dumps(events)
 
 
+async def test_capture_mcp_event_prefers_resolved_team_and_omits_groups(posthog_events):
+    token = session.make_identity(1, org="pinned")
+    for slug in ("resolved", "", None):
+        mcp._capture_mcp_event(HINT, token, {}, team_slug=slug)
+    mcp._capture_mcp_event(HINT, "", {})
+    events = [e["properties"] for e in await posthog_events(HINT)]
+    assert [p.get("team") for p in events] == ["resolved", "pinned", "pinned", None]
+    assert "team" not in events[-1]
+    assert all("$groups" not in p and p["$geoip_disable"] and not p["$process_person_profile"] for p in events)
+
+
 async def test_disabled_capture_does_not_inspect_auth_or_catalog(monkeypatch):
     monkeypatch.setattr(get_settings(), "posthog_key", "")
 
@@ -553,7 +564,7 @@ async def test_tool_usage_success_and_missing_token(clients, posthog_events, too
     assert {k: p[k] for k in extra} == extra
     q = _assert_event(refused, "", auth_kind="anonymous")
     assert q["tool"] == tool and q["outcome"] == "missing_token"
-    common = {"$lib", "$process_person_profile", "$geoip_disable", "$groups", "archive_config", "build",
+    common = {"$lib", "$process_person_profile", "$geoip_disable", "team", "archive_config", "build",
               "source", "mcp_caller", "auth_kind", "mcp_client", "mcp_user_agent", "tool", "outcome", "duration_ms"}
     assert (p.keys() | q.keys()) == common | extra.keys()
     for private in (token, "caller-value", "private-filter", "private-call", "private.endpoint"):
@@ -588,7 +599,8 @@ async def test_alias_balance_usage(clients, posthog_events):
     assert set(out) == {"team", "team_name", "identity", "balance_micro", "balance_usd", "holds_micro"}
     event, = await posthog_events("mcp_balance_called")
     p = _assert_event(event, token, auth_kind="identity", slug=out["team"])
-    assert p["outcome"] == "ok" and not p.keys() & out.keys()
+    assert p["outcome"] == "ok" and p.keys() & out.keys() == {"team"}
+    assert p["team"] == out["team"]
     assert "failure_kind" not in p and "http_status" not in p
 
 
@@ -848,6 +860,8 @@ async def test_call_result_list_and_page_outcomes(clients, shadow, posthog_event
         p = _assert_event(captured, event_token, auth_kind=kind, slug=slug)
         assert tuple(p[key] for key in ("mode", "outcome", "paged", "has_more", "max_chars")) == expected
         assert p["call_id"] == (call_id if i in (1, 2) else None)
+        assert p["call_ref"] == p["call_id"]
+        assert not p["has_download"] and p["files"] == 0 and p["file_indexes"] == p["file_classes"] == []
         assert "caller-value" not in json.dumps(p) and "missing-call" not in json.dumps(p)
 
 
@@ -954,7 +968,7 @@ async def test_enabled_analytics_adds_no_queries_or_internal_requests(clients, m
     assert unknown["properties"]["variant"] == "free" and "caller-value" not in json.dumps(unknown)
     _assert_refusal(media["properties"], "unknown_argument", "call_media")
     for item in await posthog_events(RESULT):
-        assert item["properties"]["$groups"] == {"team": team["slug"]}
+        assert item["properties"]["team"] == team["slug"] and "$groups" not in item["properties"]
 
 
 async def test_balance_sampling_samples_only_ok_and_keeps_errors(clients, monkeypatch, posthog_events):
