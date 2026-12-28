@@ -761,12 +761,12 @@ class CallRecord(SQLModel, table=True):
     # own archived answer, or for an async provider the terminal answer filed under the ref
     # (`archive.load_terminal_responses`), is the delivered one only when its content hash is
     # `served_content_hash` below. Anything else is archive unavailable.
-    # NULL on every other row, on a routed miss or failure, when the router wrote `raw` itself (a
-    # declared miss status, a failed async task, a non-JSON body), when re-serializing `raw` changes
-    # its value (a float past 15 significant digits, a repeated key) or that cannot be told, on an
-    # answer over `route.SERVED_CHECK_MAX` (64 KiB, not checked on the call path), on a pending 202 (the caller got
-    # the submission ticket, not the answer later filed under its ref), on an answer an overflow
-    # aggregator served (its row and the direct attempt's share one ref), and on rows written before
+    # NULL on every other row, on a failure or miss with no provider body, when the router wrote
+    # `raw` itself (a declared miss status, a failed async task, a non-JSON body), when it cannot verify
+    # that `raw` preserves the JSON value (a rounded number, a repeated key), on an answer over
+    # `route.SERVED_CHECK_MAX` (256 KiB), on a pending 202 (the caller got the submission ticket,
+    # not the answer later filed under its ref), on an answer an overflow aggregator served
+    # (its row and the direct attempt's share one ref), and on rows written before
     # the column (0127). NULL means no usable link was recorded, never that no answer was served.
     # A logical reference only, never a foreign key: either row may be shed.
     served_call_ref: str | None = Field(default=None)

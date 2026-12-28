@@ -451,13 +451,12 @@ active" can once `callrecord` lets the old rows go. Run it before those rows are
   not `served_by`). It names a child only when that child's body is the `raw` returned, including
   a provider's own miss body. NULL on a miss with no provider body, on a failure, when the
   router wrote `raw` itself (a declared-miss status, a failed async
-  task, a non-JSON body), when re-serializing `raw` changes its value or that cannot be told
-  (`route._delivered_as_received`: the provider's bytes read exactly, numbers as Decimal, in any
-  encoding `json.loads` accepts and with no repeated key, against the delivered `raw` read back; a
-  float past 15 significant digits or a dropped duplicate key fails it, and so does a body the check
-  cannot read, which costs the link, never the call), on an answer over `route.SERVED_CHECK_MAX` (64
-  KiB: the check parses the body again on the request path, so a larger one is served as before and
-  not linked), on a pending 202 (the caller got the submission ticket, not the answer later filed
+  task, a non-JSON body), when `route._delivered_as_received` cannot verify that `raw` preserves
+  the JSON value, or when the answer exceeds `route.SERVED_CHECK_MAX` (256 KiB). The check parses
+  the provider's bytes once more and compares the result with the routed document, including
+  value types. It rejects repeated keys, non-finite numbers and floats whose decimal value would
+  change when written back. An unreadable or oversized body costs only the link.
+  The link is also NULL on a pending 202 (the caller got the submission ticket, not the answer later filed
   under its ref), on an answer an overflow aggregator served (that row shares the child's ref with
   the direct attempt's, so a ref could not name one), on every non-routed row and on rows written
   before 0127, successful ones included: NULL means no usable link was recorded, never that no
