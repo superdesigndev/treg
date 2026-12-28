@@ -252,6 +252,12 @@ name, so nothing gates on it. Scoping a detected agent means minting it a token.
   GitHub, the account age in days. `TREG_TURNSTILE_SOCIAL=false` skips the check on both social doors
   (a new address signs in at once with credit, its log line reads `captcha=-`) while the email door
   keeps its own.
+- **Google sign-in from X's in-app browser** starts with a handoff. X opens `accounts.google.com` in
+  the system browser, where the state cookie set in-app does not exist. So `/auth/google` first asks
+  Google with `prompt=none`, which returns at once, and the callback discards that answer (a `handoff.`
+  state never signs anyone in) and starts the real login in the browser it landed in. That state carries only the page to return
+  to, validated again on arrival. The state check is unchanged. Cookies kept in the in-app browser (referral, promotion, ad click) do not follow. A
+  `treg login` pairing skips the handoff.
 - **Google One Tap** (`TREG_GOOGLE_ONE_TAP`, off by default) is the Google door without the redirect:
   `/media/one-tap.js` on the homepage posts Google's ID token to `/auth/google/one-tap/callback`,
   which verifies it (`infra/google_id_token.py`) and then takes the same social check and credit rules.

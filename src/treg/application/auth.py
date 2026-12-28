@@ -642,17 +642,31 @@ async def start_github_login(cli: str, callback_base: Callable[[], str]) -> Soci
     return SocialLoginStart(state=state, url=url)
 
 
-async def start_google_login(cli: str, callback_base: Callable[[], str]) -> SocialLoginStart:
+_HANDOFF_STATE = "handoff."
+
+
+def google_handoff_target(state: str) -> str | None:
+    """The unvalidated page a handoff should return to, or None when `state` is not a handoff."""
+    return state.removeprefix(_HANDOFF_STATE) if state.startswith(_HANDOFF_STATE) else None
+
+
+async def start_google_login(
+    cli: str, callback_base: Callable[[], str], *, handoff_to: str | None = None,
+) -> SocialLoginStart:
+    """`handoff_to` (a page to return to, or "") asks Google to answer without showing a page. The
+    callback discards that answer and starts the real login in whichever browser received it."""
     s = get_settings()
     if not s.google_client_id:
         raise SocialLoginError("google_not_configured")
     redirect = f"{callback_base()}/auth/google/callback"
-    state = crypto.new_token()
+    state, prompt = crypto.new_token(), "select_account"
+    if handoff_to is not None:
+        state, prompt = _HANDOFF_STATE + handoff_to, "none"
     if cli:  # a `treg login` handshake, not a browser session
         await _remember_cli_state(state, cli)
     url = (f"{s.google_authorize_url}?client_id={s.google_client_id}"
            f"&redirect_uri={quote(redirect, safe='')}&response_type=code"
-           f"&scope={quote('openid email profile')}&state={state}&prompt=select_account")
+           f"&scope={quote('openid email profile')}&state={quote(state, safe='')}&prompt={prompt}")
     return SocialLoginStart(state=state, url=url)
 
 
