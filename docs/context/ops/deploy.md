@@ -351,7 +351,8 @@ seen in progress or not (`infra/loop_stall.py`). A stack with `stack_reliable: f
 after the GIL came back and does not name the holder.
 
 To learn which code uses a web worker's CPU, set `TREG_STACK_SAMPLE_AT` to a UTC start time and
-release before it; one worker then writes `stack_sample` lines for up to an hour
+release before it. The main and sponsored services each select one worker to write `stack_sample`
+lines for up to an hour when configured
 ([composition](../architecture/composition.md#lifespan)).
 
 ### Dashboard reports
