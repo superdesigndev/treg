@@ -284,18 +284,26 @@ async def _deliver_owed_freezes() -> None:
 
 
 async def _asynctasks_settle(args) -> int:
+    import logging
+    from contextlib import AsyncExitStack
+
+    from . import call_events
     from .infra.db import verify_db
     from .application.asynctasks import settle_due
     from .application.call import keyslots
+    from .bootstrap import archive_object_store
 
     keyslots.check_accounts()  # polls use treg's accounts: an unusable one refuses to start
-    from . import call_events
-
-    await verify_db()
-    try:
-        result = await settle_due(limit=args.limit)
-    finally:
-        await call_events.drain()  # the terminal events this tick observed
+    async with AsyncExitStack() as stack:
+        try:
+            await stack.enter_async_context(archive_object_store())
+        except RuntimeError as exc:
+            logging.getLogger("treg.asynctasks").warning("archive object store unavailable: %s", exc)
+        await verify_db()
+        try:
+            result = await settle_due(limit=args.limit)
+        finally:
+            await call_events.drain()  # the terminal events this tick observed
     print(json.dumps(result.__dict__, sort_keys=True))
     return 0
 

@@ -678,8 +678,10 @@ DB path and does not promise bytes were retained. R2-only snapshots have no `bod
 | `ARCHIVE_BODY_WRITE` | `db`, `both`, `r2` | `db` |
 | `ARCHIVE_BODY_READ_LOOKUP` / `_RESULT` / `_TERMINAL` | `db`, `r2-first` | `db` |
 
-Startup refuses `r2` writes unless all three reads are `r2-first`, and refuses any R2 switch
+Server startup refuses `r2` writes unless all three reads are `r2-first`, and refuses any R2 switch
 without the four `ARCHIVE_OBJECT_STORE_*` settings, before opening DB connections.
+When R2 writes are enabled, `treg-worker asynctasks settle` opens the store for terminal answers.
+If credentials are missing, it warns, continues settling holds and saves terminal answers in the database.
 `scripts/smoke_archive_r2.py` runs a real PUT/HEAD/GET outside CI against the dev bucket only.
 
 Invariants:
