@@ -643,3 +643,20 @@ async def test_own_key_fallback_replay_rechecks_catalog_grant(env):
     await _set(env, ["my-hunter"])
     revoked = await env.member.get(f"/call/{EP}", params=NAME, headers=headers)
     assert revoked.status_code == 403 and revoked.headers.get("x-treg-error-code") == "tool_access_denied"
+
+
+async def test_routed_platform_replay_still_requires_catalog_grant_after_own_tool_added(env):
+    headers = {"Idempotency-Key": "routed-platform-tier-1"}
+    await _set(env, [EP])
+    first = await env.member.post(f"/call/{ROUTED}", json=NAME, headers=headers)
+    assert first.status_code == 200, first.text
+    assert first.json()["_treg"]["tier"] == "platform"
+
+    sid = (await env.owner.post("/secrets", json={"name": "hk-late", "value": "TEAM"})).json()["id"]
+    created = await env.owner.post("/tools", json={
+        "name": "late-hunter", "base_url": "https://api.hunter.io/v2", "secret_id": sid,
+    })
+    assert created.status_code == 200, created.text
+    await _set(env, ["late-hunter"])
+    revoked = await env.member.post(f"/call/{ROUTED}", json=NAME, headers=headers)
+    assert revoked.status_code == 403 and revoked.headers.get("x-treg-error-code") == "tool_access_denied"

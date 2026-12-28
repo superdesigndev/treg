@@ -243,14 +243,20 @@ async def check_saved_access(caller: Caller, db, rest: str, *, catalog_only: boo
                 return
             raise denied
         route = None
+        routed_tier = None
+        primary_served: set[str] = set()
         endpoints = [ep]
         routed_queries: dict[str, QueryValues] = {}
         if ep.get("kind") == "routed":
             route = ep["id"]
             envelope = json.loads(replay) if replay else {}
             meta = envelope.get("_treg") or {}
-            if meta.get("tier") == "credential":
+            routed_tier = meta.get("tier")
+            if routed_tier == "credential":
                 raise denied
+            primary_served = set(meta.get("merged_from") or ())
+            if not primary_served and isinstance(meta.get("served_by"), str) and meta["served_by"]:
+                primary_served.add(meta["served_by"])
             served = _routed_contributors(meta)
             if not served:
                 if catalog_denial(caller, ep, "platform"):
@@ -275,11 +281,14 @@ async def check_saved_access(caller: Caller, db, rest: str, *, catalog_only: boo
             )
             if tool is not None and not on_tregs_account:
                 check_tool_use(caller, tool)
-                if (route is None and replay_metered
+                needs_platform = (
+                    (endpoint["id"] in primary_served and routed_tier in ("platform", "anonymous"))
+                    or (route is None and replay_metered
                         and not (getattr(provider, "platform_billed", False)
-                                 and endpoint["provider"] in get_settings().oauth_billed_set)):
-                    if catalog_denial(caller, endpoint, "platform", route):
-                        raise denied
+                                 and endpoint["provider"] in get_settings().oauth_billed_set))
+                )
+                if needs_platform and catalog_denial(caller, endpoint, "platform", route):
+                    raise denied
             else:
                 tier = "credential" if secret is not None and not on_tregs_account else "platform"
                 if catalog_denial(caller, endpoint, tier, route):
