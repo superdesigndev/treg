@@ -1,0 +1,35 @@
+import { expect, test } from '@playwright/test'
+import { signIn } from './helpers'
+
+test('an agent scoped to catalog tools keeps its list when its editor is opened and saved', async ({ page }) => {
+  await signIn(page, 'tool-access', 'Access team')
+  await page.getByRole('navigation', { name: 'Primary navigation' }).getByRole('button', { name: 'Team', exact: true }).click()
+  await page.getByRole('button', { name: '＋ Add agent' }).click()
+  await page.getByPlaceholder('ci-bot').fill('scoped-bot')
+  const create = page.getByRole('button', { name: 'Create', exact: true })
+  await expect(create).toBeDisabled()
+
+  const form = page.locator('.ta').filter({ visible: true })
+  await form.getByRole('radiogroup', { name: 'Tool access' }).getByText('Only these', { exact: true }).click()
+  await expect(form.getByText('Nothing is selected')).toBeVisible()
+  await form.getByRole('radiogroup', { name: 'Catalog access' }).getByText('Only these', { exact: true }).click()
+  const search = form.getByRole('textbox', { name: 'Search the catalog' })
+  await search.fill('exa web search')
+  await form.getByRole('button', { name: 'Add exa.web.search', exact: true }).click()
+  await search.fill('exa')
+  await expect(form.getByRole('button', { name: 'Add all exa tools', exact: true })).toHaveCount(1)
+  await search.fill('catalog:harvestapi')
+  await search.press('Enter')
+  await expect(form.getByText('All harvestapi tools')).toBeVisible()
+  await create.click()
+
+  const row = page.getByRole('row').filter({ hasText: 'scoped-bot' })
+  const tools = row.getByRole('button', { name: /2 catalog/ })
+  await expect(tools).toBeVisible()
+  await page.getByRole('button', { name: 'Done', exact: true }).click()
+  await tools.click()
+  const saved = page.waitForRequest(r => r.method() === 'PATCH' && r.url().endsWith('/access'))
+  await page.getByRole('button', { name: 'Save access' }).click()
+  expect((await saved).postDataJSON().tool_access).toEqual(['catalog:harvestapi', 'exa.web.search'])
+  await expect(tools).toBeVisible()
+})

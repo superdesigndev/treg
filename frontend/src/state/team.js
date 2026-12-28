@@ -1,4 +1,5 @@
 import { storageSet, storageRemove } from './storage.js'
+import { parseToolAccess, serializeToolAccess, toolAccessSummary } from '../toolAccess'
 
 export default {
     async joinByCode(){ const code=(this.joinCode||'').trim(); if(!code){ this.joinErr='Enter the invite code.'; return; } this.joinBusy=true; this.joinErr='';
@@ -71,25 +72,28 @@ async setSpendCap(m, val){ const t=String(val??'').trim().toLowerCase();
       // typo like "foo bar" becomes a permanently-unacceptable dead invite cluttering the list.
       if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){ this.orgErr='Enter a valid email address.'; return; }
       this.orgBusy=true; this.orgErr='';
-      const chosen=this.accessNames.filter(n=>this.inviteToolSel[n]);
-      const tool_access = !this.inviteCustomize ? null : (chosen.length===this.accessNames.length ? null : chosen);
+      const tool_access=serializeToolAccess(this.inviteAccess);
       try{ this.lastInvite=await this.api('/orgs/'+this.activeOrgId+'/invites',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({email,role:this.inviteRole,tool_access,local_run_enabled:this.inviteLocalRun})});
-        this.inviteEmail=''; this.inviteCustomize=false; this.orgInvites=await this.api('/orgs/'+this.activeOrgId+'/invites'); }
+        this.inviteEmail=''; this.inviteAccess=parseToolAccess(null, this.accessNames); this.orgInvites=await this.api('/orgs/'+this.activeOrgId+'/invites'); }
       catch(e){ this.orgErr='Invite failed: '+(e.detail||e.status); } finally{ this.orgBusy=false; } },
-openInviteCustomize(){ this.inviteCustomize=true; const d={}; this.accessNames.forEach(n=>d[n]=true); this.inviteToolSel=d; },
+openInvite(){ this.showInvite=!this.showInvite; if(this.showInvite){ this.showAddAgent=false; this.inviteAccess=parseToolAccess(null, this.accessNames); } },
+// What the access picker searches. Hub tools are not catalog tools, so a list cannot grant them.
+async searchCatalogTools(q, signal){
+      const r=await this.api('/catalog/search?limit=20&q='+encodeURIComponent(q), {signal});
+      return (r.results||[]).filter(t=>t.id && t.provider && t.kind!=='hub'); },
+accessSummary(m){ return toolAccessSummary(m.tool_access, this.accessNames); },
 openAccess(m){ if(m.role==='owner') return;
       if(this.editAccess===m.user_id){ this.editAccess=null; return; }
-      this.editAccess=m.user_id; const d={}; this.accessNames.forEach(n=>{ d[n]=(m.tool_access===null || m.tool_access.includes(n)); }); this.accessDraft=d;
+      this.editAccess=m.user_id; this.accessDraft=parseToolAccess(m.tool_access, this.accessNames);
       const pd={}; this.projects.forEach(p=>{ pd[p.id]=(m.project_access===null || m.project_access.includes(p.id)); }); this.projDraft=pd; },
-setAllAccess(v){ const d={}; this.accessNames.forEach(n=>d[n]=v); this.accessDraft=d; },
-async saveAccess(m){ const names=this.accessNames.filter(n=>this.accessDraft[n]);
-      const tool_access = (names.length===this.accessNames.length) ? null : names;  // all checked → 'all' (NULL)
+async saveAccess(m){ const tool_access=serializeToolAccess(this.accessDraft); let err='';
       const picked=this.projects.filter(p=>this.projDraft[p.id]).map(p=>p.id);
       const project_access = (!this.projects.length || picked.length===this.projects.length) ? null : picked;  // all checked → 'all'
       try{ await this.api('/orgs/'+this.activeOrgId+'/members/'+m.user_id+'/access',{method:'PATCH',headers:{'content-type':'application/json'},body:JSON.stringify({tool_access, project_access, local_run_enabled:m.local_run_enabled})}); this.editAccess=null;
         if(m.is_agent) this.orgMsg=m.name+' access updated. Its key is unchanged, and the new tool and project permissions apply immediately.'; }
-      catch(e){ this.orgErr='Set access failed: '+(e.detail||e.status); }
-      await this.loadOrgAdmin(); },
+      catch(e){ err='Set access failed: '+(e.detail||e.status); }
+      await this.loadOrgAdmin();
+      if(err) this.orgErr=err; },  // after the reload, which clears orgErr
 async setLocalRun(m, val){
       try{ await this.api('/orgs/'+this.activeOrgId+'/members/'+m.user_id+'/access',{method:'PATCH',headers:{'content-type':'application/json'},body:JSON.stringify({tool_access:m.tool_access, local_run_enabled:val})}); }
       catch(e){ this.orgErr='Set local-run failed: '+(e.detail||e.status); }

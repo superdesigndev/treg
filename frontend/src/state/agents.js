@@ -1,3 +1,4 @@
+import { serializeToolAccess, unchosenToolAccess } from '../toolAccess'
 
 export default {
 // An agent is a member identity for a machine caller.
@@ -41,15 +42,15 @@ promoteObserved(o){
       const who=(o.member.split('@')[0]||'agent').replace(/[^a-zA-Z0-9-]/g,'-');
       this.promotePending={member:o.member, client:o.client};
       this.showAddAgent=true; this.showInvite=false;
-      this.agentAccessMode=null; this.agentToolSel={};
+      this.agentAccess=unchosenToolAccess(this.accessNames);
       this.agentName=who+'-'+o.client; this.promoteHint='Creating a token for "'+o.client+'" running as '
         +o.member+'. After Create, put the new token in that runtime\'s TREG_TOKEN — from then on it '
         +'acts as itself, with its own cap and scope, instead of as '+o.member+'.'; },
-openAddAgent(){ this.showAddAgent=!this.showAddAgent; if(this.showAddAgent){ this.showInvite=false; this.agentAccessMode=null; this.agentToolSel={}; } },
+openAddAgent(){ this.showAddAgent=!this.showAddAgent; if(this.showAddAgent){ this.showInvite=false; this.agentAccess=unchosenToolAccess(this.accessNames); } },
 async createAgent(){ const name=(this.agentName||'').trim();
       if(!name){ this.agentErr='Give the agent a name, e.g. ci-bot.'; return; }
       if(isNaN(this.agentCap)){ this.agentErr='Daily cap must be a whole number of calls, or empty for no limit.'; return; }
-      if(!this.agentAccessMode){ this.agentErr='Choose All tools or Choose tools before creating the agent.'; return; }
+      if(!this.agentAccess.mode){ this.agentErr='Choose All tools or Only these before creating the agent.'; return; }
       // An admin agent can manage this team's tools, secrets and members. That is a real step up from
       // 'can call things', so make it a deliberate choice rather than a dropdown you skimmed past.
       if(this.agentRole==='admin' && !confirm(
@@ -60,7 +61,7 @@ async createAgent(){ const name=(this.agentName||'').trim();
       const orgId=issue.org_id, live=this.ticket('agentIssue');
       this.agentBusy=true; this.agentErr='';
       const body={name, role:this.agentRole, daily_call_cap:this.agentCap};
-      body.tool_access=this.agentAccessMode==='all' ? null : this.accessNames.filter(n=>this.agentToolSel[n]);
+      body.tool_access=serializeToolAccess(this.agentAccess);
       // Only send project_access when the admin actually narrowed it — all checked = every project.
       const picked=this.projects.filter(p=>this.agentProjSel[p.id]).map(p=>p.id);
       if(this.projects.length && picked.length<this.projects.length) body.project_access=picked;
@@ -68,7 +69,7 @@ async createAgent(){ const name=(this.agentName||'').trim();
       try{ const r=await this.api('/orgs/'+orgId+'/agents',{method:'POST',headers:{'content-type':'application/json'},
              body:JSON.stringify(body)});
            await this.finishCredentialIssue(issue,{...r,connected:false,rotated:false});
-           if(live()){ this.snipAgent=null; this.agentName=''; this.agentAccessMode=null; this.agentToolSel={}; this.promoteHint=''; this.promotePending=null; }
+           if(live()){ this.snipAgent=null; this.agentName=''; this.agentAccess=unchosenToolAccess(this.accessNames); this.promoteHint=''; this.promotePending=null; }
            if(this.view==='orgs' && this.credentialIssue===issue) await this.loadOrgAdmin(); }
       catch(e){ await this.failCredentialIssue(issue,e); }
       finally{ if(live()) this.agentBusy=false; } },

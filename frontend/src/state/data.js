@@ -2,6 +2,7 @@ import { storageGet } from './storage.js'
 import { createElements } from './context'
 import { LS } from './constants.js'
 import { FIND_EMPTY } from './find.js'
+import { parseToolAccess, unchosenToolAccess } from '../toolAccess'
 export default function data(){
     let cfg={active:null,orgs:{}}; try{ cfg=JSON.parse(storageGet(LS))||cfg; }catch(e){}
     return {
@@ -26,13 +27,13 @@ export default function data(){
       tut:{i:0, panel:null}, tutCopied:false, tourI:0, helpMode:null, xtut:{i:0},
       newOrg:false, newOrgName:'', orgBusy:false, orgErr:'', orgMsg:'', memberFunds:false, teamAdmins:null,
       orgMembers:[], orgMembersLoaded:false, orgInvites:[], inviteEmail:'', inviteRole:'member', lastInvite:null,
-      editAccess:null, accessDraft:{}, inviteCustomize:false, inviteLocalRun:true, inviteToolSel:{}, accessNote:'',
+      editAccess:null, accessDraft:null, inviteAccess:parseToolAccess(null, []), inviteLocalRun:true, accessNote:'',
       // agents (machine identities), projects (sub-scope) and deny rules (policy)
       orgTab:'members', showInvite:false, showAddAgent:false,
       apiKeys:[], apiKeySpend:null, keyName:'', keyNameInvalid:false, keyBusy:false, keyErr:'', keyMsg:null, keyNotices:{}, editKey:null, editKeyName:'', keyMenu:null, keyConfirm:null, activityKey:'',
       agentSnip:'prompt',   // which paste-ready snippet the agent card shows (prompt = hand-to-agent, first)
       snipAgent:null,    // an EXISTING agent whose setup snippets are open (no token — placeholder)
-      agents:[], agentName:'', agentRole:'member', agentCap:-1, agentBusy:false, agentErr:'', agentProjSel:{}, agentAccessMode:null, agentToolSel:{},
+      agents:[], agentName:'', agentRole:'member', agentCap:-1, agentBusy:false, agentErr:'', agentProjSel:{}, agentAccess:unchosenToolAccess([]),
       observedAgents:[], promoteHint:'', promotePending:null,
       orgSequence:0, credentialIssues:{}, confirmAgent:null, // unacknowledged key results, memory only and scoped by org
       projects:[], projectName:'', projBusy:false, confirmProj:null, projDraft:{},

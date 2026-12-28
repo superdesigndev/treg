@@ -8,6 +8,7 @@ import TeamShowcase from './team/TeamShowcase.vue'
 import ManagedAuth from './team/ManagedAuth.vue'
 import TeamAvatar from './team/TeamAvatar.vue'
 import EnterpriseSSO from '../components/EnterpriseSSO.vue'
+import ToolAccessPicker from '../components/ToolAccessPicker.vue'
 import { DataTable } from '../components/ui/table'
 import { NO_KEY } from '../state/constants.js'
 import stripeSlate from '../assets/stripe-wordmark-slate.svg'
@@ -27,7 +28,7 @@ const CREDIT_COLUMNS = [
   { key: 'note', header: 'Reason', wrap: true, width: '100%', mobile: 'wide' },
 ]
 export default {
-  components: { DataTable, InfoTip, Money, Avatar, TeamShowcase, ManagedAuth, TeamAvatar, EnterpriseSSO },
+  components: { DataTable, InfoTip, Money, Avatar, TeamShowcase, ManagedAuth, TeamAvatar, EnterpriseSSO, ToolAccessPicker },
   data: () => ({ NO_KEY, TIPS, CREDIT_COLUMNS, stripeSlate, stripeWhite, memberSsoReady: false, capDraft: {}, spendCustom: {}, spendDraft: {}, spendToast: null, memberMenu: null, memberConfirm: null }),
   computed: {
     resetNote: () => resetNote(),
@@ -382,7 +383,7 @@ export default {
                     <div v-if="m.effective_daily_spend_cap_micro!=null" class="muted" style="font-size:11px">{{money(m.spent_today_micro||0)}} of {{money(m.effective_daily_spend_cap_micro)}} today</div></td>
                   <td>
                     <span v-if="m.role==='owner'" class="chip">All</span>
-                    <button v-else class="btn sm" :class="{active:editAccess===m.user_id}" @click="openAccess(m)" :title="m.tool_access===null?'Access to every tool':'Access to '+m.tool_access.length+' tool(s)'">{{m.tool_access===null?'All':m.tool_access.length+' tools'}} ▾</button>
+                    <button v-else class="btn sm" :class="{active:editAccess===m.user_id}" @click="openAccess(m)" :title="accessSummary(m).title">{{accessSummary(m).label}} ▾</button>
                   </td>
                   <td>
                     <label class="tgl" :title="m.role==='owner'?'the owner always may run locally':(m.local_run_enabled?'local runs on — click to disable':'local runs off — server only')">
@@ -400,13 +401,8 @@ export default {
                 <tr v-if="!m.is_observed && editAccess===m.user_id">
                   <td colspan="8" style="background:color-mix(in srgb,var(--accent) 5%,transparent)">
                     <div style="padding:6px 2px">
-                      <div class="sub" style="margin-bottom:6px">Tools &amp; skills <b>{{m.email}}</b> may use/see — uncheck to withhold. All checked = full access (and new ones apply automatically).</div>
-                      <div v-if="!accessNames.length" class="muted" style="font-size:12px">No tools registered yet.</div>
-                      <div style="display:flex;flex-wrap:wrap;gap:6px 16px">
-                        <label v-for="n in accessNames" :key="n" class="tgl" style="min-width:150px">
-                          <input type="checkbox" v-model="accessDraft[n]"/><span>{{n}}</span>
-                        </label>
-                      </div>
+                      <div class="sub" style="margin-bottom:6px">Tools and skills <b>{{m.is_agent ? m.name : m.email}}</b> may use and see.</div>
+                      <ToolAccessPicker v-model="accessDraft" :own-names="accessNames" :search="searchCatalogTools" />
                       <template v-if="projects.length">
                         <div class="sub" style="margin:12px 0 6px">Projects <b>{{m.email}}</b> may use — all checked = every project (and new ones apply automatically). Tools with no project stay visible to everyone.</div>
                         <div style="display:flex;flex-wrap:wrap;gap:6px 16px">
@@ -419,8 +415,6 @@ export default {
                       <div style="margin-top:10px;display:flex;gap:8px">
                         <button class="btn sm primary" @click="saveAccess(m)">Save access</button>
                         <button class="btn sm" @click="editAccess=null">Cancel</button>
-                        <button class="btn sm" @click="setAllAccess(true)">Check all</button>
-                        <button class="btn sm" @click="setAllAccess(false)">Uncheck all</button>
                       </div>
                     </div>
                   </td>
@@ -429,7 +423,7 @@ export default {
               </table>
 
               <div class="lbl" style="margin-top:22px;display:flex;align-items:center;gap:10px">Add to this team
-                <button v-if="!isPersonal(activeOrg)" class="btn sm" :class="{active:showInvite}" @click="showInvite=!showInvite; if(showInvite)showAddAgent=false">＋ Add member</button>
+                <button v-if="!isPersonal(activeOrg)" class="btn sm" :class="{active:showInvite}" @click="openInvite()">＋ Add member</button>
                 <button class="btn sm" :class="{active:showAddAgent}" @click="openAddAgent()">＋ Add agent</button></div>
               <p class="sub" style="margin:-2px 0 8px;font-size:12px">A member is a person who signs in. An agent is a machine identity with its own token — capped, scoped and logged as itself. Scope either with <b>Tools</b> and <b>Projects</b> above.</p>
               <div v-show="showAddAgent">
@@ -439,20 +433,9 @@ export default {
             <input v-model="agentName" placeholder="ci-bot" @keyup.enter="createAgent"/>
             <select v-model="agentRole" class="msel"><option>viewer</option><option>member</option><option v-if="isOwner">admin</option></select>
             <input :value="capField(agentCap)" @input="agentCap=capValue($event.target.value)" type="number" min="0" step="1" class="msel" style="width:96px" placeholder="No limit" aria-label="Daily call cap" title="Daily call cap; empty = no limit"/>
-            <button class="btn primary" @click="createAgent" :disabled="agentBusy||!!credentialIssue||!agentAccessMode">{{agentBusy?'…':'Create'}}</button>
+            <button class="btn primary" @click="createAgent" :disabled="agentBusy||!!credentialIssue||!agentAccess.mode">{{agentBusy?'…':'Create'}}</button>
           </div>
-          <div style="max-width:620px;margin:4px 0 8px">
-            <div style="display:flex;gap:16px;align-items:center;flex-wrap:wrap">
-              <span class="sub" style="font-size:12px"><b>Tools:</b></span>
-              <label class="tgl"><input type="radio" value="all" v-model="agentAccessMode"/><span>All tools</span></label>
-              <label class="tgl"><input type="radio" value="choose" v-model="agentAccessMode"/><span>Choose tools</span></label>
-              <span v-if="!agentAccessMode" class="sub" style="font-size:11px;color:var(--accent)">Choose access before creating.</span>
-            </div>
-            <div v-if="agentAccessMode==='choose'" style="display:flex;flex-wrap:wrap;gap:6px 16px;margin-top:7px">
-              <span v-if="!accessNames.length" class="muted" style="font-size:12px">No tools registered yet; this agent will have no tool access.</span>
-              <label v-for="n in accessNames" :key="n" class="tgl" style="min-width:150px"><input type="checkbox" v-model="agentToolSel[n]"/><span>{{n}}</span></label>
-            </div>
-          </div>
+          <ToolAccessPicker v-model="agentAccess" :own-names="accessNames" :search="searchCatalogTools" require-choice style="margin:4px 0 8px" />
           <div v-if="projects.length" style="max-width:620px;margin:4px 0 0;display:flex;gap:6px 16px;flex-wrap:wrap;align-items:center">
             <span class="sub" style="font-size:12px">Projects (all checked = every project):</span>
             <label v-for="p in projects" :key="p.id" class="tgl"><input type="checkbox" v-model="agentProjSel[p.id]"/><span>{{p.name}}</span></label>
@@ -468,17 +451,9 @@ export default {
                 <button class="btn primary" @click="sendInvite" :disabled="orgBusy">{{orgBusy?'…':'Invite'}}</button>
               </div>
               <div style="max-width:560px;margin:-4px 0 4px;display:flex;gap:16px;align-items:center;flex-wrap:wrap">
-                <label class="tgl"><input type="radio" :checked="!inviteCustomize" @change="inviteCustomize=false"/><span>All tools</span></label>
-                <label class="tgl"><input type="radio" :checked="inviteCustomize" @change="openInviteCustomize()"/><span>Customize</span></label>
                 <label class="tgl"><input type="checkbox" v-model="inviteLocalRun"/><span>Local runs allowed</span></label>
               </div>
-              <div v-if="inviteCustomize" style="max-width:560px;margin-bottom:8px">
-                <div class="sub" style="font-size:12px;margin-bottom:4px">Tools this member may use (all checked by default — uncheck to withhold):</div>
-                <div v-if="!tools.length" class="muted" style="font-size:12px">No tools registered yet.</div>
-                <div style="display:flex;flex-wrap:wrap;gap:6px 16px">
-                  <label v-for="n in accessNames" :key="n" class="tgl" style="min-width:150px"><input type="checkbox" v-model="inviteToolSel[n]"/><span>{{n}}</span></label>
-                </div>
-              </div>
+              <ToolAccessPicker v-model="inviteAccess" :own-names="accessNames" :search="searchCatalogTools" style="margin:4px 0 8px" />
               <div v-if="lastInvite" class="tut-notice" style="max-width:560px">
                 Invite sent to <b>{{lastInvite.email}}</b> ({{lastInvite.role}}). They can sign in and accept it code-free - or use this one-time code:
                 <div style="display:flex;gap:8px;align-items:center;margin-top:6px"><code class="mono" style="word-break:break-all;font-size:11px">{{lastInvite.code}}</code><button class="btn sm" @click="copy(lastInvite.code)">{{copied?'✓ copied':'⧉ copy'}}</button></div>
