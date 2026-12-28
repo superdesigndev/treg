@@ -1,0 +1,89 @@
+provider: rush
+source:
+  docs: https://getrush.ai/docs/
+  openapi: https://getrush.ai/openapi.json
+  curated: '2026-12-09'
+# Every run route carries the org the key belongs to (/o/{org}/...). The org id is the second half
+# of the credential: treg fills {org} from the connection, so callers leave it as written.
+limits: "1,800 requests a minute per account. A key runs at most 4 runs at once by default; a start past that answers 202 with status queued and starts when a slot frees."
+pricing_url: https://getrush.ai/pricing/
+# The same jobs TinyFish's agent runs do; proposed there with these descriptions.
+proposed_capabilities:
+  web.agent.run: "Run an asynchronous browser agent toward a goal"
+  web.agent.run.status: "Check an asynchronous browser-agent run"
+  web.agent.run.cancel: "Cancel an asynchronous browser-agent run"
+defaults:
+  provenance: {source: docs, source_url: 'https://getrush.ai/docs/concepts/usage-and-billing', checked: '2026-12-09', confidence: documented}
+endpoints:
+  - id: rush.web.agent.run
+    added: '2026-12-09'
+    capability: web.agent.run
+    platform: web
+    scope: any_account
+    method: POST
+    path: /o/{org}/sessions
+    name: Run a cloud agent on a task
+    summary: Start an AI agent (Claude Code, Codex or OpenCode) on a task in its own cloud computer with a browser; it returns an answer, files or a pull request.
+    note: "Answers 202 at once with the session (`execution_id`, `status`) while the agent keeps working. Read it with rush.web.agent.run.status until `status` is completed, failed, needs_review, cancelled or expired; the answer is in `result`."
+    input:
+      body:
+        agent: {type: string, required: true, note: "claude, codex or opencode, or the id or exact name of a saved agent", example: "claude"}
+        input: {type: string, required: true, note: "the task, in plain language, at most 256 KiB", example: "What is the capital of France? Answer in one word."}
+        model: {type: string, required: false, note: "a model id GET /o/{org}/agents/available lists for the harness; omitted, the harness default", example: "claude-haiku-4-5-20251001"}
+        effort: {type: string, required: false, enum: [none, minimal, low, medium, high, xhigh, max, auto], note: "must be one the model lists"}
+        size: {type: string, required: false, default: small, enum: [small, medium, large], note: "small 2 vCPU / 4 GiB, medium 4 vCPU / 8 GiB, large 8 vCPU / 8 GiB", example: "small"}
+        resources:
+          type: array
+          required: false
+          items: {type: object}
+          note: "[{url}]: a GitHub repository, branch or pull request URL the agent works in (needs the Rush GitHub App on it), or a Linear issue URL; at most one repository"
+        request_id: {type: string, required: false, note: "a UUID you make per run; a retry with the same id and body returns the run it started"}
+    test_request:
+      body: {agent: "claude", model: "claude-haiku-4-5-20251001", input: "What is the capital of France? Answer in one word."}
+    price:
+      value: null
+      currency: USD
+      per: 1
+      unit: call
+      note: "Variable: each run pays its model tokens and its computer's vCPU-seconds and GiB-seconds while awake, from prepaid credits after the account's one-time $1. No per-unit rate is published. The session's total_cost_usd reports the model part only."
+    provenance: {source: docs, source_url: 'https://getrush.ai/docs/concepts/usage-and-billing', checked: '2026-12-09', confidence: unknown}
+    docs_url: https://getrush.ai/docs/api/create-session
+
+  - id: rush.web.agent.run.status
+    added: '2026-12-09'
+    kind: utility
+    capability: web.agent.run.status
+    platform: web
+    scope: any_account
+    method: GET
+    path: /o/{org}/sessions/{session}
+    name: Check a cloud agent run
+    summary: Read a run's status, its full answer (`result`) and recap, its error, pull request, files, tokens and model cost.
+    input:
+      pathParams:
+        session: {type: string, required: true, note: "the execution_id the start returned", example: "7c1e9a4f-2b6d-4f83-a5c0-9e3d1b8f6a24"}
+    test_request:
+      pathParams: {session: "df4f8ad7-2817-4f7a-8505-1748b95c9431"}
+    price: {value: '0', currency: USD, unit: call}
+    provenance: {source: observed, source_url: 'https://getrush.ai/docs/concepts/usage-and-billing', checked: '2026-12-09', confidence: verified}
+    docs_url: https://getrush.ai/docs/api/get-session
+
+  - id: rush.web.agent.run.cancel
+    added: '2026-12-09'
+    kind: utility
+    capability: web.agent.run.cancel
+    platform: web
+    scope: any_account
+    method: POST
+    path: /o/{org}/sessions/{session}/cancel
+    name: Cancel a cloud agent run
+    summary: Stop a run and release its computer; on a finished run, release the computer kept for follow-ups and keep its answer.
+    note: "Answers 202 with the session, status cancelled (or cancelling while the computer is released). A finished run keeps its own status. 409 RUN_STATE_CONFLICT when the run finished and its computer is already gone."
+    input:
+      pathParams:
+        session: {type: string, required: true, note: "the execution_id the start returned", example: "7c1e9a4f-2b6d-4f83-a5c0-9e3d1b8f6a24"}
+    test_request:
+      pathParams: {session: "df4f8ad7-2817-4f7a-8505-1748b95c9431"}
+    price: {value: '0', currency: USD, unit: call}
+    provenance: {source: observed, source_url: 'https://getrush.ai/docs/concepts/usage-and-billing', checked: '2026-12-09', confidence: verified}
+    docs_url: https://getrush.ai/docs/api/cancel-session
