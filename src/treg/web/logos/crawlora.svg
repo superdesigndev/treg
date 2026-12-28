@@ -1,0 +1,26 @@
+<svg width="512" height="512" viewBox="0 0 512 512" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#15B481"></stop>
+      <stop offset="1" stop-color="#0A7A54"></stop>
+    </linearGradient>
+    <linearGradient id="sheen" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.18"></stop>
+      <stop offset="0.55" stop-color="#ffffff" stop-opacity="0"></stop>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="116" fill="url(#bg)"></rect>
+  <rect width="512" height="512" rx="116" fill="url(#sheen)"></rect>
+  <g transform="translate(106,106) scale(12.5)">
+    <g fill="none" stroke="#ffffff" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+      <polyline points="17.30,6.70 9.13,5.07 4.5,12 9.13,18.93 17.30,17.30"></polyline>
+    </g>
+    <g fill="#ffffff">
+      <circle cx="17.30" cy="6.70" r="1.45"></circle>
+      <circle cx="9.13" cy="5.07" r="1.45"></circle>
+      <circle cx="4.5" cy="12" r="1.45"></circle>
+      <circle cx="9.13" cy="18.93" r="1.45"></circle>
+      <circle cx="17.30" cy="17.30" r="2.25"></circle>
+    </g>
+  </g>
+</svg>

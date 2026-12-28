@@ -3333,6 +3333,30 @@ LITESCRAPE = OAuthProvider(
     token_ok_value="active",
 )
 
+CRAWLORA = OAuthProvider(
+    service="crawlora",
+    display_name="Crawlora",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="your Crawlora API key",
+    token_header="x-api-key",
+    token_format="{secret}",
+    setup_url="https://crawlora.net/app/api-keys",
+    setup_action_label="Get your Crawlora API key",
+    setup_steps=(
+        "Sign in to Crawlora and open API Keys.",
+        "Create a key and copy it.",
+    ),
+    setup_note="Each successful call costs a fixed number of credits; the billing check is free.",
+    auth_uri="", token_uri="", scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Research & public data",
+    summary="Sports, markets, film, tickets, flights, collectibles and company data as JSON.",
+    base_url="https://api.crawlora.net/api/v1",
+    docs_url="https://crawlora.net/docs",
+    probe_path="/billing/me",  # free; an invalid key gets a 401 here
+)
+
 KEENABLE = OAuthProvider(
     service="keenable",
     display_name="Keenable",
@@ -5145,6 +5169,8 @@ REGISTRY: dict[str, OAuthProvider] = {
         INFLUENCERSCLUB, LEEWOU, VILLAGE,
         # Places: intent-scored local search
         ATLY,
+        # Research & public data API-key providers
+        CRAWLORA,
         # Market data API-key providers
         COINGECKO, POLYGON, FINNHUB, TWELVEDATA, FMP, EODHD, MARKETSTACK, TIINGO,
         FINANCIALDATASETS,

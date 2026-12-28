@@ -1,0 +1,274 @@
+provider: crawlora
+source:
+  docs: https://crawlora.net/docs
+  openapi: https://api.crawlora.net/swagger/doc.json
+  curated: '2026-12-28'
+limits: "15 requests a minute on Starter, 5 on Free; higher plans raise it. Only 2xx answers are billed."
+pricing_url: https://crawlora.net/pricing
+defaults:
+  # Every answer states its charge in X-Credit-Cost.
+  settle: {reported: {header: x-credit-cost, unit: credit, ok_only: true}}
+  provenance: {source: observed, source_url: 'https://crawlora.net/pricing', checked: '2026-12-28', confidence: verified}
+proposed_capabilities:
+  sports.matches.live: "List a sport's matches in play, with scores"
+  sports.search: "Find sports teams, players and competitions by name"
+  stocks.technicals.summary: "Get a ticker's technical rating, oscillators, moving averages and pivot points"
+  entertainment.title.scores: "Find films and shows by title with their critic scores"
+  entertainment.title.streaming: "Find where to stream, rent or buy a film or show"
+  tickets.search.events: "Find events with their venues, dates and ticket prices"
+  travel.flights.lookup: "Look up flights, aircraft, airlines and airports by number, registration or code"
+  collectibles.search.cards: "Search trading cards and sealed products with market prices"
+  collectibles.search.products: "Search sneakers and other resale products with ask, bid and last-sale prices"
+endpoints:
+- id: crawlora.sports.matches.live
+  added: '2026-12-28'
+  capability: sports.matches.live
+  domain: sports
+  scope: any_account
+  method: GET
+  path: /sofascore/live-events
+  name: "Live sports matches (SofaScore)"
+  summary: "List a sport's matches in play from SofaScore: teams, current and period scores, status and tournament"
+  note: "data.fetched_at is the time the scores were read."
+  input:
+    queryParams:
+      sport: {type: "string", required: true, example: "football", enum: ["american-football", "aussie-rules", "badminton", "bandy", "baseball", "basketball", "beach-volley", "cricket", "darts", "esports", "floorball", "football", "futsal", "handball", "ice-hockey", "mma", "minifootball", "padel", "rugby", "snooker", "table-tennis", "tennis", "volleyball", "waterpolo"]}
+  test_request:
+    queryParams: {sport: "football"}
+  price: {value: '1', currency: credit, per: 1, unit: call, note: "an empty result is billed"}
+  bill: {miss: charged}
+  miss: {when: {path: response.data.events, op: empty}}
+  docs_url: https://crawlora.net/docs/sofascore/sofascore-live-events
+- id: crawlora.sports.search
+  added: '2026-12-28'
+  capability: sports.search
+  domain: sports
+  scope: any_account
+  method: GET
+  path: /sofascore/search
+  name: "Search teams and players (SofaScore)"
+  summary: "Find sports teams, players and competitions by name on SofaScore, with id, sport and country"
+  people_data: false
+  input:
+    queryParams:
+      q: {type: "string", required: true, example: "arsenal"}
+  test_request:
+    queryParams: {q: "arsenal"}
+  price: {value: '1', currency: credit, per: 1, unit: call, note: "an empty result is billed"}
+  bill: {miss: charged}
+  miss: {when: {path: response.data.results, op: empty}}
+  docs_url: https://crawlora.net/docs/sofascore/sofascore-search
+- id: crawlora.stocks.tickers.search
+  added: '2026-12-28'
+  capability: stocks.tickers.search
+  domain: stocks
+  scope: any_account
+  method: GET
+  path: /tradingview/search
+  name: "Search symbols (TradingView)"
+  summary: "Find stocks, funds, futures, forex, crypto, indices, bonds and options by ticker, name, ISIN or CUSIP on TradingView"
+  input:
+    queryParams:
+      q: {type: "string", required: false, note: "ticker, name, ISIN or CUSIP; required unless type is economic", example: "apple", maxLength: 100}
+      type: {type: "string", required: false, note: "default every class", example: "stocks", enum: ["stocks", "funds", "futures", "forex", "cfd", "crypto", "index", "bond", "economic", "options"]}
+      exchange: {type: "string", required: false, note: "exchange code to search within", example: "NASDAQ"}
+      country: {type: "string", required: false, note: "two-letter code; with type stocks, funds, bond, economic or index", example: "US"}
+      lang: {type: "string", required: false, note: "language of the returned text, default en", example: "en", enum: ["ar", "de", "en", "en_IN", "es", "fr", "he", "id", "it", "ja", "ko", "ms", "pl", "pt", "ru", "th", "tr", "vi", "zh-Hans", "zh-Hant"]}
+      offset: {type: "integer", required: false, note: "results to skip", example: 0, min: 0, max: 10000}
+  test_request:
+    queryParams: {q: "apple", type: "stocks"}
+  price: {value: '2', currency: credit, per: 1, unit: call, note: "an empty result is billed"}
+  bill: {miss: charged}
+  miss: {when: {path: response.data.results, op: empty}}
+  docs_url: https://crawlora.net/docs/tradingview/tradingview-search
+- id: crawlora.stocks.quote.live
+  added: '2026-12-28'
+  capability: stocks.quote.live
+  domain: stocks
+  scope: any_account
+  method: GET
+  path: /tradingview/symbol
+  name: "Symbol quote and key figures (TradingView)"
+  summary: "Get one symbol's price, change, volume, performance, market cap, P/E, dividend yield and technical rating from TradingView"
+  note: "market_cap_basic and other company figures are in fundamental_currency_code, which can differ from the trading currency."
+  input:
+    queryParams:
+      symbol: {type: "string", required: true, note: "EXCHANGE:SYMBOL, taken from ticker in the symbol search", example: "NASDAQ:AAPL"}
+      fields: {type: "string", required: false, note: "comma-separated field names, at most 60; the default set covers price, performance and fundamentals", example: "close,volume,market_cap_basic"}
+  test_request:
+    queryParams: {symbol: "NASDAQ:AAPL"}
+  price: {value: '2', currency: credit, per: 1, unit: call, note: "no match is a 404 and free"}
+  miss: {status: [404], means: "TradingView has no such symbol"}
+  docs_url: https://crawlora.net/docs/tradingview/tradingview-symbol
+- id: crawlora.stocks.technicals.summary
+  added: '2026-12-28'
+  capability: stocks.technicals.summary
+  domain: stocks
+  scope: any_account
+  method: GET
+  path: /tradingview/symbol/technicals
+  name: "Technical analysis for a symbol (TradingView)"
+  summary: "Get one symbol's technical rating, oscillators, moving averages and pivot points on a chosen timeframe from TradingView"
+  note: "Recommend values run from -1 (strong sell) to 1 (strong buy)."
+  input:
+    queryParams:
+      symbol: {type: "string", required: true, note: "EXCHANGE:SYMBOL, taken from ticker in the symbol search", example: "NASDAQ:AAPL"}
+      interval: {type: "string", required: false, note: "minutes, or 1D, 1W, 1M; default 1D", example: "1D", enum: ["1", "5", "15", "30", "60", "120", "240", "1D", "1W", "1M"]}
+  test_request:
+    queryParams: {symbol: "NASDAQ:AAPL", interval: "1D"}
+  price: {value: '2', currency: credit, per: 1, unit: call, note: "no match is a 404 and free"}
+  miss: {status: [404], means: "TradingView has no such symbol"}
+  docs_url: https://crawlora.net/docs/tradingview/tradingview-symbol-technicals
+- id: crawlora.entertainment.title.scores
+  added: '2026-12-28'
+  capability: entertainment.title.scores
+  domain: entertainment
+  scope: any_account
+  method: GET
+  path: /rottentomatoes/search
+  name: "Search film and TV scores (Rotten Tomatoes)"
+  summary: "Find films and shows by title on Rotten Tomatoes, with Tomatometer score, certified-fresh flag, year and cast"
+  people_data: false
+  input:
+    queryParams:
+      query: {type: "string", required: true, example: "inception"}
+      limit: {type: "integer", required: false, note: "default 10", example: 10, min: 1, max: 20}
+  test_request:
+    queryParams: {query: "inception", limit: 1}
+  price: {value: '2', currency: credit, per: 1, unit: call, note: "an empty result is billed"}
+  bill: {miss: charged}
+  miss: {when: {path: response.data.results, op: empty}}
+  docs_url: https://crawlora.net/docs/rotten-tomatoes/rottentomatoes-search
+- id: crawlora.entertainment.title.streaming
+  added: '2026-12-28'
+  capability: entertainment.title.streaming
+  domain: entertainment
+  scope: any_account
+  method: GET
+  path: /justwatch/search
+  name: "Where to watch a title (JustWatch)"
+  summary: "Find films and shows by title on JustWatch, with the services that stream, rent or sell each one in a country"
+  input:
+    queryParams:
+      query: {type: "string", required: true, example: "inception"}
+      country: {type: "string", required: false, note: "two-letter country code", example: "US"}
+      language: {type: "string", required: false, note: "two-letter language code", example: "en"}
+      limit: {type: "integer", required: false, note: "default 10, at most 25", example: 10, min: 1, max: 25}
+  test_request:
+    queryParams: {query: "inception", country: "US", limit: 1}
+  price: {value: '3', currency: credit, per: 1, unit: call, note: "no match is a 404 and free"}
+  miss: {status: [404], means: "no title matches the query"}
+  docs_url: https://crawlora.net/docs/just-watch/justwatch-search
+- id: crawlora.tickets.search.events
+  added: '2026-12-28'
+  capability: tickets.search.events
+  domain: tickets
+  scope: any_account
+  method: GET
+  path: /vividseats/search
+  name: "Search events and ticket prices (Vivid Seats)"
+  summary: "Find events, performers and venues on Vivid Seats, with dates, listing and ticket counts, and lowest, median and highest price"
+  note: "Prices change often: recheck on the event page before quoting one."
+  people_data: false
+  input:
+    queryParams:
+      q: {type: "string", required: true, example: "lakers", minLength: 2, maxLength: 100}
+  test_request:
+    queryParams: {q: "lakers"}
+  price: {value: '3', currency: credit, per: 1, unit: call, note: "an empty result is billed"}
+  bill: {miss: charged}
+  miss: {when: [{path: response.data.events, op: empty}, {path: response.data.performers, op: empty}, {path: response.data.venues, op: empty}]}
+  docs_url: https://crawlora.net/docs/vivid-seats/vividseats-search
+- id: crawlora.travel.flights.lookup
+  added: '2026-12-28'
+  capability: travel.flights.lookup
+  domain: travel
+  scope: any_account
+  method: GET
+  path: /flightradar24/search
+  name: "Look up flights and aircraft (Flightradar24)"
+  summary: "Look up live flights, schedules, aircraft, airlines and airports on Flightradar24 by flight number, callsign, registration, code or name"
+  input:
+    queryParams:
+      query: {type: "string", required: true, note: "flight number, callsign, registration, airport code or airline name", example: "BA117"}
+      type: {type: "string", required: false, note: "keep one result type", enum: ["airport", "operator", "live", "schedule", "aircraft"]}
+      limit: {type: "integer", required: false, example: 5, min: 1, max: 100}
+  test_request:
+    queryParams: {query: "BA117", limit: 5}
+  price: {value: '1', currency: credit, per: 1, unit: call, note: "an empty result is billed"}
+  bill: {miss: charged}
+  miss: {when: {path: response.data.results, op: empty}}
+  docs_url: https://crawlora.net/docs/flightradar24/flightradar24-find
+- id: crawlora.collectibles.search.cards
+  added: '2026-12-28'
+  capability: collectibles.search.cards
+  domain: collectibles
+  scope: any_account
+  method: GET
+  path: /tcgplayer/search
+  name: "Search trading card prices (TCGplayer)"
+  summary: "Search Pokemon, Magic, Yu-Gi-Oh! and other trading cards on TCGplayer, with set, rarity, market price, lowest price and listing count"
+  input:
+    queryParams:
+      q: {type: "string", required: false, note: "required unless product_line is set", example: "charizard", maxLength: 100}
+      product_line: {type: "string", required: false, note: "url_value from facets.product_lines", example: "pokemon"}
+      set: {type: "string", required: false, note: "url_value from facets.sets; needs product_line", example: "base-set"}
+      product_type: {type: "string", required: false, note: "value from facets.product_types", example: "Cards"}
+      rarity: {type: "string", required: false, note: "exact rarity label", example: "Holo Rare"}
+      min_price: {type: "number", required: false, note: "lowest market price, USD", example: 10}
+      max_price: {type: "number", required: false, note: "highest market price, USD", example: 100}
+      sort: {type: "string", required: false, note: "default relevance", example: "market-price", enum: ["market-price", "lowest-price", "lowest-price-with-shipping", "median-price", "listings", "sales", "product-name"]}
+      order: {type: "string", required: false, note: "needs sort; default desc, asc for product-name", example: "desc", enum: ["asc", "desc"]}
+      limit: {type: "integer", required: false, note: "default 24", example: 5, min: 1, max: 50}
+      offset: {type: "integer", required: false, note: "offset plus limit is at most 9999", example: 0, min: 0}
+  test_request:
+    queryParams: {q: "charizard", limit: 1}
+  price: {value: '1', currency: credit, per: 1, unit: call, note: "an empty result is billed"}
+  bill: {miss: charged}
+  miss: {when: {path: response.data.products, op: empty}}
+  docs_url: https://crawlora.net/docs/tcgplayer/tcgplayer-search
+- id: crawlora.collectibles.search.products
+  added: '2026-12-28'
+  capability: collectibles.search.products
+  domain: collectibles
+  scope: any_account
+  method: GET
+  path: /stockx/search
+  name: "Search resale prices (StockX)"
+  summary: "Search sneakers, apparel, collectibles and electronics on StockX, with lowest ask, highest bid and last sale"
+  note: "Prices are headline figures across all sizes, so the highest bid can exceed the lowest ask."
+  input:
+    queryParams:
+      category: {type: "string", required: true, example: "sneakers", enum: ["sneakers", "shoes", "apparel", "accessories", "collectibles", "trading-cards", "electronics"]}
+      query: {type: "string", required: false, note: "model name or colorway within the category", example: "jordan 5"}
+      brand: {type: "string", required: false, note: "brand slugs, comma-separated", example: "jordan,nike"}
+      gender: {type: "string", required: false, note: "men, women, kids or unisex, comma-separated", example: "men"}
+      available_now: {type: "boolean", required: false, note: "only products with an active ask", example: true}
+      below_retail: {type: "boolean", required: false, note: "only products trading below retail", example: true}
+      sort: {type: "string", required: false, note: "default featured", example: "featured", enum: ["featured", "most-active"]}
+      page: {type: "integer", required: false, note: "default 1", example: 1, min: 1}
+      limit: {type: "integer", required: false, note: "default 20", example: 5, min: 1, max: 100}
+  test_request:
+    queryParams: {category: "sneakers", query: "jordan 5", limit: 1}
+  price: {value: '2', currency: credit, per: 1, unit: call, note: "an empty result is billed"}
+  bill: {miss: charged}
+  miss: {when: {path: response.data.products, op: empty}}
+  docs_url: https://crawlora.net/docs/stockx/stockx-search
+- id: crawlora.companies.enrich
+  added: '2026-12-28'
+  capability: companies.enrich
+  domain: companies
+  scope: any_account
+  method: GET
+  path: /company/enrich
+  name: "Enrich a company by domain or LinkedIn page"
+  summary: "Enrich a company from its domain or LinkedIn page: name, industry, size, founding year, headquarters, social links, funding and jobs boards, each value with its source and check date"
+  input:
+    queryParams:
+      domain: {type: "string", required: false, note: "set either domain or linkedin_url", example: "stripe.com"}
+      linkedin_url: {type: "string", required: false, note: "LinkedIn company page URL; set either domain or linkedin_url", example: "https://www.linkedin.com/company/stripe"}
+  test_request:
+    queryParams: {domain: "stripe.com"}
+  price: {value: '10', currency: credit, per: 1, unit: call, note: "no match is a 404 and free"}
+  miss: {status: [404], means: "no company on record for this domain or page"}
+  docs_url: https://crawlora.net/docs/company/company-enrich

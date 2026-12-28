@@ -168,6 +168,12 @@ platforms:
   weather: {label: "Weather", category: "Research & public data", summary: "Daily weather forecasts for a place."}
   account: {label: "The provider account itself — usage, quota, balance (not a content platform)", category: "Other"}
 
+  # --- Sports, film, tickets and collectibles --------------------------------------------------
+  sports: {label: "Sports scores & teams", category: "Research & public data", summary: "Live matches, scores, teams and players across football, basketball, tennis and other sports."}
+  entertainment: {label: "Film & TV", category: "Reviews & Apps", summary: "Critic scores and where to stream films and shows."}
+  tickets: {label: "Event tickets", category: "E-commerce", summary: "Concerts, games and shows: events, venues, dates and ticket prices."}
+  collectibles: {label: "Collectibles & resale prices", category: "E-commerce", summary: "Trading card, sneaker and resale prices from specialist marketplaces."}
+
   # --- Market data: prices & financial markets --------------------------------------------------
   crypto: {label: "Crypto Market Data", category: "Market data", featured: 1, summary: "Live and historical prices, market caps, trends and exchanges across 17,000+ coins."}
   stocks: {label: "Stock Market Data", category: "Market data", featured: 2, summary: "End-of-day and intraday stock prices, tickers, splits and dividends across global exchanges."}
