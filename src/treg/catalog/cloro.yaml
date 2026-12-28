@@ -706,14 +706,13 @@ endpoints:
       value: '4'
       currency: credit
       unit: call
-      note: 4 base. include.markdown and include.html are free. include.ads adds 1, also when Bing shows no ads, and `state` adds 2, so one call costs at most 7, which every call holds; X-Credits-Charged bills the actual charge. A failed extraction is not charged.
+      note: 4 base. include.markdown and include.html are free. include.ads adds 1 and `state` adds 2. A failed extraction is not charged.
     provenance:
       source: docs
       source_url: https://cloro.com/docs/api-reference/endpoint/monitor-bing-aimode
       checked: '2026-12-19'
       confidence: documented
-    reserve: {plugin: cloro.four_credit_scrape_units, max: '6'}
-    settle: {reported: {header: x-credits-charged, unit: credit, ok_only: true}, worst_case: '7'}
+    reserve: {plugin: cloro.bing_ai_mode_units, max: '7'}
     docs_url: https://cloro.com/docs/api-reference/endpoint/monitor-bing-aimode
 
 proposed_capabilities:
