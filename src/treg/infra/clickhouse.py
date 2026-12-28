@@ -12,6 +12,7 @@ import logging
 import httpx
 
 from ..config import get_settings
+from .tls import cached_ssl_context
 
 log = logging.getLogger("treg.clickhouse")
 
@@ -59,7 +60,7 @@ async def query(sql: str, params: dict[str, object], *, max_rows: int, timeout_s
             **{f"param_{name}": (None, _text(value)) for name, value in params.items()}}
     try:
         async with asyncio.timeout(timeout_s), _slots():
-            async with httpx.AsyncClient(timeout=limit_s) as client:
+            async with httpx.AsyncClient(timeout=limit_s, verify=cached_ssl_context()) as client:
                 answer = await client.post(
                     s.old_calls_url, files=form,
                     params={**_SETTINGS, "max_execution_time": limit_s, "max_result_rows": max_rows},
