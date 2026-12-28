@@ -457,7 +457,7 @@ endpoints:
         expirationWarning: {type: object, required: false, note: How long before expiry the warning emails start; 0 means never warn., properties: {value: {type: integer, required: true, min: 0, max: 23976, example: 3}, unit: {type: string, required: true, enum: [hours, days], example: days}}}
         expirationWarningInterval: {type: object, required: false, note: Gap between warning emails once they start., properties: {value: {type: integer, required: true, min: 1, max: 23976, example: 3}, unit: {type: string, required: true, enum: [hours, days], example: days}}}
     untestable: "Uses an e-signature from the plan."
-    price: {value: '0', currency: USD, unit: call, note: Preparing a document uses one TurboDocx e-signature from your plan's monthly allowance; signatures sent through the API beyond it start at $0.30 each.}
+    price: {value: '0', currency: USD, unit: call, note: Preparing a document uses one e-signature from your allowed usage on your TurboDocx plan.}
     docs_url: https://docs.turbodocx.com/docs/API/prepare-document-for-review
 
   - id: turbodocx.signatures.send
@@ -495,7 +495,7 @@ endpoints:
         expirationWarningInterval: {type: object, required: false, note: Gap between warning emails once they start., properties: {value: {type: integer, required: true, min: 1, max: 23976, example: 3}, unit: {type: string, required: true, enum: [hours, days], example: days}}}
         sendEmail: {type: boolean, required: false, default: true, note: 'Set false when signers sign inside your app: no signing-link emails are sent; passcode and completed-copy emails still go out.'}
     untestable: "Uses an e-signature from the plan and emails the signers."
-    price: {value: '0', currency: USD, unit: call, note: Sending a document uses one TurboDocx e-signature from your plan's monthly allowance; signatures sent through the API beyond it start at $0.30 each.}
+    price: {value: '0', currency: USD, unit: call, note: Sending a document uses one e-signature from your allowed usage on your TurboDocx plan.}
     docs_url: https://docs.turbodocx.com/docs/API/send-document-for-signature
 
   - id: turbodocx.signatures.status
@@ -773,7 +773,7 @@ endpoints:
         expirationWarning: {type: object, required: false, note: 'Duration {value, unit}; set value to 0 to never warn.', properties: {value: {type: integer, required: true}, unit: {type: string, required: true, enum: [hours, days]}}}
         expirationWarningInterval: {type: object, required: false, note: 'Duration {value, unit} from 1 to 999 days or 23976 hours.', properties: {value: {type: integer, required: true}, unit: {type: string, required: true, enum: [hours, days]}}}
     untestable: "Uses a quote from the plan and emails the customer."
-    price: {value: '0', currency: USD, unit: call, note: Sending uses one quote from your TurboDocx plan's monthly allowance.}
+    price: {value: '0', currency: USD, unit: call, note: Sending uses one quote from your allowed usage on your TurboDocx plan.}
     docs_url: https://docs.turbodocx.com/docs/SDKs/quote
 
   - id: turbodocx.quotes.send_with_document
@@ -802,7 +802,7 @@ endpoints:
         expirationWarning: {type: object, required: false, note: 'Duration {value, unit}; set value to 0 to never warn.', properties: {value: {type: integer, required: true}, unit: {type: string, required: true, enum: [hours, days]}}}
         expirationWarningInterval: {type: object, required: false, note: 'Duration {value, unit} from 1 to 999 days or 23976 hours.', properties: {value: {type: integer, required: true}, unit: {type: string, required: true, enum: [hours, days]}}}
     untestable: "Uses a quote from the plan and emails the customer."
-    price: {value: '0', currency: USD, unit: call, note: Sending uses one quote from your TurboDocx plan's monthly allowance.}
+    price: {value: '0', currency: USD, unit: call, note: Sending uses one quote from your allowed usage on your TurboDocx plan.}
     docs_url: https://docs.turbodocx.com/docs/SDKs/quote
 
   - id: turbodocx.quotes.void
