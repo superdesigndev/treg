@@ -1092,15 +1092,16 @@ and passes the arms to the view and to `catalog_search_called` / `catalog_get_ca
 one flat `exp_<factor>` property per applicable factor.
 
 Team MCP always strips string `title` annotations from the schemas in `tools/list` and exposes
-`call.response_fields` and its `projection` receipt. The MCP-only output factors are
-`mcp_get_siblings` and `mcp_media_lift`.
+`call.response_fields` and its `projection` receipt. Factors prefixed with `mcp_` apply only to team MCP.
 With `mcp_get_siblings=cap_10`, `catalog_get` reports the full count in `siblings_total` when the
 sibling limit applies, and `catalog_get_called.siblings_count` counts the rows shown.
 `siblings_eligible` says whether the cap would remove any rows, including in control.
 With `mcp_media_lift=lift`, interactive clients can receive [download links](mcp-oauth.md#team-mcp-at-mcp)
 in place of embedded media in a JSON answer.
+With `mcp_routed_list_template=output_only`, [catalog templates](mcp-oauth.md#catalog-requests)
+for routed lists ask `call` for `output` only.
 Team discovery events and `_capture_mcp_event` carry the bearer's assignments when enabled,
-including controls. CLI discovery events omit both MCP-only factors.
+including controls. CLI discovery events omit all MCP-only factors.
 Team `call`, `catalog_search` and `catalog_get` always encode dictionary replies as compact JSON
 text. Discovery events measure `response_bytes` as the compact UTF-8 size of the answer before
 `structuredContent` padding and MCP framing.
