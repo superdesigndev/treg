@@ -3,6 +3,7 @@ import { createSSRApp } from 'vue'
 import { renderToString } from 'vue/server-renderer'
 import ToolAccessPicker from '../src/components/ToolAccessPicker.vue'
 import agents from '../src/state/agents.js'
+import sessionComputed from '../src/state/sessionComputed.js'
 import team from '../src/state/team.js'
 import {
   addCatalogItem, catalogItemLabel, createCatalogSearch, parseToolAccess, removeCatalogItem, removeStaleOwn,
@@ -47,6 +48,22 @@ describe('parse and serialize', () => {
 
   test('an own tool named like a catalog id is an own tool', () => {
     expect(parseToolAccess(['my.own.tool'], ['my.own.tool'])).toMatchObject({ own: { 'my.own.tool': true }, catalogMode: 'none' })
+  })
+
+  test('accessNames excludes tools and recipes whose names collide with catalog ids', () => {
+    const ctx = {
+      tools: [{ name: 'my.own.tool', bundle_id: null }, { name: 'exa.web.search', bundle_id: null, grantable: false }],
+      recipes: [{ name: 'my.recipe' }, { name: 'tomba.people.email.find', grantable: false }],
+    }
+    const ownNames = sessionComputed.accessNames.call(ctx as any)
+    expect(ownNames).toEqual(['my.own.tool', 'my.recipe'])
+    const draft = parseToolAccess(['exa.web.search', 'my.own.tool'], ownNames)
+    expect(draft).toMatchObject({
+      own: { 'my.own.tool': true, 'my.recipe': false },
+      catalogMode: 'custom',
+      catalogItems: ['exa.web.search'],
+    })
+    expect(serializeToolAccess({ ...draft, catalogMode: 'none' })).toEqual(['my.own.tool'])
   })
 
   test('narrowing "All tools" starts from everything, as a list', () => {

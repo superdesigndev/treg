@@ -384,10 +384,40 @@ async def test_routed_path_scoped_own_tool_matches_mapped_path_params(env, monke
 
     monkeypatch.setattr(service, "relay", fake_relay)
     await _set(env, ["discord-board"])
-    response = await env.member.post("/call/treg.companies.jobs", json={"ats": "greenhouse", "board": "discord"})
+    headers = {"Idempotency-Key": "path-scoped-own-tool-1"}
+    response = await env.member.post("/call/treg.companies.jobs", json={"ats": "greenhouse", "board": "discord"},
+                                     headers=headers)
     assert response.status_code == 200, response.text
     assert response.json()["_treg"]["tier"] == "tool"
     assert any("boards-api.greenhouse.io/v1/boards/discord/jobs" in u for u in seen)
 
+    # Identical idempotent retry rechecks the mapped path-scoped own tool and replays without re-calling upstream.
+    replay = await env.member.post("/call/treg.companies.jobs", json={"ats": "greenhouse", "board": "discord"},
+                                   headers=headers)
+    assert replay.status_code == 200 and len(seen) == 1
+
+    # Revoking access blocks the replay while keeping the stored idempotency row intact.
+    await _set(env, [])
+    revoked = await env.member.post("/call/treg.companies.jobs", json={"ats": "greenhouse", "board": "discord"},
+                                    headers=headers)
+    assert revoked.status_code == 403 and revoked.headers.get("x-treg-error-code") == "tool_access_denied"
+
+    await _set(env, ["discord-board"])
     denied = await env.member.post("/call/treg.companies.jobs", json={"ats": "greenhouse", "board": "other"})
     assert denied.status_code == 403 and denied.headers.get("x-treg-error-code") == "tool_access_denied"
+
+
+async def test_tools_and_bundles_mark_catalog_id_collisions_not_grantable(env):
+    sid = (await env.owner.post("/secrets", json={"name": "k", "value": "v"})).json()["id"]
+    for name in (EP, "my.dotted.api"):
+        r = await env.owner.post("/tools", json={"name": name, "base_url": "https://example.com", "secret_id": sid})
+        assert r.status_code == 200, r.text
+    for name in (OTHER, "my.dotted.skill"):
+        r = await env.owner.post("/skills", json={"name": name, "recipe": "# r"})
+        assert r.status_code == 200, r.text
+    tools = {t["name"]: t for t in (await env.owner.get("/tools")).json()}
+    bundles = {b["name"]: b for b in (await env.owner.get("/bundles")).json()}
+    assert tools[EP].get("grantable") is False
+    assert "grantable" not in tools["my.dotted.api"]
+    assert bundles[OTHER].get("grantable") is False
+    assert "grantable" not in bundles["my.dotted.skill"]

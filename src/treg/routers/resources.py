@@ -455,7 +455,7 @@ async def delete_tool(
 
 
 def _tool_view(t: Tool) -> dict:
-    return {
+    view = {
         "id": t.id,
         "name": t.name,
         "owner": t.owner,
@@ -469,6 +469,9 @@ def _tool_view(t: Tool) -> dict:
         "project_id": t.project_id,  # None = org-wide
         "bundle_id": t.bundle_id,
     }
+    if not access_policy.is_team_entry(t.name):
+        view["grantable"] = False
+    return view
 
 
 class BundleUpdate(BaseModel):
@@ -758,7 +761,8 @@ async def list_bundles(
     caller: Caller = Depends(require_member), db: AsyncSession = Depends(get_session)
 ) -> list[dict]:
     rows = (await db.execute(select(Bundle).where(Bundle.org_id == caller.org_id))).scalars().all()
-    return [{"id": b.id, "name": b.name, "owner": b.owner}
+    return [{"id": b.id, "name": b.name, "owner": b.owner,
+             **({} if access_policy.is_team_entry(b.name) else {"grantable": False})}
             for b in rows if await _bundle_allowed(caller, b, db)]
 
 

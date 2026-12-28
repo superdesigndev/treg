@@ -8,6 +8,8 @@ from urllib.parse import urlsplit
 
 from ... import oauth_providers
 from ...domain.catalog import grants, store as catalog_store
+from ...domain.catalog.routing.contracts import canonical_identity, split_values
+from ...domain.catalog.routing.plan import candidates_for
 from ...infra.db import autocommit_connection, session_maker
 from ...domain.connections import authorization as connection_authorization
 from ...domain.connections import end_users as end_user_rules
@@ -106,9 +108,43 @@ def check_tool_use(caller: Caller, tool: Tool, endpoint: dict | None = None,
         raise AuthorizationFailed("tool_access_denied", status_code=403, detail=exc.detail) from exc
 
 
+def _routed_probe_queries(cat, ep: dict, endpoints: list[dict | None],
+                          request_body: bytes, query: tuple) -> dict[str, QueryValues]:
+    """Derive each served child's mapped query/path params from the routed request."""
+    contract = cat.contracts.get(ep.get("capability") or "")
+    if contract is None:
+        return {}
+    given: dict = {}
+    if request_body:
+        try:
+            parsed = json.loads(request_body)
+            if isinstance(parsed, dict):
+                given = parsed
+        except (ValueError, UnicodeDecodeError):
+            return {}
+    elif query:
+        given = dict(query)
+    if not given:
+        return {}
+    identity, variant = canonical_identity(contract, given)
+    if variant is None:
+        return {}
+    identity = split_values(contract, identity)
+    valid = [e for e in endpoints if e is not None]
+    raw, _ = candidates_for(contract, valid, cat.adapters, identity)
+    mapped: dict[str, QueryValues] = {}
+    for e, ad, v in raw:
+        try:
+            child_query, _ = ad.to_upstream(identity, v)
+            mapped[e["id"]] = QueryValues(tuple(child_query.items()))
+        except Exception:  # noqa: BLE001
+            continue
+    return mapped
+
+
 async def check_saved_access(caller: Caller, db, rest: str, *, catalog_only: bool,
                              method: str = "GET", query: tuple = (), authorization_method: str = "",
-                             end_user: bool = False, replay: bytes = b"") -> None:
+                             end_user: bool = False, replay: bytes = b"", request_body: bytes = b"") -> None:
     """Recheck a saved answer or task against current permissions without executing a call."""
     denied = AuthorizationFailed("tool_access_denied", status_code=403,
                                  detail="You no longer have access to this tool. Ask a team admin for access.")
@@ -132,6 +168,7 @@ async def check_saved_access(caller: Caller, db, rest: str, *, catalog_only: boo
             raise denied
         route = None
         endpoints = [ep]
+        routed_queries: dict[str, QueryValues] = {}
         if ep.get("kind") == "routed":
             route = ep["id"]
             envelope = json.loads(replay) if replay else {}
@@ -143,15 +180,18 @@ async def check_saved_access(caller: Caller, db, rest: str, *, catalog_only: boo
                 if catalog_denial(caller, ep, "platform"):
                     raise denied
                 return
-            endpoints = [catalog_store.load().by_id.get(name) for name in served]
+            cat = catalog_store.load()
+            endpoints = [cat.by_id.get(name) for name in served]
+            routed_queries = _routed_probe_queries(cat, ep, endpoints, request_body, query)
         for endpoint in endpoints:
             if not endpoint or not (provider := oauth_providers.get(endpoint["provider"])):
                 raise denied
             if end_user and provider.auth_kind == "oauth":
                 raise denied
             methods = connection_authorization.select_endpoint_methods(endpoint, authorization_method)
+            probe_query = QueryValues(query) if route is None else routed_queries.get(endpoint["id"])
             tool, secret, _ = await catalog_own_target(
-                endpoint, provider, methods, caller, db, None, query=QueryValues(query) if route is None else None)
+                endpoint, provider, methods, caller, db, None, query=probe_query)
             if tool is not None:
                 check_tool_use(caller, tool)
             elif catalog_denial(caller, endpoint, "credential" if secret is not None else "platform", route):
