@@ -441,7 +441,8 @@ that a provider called directly is billed at its price. Nothing else shows the n
 response, home page or balance). A routed row is marked like one when a
 sponsored child the caller may call sits under it (`daily_free.pools_of`), so an agent that picks the
 routed row, as it usually does, finds `:free` there; its numbers are its children's pools' summed
-(`daily_free.terms`, a pool's narrower route balance counting on its route's row), with
+(`daily_free.terms`, a pool's narrower route balance counting on its route's row, and its `endpoint_limit`
+on the row of each endpoint it lists), with
 `sponsored_by` only when one sponsor pays for them all. A child a pool lists only under a route is
 not marked on its own row. What is marked depends on the team's source: a caller not known, or a
 team with none, sees only the pools that serve every team, and a `free` page built without the team

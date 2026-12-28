@@ -2320,7 +2320,7 @@ def _mark_daily_free(out: TeamSearchOut, offered: daily_free.Offers, looked_up: 
             offer = offered.rows.get(row["endpoint_id"])
         else:
             pools = daily_free.pools_of(ep)
-            offer = daily_free.terms(pools, route=daily_free.route_of(ep)) if pools else None
+            offer = daily_free.terms(pools, endpoint_id=ep["id"]) if pools else None
         if offer is None:
             continue
         row["daily_free"] = catalog_views.daily_free(offer, shown.row_price(ep["id"], _list_price(cat, ep)))
