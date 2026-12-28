@@ -438,7 +438,8 @@ with no colon or `%3` takes the paid path with no other work.
 it picks a tool. The dashboard's comparison page shows a job's auto-route row from that answer: the
 starting price struck through for Free, the calls left today, the `:free` line to copy, and a note
 that a provider called directly is billed at its price. Nothing else shows the numbers (no call
-response, home page or balance). A routed row is marked like one when a
+response, home page or balance): `/meta`'s `daily_free` says only that some pool serves every team,
+and the dashboard then names free calls beside the balance and in the welcome dialog. A routed row is marked like one when a
 sponsored child the caller may call sits under it (`daily_free.pools_of`), so an agent that picks the
 routed row, as it usually does, finds `:free` there; its numbers are its children's pools' summed
 (`daily_free.terms`, a pool's narrower route balance counting on its route's row, and its `endpoint_limit`

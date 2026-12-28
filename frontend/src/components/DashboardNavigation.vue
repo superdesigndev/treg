@@ -51,7 +51,16 @@ export default {
 <button v-if="authed" class="rd-nav" :class="{active:view==='orgs'}" :aria-current="(view==='orgs')?'page':null" @click="go('orgs')">Team</button></nav>
       <div class="rd-account">
         <a v-if="authed" class="rd-referral" href="#referrals" @click.prevent="go('referrals')" :aria-current="view==='referrals'?'page':null" :title="refEntryTitle()" :aria-label="'Referral: '+refEntryTitle()"><img src="/media/redesign/referral-gift.svg" alt=""><span>Referral</span></a>
-        <button v-if="billing" class="rd-balance" :title="'Balance: '+money(billing.balance_micro)" @click="orgTab='billing'; go('orgs')"><span>Balance</span><b>{{moneyGlance(billing.balance_micro)}}</b></button>
+        <details v-if="dailyFree" class="rd-wallet" :ref="el => setElement('walletMenu', el)">
+          <summary :aria-label="(billing ? 'Balance '+money(billing.balance_micro)+', plus ' : '')+'free calls every day'">
+            <template v-if="billing">{{moneyGlance(billing.balance_micro)}}<i>+</i></template><b>free</b>
+          </summary>
+          <div class="rd-wallet-panel">
+            <div v-if="billing" class="rd-wallet-row"><b>Balance</b><strong>{{money(billing.balance_micro)}}</strong><p>For paid calls. <a href="#orgs" @click.prevent="orgTab='billing'; go('orgs')">Billing</a></p></div>
+            <div class="rd-wallet-row"><b>Free calls</b><strong>refill at midnight UTC</strong><p>A daily batch for your team.</p></div>
+          </div>
+        </details>
+        <button v-else-if="billing" class="rd-balance" :title="'Balance: '+money(billing.balance_micro)" @click="orgTab='billing'; go('orgs')"><span>Balance</span><b>{{moneyGlance(billing.balance_micro)}}</b></button>
         <details class="rd-account-menu" :ref="el => setElement('accountMenu', el)">
           <summary :aria-label="'Account: '+me"><span class="rd-avatar" style="overflow:hidden"><img v-if="meAvatar && !meAvatarBroken" :src="meAvatar" alt="" style="width:100%;height:100%;object-fit:cover" @error="meAvatarBroken=true"><template v-else>{{initials}}</template></span></summary>
           <div class="rd-account-panel">

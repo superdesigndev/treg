@@ -43,6 +43,12 @@ def offered() -> bool:
     return forwards() and any(pool.endpoints or pool.routes for pool in policy.registry.sponsor_pools)
 
 
+def offered_to_everyone() -> bool:
+    """Whether some pool here is open to a team whatever its signup source."""
+    return forwards() and any(
+        (pool.endpoints or pool.routes) and not pool.sources for pool in policy.registry.sponsor_pools)
+
+
 def _any_pool(endpoint: dict) -> bool:
     """Whether some pool pays for a sponsored call of `endpoint` by some team."""
     sources = {"", *(s for pool in policy.registry.sponsor_pools for s in pool.sources or ())}
