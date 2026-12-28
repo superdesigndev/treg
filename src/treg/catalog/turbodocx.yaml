@@ -92,7 +92,7 @@ endpoints:
         query: {type: string, required: false, note: Search text matched against item names.}
         type: {type: string, required: false, enum: [template], note: 'Send template to list templates at every folder level, without folders. Leave it out for the top level.'}
         selectedTags: {type: array, items: {type: string}, required: false, note: Only items that have all of these tags. Repeat the parameter for several tag IDs.}
-        showTags: {type: boolean, required: false, default: true, note: Include each item's tags.}
+        showTags: {type: boolean, required: false, note: Send true to include tags; leave it out otherwise.}
         includeSignatureTemplates: {type: boolean, required: false, default: false, note: Also list PDF signature templates.}
         pdfOnly: {type: boolean, required: false, default: false, note: List only folders and PDF signature templates.}
         column0: {type: string, required: false, enum: [name, createdOn, updatedOn, email, templateCount], note: Sort column.}
@@ -170,7 +170,7 @@ endpoints:
         limit: {type: integer, required: false, min: 1, max: 100, note: Number of deliverables per page.}
         offset: {type: integer, required: false, min: 0, default: 0, note: Number of deliverables to skip before the page starts.}
         query: {type: string, required: false, note: Search text matched against the deliverable name.}
-        showTags: {type: boolean, required: false, default: false, note: Include each deliverable's tags in the response.}
+        showTags: {type: boolean, required: false, note: Send true to include tags; leave it out otherwise.}
     test_request: {queryParams: {limit: 1}}
     docs_url: https://docs.turbodocx.com/docs/API/list-deliverables
 
