@@ -2151,6 +2151,43 @@ AGENTLINE = OAuthProvider(
     team_accounts=True,
 )
 
+TURBODOCX = OAuthProvider(
+    service="turbodocx",
+    display_name="TurboDocx",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="TDX-…",
+    token_header="Authorization",
+    token_format="Bearer {secret}",
+    # Every catalogued route answers 401 without the organization header.
+    extra_credential_label="Organization ID",
+    extra_credential_header="x-rapiddocx-org-id",
+    extra_credential_setting="",
+    extra_credential_note=(
+        "TurboDocx also needs your organization ID on every request. Paste the API key above, then "
+        "add the ID from Settings → Features and integrations; without it every call answers 401."
+    ),
+    setup_url="https://app.turbodocx.com",
+    setup_action_label="Get your TurboDocx API key",
+    setup_steps=(
+        "Sign in to TurboDocx, click your avatar and open Settings.",
+        "Open API keys under Developers and create a key.",
+        "Open Features and integrations and copy your organization ID.",
+    ),
+    setup_note="Calls act on your own TurboDocx organization and count toward its plan. The key can do "
+               "what its role in TurboDocx allows.",
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Other",
+    summary="Generate documents from your templates, send them for signature, and build and send "
+            "sales quotes.",
+    base_url="https://api.turbodocx.com",
+    docs_url="https://docs.turbodocx.com/docs",
+    # Answers without the organization header, so the key can be checked before the pair is complete.
+    probe_path="/user/ui-flags",
+)
+
 COMPUTESDK = OAuthProvider(
     service="computesdk",
     display_name="ComputeSDK",
@@ -5154,6 +5191,8 @@ REGISTRY: dict[str, OAuthProvider] = {
         MICROSOFT_ADS, SNAPCHAT_ADS, TIKTOK_ADS, PINTEREST_ADS,
         # Phone numbers, calls and text messages for agents
         AGENTLINE, COMPUTESDK,
+        # Documents, signatures and quotes
+        TURBODOCX,
     )
 }
 

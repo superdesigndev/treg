@@ -1,0 +1,10 @@
+<svg viewBox="0 0 160 160" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="TurboDocx">
+  <rect width="160" height="160" rx="30" fill="#2B579A"/>
+  <g transform="translate(-584.5 -2.7)">
+    <path fill="#fff" d="M680.839 26.849c0-1.388 1.723-2.031 2.633-.983l21.735 25.029c.843.971.154 2.483-1.132 2.484H682.339a1.5 1.5 0 0 1-1.5-1.5zM622.391 135.8V29.571a5 5 0 0 1 5-5h44.946a5 5 0 0 1 5 5v21.133a5 5 0 0 0 5 5h19.42a5 5 0 0 1 5 5V135.8a5 5 0 0 1-5 5h-74.366a5 5 0 0 1-5-5z"/>
+    <g fill="#fff" stroke="#2B579A" stroke-width="3" stroke-linejoin="round">
+      <path d="M648.776 62.968l51.491 69.184h-19.894l-51.492-69.184z"/>
+      <path d="M648.776 132.152l51.491-69.184h-19.894l-51.492 69.184z"/>
+    </g>
+  </g>
+</svg>
