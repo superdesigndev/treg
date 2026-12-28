@@ -1,0 +1,21 @@
+{
+  "results": [
+    {
+      "dropdown_type": "firmographic.company_type",
+      "query": null,
+      "count": 2,
+      "total_available": 2,
+      "truncated": false,
+      "data": [
+        {
+          "label": "Private",
+          "value": "private"
+        },
+        {
+          "label": "Public",
+          "value": "public"
+        }
+      ]
+    }
+  ]
+}

@@ -51,7 +51,7 @@ present a per-org token directly.
 | `treg config` | `--base-url URL` | show or set the endpoint (prints base URL, email, active org, logged-in) — use `treg org ls` for the full org list |
 | `treg login` | _(none)_ | GitHub browser sign-in (register-or-login), stores one identity token |
 | `treg login` | `--email EMAIL` | email one-time-code sign-in (register-or-login); prompts for the code. A server that requires a browser check finishes the sign-in in the browser instead |
-| `treg login` | `--github` · `--source NAME` | binary CLI only. GitHub sign-in from the terminal: type the printed code at github.com/login/device, no treg page. `--source` names the tool that started it |
+| `treg login` | `--github` · `--source NAME` | binary CLI only. GitHub sign-in from the terminal: type the printed code at github.com/login/device, no treg page. `--source` names the tool that started it, and gives someone without a team a first one, named after their email (or "My team" when the registry refuses that name), whose key the saved token becomes |
 | `treg login` | `--token TOKEN` | agents/CI: use a per-org token directly |
 | `treg login` | `--ref CODE` | binary CLI only. An affiliate partner's code: kept for the first team you create, and spent once you are in a team. Also read from `TREG_REF`, or left by `install.sh --ref CODE` |
 | `treg logout` | — | clear your stored credentials |
@@ -146,12 +146,13 @@ treg tool add google-ads --base-url https://googleads.googleapis.com \
 
 | Command | Options | What it does |
 |---|---|---|
-| `treg catalog search` | `"what you want to do"`, `--new [DAYS]`, `--sort newest`, `--free` | find endpoints by capability, with the same search agents get (name a provider, "exa search", to put its tools first); `--new` keeps tools added in the last DAYS days (30 when bare, max 365), `--sort newest` lists newest first, `--free` keeps tools marked daily free (try them with `treg call <id>:free`); with any of them, the words are optional |
+| `treg catalog search` | `"what you want to do"`, `--new [DAYS]`, `--sort newest`, `--free` | find endpoints by capability, with the same search agents get (name a provider, "exa search", to put its tools first); `--new` keeps tools added in the last DAYS days (30 when bare, max 365), `--sort newest` lists newest first, `--free` keeps tools marked daily free (try them with `treg call <id>:free`); with any of them, the words are optional. Under `--json` a result keeps `id`, `kind`, `name`, `capability`, `cost`, `added`, `daily_free` and `call_template`; `--full` prints every field |
 | `treg catalog get` | `ENDPOINT_ID` | docs, parameters, **the price**, and how you would be served |
 | `treg call ENDPOINT_ID` | `--query K=V`, `--data STR` or `--data @FILE` | call it |
 | `treg --json call ENDPOINT_ID` | same | for scripts: one JSON line `{"result": <body>, "_treg": {http_status, call_id, charged_micro}}` on stdout; parse stdout and the exit status, as stderr may carry a note for a person |
 | `treg call ENDPOINT_ID --await` | `--timeout N` (default 900) | a generation call (video/image): submit, poll the provider, print the final response |
 | `treg host FILE` | `--content-type T`, `--json` | host a reference image/audio/video at a public URL a vendor can fetch (30 MB, 7-day TTL, free); prints the URL for `image_urls` / `audio_urls` |
+| any command failing | `--json` | in text the error is on stderr; with `--json` it is one object on stdout, `{"detail": …}`, with a stable `detail.code` for an unknown id (`unknown_endpoint`) and for what the CLI itself refuses (`usage_error`, `unreachable`, `command_failed`). The exit status says whether it worked. `treg call` always prints the provider's answer on stdout |
 | `treg catalog request` | `"what's missing"` | searched, not there? file it — requests steer what gets added next |
 | `treg resources list` | `--provider fishaudio --kind voice` | list Fish-account voices with BYOK, otherwise platform-created voices for the active team |
 
@@ -202,7 +203,8 @@ supported generation, prosody, output-format, bitrate, sample-rate, latency, and
 
 Rung 4 only applies where treg has both a key and a published price for that endpoint; anything
 unpriced is refused rather than served, and you are told to connect your own key. Your own key is
-never billed to the balance.
+never billed to the balance. What the team already made on treg's key (a cloned voice, a phone
+number) stays in treg's account, so calls on it keep using rung 4 after you connect your own key.
 
 ## Review a catalog call
 
@@ -293,7 +295,8 @@ treg catalog get treg.people.email.find      # the ranked plan with prices — s
 
 treg runs the best child — your own keys first, then the cheapest expected cost per hit — and
 returns `{output, raw, _treg: {served_by, tried, charged_micro}}` plus `X-Treg-Served-By` and
-`X-Treg-Providers-Tried`. A provider error falls back to the next candidate (at most two extra); a
+`X-Treg-Providers-Tried`. A provider error falls back to the next candidate (at most three
+extra, two once the call has run a minute); a
 vendor 4xx is your request's fault and stops. A **miss** tries the next provider too (the waterfall,
 on by default), cheapest first, within `X-Treg-Route-Max-Cost` (default $1 per call); every
 attempt settles at its real price and misses on per-success providers are free. `X-Treg-Route-Waterfall: 0`
@@ -306,6 +309,9 @@ find plus check. The answer adds `_treg.verification: {verdict, checked, served_
 (`valid` / `invalid` / `catch_all` / `risky` / `unknown`). `checked: false` and a `reason`
 (`no_hit`, `over_cost_limit`, `checker_failed`, `no_checker`, `not_allowed`, `spend_limit`) mean
 no check ran and it cost nothing. A miss is never checked: its reason is `no_hit`. Other routed tools refuse the header (422, unbilled).
+The id with no suffix runs Pro, which checks the inputs it covers without the header and returns only an
+address the check calls `valid` (or one it could not check). There `true` changes nothing,
+`strict` also lets `catch_all`, `risky` and `unknown` through, and `false` turns the check off.
 
 `X-Treg-Route-Verify: strict` checks each hit before it counts. One the check calls `invalid` (on a
 phone find, `dead`) is not returned: its attempt is a `miss` with its own `verification`, and the
@@ -350,8 +356,8 @@ With `X-Treg-Route-Waterfall: 0`, or on another routed tool, the header is refus
 and strict mode would look past those addresses too.
 
 `X-Treg-Route-Decisive: true` on `treg.people.email.verify` counts an answer only when it decides:
-`valid` or `invalid`. An `unknown`, `catch_all` or `risky` verdict, or a failed attempt, sends the
-check on to at most two more providers, each at its own price inside `X-Treg-Route-Max-Cost`; those
+`valid` or `invalid`. An `unknown`, `catch_all` or `risky` verdict sends the check on to
+at most two more providers (a failed attempt falls back as on any routed call), each at its own price inside `X-Treg-Route-Max-Cost`; those
 are asked in order of measured verdict quality where the deployment has it, in price order where it
 does not. A catch-all domain is usually where it pays: most cheap verifiers decline it. The answer
 carries `_treg.decision: {decided, decided_by, ordered_by}` and `X-Treg-Route-Decided: true|false`;
@@ -376,7 +382,7 @@ internationally is never sent, because HLR would read its first digits as a coun
 `not_international`, nothing charged.
 
 ```bash
-treg call treg.people.email.find --body '{"full_name": "Patrick Collison", "domain": "stripe.com"}' \
+treg call treg.people.email.find:flash --body '{"full_name": "Patrick Collison", "domain": "stripe.com"}' \
   --header "X-Treg-Route-Verify: true"
 ```
 

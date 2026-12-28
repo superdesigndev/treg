@@ -27,6 +27,8 @@ _KNOWN: dict[str, tuple[str, str, str]] = {
     "descovo": ("monthly_quota", "quota_reset", "api"),
     "getxapi": ("credits", "manual", "api"),
     "datalegion": ("credits", "manual", "manual"),
+    "virloai": ("credits", "manual", "api"),
+    "tastelabs": ("credits", "subscription", "api"),
     "upcell": ("credits", "manual", "api"),
     "surfe": ("credits", "manual", "api"),
     "hirebase": ("monthly_quota", "quota_reset", "api"),
@@ -113,6 +115,8 @@ _KNOWN: dict[str, tuple[str, str, str]] = {
     "twelvedata": ("requests", "subscription", "api"),
     "financialdatasets": ("credits", "auto_recharge", "manual"),
     "fishaudio": ("cash", "manual", "api"),
+    "agentline": ("cash", "manual", "api"),
+    "computesdk": ("cash", "manual", "api"),
     "bounceban": ("credits", "manual", "api"),
     # The free API reports only the current balance, not whether vendor Auto-Pay is enabled.
     # Treat replenishment as manual until that account setting is explicitly verified.
@@ -216,8 +220,8 @@ _RATE_LIMITS: dict[str, dict] = {
     # endpoint-specific Extract URL limits remain enforced by Octen.
     "octen": {"limit": 5, "window_s": 1, "source": "policy"},
     "linkup": {"limit": 10, "window_s": 1, "source": "docs"},
-    # Search, Extract and Entity Search each allow 600 requests a minute. Smoothing is
-    # provider-wide, so the shared key stays at one product's allowance.
+    # Search, Extract and Entity Search each allow 600 requests a minute and share this one bucket;
+    # the products with their own allowance are in `_ENDPOINT_RATE_LIMITS`.
     "parallel": {"limit": 600, "window_s": 60, "source": "docs"},
     # Finance Research is 5/s; the other You.com APIs are 10/s. Smoothing is provider-wide.
     "you": {"limit": 5, "window_s": 1, "source": "docs"},
@@ -291,27 +295,43 @@ _ENDPOINT_RATE_LIMITS: dict[str, dict] = {
     # Data Legion allows searches and plain-English discovery 50 a minute per key, run at 90%.
     **{f"datalegion.{name}{tier}": {"limit": 45, "window_s": 60, "source": "docs"}
        for name in ("people.search", "people.search.natural_language")
-       for tier in ("", ".premium-no-contact", ".base-contact", ".base")},
+       for tier in (".premium-contact", ".premium-no-contact", ".base-contact", ".base")},
     **{f"datalegion.{name}{tier}": {"limit": 45, "window_s": 60, "source": "docs"}
-       for name in ("companies.search", "companies.search.natural_language") for tier in ("", ".base")},
+       for name in ("companies.search", "companies.search.natural_language") for tier in (".premium", ".base")},
     # Leewou's per-key buckets a second, below its 20 for all routes.
     **{f"leewou.{name}": {"limit": limit, "window_s": 1, "source": "docs"} for name, limit in (
         ("creators.search", 3), ("creators.lookalike", 3), ("creators.profile", 5),
         ("creators.analytics", 2), ("creators.profile.contacts", 2), ("creators.post.details", 3),
         ("creators.post.details.comments", 3), ("creators.post.details.transcript", 3),
     )},
+    # Virlo counts each endpoint on its own: these allow 50 or 60 a minute, the rest 10,000 a day.
+    **{f"virloai.{name}": {"limit": 50, "window_s": 60, "source": "headers"} for name in (
+        "shortform.videos.top", "shortform.hashtags.stats", "shortform.hashtag.performance",
+        "shortform.trends.topics", "shortform.trends.topics.history",
+    )},
+    **{f"virloai.{name}": {"limit": 60, "window_s": 60, "source": "headers"} for name in (
+        "shortform.trends.topics.emerging", "shortform.trends.formats", "shortform.format.detail",
+        "shortform.search.videos", "creators.search",
+    )},
     # Company pages on treg's finder key have their own allowance, apart from finder searches.
     "filtrat-finder.companies.enrich": {"limit": 600, "window_s": 60, "source": "docs"},
     # MillionPhones counts /verifyEmail apart from its other routes; treg's account allows it 2,500
     # a minute, while the other routes share the provider's 300.
     "millionphones.people.email.verify": {"limit": 2500, "window_s": 60, "source": "policy"},
+    # Parallel counts each product on its own, and does not count a research task's reads at all.
+    **{f"parallel.{name}": {"limit": limit, "window_s": 60, "source": "docs"} for name, limit in (
+        ("web.search.images", 600), ("web.places.search", 300), ("web.search.products", 120),
+        ("travel.flights.search", 120), ("travel.hotels.search", 120), ("web.research", 2000),
+    )},
+    **{f"parallel.web.research.{name}": {"limit": 2000, "window_s": 60, "source": "policy"}
+       for name in ("status", "result")},
 }
 # Endpoints whose upstream allowance is one they share with each other and not with the rest of the
 # provider: one bucket, which replaces the provider entry for every endpoint listed.
 _ENDPOINT_RATE_FAMILIES: dict[str, dict] = {
     # Hunter counts its three enrichment routes as one API: 15 requests a second and 500 a minute.
     "hunter.enrichment": {"limit": 450, "window_s": 60, "source": "docs", "endpoints": (
-        "hunter.people.enrich", "hunter.x.combined-find", "hunter.companies.enrich")},
+        "hunter.people.enrich", "hunter.combined-find", "hunter.companies.enrich")},
 }
 
 # Calls in progress a provider allows on treg's own key (domain/capacity/fair_share.py shares them
@@ -349,8 +369,10 @@ def policy_population(configured_keys: set[str] | None = None) -> list[str]:
 
 
 # tikhub is out of overflow scope (429s, auto top-up works, Monid re-shapes
-# its responses); scrapecreators is funded, not routed (every aggregator route is ~10× our price).
-_NO_OVERFLOW = frozenset({"tikhub", "scrapecreators"})
+# its responses); scrapecreators is funded, not routed (every aggregator route is ~10× our price);
+# agentline acts on a team's own phone numbers and calls, computesdk on its own sandboxes, which no
+# other provider holds.
+_NO_OVERFLOW = frozenset({"tikhub", "scrapecreators", "agentline", "computesdk"})
 
 
 def default_policy(provider: str, *, has_key: bool) -> CapacityPolicy:

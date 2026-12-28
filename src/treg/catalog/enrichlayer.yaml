@@ -9,7 +9,6 @@ limits: Paid APIs allow 300 requests/minute averaged over 5 minutes; free APIs o
 endpoints:
 - id: enrichlayer.school.profile
   capability: linkedin.school.profile
-  platform: linkedin
   domain: education
   scope: any_account
   method: GET
@@ -30,23 +29,19 @@ endpoints:
         type: string
         required: false
   test_request: {queryParams: {"url": "https://www.linkedin.com/school/mit/"}}
-  cost:
-    type: per_success
-    value: 1
-    currency: credit
-    per: 1
-    unit: call
+  price: {value: '1', currency: credit, per: 1, unit: call}
+  provenance:
     source: observed
     source_url: https://enrichlayer.com/docs
     checked: '2026-10-01'
     confidence: verified
+  platform_check: {plugin: enrichlayer.base_options}
   verified: '2026-10-01'
   added: '2026-09-30'
   example_response: examples/enrichlayer.school.profile.json
   docs_url: https://enrichlayer.com/docs
 - id: enrichlayer.company.profile
   capability: companies.enrich
-  platform: companies
   domain: companies
   scope: any_account
   method: GET
@@ -87,23 +82,28 @@ endpoints:
     note: Shared-key calls require use_cache=if-present for the documented base price. A team key can use the upstream
       freshness and enrichment options.
   test_request: {queryParams: {"url": "https://www.linkedin.com/company/microsoft", "use_cache": "if-present"}}
-  cost:
-    type: per_success
-    value: 1
-    currency: credit
-    per: 1
-    unit: call
+  price: {value: '1', currency: credit, per: 1, unit: call}
+  provenance:
     source: observed
     source_url: https://enrichlayer.com/docs
     checked: '2026-10-01'
     confidence: verified
+  platform_check: {plugin: enrichlayer.base_options}
+  platform_request: {queryParams.use_cache: if-present}
+  error:
+    when:
+      - {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}
+      - {path: response.name, op: absent}
+  miss:
+    status: [404]
+    ok_when: {path: response.name, op: absent}
+    means: No company page at that URL, or it is deleted or private.
   verified: '2026-10-01'
   added: '2026-09-30'
   example_response: examples/enrichlayer.company.profile.json
   docs_url: https://enrichlayer.com/docs
 - id: enrichlayer.person.profile
   capability: people.enrich
-  platform: people
   domain: contacts
   scope: any_account
   method: GET
@@ -159,23 +159,25 @@ endpoints:
     note: Shared-key calls require use_cache=if-present for the documented base price. A team key can use the upstream
       freshness and enrichment options.
   test_request: {queryParams: {"profile_url": "https://www.linkedin.com/in/satyanadella", "use_cache": "if-present"}}
-  cost:
-    type: per_success
-    value: 1
-    currency: credit
-    per: 1
-    unit: call
+  price: {value: '1', currency: credit, per: 1, unit: call}
+  provenance:
     source: observed
     source_url: https://enrichlayer.com/docs
     checked: '2026-10-01'
     confidence: verified
+  platform_check: {plugin: enrichlayer.base_options}
+  platform_request: {queryParams.use_cache: if-present}
+  error:
+    when:
+      - {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}
+      - {path: response.full_name, op: absent}
+  miss: {when: {path: response.full_name, op: absent}}
   verified: '2026-10-01'
   added: '2026-09-30'
   example_response: examples/enrichlayer.person.profile.json
   docs_url: https://enrichlayer.com/docs
 - id: enrichlayer.company.employees.list
   capability: companies.employees.list
-  platform: companies
   domain: contacts
   scope: any_account
   method: GET
@@ -207,9 +209,9 @@ endpoints:
         type: string
         required: false
       page_size:
-        type: string
+        type: integer
         required: false
-        note: Platform calls require a decimal string from 1 to 10; BYOK calls retain the upstream default.
+        note: Platform calls require a whole number from 1 to 10; BYOK calls retain the upstream default.
       employment_status:
         type: string
         required: false
@@ -226,26 +228,21 @@ endpoints:
     note: Shared-key calls serve the base listing at 3 credits per returned employee. Supply page_size 1–10 and
       follow after for more employees; request premium filters through a team key.
   test_request: {queryParams: {"url": "https://www.linkedin.com/company/microsoft", "page_size": "1"}}
-  cost:
-    type: per_result
-    value: 3
-    currency: credit
-    per: 1
-    unit: employee
+  price: {value: '3', currency: credit, per: 1, unit: employee}
+  provenance:
     source: observed
     source_url: https://enrichlayer.com/docs
     checked: '2026-10-01'
     confidence: verified
-    enrichlayer:
-      field: employees
-      max_page: 10
+  reserve: {rows: {param: query.page_size, max: 9999, platform_max: 10}}
+  settle: {plugin: enrichlayer.employees_returned}
+  platform_check: {plugin: enrichlayer.base_options}
   verified: '2026-10-01'
   added: '2026-09-30'
   example_response: examples/enrichlayer.company.employees.list.json
   docs_url: https://enrichlayer.com/docs
 - id: enrichlayer.company.employees.count
   capability: companies.employees.count
-  platform: companies
   domain: companies
   scope: any_account
   method: GET
@@ -274,23 +271,19 @@ endpoints:
         type: string
         required: false
   test_request: {queryParams: {"url": "https://www.linkedin.com/company/apple/", "coy_name_match": "include", "use_cache": "if-present"}}
-  cost:
-    type: per_success
-    value: 1
-    currency: credit
-    per: 1
-    unit: call
+  price: {value: '1', currency: credit, per: 1, unit: call}
+  provenance:
     source: observed
     source_url: https://enrichlayer.com/docs
     checked: '2026-10-01'
     confidence: verified
+  platform_check: {plugin: enrichlayer.base_options}
   verified: '2026-10-01'
   added: '2026-09-30'
   example_response: examples/enrichlayer.company.employees.count.json
   docs_url: https://enrichlayer.com/docs
 - id: enrichlayer.person.profile-picture
   capability: linkedin.profile.picture
-  platform: linkedin
   domain: contacts
   scope: any_account
   method: GET
@@ -304,12 +297,8 @@ endpoints:
         type: string
         required: true
   test_request: {queryParams: {"person_profile_url": "https://www.linkedin.com/in/satyanadella"}}
-  cost:
-    type: free
-    value: 0
-    currency: USD
-    per: 1
-    unit: call
+  price: {value: '0', currency: USD, per: 1, unit: call}
+  provenance:
     source: observed
     source_url: https://enrichlayer.com/docs
     checked: '2026-10-01'
@@ -320,7 +309,6 @@ endpoints:
   docs_url: https://enrichlayer.com/docs
 - id: enrichlayer.company.profile-picture
   capability: linkedin.company.picture
-  platform: linkedin
   domain: companies
   scope: any_account
   method: GET
@@ -334,12 +322,8 @@ endpoints:
         type: string
         required: true
   test_request: {queryParams: {"company_profile_url": "https://www.linkedin.com/company/microsoft"}}
-  cost:
-    type: free
-    value: 0
-    currency: USD
-    per: 1
-    unit: call
+  price: {value: '0', currency: USD, per: 1, unit: call}
+  provenance:
     source: observed
     source_url: https://enrichlayer.com/docs
     checked: '2026-10-01'
@@ -350,7 +334,6 @@ endpoints:
   docs_url: https://enrichlayer.com/docs
 - id: enrichlayer.person.lookup
   capability: people.profile.lookup
-  platform: people
   domain: contacts
   scope: any_account
   method: GET
@@ -382,23 +365,19 @@ endpoints:
         type: string
         required: false
   test_request: {queryParams: {"company_domain": "microsoft.com", "first_name": "Satya", "last_name": "Nadella"}}
-  cost:
-    type: per_success
-    value: 2
-    currency: credit
-    per: 1
-    unit: call
+  price: {value: '2', currency: credit, per: 1, unit: call}
+  provenance:
     source: observed
     source_url: https://enrichlayer.com/docs
     checked: '2026-10-01'
     confidence: verified
+  platform_check: {plugin: enrichlayer.base_options}
   verified: '2026-10-01'
   added: '2026-09-30'
   example_response: examples/enrichlayer.person.lookup.json
   docs_url: https://enrichlayer.com/docs
 - id: enrichlayer.company.role.lookup
   capability: people.role.lookup
-  platform: people
   domain: contacts
   scope: any_account
   method: GET
@@ -418,23 +397,19 @@ endpoints:
         type: string
         required: false
   test_request: {queryParams: {"role": "CEO", "company_name": "Microsoft"}}
-  cost:
-    type: per_success
-    value: 3
-    currency: credit
-    per: 1
-    unit: call
+  price: {value: '3', currency: credit, per: 1, unit: call}
+  provenance:
     source: observed
     source_url: https://enrichlayer.com/docs
     checked: '2026-10-01'
     confidence: verified
+  platform_check: {plugin: enrichlayer.base_options}
   verified: '2026-10-01'
   added: '2026-09-30'
   example_response: examples/enrichlayer.company.role.lookup.json
   docs_url: https://enrichlayer.com/docs
 - id: enrichlayer.company.lookup
   capability: companies.enrich
-  platform: companies
   domain: companies
   scope: any_account
   method: GET
@@ -457,23 +432,19 @@ endpoints:
         type: string
         required: false
   test_request: {queryParams: {"company_domain": "microsoft.com"}}
-  cost:
-    type: per_success
-    value: 2
-    currency: credit
-    per: 1
-    unit: call
+  price: {value: '2', currency: credit, per: 1, unit: call}
+  provenance:
     source: observed
     source_url: https://enrichlayer.com/docs
     checked: '2026-10-01'
     confidence: verified
+  platform_check: {plugin: enrichlayer.base_options}
   verified: '2026-10-01'
   added: '2026-09-30'
   example_response: examples/enrichlayer.company.lookup.json
   docs_url: https://enrichlayer.com/docs
 - id: enrichlayer.company.lookup-id
   capability: companies.id.resolve
-  platform: companies
   domain: companies
   scope: any_account
   method: GET
@@ -487,12 +458,8 @@ endpoints:
         type: string
         required: true
   test_request: {queryParams: {"id": "1441"}}
-  cost:
-    type: free
-    value: 0
-    currency: USD
-    per: 1
-    unit: call
+  price: {value: '0', currency: USD, per: 1, unit: call}
+  provenance:
     source: observed
     source_url: https://enrichlayer.com/docs
     checked: '2026-10-01'
@@ -503,7 +470,6 @@ endpoints:
   docs_url: https://enrichlayer.com/docs
 - id: enrichlayer.company.employees.search
   capability: companies.employees.search
-  platform: companies
   domain: contacts
   scope: any_account
   method: GET
@@ -536,18 +502,17 @@ endpoints:
         type: string
         required: false
   test_request: {queryParams: {"company_profile_url": "https://www.linkedin.com/company/microsoft", "keyword_boolean": "CEO", "page_size": "1"}}
-  cost:
-    type: per_success
+  price:
     value: null
     currency: credit
     per: 1
     unit: call
+    note: Enrichlayer documents 10 credits per successful request, but a one-result base call spent 16 credits. The full charge rule has not been established.
+  provenance:
     source: observed
     source_url: https://enrichlayer.com/docs/api/v2/company-api/employee-search
     checked: '2026-10-01'
     confidence: unknown
-    note: Enrichlayer documents 10 credits per successful request, but a one-result base call spent 16 credits.
-      The full charge rule has not been established.
   verified: '2026-10-01'
   added: '2026-09-30'
   example_response: examples/enrichlayer.company.employees.search.json
@@ -556,7 +521,6 @@ endpoints:
     the request's total price is not reliably known. Connect your own key for this tool.
 - id: enrichlayer.person.reverse-email
   capability: linkedin.profile.from_email
-  platform: linkedin
   domain: contacts
   scope: any_account
   method: GET
@@ -576,23 +540,19 @@ endpoints:
         type: string
         required: false
   test_request: {queryParams: {"email": "satyan@microsoft.com"}}
-  cost:
-    type: per_success
-    value: 3
-    currency: credit
-    per: 1
-    unit: call
+  price: {value: '3', currency: credit, per: 1, unit: call}
+  provenance:
     source: observed
     source_url: https://enrichlayer.com/docs
     checked: '2026-10-01'
     confidence: verified
+  platform_check: {plugin: enrichlayer.base_options}
   verified: '2026-10-01'
   added: '2026-09-30'
   example_response: examples/enrichlayer.person.reverse-email.json
   docs_url: https://enrichlayer.com/docs
 - id: enrichlayer.contacts.reverse-phone
   capability: people.profile.from_phone
-  platform: people
   domain: contacts
   scope: any_account
   method: GET
@@ -606,23 +566,35 @@ endpoints:
         type: string
         required: true
   test_request: {queryParams: {"phone_number": "+12025550123"}}
-  cost:
-    type: per_success
-    value: 3
-    currency: credit
-    per: 1
-    unit: call
+  price: {value: '3', currency: credit, per: 1, unit: call}
+  provenance:
     source: docs
     source_url: https://enrichlayer.com/docs
     checked: '2026-10-01'
     confidence: documented
+  error:
+    when:
+      - {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}
+      - {path: response.linkedin_profile_url, op: absent}
+      - {path: response.twitter_profile_url, op: absent}
+      - {path: response.facebook_profile_url, op: absent}
+  miss:
+    when:
+      - any:
+          - {path: response.linkedin_profile_url, op: absent}
+          - {path: response.linkedin_profile_url, op: empty}
+      - any:
+          - {path: response.twitter_profile_url, op: absent}
+          - {path: response.twitter_profile_url, op: empty}
+      - any:
+          - {path: response.facebook_profile_url, op: absent}
+          - {path: response.facebook_profile_url, op: empty}
   verified: '2026-10-01'
   added: '2026-09-30'
   example_response: examples/enrichlayer.contacts.reverse-phone.json
   docs_url: https://enrichlayer.com/docs/api/v2/contact-api/reverse-contact-number-lookup
 - id: enrichlayer.person.work-email
   capability: people.email.find
-  platform: people
   domain: contacts
   scope: any_account
   method: GET
@@ -640,18 +612,17 @@ endpoints:
         type: string
         required: false
   test_request: {queryParams: {"profile_url": "https://www.linkedin.com/in/satyanadella"}}
-  cost:
-    type: per_success
-    value: 3
+  price:
+    value: '3'
     currency: credit
     per: 1
     unit: call
+    note: Enrichlayer documents 3 credits for a successful lookup. A live request returned a queued 202 with no final email or charge observed.
+  provenance:
     source: docs
     source_url: https://enrichlayer.com/docs/api/v2/contact-api/work-email-lookup
     checked: '2026-10-01'
     confidence: documented
-    note: Enrichlayer documents 3 credits for a successful lookup. A live request returned a queued 202 with no
-      final email or charge observed.
   verified: '2026-10-01'
   added: '2026-09-30'
   example_response: examples/enrichlayer.person.work-email.json
@@ -660,7 +631,6 @@ endpoints:
     own key for this asynchronous lookup.
 - id: enrichlayer.jobs.profile
   capability: linkedin.job.profile
-  platform: linkedin
   domain: jobs
   scope: any_account
   method: GET
@@ -675,12 +645,8 @@ endpoints:
         required: true
         example: https://www.linkedin.com/jobs/view/4222036951/
   test_request: {queryParams: {"url": "https://www.linkedin.com/jobs/view/4222036951/"}}
-  cost:
-    type: per_success
-    value: 2
-    currency: credit
-    per: 1
-    unit: call
+  price: {value: '2', currency: credit, per: 1, unit: call}
+  provenance:
     source: observed
     source_url: https://enrichlayer.com/docs
     checked: '2026-10-01'
@@ -691,7 +657,6 @@ endpoints:
   docs_url: https://enrichlayer.com/docs
 - id: enrichlayer.jobs.search
   capability: linkedin.jobs.search
-  platform: linkedin
   domain: jobs
   scope: any_account
   method: GET
@@ -726,12 +691,8 @@ endpoints:
         type: string
         required: false
   test_request: {queryParams: {"keyword": "software engineer"}}
-  cost:
-    type: per_success
-    value: 2
-    currency: credit
-    per: 1
-    unit: call
+  price: {value: '2', currency: credit, per: 1, unit: call}
+  provenance:
     source: observed
     source_url: https://enrichlayer.com/docs
     checked: '2026-10-01'
@@ -742,7 +703,6 @@ endpoints:
   docs_url: https://enrichlayer.com/docs
 - id: enrichlayer.companies.search
   capability: companies.search
-  platform: companies
   domain: companies
   scope: any_account
   method: GET
@@ -822,18 +782,20 @@ endpoints:
         type: string
         required: false
       page_size:
-        type: string
+        type: integer
         required: false
-        note: Platform calls require a decimal string from 1 to 10; BYOK calls retain the upstream default.
+        note: Platform calls require a whole number from 1 to 10; BYOK calls retain the upstream default.
       enrich_profiles:
         type: string
         required: false
+        default: skip
         enum:
         - skip
         - enrich
       use_cache:
         type: string
         required: false
+        default: if-present
         enum:
         - if-present
         - if-recent
@@ -845,31 +807,47 @@ endpoints:
       next_token for more results. Shared-key rate is 3 credits per result,
       plus 1 for enrichment and 2 for recent data on this PAYG key.
   test_request: {queryParams: {"name": "Microsoft", "page_size": "1"}}
-  cost:
-    type: per_result
-    value: 3
-    currency: credit
+  price:
+    table:
+      - when:
+          - {path: query.enrich_profiles, op: equals, value: skip}
+          - {path: query.use_cache, op: equals, value: if-present}
+        value: '3'
+      - when:
+          - {path: query.enrich_profiles, op: equals, value: enrich}
+          - {path: query.use_cache, op: equals, value: if-present}
+        value: '4'
+      - when:
+          - {path: query.enrich_profiles, op: equals, value: skip}
+          - {path: query.use_cache, op: equals, value: if-recent}
+        value: '5'
+      - when:
+          - {path: query.enrich_profiles, op: equals, value: enrich}
+          - {path: query.use_cache, op: equals, value: if-recent}
+        value: '6'
+    fallback: {value: '6', note: 'Full profiles and recent data, the dearest options.'}
     per: 1
+    currency: credit
     unit: result
+  provenance:
     source: observed
     source_url: https://enrichlayer.com/docs
     checked: '2026-10-01'
     confidence: verified
-    enrichlayer:
-      field: results
-      max_page: 10
-      extra_per_result:
-        enrich_profiles:
-          enrich: 1
-        use_cache:
-          if-recent: 2
+  reserve: {rows: {param: query.page_size, max: 100, platform_max: 10}}
+  settle: {plugin: enrichlayer.results_returned}
+  platform_check: {plugin: enrichlayer.known_options}
+  error:
+    when:
+      - {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}
+      - {path: response.results, op: absent}
+  miss: {when: [{path: response.results, op: present}, {path: response.results, op: empty}]}
   verified: '2026-10-01'
   added: '2026-09-30'
   example_response: examples/enrichlayer.companies.search.json
   docs_url: https://enrichlayer.com/docs
 - id: enrichlayer.people.search
   capability: people.search
-  platform: people
   domain: contacts
   scope: any_account
   method: GET
@@ -1027,9 +1005,9 @@ endpoints:
         type: string
         required: false
       page_size:
-        type: string
+        type: integer
         required: false
-        note: Platform calls require a decimal string from 1 to 10; BYOK calls retain the upstream default.
+        note: Platform calls require a whole number from 1 to 10; BYOK calls retain the upstream default.
       follower_count_min:
         type: string
         required: false
@@ -1039,12 +1017,14 @@ endpoints:
       enrich_profiles:
         type: string
         required: false
+        default: skip
         enum:
         - skip
         - enrich
       use_cache:
         type: string
         required: false
+        default: if-present
         enum:
         - if-present
         - if-recent
@@ -1056,31 +1036,47 @@ endpoints:
       next_token for more results. Shared-key rate is 3 credits per result,
       plus 1 for enrichment and 2 for recent data on this PAYG key.
   test_request: {queryParams: {"first_name": "Satya", "last_name": "Nadella", "page_size": "1"}}
-  cost:
-    type: per_result
-    value: 3
-    currency: credit
+  price:
+    table:
+      - when:
+          - {path: query.enrich_profiles, op: equals, value: skip}
+          - {path: query.use_cache, op: equals, value: if-present}
+        value: '3'
+      - when:
+          - {path: query.enrich_profiles, op: equals, value: enrich}
+          - {path: query.use_cache, op: equals, value: if-present}
+        value: '4'
+      - when:
+          - {path: query.enrich_profiles, op: equals, value: skip}
+          - {path: query.use_cache, op: equals, value: if-recent}
+        value: '5'
+      - when:
+          - {path: query.enrich_profiles, op: equals, value: enrich}
+          - {path: query.use_cache, op: equals, value: if-recent}
+        value: '6'
+    fallback: {value: '6', note: 'Full profiles and recent data, the dearest options.'}
     per: 1
+    currency: credit
     unit: result
+  provenance:
     source: observed
     source_url: https://enrichlayer.com/docs
     checked: '2026-10-01'
     confidence: verified
-    enrichlayer:
-      field: results
-      max_page: 10
-      extra_per_result:
-        enrich_profiles:
-          enrich: 1
-        use_cache:
-          if-recent: 2
+  reserve: {rows: {param: query.page_size, max: 100, platform_max: 10}}
+  settle: {plugin: enrichlayer.results_returned}
+  platform_check: {plugin: enrichlayer.known_options}
+  error:
+    when:
+      - {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}
+      - {path: response.results, op: absent}
+  miss: {when: [{path: response.results, op: present}, {path: response.results, op: empty}]}
   verified: '2026-10-01'
   added: '2026-09-30'
   example_response: examples/enrichlayer.people.search.json
   docs_url: https://enrichlayer.com/docs/api/v2/search-api/person-search
 - id: enrichlayer.email.disposable-check
   capability: people.email.disposable
-  platform: people
   domain: contacts
   scope: any_account
   method: GET
@@ -1094,12 +1090,8 @@ endpoints:
         type: string
         required: true
   test_request: {queryParams: {"email": "person@mailinator.com"}}
-  cost:
-    type: free
-    value: 0
-    currency: USD
-    per: 1
-    unit: call
+  price: {value: '0', currency: USD, per: 1, unit: call}
+  provenance:
     source: observed
     source_url: https://enrichlayer.com/docs
     checked: '2026-10-01'
@@ -1110,7 +1102,6 @@ endpoints:
   docs_url: https://enrichlayer.com/docs
 - id: enrichlayer.contacts.personal-phone
   capability: people.phone.find.personal
-  platform: people
   domain: contacts
   scope: any_account
   method: GET
@@ -1131,33 +1122,27 @@ endpoints:
         type: string
         required: false
       page_size:
-        type: string
+        type: integer
         required: false
-        note: Platform calls require a decimal string from 1 to 10; BYOK calls retain the upstream default.
+        note: Platform calls require a whole number from 1 to 10; BYOK calls retain the upstream default.
     note: Shared-key calls require page_size 1–10 and can omit numbers beyond that limit; this endpoint provides
       no cursor to fetch them. Results are not ranked by mobile likelihood. A team key may use the upstream
-      unbounded default.
+      unbounded default. The 9,999 page_size maximum is treg's; Enrichlayer documents none.
   test_request: {queryParams: {"profile_url": "https://www.linkedin.com/in/satyanadella", "page_size": "1"}}
-  cost:
-    type: per_result
-    value: 1
-    currency: credit
-    per: 1
-    unit: record
+  price: {value: '1', currency: credit, per: 1, unit: record}
+  provenance:
     source: docs
     source_url: https://enrichlayer.com/docs/api/v2/contact-api/personal-contact-number-lookup
     checked: '2026-10-01'
     confidence: documented
-    enrichlayer:
-      field: numbers
-      max_page: 10
+  reserve: {rows: {param: query.page_size, max: 9999, platform_max: 10}}
+  settle: {plugin: enrichlayer.numbers_returned}
   verified: '2026-10-01'
   added: '2026-09-30'
   example_response: examples/enrichlayer.contacts.personal-phone.json
   docs_url: https://enrichlayer.com/docs/api/v2/contact-api/personal-contact-number-lookup
 - id: enrichlayer.contacts.personal-email
   capability: people.email.find.personal
-  platform: people
   domain: contacts
   scope: any_account
   method: GET
@@ -1180,35 +1165,37 @@ endpoints:
       email_validation:
         type: string
         required: false
+        default: none
         enum:
         - none
         - fast
         - precise
       page_size:
-        type: string
+        type: integer
         required: false
-        note: Platform calls require a decimal string from 1 to 10; BYOK calls retain the upstream default.
+        note: Platform calls require a whole number from 1 to 10; BYOK calls retain the upstream default.
     note: Shared-key calls require page_size 1–10 and can omit emails beyond that limit; this endpoint provides
-      no cursor to fetch them. A team key may use the upstream unbounded default.
+      no cursor to fetch them. A team key may use the upstream unbounded default. The 9,999 page_size maximum
+      is treg's; Enrichlayer documents none.
   test_request: {queryParams: {"profile_url": "https://www.linkedin.com/in/satyanadella", "page_size": "1", "email_validation": "precise"}}
-  cost:
-    type: per_result
-    value: 1
-    currency: credit
+  price:
+    table:
+      - {when: [{path: query.email_validation, op: equals, value: none}], value: '1'}
+      - {when: [{path: query.email_validation, op: equals, value: fast}], value: '1'}
+      - {when: [{path: query.email_validation, op: equals, value: precise}], value: '2'}
+    fallback: {value: '2', note: 'Precise validation, the dearest option.'}
     per: 1
+    currency: credit
     unit: record
+    note: One credit per returned email; precise validation adds one credit per found email. Fast validation adds no charge.
+  provenance:
     source: docs
     source_url: https://enrichlayer.com/docs/api/v2/contact-api/personal-email-lookup
     checked: '2026-10-01'
     confidence: documented
-    enrichlayer:
-      field: emails
-      max_page: 10
-      extra_per_result:
-        email_validation:
-          precise: 1
-    note: One credit per returned email; precise validation adds one credit per found email. Fast validation adds
-      no charge.
+  reserve: {rows: {param: query.page_size, max: 9999, platform_max: 10}}
+  settle: {plugin: enrichlayer.emails_found}
+  platform_check: {plugin: enrichlayer.known_options}
   verified: '2026-10-01'
   added: '2026-09-30'
   example_response: examples/enrichlayer.contacts.personal-email.json

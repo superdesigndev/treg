@@ -150,10 +150,16 @@ def _elapsed(text: str) -> str:
     return re.sub(r"call id [0-9a-f]{32}", "call id <id>", text)
 
 
-def _assert_same(py, go):
+def _until_stopped(text: str) -> str:
+    """How many polls fit before a timeout or Ctrl-C depends on the machine's load, so a run of the
+    same progress line counts as one."""
+    return re.sub(r"(?m)^(async task slow: processing \(Ns elapsed\)\n)\1+", r"\1", _elapsed(text))
+
+
+def _assert_same(py, go, shown=_elapsed):
     assert py.code == go.code, (py, go)
     assert same_stdout(py, go), (py.out, go.out)
-    assert _elapsed(py.err) == _elapsed(go.err), (py.err, go.err)
+    assert shown(py.err) == shown(go.err), (py.err, go.err)
 
 
 EXPECTED_CODES = {"ok": 0, "odd": 0, "unicode": 0, "fail": 2, "billed": 2, "fetched": 0, "nofile": 1,
@@ -171,7 +177,7 @@ def test_await_output(registry, tmp_path, go_bin, name, json_flag):
     live, team = registry
     py = run(PYTHON_CLI + _argv(name, json_flag), home=_home(tmp_path, "py", live, team))
     go = run([str(go_bin)] + _argv(name, json_flag), home=_home(tmp_path, "go", live, team))
-    _assert_same(py, go)
+    _assert_same(py, go, _until_stopped if name == "slow" else _elapsed)
     assert go.code == EXPECTED_CODES[name], go
 
 
@@ -203,7 +209,7 @@ def test_ctrl_c_leaves_the_task_recoverable(registry, tmp_path, go_bin):
     py = _interrupted(PYTHON_CLI + argv, _home(tmp_path, "py", live, team))
     go = _interrupted([str(go_bin)] + argv, _home(tmp_path, "go", live, team))
     assert py[0] == go[0] == 3
-    assert _elapsed(py[1]) == _elapsed(go[1])
+    assert _until_stopped(py[1]) == _until_stopped(go[1])
     assert "waiting interrupted; the upstream task is still recoverable\nresume: " \
            "treg call replicate.predictions.get -p id=slow\n" in go[1]
 

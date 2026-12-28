@@ -1,0 +1,57 @@
+{
+  "data": {
+    "meta": {
+      "blocked": [],
+      "elapsed_ms": 0,
+      "from_cache": true,
+      "llm_calls": 0,
+      "pages_fetched": 0,
+      "partial": false,
+      "warnings": [
+        "module: google-ai-mode: us/en · 1924 characters, 1 sources"
+      ]
+    },
+    "recipe": "google-ai-mode",
+    "usage": {
+      "boxes": [
+        "gate"
+      ],
+      "cache": "hit",
+      "engine": "recipe",
+      "lines": [
+        {
+          "about": "the call",
+          "boxes": [
+            "gate"
+          ],
+          "cache": "miss",
+          "call": "recipes",
+          "engine": "gate",
+          "units": 1
+        }
+      ],
+      "units": 1
+    },
+    "version": 2
+  },
+  "request_id": "req_5a172130940f2d3c",
+  "rows": [
+    {
+      "answer": "A stock split is a move by a company's board of directors to change its number of shares and adjust the price per share proportionally without changing the company's total value or what your investment is worth.\nForward Split vs. Reverse Split\nFeature | Forward Stock Split | Reverse Stock Split\nWhat happens to shares | Increases the number of shares you own | Decreases the number of shares you own\nWhat happens to share price | Lowers the price per share | Raises the price per share\nYour total in… [1920 chars total]",
+      "country": "us",
+      "language": "en",
+      "question": "what is a stock split",
+      "sources": [
+        {
+          "title": "FINRA",
+          "url": "https://www.finra.org"
+        }
+      ]
+    }
+  ],
+  "took_ms": 1,
+  "tool": "google-ai-mode",
+  "usage": {
+    "credits": 0.15
+  }
+}

@@ -108,7 +108,7 @@ def _parse_call_meta(raw_header: str | None, caller: Caller | None = None) -> Ca
     if not raw:
         # An unpinned caller with no header is untagged; a pinned one still attributes to its pin, so
         # a builder can hand out a scoped token and never touch the header at all.
-        return CallMeta(tags=dict(pinned), primary_dim=budget_policy._primary_dim_of(caller)) if pinned else _NO_META
+        return CallMeta(tags=dict(pinned), primary_dim=budget_policy.primary_dim_of(caller)) if pinned else _NO_META
     if len(raw.encode()) > _META_MAX_HEADER:
         raise IntakeFailed(
             "metadata_invalid", status_code=422,
@@ -124,7 +124,7 @@ def _parse_call_meta(raw_header: str | None, caller: Caller | None = None) -> Ca
                 detail=(f"X-Treg-Meta must be `key=value` pairs; keys are 1-32 chars of [a-z0-9_] "
                         f"(got {segment.strip()!r})"))
         try:
-            key, value = budget_policy._validate_tag_pair(
+            key, value = budget_policy.validate_tag_pair(
                 raw_key, raw_value, where="X-Treg-Meta")
         except budget_policy.BudgetPolicyError as exc:
             raise IntakeFailed(
@@ -135,10 +135,10 @@ def _parse_call_meta(raw_header: str | None, caller: Caller | None = None) -> Ca
                 "metadata_invalid", status_code=422,
                 detail=f"X-Treg-Meta names {key!r} twice")
         tags[key] = value
-    if len(tags) > budget_policy._META_MAX_KEYS:
+    if len(tags) > budget_policy.META_MAX_KEYS:
         raise IntakeFailed(
             "metadata_invalid", status_code=422,
-            detail=(f"X-Treg-Meta is limited to {budget_policy._META_MAX_KEYS} keys "
+            detail=(f"X-Treg-Meta is limited to {budget_policy.META_MAX_KEYS} keys "
                     f"(got {len(tags)})"))
     for dim, pinned_val in pinned.items():
         if tags.get(dim, pinned_val) != pinned_val:
@@ -147,7 +147,7 @@ def _parse_call_meta(raw_header: str | None, caller: Caller | None = None) -> Ca
                 detail=(f"this token is pinned to {dim}={pinned_val!r} "
                         f"and cannot bill {tags[dim]!r}"))
         tags[dim] = pinned_val
-    return CallMeta(tags=tags, primary_dim=budget_policy._primary_dim_of(caller))
+    return CallMeta(tags=tags, primary_dim=budget_policy.primary_dim_of(caller))
 
 
 @dataclass(frozen=True)

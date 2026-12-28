@@ -77,6 +77,19 @@ async def test_successful_calls_are_sampled_and_every_other_command_is_kept(clie
         ("call", 10.0), ("call", 1.0), ("balance", 1.0)]
 
 
+async def test_a_sessions_first_successful_call_is_always_kept(clients, relay_on, monkeypatch):
+    monkeypatch.setattr(get_settings(), "cli_call_event_sample_percent", 0.0, raising=False)
+    ok = dict(command="call", exit_code=0, success=True)
+    batch = {"events": [_event(**ok, session="s1"), _event(**ok, session="s1"), _event(**ok, session="s2")]}
+    assert (await clients.post("/cli/events", json=batch)).status_code == 204
+    assert [(e["properties"]["session"], e["properties"]["sample_weight"]) for e in relay_on] == [
+        ("s1", 1.0), ("s2", 1.0)]
+
+    relay_on.clear()
+    assert (await clients.post("/cli/events", json={"events": [_event(**ok, session="s1")]})).status_code == 204
+    assert relay_on == []
+
+
 async def test_event_timestamp_far_from_now_is_replaced(clients, relay_on):
     old = _event(command="call") | {"timestamp": "2001-01-01T00:00:00+00:00"}
     r = await clients.post("/cli/events", json={"events": [old]})
@@ -111,6 +124,19 @@ async def test_update_result_vocabulary(clients, relay_on):
     assert props["outcome"] == "failed" and props["to_version"] == "1.0.0-beta.3"
     assert (props["detail"], props["mirror_detail"], props["seconds"]) == ("timeout", "http_404", 31)
     assert "source" not in props and "path" not in props
+
+
+async def test_skill_sync_vocabulary(clients, relay_on):
+    r = await clients.post("/cli/events", json={"events": [{
+        "event": "cli_skills_synced", "distinct_id": INSTALL_ID,
+        "properties": {"trigger": "daily", "outcome": "partial", "reason": "permission", "skills": "treg,lead-signals",
+                       "installed": 0, "updated": 2, "current": 1, "kept": 1, "backed_up": 1, "failed": 1,
+                       "cli_version": "1.3.0", "path": "/Users/a/.claude"}}, {
+        "event": "cli_skills_synced", "distinct_id": INSTALL_ID, "properties": {"skills": "/Users/a, b"}}]})
+    assert r.status_code == 204
+    props = relay_on[0]["properties"]
+    assert (props["trigger"], props["skills"], props["updated"], props["reason"]) == ("daily", "treg,lead-signals", 2, "permission")
+    assert "path" not in props and "skills" not in relay_on[1]["properties"]
 
 
 async def test_telemetry_cleanup_vocabulary(clients, relay_on):

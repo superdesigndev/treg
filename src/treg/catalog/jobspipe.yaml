@@ -14,9 +14,6 @@ source:
 limits: "Builder plan: 10 requests a second and 100 results a call (Free: 2 a second, 25 a call; 500 a call from 300,000 credits a month). A larger limit is cut to the plan's page size, not refused. HTTP 402 when the credits run out"
 pricing_url: https://jobspipe.dev/pricing
 
-proposed_capabilities:
-  companies.jobs.new: "New job postings for a saved search since the last check"
-
 defaults:
   provenance: {source: observed, source_url: 'https://jobspipe.dev/pricing', checked: '2026-11-14', confidence: verified}
   docs_url: https://jobspipe.dev/docs
@@ -28,7 +25,6 @@ endpoints:
     added: '2026-11-14'
     domain: jobs
     capability: companies.jobs.search
-    platform: companies
     scope: any_account
     method: POST
     path: /v1/jobs/search
@@ -77,7 +73,6 @@ endpoints:
     added: '2026-11-14'
     domain: jobs
     capability: companies.jobs.new
-    platform: companies
     scope: any_account
     method: POST
     path: /v1/jobs/search
@@ -115,7 +110,6 @@ endpoints:
     added: '2026-11-14'
     domain: jobs
     capability: companies.jobs.detail
-    platform: companies
     scope: any_account
     method: POST
     path: /v1/jobs/search
@@ -149,7 +143,6 @@ endpoints:
     added: '2026-11-14'
     domain: jobs
     capability: companies.jobs
-    platform: companies
     scope: any_account
     method: POST
     path: /v1/jobs/search
@@ -186,7 +179,6 @@ endpoints:
     added: '2026-11-14'
     domain: jobs
     capability: companies.jobs.search.count
-    platform: companies
     scope: any_account
     method: POST
     path: /v1/jobs/export/estimate
@@ -212,7 +204,6 @@ endpoints:
     kind: utility
     domain: jobs
     capability: companies.autocomplete
-    platform: companies
     scope: any_account
     method: GET
     path: /v1/companies/suggest
@@ -231,7 +222,6 @@ endpoints:
     added: '2026-11-14'
     domain: jobs
     capability: companies.search
-    platform: companies
     scope: any_account
     method: POST
     path: /v1/jobs/companies
@@ -264,7 +254,6 @@ endpoints:
     added: '2026-11-14'
     domain: jobs
     capability: jobs.salary.benchmark
-    platform: jobs
     scope: any_account
     method: POST
     path: /v1/insights/salary/benchmark
@@ -294,7 +283,6 @@ endpoints:
     added: '2026-11-14'
     domain: jobs
     capability: companies.tech_stack
-    platform: companies
     scope: any_account
     method: GET
     path: /v1/companies/{key}/technologies

@@ -20,7 +20,6 @@ defaults:
 endpoints:
   - id: justoneapi.tiktok.user.profile
     capability: tiktok.user.profile
-    platform: tiktok
     scope: any_account
     method: GET
     path: /api/tiktok/get-user-detail/v1
@@ -48,7 +47,6 @@ endpoints:
   - id: justoneapi.tiktok.user.videos
     capability: tiktok.user.videos
     people_data: true
-    platform: tiktok
     scope: any_account
     method: GET
     path: /api/tiktok/get-user-post/v1
@@ -75,7 +73,6 @@ endpoints:
 
   - id: justoneapi.tiktok.video.detail
     capability: tiktok.video.detail
-    platform: tiktok
     scope: any_account
     method: GET
     path: /api/tiktok/get-post-detail/v1
@@ -100,7 +97,6 @@ endpoints:
 
   - id: justoneapi.tiktok.video.comments
     capability: tiktok.video.comments
-    platform: tiktok
     scope: any_account
     method: GET
     path: /api/tiktok/get-post-comment/v1
@@ -127,7 +123,6 @@ endpoints:
 
   - id: justoneapi.tiktok.search.videos
     capability: tiktok.search.videos
-    platform: tiktok
     scope: any_account
     method: GET
     path: /api/tiktok/search-post/v1
@@ -160,7 +155,6 @@ endpoints:
 
   - id: justoneapi.xiaohongshu.search.notes
     capability: xiaohongshu.search.notes
-    platform: xiaohongshu
     scope: any_account
     method: GET
     path: /api/xiaohongshu/search-note/v4
@@ -191,7 +185,6 @@ endpoints:
   - id: justoneapi.xiaohongshu.note.detail
     capability: xiaohongshu.note.detail
     people_data: true
-    platform: xiaohongshu
     scope: any_account
     method: GET
     path: /api/xiaohongshu/get-note-detail/v1
@@ -216,7 +209,6 @@ endpoints:
 
   - id: justoneapi.xiaohongshu.user.notes
     capability: xiaohongshu.user.notes
-    platform: xiaohongshu
     scope: any_account
     method: GET
     path: /api/xiaohongshu/get-user-note-list/v4
@@ -242,7 +234,6 @@ endpoints:
 
   - id: justoneapi.instagram.user.profile
     capability: instagram.user.profile
-    platform: instagram
     scope: any_account
     method: GET
     path: /api/instagram/get-user-detail/v2
@@ -267,7 +258,6 @@ endpoints:
 
   - id: justoneapi.instagram.user.posts
     capability: instagram.user.posts
-    platform: instagram
     scope: any_account
     method: GET
     path: /api/instagram/get-user-posts/v1
@@ -285,7 +275,7 @@ endpoints:
       per: 1
       unit: call
       note: billed only on success (code 0); errors free — dashboard price export 2026-07-28
-    miss: {when: [{path: response.data.data.items, op: present}, {path: response.data.data.items, op: empty}]}
+    miss: {when: {any: [{path: response.data.data.items, op: absent}, {path: response.data.data.items, op: empty}]}}
     verified: 2026-07-28
     added: '2026-07-28'
     example_response: examples/justoneapi.instagram.user.posts.json
@@ -293,7 +283,6 @@ endpoints:
 
   - id: justoneapi.youtube.video.detail
     capability: youtube.video.detail
-    platform: youtube
     scope: any_account
     method: GET
     path: /api/youtube/get-video-detail/v1
@@ -318,7 +307,6 @@ endpoints:
 
   - id: justoneapi.weibo.user.profile
     capability: weibo.user.profile
-    platform: weibo
     scope: any_account
     method: GET
     path: /api/weibo/get-user-detail/v3

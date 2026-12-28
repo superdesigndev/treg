@@ -26,6 +26,7 @@ sources:
   - src/treg/domain/__init__.py
   - src/treg/domain/governance/__init__.py
   - src/treg/domain/governance/access.py
+  - src/treg/domain/governance/archive_objects.py
   - src/treg/domain/governance/budgets.py
   - src/treg/domain/governance/teams.py
   - src/treg/domain/governance/usage.py
@@ -47,6 +48,7 @@ sources:
   - tests/test_call_architecture.py
   - tests/test_import_lightness.py
   - tests/test_router_queries.py
+  - tests/test_domain_interfaces.py
 related:
   - architecture/composition.md
   - architecture/money.md
@@ -88,7 +90,7 @@ domain edges. This fragment records only what the contracts and tests cannot say
 
 ## The layers contract
 
-`routers`, `mcp` and `mcp_calls` are one layer joined by `:`, not `|`: the MCP server is an adapter
+`routers`, `mcp`, `mcp_calls` and `mcp_files` are one layer joined by `:`, not `|`: the MCP server is an adapter
 like the routes and shares their views and translation, so they may import each other. What the
 contract forbids is `application` or `domain` importing any of them.
 
@@ -119,6 +121,7 @@ Each list below may shrink and must not grow.
   sibling domain unseen. Provider display names arrive through
   `bootstrap.configure_provider_labels` instead, and the pricer a price table is quoted with
   (the call runtime's, which reads `domain.money`) through `bootstrap.configure_table_price`.
+  `treg.mcp` loads the catalog at import, so it wires the same pricer just before.
 - `treg.domain.plugins` holds a provider's pure functions that catalog rows name
   ([catalog-schema](catalog-schema.md)). Replay runs them, so its contract forbids every I/O path:
   models, infra, config and the network, database and storage clients. The catalog domain calls
@@ -142,6 +145,11 @@ allowlist, and that the money primitives used inside a call transaction never `d
 self-checks. The allowlist includes the archive body PUT and the post-relay provider-resource
 ownership writes because each must be made by the call that received the provider's successful
 response, outside any DB transaction.
+
+`tests/test_domain_interfaces.py` pins a domain's interface, which import-linter cannot see: code
+outside a domain imports or reads no `_` name of it, and reaches a domain subpackage only through
+its `__init__` or a module `ENTRY_MODULES` names. A subpackage added later is closed until listed.
+A helper another domain or layer needs is public; drop its underscore rather than reach past it.
 
 The `test-postgres` CI job runs the whole suite on Postgres because SQLite's permissive adapter
 hides naive-UTC datetime mistakes that asyncpg rejects.

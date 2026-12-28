@@ -1,0 +1,17 @@
+{
+  "success": true,
+  "credits_charged": 1,
+  "locations": [
+    {
+      "name": "Austin",
+      "subtitle": "Austin, IL · 22,226 people checked in here",
+      "multi_line_address": [],
+      "page_id": "108120015875983",
+      "latitude": 41.894086,
+      "longitude": -87.763202,
+      "city": "Chicago",
+      "postal_code": "60644-1112"
+    },
+    "… 9 more item(s) truncated"
+  ]
+}

@@ -10,11 +10,12 @@ from pathlib import Path
 import pytest
 
 from treg import archive, archive_bodies
-from treg.application import billing, asynctasks as task_app
+from treg.application import billing, asynctasks as task_app, media
+from treg.application import team_accounts as team_accounts_app
 from treg.application.hub import runner as hub_runner
 from treg.application.call import allowance as call_allowance
 from treg.application.call import (
-    authorize, idempotency, overflow, overflow_budget, reserve, route, service, settle,
+    authorize, first_free_call, idempotency, overflow, overflow_budget, reserve, route, service, settle, sponsored,
     suppression_answer, suppression_paid, trial,
 )
 from treg.domain import money
@@ -40,6 +41,12 @@ _DATAPLANE_DERIVED_WRITES = {
         (hub_runner._reserve_price, "reserve_admission"),
         (hub_runner._close_price, "money_admission.admit"),
     ),
+    "answer_copy": (
+        (service._execute_call, "_offer_answer_copy"),
+        (service._offer_answer_copy, "media_app.start_answer_copy"),
+        (media.keep_answer, "st.put_named_stream"),
+        (media.keep_answer, "db.add"),
+    ),
     # Body objects preserve the paid response. Upload completes before the archive DB transaction
     # starts, and only its verified content hash can be published on the snapshot.
     "archive_body_object": (
@@ -57,6 +64,12 @@ _DATAPLANE_DERIVED_WRITES = {
     ),
     "first_call_adconversion_outbox": (
         (settle._record_first_call, "adsconv.queue"),
+    ),
+    # A served free call leaves no call record and no `first_call_at`, so the team's first one is
+    # marked on its own column: one conditional UPDATE beside the call, on a session of its own.
+    "first_free_call_mark": (
+        (sponsored._note_first, "first_free_call.note"),
+        (first_free_call._record, "update"),
     ),
     "lazy_stale_hold_reap": (
         (money.reserve_in_transaction, "reap_stale_holds"),
@@ -262,14 +275,26 @@ _DATAPLANE_DERIVED_WRITES = {
         (service._execute_call, "suppression_answer.remember_removed"),
         (suppression_answer.remember_removed, "set_text"),
     ),
+    # A call on a provider with team accounts opens the team's account there on its first call:
+    # the row is claimed, its provider id noted and its sealed key stored under a lease, each in
+    # its own short session before any hold; the provider and KMS are asked with none open.
+    "team_account_open": (
+        (service._execute_call, "team_accounts_app.hold_key_for_call"),
+        (team_accounts_app.key_for, "team_accounts.claim"),
+        (team_accounts_app._open, "team_accounts.note_account_ref"),
+        (team_accounts_app._open, "team_accounts.activate"),
+        (team_accounts_app._give_up, "team_accounts.give_up"),
+    ),
 }
 _EXPECTED_DATAPLANE_WRITES = frozenset({
     "org_endpoint_quota",
     "money_admission_lease",
     "archive_body_object",
+    "answer_copy",
     "auto_topup_task",
     "end_user_call_slot",
     "first_call_adconversion_outbox",
+    "first_free_call_mark",
     "lazy_stale_hold_reap",
     "holdless_tag_rows",
     "capacity_exhausted_mark",
@@ -295,6 +320,7 @@ _EXPECTED_DATAPLANE_WRITES = frozenset({
     "empty_balance_mark",
     "own_key_credit_mark",
     "optout_answer_marks",
+    "team_account_open",
 })
 _DERIVED_WRITE_FILES = {
     _SRC / "application" / "asynctasks.py": {"money_admission.admit"},
@@ -307,6 +333,8 @@ _DERIVED_WRITE_FILES = {
         "usage_policy.return_daily_slot",
     },
     _SRC / "domain" / "governance" / "usage.py": {"take_daily_slot"},
+    _SRC / "application" / "call" / "sponsored.py": {"first_free_call.note"},
+    _SRC / "application" / "call" / "first_free_call.py": {"update"},
     _SRC / "application" / "call" / "trial.py": {"trial_usage.take", "trial_usage.give_back"},
     _SRC / "application" / "call" / "reserve.py": {
         "billing.maybe_schedule_autotopup", "money_admission.admit", "reserve_admission",
@@ -366,6 +394,7 @@ _DERIVED_WRITE_FILES = {
         "rate_observe.observe",
         "rate_observe.release",
         "archive.record",
+        "media_app.start_answer_copy",
         "async_task_app.observe_owned_poll",
         "async_task_app.withhold_owned_poll",
         "async_task_app.remember_platform_resources",
@@ -454,6 +483,8 @@ _EXPECTED_DERIVED_WRITE_SITES = {
     ("application/hub/runner.py", "_reserve_price", "reserve_admission"),
     ("application/hub/runner.py", "_close_price", "money_admission.admit"),
     ("application/call/service.py", "_execute_call", "archive.record"),
+    ("application/call/service.py", "_offer_answer_copy", "media_app.start_answer_copy"),
+    ("application/call/service.py", "keep", "media_app.start_answer_copy"),
     ("archive.py", "_store", "archive_bodies.prepare"),
     ("archive_bodies.py", "prepare", "_store.put"),
     ("application/billing.py", "maybe_schedule_autotopup", "loop.create_task"),
@@ -473,6 +504,8 @@ _EXPECTED_DERIVED_WRITE_SITES = {
     ("application/call/reserve.py", "_platform_reserve",
      "billing.maybe_schedule_autotopup"),
     ("application/call/settle.py", "_record_first_call", "adsconv.queue"),
+    ("application/call/sponsored.py", "_note_first", "first_free_call.note"),
+    ("application/call/first_free_call.py", "_record", "update"),
     ("application/call/settle.py", "_note_capacity_signal", "capacity_marks.strike"),
     ("application/call/settle.py", "_note_capacity_recovery", "capacity_marks.clear"),
     ("application/call/settle.py", "_note_capacity_recovery", "capacity_marks.clear_sweep_state"),

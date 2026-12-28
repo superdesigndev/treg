@@ -9,11 +9,6 @@
       "boxes": [
         "search"
       ],
-      "remaining_before": {
-        "concurrent": 9,
-        "requests": 29,
-        "search": 119
-      },
       "units": 1
     }
   },

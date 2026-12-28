@@ -19,6 +19,7 @@ from treg.domain.identity import session
 from treg.infra import db, judge as judge_infra
 from treg.models import SearchLog
 from treg.routers.sponsored import _Credential, callers_of
+from treg.routers.views import catalog as catalog_views
 
 QUERY = "find work email"
 CLI = {"X-Treg-Client": "claude-code", "X-Treg-Client-Version": "0.0.0-test", "X-Treg-Session": "task-1"}
@@ -60,6 +61,58 @@ async def test_cli_search_and_get_carry_the_mcp_property_set(clients, posthog_ev
     assert (lookup["outcome"], lookup["status_code"], lookup["endpoint_id"]) == ("ok", 200, CHILD_ID)
     assert lookup["capability"] == cat.by_id[CHILD_ID]["capability"]
     assert lookup["siblings_count"] == len(got.json()["siblings"])
+    assert lookup["requested_limit"] is None and lookup["routed_providers_truncated"] is None
+
+
+async def test_cli_routed_get_records_the_rendered_limit_hint(clients, posthog_events):
+    path = "/catalog/endpoints/treg.x.user.profile"
+    raw = await clients.get(path, params={"limit": 1}, headers=CLI)
+    assert raw.status_code == 200
+    routing = raw.json()["routing"]
+    plan_count = len(routing["plan"])
+    total = plan_count + len(routing["also"])
+    assert total > plan_count
+    cases = [
+        (None, None, True), (plan_count, plan_count, True), (total, total, False),
+        (-1, None, True), (0, None, True), (1000, 1000, False), (9999, None, False),
+    ]
+    for limit, _, truncated in cases:
+        params = {} if limit is None else {"limit": limit}
+        response = await clients.get(path, params=params, headers=CLI | {"X-Treg-View": "1"})
+        assert response.status_code == 200
+        page = response.json()
+        assert catalog_views.routed_providers_truncated(page["data"]["routing"], limit) is truncated
+        assert (f"--limit {total} " in page["text"]) is truncated
+
+    raw_event, *view_events = await posthog_events("catalog_get_called")
+    props = raw_event["properties"]
+    assert props["requested_limit"] == 1 and props["routed_providers_truncated"] is False
+    for captured, (_, requested, truncated) in zip(view_events, cases, strict=True):
+        props = captured["properties"]
+        assert props["requested_limit"] == requested and props["routed_providers_truncated"] is truncated
+
+
+async def test_cli_capability_view_records_routed_limit_and_truncation(clients, posthog_events):
+    raw = await clients.get("/catalog/endpoints/treg.x.user.profile", headers=CLI)
+    assert raw.status_code == 200
+    routing = raw.json()["routing"]
+    total = len(routing["plan"]) + len(routing["also"])
+    cases = [(None, None, True), (1, 1, True), (total, total, False), (9999, None, False)]
+    for limit, _, truncated in cases:
+        params = {} if limit is None else {"limit": limit}
+        response = await clients.get("/catalog/endpoints/x.user.profile", params=params,
+                                     headers=CLI | {"X-Treg-View": "1"})
+        assert response.status_code == 200
+        page = response.json()
+        assert page["data"]["endpoint"]["id"] == "treg.x.user.profile"
+        assert (f"--limit {total} " in page["text"]) is truncated
+
+    events = [event["properties"] for event in (await posthog_events("catalog_get_called"))[1:]]
+    ok_events = [props for props in events if props["outcome"] == "ok"]
+    assert len(ok_events) == len(cases)
+    for props, (_, requested, truncated) in zip(ok_events, cases, strict=True):
+        assert props["endpoint_id"] == "treg.x.user.profile"
+        assert props["requested_limit"] == requested and props["routed_providers_truncated"] is truncated
 
 
 async def test_cli_search_id_matches_its_searchlog_row(clients, monkeypatch, posthog_events):
@@ -159,7 +212,7 @@ async def test_a_search_no_judge_answered_carries_no_scores(
 
 
 @pytest.mark.parametrize("path,outcome,status", [
-    ("/catalog/endpoints/no.such.endpoint", "unknown", 404),
+    ("/catalog/endpoints/no.such.endpoint?limit=2", "unknown", 404),
     ("/catalog/search?q=x&sort=sideways", "invalid_option", 400),
 ])
 async def test_cli_refusals_are_recorded(clients, posthog_events, path, outcome, status):
@@ -168,6 +221,8 @@ async def test_cli_refusals_are_recorded(clients, posthog_events, path, outcome,
     event = "catalog_get_called" if "endpoints" in path else "catalog_search_called"
     props = (await _only(posthog_events, event, "cli"))["properties"]
     assert props["outcome"] == outcome and props["session"] == "task-1"
+    if event == "catalog_get_called":
+        assert props["requested_limit"] == 2 and props["routed_providers_truncated"] is None
 
 
 async def test_anonymous_cli_search_names_no_team(clients, posthog_events):

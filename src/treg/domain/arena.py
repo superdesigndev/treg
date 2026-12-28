@@ -82,7 +82,7 @@ def example_inputs(task: Task) -> list[list[dict[str, str]]]:
 VERIFICATION_TASKS = {"people.email.find": ("people.email.verify", "email"),
                       "people.phone.find": ("people.phone.verify", "phone")}
 
-EXCLUDED = frozenset({"leadmagic.x.personal-email-finder"})
+EXCLUDED = frozenset({"leadmagic.personal-email-finder"})
 
 
 class ArenaError(Exception):

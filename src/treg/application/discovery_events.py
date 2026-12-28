@@ -1,5 +1,5 @@
 """The discovery events, `catalog_search_called` and `catalog_get_called`: one property set for
-every surface that searches or gets (both MCP surfaces and the CLI's routes).
+every surface that searches or gets (MCP and the CLI's routes).
 
 An episode is a search, the gets after it and the call it led to. Search, get and `tool_called`
 name their caller with the same join properties, `team`, `mcp_caller` and `session`; the contract
@@ -7,16 +7,16 @@ is docs/context/architecture/data-model.md ("Episode join").
 """
 from __future__ import annotations
 
-import json
 import secrets
 import time
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
-from .. import analytics
+from .. import analytics, jsontext
 from ..config import get_settings
 from ..domain.catalog import store as catalog_store
+from ..infra import call_event_quota
 from . import daily_free, output_experiments
 from .caller_keys import caller_key
 
@@ -63,7 +63,8 @@ class Asker:
     def properties(self) -> dict[str, Any]:
         arms = self.arms
         if self.source != "mcp":
-            arms = {name: arm for name, arm in arms.items() if name not in ("mcp_call_desc", "mcp_schema_titles")}
+            arms = {name: arm for name, arm in arms.items()
+                    if name not in ("mcp_get_siblings", "mcp_media_lift")}
         return {"source": self.source, "auth_kind": self.auth_kind, "team": self.team or None,
                 "mcp_caller": self.mcp_caller or None, "session": (self.session or "")[:64] or None,
                 "mcp_client": self.mcp_client, "mcp_user_agent": self.mcp_user_agent,
@@ -80,13 +81,16 @@ class Shown:
 
 
 def capture(event: str, token: str, asker: Asker, properties: dict[str, Any]) -> None:
-    analytics.capture(caller_key(token) or "anonymous", event, {**_PERSONLESS, **asker.properties(), **properties})
+    props = {**_PERSONLESS, **asker.properties(), **properties}
+    analytics.capture(caller_key(token) or "anonymous", event, props)
+    if event == SEARCH_EVENT:
+        call_event_quota.searched(props)
 
 
 def _bytes(body: Any) -> int | None:
     if body is None:
         return None
-    return len(json.dumps(body, separators=(",", ":"), ensure_ascii=False, default=str).encode("utf-8"))
+    return len(jsontext.dumps_bytes(body, separators=(",", ":"), default=str))
 
 
 def _elapsed_ms(started: float) -> int:
@@ -115,7 +119,7 @@ def search_properties(
     added_within_days: int | None = None, free_only: bool = False, access_status: str | None = None,
     connected_shown: int | None = None, daily_free_template_shown: int | None = None,
     daily_free_unsupported: bool = False, judge_ms: int | None = None, judge_error: str | None = None,
-    baseline_empty: bool | None = None, found: Found | None = None,
+    baseline_empty: bool | None = None, found: Found | None = None, suggested: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     """`catalog_search_called`'s properties for a page of `rows`, in the order shown."""
     jobs: list[str] = []
@@ -145,6 +149,8 @@ def search_properties(
         "daily_free_template_shown": daily_free_template_shown,
         "daily_free_unsupported": daily_free_unsupported,
         "access_status": access_status,
+        **(suggested or {}),
+        "skill_shown": ((body or {}).get("skill") or {}).get("id"),
         "top_endpoint_id": first.endpoint_id if first is not None and first.kind != "hub" else None,
         "judge_ms": judge_ms,
         "judge_error": judge_error,
@@ -158,6 +164,7 @@ def search_properties(
 def get_properties(
     *, outcome: str, status_code: int | None, body: Any, started: float, cat: catalog_store.Catalog,
     raw_ep: dict | None, variant: str | None, call_template_variant: str | None = None,
+    requested_limit: int | None = None, routed_providers_truncated: bool | None = None,
 ) -> dict[str, Any]:
     """`catalog_get_called`'s properties for one answer: `body` is what the caller was shown."""
     endpoint_id = capability = provider = kind = None
@@ -167,6 +174,8 @@ def get_properties(
         capability = raw_ep.get("capability") or None
         provider = raw_ep.get("provider")
         kind = raw_ep.get("kind")
+    elif outcome == "ok" and isinstance(body, dict) and body.get("skill"):
+        kind, endpoint_id = "skill", body["skill"]["id"]
     elif outcome == "ok" and isinstance(body, dict):
         ep = body.get("endpoint") or {}
         if ep.get("kind") == "hub":
@@ -180,6 +189,14 @@ def get_properties(
             capability and kind != "routed" and catalog_store.routed_parent(cat, capability) is not None)
     answer = body if isinstance(body, dict) else {}
     plan = (answer.get("routing") or {}).get("plan") if outcome == "ok" else None
+    if type(requested_limit) is not int or not 1 <= requested_limit <= 1000:
+        requested_limit = None
+    if outcome != "ok":
+        routed_providers_truncated = None
+    elif routed_providers_truncated is not None:
+        routed_providers_truncated = bool(routed_providers_truncated)
+    elif isinstance(plan, list):
+        routed_providers_truncated = False
     offer = (answer.get("endpoint") or {}).get("daily_free")
     offer = offer if isinstance(offer, dict) else None
     return {
@@ -187,6 +204,7 @@ def get_properties(
         "status_code": status_code,
         "endpoint_id": endpoint_id,
         "variant": variant,
+        "requested_limit": requested_limit,
         "daily_free_offered": offer is not None,
         "daily_free_left": offer.get("left") if offer else None,
         "daily_free_used_up": daily_free.used_up(offer) if offer and offer.get("left") is not None else None,
@@ -198,6 +216,7 @@ def get_properties(
         "has_routed_alternative": has_routed_alternative,
         "siblings_count": len(answer.get("siblings") or []) if outcome == "ok" and body is not None else None,
         "routing_plan_count": len(plan) if isinstance(plan, list) else None,
+        "routed_providers_truncated": routed_providers_truncated,
         "did_you_mean_count": len(answer.get("did_you_mean") or []) if outcome == "unknown" and body is not None else None,
         "response_bytes": _bytes(body),
         "duration_ms": _elapsed_ms(started),

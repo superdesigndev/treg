@@ -29,7 +29,6 @@ endpoints:
     example_response: examples/descovo.people.contact.reveal.json
     domain: contacts
     capability: people.contact.get
-    platform: people
     scope: any_account
     method: POST
     path: /contacts/reveal
@@ -75,7 +74,6 @@ endpoints:
     example_response: examples/descovo.people.email.find.json
     domain: contacts
     capability: people.email.find
-    platform: people
     scope: any_account
     method: POST
     path: /contacts/reveal
@@ -91,7 +89,6 @@ endpoints:
     example_response: examples/descovo.people.email.find.personal.json
     domain: contacts
     capability: people.email.find.personal
-    platform: people
     scope: any_account
     method: POST
     path: /contacts/reveal
@@ -107,7 +104,6 @@ endpoints:
     example_response: examples/descovo.people.phone.find.json
     domain: contacts
     capability: people.phone.find
-    platform: people
     scope: any_account
     method: POST
     path: /contacts/reveal
@@ -123,7 +119,6 @@ endpoints:
     example_response: examples/descovo.people.search.count.json
     domain: people
     capability: people.search.count
-    platform: people
     scope: any_account
     method: POST
     path: /people/count
@@ -144,7 +139,6 @@ endpoints:
     example_response: examples/descovo.people.search.json
     domain: people
     capability: people.search
-    platform: people
     scope: any_account
     method: POST
     path: /people/search
@@ -169,7 +163,6 @@ endpoints:
     domain: companies
     capability: companies.search
     people_data: true
-    platform: companies
     scope: any_account
     method: POST
     path: /companies/search
@@ -192,7 +185,6 @@ endpoints:
     example_response: examples/descovo.companies.search.count.json
     domain: companies
     capability: companies.search.count
-    platform: companies
     scope: any_account
     method: POST
     path: /companies/count
@@ -212,7 +204,6 @@ endpoints:
     example_response: examples/descovo.jobs.search.json
     domain: companies
     capability: companies.jobs.search
-    platform: companies
     scope: any_account
     method: POST
     path: /jobs/search
@@ -235,7 +226,6 @@ endpoints:
     example_response: examples/descovo.people.search.natural_language.json
     domain: people
     capability: people.search.natural_language
-    platform: people
     scope: any_account
     method: POST
     path: /people/ask
@@ -261,7 +251,6 @@ endpoints:
     domain: companies
     capability: companies.search.natural_language
     people_data: true
-    platform: companies
     scope: any_account
     method: POST
     path: /companies/ask
@@ -283,7 +272,6 @@ endpoints:
     example_response: examples/descovo.people.match.json
     domain: people
     capability: people.enrich
-    platform: people
     scope: any_account
     method: POST
     path: /people/match
@@ -321,7 +309,6 @@ endpoints:
     domain: companies
     capability: companies.enrich
     people_data: true
-    platform: companies
     scope: any_account
     method: POST
     path: /companies/match
@@ -345,7 +332,6 @@ endpoints:
     example_response: examples/descovo.people.enrich.json
     domain: people
     capability: people.enrich
-    platform: people
     scope: any_account
     method: POST
     path: /people/enrich
@@ -367,7 +353,6 @@ endpoints:
     example_response: examples/descovo.companies.enrich.json
     domain: companies
     capability: companies.enrich
-    platform: companies
     scope: any_account
     method: POST
     path: /companies/enrich
@@ -389,7 +374,6 @@ endpoints:
     example_response: examples/descovo.people.identity.from_email.json
     domain: contacts
     capability: people.identity.from_email
-    platform: people
     scope: any_account
     method: POST
     path: /lookup/email
@@ -416,7 +400,6 @@ endpoints:
     example_response: examples/descovo.people.identity.resolve.json
     domain: contacts
     capability: people.identity.resolve
-    platform: people
     scope: any_account
     method: POST
     path: /lookup/email
@@ -443,7 +426,6 @@ endpoints:
     example_response: examples/descovo.people.profile.from_phone.json
     domain: contacts
     capability: people.profile.from_phone
-    platform: people
     scope: any_account
     method: POST
     path: /lookup/phone
@@ -462,7 +444,6 @@ endpoints:
     example_response: examples/descovo.people.email.verify.json
     domain: contacts
     capability: people.email.verify
-    platform: people
     scope: any_account
     method: POST
     path: /emails/verify

@@ -60,8 +60,7 @@ Three transformations, each for a reason the served file does not have:
    the installer and every other copy keep the parts as written.
 
 Usage:  python3 scripts/build_plugin.py [--check]
-        --check exits 1 if any generated file differs from what is checked in, the catalog's size
-        aside (used by the test).
+        --check exits 1 if any generated file differs from what is checked in (used by the test).
 """
 
 from __future__ import annotations
@@ -72,10 +71,6 @@ import re
 import shutil
 import sys
 from pathlib import Path
-
-ROOT_SRC = Path(__file__).resolve().parents[1] / "src"
-sys.path.insert(0, str(ROOT_SRC))
-from treg.domain.catalog import store as catalog_store  # noqa: E402  (needs the [server] extra: run via `uv run`)
 
 ROOT = Path(__file__).resolve().parent.parent
 SOURCE = ROOT / "src" / "treg" / "web" / "skill.md"
@@ -268,8 +263,9 @@ provider call, run `catalog_get` with `endpoint_id: "treg.web.search"`.
    price and recency. For your own tools, use `my_tools` and follow the provider's documentation.
 4. Use the call template to put URL parameters in `query` and the payload in `body` when both are
    needed. For a routed list, send `output.next_cursor` as `cursor` with the same body. A null cursor
-   ends pagination. Verify found email addresses with `X-Treg-Route-Verify: true` on the routed find,
-   or call `treg.people.email.verify` on the address. Count verification in the budget.
+   ends pagination. The routed email find with no suffix checks most addresses itself and needs no
+   `X-Treg-Route-Verify`. When an answer has no `valid` verdict in
+   `_treg.verification`, call `treg.people.email.verify` on the address. Count verification in the budget.
 5. Search for `video-gen`, `image-gen`, `voice-gen` or `music-gen` tools as needed.
    Pending -> `task_status`. Lost, truncated or omitted -> `call_result`.
    Follow `async_task.hint`. For a catalog poll, wait the indicated interval and pass the
@@ -601,18 +597,6 @@ def render(variant: str) -> str:
     return out.replace("{BASE}", PUBLIC_BASE)
 
 
-def with_catalog_size(template: str) -> str:
-    endpoints, providers = catalog_store.headline_counts(catalog_store.load())
-    return template.replace("{ENDPOINTS}", endpoints).replace("{PROVIDERS}", providers)
-
-
-def any_catalog_size(template: str) -> re.Pattern[str]:
-    pattern = re.escape(template)
-    for placeholder in ("{ENDPOINTS}", "{PROVIDERS}"):
-        pattern = pattern.replace(re.escape(placeholder), r"[\d,]+\+")
-    return re.compile(pattern)
-
-
 # Accepted and ignored: a plugin never ships the hub section (see the comment in the renderer).
 WITH_HUB = "--with-hub" in sys.argv
 
@@ -635,11 +619,7 @@ def main() -> int:
         print(f"wrote {rel}  ({len(generated.splitlines())} lines)")
 
     for variant, (target, _, _) in VARIANTS.items():
-        template = render(variant)
-        if check and target.exists() and any_catalog_size(template).fullmatch(
-                target.read_text(encoding="utf-8")):
-            continue
-        emit(target, with_catalog_size(template), SOURCE)
+        emit(target, render(variant), SOURCE)
 
     # The OpenClaw plugin's manifests: one version and one MCP server entry for all of them.
     server = {"url": f"{PUBLIC_BASE}/mcp/", "description": OPENCLAW_SETUP, "auth": "oauth"}

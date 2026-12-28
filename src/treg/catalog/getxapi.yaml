@@ -41,7 +41,6 @@ endpoints:
     added: '2026-12-09'
     example_response: examples/getxapi.x.search.posts.json
     capability: x.search.posts
-    platform: x
     scope: any_account
     method: GET
     path: /twitter/tweet/advanced_search
@@ -65,7 +64,6 @@ endpoints:
     added: '2026-12-09'
     example_response: examples/getxapi.x.post.detail.json
     capability: x.post.detail
-    platform: x
     scope: any_account
     method: GET
     path: /twitter/tweet/detail
@@ -86,7 +84,6 @@ endpoints:
     added: '2026-12-09'
     example_response: examples/getxapi.x.post.batch.json
     capability: x.post.batch
-    platform: x
     scope: any_account
     method: GET
     path: /twitter/tweet/batch_detail
@@ -106,7 +103,6 @@ endpoints:
     added: '2026-12-09'
     example_response: examples/getxapi.x.post.comments.json
     capability: x.post.comments
-    platform: x
     scope: any_account
     method: GET
     path: /twitter/tweet/replies
@@ -128,7 +124,6 @@ endpoints:
     added: '2026-12-09'
     example_response: examples/getxapi.x.post.reposters.json
     capability: x.post.reposters
-    platform: x
     scope: any_account
     method: GET
     path: /twitter/tweet/retweeters
@@ -151,7 +146,6 @@ endpoints:
     added: '2026-12-09'
     example_response: examples/getxapi.x.post.thread.json
     capability: x.post.thread
-    platform: x
     scope: any_account
     method: GET
     path: /twitter/tweet/thread
@@ -171,7 +165,6 @@ endpoints:
     added: '2026-12-09'
     example_response: examples/getxapi.x.article.detail.json
     capability: x.article.detail
-    platform: x
     scope: any_account
     method: GET
     path: /twitter/article/get
@@ -190,7 +183,6 @@ endpoints:
     added: '2026-12-09'
     example_response: examples/getxapi.x.user.profile.json
     capability: x.user.profile
-    platform: x
     scope: any_account
     method: GET
     path: /twitter/user/info
@@ -210,7 +202,6 @@ endpoints:
     added: '2026-12-09'
     example_response: examples/getxapi.x.user.profile.by_id.json
     capability: x.user.profile
-    platform: x
     scope: any_account
     method: GET
     path: /twitter/user/info_by_id
@@ -231,7 +222,6 @@ endpoints:
     added: '2026-12-09'
     example_response: examples/getxapi.x.user.status.json
     capability: x.user.status
-    platform: x
     scope: any_account
     method: GET
     path: /twitter/user/status
@@ -251,7 +241,6 @@ endpoints:
     added: '2026-12-09'
     example_response: examples/getxapi.x.user.about.json
     capability: x.user.about
-    platform: x
     scope: any_account
     method: GET
     path: /twitter/user/user_about
@@ -270,7 +259,6 @@ endpoints:
     added: '2026-12-09'
     example_response: examples/getxapi.x.search.users.json
     capability: x.search.users
-    platform: x
     scope: any_account
     method: GET
     path: /twitter/user/search
@@ -293,7 +281,6 @@ endpoints:
     added: '2026-12-09'
     example_response: examples/getxapi.x.user.posts.json
     capability: x.user.posts
-    platform: x
     scope: any_account
     method: GET
     path: /twitter/user/tweets
@@ -317,7 +304,6 @@ endpoints:
     added: '2026-12-09'
     example_response: examples/getxapi.x.user.posts.with_replies.json
     capability: x.user.posts
-    platform: x
     scope: any_account
     method: GET
     path: /twitter/user/tweets_and_replies
@@ -340,7 +326,6 @@ endpoints:
     added: '2026-12-09'
     example_response: examples/getxapi.x.user.timeline.json
     capability: x.user.timeline
-    platform: x
     scope: any_account
     method: GET
     path: /twitter/user/tweets/complete
@@ -363,7 +348,6 @@ endpoints:
     added: '2026-12-09'
     example_response: examples/getxapi.x.user.media.json
     capability: x.user.media
-    platform: x
     scope: any_account
     method: GET
     path: /twitter/user/media
@@ -383,7 +367,6 @@ endpoints:
     added: '2026-12-09'
     example_response: examples/getxapi.x.user.followers.json
     capability: x.user.followers
-    platform: x
     scope: any_account
     method: GET
     path: /twitter/user/followers
@@ -405,7 +388,6 @@ endpoints:
     added: '2026-12-09'
     example_response: examples/getxapi.x.user.followers.with_dm.json
     capability: x.user.followers
-    platform: x
     scope: any_account
     method: GET
     path: /twitter/user/followers_v2
@@ -427,7 +409,6 @@ endpoints:
     added: '2026-12-09'
     example_response: examples/getxapi.x.user.followers.verified.json
     capability: x.user.followers.verified
-    platform: x
     scope: any_account
     method: GET
     path: /twitter/user/verified_followers
@@ -449,7 +430,6 @@ endpoints:
     added: '2026-12-09'
     example_response: examples/getxapi.x.user.following.json
     capability: x.user.following
-    platform: x
     scope: any_account
     method: GET
     path: /twitter/user/following
@@ -471,7 +451,6 @@ endpoints:
     added: '2026-12-09'
     example_response: examples/getxapi.x.user.following.with_dm.json
     capability: x.user.following
-    platform: x
     scope: any_account
     method: GET
     path: /twitter/user/following_v2
@@ -494,7 +473,6 @@ endpoints:
     added: '2026-12-09'
     example_response: examples/getxapi.x.user.follow_check.json
     capability: x.user.follow_check
-    platform: x
     scope: any_account
     method: GET
     path: /twitter/user/check_follow_relationship
@@ -514,7 +492,6 @@ endpoints:
     added: '2026-12-09'
     example_response: examples/getxapi.x.user.affiliates.json
     capability: x.user.affiliates
-    platform: x
     scope: any_account
     method: GET
     path: /twitter/user/affiliates
@@ -536,7 +513,6 @@ endpoints:
     added: '2026-12-09'
     example_response: examples/getxapi.x.list.members.json
     capability: x.list.members
-    platform: x
     scope: any_account
     method: GET
     path: /twitter/list/members
@@ -559,7 +535,6 @@ endpoints:
     added: '2026-12-09'
     example_response: examples/getxapi.x.community.detail.json
     capability: x.community.detail
-    platform: x
     scope: any_account
     method: GET
     path: /twitter/community/info
@@ -579,7 +554,6 @@ endpoints:
     added: '2026-12-09'
     example_response: examples/getxapi.x.space.detail.json
     capability: x.space.detail
-    platform: x
     scope: any_account
     method: GET
     path: /twitter/spaces/info
@@ -599,7 +573,6 @@ endpoints:
     example_response: examples/getxapi.x.trending.topics.json
     capability: x.trending.topics
     people_data: false
-    platform: x
     scope: any_account
     method: GET
     path: /twitter/trends
@@ -623,7 +596,6 @@ endpoints:
     example_response: examples/getxapi.x.trending.locations.json
     capability: x.trending.locations
     people_data: false
-    platform: x
     scope: any_account
     method: GET
     path: /twitter/trends/locations

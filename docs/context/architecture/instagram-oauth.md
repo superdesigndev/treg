@@ -91,14 +91,15 @@ manage requires Advanced Access for each `instagram_business_*` permission the d
   `health=setup_required` and no tool is created. Provider requests run after the DB session closes.
 - The Page grant reuses Page and Business discovery; the derived Page token is stored inside the
   encrypted OAuth blob.
-- Reconnecting keeps a row's stored method and its widest granted capability.
+- Reconnecting keeps a row's stored method and asks for its narrowest capability that covers every
+  scope the row holds.
 
 ## Calling
 
 - Resolution selects a grant by provider and authorization method and checks expiry, scopes and
   selected resource before any upstream call. A missing grant returns HTTP 428 with stable fields
   (error, provider, endpoint id, method, capability, scopes, message, CLI command, dashboard action);
-  both MCP surfaces return that object unchanged in the call result. Missing-scope guidance names the
+  MCP returns that object unchanged in the call result. Missing-scope guidance names the
   smallest capability that satisfies the endpoint, so a core Page grant on a messaging endpoint gets the
   `page-messages` upgrade command.
 - A dual-method endpoint is connected when either compatible grant exists. Callers pick a method with

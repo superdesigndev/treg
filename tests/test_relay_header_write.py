@@ -52,7 +52,7 @@ async def test_on_write_fires_once_the_request_headers_go_out():
     async def silent(reader, writer):
         await reader.readuntil(b"\r\n\r\n")
         got_request.set()
-        await asyncio.sleep(10)
+        await reader.read()
         writer.close()
 
     server = await asyncio.start_server(silent, "127.0.0.1", 0)

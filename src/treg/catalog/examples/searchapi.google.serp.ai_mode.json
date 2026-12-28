@@ -1,0 +1,64 @@
+{
+  "search_metadata": {
+    "id": "search_p1LMWreyyWINQo8LdeZYDKaP",
+    "status": "Success",
+    "created_at": "2026-12-13T23:58:24Z",
+    "request_time_taken": 5.8,
+    "parsing_time_taken": 0.04,
+    "total_time_taken": 5.83,
+    "request_url": "https://www.google.com/search?gl=us&hl=en&q=Fiber%20example%20in%20programming&udm=50",
+    "html_url": "https://www.searchapi.io/api/v1/searches/search_p1LMWreyyWINQo8LdeZYDKaP.html",
+    "json_url": "https://www.searchapi.io/api/v1/searches/search_p1LMWreyyWINQo8LdeZYDKaP"
+  },
+  "search_parameters": {
+    "engine": "google_ai_mode",
+    "q": "Fiber example in programming",
+    "gl": "us",
+    "hl": "en"
+  },
+  "text_blocks": [
+    {
+      "type": "paragraph",
+      "answer": "In programming, a fiber is a lightweight unit of execution—similar to a thread—that uses cooperative multitasking. Unlike operating system threads, which are paused and resumed by the OS kernel, fibers are managed entirely by the application. A fiber must explicitly pause itself (yield or suspend) to let other fibers run.",
+      "reference_indexes": [
+        0,
+        1,
+        "… 3 more item(s) truncated"
+      ]
+    },
+    {
+      "type": "paragraph",
+      "answer": "Because fibers maintain their own call stack, you can pause a function mid-execution, run completely different code, and later resume that exact function right where it left off.",
+      "reference_indexes": [
+        5,
+        0,
+        "… 1 more item(s) truncated"
+      ]
+    },
+    "… 12 more item(s) truncated"
+  ],
+  "markdown": "In programming, a fiber is a lightweight unit of execution—similar to a thread—that uses cooperative multitasking. Unlike operating system threads, which are paused and resumed by the OS kernel, fibers are managed entirely by the application. A fiber must explicitly pause itself (yield or suspend) to let other fibers run. [0](https://agraphicsguynotes.com/posts/fiber_in_cpp_understanding_the_basics/) [1](https://en.wikipedia.org/wiki/Fiber_(computer_science)) [2](https://www.google.com/goto?url=… [5242 chars total]",
+  "reference_links": [
+    {
+      "title": "Fiber in C++: Understanding the Basics",
+      "snippet": "Unlike thread, fiber's scheduler is application specific, meaning software developer needs to carry over the responsibility to sch...",
+      "link": "https://agraphicsguynotes.com/posts/fiber_in_cpp_understanding_the_basics/",
+      "source": "agraphicsguynotes.com",
+      "favicon": "https://encrypted-tbn0.gstatic.com/faviconV2?url=https://agraphicsguynotes.com&client=AIM&size=32&type=FAVICON&fallback_opts=TYPE,SIZE,URL",
+      "thumbnail": "https://encrypted-tbn2.gstatic.com/images?q=tbn:ANd9GcRXGNA7ER58Fw_32Mes-DUwF7avHz8XTHsC89kUrhWVuwB0bS4GnjlHrr1EOoJIAN1CK5UuXUNxjk74FvFZbLGBR5kRDNCFCDxhHYa5",
+      "index": 0
+    },
+    {
+      "title": "Fiber (computer science) - Wikipedia",
+      "snippet": "fibers are created using the ConvertThreadToFiber and CreateFiber calls; a fiber that is currently suspended may be resumed in any...",
+      "link": "https://en.wikipedia.org/wiki/Fiber_(computer_science)",
+      "source": "Wikipedia",
+      "favicon": "https://encrypted-tbn1.gstatic.com/faviconV2?url=https://en.wikipedia.org&client=AIM&size=32&type=FAVICON&fallback_opts=TYPE,SIZE,URL",
+      "index": 1
+    },
+    "… 8 more item(s) truncated"
+  ],
+  "pagination": {
+    "conversation_token": "eyJtc3RrIjoiQVV0RXhmQVRvM3FuNlVuNXFXdXhrYnA0dnd3MjU4RFFnSWswNzhJUzR4Uy1pRHlBdnMzYXl6MGFsdUE0d01LTlFXaXBSdTNsejBtWDBEMzIxRzJkZ2JTMWpPT1J6UHhYZjlHWTJZSloyMXl5dTFGMnBpR196MUdoTmF2NGlOTGFSN3VpVi1BYnBZcGhJS2haWjVzUUxKU3VUNFFpbHp0YldITlJVbzgiLCJobCI6ImVuIiwic2Vzc2lvbiI6IkVHcnNnL1lDaUV1dlVKWDVxajFOeTVqUmJJVjlTVEhmVUkxdjJ0bGk4cEYzVVBBNjRJd3p6dlduWlJaMHBRQXpRZFFqOW5uelV3RUZtNHNNbUwrTmlsUTVCM256SWxyeHFjOVNUZkpLdURyM0s2U25mNmwrVVJGMEViL0VEenYxd2o3SWU2OWxUaVBCYWJZNVlESmFpeUExd3hDbXV0VlJmZ3lVd3BaVnlPZHBhQS9N… [1768 chars total]"
+  }
+}

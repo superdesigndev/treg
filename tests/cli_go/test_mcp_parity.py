@@ -217,8 +217,7 @@ def test_mcp_grants_and_use_team(tmp_path, fake, go_bin, argv, route, answer):
 def test_mcp_use_team_live_unknown_grant(tmp_path, live, team, go_bin):
     py_m, go_m = _machines(tmp_path, live, team)
     py, go = both(py_m, go_m, go_bin, ["mcp", "use-team", "nope", team.slug])
-    assert py.code == go.code == 1
-    assert json.loads(py.out) == json.loads(go.out)
+    assert py.code == go.code == 1 and py.out == go.out == b""
     assert scrub(py.err, py_m) == scrub(go.err, go_m)
 
 

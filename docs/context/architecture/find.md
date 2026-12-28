@@ -25,6 +25,7 @@ sources:
   - src/treg/application/catalog_search.py
   - src/treg/application/caller_keys.py
   - src/treg/alembic/versions/0154_searchlog_search_id.py
+  - src/treg/alembic/versions/0173_searchlog_task.py
   - src/treg/infra/judge.py
   - src/treg/alembic/versions/0041_searchlog.py
   - scripts/search_agent_bench.py
@@ -43,7 +44,7 @@ Two surfaces read a loose recall through one relevance-judge request:
 
 - **People:** `GET /catalog/find?q=` (`application/catalog_find.py`), behind the dashboard's Catalog
   box and the public `/search` page. Anonymous, rate limited, streamed.
-- **Agents:** `catalog_search` on both MCP surfaces and `/catalog/search?engine=agent` (the CLI's
+- **Agents:** `catalog_search` on `/mcp/` and `/catalog/search?engine=agent` (the CLI's
   search) run `application/catalog_search.py`: the shipped ranker's page
   ([catalog search scoring](catalog.md#search-scoring---most-words-must-match-and-the-rare-ones-decide)),
   then, while `search_experiment` is `v2`, the job-first answer over it. Plain `/catalog/search`
@@ -59,8 +60,35 @@ those.
 TypeSafe's System One API (Jev). One request carries the query and every candidate as `state`, one
 Noul question per candidate, and returns a probability per row. A caller may attach Noul `criteria`
 and `extra` questions (Noul, or Choice with each option's probability); a candidate in `job_view`'s
-shape is asked about a whole job under `JOB_CRITERIA`. Answers are cached in-process by (model,
-query, candidate ids, criteria and extras).
+shape is asked about a whole job under `JOB_CRITERIA`.
+
+**Remembered answers.** An answer is kept by a hash of the whole request (model, URL, state,
+questions). The candidates' words, the platform list and the question wording are in the request, so
+a catalog or wording change asks again; a new model behind an unchanged model name does not, until
+the entry expires. Each process keeps answers in memory for an hour; behind it, with a `TREG_KV_URL`,
+the shared key-value store keeps them for `search_judge_shared_ttl_s` (a day; 0 turns sharing off),
+so an answer is at most that plus the hour old.
+
+- Only what the judge said is kept: a fit per candidate, by position, and the extra answers. Rows,
+  prices, paused providers and evidence come from the live catalog on every search, before and after
+  the judge.
+- A query may hold personal data. It is never written: the key is a hash and the value holds
+  numbers, question ids and platform slugs. The hash is not secret; whoever reads the store and
+  rebuilds the exact request can tell that it was asked.
+- Failures, and answers that miss a question or hold something else than a probability, are not
+  shared (`_whole`, checked before the write and after the read).
+- The read has the store's short optional timeout, the write runs in its own task. An unanswered
+  read is a miss; no state is kept about the store, so the next search asks it again.
+- The judge can answer the same request differently, so an unlucky answer stays until it expires. To
+  clear stored answers, delete the `treg:search-judge:v1:*` keys, or raise the version in
+  `_shared_key`; each process's memory still holds its own for up to an hour, or until a restart.
+  Setting the life to 0 stops reading and writing them but does not delete them.
+- No lock: processes asking the same new query at once each ask the judge, and the last write stays.
+
+A question names its candidate by its key in the state (`job people.email.find`), never by position:
+asked about `candidates[24]`, Jev can score the neighbour. A kept job whose own endpoints score low
+is not by itself a misread: a representative is judged alone because it may not do its job's work,
+so `decide` has no rule against it.
 
 It never raises: a timeout, non-200 or malformed body returns `probs=None` with a reason and the
 caller serves the lexical page. A refusal every later request will also meet (401, 402, 403) is an
@@ -132,7 +160,7 @@ it names (`find_platform_seats` each), the best jobs (`find_jobs`), representati
 
 **The judge request** (`judge_v2`) asks of each job, via `infra.judge.job_view`, whether tools that
 do it accomplish the task; an endpoint keeps the v1 question. Two extras ride along: the name Noul
-and, off a shelf, a Choice over the platforms plus `none` (`platform_question`), which only
+and, off a shelf, a Choice over the platform slugs plus `none` (`platform_question`), which only
 classifies and records. An empty recall still sends the extras, so it is told apart as a gap or not
 a task.
 
@@ -281,18 +309,16 @@ team and email, else `ip:<address>`), checked atomically so concurrent filings c
 in its own session closed before the judge. That cap is what bounds an address exempt from the
 filing limit. Any answer without rows (an
 capped, abstaining, failing, slow or unconfigured judge, or one that kept nothing) falls back to the word
-search above, then the `query`. A short request never reaches the judge. The team `/mcp/` `catalog_request` passes the fields on; a
-`claude-connector` filing skips the matcher and the judge, and `/mcp/v2/` strips the fields
-(`_TEAM_ONLY_REQUEST_FIELDS`), since its schema is the submitted one. The CLI's text view is
-unchanged; `--json` shows them.
+search above, then the `query`. A short request never reaches the judge. MCP `catalog_request` and the CLI's `--json`
+output include the matches. The CLI's text view omits them.
 
 ## What is recorded
 
 All rows are fire-and-forget through `audit`; a dropped row costs one sample.
 
 - **`SearchLog`**, one row per find (mode `find`, source `web-find`, no identity) and per agent
-  search with words while v2 runs (source `mcp`, `claude-connector` or `cli`; with team and email,
-  `search_id`, the served page with each row's owner, `baseline_total` (0 means the lexical gate
+  search with words while v2 runs (source `mcp` or `cli`; with team and email,
+  `search_id`, the caller's `task` when it gave one, the served page with each row's owner, `baseline_total` (0 means the lexical gate
   admitted nothing), judge latency, tokens and error). The retired search experiment's columns
   (`mode`, `arm`, `baseline_ids`, `differs`) stay in the table and are empty on agent rows. Every
   served row in `shown` is `[id, owner, job]`, so a call to any vendor of a shown job can be credited. v2

@@ -40,7 +40,7 @@ Six stages, run in order. Each stage ends with the user approving something; not
 | Voice clone + TTS | `fishaudio.voices.create` (free; multipart `voices` upload) then `fishaudio.tts.s2-1-pro` with `reference_id` | fractions of a cent per line |
 | Video with sound from stills | `reapi.video-gen.seedance-2-5.unrestricted` | `image_with_roles` (first_frame + reference_image) + `audio_urls`; no video input |
 | Video from a video (remake/edit) | `piapi.video-gen.seedance-2-5.less-restriction` | `video_urls` + `audio_urls`; duration in 5 s steps; billed input + output (~1.4x reAPI) |
-| Lip sync from a still | `openrouter.x.heygen-avatar-iv` | $0.05/s; locked camera |
+| Lip sync from a still | `openrouter.heygen-avatar-iv` | $0.05/s; locked camera |
 | Silent video | `minimax.video-gen.from_image` (Hailuo 2.3) | no 480p; draft at 768P |
 
 Seedance input rules: every reference image between 0.4:1 and 2.5:1 (pad wide cast sheets); every audio file 2–30 s; PiAPI allows 15 s of audio references in total; hosted files must return raw bytes (a GitHub raw URL works); first_frame requires `size: adaptive`.
