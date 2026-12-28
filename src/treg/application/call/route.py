@@ -343,7 +343,7 @@ def _free_stop(ep: dict, over_cap: tuple[Candidate, CallFailure], tried: list[At
     cand, exc = over_cap
     detail = exc.detail
     price, cap = detail["estimated_cost_usd"], detail["free_call_max_usd"]
-    asked = list(dict.fromkeys(t.provider for t in tried if t.outcome != "skipped"))
+    asked = _providers_asked(tried)
     head = (f"No free provider had an answer. The next one costs about ${price:g}" if asked
             else f"This request can cost ${price:g}")
     paid = (f"Paid call: `{ep['id']}` without `:free`, with the headers in `paid_retry` to skip providers already asked."
@@ -353,9 +353,26 @@ def _free_stop(ep: dict, over_cap: tuple[Candidate, CallFailure], tried: list[At
              else "")
     return {"stopped_before": {"provider": cand.endpoint["provider"], "estimated_cost_usd": price,
                                "free_call_max_usd": cap},
-            "paid_retry": {"endpoint_id": ep["id"],
-                           **({"headers": {"X-Treg-Route-Exclude": ",".join(asked)}} if asked else {})},
+            "paid_retry": _paid_retry(ep, asked),
             "message": f"{head}; a free call covers up to ${cap:g}. {paid}{fewer}"}
+
+
+def _free_limit_stop(ep: dict, refused: CallFailure, tried: list[Attempt]) -> dict:
+    """What a free routed call that found nothing tells its caller when a limit kept it from asking
+    every provider: the limit's own message, and the paid call that skips whom it already asked."""
+    return {"paid_retry": _paid_retry(ep, _providers_asked(tried)),
+            **({"retry_after_s": refused.retry_after_s} if refused.retry_after_s else {}),
+            "message": "The free providers asked had no answer, and a limit on free calls kept the rest from being "
+                       f"asked. {refused.detail['message']} A paid call with the headers in `paid_retry` skips "
+                       "providers already asked."}
+
+
+def _providers_asked(tried: list[Attempt]) -> list[str]:
+    return list(dict.fromkeys(t.provider for t in tried if t.outcome != "skipped"))
+
+
+def _paid_retry(ep: dict, asked: list[str]) -> dict:
+    return {"endpoint_id": ep["id"], **({"headers": {"X-Treg-Route-Exclude": ",".join(asked)}} if asked else {})}
 
 
 def _free_on_failure(cand: Candidate) -> bool:
@@ -2206,6 +2223,8 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
     header_refusals: list[CallFailure] = []  # a parent header one provider refuses on treg's key
     team_busy: list[CallFailure] = []  # treg's own transient team-level refusals (_TEAM_BUSY)
     sponsor_refusals: list[CallFailure] = []
+    counted = sponsored is not None and any(not catalog_store.zero_price(c.endpoint) for c in plan.candidates)
+    calls_left: bool | None = None
     over_cap: tuple[Candidate, CallFailure] | None = None  # the first child dearer than a free call covers
     unconfirmed: list[tuple[str, tuple]] = []   # X-Treg-Route-Confirm: hits waiting for a second provider
     off_domain: list[tuple] = []   # X-Treg-Route-Domain-Match: strict: hits at another mail domain, the first kept as the fallback
@@ -2307,6 +2326,14 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
                                  "provider already rejected the request" if cand.endpoint["provider"] in rejected_by
                                  else "not retried on a paid provider (> 1¢/call) after a vendor 4xx"))
             continue
+        if counted and catalog_store.zero_price(cand.endpoint):
+            if calls_left is None:
+                calls_left = await sponsored_call.has_calls_left(ep, parent.input.caller, sponsored)
+            if not calls_left:
+                tried.append(Attempt(cand.endpoint["id"], cand.endpoint["provider"], "skipped", None, 0,
+                                     "no daily free call left here"))
+                not_sent.add(id(tried[-1]))
+                continue
         try:
             query, body = cand.adapter.to_upstream(plan.identity, cand.variant)
             if resume:
@@ -2971,6 +2998,9 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
         if incomplete:
             spent = _refund_errors(errored, pending, spent)
         if outcome == "miss":
+            free_stop = "free_call_max" if stop else "free_call_limit" if sponsor_refusals else ""
+            if free_stop == "free_call_limit":
+                stop = _free_limit_stop(ep, sponsor_refusals[0], tried)
             body_out = {"output": _empty_output(plan.contract), "raw": None,
                         "_treg": {"served_by": None, "outcome": "miss", "tried": [t.view() for t in tried], "charged_micro": spent,
                                   **({"incomplete": True} if incomplete else {}),
@@ -2986,7 +3016,7 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
             headers = {"X-Treg-Providers-Tried": ",".join(t.provider for t in tried), "X-Treg-Route-Outcome": "miss",
                        **({"X-Treg-Route-Incomplete": "true"} if incomplete else {}),
                        **({"X-Treg-Route-Capped": "true"} if cost_capped else {}),
-                       **({"X-Treg-Route-Stopped": "free_call_max"} if stop else {}), **_variant_header(plan)}
+                       **({"X-Treg-Route-Stopped": free_stop} if free_stop else {}), **_variant_header(plan)}
             return _json(body_out, 200, headers), spent
         _summarize(parent, tried_count=len(tried))
         raise GatewayFailed("route_failed", status_code=502, detail={
