@@ -908,13 +908,14 @@ X = OAuthProvider(
     # becomes a manual-reconnect chore in ~2 hours.
     scopes={
         "read": ["tweet.read", "users.read", "offline.access"],
-        "write": ["tweet.read", "tweet.write", "media.write", "users.read", "offline.access"],
+        "write": ["tweet.read", "tweet.write", "media.write", "bookmark.read", "bookmark.write",
+                  "users.read", "offline.access"],
     },
     client_id_setting="x_client_id",
     client_secret_setting="x_client_secret",
     category="Social media",
     summary=(
-        "Read posts and timelines, and publish as your account."
+        "Read posts and timelines, publish as your account, and manage your bookmarks."
     ),
     base_url="https://api.x.com",
     docs_url="https://docs.x.com/x-api",
@@ -5353,6 +5354,8 @@ SCOPE_LABELS: dict[str, str] = {
     "offline.access": "Stay connected without asking you to sign in again",
     "tweet.write": "Post, reply and delete as you",
     "media.write": "Upload pictures and videos for your posts",
+    "bookmark.read": "See your bookmarks and bookmark folders",
+    "bookmark.write": "Add and remove your bookmarks and create bookmark folders",
     # TikTok
     "user.info.basic": "See your account's basic profile",
     "user.info.profile": "See your display name, bio and avatar",

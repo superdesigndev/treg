@@ -232,6 +232,9 @@ Google Ads developer token, Meta App Review), which treg has already cleared. Ea
   `test_every_requested_scope_has_a_plain_english_label` guards the labels.
 - **Scopes are per capability**, cumulative supersets; `default_capability` is the broadest, because
   an agent product needs write eventually and one honest consent screen beats connecting twice.
+  A scope added to an existing capability takes that capability away from every connection granted
+  before it, in the dashboard and in the end-user API, until the account reconnects; its calls keep
+  working. One added to `read` leaves every older connection with no capability at all.
   Google Tag Manager deliberately omits `tagmanager.delete.containers`, `tagmanager.manage.users` and
   `tagmanager.manage.accounts`: agents can publish and roll back, never delete containers or
   administer access.

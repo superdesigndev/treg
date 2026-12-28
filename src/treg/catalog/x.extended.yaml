@@ -7,9 +7,9 @@
 # api.x.com host serves the same API). Its declared server is https://api.x.com, which is
 # exactly OAuthProvider.base_url, so every path here is already relative to it.
 # 
-# SCOPE GAPS ARE THE STORY. treg's X app requests only media.write, offline.access, tweet.read, tweet.write,
-# users.read;
-# 79 of these routes need something else — likes, follows, lists, spaces, bookmarks, mutes,
+# SCOPE GAPS ARE THE STORY. treg's X app requests only bookmark.read, bookmark.write, media.write,
+# offline.access, tweet.read, tweet.write, users.read;
+# 84 of these routes need something else — likes, follows, lists, spaces, mutes,
 # blocks and DMs each have their own scope. They are listed
 # rather than omitted, and the ingest prints the missing scopes: that list IS the decision of which scopes to add to the app.
 # 
@@ -4512,7 +4512,8 @@ endpoints:
   method: GET
   path: /2/users/{id}/bookmarks
   name: "Your bookmarked tweets by user id"
-  summary: Get Users Bookmarks
+  summary: "List the posts the connected X account has bookmarked"
+  note: "Needs an X connection with the `write` level. One made before that level covered bookmarks answers 403: reconnect the account on the dashboard's Connections page."
   scope: own_account
   price:
     value: '0.005'
@@ -4534,14 +4535,19 @@ endpoints:
       id:
         type: string
         required: true
+        note: "the connected account's numeric user id, `data.id` of x.x.user.profile"
     queryParams:
       max_results:
         type: integer
         required: false
+        note: 1 to 100
       pagination_token:
         type: string
         required: false
-        note: A base32hex-encoded pagination token.
+        note: "`meta.next_token` of the previous page"
+      tweet.fields: {type: string, required: false, note: "comma-separated extras; without it a post is its id and text", example: "created_at,author_id,public_metrics"}
+      expansions: {type: string, required: false, note: "`author_id` adds each author under `includes.users`", example: author_id}
+      user.fields: {type: string, required: false, note: "comma-separated author extras, with `expansions=author_id`", example: "username,verified"}
   capability: x.user.bookmarks
 - id: x.create-users-bookmark
   added: '2026-07-28'
@@ -4549,7 +4555,8 @@ endpoints:
   method: POST
   path: /2/users/{id}/bookmarks
   name: "Bookmark a tweet"
-  summary: Create Users Bookmark
+  summary: "Bookmark one or more posts as the connected X account"
+  note: "Needs an X connection with the `write` level. One made before that level covered bookmarks answers 403: reconnect the account on the dashboard's Connections page."
   scope: own_account
   price:
     value: '0.005'
@@ -4569,18 +4576,20 @@ endpoints:
       id:
         type: string
         required: true
+        note: "the connected account's numeric user id, `data.id` of x.x.user.profile"
     bodyType: json
     body:
-      type: object
-      required: true
-      note: JSON body; see the operation's reference for its fields
+      tweet_id: {type: string, required: false, note: "the post to bookmark; send this or tweet_ids"}
+      tweet_ids: {type: array, items: {type: string}, required: false, note: "up to 25 post ids, instead of tweet_id"}
+      folder_id: {type: string, required: false, note: "also puts every post sent in this folder"}
   capability: x.post.bookmark.add
 - id: x.get-users-bookmark-folders
   added: '2026-07-28'
   method: GET
   path: /2/users/{id}/bookmarks/folders
   name: "Your bookmark folders by user id"
-  summary: Get Users Bookmark Folders
+  summary: "List the bookmark folders of the connected X account"
+  note: "Needs an X connection with the `write` level. One made before that level covered bookmarks answers 403: reconnect the account on the dashboard's Connections page."
   scope: own_account
   price:
     value: '0.005'
@@ -4602,14 +4611,16 @@ endpoints:
       id:
         type: string
         required: true
+        note: "the connected account's numeric user id, `data.id` of x.x.user.profile"
     queryParams:
       max_results:
         type: integer
         required: false
+        note: a page holds at most 20, whatever you send
       pagination_token:
         type: string
         required: false
-        note: A base32hex-encoded pagination token.
+        note: "`meta.next_token` of the previous page"
   capability: x.user.bookmark_folders
 - id: x.create-users-bookmark-folder
   added: '2026-07-28'
@@ -4617,7 +4628,8 @@ endpoints:
   method: POST
   path: /2/users/{id}/bookmarks/folders
   name: "Create a bookmark folder"
-  summary: Create Bookmark Folder
+  summary: "Create a bookmark folder on the connected X account"
+  note: "Needs an X connection with the `write` level. One made before that level covered bookmarks answers 403: reconnect the account on the dashboard's Connections page."
   scope: own_account
   price:
     value: '0.005'
@@ -4637,18 +4649,18 @@ endpoints:
       id:
         type: string
         required: true
+        note: "the connected account's numeric user id, `data.id` of x.x.user.profile"
     bodyType: json
     body:
-      type: object
-      required: true
-      note: JSON body; see the operation's reference for its fields
+      name: {type: string, required: true, note: "1 to 25 characters"}
   capability: x.bookmark_folder.create
 - id: x.get-users-bookmarks-by-folder-id
   added: '2026-07-28'
   method: GET
   path: /2/users/{id}/bookmarks/folders/{folder_id}
   name: "Bookmarked tweets in a folder by folder id"
-  summary: Get Users Bookmarks by Folder ID
+  summary: "List the posts in one bookmark folder of the connected X account"
+  note: "Returns post ids only: read the posts with x.get-posts-by-ids. Needs an X connection with the `write` level. One made before that level covered bookmarks answers 403: reconnect the account on the dashboard's Connections page."
   scope: own_account
   price:
     value: '0.005'
@@ -4670,6 +4682,7 @@ endpoints:
       id:
         type: string
         required: true
+        note: "the connected account's numeric user id, `data.id` of x.x.user.profile"
       folder_id:
         type: string
         required: true
@@ -4677,10 +4690,11 @@ endpoints:
       max_results:
         type: integer
         required: false
+        note: a page holds at most 20, whatever you send
       pagination_token:
         type: string
         required: false
-        note: A base32hex-encoded pagination token.
+        note: "`meta.next_token` of the previous page"
   capability: x.user.bookmarks
 - id: x.delete-users-bookmark
   added: '2026-07-28'
@@ -4688,7 +4702,8 @@ endpoints:
   method: DELETE
   path: /2/users/{id}/bookmarks/{tweet_id}
   name: "Remove a bookmark by post id"
-  summary: Delete Bookmark
+  summary: "Remove a post from the connected X account's bookmarks"
+  note: "Needs an X connection with the `write` level. One made before that level covered bookmarks answers 403: reconnect the account on the dashboard's Connections page."
   scope: own_account
   price:
     value: '0.005'
@@ -4708,6 +4723,7 @@ endpoints:
       id:
         type: string
         required: true
+        note: "the connected account's numeric user id, `data.id` of x.x.user.profile"
       tweet_id:
         type: string
         required: true
