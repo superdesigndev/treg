@@ -10,12 +10,12 @@ proposed_capabilities:
   documents.templates.get: "Get a template with variables and metadata"
   documents.templates.update: "Update template name, description, folder and tags"
   documents.templates.upload: "Upload a file and create a template"
-  documents.deliverables.list: "List generated deliverables"
-  documents.deliverables.get: "Get a generated deliverable"
+  documents.deliverables.list: "List generated documents"
+  documents.deliverables.get: "Get a generated document"
   documents.deliverables.generate: "Generate a document from a template"
-  documents.deliverables.update: "Update a deliverable's name, description, folder and tags"
-  documents.deliverables.download: "Download a deliverable source file"
-  documents.deliverables.download_pdf: "Download a deliverable as PDF"
+  documents.deliverables.update: "Update a generated document's name, folder and tags"
+  documents.deliverables.download: "Download a generated document as Word or PowerPoint"
+  documents.deliverables.download_pdf: "Download a generated document as PDF"
   documents.knowledge.list: "List reusable text, images and clauses in the knowledge base"
   documents.knowledge.create: "Save reusable text or an image to the knowledge base"
   documents.knowledge.update: "Update a knowledge base entry"
@@ -52,11 +52,11 @@ proposed_capabilities:
   documents.contacts.list: "List contacts with pagination and company filter"
   documents.contacts.create: "Create a contact for a company"
   documents.contacts.update: "Update a contact's details and title"
-  documents.products.list: "List products in the product catalog"
+  documents.products.list: "List the products you quote"
   documents.products.get: "Get one product by id"
-  documents.products.create: "Create a product in the catalog"
-  documents.products.update: "Update a product in the catalog"
-  documents.products.delete: "Delete a product from the catalog"
+  documents.products.create: "Create a product to quote"
+  documents.products.update: "Update a product you quote"
+  documents.products.delete: "Delete a product you quote"
   documents.pricebooks.list: "List price books and their pricing"
   documents.pricebooks.get: "Get one price book by id"
   documents.pricebooks.products: "List products priced in a price book"
@@ -163,8 +163,8 @@ endpoints:
     capability: documents.deliverables.list
     method: GET
     path: /v1/deliverable
-    name: "List generated deliverables"
-    summary: "List generated documents in your organization, newest first, filtered by name with optional tags. Returns each deliverable's id, name, template id and file type."
+    name: "List generated documents"
+    summary: "List generated documents in your organization, newest first, filtered by name with optional tags. Returns each document's id, name, template id and file type."
     input:
       queryParams:
         limit: {type: integer, required: false, min: 1, max: 100, note: Number of deliverables per page.}
@@ -179,7 +179,7 @@ endpoints:
     capability: documents.deliverables.get
     method: GET
     path: /v1/deliverable/{id}
-    name: "Get a generated deliverable"
+    name: "Get a generated document"
     summary: "Fetch one generated document by id with the variable values it was generated from. Turn on showTags to include its tags."
     input:
       pathParams:
@@ -196,8 +196,8 @@ endpoints:
     method: POST
     path: /v1/deliverable
     name: "Generate a document from a template"
-    summary: "Fill a template's placeholders with variable values and create a new deliverable with a PDF copy. Returns the deliverable id and a report of unmatched placeholders."
-    note: "Acts at once: creates a new deliverable in your organization. A PDF signature template cannot generate documents."
+    summary: "Fill a template's placeholders with variable values and create a new Word or PowerPoint document with a PDF copy. Returns the document id and a report of unmatched placeholders."
+    note: "Acts at once: creates a new document in your organization. A PDF signature template cannot generate documents."
     input:
       bodyType: json
       body:
@@ -221,7 +221,7 @@ endpoints:
     capability: documents.deliverables.update
     method: PATCH
     path: /v1/deliverable/{id}
-    name: "Update a deliverable's name, description, folder and tags"
+    name: "Update a generated document's name, folder and tags"
     summary: "Change a generated document's name, description, folder, tags or fonts. Only the fields you send change."
     note: "Acts at once: sending tags replaces all existing tags; an empty array removes every tag."
     input:
@@ -243,7 +243,7 @@ endpoints:
     capability: documents.deliverables.download
     method: GET
     path: /v1/deliverable/file/{deliverableId}
-    name: "Download a deliverable source file"
+    name: "Download a generated document as Word or PowerPoint"
     summary: "Download a generated document in its source format, Word .docx or PowerPoint .pptx, as an attachment. Your plan must include file downloads."
     input:
       pathParams:
@@ -256,8 +256,8 @@ endpoints:
     capability: documents.deliverables.download_pdf
     method: GET
     path: /v1/deliverable/file/pdf/{deliverableId}
-    name: "Download a deliverable as PDF"
-    summary: "Download the PDF version of a generated deliverable as an attachment named after the deliverable."
+    name: "Download a generated document as PDF"
+    summary: "Download the PDF version of a generated document. The reply is the file itself."
     input:
       pathParams:
         deliverableId: {type: string, required: true, example: 22222222-2222-4222-8222-222222222222, note: From turbodocx.deliverables.list.}
@@ -411,7 +411,7 @@ endpoints:
     method: POST
     path: /v1/redline/reviews/{reviewId}/apply
     name: "Apply accepted changes and save a new document version"
-    summary: "Accept or reject each change from a review and save a new deliverable version, optionally copying an accepted change to its template or knowledge base entry. Returns the new deliverable id, applied count and write-back statuses."
+    summary: "Accept or reject each change from a review and save a new document version, optionally copying an accepted change to its template or knowledge base entry. Returns the new document id, applied count and write-back statuses."
     note: "Acts at once: a review can be applied once and saves a new document with a new id. A change you do not list is dropped. Use the same API key as turbodocx.redlines.compare."
     input:
       pathParams:
@@ -430,7 +430,7 @@ endpoints:
     method: POST
     path: /turbosign/single/prepare-for-review
     name: "Prepare a document for e-signature review"
-    summary: "Create a signature request from a file link, deliverable or template with recipients and fields, and get the document id, recipient ids and a preview URL for review."
+    summary: "Build an e-signature request from a file link, a generated document or a template, with signers and fields. Returns the document id, recipient ids and a preview URL for review."
     note: "Emails no one: the reply has a preview URL where a person checks the request and sends it. To use your own file, give a public URL in fileLink."
     people_data: true
     input:
@@ -467,7 +467,7 @@ endpoints:
     method: POST
     path: /turbosign/single/prepare-for-signing
     name: "Send a document for e-signature"
-    summary: "Create a signature request from a file link, deliverable or template with recipients and fields, and send it for signature, returning the document id and recipient ids."
+    summary: "Send a contract or other document out for e-signature from a file link, a generated document or a template, with signers and fields. Returns the document id and recipient ids."
     note: "Acts at once: emails the signers. To use your own file, give a public URL in fileLink. Set sendEmail to false when signers sign inside your app."
     people_data: true
     input:
@@ -812,7 +812,7 @@ endpoints:
     method: POST
     path: /v1/quotes/{id}/void
     name: "Void a sent quote"
-    summary: "Cancel a sent quote so the customer can no longer accept it, with a required reason. Returns the updated quote."
+    summary: "Cancel a sent quote and close it to acceptance, with a required reason. Returns the updated quote."
     note: "Acts at once: voids the quote and cannot be undone. Only a sent quote can be voided."
     input:
       pathParams:
@@ -1023,14 +1023,14 @@ endpoints:
     untestable: "Needs the id of a contact in your organization."
     docs_url: https://docs.turbodocx.com/docs/SDKs/quote
 
-  # --- Quote catalog ---
+  # --- Products, price books, bundles and types ---
   - id: turbodocx.products.list
     added: '2026-12-28'
     capability: documents.products.list
     method: GET
     path: /v1/products
-    name: "List products in the product catalog"
-    summary: "List products with their prices, billing frequency, categories and catalog totals, filtered by category, billing frequency, currency or catalog visibility."
+    name: "List the products you quote"
+    summary: "List products with their prices, billing frequency, categories and totals, filtered by category, billing frequency, currency or visibility."
     input:
       queryParams:
         limit: {type: integer, required: false, min: 1, max: 100, default: 10}
@@ -1062,7 +1062,7 @@ endpoints:
     capability: documents.products.create
     method: POST
     path: /v1/products
-    name: "Create a product in the catalog"
+    name: "Create a product to quote"
     summary: "Create a product with its name, list price, billing frequency and category, and optional SKU, cost, minimum order quantity and currency."
     input:
       bodyType: json
@@ -1088,7 +1088,7 @@ endpoints:
     capability: documents.products.update
     method: PATCH
     path: /v1/products/{id}
-    name: "Update a product in the catalog"
+    name: "Update a product you quote"
     summary: "Update a product's name, list price, billing frequency, category, SKU, cost, description, minimum order quantity, currency or catalog visibility."
     input:
       pathParams:
@@ -1116,9 +1116,9 @@ endpoints:
     capability: documents.products.delete
     method: DELETE
     path: /v1/products/{id}
-    name: "Delete a product from the catalog"
-    summary: "Delete a product by id from the product catalog."
-    note: "Acts at once: removes the product from the catalog."
+    name: "Delete a product you quote"
+    summary: "Delete a product from your TurboDocx product list by id."
+    note: "Acts at once: removes the product from your product list."
     input:
       pathParams:
         id: {type: string, required: true, example: product_abc123, note: From turbodocx.products.list.}
@@ -1360,7 +1360,7 @@ endpoints:
     method: POST
     path: /v1/types
     name: "Create a product category, price book type or industry"
-    summary: "Create a type to group your catalog: a product category, bundle category, price book type or company industry."
+    summary: "Create a type to group what you sell: a product category, bundle category, price book type or company industry."
     input:
       bodyType: json
       body:
