@@ -1063,6 +1063,17 @@ Unlike active commands, `treg-worker compare collect` remains a compatibility no
   open correction. Writers older than the summary schema must be retired
   before a historical correction, or their unmarked changes need another one. `repair_pending > 0`
   on active buckets is normal.
+- **`catalog stats` from ClickHouse.** The copy must be made in the order of the ids. Give the job `TREG_OLD_CALLS_*` and set `TREG_CATALOG_STATS_SOURCE`
+  on it alone to `compare`: it folds as before and adds `compare` to its output, one entry per day that
+  is over, with only what differs. Yesterday comes once an hour, the last seven days once after 10:00
+  UTC. Days counted before a rule of the catalog changed, or that lost a deleted team, differ for that reason.
+  With `clickhouse` it only counts there; the options above do nothing. A failed run changes nothing of the
+  day it failed on. Two hours after the newest call that a run found there the catalog shows reliability as
+  unmeasured, whether the job, ClickHouse or the copy stopped. `refused` in the output names days that
+  the copy no longer has; they keep their counts. Going back to `postgres` continues at once, as long as
+  `callrecord` holds every call since the last good run; `--max-rows` bounds how fast. A late result
+  that the copy did not have yet is then not looked for again, and `limited` of that day misses refusals. Go back after a run that
+  ended well: after one that stopped between two days, calls written around that midnight can be missed or counted twice.
 - **`catalog refusals`** is run by hand, not scheduled. It compares the published reliability score
   with one that counts provider 429s on treg's key: a JSON line per tool and per job that would move,
   then a summary. It reads `endpointdaystat` once, from the replica when one is configured, and

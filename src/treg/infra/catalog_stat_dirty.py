@@ -113,3 +113,20 @@ async def defer(db: AsyncSession, endpoint_id: str, day: str, at: datetime) -> t
 async def prune(db: AsyncSession, since_day: str) -> None:
     """Discard corrections for buckets which have aged out of the published window."""
     await db.execute(delete(EndpointStatDirty).where(EndpointStatDirty.day < since_day))
+
+
+async def marked_days(db: AsyncSession, before: datetime) -> list[str]:
+    """The days with a correction queued before that moment."""
+    return list((await db.execute(select(EndpointStatDirty.day).where(
+        EndpointStatDirty.queued_at < before).distinct())).scalars())
+
+
+async def clear(db: AsyncSession, day: str, before: datetime) -> None:
+    """Drop the corrections of a day that was read again whole, those queued before that. One that
+    audit is writing now is left for the next time, so neither waits for the other."""
+    keys = list((await db.execute(select(EndpointStatDirty.endpoint_id)
+                                  .where(EndpointStatDirty.day == day, EndpointStatDirty.queued_at < before)
+                                  .with_for_update(skip_locked=True))).scalars())
+    for start in range(0, len(keys), 500):
+        await db.execute(delete(EndpointStatDirty).where(
+            EndpointStatDirty.day == day, EndpointStatDirty.endpoint_id.in_(keys[start:start + 500])))
