@@ -13,7 +13,6 @@ function homepage({ arm = 'test', flagsLate = false, desktop = true, startOk = t
   const forms: any[] = []
   const flagListeners: (() => void)[] = []
   let initialized: any = null
-  let dialogChanged = () => {}
   const google = {
     initialize: (options: any) => { initialized = options },
     prompt: vi.fn(),
@@ -43,20 +42,15 @@ function homepage({ arm = 'test', flagsLate = false, desktop = true, startOk = t
     head: { appendChild: (s: any) => { window.google = { accounts: { id: google } }; s.onload() } },
     body: { appendChild: () => {} },
   }
-  class MutationObserver {
-    constructor(fn: () => void) { dialogChanged = fn }
-    observe() {}
-  }
   const fetch = async (url: string) => {
     requests.push(url)
     return { ok: startOk, json: async () => ({ client_id: 'gid', nonce: 'n1' }) }
   }
-  Object.assign(window, { window, document, MutationObserver, fetch, setInterval, clearInterval, Date, Promise, Math, Error })
+  Object.assign(window, { window, document, fetch, setInterval, clearInterval, Date, Promise, Math, Error })
   runInNewContext(SOURCE, window)
   return {
     state, window, google, exposures, events, requests, forms,
     options: () => initialized,
-    setDialog: (open: boolean) => { state.dialogOpen = open; dialogChanged() },
     flagsArrive: (value: string) => { state.arm = value; flagListeners.forEach(fn => fn()) },
   }
 }
@@ -116,16 +110,30 @@ describe('one-tap.js', () => {
     expect(page.exposures).toEqual(['google-one-tap'])
   })
 
-  it('holds back while the sign-in dialog is open and closes when it opens', async () => {
+  it('prompts at once when the sign-in dialog opens', async () => {
     const page = homepage()
-    page.setDialog(true)
-    await pass(20000)
-    expect(page.exposures).toEqual([])
-    page.setDialog(false)
+    await pass(1000)
+    page.state.dialogOpen = true
     await pass(500)
     expect(page.google.prompt).toHaveBeenCalledTimes(1)
-    page.setDialog(true)
-    expect(page.google.cancel).toHaveBeenCalledTimes(1)
+    expect(page.exposures).toEqual(['google-one-tap'])
+  })
+
+  it('stays up beside the dialog and does not ask twice', async () => {
+    const page = homepage()
+    await pass(9000)
+    page.state.dialogOpen = true
+    await pass(20000)
+    expect(page.google.prompt).toHaveBeenCalledTimes(1)
+    expect(page.google.cancel).not.toHaveBeenCalled()
+  })
+
+  it('leaves the control arm with only the dialog', async () => {
+    const page = homepage({ arm: 'control' })
+    page.state.dialogOpen = true
+    await pass(500)
+    expect(page.exposures).toEqual(['google-one-tap'])
+    expect(page.requests).toEqual([])
   })
 
   it('stays quiet on phones and when the server has it off', async () => {

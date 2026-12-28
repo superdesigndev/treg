@@ -37,13 +37,10 @@
       if (!r.ok) throw new Error('one tap unavailable');
       return Promise.all([r.json(), loadGoogle()]);
     }).then(function (ready) {
-      if (dialogOpen()) return;
       var google = window.google.accounts.id;
       google.initialize({client_id: ready[0].client_id, nonce: ready[0].nonce, context: 'signin',
         auto_select: false, cancel_on_tap_outside: false,
         callback: function (answer) { signIn(answer.credential); }});
-      new MutationObserver(function () { if (dialogOpen()) google.cancel(); })
-        .observe(dialog, {attributes: true, attributeFilter: ['class']});
       google.prompt();
       track('google_one_tap_requested');
     }).catch(function () {});
@@ -53,7 +50,7 @@
     var now = Date.now();
     if (document.visibilityState === 'visible') visibleMs += Math.min(now - last, 2 * TICK_MS);
     last = now;
-    if (dialogOpen() || (visibleMs < VISIBLE_MS && window.scrollY < window.innerHeight)) return;
+    if (!dialogOpen() && visibleMs < VISIBLE_MS && window.scrollY < window.innerHeight) return;
     clearInterval(timer);
     if (!window.posthog || !window.posthog.onFeatureFlags) return;
     var asked = false;
