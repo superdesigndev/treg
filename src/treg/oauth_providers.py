@@ -4455,6 +4455,32 @@ INFLUENCERSCLUB = OAuthProvider(
 
 # Market data API-key providers.
 
+QUBENODE = OAuthProvider(
+    service="qubenode",
+    display_name="Qubenode",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="sk_live_…",
+    token_header="X-API-Key",
+    token_format="{secret}",
+    setup_url="https://qubenode.org/developers",
+    setup_action_label="Get your Qubenode API key",
+    setup_steps=(
+        "Pay for a key over x402, in USDC on Base: POST https://integration.qubenode.org/keys?usd=1. No account is needed.",
+        "Copy `api_key` from the answer; it is shown once. The whole payment is credit.",
+    ),
+    setup_note="Pay as you go: every request costs $0.000006, whatever it answers. "
+               "The credit check is free. Code to buy a key: https://integration.qubenode.org/llms.txt",
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Market data",
+    summary="Transactions, balances, token transfers, blocks and fees on Bitcoin, Ethereum, BNB Smart Chain and Arbitrum.",
+    base_url="https://integration.qubenode.org",
+    docs_url="https://integration.qubenode.org/swagger-ui/",
+    probe_path="/credit",  # free; an unknown key gets a 401 here
+)
+
 COINGECKO = OAuthProvider(
     service="coingecko",
     display_name="CoinGecko",
@@ -5147,7 +5173,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         # Places: intent-scored local search
         ATLY,
         # Market data API-key providers
-        COINGECKO, POLYGON, FINNHUB, TWELVEDATA, FMP, EODHD, MARKETSTACK, TIINGO,
+        QUBENODE, COINGECKO, POLYGON, FINNHUB, TWELVEDATA, FMP, EODHD, MARKETSTACK, TIINGO,
         FINANCIALDATASETS,
         # Advertising: API-key ad intelligence + unconfigured OAuth ad platforms
         SPYFU, APIFY, META_AD_LIBRARY, SERPAPI, DANSUGC, UPSPRING,

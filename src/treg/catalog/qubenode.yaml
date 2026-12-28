@@ -1,0 +1,106 @@
+provider: qubenode
+source:
+  docs: https://integration.qubenode.org/llms.txt
+  openapi: https://integration.qubenode.org/openapi.json
+  curated: 2026-12-28
+pricing_url: https://qubenode.org/pricing
+defaults:
+  price: {value: '6', currency: USD, per: 1000000, unit: call, note: "misses and rejected requests cost the same; answers with 402, 429 or 5xx are free"}
+  bill: {miss: charged, error: charged}
+  provenance: {source: observed, source_url: 'https://qubenode.org/pricing', checked: '2026-12-28', confidence: verified}
+proposed_capabilities:
+  crypto.transaction.detail: "Look up a blockchain transaction by hash"
+  crypto.address.transfers: "List what blockchain addresses received and spent"
+  crypto.block.latest: "Get the newest block of a blockchain"
+  crypto.fee.estimate: "Estimate current transaction fees on a blockchain"
+  crypto.rpc.call: "Send a JSON-RPC request to a blockchain node"
+endpoints:
+  - id: qubenode.crypto.transaction.detail
+    added: '2026-12-28'
+    capability: crypto.transaction.detail
+    scope: any_account
+    method: GET
+    path: /bitcoin/transaction/{txid}
+    name: "Bitcoin transaction by id"
+    summary: "Look up a Bitcoin transaction: status, confirmations, block, inputs, outputs with addresses and amounts, and raw hex"
+    note: "Reads recent blocks only: `first_available_height` in the latest-block answer is the oldest one."
+    input:
+      pathParams:
+        txid: {type: string, required: true, minLength: 64, maxLength: 64, note: "transaction id in hex", example: "318fb664375acad1d610bcfd6b7c448d2e29e99790d25625754405c8eecdfbda"}
+      queryParams:
+        block_hash: {type: string, required: false, note: "hash of the block that holds it; without it, a confirmed transaction is only found while one of its first 20 outputs is unspent"}
+    test_request:
+      pathParams: {txid: "318fb664375acad1d610bcfd6b7c448d2e29e99790d25625754405c8eecdfbda"}
+    miss: {status: [404], means: "no transaction with this id in the blocks the node holds"}
+    people_data: false
+    docs_url: https://integration.qubenode.org/swagger-ui/
+
+  - id: qubenode.crypto.rpc.call
+    added: '2026-12-28'
+    capability: crypto.rpc.call
+    scope: any_account
+    method: POST
+    path: /rpc/{network}
+    name: "Ethereum, BNB Smart Chain and Arbitrum JSON-RPC"
+    summary: "Send a JSON-RPC request to an Ethereum, BNB Smart Chain or Arbitrum One node: transactions, receipts, balances, logs, blocks and contract reads"
+    note: "Use `eth_getTransactionByHash` for a transaction and `eth_getTransactionReceipt` for its success and token transfers. Numbers in answers are hex. Old transactions can answer `result: null`."
+    input:
+      pathParams:
+        network: {type: string, required: true, enum: [eth, bnb, arb1], note: "eth is Ethereum, bnb is BNB Smart Chain, arb1 is Arbitrum One", example: "eth"}
+      body:
+        jsonrpc: {type: string, required: true, enum: ["2.0"], example: "2.0"}
+        id: {type: integer, required: true, note: "returned unchanged in the answer", example: 1}
+        method: {type: string, required: true, note: "a standard Ethereum method, such as eth_getTransactionByHash, eth_getTransactionReceipt, eth_getBalance, eth_call, eth_getLogs or eth_blockNumber", example: "eth_getTransactionByBlockNumberAndIndex"}
+        params: {type: array, required: false, items: {type: [string, object, boolean, array]}, note: "the method's parameters, in order", example: ["0x197e1b9", "0x0"]}
+    platform_request: {pathParams.network: [eth, bnb, arb1]}
+    test_request:
+      pathParams: {network: "eth"}
+      body: {jsonrpc: "2.0", id: 1, method: "eth_getTransactionByBlockNumberAndIndex", params: ["0x197e1b9", "0x0"]}
+    error: {when: {path: response.error, op: present}}
+    miss: {when: {path: response.result, op: empty}}
+    people_data: false
+    docs_url: https://integration.qubenode.org/swagger-ui/
+
+  - id: qubenode.crypto.address.transfers
+    added: '2026-12-28'
+    capability: crypto.address.transfers
+    scope: any_account
+    method: POST
+    path: /bitcoin/transfers
+    name: "Bitcoin transfers of addresses"
+    summary: "List the confirmed coins that Bitcoin addresses received or spent in a range of blocks, with amount, transaction id and confirmations"
+    note: "Reads up to 10 blocks a request: repeat with `from_height` set to the answer's `next_height`."
+    input:
+      body:
+        addresses: {type: array, required: true, items: {type: string}, note: "Bitcoin addresses", example: ["bc1qtm7ye0wm085hhv88japwkalmwkt3amec5z9c7a3unv05tfg6y2pstr3xfz"]}
+        from_height: {type: integer, required: false, min: 0, note: "first block to read, default the newest", example: 982059}
+        to_height: {type: integer, required: false, min: 0, note: "last block to read, at most 10 blocks in all", example: 982059}
+    test_request:
+      body: {addresses: ["bc1qtm7ye0wm085hhv88japwkalmwkt3amec5z9c7a3unv05tfg6y2pstr3xfz"], from_height: 982059, to_height: 982059}
+    miss: {when: {path: response.data.transfers, op: empty}}
+    people_data: false
+    docs_url: https://integration.qubenode.org/swagger-ui/
+
+  - id: qubenode.crypto.block.latest
+    added: '2026-12-28'
+    capability: crypto.block.latest
+    scope: any_account
+    method: GET
+    path: /bitcoin/block/now
+    name: "Latest Bitcoin block"
+    summary: "Get the newest Bitcoin block's height, hash and time, and the oldest block available"
+    test_request: {queryParams: {}}
+    people_data: false
+    docs_url: https://integration.qubenode.org/swagger-ui/
+
+  - id: qubenode.crypto.fee.estimate
+    added: '2026-12-28'
+    capability: crypto.fee.estimate
+    scope: any_account
+    method: GET
+    path: /bitcoin/fees
+    name: "Bitcoin fee estimates"
+    summary: "Estimate the Bitcoin fee rate, in sat/vB, to confirm within 2, 3, 6, 24 or 144 blocks"
+    test_request: {queryParams: {}}
+    people_data: false
+    docs_url: https://integration.qubenode.org/swagger-ui/
