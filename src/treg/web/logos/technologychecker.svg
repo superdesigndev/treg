@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 180" role="img" aria-label="TechnologyChecker">
+  <circle cx="90" cy="90" r="90" fill="#000"/>
+  <g fill="#fff" transform="translate(42.5 43.5) scale(.5423)">
+    <path d="M44.027 75.908h87.411L87.762 0z"/>
+    <path d="M175.172 151.816l-43.735-75.908-43.676 75.908z"/>
+    <path d="M0 151.816h87.411L43.735 75.908z"/>
+  </g>
+</svg>
