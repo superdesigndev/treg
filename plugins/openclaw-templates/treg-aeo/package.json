@@ -1,0 +1,9 @@
+{
+  "name": "treg-aeo",
+  "version": "0.2.1",
+  "openclaw": {
+    "template": "CLAW.md"
+  },
+  "description": "Use treg to find buyer questions, measure which products AI recommends, and draft a plan to earn a place on the pages those answers cite.",
+  "homepage": "https://treg.to/aeo"
+}

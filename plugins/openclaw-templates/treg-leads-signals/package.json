@@ -1,0 +1,9 @@
+{
+  "name": "treg-leads-signals",
+  "version": "0.1.0",
+  "openclaw": {
+    "template": "CLAW.md"
+  },
+  "description": "Use treg to turn dated public hiring, funding, technology and discussion signals into a ranked list of newly relevant companies.",
+  "homepage": "https://treg.to/leads-signals"
+}
