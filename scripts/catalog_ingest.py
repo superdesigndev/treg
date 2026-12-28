@@ -2324,7 +2324,8 @@ def ingest_google_ads(refresh: bool) -> tuple[Path, dict]:
 
 X_OPENAPI = "https://api.twitter.com/2/openapi.json"
 # treg's X app requests these across its read + write capabilities. Anything else is a scope gap.
-X_GRANTED = {"tweet.read", "tweet.write", "media.write", "users.read", "offline.access"}
+X_GRANTED = {"tweet.read", "tweet.write", "media.write", "bookmark.read", "bookmark.write", "users.read",
+             "offline.access"}
 # Path fragments that make a route act on the CONNECTED account rather than read public data.
 X_OWN = re.compile(
     r"/(me|dm_conversations|dm_events|bookmarks|blocking|muting|compliance|usage"
@@ -2555,7 +2556,7 @@ def ingest_x(refresh: bool) -> tuple[Path, dict]:
         "exactly OAuthProvider.base_url, so every path here is already relative to it.",
         "",
         f"SCOPE GAPS ARE THE STORY. treg's X app requests only {', '.join(sorted(X_GRANTED))};",
-        f"{gaps} of these routes need something else — likes, follows, lists, spaces, bookmarks, mutes,",
+        f"{gaps} of these routes need something else — likes, follows, lists, spaces, mutes,",
         "blocks, DMs and media upload each have their own scope. They are listed",
         "rather than omitted, and the ingest prints the missing scopes: that list IS the decision of",
         "which scopes to add to the app.",
