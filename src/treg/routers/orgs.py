@@ -26,6 +26,7 @@ from ..application.signup import AgentIn
 from ..caller_metadata import TAG_DEFAULT, _MAX_BUDGET_DIMS, _META_KEY_RE, _client_of
 from ..config import get_settings
 from ..domain import money as ledger
+from ..domain.catalog import grants, store as catalog_store
 from ..domain.governance import budgets as budget_policy
 from ..domain.governance import access as access_policy
 from ..domain.governance import usage as usage_policy
@@ -84,6 +85,7 @@ _day_start_utc = usage_policy.day_start_utc
 _deny_match = access_policy.deny_match
 
 
+MAX_ACCESS_ENTRIES = 500
 INVITE_TTL_DAYS = 7  # invite codes are one-time AND expire after this many days
 
 sys.modules.setdefault("treg.routers.providers", _providers)
@@ -100,8 +102,7 @@ class InviteIn(BaseModel):
     email: str
     role: str = "member"
     expires_days: int = INVITE_TTL_DAYS
-    # Access to seed onto the membership on accept: tool_access None = all tools, a list = the allowed
-    # tool names; local_run may be turned off. Both default to the unrestricted state.
+    # NULL grants all tools. A list grants team names and catalog entries.
     tool_access: list[str] | None = None
     project_access: list[str | int] | None = None  # None = the whole org; slugs/ids = the scoped set
     local_run_enabled: bool = True
@@ -130,28 +131,38 @@ async def _known_tool_names(org_id: int, db: AsyncSession) -> set[str]:
 
 
 async def _known_access_names(org_id: int, db: AsyncSession) -> set[str]:
-    """Everything an access list may name: tool names (the call/run gate) plus bundle names (the
+    """Team entries in an access list: tool names (the call/run gate) plus bundle names (the
     skill-visibility gate) — so a recipe-only skill can be granted even though it has no tool."""
     bundles = (await db.execute(select(Bundle.name).where(Bundle.org_id == org_id))).all()
     return await _known_tool_names(org_id, db) | {r[0] for r in bundles}
 
 
-def _normalize_tool_access(names: list[str] | None, known: set[str]) -> list[str] | None:
-    """Validate a requested access list against the org's tools + skills. None → None (all). A list
-    must name only real tools/skills (else 422). A list covering EVERYTHING collapses to None."""
+def _normalize_tool_access(names: list[str] | None, known: set[str], stored: list[str] | None = None) -> list[str] | None:
+    """Keep explicit lists restricted, including entries that can no longer be added."""
     if names is None:
         return None
-    unknown = [t for t in names if t not in known]
-    if unknown:
-        raise HTTPException(status_code=422, detail=f"unknown tool/skill(s): {', '.join(sorted(set(unknown)))}")
-    chosen = set(names)
-    return None if chosen >= known and known else sorted(chosen)  # everything checked → 'all' (NULL)
+    if len(names) > MAX_ACCESS_ENTRIES:
+        raise HTTPException(status_code=422, detail=(
+            f"at most {MAX_ACCESS_ENTRIES} entries. Use catalog:<provider> to grant a provider."))
+    cat = catalog_store.load()
+    kept = set()
+    for name in names:
+        if name in known and not name.startswith(grants.PREFIX) and name not in cat.by_id:
+            kept.add(name)
+            continue
+        try:
+            kept.add(grants.canonical(cat, name))
+        except grants.UnknownGrant as exc:
+            if name not in (stored or ()):
+                raise HTTPException(status_code=422, detail=str(exc)) from exc
+            kept.add(name)
+    return sorted(kept)
 
 
 async def _normalize_project_access(
     refs: list[str | int] | None, org_id: int, db: AsyncSession
 ) -> list[int] | None:
-    """Turn slugs/ids into the stored list of project IDS, mirroring `_normalize_tool_access`:
+    """Turn slugs/ids into the stored list of project IDS:
     validate against the org's own projects (422 on unknown — never silently ignore a typo) and
     **collapse an all-projects selection back to NULL**, so a fully-scoped member keeps
     auto-inheriting projects created later."""
@@ -207,7 +218,7 @@ async def _member_spend_view(db: AsyncSession, org: Org, memberships) -> dict[in
 
 
 class AccessIn(BaseModel):
-    # tool_access: None = all tools (clear the restriction); a list = the ONLY tool names allowed.
+    # Omit to keep current access. Send null to grant all tools.
     tool_access: list[str] | None = None
     # project_access: None = the whole org; a list of project SLUGS or IDS = the only projects allowed.
     # Accepts slugs because that's the human handle; stored as ids (see _normalize_project_access).
@@ -871,13 +882,13 @@ async def set_member_access(
         raise HTTPException(status_code=404, detail="not a member of this org")
     if membership.role == "owner":
         raise HTTPException(status_code=403, detail="an owner always has full access; it can't be restricted")
-    membership.tool_access = _normalize_tool_access(body.tool_access, await _known_access_names(org_id, db))
-    # Only touch the project scope when the caller actually SENT the field. Without this, any client
-    # that PATCHes just tool_access or local_run_enabled (the dashboard's local-run toggle does exactly
-    # that) would silently clear the member's project scoping, because the field defaults to None.
+    if "tool_access" in body.model_fields_set:
+        membership.tool_access = _normalize_tool_access(
+            body.tool_access, await _known_access_names(org_id, db), membership.tool_access)
     if "project_access" in body.model_fields_set:
         membership.project_access = await _normalize_project_access(body.project_access, org_id, db)
-    membership.local_run_enabled = body.local_run_enabled
+    if "local_run_enabled" in body.model_fields_set:
+        membership.local_run_enabled = body.local_run_enabled
     await db.commit()
     return {"user_id": user_id, "org_id": org_id, "tool_access": membership.tool_access,
             "project_access": membership.project_access,
@@ -938,7 +949,7 @@ async def set_member_role(
     if membership is None:
         raise HTTPException(status_code=404, detail="not a member of this org")
     if body.role == "owner":
-        # Owners short-circuit `_tool_allowed` and `_require_local_run`, so an owner machine identity
+        # Owners short-circuit `team_name_allowed` and `_require_local_run`, so an owner machine identity
         # would silently bypass the tool ACL and the local-run gate placed on it.
         target = await db.get(User, user_id)
         if target is not None and is_machine_email(target.email):
@@ -1043,12 +1054,13 @@ async def create_agent(
         raise HTTPException(status_code=422, detail="daily_call_cap must be -1 (unlimited) or >= 0")
     _check_spend_cap(body.daily_spend_cap_micro, "daily_spend_cap_micro", allow_none_limit=True)
 
-    if body.tool_access is not None:
-        body.tool_access = _normalize_tool_access(body.tool_access, await _known_access_names(org_id, db))
+    known = await _known_access_names(org_id, db) if body.tool_access is not None else set()
     if body.project_access is not None:
         body.project_access = await _normalize_project_access(body.project_access, org_id, db)
     try:
-        issued = await signup_use_cases.issue_agent_key(db, org_id, shown, body, actor_email=caller.email)
+        issued = await signup_use_cases.issue_agent_key(
+            db, org_id, shown, body, actor_email=caller.email,
+            normalize_tool_access=lambda names, stored: _normalize_tool_access(names, known, stored))
     except teams.AgentConflict as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     except budget_policy.BudgetPolicyError as exc:

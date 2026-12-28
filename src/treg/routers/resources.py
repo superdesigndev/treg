@@ -481,7 +481,7 @@ class SkillToolIn(BaseModel):
 
 
 class SkillIn(BaseModel):
-    name: Name
+    name: ToolName
     recipe: str = ""  # the SKILL.md text
     files: dict[str, str] = {}  # companion files {relpath: content} — the rest of the skill folder
     secrets: list[SkillSecretIn] = []
@@ -737,11 +737,10 @@ async def _bundle_allowed(caller: Caller, bundle: Bundle, db: AsyncSession) -> b
     name (recipe-only skills) or via any of its tools. Owner / NULL access see everything."""
     if caller.role == "owner" or caller.membership.tool_access is None:
         return True
-    access = set(caller.membership.tool_access)
-    if bundle.name in access:
+    if access_policy.team_name_allowed(caller, bundle.name):
         return True
     tools = (await db.execute(select(Tool.name).where(Tool.bundle_id == bundle.id))).all()
-    return any(r[0] in access for r in tools)
+    return any(access_policy.team_name_allowed(caller, r[0]) for r in tools)
 
 
 @app.get("/bundles")

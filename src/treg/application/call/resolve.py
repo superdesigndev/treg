@@ -16,6 +16,7 @@ from urllib.parse import parse_qsl, urlsplit
 
 from sqlalchemy import and_, case, or_
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import load_only
 from sqlmodel import select
 
 from ... import oauth, oauth_providers
@@ -82,10 +83,15 @@ class CatalogCredentials:
     pins: dict[str, str] = field(default_factory=dict)
 
     @classmethod
-    async def load(cls, db: AsyncSession, org_id: int) -> CatalogCredentials:
+    async def load(cls, db: AsyncSession, org_id: int, *, plan_only: bool = False) -> CatalogCredentials:
         tools = (await db.execute(select(Tool).where(Tool.org_id == org_id))).scalars().all()
-        secrets = (await db.execute(select_team_secrets().where(Secret.org_id == org_id)
-                                    .order_by(Secret.id.desc()))).scalars().all()
+        lookup = select_team_secrets().where(Secret.org_id == org_id).order_by(Secret.id.desc())
+        if plan_only:
+            lookup = lookup.options(load_only(Secret.id, Secret.org_id, Secret.name, Secret.provider,
+                                              Secret.authorization_method, Secret.granted_scopes, raiseload=True))
+        secrets = (await db.execute(lookup)).scalars().all()
+        if plan_only:
+            return cls(list(tools), {secret.id: secret for secret in secrets})
         pin_rows = (await db.execute(select(CapabilityPin).where(CapabilityPin.org_id == org_id)
                                      .order_by(CapabilityPin.id))).scalars().all()
         pins: dict[str, str] = {}
@@ -2197,6 +2203,34 @@ async def _provider_tool_grant(
     return tool, secret, method
 
 
+async def catalog_own_target(
+    endpoint: dict, provider, methods: tuple[str, ...], caller: Caller, db: AsyncSession | None,
+    credentials: CatalogCredentials | None, *, query: QueryValues | None = None,
+) -> tuple[Tool | None, Secret | None, str]:
+    """Preview own-key precedence without resolving a request, reserving money or taking a probe."""
+    service = endpoint["provider"]
+    if methods:
+        grant = await _provider_tool_grant(service, methods, caller, db, endpoint=endpoint, credentials=credentials)
+        if grant is not None:
+            return grant
+    else:
+        provider = _catalog_provider_profile(endpoint, provider)
+        probe = (_marketplace_upstream(endpoint, provider, query)[0] if query is not None else
+                 provider.base_url.rstrip("/") + "/" + (endpoint["path"] or "/").lstrip("/"))
+        for url in provider.tool_lookup_urls(probe):
+            try:
+                target = await _resolve_call(url, caller, db, credentials=credentials)
+            except ResolutionFailed as exc:
+                if exc.status_code != 404:
+                    raise
+            else:
+                return target.tool, None, ""
+        if provider.auth_kind == "public":
+            return None, None, ""
+    secret = await _marketplace_secret(service, caller.org_id, db, methods, credentials=credentials)
+    return None, secret, _authorization_method(secret) if secret is not None else ""
+
+
 def _authorization_error(
     ep: dict, method: str, *, code: str, explanation: str, scopes: list[str], authorization=None,
 ) -> ResolutionFailed:
@@ -2408,6 +2442,9 @@ async def _resolve_catalog_tier(
         chosen_secret = await end_user_secret(service, caller.org_id, end_user[0], db, methods)
         if chosen_secret is None:
             raise end_user_not_connected(end_user[1], provider.display_name)
+        if access_policy.restricted(caller):
+            raise AuthorizationFailed("tool_access_denied", status_code=403,
+                                      detail=access_policy.credential_denial(ep["id"]))
         chosen_method = _authorization_method(chosen_secret)
         authorization = connection_authorization.method_spec(provider, chosen_method)
         _preflight_authorization(ep, chosen_secret, chosen_method, authorization)
@@ -2433,6 +2470,9 @@ async def _resolve_catalog_tier(
                 scopes=connection_authorization.required_scopes(ep, authorization),
                 authorization=authorization,
             )
+        if chosen_tool is None and access_policy.restricted(caller):
+            raise AuthorizationFailed("tool_access_denied", status_code=403,
+                                      detail=access_policy.credential_denial(ep["id"]))
         authorization = connection_authorization.method_spec(provider, chosen_method)
         _preflight_authorization(ep, chosen_secret, chosen_method, authorization)
         provider = provider.profile_for_authorization(chosen_method)

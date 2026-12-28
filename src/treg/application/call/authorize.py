@@ -1,12 +1,15 @@
 """Framework-neutral authorization for a resolved proxied call."""
 
+import json
 import logging
 from collections.abc import Iterable
 from datetime import date
 from urllib.parse import urlsplit
 
 from ... import oauth_providers
+from ...domain.catalog import grants, store as catalog_store
 from ...infra.db import autocommit_connection, session_maker
+from ...domain.connections import authorization as connection_authorization
 from ...domain.connections import end_users as end_user_rules
 from ...domain.governance import access as access_policy
 from ...domain.governance import usage as usage_policy
@@ -15,7 +18,8 @@ from ...models import Tool
 from ...timeutil import seconds_to_midnight, utcnow_naive
 from . import controls
 from .controls import Control, Entry
-from .types import AuthorizationFailed
+from .resolve import QueryValues, _catalog_endpoint_for, _resolve_call, catalog_own_target, vendor_path_endpoint
+from .types import AuthorizationFailed, ResolutionFailed
 
 log = logging.getLogger("treg.call")
 
@@ -24,6 +28,7 @@ async def authorize_call(
     *, caller: Caller, tool: Tool, upstream_url: str, method: str, entry: Entry,
     headers: tuple[tuple[bytes, bytes], ...] = (), query: tuple[tuple[str, str], ...] = (),
     deny_rules: Iterable[access_policy.DenyRuleView] | None = None,
+    endpoint: dict | None = None, tier: str = "tool", route: str | None = None,
 ) -> date | None:
     """Run the no-money gates in their frozen path, ACL, deny, member-cap order, each where
     `controls.TABLE` has `entry` run it. Returns the UTC day the member's call slot was taken on, or
@@ -32,7 +37,7 @@ async def authorize_call(
     they are, with no session."""
     _check_path(upstream_url)
     if controls.enforces(Control.TOOL_ACCESS, entry):
-        _check_tool_use(caller, tool)
+        check_tool_use(caller, tool, endpoint, tier, route)
     if controls.enforces(Control.DENY_RULES, entry):
         await _check_deny(caller, tool, upstream_url, method, headers, query, deny_rules)
     slot_day = None
@@ -75,12 +80,84 @@ def _check_path(upstream_url: str) -> None:
                    "does not relay: the upstream would resolve it to another path than the one asked for")
 
 
-def _check_tool_use(caller: Caller, tool: Tool) -> None:
-    """Per-member tool + project ACL (NULL access = all; admins exempt)."""
+def catalog_denial(caller: Caller, endpoint: dict, tier: str, route: str | None = None) -> str | None:
+    """The reason a virtual catalog tool is denied. Own tools use their name and project instead."""
+    if not access_policy.restricted(caller):
+        return None
+    endpoint_id = endpoint["id"]
+    if tier == "credential":
+        return access_policy.credential_denial(endpoint_id)
+    cat = catalog_store.load()
+    access = caller.membership.tool_access
+    if grants.names_of(cat, endpoint_id).isdisjoint(access) and grants.openers_of(cat, endpoint, route).isdisjoint(access):
+        return f"you don't have access to the tool {endpoint_id!r} in this team. Ask an admin to grant {endpoint_id!r}."
+    return None
+
+
+def check_tool_use(caller: Caller, tool: Tool, endpoint: dict | None = None,
+                   tier: str = "tool", route: str | None = None) -> None:
+    if tier != "tool":
+        if detail := catalog_denial(caller, endpoint, tier, route):
+            raise AuthorizationFailed("tool_access_denied", status_code=403, detail=detail)
+        return
     try:
         access_policy.require_tool_use(caller, tool)
     except access_policy.AccessPolicyError as exc:
         raise AuthorizationFailed("tool_access_denied", status_code=403, detail=exc.detail) from exc
+
+
+async def check_saved_access(caller: Caller, db, rest: str, *, catalog_only: bool,
+                             method: str = "GET", query: tuple = (), authorization_method: str = "",
+                             end_user: bool = False, replay: bytes = b"") -> None:
+    """Recheck a saved answer or task against current permissions without executing a call."""
+    denied = AuthorizationFailed("tool_access_denied", status_code=403,
+                                 detail="You no longer have access to this tool. Ask a team admin for access.")
+    try:
+        if not catalog_only:
+            try:
+                target = await _resolve_call(rest, caller, db)
+            except ResolutionFailed as exc:
+                if exc.status_code != 404:
+                    raise
+            else:
+                check_tool_use(caller, target.tool)
+                return
+        ep = _catalog_endpoint_for(rest)
+        if ep is None and not catalog_only:
+            found = vendor_path_endpoint(rest, method, QueryValues(query))
+            if found:
+                ep, path_params = found
+                query = query + path_params
+        if ep is None:
+            raise denied
+        route = None
+        endpoints = [ep]
+        if ep.get("kind") == "routed":
+            route = ep["id"]
+            envelope = json.loads(replay) if replay else {}
+            meta = envelope.get("_treg") or {}
+            if meta.get("tier") == "credential":
+                raise denied
+            served = meta.get("merged_from") or ([meta["served_by"]] if meta.get("served_by") else [])
+            if not served:
+                if catalog_denial(caller, ep, "platform"):
+                    raise denied
+                return
+            endpoints = [catalog_store.load().by_id.get(name) for name in served]
+        for endpoint in endpoints:
+            if not endpoint or not (provider := oauth_providers.get(endpoint["provider"])):
+                raise denied
+            if end_user and provider.auth_kind == "oauth":
+                raise denied
+            methods = connection_authorization.select_endpoint_methods(endpoint, authorization_method)
+            tool, secret, _ = await catalog_own_target(
+                endpoint, provider, methods, caller, db, None, query=QueryValues(query) if route is None else None)
+            if tool is not None:
+                check_tool_use(caller, tool)
+            elif catalog_denial(caller, endpoint, "credential" if secret is not None else "platform", route):
+                raise denied
+    except (ResolutionFailed, ValueError) as exc:
+        raise denied from exc
 
 
 async def take_end_user_slot(end_user) -> None:

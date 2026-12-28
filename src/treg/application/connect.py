@@ -22,6 +22,7 @@ from ..domain.connections import end_users as end_user_rules
 from ..domain.connections import refresh as connection_refresh
 from ..domain.connections.oauth_flow import consent_url, is_loopback, pkce_challenge_hex
 from ..domain.connections.team_secrets import select_team_secrets
+from ..domain.governance.access import is_team_entry
 from ..infra import credential_cipher
 from ..infra.db import session_maker
 from ..infra.oauth_exchange import HTTPXOAuthExchangePort
@@ -1790,12 +1791,15 @@ async def _rename_tools(
     for t in tools:
         if t.name in renames:
             t.name = renames[t.name]
+    access_renames = {old: new for old, new in renames.items() if is_team_entry(old)}
+    if not access_renames:
+        return
     for model in (Membership, Invite):
         # No SQL filter on tool_access: "all tools" is stored as JSON null, which IS NOT NULL
         # does not exclude.
         for row in (await db.execute(select(model).where(model.org_id == org_id))).scalars().all():
-            if row.tool_access and set(row.tool_access) & set(renames):
-                row.tool_access = [renames.get(n, n) for n in row.tool_access]  # reassign: JSON column
+            if row.tool_access and not access_renames.keys().isdisjoint(row.tool_access):
+                row.tool_access = [access_renames.get(n, n) for n in row.tool_access]  # reassign: JSON column
 
 
 async def rename_connection(*, secret_id: int, name: str, org_id: int) -> dict:

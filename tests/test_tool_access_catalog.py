@@ -1,0 +1,360 @@
+"""Catalog grants, credential isolation and revocation on a member token."""
+from __future__ import annotations
+
+from dataclasses import replace
+
+import pytest
+from sqlalchemy import select, update
+
+from test_bounceban_async import EMAIL, VERIFY, VERIFYING, Upstream, _finished, fast_polls  # noqa: F401
+from test_call_controls import EP, NAME, ROUTED, _arena, _own_key, env, gate  # noqa: F401
+from test_route_verify import TOMBA_HIT, _bb, _relay
+from treg import archive
+from treg.application import callers
+from treg.application.call import route, service
+from treg.config import get_settings
+from treg.domain.catalog import grants, store as catalog_store
+from treg.infra.db import session_maker
+from treg.models import AsyncTaskRecord, IdempotentCall, Membership, Org
+from treg.timeutil import utcnow_naive
+
+OTHER = "tomba.people.email.find"
+
+
+async def _set(env, access):
+    async with session_maker() as db:
+        await db.execute(update(Membership).where(Membership.id == env.member_id).values(tool_access=access))
+        await db.commit()
+    callers.clear()
+
+
+async def _put(env, access):
+    return await env.owner.patch(f"/orgs/{env.org_id}/members/{env.user_id}/access", json={"tool_access": access})
+
+
+async def _direct(env, endpoint=EP):
+    r = await env.member.get(f"/call/{endpoint}", params=NAME)
+    return r.status_code
+
+
+async def _routed(env):
+    r = await env.member.post(f"/call/{ROUTED}", json=NAME)
+    j = r.json()
+    tried = [t["endpoint_id"] for t in (j.get("_treg") or {}).get("tried", [])]
+    return r.status_code, tried, r.headers.get("x-treg-error-code")
+
+
+@pytest.mark.parametrize("access,direct,other,routed", [
+    (None, 200, 200, 200),                                     # everything
+    ([], 403, 403, 403),
+    (["alpha"], 403, 403, 403),                                # own tools only: no catalog, as before
+    ([EP], 200, 403, 200),                                     # one tool by id; the route may use that one
+    ([ROUTED], 403, 403, 200),                                 # a routed tool opens none of its providers
+    (["catalog:hunter"], 200, 403, 200),
+    (["catalog:treg"], 403, 403, 200),
+    (["catalog:all"], 200, 200, 200),
+    (["hunter"], 403, 403, 403),                               # an own tool's name is never a provider
+])
+async def test_what_each_entry_opens_on_tregs_key(env, access, direct, other, routed):
+    await _set(env, access)
+    assert await _direct(env) == direct
+    r = await env.member.get(f"/call/{OTHER}", params=NAME)
+    assert r.status_code == other, r.text
+    assert (await _routed(env))[0] == routed
+
+
+async def test_a_refused_routed_call_is_a_403_that_asks_nobody(env):
+    await _set(env, ["alpha"])
+    status, tried, code = await _routed(env)
+    assert (status, tried, code) == (403, [], "tool_access_denied")
+    assert not [c for c in env.calls if ":r" in c.ref]
+
+
+async def _register(env, name="hunter", base="https://api.hunter.io/v2", **options):
+    sid = (await env.owner.post("/secrets", json={"name": "key-" + name, "value": "TEAM"})).json()["id"]
+    response = await env.owner.post("/tools", json={
+        "name": name, "base_url": base, "secret_id": sid, **options})
+    assert response.status_code == 200, response.text
+    return response.json()["id"]
+
+
+@pytest.mark.parametrize("registered", [True, False], ids=["own-tool", "bare-secret"])
+@pytest.mark.parametrize("access", [[EP], ["catalog:hunter"], ["catalog:all"], [ROUTED], ["catalog:treg"]])
+async def test_catalog_grants_cannot_spend_a_withheld_key(env, registered, access):
+    if registered:
+        await _register(env)
+    else:
+        await _own_key(env, "hunter")
+    await _set(env, access)
+    direct = await env.member.get(f"/call/{EP}", params=NAME)
+    assert direct.status_code == 403 and direct.headers["x-treg-error-code"] == "tool_access_denied"
+    assert len(env.calls) == 1 and env.calls[0].kind == "tool_access_denied"
+    preview = (await env.member.get(f"/catalog/endpoints/{EP}/access")).json()
+    assert preview["tier"] == "restricted" and preview["detail"]
+    routed = await env.member.post(f"/call/{ROUTED}", json=NAME)
+    preview = (await env.member.get(f"/catalog/endpoints/{ROUTED}/access")).json()
+    if access in ([EP], ["catalog:hunter"]):
+        assert routed.status_code == 403 and preview["tier"] == "restricted"
+    else:
+        assert routed.status_code == 200, routed.text
+        assert routed.json()["_treg"]["served_by"] == OTHER
+        assert preview["tier"] == "routed" and not preview["own_key"]
+        assert all(c["endpoint_id"] != EP for c in preview["plan"])
+
+
+async def test_own_tool_requires_name_and_project_and_fallback_needs_catalog_access(env):
+    project = (await env.owner.post(f"/orgs/{env.org_id}/projects", json={"name": "Sales"})).json()
+    await _register(env, project=project["slug"])
+    await _register(env, name="unrelated", base="https://api.hunter.io/v2/other")
+    await _set(env, ["hunter"])
+    assert await _direct(env) == 200
+    preview = (await env.member.get(f"/catalog/endpoints/{EP}/access")).json()
+    assert preview["tier"] == "tool" and not preview.get("fallback")
+    assert (await _routed(env))[0] == 200
+    r = await env.owner.patch(f"/orgs/{env.org_id}/members/{env.user_id}/access", json={
+        "tool_access": ["hunter", "unrelated", EP], "project_access": []})
+    assert r.status_code == 200, r.text
+    assert await _direct(env) == 403
+    assert (await _routed(env))[0] == 403
+
+
+async def test_route_is_catalog_only_even_with_a_namesake(env):
+    await _register(env, name=EP, base="https://example.invalid")
+    await _set(env, [ROUTED])
+    r = await env.member.post(f"/call/{ROUTED}", json=NAME, headers={"X-Treg-Route-Prefer": "hunter"})
+    assert r.status_code == 200 and r.json()["_treg"]["served_by"] == EP
+    assert await _direct(env) == 403
+    await _set(env, [EP])
+    assert await _direct(env) == 403
+    assert (await env.member.get(f"/catalog/endpoints/{EP}/access")).json()["tier"] == "restricted"
+    assert (await env.member.get(f"/catalog/endpoints/{ROUTED}/access")).json()["tier"] == "routed"
+    assert (await env.member.post(f"/tools/{EP}/grant", json={})).status_code == 403
+    assert (await env.member.get("/tools")).json() == []
+    assert (await env.owner.get(f"/call/{EP}")).status_code == 200
+
+
+async def test_renaming_a_namesake_cannot_turn_a_catalog_grant_into_a_team_grant(env):
+    tool_id = await _register(env, name=EP, base="https://example.invalid")
+    await _set(env, [EP])
+    edited = await env.owner.patch(f"/tools/{tool_id}", json={"name": "renamed"})
+    assert edited.status_code == 200, edited.text
+    callers.clear()
+    assert (await env.member.get("/call/renamed")).status_code == 403
+    assert await _direct(env) == 200
+
+
+async def test_the_preflight_says_what_the_call_does(env):
+    for access in ([], ["alpha"], [EP], [ROUTED], ["catalog:hunter"], ["catalog:all"], None):
+        await _set(env, access)
+        for endpoint, call in ((EP, await _direct(env)), (ROUTED, (await _routed(env))[0])):
+            tier = (await env.member.get(f"/catalog/endpoints/{endpoint}/access")).json()["tier"]
+            assert (tier == "restricted") is (call == 403), (access, endpoint, tier, call)
+
+
+async def test_the_setter_takes_what_the_gate_honours(env):
+    retired = next(e for e in catalog_store.load().by_id.values()
+                   if e.get("status") == "retired" and e.get("superseded_by"))
+    alias, endpoint = next(iter(catalog_store.load().id_aliases.items()))
+    r = await _put(env, [EP, ROUTED, "catalog:exa", "catalog:all", alias])
+    assert r.status_code == 200, r.text
+    assert r.json()["tool_access"] == sorted([EP, ROUTED, "catalog:exa", "catalog:all", endpoint])
+    for bad, says in (("exa", "catalog:exa"), ("catalog:exa.web.search", "exa.web.search"), ("catalog:nope", "nope"),
+                      ("nope", "unknown tool/skill(s): nope"),
+                      (retired["id"], retired["superseded_by"])):
+        r = await _put(env, [bad])
+        assert r.status_code == 422 and says in r.json()["detail"], (bad, r.text)
+    await _set(env, [retired["id"]])
+    assert (await _put(env, [retired["id"], EP])).json()["tool_access"] == sorted([retired["id"], EP])
+    assert (await _put(env, [EP] * 500)).json()["tool_access"] == [EP]
+    assert (await _put(env, [EP] * 501)).status_code == 422
+    assert (await env.owner.post("/skills", json={"name": "catalog:all"})).status_code == 422
+
+
+async def test_a_stored_entry_survives_an_unrelated_change(env):
+    await _set(env, ["deleted-tool", "gone.catalog.id"])
+    r = await _put(env, ["deleted-tool", "gone.catalog.id", EP])
+    assert r.status_code == 200 and "deleted-tool" in r.json()["tool_access"]
+    r = await env.owner.patch(f"/orgs/{env.org_id}/members/{env.user_id}/access", json={"local_run_enabled": False})
+    assert r.json()["tool_access"] == sorted(["deleted-tool", "gone.catalog.id", EP]), "an omitted list is kept"
+
+
+async def test_omitting_any_access_field_preserves_it(env):
+    path = f"/orgs/{env.org_id}/members/{env.user_id}/access"
+    await env.owner.patch(path, json={"local_run_enabled": False, "project_access": [], "tool_access": [EP]})
+    changed = (await env.owner.patch(path, json={"project_access": None})).json()
+    assert changed["tool_access"] == [EP] and changed["local_run_enabled"] is False
+    assert (await _put(env, None)).json()["tool_access"] is None
+
+
+async def test_agent_rotation_can_keep_removed_tools_but_cannot_add_them(env):
+    path = f"/orgs/{env.org_id}/agents"
+    fresh = (await env.owner.post(path, json={"name": "scoped", "tool_access": [EP]})).json()
+    async with session_maker() as db:
+        await db.execute(update(Membership).where(Membership.user_id == fresh["user_id"]).values(
+            tool_access=["removed"]))
+        await db.commit()
+    body = {"name": "scoped", "tool_access": ["removed", ROUTED]}
+    result = await env.owner.post(path, json=body)
+    assert result.status_code == 200 and result.json()["tool_access"] == ["removed", ROUTED]
+    assert (await env.owner.post(path, json={**body, "name": "other"})).status_code == 422
+
+
+def test_starter_and_route_aliases_cover_only_their_declared_readers():
+    cat = catalog_store.load()
+    starter = next(e for e in cat.endpoints if (e.get("async") or {}).get("result", {}).get("fetch"))
+    root = {"id": "treg.example", "provider": "treg", "routed_children": [starter["id"]]}
+    cat = replace(cat, endpoints=[*cat.endpoints, root], id_aliases={
+        "example.old": starter["id"], "treg.old": root["id"]})
+    for reader in [starter["async"]["poll"]["endpoint"], starter["async"]["result"]["fetch"]]:
+        assert {starter["id"], "example.old", reader} <= grants.names_of(cat, reader)
+        assert {"treg.example", "treg.old", "catalog:treg"} <= grants.openers_of(cat, cat.by_id[reader], None)
+    assert "treg.old" not in grants.openers_of(cat, starter, None)
+    assert "treg.old" in grants.openers_of(cat, starter, root["id"])
+
+
+async def test_anonymous_and_former_ids(env, monkeypatch):
+    ep = "greenhouse.companies.jobs"
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "greenhouse")
+    get_settings.cache_clear()
+    cat = catalog_store.load()
+    monkeypatch.setattr(catalog_store, "_CACHE", replace(cat, id_aliases={"jobs.old": ep}))
+    for access, status in (([], 403), (["jobs.old"], 200), ([ep], 200), (["catalog:greenhouse"], 200)):
+        await _set(env, access)
+        r = await env.member.get("/call/" + ep, params={"board_token": "example"})
+        assert r.status_code == status, r.text
+    assert (await _put(env, ["jobs.old"])).json()["tool_access"] == [ep]
+
+
+@pytest.mark.parametrize("routed", [False, True])
+async def test_replay_after_revocation_is_denied_without_destroying_the_answer(env, routed):
+    async def call():
+        headers = {"Idempotency-Key": "repeat", "X-Treg-Route-Prefer": "hunter"}
+        if routed:
+            return await env.member.post(f"/call/{ROUTED}", json=NAME, headers=headers)
+        return await env.member.get(f"/call/{EP}", params=NAME, headers=headers)
+
+    grant = [ROUTED] if routed else [EP]
+    await _set(env, grant)
+    first = await call()
+    assert first.status_code == 200, first.text
+    await _set(env, [OTHER])
+    denied = await call()
+    assert denied.status_code == 403 and denied.headers["x-treg-error-code"] == "tool_access_denied"
+    async with session_maker() as db:
+        row = (await db.execute(select(IdempotentCall).where(
+            IdempotentCall.membership_id == env.member_id))).scalar_one()
+        assert row.status == "done" and row.call_ref == first.headers["x-treg-call-id"]
+    await _set(env, grant)
+    replay = await call()
+    assert replay.headers.get("x-treg-idempotent-replay") == "true" and replay.content == first.content
+
+
+async def test_archived_replay_rechecks_the_provider_that_served_the_route(env, monkeypatch):
+    headers = {"Idempotency-Key": "archived", "X-Treg-Route-Prefer": "hunter"}
+
+    async def call():
+        return await env.member.post(f"/call/{ROUTED}", json=NAME, headers=headers)
+
+    await _set(env, [ROUTED])
+    first = await call()
+    assert first.json()["_treg"]["served_by"] == EP
+    async with session_maker() as db:
+        await db.execute(update(IdempotentCall).where(IdempotentCall.membership_id == env.member_id).values(
+            response_body=None, archive_key_hash="key", archive_content_hash=archive.content_hash(first.content)))
+        await db.commit()
+
+    async def answer(key, digest):
+        assert key == "key" and digest == archive.content_hash(first.content)
+        return first.content
+
+    monkeypatch.setattr(archive, "answer_bytes", answer)
+    await _set(env, [EP])
+    assert (await call()).content == first.content
+    await _own_key(env, "hunter")
+    await _set(env, [ROUTED])
+    assert (await call()).status_code == 403
+
+
+async def test_resource_listing_respects_a_withheld_credential(env):
+    await _own_key(env, "fishaudio")
+    await _set(env, ["catalog:all"])
+    listing = await env.member.get(f"/orgs/{env.org_id}/provider-resources?provider=fishaudio&kind=voice")
+    assert listing.status_code == 403 and not env.calls
+
+
+@pytest.mark.parametrize("routed", [False, True])
+async def test_task_uses_current_access_to_its_poll(env, monkeypatch, fast_polls, routed):
+    monkeypatch.setenv("TREG_PLATFORM_KEY_BOUNCEBAN", "platform-key")
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "bounceban")
+    get_settings.cache_clear()
+    provider = Upstream(VERIFYING)
+    monkeypatch.setattr(service, "relay", provider)
+    monkeypatch.setattr(route, "ROUTED_ASYNC_WAIT_SECONDS", 0.05)
+    root = "treg.people.email.verify"
+    await _set(env, [root if routed else VERIFY])
+    if routed:
+        submitted = await env.member.post(f"/call/{root}", json={"email": EMAIL})
+        assert submitted.status_code == 202, submitted.text
+    else:
+        submitted = await env.member.get(f"/call/{VERIFY}", params={"email": EMAIL})
+        assert submitted.status_code == 200, submitted.text
+    path = "/tasks/" + submitted.headers["x-treg-call-id"]
+    assert (await env.member.post(path, content=submitted.content)).json()["state"] == "pending"
+    provider.polls = [_finished("deliverable")]
+    assert (await env.member.get(path)).json()["state"] == "succeeded"
+    seen = provider.seen.copy()
+    await _set(env, [])
+    assert (await env.member.get(path)).status_code == 404
+    assert (await env.member.post(path, content=submitted.content)).status_code == 404
+    assert provider.seen == seen
+
+
+async def test_agentline_billing_requires_an_owned_task_even_with_the_starter(env, monkeypatch):
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "agentline")
+    monkeypatch.setenv("TREG_PLATFORM_KEY_AGENTLINE", "platform-key")
+    get_settings.cache_clear()
+    await _set(env, ["agentline.calls.create"])
+    async with session_maker() as db:
+        other = Org(name="Other", slug="other")
+        db.add(other)
+        await db.flush()
+        db.add(AsyncTaskRecord(call_id="other-call", org_id=other.id, provider="agentline",
+                               endpoint_id="agentline.calls.create", task_id="call_other", reserved_micro=0,
+                               descriptor=catalog_store.load().by_id["agentline.calls.create"]["async"],
+                               next_check_at=utcnow_naive()))
+        await db.commit()
+    response = await env.member.get("/call/agentline.calls.billing", params={"call_id": "call_other"})
+    assert response.status_code == 403 and "async_resource_not_owned" in response.text
+
+
+async def test_route_grant_covers_nested_verification_only_inside_the_parent(env, monkeypatch):
+    monkeypatch.setenv("TREG_PLATFORM_KEY_BOUNCEBAN", "platform-key")
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "tomba,bounceban")
+    get_settings.cache_clear()
+    seen = []
+    monkeypatch.setattr(service, "relay", _relay({"tomba": [TOMBA_HIT], "bounceban": [_bb("deliverable")]}, seen))
+    await _set(env, [ROUTED])
+    response = await env.member.post(f"/call/{ROUTED}", json=NAME, headers={"X-Treg-Route-Verify": "true"})
+    assert response.json()["_treg"]["verification"]["checked"] is True
+    assert (await env.member.post("/call/treg.people.email.verify", json={"email": EMAIL})).status_code == 403
+    assert (await env.member.get("/call/" + VERIFY, params={"email": EMAIL})).status_code == 403
+    assert seen == ["tomba", "bounceban"]
+
+
+async def test_arena_legs_do_not_inherit_routed_grants(env):
+    await _set(env, [ROUTED])
+    await _arena(env)
+    assert [c.kind for c in env.calls] == ["tool_access_denied"]
+
+
+async def test_unrestricted_bare_secret_access_and_owner_exemption(env):
+    await _own_key(env, "hunter")
+    await _set(env, None)
+    assert await _direct(env) == 200
+    assert (await env.member.get(f"/catalog/endpoints/{EP}/access")).json()["tier"] == "credential"
+    async with session_maker() as db:
+        await db.execute(update(Membership).where(Membership.id == env.member_id).values(role="owner", tool_access=[]))
+        await db.commit()
+    callers.clear()
+    assert await _direct(env) == 200
+    assert await _direct(env, OTHER) == 200

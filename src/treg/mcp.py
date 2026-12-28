@@ -5731,7 +5731,7 @@ async def _call_result_impl(call_id: str, limit: int, ctx: Context, *, offset: i
             if stored is False and body.get("note") == "not stored yet: the async task is still pending":
                 candidate = _task_submission_id(body.get("call_ref") or call_id)
                 if candidate:
-                    task = await tasks_app.find(candidate, caller.org_id, caller.membership.pinned_tags, end_user)
+                    task = await tasks_app.find(candidate, caller, end_user)
                     if task is not None and tasks_app.pollable(task):
                         body["note"] += f". Call task_status(call_id={candidate!r}) to check it."
             response = (body.get("response") or {}) if stored else {}

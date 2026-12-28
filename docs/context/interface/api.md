@@ -249,6 +249,11 @@ The first match in this sequence of indexed `EXISTS` checks sets `connected` to 
   every other org route, so a client normalizing `..` turns `DELETE /orgs/{id}/<x>/..` into it
   before the request leaves; server-side validation cannot see that. Keep user-supplied values out
   of path segments for the same reason.
+- `PATCH /orgs/{org_id}/members/{user_id}/access` preserves omitted fields. Send
+  `{"tool_access": ["my-tool", "exa.web.search", "catalog:harvestapi"]}` to grant a team
+  tool, an endpoint and a provider. An explicit list stays restricted. `catalog:all` covers
+  the catalog, `[]` grants nothing and `null` clears the tool restriction.
+  See [multi-tenancy](../architecture/multi-tenancy.md) for credential and project checks.
 - Deleting a project removes its id from every member's `project_access`, leaving `[]` (NULL would
   mean every project).
 - An all-empty deny rule is refused (it would freeze the org); a full URL is reduced to its host.
@@ -312,7 +317,9 @@ about the listed price. Unknown variants return 404.
 for the caller's team. It accepts an optional `authorization_method`. The shared access use case
 checks team capability pins (`tier: "restricted"` when pinned to another provider), the selected
 binding's grant readiness, whether treg meters that credential, and whether a metered own-key
-fallback is offered (`fallback: true`). Team deny rules remain evaluated at call time.
+fallback is offered (`fallback: true`). Tool access refusals return `tier: "restricted"`
+and a `detail` message. A routed preview omits unauthorized candidates from its plan.
+Team deny rules remain evaluated at call time.
 
 `POST /catalog/endpoints/access` checks the default authorization for up to 50 IDs in
 `{"endpoint_ids": [...]}` for an authenticated team member. It deduplicates IDs and returns
@@ -346,12 +353,14 @@ bindings. `PATCH /connections/{id}` renames the account, which is the tool name 
 secret, main and companion tools and `tool_access` lists move in one transaction, the old name
 stops resolving (no alias), and a taken name or a live hub recipe `uses` naming the old tool is a
 409 (a published version is never rewritten). `PATCH /secrets/{id}` refuses renaming a provider
-connection for the same reason.
+connection for the same reason. Renaming a tool updates only team grants. A catalog ID that
+matches the old name keeps granting the catalog endpoint.
 
 `GET /orgs/{id}/provider-resources?source=platform` returns only rows the org owns; the
 dashboard's Team resources tab uses it so BYOK account objects are never shown as treg-owned. With
-`source=auto` a team Fish credential relays Fish's own voice list, and `X-Treg-Resource-Source`
-says `byok` or `platform`. A resource that ends by itself leaves the list once it has;
+`source=auto`, a caller allowed to use the team's Fish credential can list voices from Fish.
+A restricted access decision returns 403. On success `X-Treg-Resource-Source` says `byok`
+or `platform`. A resource that ends by itself leaves the list once it has;
 `include_ended=true` adds the latest ones. The raw `/call/fishaudio.voices.list` remains a faithful BYOK relay.
 `GET /orgs/{id}/provider-resources/status` is the dashboard's live read of the team's resources that
 lapse, end by themselves or spend a prepaid balance (renewal or end date, balance left,

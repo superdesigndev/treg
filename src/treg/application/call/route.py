@@ -159,7 +159,10 @@ from ...domain.catalog.routing.plan import (
 )
 from ... import oauth_providers
 from .. import asynctasks as async_task_app
+from ...domain.governance import access as access_policy
+from ...domain.connections import authorization as connection_authorization
 from . import admission, async_bridge, keyslots
+from .authorize import catalog_denial
 from . import sponsored as sponsored_call
 from . import allowance as allowance_runtime
 from . import idempotency
@@ -169,7 +172,7 @@ from . import route_rules as route_rules_app
 from . import cost as call_cost
 from .intake import _tag_telemetry
 from .resolve import (CAPACITY_RETRY_AFTER_S, CatalogCredentials, QueryValues, _anonymous_offer,
-                      _anonymous_refusal, _body_refusal, _host_of, _own_key_providers,
+                      _anonymous_refusal, _body_refusal, _host_of, _own_key_providers, catalog_own_target,
                       _parameter_refused, _query_refusal, param_check_refuses, would_refuse)
 from .settle import close_deferred
 from .types import (SUPPRESSION_REFUSALS, AuthorizationFailed, CallContext, CallFailure, GatewayFailed,
@@ -1276,12 +1279,15 @@ def quote_child(cat, ep: dict, adapter, variant, identity: dict | None = None) -
 async def build_plan(ep: dict, identity_given: dict, caller, options: RouteOptions, *,
                      probe: bool = False, credentials: CatalogCredentials | None = None,
                      sponsored: tuple[str, ...] | None = None,
-                     rule_decision: "RuleDecision | None" = None) -> Plan:
+                     rule_decision: "RuleDecision | None" = None, route: str | None = None,
+                     end_user: bool = False) -> Plan:
     """Candidates for this org: adapters that accept the identity, own keys first, exhausted
     providers dropped, ranked by expected cost per hit. Reads only; nothing reserved. `probe`: this
     plan will be run, so it may take a failing child's probe turn (`route_health.probe`); a
     preview never does. `sponsored`: a sponsored call's children (`sponsored.routed_children`), the
-    only candidates, each on treg's key."""
+    only candidates, each on treg's key. `route`: the routed tool the candidates are asked under, so
+    those the member's tool access refuses are left out; without one (an arena's plan) each is called
+    by itself later and refused there."""
     cat = catalog_store.load()
     contract = cat.contracts.get(ep["capability"])
     if contract is None:
@@ -1338,7 +1344,12 @@ async def build_plan(ep: dict, identity_given: dict, caller, options: RouteOptio
     own: set[str] = set()
     own_tools: set[str] = set()
     tool_hosts: set[str] = set()  # hosts the team registered a tool for (a row on another host is not covered)
-    if ids and caller.org_id is not None and sponsored is None:
+    restricted = route is not None and access_policy.restricted(caller)
+    if restricted and ids and sponsored is None:
+        if credentials is None:
+            async with session_maker() as db:
+                credentials = await CatalogCredentials.load(db, caller.org_id, plan_only=True)
+    elif ids and caller.org_id is not None and sponsored is None:
         from sqlalchemy import select as _select
         from ...models import Tool
         # Reuse preloaded credentials without checking out a DB session in batch previews.
@@ -1377,6 +1388,26 @@ async def build_plan(ep: dict, identity_given: dict, caller, options: RouteOptio
             "anonymous" if anonymous else
             "platform"
         )
+        if restricted:
+            provider = oauth_providers.get(e["provider"])
+            if end_user and provider is not None and provider.auth_kind == "oauth":
+                tier = "credential"
+            elif sponsored is None and provider is not None and provider.base_url:
+                methods = connection_authorization.select_endpoint_methods(e, "")
+                try:
+                    tool, secret, _ = await catalog_own_target(e, provider, methods, caller, None, credentials)
+                except ResolutionFailed as exc:
+                    if exc.kind != "tool_access_denied":
+                        raise
+                    dropped.append({"endpoint_id": e["id"], "access": True, "why": exc.detail})
+                    continue
+                if tool is not None:
+                    tier = "tool"
+                elif secret is not None:
+                    tier = "credential"
+            if tier != "tool" and (why := catalog_denial(caller, e, tier, route)):
+                dropped.append({"endpoint_id": e["id"], "access": True, "why": why})
+                continue
         if found := would.pop(e["id"], None):
             would_drop.append({"endpoint_id": e["id"], "parameter": found[0], "rule": found[1], "tier": tier})
         direct_exhausted = tier == "platform" and keyslots.all_exhausted(
@@ -1700,7 +1731,8 @@ def _child_input(parent, ep: dict, query: dict[str, str], body: dict,
     return CallInput(method=ep["method"], raw_rest=ep["id"], raw_headers=tuple(headers), query_items=items,
                      raw_query=urlencode(items), body=_Bytes(payload), caller=parent.input.caller,
                      origin=parent.input.origin, client=parent.input.client, options=options,
-                     catalog_only=parent.input.catalog_only, routed_child=True,
+                     catalog_only=True, routed_child=True,
+                     route=parent.input.route or parent.endpoint_id,
                      sponsored=(replace(parent.input.sponsored, route=parent.endpoint_id)
                                 if parent.input.sponsored is not None else None))
 
@@ -1953,11 +1985,13 @@ def _second_host(e: dict) -> bool:
     return bool(e.get("host") and prov is not None and prov.catalog_targets)
 
 
-def _no_candidate_refusal(ep: dict, plan, options: RouteOptions) -> ResolutionFailed:
+def _no_candidate_refusal(ep: dict, plan, options: RouteOptions) -> CallFailure:
     """The refusal for a routed call whose plan kept no candidate, with who it is on."""
-    # 503 only when capacity or keys took a candidate away; a strict-filter drop is the
-    # caller's own choice, and a provider that cannot send a key the caller gave never will,
-    # so both answer 422 (nothing was charged either way); so does one the caller excluded
+    if any(d.get("access") for d in plan.dropped):
+        return AuthorizationFailed("tool_access_denied", status_code=403, detail={
+            "error": "tool_access_denied", "endpoint_id": ep["id"], "dropped": plan.dropped, "charged_micro": 0,
+            "message": f"No provider for {ep['id']!r} is available with your tool access. "
+                       "Ask an admin to check the routed tool and the team's registered tools."})
     by_id, excluded = catalog_store.load().by_id, {p.lower() for p in options.exclude}
     capacity_drop = any(not d.get("strict")
                         and not str(d.get("why", "")).startswith(("needs ", "cannot scope by "))
@@ -2180,13 +2214,16 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
     plan = await build_plan(ep, given, parent.input.caller, options, probe=True,
                             sponsored=(sponsored_call.routed_children(ep, sponsored.pins, source=sponsored.source)
                                        if sponsored else None),
-                            rule_decision=rule_decision)
+                            rule_decision=rule_decision, route=parent.input.route or ep["id"],
+                            end_user=parent.input.options.end_user is not None)
     for drop in plan.would_drop:
         would_refuse(drop["endpoint_id"], drop["parameter"], drop["rule"], drop["tier"], "routed_plan",
                      call_ref=parent.call_ref)
     if resume:
         plan.candidates = [c for c in plan.candidates if c.endpoint["id"] == resume[0]]
         if not plan.candidates:
+            if any(d.get("access") and d["endpoint_id"] == resume[0] for d in plan.dropped):
+                raise _no_candidate_refusal(ep, plan, options)
             raise ResolutionFailed("route_no_candidate", status_code=503, detail={
                 "error": "route_page_unavailable", "endpoint_id": ep["id"], "page_endpoint": resume[0],
                 "message": f"{resume[0]}, which served the earlier pages, cannot serve this one right now. Retry "
@@ -3338,7 +3375,8 @@ async def _run_check(parent: CallContext, check, output: dict, remaining: int | 
         name_cost = 0
         if not person.get("full_name") and "name_lookup" not in person:
             budget = remaining
-            access = await _check_access(ep, parent.input.caller)   # a name is no use without the check it is for
+            access = await _check_access(ep, parent.input.caller,   # a name is no use without the check it is for
+                                         parent.input.route or parent.endpoint_id)
             if access["tier"] in ("none", "restricted"):
                 return _unchecked("no_checker" if access["tier"] == "none" else "not_allowed"), 0
             if remaining is not None and access.get("metered"):
@@ -3450,13 +3488,14 @@ def _check_price(cat, ep: dict) -> int:
     return with_margin(cost_at(cat.cost_view(ep.get("cost"), ep["provider"]), {}, cat.adapters.get(ep["id"])) or 0)
 
 
-async def _check_access(ep: dict, caller) -> dict:
+async def _check_access(ep: dict, caller, route: str | None) -> dict:
     """Which credential the check itself would run on, as catalog access answers it for this endpoint.
     A team tool on the provider's host counts only where it covers the endpoint's path."""
     from .access import catalog_endpoint_access   # it imports this module
     try:
         async with session_maker() as db:
-            return await catalog_endpoint_access(endpoint_id=ep["id"], authorization_method="", caller=caller, db=db)
+            return await catalog_endpoint_access(endpoint_id=ep["id"], authorization_method="", caller=caller, db=db,
+                                                 route=route)
     except CallFailure as exc:
         return {"tier": "restricted" if exc.kind in _CANDIDATE_LOCAL_FAILURES else "none"}
 

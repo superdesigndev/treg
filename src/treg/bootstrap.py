@@ -1092,7 +1092,10 @@ def create_app(role: AppRole = "all", *, archive_object_store=None) -> FastAPI:
     # Deferred to avoid a cycle: api.py defines the router, then calls this factory for api:app.
     from . import api as api_module
     from .application.call import keyslots
+    from .domain.catalog import store as catalog_store
+    from .domain.governance import access as access_policy
 
+    access_policy.configure_catalog_ids(lambda name: name in catalog_store.load().by_id)
     configure_table_price()
     keyslots.check_accounts()  # an unusable TREG_PLATFORM_ACCOUNTS entry refuses to start
     configure_provider_labels()

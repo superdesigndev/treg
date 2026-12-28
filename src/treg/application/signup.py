@@ -4,6 +4,7 @@ import logging
 import re
 import secrets
 import time
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import timedelta
 from urllib.parse import quote, unquote
@@ -527,6 +528,7 @@ class IssuedAgentKey:
 
 async def issue_agent_key(
     db: AsyncSession, org_id: int, shown: str, body: AgentIn, *, actor_email: str,
+    normalize_tool_access: Callable[[list[str] | None, list[str] | None], list[str] | None],
 ) -> IssuedAgentKey:
     org = await db.get(Org, org_id, populate_existing=True)
     if org is None:
@@ -541,7 +543,8 @@ async def issue_agent_key(
         membership.role = _keep("role", membership.role)
         membership.daily_call_cap = _keep("daily_call_cap", membership.daily_call_cap)
         membership.daily_spend_cap_micro = _keep("daily_spend_cap_micro", membership.daily_spend_cap_micro)
-        membership.tool_access = _keep("tool_access", membership.tool_access)
+        if is_new or "tool_access" in sent:
+            membership.tool_access = normalize_tool_access(body.tool_access, membership.tool_access)
         membership.project_access = _keep("project_access", membership.project_access)
         membership.local_run_enabled = _keep("local_run_enabled", membership.local_run_enabled)
         if is_new or "promoted_member" in sent or "promoted_client" in sent:
