@@ -8,7 +8,16 @@ sources:
   - src/treg/alembic/versions/0161_team_account.py
   - src/treg/application/team_account_events.py
   - src/treg/routers/team_accounts.py
+  - src/treg/routers/provider_resources.py
+  - src/treg/domain/provider_resources.py
   - src/treg/alembic/versions/0162_team_account_event.py
+  - src/treg/application/team_account_sweep.py
+  - src/treg/alembic/versions/0163_team_account_sweep.py
+  - src/treg/application/provider_resources.py
+  - src/treg/application/call/resource_facts.py
+  - src/treg/domain/plugins/computesdk.py
+  - src/treg/infra/computesdk.py
+  - src/treg/alembic/versions/0168_provider_resource_facts.py
 related:
   - architecture/proxy-model.md
   - architecture/auth-secrets.md
@@ -60,9 +69,11 @@ relay injects differs:
   pinning read the main account, which pays for every team account. A 402 on any team account means
   treg's main balance is out, for everyone. Objects a team created are pinned by the team itself:
   its calls only ever carry its own key, and the async worker opens the key of the task's team.
-- A team's own key (BYOK) still wins, is never metered, and is relayed unchanged. A team account
-  is not the team's own key: the team cannot paste, read or replace it. The own-key fallback never
-  starts on such a provider (`own_key_fallback_offered`): the team account is another account,
+- A team's own key (BYOK) still wins, is never metered, and is relayed unchanged, except on a call
+  that names a resource made on the team account, where the row declares `managed_resource`: that
+  runs on the team account ([proxy-model](proxy-model.md), "Own key and a resource on treg's
+  account"). A team account is not the team's own key: the team cannot paste, read or replace it.
+  The own-key fallback never starts on such a provider (`own_key_fallback_offered`): the team account is another account,
   with none of the objects the team's own key names.
 - Limits the provider sets on its sub-accounts hold on every team account: AgentLine ends an
   outbound call from one at 5 minutes, which is what bounds a call's hold.
@@ -83,10 +94,11 @@ relay injects differs:
 | `sealed_key` | sealed with `credential_cipher` under the team's org (a value moved to another team's row will not open); blanked on close |
 | `status` | `opening`, `active`, `closing`, `closed` |
 | `lease` | who is talking to the provider about it now; taken over once `updated_at` is older than `LEASE` |
+| `close_started_at` | when the first attempt to close it began, kept across retries |
 
 `TeamAccountEvent` (table `teamaccountevent`), same writer: one row per provider event id, so a
 repeated delivery is applied once, with the team it named (empty when no account has its
-sub-account id), and its email's claim and when it went.
+sub-account id), and its email's claim and when it went. Rows are kept 30 days by `received_at`.
 
 It is not a `secret` row: team secrets are the team's own keys, listed and tiered as such.
 The table has no foreign key and is not in `ORG_SCOPED_MODELS`: a deleted team's row must outlive
@@ -124,10 +136,56 @@ with no account left fails the poll like any unreachable one.
 Isolation does not need `managed_resource`, but the team's view does: Team resources
 (`/orgs/{id}/provider-resources`) lists only `ProviderResource` rows, and AgentLine's own dashboard
 shows none of a sub-account's objects to the main login. So the rows that create and end durable,
-paid objects declare it anyway: `numbers.buy` creates a `number`, `numbers.release` deletes it,
-and `agents.create` / `agents.delete` do the same for an `agent`. A number the provider releases on its own (not renewed, or the account
-closed) leaves its row until treg reads the provider's `number.released` event. Renewal dates are
-not stored: the number's own read row answers them live.
+paid objects declare it anyway: `numbers.buy` creates a `number`, named by the phone number in its
+answer (`name_from` `in: response`), `numbers.release` deletes it, and `agents.create` /
+`agents.delete` do the same for an `agent`. A number the provider releases on its own (not renewed,
+or the account closed) leaves its row until treg reads the provider's `number.released` event.
+
+Renewal dates and inbound credit are not stored: inbound calls spend the credit with no treg call,
+so a copy would go stale. `GET /orgs/{id}/provider-resources/status`
+(`application/provider_resources.statuses_for_caller`) reads each active number live with the team's
+own key (`key_for`, never opening an account), after its one short session has closed. It is a
+management read, not a call: it is neither billed nor in the call history, and it is not a way into
+a call. Up to 100 resources are read per request, four at a time. Each row reports its own error. A
+reader per (provider, kind) turns the provider's answer into a `Reading` (a date it lapses on, a
+prepaid balance, the thresholds), and `domain/provider_resources.alerts` makes the warnings:
+`danger` once it lapsed or its funded balance is used up, `warn` when it lapses within a week or
+the balance is low. For an AgentLine number those are `renews_at` (released three days after),
+and `inbound_remaining_usd` of `inbound_cap_usd`: under $1 is low, and under one minute of calls is
+used up, which blocks incoming calls. A number never given inbound credit warns of nothing. Another
+provider's resource joins by adding its reader.
+
+### A resource that ends by itself
+
+A ComputeSDK sandbox is made on treg's one shared account, so `managed_resource` is what keeps teams
+apart there, and it ends when the lifetime the team paid for is over, with no call to say so. Its
+row holds two facts the provider's answers state: `expires_at` and `details` (host, size, CPUs,
+memory, lifetime). `application/call/resource_facts.py` is the one place a (provider, kind) gets a
+reader; a create, a `read` and an `update` learn from their answers, a `use` never does, because its
+answer is the sandbox's own content. An answer that states no facts changes none, and never undoes a
+create that was paid for.
+
+- **Over is computed, never written.** The row stays `active` past `expires_at`, so the team can
+  still read it; `provider_resources.list_for_org` leaves it out unless `include_ended` asks for the
+  latest 200 (the dashboard does, behind "Show ended"). Deleting one early moves `expires_at` to
+  now. `view` adds `state`, `expires_at`, `seconds_left`, `details` and `paid_micro` to such a row
+  only: every other resource keeps its shape.
+- **`paid_micro`** is what the ledger took for the calls that paid for it (`money.charged_micro`, a
+  charge still queued included): its create and each extension (`details.calls`, not shown). It is null
+  when one of them has no charge on record.
+- **The status read** uses the key of the treg account the row was made on (`key_slot`), not a team
+  account, and keeps what it learns. Running out is what was paid for, so it warns of nothing.
+- **Every request about a sandbox carries the team's client code** (`client_header`,
+  [proxy-model](proxy-model.md)), the status read and the delete of a create treg could not record
+  included: ComputeSDK can refuse a request without one, or for another customer's sandbox.
+- **Prices.** ComputeSDK bills by the second for as long as a sandbox runs; treg bills the whole
+  lifetime when it starts, at the rate of the host it landed on (`plugins/computesdk.py`), and each
+  extension when it is added. Nothing bills a sandbox later, so its lifetime must be bounded:
+  `computesdk.create` requires one, and refuses on treg's key every field that reaches an object of
+  the account itself, changes who pays, or that treg has not read yet.
+- **Own keys.** The create row sets `own_key_fallback: false` ([proxy-model](proxy-model.md),
+  "Own-key fallback"). A sandbox made on treg's key is used, extended and destroyed there also once
+  the team has its own key (same file, "Own key and a resource on treg's account").
 
 ## Provider events
 
@@ -135,7 +193,9 @@ AgentLine posts events about the sub-accounts to one webhook set on the main acc
 `POST /team-accounts/agentline/events`: a number's renewal is due (three days ahead), its inbound
 credit is used up, or it was released. `X-Webhook-Signature` is the hex HMAC-SHA256 of the raw body
 under the secret AgentLine returned when the webhook was set (`TREG_AGENTLINE_EVENTS_SECRET`);
-without that setting the route answers 404. `application/team_account_events.receive`:
+without that setting the route answers 404. AgentLine's own `webhook.test` event names no account:
+once its signature checks, it is answered 200 with nothing stored or emailed.
+`application/team_account_events.receive`:
 
 1. Records the event by its id in one short transaction; a repeated delivery applies
    nothing again (but see 3 for its email). The sub-account id names the team; an event no account has is recorded and
@@ -149,18 +209,39 @@ without that setting the route answers 404. `application/team_account_events.rec
    any later delivery of an event whose email never went out (a crash after the commit) sends
    it, and one that finds another's claim still live answers 503 until the claim runs out.
 
-## Closing
+## The sweep
 
-`treg-worker team-accounts close` (`close_gone`) closes the accounts of deleted teams: team
-deletion removes the `org` row and leaves `teamaccount`, so the run finds them with `NOT EXISTS`.
-Each is claimed `closing` under the same lease as opening, closed at the provider with the main key
-and no session open, then recorded `closed` with its key blanked. Closing releases the account's
-numbers and revokes every key it had, including any it minted itself. An account whose id was
-never recorded is found again by creating its external id, which answers with the existing id;
-one the provider already closed, or no longer has (404), is recorded closed. A refusal releases
-the lease and a later run tries again; each run takes the least recently tried first, so an
-account that keeps failing never holds back the others. Until the run, a deleted team's numbers can still take inbound calls on their
-prepaid credit, which treg already paid.
+`treg-worker team-accounts sweep` runs hourly (`close` is the same command under its first name).
+`application/team_account_sweep.sweep` runs four steps in turn, each its own short sessions with no
+session open during provider or Resend I/O, each bounded to ten minutes; one that fails is reported
+in the run's JSON and the next still runs.
+
+1. **Close** (`close_gone`) the accounts of deleted teams: team deletion removes the `org` row and
+   leaves `teamaccount`, so the run finds them with `NOT EXISTS`, at most `--limit` (50) a run. Each
+   is claimed `closing` under the same lease as opening (`close_started_at` set on the first
+   attempt), closed at the provider with the main key, then recorded `closed` with its key blanked.
+   Closing releases the account's numbers and revokes every key it had, including any it minted
+   itself. An account whose id was never recorded is found again by creating its external id,
+   which answers with the existing id; one the provider already closed, or no longer has (404), is
+   recorded closed. A refusal releases the lease and a later run tries again, the least recently
+   tried first, so one that keeps failing never holds back the others. Until it closes, a deleted
+   team's numbers can still take inbound calls on their prepaid credit, which treg already paid.
+2. **Catch up** the events the provider gave up delivering, where the webhook secret is set. The
+   provider retries a delivery for many hours, so this is a safety net. Its event list (main key,
+   newest first) is read page by page back to two days (`CATCH_UP`, at most ten pages of 100); an
+   event not delivered with no attempt left, not `webhook.test`, and not finished goes through the
+   same handler as a delivery. Finished means recorded with nothing owed: one recorded whose email
+   never went out (Resend refused it, say) is sent by a later run, once. One event failing, for any
+   reason, never stops the others. A late renewal notice first reads the number live
+   (`provider_resources.status_reader`, with the team's key) and is not sent for a number since
+   released, gone, or renewed (its renewal date more than ten days past the notice); when the
+   number cannot be read, the team is told anyway.
+3. **Delete** events received more than 30 days ago (`KEEP_EVENTS`, far longer than the catch-up
+   looks back, so no event is applied twice for having been deleted), 1,000 at a time by the
+   `received_at` index, at most 50 batches a run, each its own transaction.
+4. **Count** the accounts still not closed a day after their first attempt (`failing_closes`). The
+   run exits 1 only then, so the scheduler alerts on a close that keeps failing and not on one
+   failed hour; it exits 0 again once the account closes.
 
 ## Inbound credit: a main-key row
 
@@ -198,7 +279,8 @@ top-ups.
 ## AGENTS.md
 
 - Non-negotiable 4, the request bullet: the injected credential may be the caller's team account.
-- Non-negotiable 1 is unchanged: a team account is not the team's own key.
+- Non-negotiable 1: a team account is not the team's own key, and a resource made on it is one of
+  that rule's exceptions.
 - Non-negotiable 6: no new way into a call and no new team-level control; every entry reaches a
   team account through `execute_call` or the async worker, which both open the team's key.
 

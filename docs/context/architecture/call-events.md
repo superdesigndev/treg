@@ -7,6 +7,7 @@ sources:
   - src/treg/domain/catalog/routing/segments.py
   - src/treg/domain/catalog/routing/contracts.py
   - src/treg/domain/catalog/routing/paths.py
+  - src/treg/free_mail.py
   - src/treg/catalog/contracts.yaml
   - src/treg/application/call/call_errors.py
   - scripts/call_events_actionable_errors.sql
@@ -131,6 +132,9 @@ The stream has no map type; they travel as JSON objects (`json` columns):
   On an admission-only contract, an identity field typed `array` (a count over several companies)
   is its values' set, each normalized, sorted and joined, so the same companies in another order
   hash the same and other companies do not.
+- A list in a field the contract may `split` (people.search `title`) gives a call its `input_type`
+  only when no other identity field is sent, and its `input_id` is over the set of values: `["CTO"]` is recorded,
+  and matched by route rules, as `"CTO"` is. Any other routed list field stays unrecorded.
 - `input_keys`: `{field: hmac}` for every identity field present after derivation.
 - `input_meta`: non-sensitive segments: `domain_class` (`company`, `webmail`, `edu`, `gov`) and
   `tld` of the input domain (or the email's), `calling_code` of an international input phone
@@ -144,6 +148,8 @@ The stream has no map type; they travel as JSON objects (`json` columns):
   routed call ([route-rules.md](route-rules.md)). A sponsored call carries
   `funding` (`sponsored`) and `key_slot` (the platform key slot that served it)
   ([policy-extensions.md](policy-extensions.md)).
+  A routed parent whose cost ceiling left candidates unasked names them in `route_cost_skipped`, with
+  the ceiling in `route_max_cost_micro`: a skipped child has no event of its own.
 - `answer_keys`: `{field: hmac}` for output fields declared `analytics: key`.
 - `answer_values`: `{field: value}` for output fields declared `analytics: value`, as strings
   (capped length), exactly as the adapter produced them, plus `<field>_calling_code` beside every

@@ -16,7 +16,7 @@
 # and are the only ones in this file not machine-derived — treat their paths with more
 # suspicion than the rest. (The core file's two review endpoints have the same origin.)
 # 
-# No scope_gap anywhere: the My Business discovery documents declare no scopes at all, so
+# No scope gap is computed: the My Business discovery documents declare no scopes at all, so
 # coverage cannot be computed from the spec. business.manage — what treg requests — is in
 # practice the single scope the whole family uses. The real gate on this provider is not the
 # scope but Google's separate Business Profile API quota grant, which starts every project at
@@ -39,16 +39,14 @@ endpoints:
 - id: google-business-profile.accountmanagement-mybusinessaccountmanagement-accounts-create
   added: '2026-07-28'
   kind: account
-  tier: extended
   platform: google-business
   method: POST
   path: /v1/accounts
   name: "Create a Business Profile account"
   summary: accounts.create — Creates an account with the specified name and type under the given parent. - Personal accounts and Organizations cannot be created. - User Groups cannot be created with a Personal account as primary owner. - Location Groups cannot be created with a primary owner of a Personal account if the Personal account is in an Organization. - Location Groups cannot own Location Groups.
   scope: own_account
-  cost: &id001
-    type: free
-    value: 0
+  price:
+    value: '0'
     currency: USD
     unit: call
     note: no per-call charge; billed against the API's daily quota
@@ -62,14 +60,16 @@ endpoints:
 - id: google-business-profile.accountmanagement-mybusinessaccountmanagement-accounts-get
   added: '2026-07-28'
   kind: account
-  tier: extended
-  platform: google-business
   method: GET
   path: /v1/accounts/{accountsId}
   name: "Business Profile account details by account id"
   summary: accounts.get — Gets the specified account. Returns `NOT_FOUND` if the account does not exist or if the caller does not have access rights to it.
   scope: own_account
-  cost: *id001
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/my-business/reference/mybusinessaccountmanagement/rest
   input:
     pathParams:
@@ -81,14 +81,17 @@ endpoints:
 - id: google-business-profile.accountmanagement-mybusinessaccountmanagement-accounts-patch
   added: '2026-07-28'
   kind: account
-  tier: extended
   platform: google-business
   method: PATCH
   path: /v1/accounts/{accountsId}
   name: "Update a Business Profile account"
   summary: accounts.patch — Updates the specified business account. Personal accounts cannot be updated using this method.
   scope: own_account
-  cost: *id001
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/my-business/reference/mybusinessaccountmanagement/rest
   input:
     pathParams:
@@ -113,14 +116,17 @@ endpoints:
 - id: google-business-profile.accountmanagement-mybusinessaccountmanagement-accounts-admins-list
   added: '2026-07-28'
   kind: account
-  tier: extended
   platform: google-business
   method: GET
   path: /v1/accounts/{accountsId}/admins
   name: "List admins of your Business Profile account"
   summary: admins.list — Lists the admins for the specified account.
   scope: own_account
-  cost: *id001
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/my-business/reference/mybusinessaccountmanagement/rest
   input:
     pathParams:
@@ -131,14 +137,17 @@ endpoints:
 - id: google-business-profile.accountmanagement-mybusinessaccountmanagement-accounts-admins-create
   added: '2026-07-28'
   kind: account
-  tier: extended
   platform: google-business
   method: POST
   path: /v1/accounts/{accountsId}/admins
   name: "Invite an admin to your Business Profile account"
   summary: admins.create — Invites the specified user to become an administrator for the specified account. The invitee must accept the invitation in order to be granted access to the account. See AcceptInvitation to programmatically accept an invitation.
   scope: own_account
-  cost: *id001
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/my-business/reference/mybusinessaccountmanagement/rest
   input:
     pathParams:
@@ -154,14 +163,17 @@ endpoints:
 - id: google-business-profile.accountmanagement-mybusinessaccountmanagement-accounts-admins-delete
   added: '2026-07-28'
   kind: account
-  tier: extended
   platform: google-business
   method: DELETE
   path: /v1/accounts/{accountsId}/admins/{adminsId}
   name: "Remove an admin from your Business Profile account"
   summary: admins.delete — Removes the specified admin from the specified account.
   scope: own_account
-  cost: *id001
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/my-business/reference/mybusinessaccountmanagement/rest
   input:
     pathParams:
@@ -172,14 +184,17 @@ endpoints:
 - id: google-business-profile.accountmanagement-mybusinessaccountmanagement-accounts-admins-patch
   added: '2026-07-28'
   kind: account
-  tier: extended
   platform: google-business
   method: PATCH
   path: /v1/accounts/{accountsId}/admins/{adminsId}
   name: "Change an admin's role on your Business Profile account"
   summary: admins.patch — Updates the Admin for the specified Account Admin.
   scope: own_account
-  cost: *id001
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/my-business/reference/mybusinessaccountmanagement/rest
   input:
     pathParams:
@@ -200,14 +215,17 @@ endpoints:
 - id: google-business-profile.accountmanagement-mybusinessaccountmanagement-accounts-invitations-list
   added: '2026-07-28'
   kind: account
-  tier: extended
   platform: google-business
   method: GET
   path: /v1/accounts/{accountsId}/invitations
   name: "List pending invitations to your Business Profile"
   summary: invitations.list — Lists pending invitations for the specified account.
   scope: own_account
-  cost: *id001
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/my-business/reference/mybusinessaccountmanagement/rest
   input:
     pathParams:
@@ -223,14 +241,17 @@ endpoints:
 - id: google-business-profile.accountmanagement-mybusinessaccountmanagement-accounts-invitations-accept
   added: '2026-07-28'
   kind: account
-  tier: extended
   platform: google-business
   method: POST
   path: /v1/accounts/{accountsId}/invitations/{invitationsId}:accept
   name: "Accept a Business Profile admin invitation"
   summary: invitations.accept — Accepts the specified invitation.
   scope: own_account
-  cost: *id001
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/my-business/reference/mybusinessaccountmanagement/rest
   input:
     pathParams:
@@ -246,14 +267,17 @@ endpoints:
 - id: google-business-profile.accountmanagement-mybusinessaccountmanagement-accounts-invitations-decline
   added: '2026-07-28'
   kind: account
-  tier: extended
   platform: google-business
   method: POST
   path: /v1/accounts/{accountsId}/invitations/{invitationsId}:decline
   name: "Decline a Business Profile admin invitation"
   summary: invitations.decline — Declines the specified invitation.
   scope: own_account
-  cost: *id001
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/my-business/reference/mybusinessaccountmanagement/rest
   input:
     pathParams:
@@ -269,7 +293,6 @@ endpoints:
 - id: google-business-profile.businessinformation-mybusinessbusinessinformation-accounts-locations-create
   added: '2026-07-28'
   kind: action
-  tier: extended
   platform: google-business
   method: POST
   path: /v1/accounts/{accountsId}/locations
@@ -277,7 +300,11 @@ endpoints:
   summary: locations.create — Creates a new Location that will be owned by the logged in user.
   scope: own_account
   host: mybusinessbusinessinformation.googleapis.com
-  cost: *id001
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/my-business/reference/mybusinessbusinessinformation/rest
   input:
     pathParams:
@@ -302,7 +329,6 @@ endpoints:
 - id: google-business-profile.notifications-mybusinessnotifications-accounts-getnotificationsetting
   added: '2026-07-28'
   kind: account
-  tier: extended
   platform: google-business
   method: GET
   path: /v1/accounts/{accountsId}/notificationSetting
@@ -310,7 +336,11 @@ endpoints:
   summary: accounts.getNotificationSetting — Returns the pubsub notification settings for the account.
   scope: own_account
   host: mybusinessnotifications.googleapis.com
-  cost: *id001
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/my-business/reference/mybusinessnotifications/rest
   input:
     pathParams:
@@ -321,7 +351,6 @@ endpoints:
 - id: google-business-profile.notifications-mybusinessnotifications-accounts-updatenotificationsetting
   added: '2026-07-28'
   kind: account
-  tier: extended
   platform: google-business
   method: PATCH
   path: /v1/accounts/{accountsId}/notificationSetting
@@ -329,7 +358,11 @@ endpoints:
   summary: accounts.updateNotificationSetting — Sets the pubsub notification setting for the account informing Google which topic to send pubsub notifications for. Use the notification_types field within notification_setting to manipulate the events an account wants to subscribe to. An account will only have one notification setting resource, and only one pubsub topic can be set. To delete the setting, updat
   scope: own_account
   host: mybusinessnotifications.googleapis.com
-  cost: *id001
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/my-business/reference/mybusinessnotifications/rest
   input:
     pathParams:
@@ -350,15 +383,17 @@ endpoints:
 - id: google-business-profile.businessinformation-mybusinessbusinessinformation-attributes-list
   added: '2026-07-28'
   kind: utility
-  tier: extended
-  platform: google-business
   method: GET
   path: /v1/attributes
   name: "Available listing attributes by category and country"
   summary: attributes.list — Returns the list of attributes that would be available for a location with the given primary category and country.
   scope: own_account
   host: mybusinessbusinessinformation.googleapis.com
-  cost: *id001
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/my-business/reference/mybusinessbusinessinformation/rest
   input:
     queryParams:
@@ -394,15 +429,17 @@ endpoints:
 - id: google-business-profile.businessinformation-mybusinessbusinessinformation-categories-list
   added: '2026-07-28'
   kind: utility
-  tier: extended
-  platform: google-business
   method: GET
   path: /v1/categories
   name: "Search Business Profile categories by name"
   summary: categories.list — Returns a list of business categories. Search will match the category name but not the category ID. Search only matches the front of a category name (that is, 'food' may return 'Food Court' but not 'Fast Food Restaurant').
   scope: own_account
   host: mybusinessbusinessinformation.googleapis.com
-  cost: *id001
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/my-business/reference/mybusinessbusinessinformation/rest
   input:
     queryParams:
@@ -438,15 +475,17 @@ endpoints:
 - id: google-business-profile.businessinformation-mybusinessbusinessinformation-categories-batchget
   added: '2026-07-28'
   kind: utility
-  tier: extended
-  platform: google-business
   method: GET
   path: /v1/categories:batchGet
   name: "Business Profile categories by GConcept ids"
   summary: categories.batchGet — Returns a list of business categories for the provided language and GConcept ids.
   scope: own_account
   host: mybusinessbusinessinformation.googleapis.com
-  cost: *id001
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/my-business/reference/mybusinessbusinessinformation/rest
   input:
     queryParams:
@@ -473,15 +512,17 @@ endpoints:
   capability: google-business.categories
 - id: google-business-profile.businessinformation-mybusinessbusinessinformation-chains-get
   added: '2026-07-28'
-  tier: extended
-  platform: google-business
   method: GET
   path: /v1/chains/{chainsId}
   name: "Business chain details by chain id"
   summary: chains.get — Gets the specified chain. Returns `NOT_FOUND` if the chain does not exist.
   scope: own_account
   host: mybusinessbusinessinformation.googleapis.com
-  cost: *id001
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/my-business/reference/mybusinessbusinessinformation/rest
   input:
     pathParams:
@@ -492,15 +533,17 @@ endpoints:
   capability: google-business.chains
 - id: google-business-profile.businessinformation-mybusinessbusinessinformation-chains-search
   added: '2026-07-28'
-  tier: extended
-  platform: google-business
   method: GET
   path: /v1/chains:search
   name: "Search business chains by name"
   summary: chains.search — Searches the chain based on chain name.
   scope: own_account
   host: mybusinessbusinessinformation.googleapis.com
-  cost: *id001
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/my-business/reference/mybusinessbusinessinformation/rest
   input:
     queryParams:
@@ -515,15 +558,17 @@ endpoints:
   capability: google-business.chains
 - id: google-business-profile.businessinformation-mybusinessbusinessinformation-googlelocations-search
   added: '2026-07-28'
-  tier: extended
-  platform: google-business
   method: POST
   path: /v1/googleLocations:search
   name: "Match your business to Google location records"
   summary: googleLocations.search — Search all of the possible locations that are a match to the specified request.
   scope: own_account
   host: mybusinessbusinessinformation.googleapis.com
-  cost: *id001
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/my-business/reference/mybusinessbusinessinformation/rest
   input:
     bodyType: json
@@ -535,7 +580,6 @@ endpoints:
 - id: google-business-profile.businessinformation-mybusinessbusinessinformation-locations-delete
   added: '2026-07-28'
   kind: action
-  tier: extended
   platform: google-business
   method: DELETE
   path: /v1/locations/{locationsId}
@@ -543,7 +587,11 @@ endpoints:
   summary: locations.delete — Deletes a location. If this location cannot be deleted using the API and it is marked so in the `google.mybusiness.businessinformation.v1.LocationState`, use the [Google Business Profile](https://business.google.com/manage/) website.
   scope: own_account
   host: mybusinessbusinessinformation.googleapis.com
-  cost: *id001
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/my-business/reference/mybusinessbusinessinformation/rest
   input:
     pathParams:
@@ -553,15 +601,17 @@ endpoints:
         note: Required. The name of the location to delete.
 - id: google-business-profile.businessinformation-mybusinessbusinessinformation-locations-get
   added: '2026-07-28'
-  tier: extended
-  platform: google-business
   method: GET
   path: /v1/locations/{locationsId}
   name: "Your business listing as last set by the merchant"
   summary: locations.get — Returns the specified location as last set by the merchant. It may not reflect updates from Google or user-generated content that are live on Google Maps.
   scope: own_account
   host: mybusinessbusinessinformation.googleapis.com
-  cost: *id001
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/my-business/reference/mybusinessbusinessinformation/rest
   input:
     pathParams:
@@ -578,7 +628,6 @@ endpoints:
 - id: google-business-profile.businessinformation-mybusinessbusinessinformation-locations-patch
   added: '2026-07-28'
   kind: action
-  tier: extended
   platform: google-business
   method: PATCH
   path: /v1/locations/{locationsId}
@@ -586,7 +635,11 @@ endpoints:
   summary: locations.patch — Updates the specified location.
   scope: own_account
   host: mybusinessbusinessinformation.googleapis.com
-  cost: *id001
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/my-business/reference/mybusinessbusinessinformation/rest
   input:
     pathParams:
@@ -610,15 +663,17 @@ endpoints:
       note: JSON body — the Location resource; see the method's API reference for its fields
 - id: google-business-profile.verifications-mybusinessverifications-locations-getvoiceofmerchantstate
   added: '2026-07-28'
-  tier: extended
-  platform: google-business
   method: GET
   path: /v1/locations/{locationsId}/VoiceOfMerchantState
   name: "Voice of Merchant state of your business listing"
   summary: locations.getVoiceOfMerchantState — Gets the VoiceOfMerchant state.
   scope: own_account
   host: mybusinessverifications.googleapis.com
-  cost: *id001
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/my-business/reference/mybusinessverifications/rest
   input:
     pathParams:
@@ -630,14 +685,17 @@ endpoints:
 - id: google-business-profile.accountmanagement-mybusinessaccountmanagement-locations-admins-list
   added: '2026-07-28'
   kind: account
-  tier: extended
   platform: google-business
   method: GET
   path: /v1/locations/{locationsId}/admins
   name: "List admins of your business listing"
   summary: admins.list — Lists all of the admins for the specified location.
   scope: own_account
-  cost: *id001
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/my-business/reference/mybusinessaccountmanagement/rest
   input:
     pathParams:
@@ -648,14 +706,17 @@ endpoints:
 - id: google-business-profile.accountmanagement-mybusinessaccountmanagement-locations-admins-create
   added: '2026-07-28'
   kind: account
-  tier: extended
   platform: google-business
   method: POST
   path: /v1/locations/{locationsId}/admins
   name: "Invite an admin to your business listing"
   summary: admins.create — Invites the specified user to become an administrator for the specified location. The invitee must accept the invitation in order to be granted access to the location. See AcceptInvitation to programmatically accept an invitation.
   scope: own_account
-  cost: *id001
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/my-business/reference/mybusinessaccountmanagement/rest
   input:
     pathParams:
@@ -671,14 +732,17 @@ endpoints:
 - id: google-business-profile.accountmanagement-mybusinessaccountmanagement-locations-admins-delete
   added: '2026-07-28'
   kind: account
-  tier: extended
   platform: google-business
   method: DELETE
   path: /v1/locations/{locationsId}/admins/{adminsId}
   name: "Remove an admin from your business listing"
   summary: admins.delete — Removes the specified admin as a manager of the specified location.
   scope: own_account
-  cost: *id001
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/my-business/reference/mybusinessaccountmanagement/rest
   input:
     pathParams:
@@ -689,14 +753,17 @@ endpoints:
 - id: google-business-profile.accountmanagement-mybusinessaccountmanagement-locations-admins-patch
   added: '2026-07-28'
   kind: account
-  tier: extended
   platform: google-business
   method: PATCH
   path: /v1/locations/{locationsId}/admins/{adminsId}
   name: "Change an admin's role on your business listing"
   summary: admins.patch — Updates the Admin for the specified location. Only the AdminRole of the Admin can be updated.
   scope: own_account
-  cost: *id001
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/my-business/reference/mybusinessaccountmanagement/rest
   input:
     pathParams:
@@ -716,15 +783,17 @@ endpoints:
       note: JSON body — the Admin resource; see the method's API reference for its fields
 - id: google-business-profile.businessinformation-mybusinessbusinessinformation-locations-getattributes
   added: '2026-07-28'
-  tier: extended
-  platform: google-business
   method: GET
   path: /v1/locations/{locationsId}/attributes
   name: "Attributes set on your business listing"
   summary: locations.getAttributes — Retrieves attributes for a location as last set by the merchant. It may not reflect updates from Google or user-generated content that are live on Google Maps.
   scope: own_account
   host: mybusinessbusinessinformation.googleapis.com
-  cost: *id001
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/my-business/reference/mybusinessbusinessinformation/rest
   input:
     pathParams:
@@ -736,7 +805,6 @@ endpoints:
 - id: google-business-profile.businessinformation-mybusinessbusinessinformation-locations-updateattributes
   added: '2026-07-28'
   kind: action
-  tier: extended
   platform: google-business
   method: PATCH
   path: /v1/locations/{locationsId}/attributes
@@ -744,7 +812,11 @@ endpoints:
   summary: locations.updateAttributes — Update attributes for a given location.
   scope: own_account
   host: mybusinessbusinessinformation.googleapis.com
-  cost: *id001
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/my-business/reference/mybusinessbusinessinformation/rest
   input:
     pathParams:
@@ -764,7 +836,6 @@ endpoints:
       note: JSON body — the Attributes resource; see the method's API reference for its fields
 - id: google-business-profile.businessinformation-mybusinessbusinessinformation-locations-attributes-getgoogleupdated
   added: '2026-07-28'
-  tier: extended
   platform: google-business
   method: GET
   path: /v1/locations/{locationsId}/attributes:getGoogleUpdated
@@ -772,7 +843,11 @@ endpoints:
   summary: attributes.getGoogleUpdated — Retrieves attributes for a location as they appear live on Google Maps and Search. This consumer-facing view may have been updated by Google or user-generated content and may differ from the merchant's version.
   scope: own_account
   host: mybusinessbusinessinformation.googleapis.com
-  cost: *id001
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/my-business/reference/mybusinessbusinessinformation/rest
   input:
     pathParams:
@@ -782,15 +857,17 @@ endpoints:
         note: Required. Google identifier for this location in the form of `locations/{location_id}/attributes`.
 - id: google-business-profile.placeactions-mybusinessplaceactions-locations-placeactionlinks-list
   added: '2026-07-28'
-  tier: extended
-  platform: google-business
   method: GET
   path: /v1/locations/{locationsId}/placeActionLinks
   name: "List place action links on your business listing"
   summary: placeActionLinks.list — Lists the place action links for the specified location.
   scope: own_account
   host: mybusinessplaceactions.googleapis.com
-  cost: *id001
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/my-business/reference/mybusinessplaceactions/rest
   input:
     pathParams:
@@ -815,7 +892,6 @@ endpoints:
 - id: google-business-profile.placeactions-mybusinessplaceactions-locations-placeactionlinks-create
   added: '2026-07-28'
   kind: action
-  tier: extended
   platform: google-business
   method: POST
   path: /v1/locations/{locationsId}/placeActionLinks
@@ -823,7 +899,11 @@ endpoints:
   summary: placeActionLinks.create — Creates a place action link associated with the specified location, and returns it. The request is considered duplicate if the `parent`, `place_action_link.uri` and `place_action_link.place_action_type` are the same as a previous request.
   scope: own_account
   host: mybusinessplaceactions.googleapis.com
-  cost: *id001
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/my-business/reference/mybusinessplaceactions/rest
   input:
     pathParams:
@@ -839,7 +919,6 @@ endpoints:
 - id: google-business-profile.placeactions-mybusinessplaceactions-locations-placeactionlinks-delete
   added: '2026-07-28'
   kind: action
-  tier: extended
   platform: google-business
   method: DELETE
   path: /v1/locations/{locationsId}/placeActionLinks/{placeActionLinksId}
@@ -847,7 +926,11 @@ endpoints:
   summary: placeActionLinks.delete — Deletes a place action link from the specified location.
   scope: own_account
   host: mybusinessplaceactions.googleapis.com
-  cost: *id001
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/my-business/reference/mybusinessplaceactions/rest
   input:
     pathParams:
@@ -857,7 +940,6 @@ endpoints:
         note: Required. The resource name of the place action link to remove from the location.
 - id: google-business-profile.placeactions-mybusinessplaceactions-locations-placeactionlinks-get
   added: '2026-07-28'
-  tier: extended
   platform: google-business
   method: GET
   path: /v1/locations/{locationsId}/placeActionLinks/{placeActionLinksId}
@@ -865,7 +947,11 @@ endpoints:
   summary: placeActionLinks.get — Gets the specified place action link.
   scope: own_account
   host: mybusinessplaceactions.googleapis.com
-  cost: *id001
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/my-business/reference/mybusinessplaceactions/rest
   input:
     pathParams:
@@ -876,7 +962,6 @@ endpoints:
 - id: google-business-profile.placeactions-mybusinessplaceactions-locations-placeactionlinks-patch
   added: '2026-07-28'
   kind: action
-  tier: extended
   platform: google-business
   method: PATCH
   path: /v1/locations/{locationsId}/placeActionLinks/{placeActionLinksId}
@@ -884,7 +969,11 @@ endpoints:
   summary: placeActionLinks.patch — Updates the specified place action link and returns it.
   scope: own_account
   host: mybusinessplaceactions.googleapis.com
-  cost: *id001
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/my-business/reference/mybusinessplaceactions/rest
   input:
     pathParams:
@@ -904,15 +993,17 @@ endpoints:
       note: JSON body — the PlaceActionLink resource; see the method's API reference for its fields
 - id: google-business-profile.qanda-mybusinessqanda-locations-questions-list
   added: '2026-07-28'
-  tier: extended
-  platform: google-business
   method: GET
   path: /v1/locations/{locationsId}/questions
   name: "List customer questions on your business listing"
   summary: questions.list — Returns the paginated list of questions and some of its answers for a specified location. This operation is only valid if the specified location is verified.
   scope: own_account
   host: mybusinessqanda.googleapis.com
-  cost: *id001
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/my-business/reference/mybusinessqanda/rest
   input:
     pathParams:
@@ -945,7 +1036,6 @@ endpoints:
 - id: google-business-profile.qanda-mybusinessqanda-locations-questions-create
   added: '2026-07-28'
   kind: action
-  tier: extended
   platform: google-business
   method: POST
   path: /v1/locations/{locationsId}/questions
@@ -953,7 +1043,11 @@ endpoints:
   summary: questions.create — Adds a question for the specified location.
   scope: own_account
   host: mybusinessqanda.googleapis.com
-  cost: *id001
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/my-business/reference/mybusinessqanda/rest
   input:
     pathParams:
@@ -969,7 +1063,6 @@ endpoints:
 - id: google-business-profile.qanda-mybusinessqanda-locations-questions-delete
   added: '2026-07-28'
   kind: action
-  tier: extended
   platform: google-business
   method: DELETE
   path: /v1/locations/{locationsId}/questions/{questionsId}
@@ -977,7 +1070,11 @@ endpoints:
   summary: questions.delete — Deletes a specific question written by the current user.
   scope: own_account
   host: mybusinessqanda.googleapis.com
-  cost: *id001
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/my-business/reference/mybusinessqanda/rest
   input:
     pathParams:
@@ -988,7 +1085,6 @@ endpoints:
 - id: google-business-profile.qanda-mybusinessqanda-locations-questions-patch
   added: '2026-07-28'
   kind: action
-  tier: extended
   platform: google-business
   method: PATCH
   path: /v1/locations/{locationsId}/questions/{questionsId}
@@ -996,7 +1092,11 @@ endpoints:
   summary: questions.patch — Updates a specific question written by the current user.
   scope: own_account
   host: mybusinessqanda.googleapis.com
-  cost: *id001
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/my-business/reference/mybusinessqanda/rest
   input:
     pathParams:
@@ -1016,7 +1116,6 @@ endpoints:
       note: JSON body — the Question resource; see the method's API reference for its fields
 - id: google-business-profile.qanda-mybusinessqanda-locations-questions-answers-list
   added: '2026-07-28'
-  tier: extended
   platform: google-business
   method: GET
   path: /v1/locations/{locationsId}/questions/{questionsId}/answers
@@ -1024,7 +1123,11 @@ endpoints:
   summary: answers.list — Returns the paginated list of answers for a specified question.
   scope: own_account
   host: mybusinessqanda.googleapis.com
-  cost: *id001
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/my-business/reference/mybusinessqanda/rest
   input:
     pathParams:
@@ -1048,7 +1151,6 @@ endpoints:
 - id: google-business-profile.qanda-mybusinessqanda-locations-questions-answers-delete
   added: '2026-07-28'
   kind: action
-  tier: extended
   platform: google-business
   method: DELETE
   path: /v1/locations/{locationsId}/questions/{questionsId}/answers:delete
@@ -1056,7 +1158,11 @@ endpoints:
   summary: answers.delete — Deletes the answer written by the current user to a question.
   scope: own_account
   host: mybusinessqanda.googleapis.com
-  cost: *id001
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/my-business/reference/mybusinessqanda/rest
   input:
     pathParams:
@@ -1067,15 +1173,17 @@ endpoints:
 - id: google-business-profile.qanda-mybusinessqanda-locations-questions-answers-upsert
   added: '2026-07-28'
   kind: action
-  tier: extended
-  platform: google-business
   method: POST
   path: /v1/locations/{locationsId}/questions/{questionsId}/answers:upsert
   name: "Post or update your answer to a listing question"
   summary: answers.upsert — Creates an answer or updates the existing answer written by the user for the specified question. A user can only create one answer per question.
   scope: own_account
   host: mybusinessqanda.googleapis.com
-  cost: *id001
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/my-business/reference/mybusinessqanda/rest
   input:
     pathParams:
@@ -1091,15 +1199,17 @@ endpoints:
   capability: google-business.qanda.answer
 - id: google-business-profile.businessprofileperformance-businessprofileperformance-locations-searchkeywords-impressions-monthly-list
   added: '2026-07-28'
-  tier: extended
-  platform: google-business
   method: GET
   path: /v1/locations/{locationsId}/searchkeywords/impressions/monthly
   name: "Monthly search keywords, impressions for your listing"
   summary: 'monthly.list — Returns the search keywords used to find a business in search or maps. Each search keyword is accompanied by impressions which are aggregated on a monthly basis. Example request: `GET https://businessprofileperformance.googleapis.com/v1/locations/12345/searchkeywords/impressions/monthly?monthly_range.start_month.year=2022&monthly_range.start_month.month=1&monthly_range.end_month.yea'
   scope: own_account
   host: businessprofileperformance.googleapis.com
-  cost: *id001
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/my-business/reference/businessprofileperformance/rest
   input:
     pathParams:
@@ -1143,7 +1253,6 @@ endpoints:
   capability: google-business.insights.keywords
 - id: google-business-profile.verifications-mybusinessverifications-locations-verifications-list
   added: '2026-07-28'
-  tier: extended
   platform: google-business
   method: GET
   path: /v1/locations/{locationsId}/verifications
@@ -1151,7 +1260,11 @@ endpoints:
   summary: verifications.list — List verifications of a location, ordered by create time.
   scope: own_account
   host: mybusinessverifications.googleapis.com
-  cost: *id001
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/my-business/reference/mybusinessverifications/rest
   input:
     pathParams:
@@ -1171,7 +1284,6 @@ endpoints:
 - id: google-business-profile.verifications-mybusinessverifications-locations-verifications-complete
   added: '2026-07-28'
   kind: action
-  tier: extended
   platform: google-business
   method: POST
   path: /v1/locations/{locationsId}/verifications/{verificationsId}:complete
@@ -1179,7 +1291,11 @@ endpoints:
   summary: verifications.complete — Completes a `PENDING` verification. It is only necessary for non `AUTO` verification methods. `AUTO` verification request is instantly `VERIFIED` upon creation.
   scope: own_account
   host: mybusinessverifications.googleapis.com
-  cost: *id001
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/my-business/reference/mybusinessverifications/rest
   input:
     pathParams:
@@ -1194,15 +1310,17 @@ endpoints:
       note: JSON body — the CompleteVerificationRequest resource; see the method's API reference for its fields
 - id: google-business-profile.businessprofileperformance-businessprofileperformance-locations-fetchmultidailymetricstimeseries
   added: '2026-07-28'
-  tier: extended
-  platform: google-business
   method: GET
   path: /v1/locations/{locationsId}:fetchMultiDailyMetricsTimeSeries
   name: "Daily metrics time series for your business listing"
   summary: 'locations.fetchMultiDailyMetricsTimeSeries — Returns the values for each date from a given time range that are associated with the specific daily metrics. Note: Only daily data is available. Hourly metrics are not supported. Example request: `GET https://businessprofileperformance.googleapis.com/v1/locations/12345:fetchMultiDailyMetricsTimeSeries?dailyMetrics=WEBSITE_CLICKS&dailyMetrics=CALL_CLICK'
   scope: own_account
   host: businessprofileperformance.googleapis.com
-  cost: *id001
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/my-business/reference/businessprofileperformance/rest
   input:
     pathParams:
@@ -1255,7 +1373,6 @@ endpoints:
   capability: google-business.insights
 - id: google-business-profile.verifications-mybusinessverifications-locations-fetchverificationoptions
   added: '2026-07-28'
-  tier: extended
   platform: google-business
   method: POST
   path: /v1/locations/{locationsId}:fetchVerificationOptions
@@ -1263,7 +1380,11 @@ endpoints:
   summary: locations.fetchVerificationOptions — Reports all eligible verification options for a location in a specific language.
   scope: own_account
   host: mybusinessverifications.googleapis.com
-  cost: *id001
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/my-business/reference/mybusinessverifications/rest
   input:
     pathParams:
@@ -1278,15 +1399,17 @@ endpoints:
       note: JSON body — the FetchVerificationOptionsRequest resource; see the method's API reference for its fields
 - id: google-business-profile.businessprofileperformance-businessprofileperformance-locations-getdailymetricstimeseries
   added: '2026-07-28'
-  tier: extended
-  platform: google-business
   method: GET
   path: /v1/locations/{locationsId}:getDailyMetricsTimeSeries
   name: "Daily time series of one metric for your listing"
   summary: 'locations.getDailyMetricsTimeSeries — Returns the values for each date from a given time range that are associated with the specific daily metric. Note: Only daily data is available. Hourly metrics are not supported. Example request: `GET https://businessprofileperformance.googleapis.com/v1/locations/12345:getDailyMetricsTimeSeries?dailyMetric=WEBSITE_CLICKS&daily_range.start_date.year=2022&daily_'
   scope: own_account
   host: businessprofileperformance.googleapis.com
-  cost: *id001
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/my-business/reference/businessprofileperformance/rest
   input:
     pathParams:
@@ -1368,15 +1491,17 @@ endpoints:
   capability: google-business.insights
 - id: google-business-profile.businessinformation-mybusinessbusinessinformation-locations-getgoogleupdated
   added: '2026-07-28'
-  tier: extended
-  platform: google-business
   method: GET
   path: /v1/locations/{locationsId}:getGoogleUpdated
   name: "Your business listing as it appears live on Google"
   summary: locations.getGoogleUpdated — Returns the specified location as it appears live on Google Maps and Search. This consumer-facing view may have been updated by Google or user-generated content and may differ from the merchant's version. The returned GoogleUpdatedLocation contains masks that indicate which fields differ from the merchant's information.
   scope: own_account
   host: mybusinessbusinessinformation.googleapis.com
-  cost: *id001
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/my-business/reference/mybusinessbusinessinformation/rest
   input:
     pathParams:
@@ -1393,14 +1518,17 @@ endpoints:
 - id: google-business-profile.accountmanagement-mybusinessaccountmanagement-locations-transfer
   added: '2026-07-28'
   kind: action
-  tier: extended
   platform: google-business
   method: POST
   path: /v1/locations/{locationsId}:transfer
   name: "Transfer a business listing to another account"
   summary: locations.transfer — Moves a location from an account that the user owns to another account that the same user administers. The user must be an owner of the account the location is currently associated with and must also be at least a manager of the destination account.
   scope: own_account
-  cost: *id001
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/my-business/reference/mybusinessaccountmanagement/rest
   input:
     pathParams:
@@ -1416,7 +1544,6 @@ endpoints:
 - id: google-business-profile.verifications-mybusinessverifications-locations-verify
   added: '2026-07-28'
   kind: action
-  tier: extended
   platform: google-business
   method: POST
   path: /v1/locations/{locationsId}:verify
@@ -1424,7 +1551,11 @@ endpoints:
   summary: locations.verify — Starts the verification process for a location.
   scope: own_account
   host: mybusinessverifications.googleapis.com
-  cost: *id001
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/my-business/reference/mybusinessverifications/rest
   input:
     pathParams:
@@ -1440,7 +1571,6 @@ endpoints:
 - id: google-business-profile.placeactions-mybusinessplaceactions-placeactiontypemetadata-list
   added: '2026-07-28'
   kind: utility
-  tier: extended
   platform: google-business
   method: GET
   path: /v1/placeActionTypeMetadata
@@ -1448,7 +1578,11 @@ endpoints:
   summary: placeActionTypeMetadata.list — Returns the list of available place action types for a location or country.
   scope: own_account
   host: mybusinessplaceactions.googleapis.com
-  cost: *id001
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/my-business/reference/mybusinessplaceactions/rest
   input:
     queryParams:
@@ -1471,7 +1605,6 @@ endpoints:
 - id: google-business-profile.verifications-mybusinessverifications-verificationtokens-generate
   added: '2026-07-28'
   kind: utility
-  tier: extended
   platform: google-business
   method: POST
   path: /v1/verificationTokens:generate
@@ -1479,7 +1612,11 @@ endpoints:
   summary: verificationTokens.generate — Generate a token for the provided location data to verify the location.
   scope: own_account
   host: mybusinessverifications.googleapis.com
-  cost: *id001
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/my-business/reference/mybusinessverifications/rest
   input:
     bodyType: json
@@ -1489,75 +1626,84 @@ endpoints:
       note: JSON body — the GenerateInstantVerificationTokenRequest resource; see the method's API reference for its fields
 - id: google-business-profile.v4-localposts-list
   added: '2026-07-28'
-  tier: extended
-  platform: google-business
   method: GET
   path: /v4/accounts/{account_id}/locations/{location_id}/localPosts
   name: "List local posts on your business listing"
   summary: localPosts.list — List the local posts (offers, updates, events) on one of your listings
   scope: own_account
   host: mybusiness.googleapis.com
-  cost: *id001
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/my-business/reference/rest/v4/accounts.locations.reviews
   capability: google-business.posts
 - id: google-business-profile.v4-localposts-create
   added: '2026-07-28'
   kind: action
-  tier: extended
-  platform: google-business
   method: POST
   path: /v4/accounts/{account_id}/locations/{location_id}/localPosts
   name: "Publish a local post on your business listing"
   summary: localPosts.create — Publish a local post (offer, update or event) to one of your listings
   scope: own_account
   host: mybusiness.googleapis.com
-  cost: *id001
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/my-business/reference/rest/v4/accounts.locations.reviews
   capability: google-business.posts.create
 - id: google-business-profile.v4-media-list
   added: '2026-07-28'
-  tier: extended
-  platform: google-business
   method: GET
   path: /v4/accounts/{account_id}/locations/{location_id}/media
   name: "List photos and videos on your business listing"
   summary: media.list — List the photos and videos on one of your listings
   scope: own_account
   host: mybusiness.googleapis.com
-  cost: *id001
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/my-business/reference/rest/v4/accounts.locations.reviews
   capability: google-business.media
 - id: google-business-profile.v4-media-create
   added: '2026-07-28'
   kind: action
-  tier: extended
-  platform: google-business
   method: POST
   path: /v4/accounts/{account_id}/locations/{location_id}/media
   name: "Add a photo or video to your business listing"
   summary: media.create — Add a photo or video to one of your listings
   scope: own_account
   host: mybusiness.googleapis.com
-  cost: *id001
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/my-business/reference/rest/v4/accounts.locations.reviews
   capability: google-business.media.upload
 - id: google-business-profile.v4-reviews-get
   added: '2026-07-28'
-  tier: extended
-  platform: google-business
   method: GET
   path: /v4/accounts/{account_id}/locations/{location_id}/reviews/{review_id}
   name: "Read one customer review by review id"
   summary: reviews.get — Read a single review left on one of your listings
   scope: own_account
   host: mybusiness.googleapis.com
-  cost: *id001
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/my-business/reference/rest/v4/accounts.locations.reviews
   capability: google-business.reviews
 - id: google-business-profile.v4-reviews-deletereply
   added: '2026-07-28'
   kind: action
-  tier: extended
   platform: google-business
   method: DELETE
   path: /v4/accounts/{account_id}/locations/{location_id}/reviews/{review_id}/reply
@@ -1565,18 +1711,24 @@ endpoints:
   summary: reviews.deleteReply — Delete the business's public reply to a review
   scope: own_account
   host: mybusiness.googleapis.com
-  cost: *id001
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/my-business/reference/rest/v4/accounts.locations.reviews
 - id: google-business-profile.v4-reviews-batchget
   added: '2026-07-28'
-  tier: extended
-  platform: google-business
   method: GET
   path: /v4/accounts/{account_id}/locations:batchGetReviews
   name: "Customer reviews across several of your listings"
   summary: reviews.batchGetReviews — Read reviews across several of your listings in one call
   scope: own_account
   host: mybusiness.googleapis.com
-  cost: *id001
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/my-business/reference/rest/v4/accounts.locations.reviews
   capability: google-business.reviews

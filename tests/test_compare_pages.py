@@ -118,7 +118,7 @@ async def test_every_comparison_shares_its_own_image(clients: AsyncClient):
 async def test_footers_name_the_same_comparisons(clients: AsyncClient):
     """The Compare column: the shared footer builds it from cp.FOOTER; the hand-written footers list the same."""
     want = [f"/compare/{cp.page_slug(k)}" for k in cp.FOOTER] + ["/compare"]
-    for path in ["/", "/rankings", "/showcase", "/pricing", "/grokbot", "/people-search", "/gtm-engineering", "/aeo"]:
+    for path in ["/", "/rankings", "/showcase", "/pricing"]:
         html = (await clients.get(path)).text
         col = html.split('<div class="lab">Compare</div>', 1)[1].split("</div>", 1)[0]
         assert re.findall(r'href="([^"]+)"', col) == want, path
@@ -128,7 +128,7 @@ async def test_footers_name_the_same_comparisons(clients: AsyncClient):
 
 async def test_no_comparison_passes_ranking_credit_to_another_product(clients: AsyncClient):
     """Every link that leaves treg is nofollow, except treg's own code on GitHub."""
-    own = {"treg.to", "www.treg.to", "trust.treg.to", "localhost", "test"}
+    own = {"treg.to", "www.treg.to", "trust.treg.to", "docs.treg.to", "localhost", "test"}
     for path in ["/compare", *PAGES]:
         html = (await clients.get(path)).text
         for tag in re.findall(r"<a\s[^>]*>", html):

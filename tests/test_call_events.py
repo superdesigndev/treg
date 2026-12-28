@@ -21,6 +21,7 @@ from treg.config import get_settings
 from treg.domain.catalog import store as catalog_store
 from treg.domain.catalog.routing import contracts as C
 from treg.domain.catalog.routing import paths as P
+from treg.phones import calling_code
 
 from test_bounceban_async import (  # noqa: F401
     EMAIL, STATUS, VERIFY, VERIFYING, Upstream, _finished, _tasks, bounceban_on, fast_polls)
@@ -369,7 +370,7 @@ def test_a_read_back_rule_is_part_of_the_adapter_fingerprint():
 @pytest.mark.parametrize("number,code", [("+1 617 555 0142", "1"), ("+353 85 123 4567", "353"),
                                          ("6175550142", None)])
 def test_calling_code(number, code):
-    assert P.calling_code(number) == code
+    assert calling_code(number) == code
 
 
 @pytest.mark.parametrize("ref,parts", [

@@ -32,6 +32,9 @@ class _AccountApi(Protocol):
 
     async def close(self, client: httpx.AsyncClient, main_key: str, account_ref: str) -> dict: ...
 
+    async def events(self, client: httpx.AsyncClient, main_key: str, *, limit: int,
+                     offset: int) -> list[dict]: ...
+
 
 # The providers whose sub-account API treg drives, by service name.
 _APIS: dict[str, _AccountApi] = {"agentline": agentline_accounts}  # type: ignore[dict-item]
@@ -161,7 +164,7 @@ async def _give_up(claim: team_accounts.Claim) -> None:
 
 
 async def close_gone(client: httpx.AsyncClient, *, limit: int = 50) -> dict:
-    """Close the provider accounts of deleted teams (`treg-worker team-accounts close`). Each is
+    """Close the provider accounts of deleted teams (the sweep's first step). Each is
     claimed in a short session, closed at the provider with no session open, then recorded closed
     with its key blanked. One opened by an attempt that never recorded the provider's id is found
     again by its external id first."""

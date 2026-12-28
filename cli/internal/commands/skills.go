@@ -460,7 +460,7 @@ func skillSHA(text string) string {
 func (e *Env) tregSkill() (string, error) {
 	base := strings.TrimRight(e.Registry(), "/")
 	var header [][2]string
-	if token := api.Token(e.Cfg); token != "" {
+	if token := e.token(); token != "" {
 		header = append(header, [2]string{"X-Treg-Token", token})
 		if org := e.EffectiveOrg(); org != "" {
 			header = append(header, [2]string{"X-Treg-Org", org})

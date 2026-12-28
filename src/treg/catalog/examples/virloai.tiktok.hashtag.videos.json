@@ -1,0 +1,85 @@
+{
+  "data": [
+    {
+      "id": "7575522930843602198",
+      "platform": "tiktok",
+      "url": "REDACTED",
+      "caption": "REDACTED",
+      "hashtags": [
+        "coffee",
+        "london",
+        "… 1 more item(s) truncated"
+      ],
+      "published_at": "2025-11-22T12:18:06.000Z",
+      "duration_seconds": 73,
+      "thumbnail_url": "https://p16-common-sign.tiktokcdn-eu.com/tos-no1a-p-0037-no/owfsJMgMN0lqIwiGqlmicCFBA2QAkIIhT7yACC~tplv-tiktokx-shrink-aq:360:360:q75.jpeg?dr=13023&refresh_token=v3_2778d9e4&x-expires=1798102800&x-signature=BuS5%2BXnAu5kUqDtzgE4jUvjaTHw%3D&t=bacd0480&ps=d97f9a4f&shp=d05b14bd&shcp=c0f880ed&idc=no1a&biz_tag=tt_video&s=CHALLENGE_AWEME&sc=feed_cover",
+      "author": {
+        "id": "100",
+        "handle": "REDACTED",
+        "display_name": "REDACTED",
+        "avatar_url": "REDACTED",
+        "verified": true
+      },
+      "stats": {
+        "views": 875684,
+        "likes": 31066,
+        "comments": 810,
+        "shares": 8036,
+        "saves": 2841
+      },
+      "sound": {
+        "id": "7575522932693273366",
+        "title": "original sound",
+        "artist": "carmie sellitto"
+      },
+      "platform_data": {
+        "is_duet": false,
+        "is_stitch": false,
+        "is_ad": false,
+        "region": "GB"
+      }
+    },
+    {
+      "id": "6970047710581837057",
+      "platform": "tiktok",
+      "url": "REDACTED",
+      "caption": "REDACTED",
+      "hashtags": [
+        "coffee"
+      ],
+      "published_at": "2021-06-04T21:05:02.000Z",
+      "duration_seconds": 13,
+      "thumbnail_url": "https://p16-common-sign.tiktokcdn-eu.com/tos-alisg-p-0037/8a17745b17da4dfbb95c9186e9f99827_1622840704~tplv-tiktokx-shrink-aq:360:360:q75.jpeg?dr=13023&refresh_token=v3_be65e779&x-expires=1798102800&x-signature=b1MfyOg%2Bx1y5Mrx8p5RV8UtaPgg%3D&t=bacd0480&ps=d97f9a4f&shp=d05b14bd&shcp=c0f880ed&idc=no1a&biz_tag=tt_video&s=CHALLENGE_AWEME&sc=feed_cover",
+      "author": {
+        "id": "100",
+        "handle": "REDACTED",
+        "display_name": "REDACTED",
+        "avatar_url": "REDACTED",
+        "verified": true
+      },
+      "stats": {
+        "views": 10161952,
+        "likes": 967835,
+        "comments": 5474,
+        "shares": 75895,
+        "saves": 19387
+      },
+      "sound": {
+        "id": "6965532873663204102",
+        "title": "original sound",
+        "artist": "Akeem of Zamunda"
+      },
+      "platform_data": {
+        "is_duet": false,
+        "is_stitch": false,
+        "is_ad": false,
+        "region": "ZA"
+      }
+    },
+    "… 18 more item(s) truncated"
+  ],
+  "pagination": {
+    "next_cursor": "nqjitkGzjbYZ6jpNGU5SXeXK9jw7leDe0QZPypKwoDkmuaPabSYKt4iU5fOmghEv_X9-ssa5bln0sUoaWQusUPs1TruSO27r_9GBi7Wtdmnj_29h5W9_irxKTdBjddmqzZitxkI3odudMYG6ugjaT_xLtuLap_cR3j3Grj9oJBxv43zzVBHpPia4EGvCrOYBLKVzMyvfN5cyVO8BZARH1FvUq4BeMl6uj4tuHRi27ONJNOBGZwdTaS6tW4ef4jIatYcRmHklv1RdeEOqOEcKqW6V4EWKZVmfjaworxXKnXN9YuyE7qXzc5pZyW3Iob43mKH_wNG0ZoT0j5NTRgTIiu4J7dJ0IY2tRGVmChUdIPk",
+    "has_more": true
+  }
+}

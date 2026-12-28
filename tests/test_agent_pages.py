@@ -10,6 +10,7 @@ from __future__ import annotations
 import pytest
 from httpx import ASGITransport, AsyncClient
 
+from conftest import link_answers
 from treg import agent_pages
 from treg.domain.catalog import store as catalog_store
 from treg.api import app
@@ -152,13 +153,13 @@ async def test_the_prose_pages_consult_the_shared_observation_reader(clients: As
 
     html = (await clients.get(USECASE)).text
     assert calls and calls[0], "the use-case page never consulted the observation reader"
-    assert "4321 calls" in html
+    assert "1k+ calls" in html and "4321" not in html
 
     calls.clear()
     r = await clients.get(WORKFLOW)
     assert r.status_code == 200, r.text[:300]
     assert calls, "the workflow page never consulted the observation reader"
-    assert "4321 calls" in r.text
+    assert "1k+ calls" in r.text and "4321" not in r.text
 
     calls.clear()
     assert (await clients.get("/workflows")).status_code == 200
@@ -307,7 +308,7 @@ async def test_agent_guides_name_real_endpoints_and_live_links(clients: AsyncCli
                 assert eid in ids, (agent, eid)
             for href in re.findall(r'href="(/[^"#]*)', g["html"]):
                 r = await clients.get(href)
-                assert r.status_code == 200, (agent, href, r.status_code)
+                assert link_answers(r), (agent, href, r.status_code)
         for category in spec.get("focus") or ():
             assert category in agent_pages.CATEGORY_BLURBS, (agent, category)
 
@@ -477,8 +478,8 @@ async def test_monid_only_appears_in_public_comparisons(clients: AsyncClient):
     paths = sorted({re.sub(r"^https?://[^/]+", "", u) for u in re.findall(r"<loc>([^<]+)</loc>", sitemap)})
     paths = [p for p in paths if not p.startswith(("/catalog/", "/tools/", "/compare"))]
     paths += [p + ".md" for p in paths if p.startswith(("/agents/", "/workflows/", "/use-cases/"))]
-    paths += ["/gtm-engineering.md", "/llms.txt"]
-    assert "/blog/work-email-finding-bench" in paths and "/gtm-engineering" in paths
+    paths += ["/llms.txt"]
+    assert "/use-cases/people-search" in paths
     for path in paths:
         r = await clients.get(path)
         if r.status_code == 200:

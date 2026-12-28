@@ -11,7 +11,8 @@ from typing import (
 
 if TYPE_CHECKING:
     from ...domain.governance.access import DenyRuleView
-    from ...models import Tool
+    from ...models import Media, Tool
+    from .settle import _SharedSpool
     from ...policy import CallAdmissionContext, SponsorGrant
 
 
@@ -39,6 +40,7 @@ FAILURE_KINDS: dict[str, tuple[Blame, str]] = {
     "catalog_retired": ("caller", "treg_policy"),
     "catalog_parameter_invalid": ("caller", "caller_input"),
     "async_resource_not_owned": ("caller", "treg_policy"),
+    "poll_not_free": ("treg", "treg_policy"),
     "provider_resource_not_owned": ("caller", "treg_policy"),
     "provider_resource_state_failed": ("treg", "treg_error"),
     "capability_pinned": ("caller", "treg_policy"),
@@ -305,6 +307,9 @@ class OrgSnapshot:
     stripe_customer_id: str | None = None
     card_on_file: bool = False
     autotopup_disabled_reason: str | None = None
+    autotopup_failures: int = 0
+    autotopup_last_attempt_at: Any = None
+    first_free_call_at: Any = None
 
 
 @dataclass(frozen=True)
@@ -377,6 +382,9 @@ class CallerSnapshot:
                 stripe_customer_id=org.stripe_customer_id,
                 card_on_file=bool(getattr(org, "stripe_default_pm", None)),
                 autotopup_disabled_reason=getattr(org, "autotopup_disabled_reason", None),
+                autotopup_failures=int(getattr(org, "autotopup_failures", 0) or 0),
+                autotopup_last_attempt_at=getattr(org, "autotopup_last_attempt_at", None),
+                first_free_call_at=getattr(org, "first_free_call_at", None),
             ),
             api_key_id=key.id if key else None,
             api_key_name=key.name if key else None,
@@ -444,6 +452,7 @@ class CallOptions:
     max_age: str | None = None
     keep_reported_charge: str | None = None
     routed_async_wait_budget_s: float | None = None
+    free_owned_poll_only: bool = False
 
     def route_option(self, name: str) -> str | None:
         wanted = name.lower()
@@ -497,6 +506,9 @@ class CallContext:
     call_ref: str
     meta: Any
     idempotency: tuple[int, str] | None = None
+    answer_copy: Awaitable[Media | None] | None = None
+    answer_files_allowed: bool = False
+    streaming_free_result: bool = False
     target: Any = None
     marketplace: Any = None
     credentials: dict[int, Any] | None = None
@@ -505,6 +517,8 @@ class CallContext:
     settled_free: bool = False
     # Classified 2xx body error (`results.classify` state == "error"), used to withhold invitations.
     result_error: bool = False
+    # 2xx async submission whose body still awaits a terminal result (not finished on submission).
+    submission_pending: bool = False
     audited: bool = False
     cached: bool = False
     cost_micro: int | None = None
@@ -537,8 +551,8 @@ class CallContext:
     review_budget: str | None = None
     # The custom invitation a call carries (`invite.invitation`): (campaign id, host, capability).
     hint_campaign: tuple[str, str, str] | None = None
-    # The earlier days (epoch days) a `repeat_capability` campaign found, filling `{days}` and `{last_day}`.
-    hint_campaign_days: tuple[int, ...] = ()
+    # What its trigger learned, by the name its words use (`{days}`, `{weeks}`).
+    hint_campaign_facts: dict[str, str] = field(default_factory=dict)
     provider: str | None = None
     credential_tier: str | None = None
     refused_by: str | None = None
@@ -565,6 +579,9 @@ class CallContext:
     # The transport started writing the request to the provider (the relay's `ON_WRITE`): unlike
     # `reached_provider`, never set while the request waits for a connection or for an archive answer.
     dispatched: bool = False
+    # Every 4xx the provider answered this call with, also when its body was never fully read. A
+    # routed parent does not ask again after one (route.py `retry_page`).
+    refusals: set[int] = field(default_factory=set)
     # An overflow aggregator relayed the provider's own answer for this call, served or not
     # (`OverflowOutcome.vendor_answered`): the provider was asked though treg never sent to it.
     overflow_vendor_answered: bool = False
@@ -605,6 +622,8 @@ class IdempotentReplay:
     # `(key_hash, content_hash)` when the row dropped its own copy: the bytes are read by
     # `idempotency.resolve_archived_replay` AFTER the request's session closes (non-negotiable 3).
     archive: tuple[str, str] | None = None
+    # A completed row without inline or archive bytes points to the copy by call_ref.
+    answer_copy: bool = False
     # The first answer's `X-Treg-Route-Variant`, restated on replay.
     route_variant: str | None = None
 
@@ -621,3 +640,5 @@ class UpstreamResponse:
     raw_headers: tuple[tuple[bytes, bytes], ...]
     body_stream: AsyncIterator[bytes]
     close: Callable[[], Awaitable[None]]
+    spool: _SharedSpool | None = None
+    truncated: bool = False

@@ -434,10 +434,12 @@ async def test_inline_media_answer_relays_whole_and_settles_on_token_meters(gemi
         assert row.cost_estimated_micro == 260_000  # the 4K row held
         assert row.response_bytes == len(GEMINI_BODY)
         assert not (await db.execute(select(Hold))).scalars().all()
-        # A spooled body is neither archived nor kept for replay; the claim is released.
         assert not (await db.execute(select(ArchiveSnapshot))).scalars().all()
-        assert not (await db.execute(select(IdempotentCall))).scalars().all()
-    assert state['closes'] == 1
+        receipt = (await db.execute(select(IdempotentCall))).scalar_one()
+        assert receipt.response_status == 410 and receipt.charged_micro == charged
+    retry = await _gemini_call(client, **{'Idempotency-Key': 'synthetic-gemini'})
+    assert retry.status_code == 410 and retry.headers['x-treg-cost-micro'] == '0'
+    assert state['hits'] == state['closes'] == 1
 
 
 async def test_inline_media_answer_without_usage_settles_at_the_hold(gemini):

@@ -33,11 +33,10 @@ from test_sponsored_call import (  # noqa: F401 - fixture reuse
 
 FORWARD_URL = "http://sponsored.internal"
 EDGE_ASN = "x-edge-asn"
-NOT_OFFERED = ("This deployment does not offer sponsored calls. Call the endpoint without :free to pay "
-               "its normal price.")
-UNAVAILABLE = "Sponsored calls are unavailable right now. Call the endpoint without :free to pay its normal price."
-MISCONFIGURED = ("Sponsored calls are unavailable: this deployment's forward to its sponsored service is "
-                 "misconfigured. Call the endpoint without :free to pay its normal price.")
+NOT_OFFERED = "Free calls are not offered here. Paid call: the same id without `:free`."
+UNAVAILABLE = "Free calls are unavailable right now. Try again in 5 seconds."
+MISCONFIGURED = ("Free calls are unavailable: this deployment's forward to its sponsored service is "
+                 "misconfigured. Paid call: the same id without `:free`.")
 
 
 class _Target:
@@ -611,21 +610,15 @@ async def test_mcp_call_takes_the_variant_through_the_same_forward(clients, spon
     await _no_call_record()
 
 
-@pytest.mark.parametrize("retry", [5, 30, 31, 3600, None])
-async def test_mcp_sponsored_refusal_distinguishes_short_waits_from_shared_resets(
+@pytest.mark.parametrize("retry", [5, 3600, None])
+async def test_mcp_leaves_a_sponsored_refusal_to_its_own_message(
         clients, sponsored_service, platform_on, sponsor, retry):
     sponsor["answer"] = policy.SponsorRefusal(429, "Please wait.", retry_after_s=retry, reason="private_label")
     out = await _mcp_call(clients, {"endpoint_id": f"{EP}:free", "params": QUERY})
     assert out["status"] == 429 and out["body"]["detail"]["error"] == "sponsored_refused"
+    assert out["body"]["detail"]["message"] == "Please wait."
     assert out.get("retry_after") == (str(retry) if retry is not None else None)
-    assert "private_label" not in json.dumps(out) and "suggestion" not in out
-    hint = out["hint"]
-    if retry is not None and retry <= 30:
-        assert f"Wait {retry} seconds" in hint and "reset" not in hint and "paid" not in hint
-    else:
-        assert "Do not retry :free or switch to another :free endpoint before reset" in hint
-        assert "shared across endpoints" in hint and "user allows paid spend" in hint
-        assert "without :free at its listed price" in hint
+    assert "private_label" not in json.dumps(out) and "suggestion" not in out and "hint" not in out
 
 
 async def test_mcp_does_not_advise_on_a_replayed_sponsored_refusal(clients, target):
@@ -712,7 +705,7 @@ async def test_sponsored_pool_refusal_suggests_only_for_unpinned_calls(
     if pinned:
         assert "suggestion" not in out and not events
     else:
-        assert "daily free pool" in out["suggestion"] and "crawl4ai.google.serp.organic" in out["suggestion"]
+        assert "Free calls are temporarily unavailable" in out["suggestion"] and "crawl4ai.google.serp.organic" in out["suggestion"]
         assert "nothing was charged" not in out["suggestion"]
         [event] = events
         assert event["properties"]["suggested_ids"] == ["crawl4ai.google.serp.organic"]

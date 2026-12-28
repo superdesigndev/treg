@@ -1,0 +1,25 @@
+{
+  "data": [
+    {
+      "hook_text": "Imagine finishing in 4 hours what used to take all day.",
+      "example": "Imagine closing your client work by lunch—without cutting quality.",
+      "psychology": "Future pacing (visualizes a desirable outcome and pulls the reader forward).",
+      "psychology_tags": [
+        "future pacing"
+      ],
+      "tags": [],
+      "library_category": {
+        "slug": "motivational-inspirational-hooks",
+        "name": "Motivational & Inspirational Hooks"
+      }
+    }
+  ],
+  "pagination": {
+    "page": 1,
+    "limit": 1,
+    "total": 4162,
+    "total_pages": 4162,
+    "has_next_page": true,
+    "has_prev_page": false
+  }
+}

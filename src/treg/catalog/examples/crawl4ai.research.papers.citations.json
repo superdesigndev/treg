@@ -1,0 +1,91 @@
+{
+  "data": {
+    "meta": {
+      "blocked": [],
+      "elapsed_ms": 0,
+      "from_cache": true,
+      "llm_calls": 0,
+      "pages_fetched": 0,
+      "partial": false,
+      "warnings": [
+        "module: openalex-citations: 36468 works cite W3035965352; OpenAlex lists the first 10,000: use year_from and year_to to reach the others"
+      ]
+    },
+    "recipe": "openalex-citations",
+    "usage": {
+      "boxes": [
+        "gate"
+      ],
+      "cache": "hit",
+      "engine": "recipe",
+      "lines": [
+        {
+          "about": "the call",
+          "boxes": [
+            "gate"
+          ],
+          "cache": "miss",
+          "call": "recipes",
+          "engine": "gate",
+          "units": 1
+        }
+      ],
+      "units": 1
+    },
+    "version": 1
+  },
+  "next_cursor": "c1.sin.ARLOEBiTnyZzm5qiDlh9WnY2XdE-vzXzlAX6rZS4cNfIb5v6SA2_cdqexFIrH2GHVGz70JVfBuL2iV-ezhMiF2RRfyOz_WPvALs9hQQo5PjF2BK4navsub-oP3zDiiw3RxM3muHhXhlWJNlsa6MSeHV7RZIIuzVE8shmBMj_u5p1Hv9hLmmkrCCdhMZo167gyaegBfn_UzqDKJIWIV6aKWulIPUWVemi2B00X1elhyQUz-f62TpKbcTG_mD8uoQZ8Tc",
+  "request_id": "req_7e06423e2d7c108f",
+  "rows": [
+    {
+      "id": "https://openalex.org/W3135367836",
+      "doi": "https://doi.org/10.48550/arxiv.2103.00020",
+      "title": "Learning Transferable Visual Models From Natural Language Supervision",
+      "publication_date": "2021-07-01",
+      "publication_year": 2021,
+      "type": "conference-paper",
+      "authors": [
+        "Alec Radford",
+        "Jong Wook Kim",
+        "… 10 more item(s) truncated"
+      ],
+      "authors_truncated": false,
+      "journal": null,
+      "cited_by_count": 69423,
+      "referenced_works_count": 197,
+      "is_open_access": true,
+      "open_access_url": "https://proceedings.mlr.press/v139/radford21a/radford21a.pdf",
+      "open_access_pdf_url": "https://proceedings.mlr.press/v139/radford21a/radford21a.pdf",
+      "language": "en",
+      "direction": "cited_by"
+    },
+    {
+      "id": "https://openalex.org/W3177828909",
+      "doi": "https://doi.org/10.1038/s41586-021-03819-2",
+      "title": "Highly accurate protein structure prediction with AlphaFold",
+      "publication_date": "2021-07-15",
+      "publication_year": 2021,
+      "type": "article",
+      "authors": [
+        "John Jumper",
+        "Richard Evans",
+        "… 32 more item(s) truncated"
+      ],
+      "authors_truncated": false,
+      "journal": "Nature",
+      "cited_by_count": 53142,
+      "referenced_works_count": 80,
+      "is_open_access": true,
+      "open_access_url": "https://www.nature.com/articles/s41586-021-03819-2.pdf",
+      "open_access_pdf_url": "https://www.nature.com/articles/s41586-021-03819-2.pdf",
+      "language": "en",
+      "direction": "cited_by"
+    },
+    "… 1 more item(s) truncated"
+  ],
+  "took_ms": 4,
+  "tool": "openalex-citations",
+  "usage": {
+    "credits": 0.15
+  }
+}

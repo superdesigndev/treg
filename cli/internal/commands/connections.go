@@ -177,6 +177,19 @@ func looksLikeOption(s string) bool {
 
 var negativeNumber = regexp.MustCompile(`^-\d+$|^-\d*\.\d+$`)
 
+var oauthPollInterval = 2 * time.Second
+
+func pollOAuth(c *api.Client, state string) (*ojson.Object, error) {
+	r, err := c.Do(api.Request{Path: "/oauth/status/" + state})
+	if err != nil || r.Status == 429 || r.Status >= 500 {
+		return nil, nil
+	}
+	if r.Status >= 400 {
+		return nil, registryFailure(r)
+	}
+	return responseObject(r), nil
+}
+
 func (e *Env) connect(f connectFlags) error {
 	var b *ojson.Object
 	switch {
@@ -219,15 +232,10 @@ func (e *Env) connect(f connectFlags) error {
 	outf("\n1. Ensure this redirect URI is allowed:\n   %s\n", ojson.Text(d.Value("redirect_uri")))
 	outf("\n2. Open to authorize:\n   %s\n\nWaiting…\n", ojson.Text(d.Value("consent_url")))
 	for range 150 {
-		time.Sleep(2 * time.Second)
-		poll, err := c.Do(api.Request{Path: "/oauth/status/" + ojson.Text(d.Value("state"))})
+		time.Sleep(oauthPollInterval)
+		s, err := pollOAuth(c, d.String("state"))
 		if err != nil {
-			continue
-		}
-		v, err := ojson.Decode(poll.Body)
-		s, ok := v.(*ojson.Object)
-		if err != nil || !ok {
-			continue
+			return err
 		}
 		switch s.Value("status") {
 		case "done":

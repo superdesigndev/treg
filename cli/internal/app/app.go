@@ -2,6 +2,7 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -35,12 +36,13 @@ func Main(argv []string, stderr io.Writer) int {
 	api.UseSystemProxy()
 	argv = append([]string(nil), argv...)
 	started := time.Now()
+	output.Begin()
+	json, argv := popJSON(argv)
 	org, argv, err := popOrg(argv)
 	if err != nil {
-		fmt.Fprintln(stderr, err)
+		output.Refuse(stderr, json, "usage_error", err.Error(), "")
 		return 1
 	}
-	json, argv := popJSON(argv)
 	cfg := config.Load()
 	env := commands.NewEnv(cfg, json, org)
 	background := len(argv) > 0 && strings.HasPrefix(argv[0], "__")
@@ -57,20 +59,20 @@ func Main(argv []string, stderr io.Writer) int {
 	root.SetArgs(argv)
 	root.SetErr(stderr)
 	ran, err := root.ExecuteC()
-	code := status(err, ran, stderr)
+	code := status(err, ran, json, stderr)
 	if !background {
 		record(env, ran, err, code, time.Since(started))
 	}
 	return code
 }
 
-func status(err error, ran *cobra.Command, stderr io.Writer) int {
+func status(err error, ran *cobra.Command, json bool, stderr io.Writer) int {
 	if err == nil {
 		return 0
 	}
 	if exit, ok := errors.AsType[*output.Exit](err); ok {
 		if exit.Message != "" {
-			fmt.Fprintln(stderr, exit.Message)
+			output.Refuse(stderr, json, cmp.Or(exit.Kind, "command_failed"), exit.Message, "")
 		}
 		return exit.Code
 	}
@@ -78,7 +80,8 @@ func status(err error, ran *cobra.Command, stderr io.Writer) int {
 	if ran != nil {
 		path = ran.CommandPath()
 	}
-	fmt.Fprintf(stderr, "treg: error: %v\nRun '%s --help' for usage, or 'treg --skill' for the current agent guide.\n", err, path)
+	output.Refuse(stderr, json, "usage_error", fmt.Sprintf("treg: error: %v", err),
+		fmt.Sprintf("Run '%s --help' for usage, or 'treg --skill' for the current agent guide.", path))
 	return usageError
 }
 

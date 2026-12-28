@@ -18,7 +18,6 @@ endpoints:
     added: '2026-12-16'
     domain: companies
     capability: companies.enrich
-    platform: companies
     scope: any_account
     method: GET
     path: /partner/treg/companies/enrich
@@ -46,7 +45,6 @@ endpoints:
     added: '2026-12-16'
     domain: contacts
     capability: people.enrich
-    platform: people
     scope: any_account
     method: GET
     path: /partner/treg/people/enrich
@@ -71,7 +69,6 @@ endpoints:
     added: '2026-12-16'
     domain: companies
     capability: companies.tech_stack
-    platform: companies
     scope: any_account
     method: GET
     path: /partner/treg/companies/tech-intel
@@ -104,7 +101,6 @@ endpoints:
     added: '2026-12-16'
     domain: companies
     capability: companies.decision.detail
-    platform: companies
     scope: any_account
     method: POST
     path: /partner/treg/decisions
@@ -127,7 +123,6 @@ endpoints:
     added: '2026-12-16'
     domain: companies
     capability: companies.decision.detail
-    platform: companies
     scope: any_account
     method: POST
     path: /partner/treg/decisions?withReasoning=true
@@ -148,7 +143,6 @@ endpoints:
     added: '2026-12-16'
     domain: companies
     capability: companies.ai_adoption.detail
-    platform: companies
     scope: any_account
     method: POST
     path: /partner/treg/ai-adoption
@@ -169,7 +163,6 @@ endpoints:
     added: '2026-12-16'
     domain: companies
     capability: companies.ai_adoption.detail
-    platform: companies
     scope: any_account
     method: POST
     path: /partner/treg/ai-adoption?withEvidence=true

@@ -9,6 +9,7 @@ sources:
   - src/treg/domain/identity/promotions.py
   - src/treg/domain/catalog/sponsored.py
   - src/treg/application/call/sponsored.py
+  - src/treg/application/call/first_free_call.py
   - src/treg/bootstrap_sponsored.py
   - src/treg/routers/sponsored.py
   - src/treg/routers/sponsored_forward.py
@@ -23,6 +24,7 @@ sources:
   - tests/test_daily_free_catalog.py
   - tests/test_sponsored_forward.py
   - tests/test_sponsored_route_pools.py
+  - tests/test_first_free_call.py
 related:
   - reference/adr/0001-a-private-extension-may-grant-a-sponsored-call.md
 ---
@@ -249,8 +251,7 @@ differences, and the paid path is untouched:
   (`sponsor_pool_for`, so a child a pool lists only under a route is refused when called by its own
   id) and it is not a routed one with a sponsored child the team's pins allow (`sponsored_not_offered`), or when the call acts for an end user or carries tags
   (`sponsored_unsupported`, the reason from `call.sponsored.unsupported`, which the
-  catalog shares). Every message tells the caller to call the endpoint without the variant to pay its
-  normal price.
+  catalog shares). Every message names the paid call: the same id without the variant.
 - Resolution goes straight to the platform tier: no tool or secret read and no overflow aggregator. Only
   a keyless row priced at $0 is served with no key. The team's capability pins apply from the `SponsoredCall`, with the same 403
   `capability_pinned`; when a pool pays for the pinned endpoint for this team, the refusal says to call it with
@@ -285,7 +286,11 @@ differences, and the paid path is untouched:
   and `X-Treg-Route-Upgrade`, which ask an endpoint outside the plan, are a 422
   `route_sponsored_unsupported`. A child the sponsor refuses is skipped (its pool's limit is not the
   job's); when nothing was asked but refused children, the call answers the first refusal, with its
-  `Retry-After`, and an answer already in hand is kept. A child dearer than its pool's
+  `Retry-After`, and an answer already in hand is kept. When a provider asked before the refusal answered a
+  miss, the call is that miss with `paid_retry`, `retry_after_s` and `message` (the refusal's own) in
+  `_treg`, and `X-Treg-Route-Stopped: free_call_limit`. A child priced at $0 is not counted, but on a route
+  with children a pool pays for it is asked only while `sponsor_balance` shows calls left for the team on
+  that route, or shows no numbers. A child dearer than its pool's
   `call_max_micro` ends the walk instead, in the route's own order: when a provider asked before it
   answered a miss, the call is that miss with `stopped_before`, `paid_retry` (the routed endpoint and
   an `X-Treg-Route-Exclude` naming the providers asked) and `message` in `_treg`, and
@@ -296,6 +301,21 @@ differences, and the paid path is untouched:
   so, before any database read. `/feedback` accepts one in `call_ids` and keeps it unverified, without
   looking it up. The call event is written as for any call, with `funding`
   `sponsored`, `key_slot`, `sponsor_pool` and, on a routed child, `route_id` in its `input_meta`.
+
+**The first free call** (`application/call/first_free_call.py`). The one thing a sponsored call leaves on
+its team is `Org.first_free_call_at`, so a team that has only made free calls is not read as one that
+never called. `sponsored.finish` notes it on a 2xx or 3xx answer: of a direct call when its grant
+finishes `served`, of a routed call when its own `X-Treg-Route-Outcome` is `hit` or `weak`, whichever
+child gave it. (`<id>:free` of a row priced at $0 is an ordinary recorded call on the main service, so
+it sets `Org.first_call_at`.) A refusal, an upstream failure, a timeout, a cancelled call, a routed miss and a
+`per_success` miss note nothing. Every sponsored call has a team: a caller `require_member` refuses never reaches it.
+The write is one conditional `UPDATE` in a task of its own, after the upstream has answered: the answer never
+waits for it, and it runs one at a time (`MAX_WRITES`) for up to `WRITE_TIMEOUT_S` on the `background`
+pool, so a write waiting on a locked team row takes no connection a call needs. A team
+already marked is known from the kept caller, and one just asked about is not asked again for
+`ASK_AGAIN_S`, so a failed or skipped write is made up by a later free call. `Org.first_call_at` is
+untouched: it stays the first call on the paid path, which the ads conversion reports
+([ads-conversions](ads-conversions.md)). `GET /orgs/{id}/first-call` answers for either.
 
 **The sponsored service** (`bootstrap_sponsored.create_sponsored_app`, `routers/sponsored.py`).
 Sponsored calls are served by a separate process built from the same code, so they never take a paid
@@ -390,8 +410,7 @@ with no colon or `%3` takes the paid path with no other work.
   connect and, for an answer, 10 s past the sponsored call's deadline, so a sponsored call always
   answers first. A failed forward carries `Retry-After: 5`, and what it suggests depends on whether
   the call may have run. When the service could not be reached (no connection, or none free in 2 s),
-  nothing ran: the 503 `sponsored_unavailable` with the `SPONSOR_UNAVAILABLE` message, which offers
-  the paid call. When the forward was sent, then timed out or broke, the call may still be running and
+  nothing ran: the 503 `sponsored_unavailable` with the `SPONSOR_UNAVAILABLE` message. When the forward was sent, then timed out or broke, the call may still be running and
   counted: the 503 `sponsored_interrupted` says to try again shortly, never to pay for it. So does a
   server error that carries no call id: every answer of a call has one, so it is the server's own (a
   call its shutdown cancelled, a crash). An answer with `X-Treg-Error-Code: sponsored_misconfigured`
@@ -419,10 +438,12 @@ with no colon or `%3` takes the paid path with no other work.
 it picks a tool. The dashboard's comparison page shows a job's auto-route row from that answer: the
 starting price struck through for Free, the calls left today, the `:free` line to copy, and a note
 that a provider called directly is billed at its price. Nothing else shows the numbers (no call
-response, home page or balance). A routed row is marked like one when a
+response, home page or balance): `/meta`'s `daily_free` says only that some pool serves every team,
+and the dashboard then names free calls beside the balance and in the welcome dialog. A routed row is marked like one when a
 sponsored child the caller may call sits under it (`daily_free.pools_of`), so an agent that picks the
 routed row, as it usually does, finds `:free` there; its numbers are its children's pools' summed
-(`daily_free.terms`, a pool's narrower route balance counting on its route's row), with
+(`daily_free.terms`, a pool's narrower route balance counting on its route's row, and its `endpoint_limit`
+on the row of each endpoint it lists), with
 `sponsored_by` only when one sponsor pays for them all. A child a pool lists only under a route is
 not marked on its own row. What is marked depends on the team's source: a caller not known, or a
 team with none, sees only the pools that serve every team, and a `free` page built without the team

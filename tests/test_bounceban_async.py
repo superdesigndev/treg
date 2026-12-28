@@ -401,21 +401,6 @@ async def test_a_verifying_answer_is_never_archived(clients, monkeypatch, bounce
     assert len(snapshots) == 1
 
 
-@pytest.mark.parametrize("cost_type,terminal,when", [
-    ("per_call", True, "terminal"),      # owed for the finished answer
-    ("per_success", True, "response"),   # unchanged: an async per_success row without a table
-    ("per_call", False, "response"),     # unchanged: a synchronous row
-])
-def test_only_a_per_call_async_price_waits_for_the_finished_answer(cost_type, terminal, when):
-    from treg.domain.money import settlement
-
-    basis = settlement.derive_basis(
-        {"type": cost_type, "value": 1}, request={}, input_schema={}, unit_micro=4000,
-        terminal=terminal, response_estimate_micro=4000)
-    assert basis["when"] == when
-    assert settlement.settle(basis, {"terminal": {"status": "success"}}) == 4000
-
-
 async def test_a_slow_async_child_counts_as_slow_though_it_is_never_cancelled(clients, monkeypatch, bounceban_on):
     """An async child is exempt from cancellation, not from the slow-answer count: one that answers
     past half its bound is recorded slow, so routing can still ask it after the healthy ones."""

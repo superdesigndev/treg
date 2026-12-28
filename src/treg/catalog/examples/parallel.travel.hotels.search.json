@@ -1,0 +1,94 @@
+{
+  "search_id": "search_b4fe5f3fc1ad7889cbb7ff8dd9dd69f2",
+  "session_id": "session_b4fe5f3fc1ad7889cbb7ff8dd9dd69f2",
+  "results": [
+    {
+      "url": "https://www.sonesta.com/royal-sonesta/ca/san-francisco/clift-royal-sonesta-hotel",
+      "url_kind": "property_website",
+      "name": "The Clift Royal Sonesta San Francisco",
+      "property_type": "hotel",
+      "address": "495 Geary Street, Union Square, San Francisco",
+      "latitude": 37.7868547,
+      "longitude": -122.4112321,
+      "hotel_class": 4,
+      "rating": "great",
+      "images": [
+        "https://cf.bstatic.com/xdata/images/hotel/square600/252680451.jpg?k=3e31f9fa139cf9a82c9502474b9f4a191e4e1a82634e4382012f0b9f4007a3c8&o="
+      ],
+      "price_per_night": 262.33,
+      "total_price": 892.0,
+      "currency": "USD",
+      "offers": [
+        {
+          "seller": "Booking.com",
+          "url": "https://www.booking.com/hotel/us/the-clift-royal-sonesta-san-francisco.html?checkin=2027-09-15&checkout=2027-09-18&group_adults=2&no_rooms=1&group_children=0&lang=en-us&selected_currency=USD",
+          "price_per_night": 262.33,
+          "total_price": 892.0,
+          "currency": "USD"
+        },
+        {
+          "seller": "Airbnb",
+          "url": "https://www.airbnb.com/rooms/1076824387002504922?check_in=2027-09-15&check_out=2027-09-18&adults=2",
+          "price_per_night": 263.1,
+          "total_price": 907.0,
+          "currency": "USD"
+        }
+      ],
+      "amenities": [
+        "Breakfast ($)",
+        "Free Wi-Fi",
+        "… 11 more item(s) truncated"
+      ],
+      "check_in_time": "4:00 PM",
+      "check_out_time": "11:00 AM"
+    },
+    {
+      "url": "https://beacongrand.com/?nck=GMB",
+      "url_kind": "property_website",
+      "name": "Beacon Grand A Union Square Hotel",
+      "property_type": "hotel",
+      "address": "450 Powell Street, Union Square, San Francisco",
+      "latitude": 37.788974599999996,
+      "longitude": -122.40841280000001,
+      "hotel_class": 4,
+      "rating": "great",
+      "images": [
+        "https://cf.bstatic.com/xdata/images/hotel/square600/859593530.jpg?k=9de92d48b6ca6d1a73a81ca73b63da46be71ad23f27005914a8f61e579e72643&o="
+      ],
+      "price_per_night": 259.48,
+      "total_price": 939.5,
+      "currency": "USD",
+      "free_cancellation": true,
+      "offers": [
+        {
+          "seller": "Booking.com",
+          "url": "https://www.booking.com/hotel/us/sir-francis-drake.html?checkin=2027-09-15&checkout=2027-09-18&group_adults=2&no_rooms=1&group_children=0&lang=en-us&selected_currency=USD",
+          "price_per_night": 259.48,
+          "total_price": 939.5,
+          "currency": "USD",
+          "free_cancellation": true
+        },
+        {
+          "seller": "Airbnb",
+          "url": "https://www.airbnb.com/rooms/1698373093997378460?check_in=2027-09-15&check_out=2027-09-18&adults=2",
+          "price_per_night": 314.75,
+          "total_price": 1082.0,
+          "currency": "USD"
+        }
+      ],
+      "amenities": [
+        "Breakfast ($)",
+        "Free Wi-Fi",
+        "… 12 more item(s) truncated"
+      ],
+      "check_in_time": "4:00 PM",
+      "check_out_time": "11:00 AM"
+    }
+  ],
+  "usage": [
+    {
+      "name": "sku_search",
+      "count": 1
+    }
+  ]
+}

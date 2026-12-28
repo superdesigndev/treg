@@ -383,6 +383,10 @@ class Catalog:
     def __init__(self, client: Treg):
         self._client = client
 
+    def pricing(self) -> dict:
+        """Public catalog rates in USD, grouped by capability."""
+        return self._client._json("GET", "/catalog/pricing")
+
     def search(self, q: str, *, limit: Optional[int] = None, free: bool = False) -> dict:
         """Find tools by the job they do. Each result has an id and a price. ``free=True`` lists
         only the tools this team may call with the ``:free`` variant."""
@@ -404,7 +408,7 @@ class Calls:
         return self._client._json("GET", f"/calls/{_seg(call_id)}", headers=self._headers)
 
     def result(self, call_id: str) -> Any:
-        """Read the stored answer in ``response["body_text"]`` when ``stored`` is true.
+        """Read a stored answer in ``response["body_text"]`` or via its temporary ``download_url``.
         A routed call returns the raw provider answer identified by ``served_call_ref``.
         Otherwise ``note`` explains why the answer is unavailable. End users' own account
         answers are never stored."""
@@ -533,6 +537,10 @@ class AsyncCatalog:
     def __init__(self, client: AsyncTreg):
         self._client = client
 
+    async def pricing(self) -> dict:
+        """Public catalog rates in USD, grouped by capability."""
+        return await self._client._json("GET", "/catalog/pricing")
+
     async def search(self, q: str, *, limit: Optional[int] = None, free: bool = False) -> dict:
         return await self._client._json("GET", "/catalog/search",
                                         params={"q": q, "limit": limit, "free": True if free else None})
@@ -550,6 +558,6 @@ class AsyncCalls:
         return await self._client._json("GET", f"/calls/{_seg(call_id)}", headers=self._headers)
 
     async def result(self, call_id: str) -> Any:
-        """Read a stored answer, including the raw provider answer of a completed routed call."""
+        """Read a stored answer, including a temporary ``download_url`` for file results."""
         return await self._client._json("GET", f"/calls/{_seg(call_id)}/result",
                                   headers=self._headers)

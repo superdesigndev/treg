@@ -16,7 +16,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.responses import Response
 
 from . import analytics, audit, bootstrap, bootstrap_handlers, call_events, policy
-from .application.call import keyslots
+from .application.call import first_free_call, keyslots
 from .application.call import sponsored as sponsored_call
 from .application.call import segment_lookup
 from .application.call import route_rules as route_rules_app
@@ -26,7 +26,7 @@ from .config import get_settings
 from .domain.capacity import rate_observe
 from .ids import new_sponsored_call_id
 from .infra import kv, org_endpoint_quota, org_traffic, provider_rate
-from .infra.db import DB_BUSY_ERRORS, DB_BUSY_WRAPPERS, log_connection_budget, verify_db
+from .infra.db import DB_BUSY_ERRORS, DB_BUSY_WRAPPERS, log_connection_budget, trim_idle_connections, verify_db
 from .infra.loop_stall import start_loop_stall_watch, stop_loop_stall_watch
 from .routers import call as call_routes
 from .routers import sponsored as sponsored_routes
@@ -61,6 +61,7 @@ async def _lifespan(app: FastAPI):
     workers = [task for task in (
         asyncio.create_task(suppression_app.keep_fresh()) if suppression_app.enabled() else None,
         asyncio.create_task(segment_lookup.keep_fresh()) if segment_lookup.enabled() else None,
+        asyncio.create_task(trim_idle_connections()),
         asyncio.create_task(bootstrap.pool_gauge()) if analytics.enabled() else None,
         asyncio.create_task(rate_observe.flush_worker()) if rate_observe.enabled() else None,
     ) if task is not None]
@@ -73,6 +74,7 @@ async def _lifespan(app: FastAPI):
     finally:
         try:
             await policy.drain_sponsor_finishes()
+            await first_free_call.drain()
             for task in workers:
                 task.cancel()
             await asyncio.gather(*workers, return_exceptions=True)
@@ -102,6 +104,7 @@ def create_sponsored_app() -> FastAPI:
     bootstrap.configure_table_price()
     keyslots.check_accounts()
     bootstrap.configure_provider_labels()
+    bootstrap.configure_key_usage()
 
     app = FastAPI(title="treg sponsored calls", version="0.0.1", lifespan=_lifespan,
                   openapi_url=None, docs_url=None, redoc_url=None)

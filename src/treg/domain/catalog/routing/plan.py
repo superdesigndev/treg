@@ -12,7 +12,8 @@ from typing import Any
 from . import paths as P
 from .contracts import Adapter, Contract, adapter_accepts
 
-MAX_ERROR_FALLBACKS = 2
+MAX_ERROR_FALLBACKS = 3
+ERROR_WALK_S = 60.0  # past this, a routed walk has one error fallback fewer
 # P(hit|2xx) for a child below the `stats.MIN_HIT_SAMPLES` hit-rate publication floor.
 UNMEASURED_HIT_PRIOR = 0.5
 
@@ -42,15 +43,19 @@ def ignored_filters(adapter: Adapter, contract: Contract, identity: dict[str, An
 
     A key the adapter declares soft (`Adapter.soft`) reaches the provider only as a hint, so its rows
     need not match it: it counts as not applied, a scoping key the caller sent included. `soft=False`
-    leaves those keys out: what ranking reads, so a declaration discloses without reordering."""
+    leaves those keys out: what ranking reads, so a declaration discloses without reordering. It also
+    leaves out a filter sent with the contract's own default (`language: en`): the request is the one
+    that omitting it builds, so it ranks the same, while the answer and strict filters still name it."""
     # An `always` row filter is applied to the answer's rows, whatever the provider takes.
     used = used_keys(adapter) | {f.key for f in contract.row_filters if f.always}
     # A filter written into a stand-in's text (`q` "… in Germany") reaches the provider there.
     for k in _stand_in_sent(adapter, identity):
         used |= _carried(contract, k, identity)
+    ranking = not soft
     soft = set(getattr(adapter, "soft", None) or ()) if soft else set()
     keys = (*(contract.filters or ()), *(k for k in contract.scoping if k in soft))
     return tuple(k for k in dict.fromkeys(keys) if k != "limit"
+                 and not (ranking and identity.get(k) == (contract.filters.get(k) or {}).get("default"))
                  and identity.get(k) not in (None, "") and (given is None or k in given)
                  and (k not in used or k in soft or _unmappable(adapter, k, identity)))
 
@@ -189,7 +194,7 @@ def cost_at(cost_view: dict | None, request: dict | None = None, adapter: Adapte
     if not cost_view or cost_view.get("usd") is None:
         return None
     usd = float(cost_view["usd"])
-    fee = _call_fee_micro(cost_view)
+    fee = call_fee_micro(cost_view)
     if adapter and adapter.cost_units:
         units = P.evaluate(adapter.cost_units, request or {})
         if type(units) is not int or units < 0:
@@ -211,7 +216,7 @@ def cost_at(cost_view: dict | None, request: dict | None = None, adapter: Adapte
     return int(round(usd * 1_000_000)) + fee
 
 
-def _call_fee_micro(cost: dict | None) -> int:
+def call_fee_micro(cost: dict | None) -> int:
     """An Apify-style `call_fee` that every run bills on top of its rows, hit or miss, in the
     cost's own currency: converted at the rate the view priced its unit at (`usd` per `value`).
     Ranking prices one start even when a settlement plugin counts several."""
@@ -227,14 +232,14 @@ def _call_fee_micro(cost: dict | None) -> int:
 
 
 def miss_units(endpoint: dict | None) -> int | None:
-    """A v2 row's numeric `bill.miss`, in units of its matched price."""
+    """A row's numeric `bill.miss`, in units of its matched price."""
     rule = ((endpoint or {}).get("bill") or {}).get("miss")
     return rule if isinstance(rule, int) and not isinstance(rule, bool) and rule > 0 else None
 
 
 def bills_miss(cost: dict | None, *, endpoint: dict | None = None) -> bool:
     """Whether a child charges for a miss: explicit `bills_miss` or numeric `bill.miss` wins, then
-    a v2 free miss waives even `call_fee` unless `settle.reported` overrides it."""
+    a free miss waives even `call_fee` unless `settle.reported` overrides it."""
     cost = cost or {}
     if cost.get("type") in ("free", None):
         return False
@@ -256,13 +261,13 @@ def miss_charge_micro(cost_view: dict | None, request: dict | None = None,
     if not bills_miss(cost, endpoint=endpoint):
         return 0
     if units_micro is None and (units := miss_units(endpoint)) is not None:
-        units_micro = round(float(cost.get("usd") or 0) * units * 1_000_000) + _call_fee_micro(cost)
+        units_micro = round(float(cost.get("usd") or 0) * units * 1_000_000) + call_fee_micro(cost)
     if units_micro is not None:
         return min(price_micro, units_micro) if price_micro is not None else units_micro
     if cost.get("type") in ("per_success", "per_result") and (
             cost.get("bills_miss") is not True or cost.get("type") == "per_success"
             or cost.get("reported_charge")):
-        return _call_fee_micro(cost)
+        return call_fee_micro(cost)
     if isinstance(cost.get("miss_units"), int):
         return cost_at(cost_view, {"limit": cost["miss_units"]}) or 0
     if price_micro is None:
@@ -444,6 +449,9 @@ def candidates_for(contract: Contract, endpoints: list[dict], adapters: dict[str
                                                     else f"one {k}" if k in ad.single else k for k in a) + "}"
                                for a in ad.accepts)
             dropped.append({"endpoint_id": ep["id"], "why": f"needs {wants}"})
+            continue
+        if unknown := [k for k in getattr(ad, "closed", ()) if identity.get(k) not in (None, "", []) and _unmappable(ad, k, identity)]:
+            dropped.append({"endpoint_id": ep["id"], "why": f"its own list has no value for the {', '.join(unknown)} sent"})
             continue
         out.append((ep, ad, v))
     return out, dropped

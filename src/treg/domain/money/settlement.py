@@ -90,12 +90,16 @@ def spec_for(input_schema: dict, dotted: str) -> dict:
 
 def bounded_multiplier(value: object, spec: dict) -> float | None:
     """A `times` value the table may multiply by: a finite POSITIVE number inside the field's
-    declared range, or a list's length inside its declared item count. Anything else is None - the row does not price that request and the explicit
+    declared range, or the length of a list the field is declared to take, inside its declared item
+    count. Anything else is None - the row does not price that request and the explicit
     fallback does, so a caller cannot reserve zero with `duration: 0` or bill past the validated
     ceiling with `duration: 100`. Positive holds even when the declared minimum is not: a field
     that admits a sentinel (Seedance's `-1` auto duration) has it priced by a flat row of its own,
     never multiplied."""
     if isinstance(value, list):
+        declared = spec.get("type")
+        if "array" not in ([declared] if isinstance(declared, str) else declared or ()):
+            return None
         value, low, high = len(value), spec.get("minItems"), spec.get("maxItems")
     else:
         low, high = spec.get("min"), spec.get("max")
@@ -108,79 +112,6 @@ def bounded_multiplier(value: object, spec: dict) -> float | None:
     if isinstance(high, (int, float)) and not isinstance(high, bool) and value > high:
         return None
     return float(value)
-
-
-def table_amount_micro(cost: dict, request: dict, input_schema: dict, unit_micro: int) -> int:
-    """Evaluate the frozen first-match table, falling back to its explicit global upper bound."""
-    values = with_defaults(request, input_schema)
-    for row in cost.get("table") or []:
-        when = row.get("when") or {}
-        if all(_path(values, field) == expected for field, expected in when.items()):
-            if not row.get("times"):
-                return ceil_micro(float(row["value"]), unit_micro)
-            multiplier = bounded_multiplier(
-                _path(values, row["times"]), spec_for(input_schema, str(row["times"])))
-            if multiplier is None:
-                break
-            return ceil_micro(float(row["value"]) * multiplier, unit_micro)
-    return ceil_micro(float(cost["fallback"]["value"]), unit_micro)
-
-
-def derive_basis(
-    cost: dict, *, request: dict, input_schema: dict, unit_micro: int,
-    terminal: bool, response_estimate_micro: int = 0, usage_unit_micro: int | None = None,
-) -> dict:
-    """Freeze when and how a reserved call will settle using catalog data only.
-
-    `usage_unit_micro` is the micro-USD worth of one unit of the provider's `usage.path` meter,
-    frozen here so a later fx edit cannot re-price a task already in flight. `usd` needs none."""
-    if cost.get("settle") == "terminal_presence":
-        estimate = max(0, int(response_estimate_micro))
-        presence = cost["presence"]
-        request_field = presence.get("request_field")
-        request_billed = bool(request_field and _path(request.get("body"), request_field))
-        return {
-            "when": "terminal", "amount": {"kind": "terminal_presence", **presence,
-                                             "request_billed": request_billed},
-            "fallback_micro": estimate, "reserve_micro": estimate,
-        }
-    if cost.get("table") or cost.get("settle") == "usage":
-        fallback = ceil_micro(float(cost["fallback"]["value"]), unit_micro)
-        if cost.get("settle") == "usage":
-            # Reserve what the rate card says THIS request costs, not the matrix ceiling. The
-            # provider's reported cost settles and may exceed the reserve; the ledger takes the
-            # difference from the balance. The call's hold covers a declared `worst_case`
-            # (`_platform_reserve`), and reconcile lists every overrun (`async_task_settlement`).
-            amount = {"kind": "usage", **dict(cost["usage"])}
-            if amount.get("unit") == "usd":
-                amount["unit_micro"] = 1_000_000
-            elif isinstance(usage_unit_micro, int) and usage_unit_micro > 0:
-                amount["unit_micro"] = usage_unit_micro
-            reserve = table_amount_micro(cost, request, input_schema, unit_micro)
-        elif cost.get("reported_charge"):
-            amount = {"kind": "observed"}
-            reserve = table_amount_micro(cost, request, input_schema, unit_micro)
-        else:
-            amount = {"kind": "table", "cost": cost, "input": input_schema,
-                      "request": request, "unit_micro": unit_micro}
-            reserve = table_amount_micro(cost, request, input_schema, unit_micro)
-        if cost.get("non_deferred_charge"):
-            rule = cost["non_deferred_charge"]
-            amount["non_deferred_charge"] = {
-                "path": rule["path"],
-                "micro": ceil_micro(float(rule["value"]), unit_micro),
-            }
-        return {"when": "terminal" if terminal else "response", "amount": amount,
-                "fallback_micro": fallback,
-                "reserve_micro": reserve}
-    # A fixed per-call price on an async task is owed for the finished answer: the hold waits for
-    # it, and a task that never finishes is released like any other.
-    return {
-        "when": "terminal" if terminal and cost.get("type") == "per_call" else "response",
-        "amount": {"kind": "observed"},
-        "fallback_micro": max(0, int(response_estimate_micro)),
-        "reserve_micro": max(0, int(response_estimate_micro)),
-    }
 
 
 def _usage_number(value: object) -> float | None:
@@ -211,14 +142,6 @@ def usage_term_path(document: object, dotted: str) -> object:
         if current is None:
             return None
     return current
-
-
-def usage_roots(cost: dict) -> tuple[str, ...]:
-    """The top-level response keys a `usage` settlement reads - all a spooled answer keeps."""
-    usage = cost.get("usage") or {}
-    paths = [term.get("path") for term in usage.get("terms") or []] or [usage.get("path")]
-    roots = (str(path).split(".", 1)[0].split("[", 1)[0] for path in paths if path)
-    return tuple(dict.fromkeys(roots))
 
 
 def usage_evidence(basis: dict, evidence: dict[str, Any]) -> float | None:
@@ -255,37 +178,3 @@ def non_deferred_charge_micro(basis: dict, document: object) -> int:
     return int(rule.get("micro") or 0) if _path(document, str(rule.get("path") or "")) else 0
 
 
-def settle(basis: dict, evidence: dict[str, Any]) -> int:
-    """Resolve one frozen basis to raw integer micro-USD without moving ledger money."""
-    amount = basis.get("amount") or {}
-    kind = amount.get("kind")
-    if kind == "terminal_presence":
-        if amount.get("request_billed"):
-            return max(0, int(basis.get("reserve_micro") or 0))
-        terminal = evidence.get("terminal")
-        row = _path(terminal, amount["row"]) if amount.get("row") else terminal
-        if isinstance(row, dict):
-            found = _path(row, amount["field"])
-            if found is None or found == "" or found == []:
-                return 0
-        return max(0, int(basis.get("reserve_micro") or 0))
-    if kind == "table":
-        return table_amount_micro(
-            amount["cost"], amount["request"], amount["input"], int(amount["unit_micro"]))
-    if kind == "usage":
-        value = usage_evidence(basis, evidence)
-        # Bases frozen before `unit_micro` existed carry only `unit: usd`.
-        per_unit = amount.get("unit_micro") or (1_000_000 if amount.get("unit") == "usd" else None)
-        if value is not None and isinstance(per_unit, int) and per_unit > 0:
-            return ceil_micro(float(value), per_unit) + max(0, int(basis.get("submission_charge_micro") or 0))
-        # A successful task whose terminal response no longer carries the usage field (or whose
-        # meter has no frozen rate): the caller got their result, so they pay - the reserve (the
-        # rate-card estimate), not the ceiling. The worker marks the row for review.
-        return max(0, int(basis.get("reserve_micro") or 0))
-    if kind == "observed":
-        # The provider's report on the answer itself, else its report on the submission (an
-        # async task that is billed when submitted, frozen by `defer_submission`).
-        for observed in (evidence.get("observed_micro"), basis.get("submission_charge_micro")):
-            if isinstance(observed, int) and not isinstance(observed, bool) and observed >= 0:
-                return observed
-    return max(0, int(basis.get("fallback_micro") or 0))

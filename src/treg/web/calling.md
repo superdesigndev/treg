@@ -32,6 +32,8 @@ pin a job to one provider (`treg org pin`, in the Python CLI), and then calls to
   `gzip` or `base64+gzip`). The CLI does this by itself.
 - A tool marked `strict_query: true` accepts only its declared query parameters, once each, with
   required fields and allowed values enforced, and no body. Rejected input is not forwarded.
+- A query parameter marked `fixed: true` (SerpApi's `engine`) takes only its one listed value. For
+  another value, call the tool that lists it.
 - Send each declared parameter within its declared type (a whole number for `integer`,
   `true`/`false` for `boolean`), allowed values and range, each single-valued one once, and a row
   count such as `limit` as a whole number within its stated maximum: a tool that enforces this
@@ -44,7 +46,8 @@ pin a job to one provider (`treg org pin`, in the Python CLI), and then calls to
 Bare `treg` and `treg catalog …` print TOON (older CLIs print tables):
 `key: value` lines, and tables as `name[N]{field,…}:` with one row per line. The `call` line and the
 `help[N]` commands print exactly as you type them; `param_examples` shows each parameter's own
-example, not a request to send; `--json` prints the server's JSON instead. `treg call` itself prints
+example, not a request to send; `--json` prints JSON instead (`catalog search` keeps each
+result short; `--full` adds the rest). `treg call` itself prints
 the provider's answer as it came, save one thing in a Meta (Graph API) answer: the token treg
 injected reads `access_token=***` in its `paging.next` and `paging.previous` links, so ask for the
 next page through treg with its cursor, never by following such a link. `treg --json call` wraps
@@ -137,7 +140,7 @@ for automatic fallback. On other successful direct calls it suggests the tool fo
 | 429 `member_spend_cap_reached` | no | You reached your own daily spend limit on this team. Do not retry before `resets_at` (00:00 UTC; also the `Retry-After` header). Tell the user; a team admin can raise the limit. |
 | 429 `trial_allowance_reached` | no | A free trial pool on treg's key is used up for today; it resets at 00:00 UTC. Connect the team's own key. |
 | 503 `platform_cap_unavailable`, `member_spend_cap_unavailable`, `tag_budget_unavailable` or `trial_allowance_unavailable` | no | treg could not read a spend limit right now, so it sent nothing. Not your limit and not your balance. Retry the same call after `Retry-After`; do not switch provider. |
-| 503 `provider_capacity_unavailable` | no | treg's own account for that provider is out. Not your balance. Take one of the body's `alternatives`, use the team's own key, or retry after `resets_at` or a minute. |
+| 503 `provider_capacity_unavailable` | no | treg's own account for that provider is out. Not your balance. Take one of the body's `alternatives`, use the team's own key, or retry after `resets_at` or a minute. From a routed tool: no provider was left to ask (`tried` says why); retry after `retry_after_s`. |
 | 502 `route_failed` | no | No provider of a routed call answered; `tried` lists what each did. Nothing was charged; retry later. |
 <!--hub-->
 | 402 `hub_run_max_cost`, 424 `hub_step_failed`, or another failed hub run | the steps that ran (`charged_micro`) | The seller's price is not charged. Read `trace` for the step that stopped it; raise `X-Treg-Run-Max-Cost` or fix the input. |

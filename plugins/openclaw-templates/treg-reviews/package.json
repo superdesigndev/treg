@@ -1,0 +1,9 @@
+{
+  "name": "treg-reviews",
+  "version": "0.1.1",
+  "openclaw": {
+    "template": "CLAW.md"
+  },
+  "description": "Use treg to turn public reviews into counted themes, short linked excerpts, and draft product work that a reader can trace to the evidence.",
+  "homepage": "https://treg.to/reviews"
+}

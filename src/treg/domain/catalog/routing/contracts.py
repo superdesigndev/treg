@@ -12,10 +12,10 @@ from typing import Any
 
 from pydantic import AnyHttpUrl, TypeAdapter, ValidationError
 
+from ....free_mail import personal_email
 from ... import plugins
 from .. import outcome
 from ..params import list_only, wire
-from ..schema.v2 import is_v2
 from . import paths as P
 from . import row_filters
 from .segments import SEGMENTERS
@@ -68,6 +68,7 @@ class Contract:
     # MAX_WEAK_FALLBACKS more providers. False = the walk goes on to the end, as for a search
     # across different engines where the next one may hold the site.
     question_miss_bound: bool = False
+    split: tuple[str, ...] = ()               # identity keys whose one string may name several titles (`split_values`)
     default_max_cost_usd: float | None = None  # the per-call ceiling when the caller sends none
     # One sentence the router attaches as `_treg.advice` to a HIT whose `output.verified` is not
     # true — a found contact the provider did not confirm deliverable, which an agent should verify
@@ -254,6 +255,7 @@ class Adapter:
     filter_max: dict[str, int] = field(default_factory=dict)  # `max:` a filter this provider caps (`limit: 8`); a request above it skips the provider
     work_email: bool = False                  # the provider refuses a personal `email` (gmail.com); one counts as not given
     single: tuple[str, ...] = ()              # identity keys the provider takes one value of; a list of several counts as not given
+    closed: tuple[str, ...] = ()              # keys the provider takes from its own list only; one that maps to nothing skips the provider
     additional_capabilities: tuple[str, ...] = ()  # opt-in reuse of the same request/output mapping
     route: bool = True                        # False: hit/miss evidence only, never a router candidate
     # Caller keys the provider takes only as a hint (a place folded into a semantic query, a domain
@@ -385,8 +387,8 @@ class Adapter:
         return bool(self.billed_miss) and bool(P.evaluate(self.billed_miss, provider_body))
 
     def is_miss(self, provider_body: Any, endpoint: dict | None = None) -> bool:
-        """The adapter's `miss` or `billed_miss` expression, or, for a v2 row (whose adapter only
-        maps fields), the row's own 2xx miss rule."""
+        """The adapter's `miss` or `billed_miss` expression, or, for a row whose adapter only
+        maps fields, the row's own 2xx miss rule."""
         if self.is_billed_miss(provider_body):
             return True
         if self.miss:
@@ -441,7 +443,7 @@ CONTRACT_KEYS = frozenset({
     "summary", "identity", "derive", "filters", "output", "miss", "idempotent", "default_max_cost_usd",
     "advice_unverified", "advice_domain_mismatch", "routed", "single_provider", "scoping", "carried_by", "fill_rows", "prefer", "prefer_by_domain_suffix", "ask_last", "check", "check_name", "confirm", "ad_hashes",
     "empty_is_failure", "one_subject", "complete", "complete_skips", "verdict", "question_miss", "question_miss_bound", "row", "stand_in",
-    "stand_in_carries", "fill_limit_when", "identity_notes", "segments", "row_filters"})
+    "stand_in_carries", "split", "fill_limit_when", "identity_notes", "segments", "row_filters"})
 # Contract keys that no longer do anything, with what replaced them. `prefer_when` ordered
 # providers by the keys a caller sent; an order for one kind of request is now a published route
 # rule, reviewed by a person and observed after it goes live (docs/context/architecture/route-rules.md).
@@ -458,7 +460,7 @@ def retired_contract_keys(doc: dict) -> list[str]:
 ADAPTER_KEYS = frozenset({
     "accepts", "in", "in_expr", "in_read", "body_array", "test_identity", "cost_units", "max",
     "additional_capabilities", "route", "const", "out", "miss", "billed_miss", "verdict", "verdicts", "row",
-    "paging", "position", "soft", "work_email", "single"})
+    "paging", "position", "soft", "work_email", "single", "closed"})
 # The longest text a mapped row field keeps: a row is read by an agent, and one provider's
 # multi-page bio would otherwise cost more tokens than the rest of the answer.
 ROW_TEXT_MAX = 300
@@ -560,6 +562,7 @@ def parse_contracts(doc: dict) -> dict[str, Contract]:
             miss=str(c.get("miss") or ""), idempotent=bool(c.get("idempotent", True)),
             question_miss=str(c.get("question_miss") or ""),
             question_miss_bound=bool(c.get("question_miss_bound")),
+            split=_parse_split(cap, c.get("split"), types),
             default_max_cost_usd=(float(c["default_max_cost_usd"]) if c.get("default_max_cost_usd") is not None else None),
             advice_unverified=str(c.get("advice_unverified") or ""),
             advice_domain_mismatch=str(c.get("advice_domain_mismatch") or ""),
@@ -589,6 +592,13 @@ def parse_contracts(doc: dict) -> dict[str, Contract]:
             **_parse_row(cap, c.get("row"), c.get("output") or {}, types),
             **_parse_verdict(cap, c.get("verdict")))
     return out
+
+
+def _parse_split(cap: str, raw, types: dict) -> tuple[str, ...]:
+    """`split: [title]`, each an identity key that also takes a list."""
+    if not isinstance(raw or [], list) or any("array" not in (types.get(k) or {}).get("type", ()) for k in raw or []):
+        raise ValueError(f"contract {cap}: split lists identity keys that take an array, got {raw!r}")
+    return tuple(raw or ())
 
 
 def _parse_segments(cap: str, raw) -> str:
@@ -823,6 +833,15 @@ def _single(eid: str, a: dict) -> tuple[str, ...]:
     return tuple(raw)
 
 
+def _closed(eid: str, a: dict) -> tuple[str, ...]:
+    """`closed: [industry]`, each a key an `in_expr` translates into the provider's own list."""
+    raw = a.get("closed") or []
+    read = {n for e in (a.get("in_expr") or {}).values() for n in re.findall(r"[A-Za-z_]\w*", e)}
+    if not isinstance(raw, list) or any(k not in read or k in (a.get("in") or {}) for k in raw):
+        raise ValueError(f"adapter {eid}: closed lists keys in_expr translates, got {raw!r}")
+    return tuple(raw)
+
+
 def parse_adapters(doc: dict) -> dict[str, Adapter]:
     out = {}
     for eid, a in (doc.get("adapters") or {}).items():
@@ -839,6 +858,7 @@ def parse_adapters(doc: dict) -> dict[str, Adapter]:
             filter_max={str(k): int(v) for k, v in (a.get("max") or {}).items()},
             work_email=_work_email(eid, a),
             single=_single(eid, a),
+            closed=_closed(eid, a),
             additional_capabilities=tuple(a.get("additional_capabilities") or ()),
             route=a.get("route", True) is not False,
             soft=_soft(eid, a.get("soft")),
@@ -853,60 +873,29 @@ def parse_adapters(doc: dict) -> dict[str, Adapter]:
 
 
 def miss_status(endpoint: dict) -> int | None:
-    """The ERROR status this endpoint's YAML declares as "no result" (`miss: {status, means}`),
-    or None. Only a 4xx counts: a `status: 200` block documents a 2xx the adapter's own `miss`
-    predicate decides, and honouring it here would call every success a miss. A v2 row lists its
-    statuses; this is the first."""
+    """The first ERROR status this endpoint's `miss` rule lists as "no result", or None."""
     m = endpoint.get("miss")
-    if is_v2(endpoint):
-        return m["status"][0] if isinstance(m, dict) and m.get("status") else None
-    if isinstance(m, dict) and m.get("status") is not None:
-        try:
-            status = int(m["status"])
-        except (TypeError, ValueError):
-            return None
-        return status if 400 <= status < 500 else None
-    return None
+    return m["status"][0] if isinstance(m, dict) and m.get("status") else None
 
 
 def declared_miss(endpoint: dict, status: int, body: Any) -> bool:
     """True when a child's ERROR status is the endpoint's declared "no result" answer — the ONE
-    reader of the `miss:` block for the router and the arena, so both agree.
-
-    `miss: {status}` matches on status alone. `miss: {status, when}` adds a body predicate in the
-    adapter expression language (`when: "error_code == 'NO_MATCH'"`) for providers whose one
-    status carries both a miss and a fault (prospeo 400: NO_MATCH vs INVALID_DATAPOINTS). `body`
-    is the raw bytes or the parsed document; only a JSON object can satisfy a predicate, and a
-    predicate that raises reads as "not a miss"."""
-    if is_v2(endpoint):
-        doc = _document(body)
-        raw = bytes(body) if isinstance(body, (bytes, bytearray)) else body.encode() \
-            if isinstance(body, str) else json.dumps(body).encode()
-        return outcome.status_miss(endpoint, status, doc,
-                                   answer=plugins.Answer(status=status, headers={}, raw=raw, body=doc))
-    if status != miss_status(endpoint):
-        return False
-    return _body_matches((endpoint.get("miss") or {}).get("when"), body)
+    reader of the `miss:` block for the router and the arena, so both agree. `body` is the raw
+    bytes or the parsed document."""
+    doc = _document(body)
+    raw = bytes(body) if isinstance(body, (bytes, bytearray)) else body.encode() \
+        if isinstance(body, str) else json.dumps(body).encode()
+    return outcome.status_miss(endpoint, status, doc,
+                               answer=plugins.Answer(status=status, headers={}, raw=raw, body=doc))
 
 
 def declared_not_found(endpoint: dict, status: int, body: Any) -> bool:
     """True when a child's answer is the endpoint's declared "the target does not exist" answer
     (`not_found: {status, when?, means}`): the page or record is gone at its source, so another
     provider can only find the same nothing, or answer an empty page that looks like a success.
-    `status` is one status or a list (a 2xx is allowed: some providers answer 200 and name the
-    target's 404 in the body); `when` narrows it with a body predicate, as for `miss:`."""
-    if is_v2(endpoint):
-        return outcome.not_found(endpoint, status, _document(body))
-    nf = endpoint.get("not_found")
-    if not isinstance(nf, dict) or nf.get("status") is None:
-        return False
-    wanted = nf["status"] if isinstance(nf["status"], list) else [nf["status"]]
-    try:
-        if status not in {int(s) for s in wanted}:
-            return False
-    except (TypeError, ValueError):
-        return False
-    return _body_matches(nf.get("when"), body)
+    `status` lists its statuses (a 2xx is allowed: some providers answer 200 and name the target's
+    404 in the body); `when` narrows it with a body predicate, as for `miss:`."""
+    return outcome.not_found(endpoint, status, _document(body))
 
 
 def _document(body: Any) -> Any:
@@ -916,24 +905,6 @@ def _document(body: Any) -> Any:
         except ValueError:
             return None
     return body
-
-
-def _body_matches(when: Any, body: Any) -> bool:
-    """No predicate matches every body; a predicate matches only a JSON object it evaluates true on."""
-    if not when:
-        return True
-    doc = body
-    if isinstance(body, (bytes, bytearray, str)):
-        try:
-            doc = json.loads(body)
-        except ValueError:
-            return False
-    if not isinstance(doc, dict):
-        return False
-    try:
-        return bool(P.evaluate(str(when), doc))
-    except Exception:  # noqa: BLE001 — a broken predicate must never crash a call
-        return False
 
 
 def _as_url(v: Any) -> str | None:
@@ -1049,10 +1020,16 @@ def canonical_identity(contract: Contract, given: dict[str, Any]) -> tuple[dict[
     return ident, supplied
 
 
+def split_values(contract: Contract, identity: dict[str, Any]) -> dict[str, Any]:
+    """The identity as providers are asked it: a `split` key's joined string as a list. Not part of
+    `canonical_identity`: route rules and call events match the value the caller wrote."""
+    return {k: P.titles(v) if k in contract.split else v for k, v in identity.items()}
+
+
 def adapter_accepts(adapter: Adapter, identity: dict[str, Any]) -> tuple[str, ...] | None:
     """The first accepted variant fully present in the (derived) identity, or None. Only when the
     caller's own fields fit none does a contract stand-in (`q` built from them) get a turn."""
-    if getattr(adapter, "work_email", False) and P.personal_email(identity.get("email")):
+    if getattr(adapter, "work_email", False) and personal_email(identity.get("email")):
         identity = {**identity, "email": None}
     if several := [k for k in getattr(adapter, "single", ()) if isinstance(identity.get(k), list) and len(identity[k]) != 1]:
         identity = {**identity, **dict.fromkeys(several)}
@@ -1072,10 +1049,11 @@ def answer_of(provider_body: Any) -> plugins.Answer:
 
 
 def _found_nothing(endpoint: dict, example: Any) -> bool:
-    """Beside a status-only miss rule, a v2 row's `error` rule says what a 2xx that found nothing
-    looks like, so an example it judges an error is the miss today's adapter expression read."""
+    """Beside a status-only miss rule, a row's `error` rule says what a 2xx that found nothing
+    looks like, so an example it judges an error is the miss its adapter would read."""
     rule = endpoint.get("miss")
-    return (is_v2(endpoint) and isinstance(rule, dict) and "status" in rule and "ok_when" not in rule
+    return (isinstance(rule, dict) and "status" in rule
+            and not outcome.declares_miss(endpoint)
             and outcome.judge(endpoint, 200, example, answer=answer_of(example)).state == "error")
 
 
@@ -1084,7 +1062,7 @@ def verify(adapter: Adapter, contract: Contract, endpoint: dict, example: Any) -
     view of it, and `out` must fill every required core field from the example response (or the
     example must be a recognised miss). Anything else = not a candidate."""
     if not adapter.accepts or not adapter.out_map or not (
-            adapter.miss or (is_v2(endpoint) and isinstance(endpoint.get("miss"), dict))):
+            adapter.miss or isinstance(endpoint.get("miss"), dict)):
         return False, "adapter incomplete"
     tr = endpoint.get("test_request") or {}
     # Reconstruct the identity from the test request through the adapter's own `in` map.

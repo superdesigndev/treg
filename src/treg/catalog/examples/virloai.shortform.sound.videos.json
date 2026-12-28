@@ -1,0 +1,39 @@
+{
+  "data": [
+    {
+      "id": "09ad7b77-dff7-4a75-aac7-18a1a40d2fdc",
+      "url": "REDACTED",
+      "description": "REDACTED",
+      "platform": "youtube",
+      "views": 28839763,
+      "likes": 0,
+      "shares": null,
+      "comments": 0,
+      "bookmarks": null,
+      "publish_date": "2026-11-27T14:42:32",
+      "hashtags": [
+        "trending",
+        "comedy",
+        "… 29 more item(s) truncated"
+      ],
+      "thumbnail_url": "https://media.virlo.ai/thumbnails/727976a666ba28f3689bd5940202c3fb3f09e3d574036c9c45578e97cad0430c.jpg",
+      "is_duet": false,
+      "is_stitch": false,
+      "author": {
+        "username": "REDACTED",
+        "verified": false,
+        "followers": 63800,
+        "avatar_url": "REDACTED"
+      },
+      "location": null
+    }
+  ],
+  "pagination": {
+    "page": 1,
+    "limit": 1,
+    "total": 4729,
+    "total_pages": 4729,
+    "has_next_page": true,
+    "has_prev_page": false
+  }
+}

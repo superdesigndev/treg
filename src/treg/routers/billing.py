@@ -4,8 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from .. import analytics, user_notice
-from ..application import billing, referrals, view_context
+from ..application import billing, view_context
 from ..domain.identity.access import Caller, require_member
 from ..infra.db import get_session
 from ..models import Org
@@ -35,7 +34,6 @@ def _translate_billing_error(exc: billing.BillingJourneyError) -> HTTPException:
 async def org_balance(
     org_id: int, limit: int = 20, offset: int = 0,
     caller: Caller = Depends(require_member), db: AsyncSession = Depends(get_session),
-    request: Request = None,
 ) -> dict:
     """The org's prepaid balance. Amounts are integer micro-USD (`*_micro`) with a display-only USD
     twin — never compute against the USD field (see domain/money on why money is integers here).
@@ -48,15 +46,7 @@ async def org_balance(
     """
     if caller.org_id != org_id:
         raise HTTPException(status_code=403, detail="not a member of this org")
-    answer = await billing.balance_of(db, caller, limit=limit, offset=offset)
-    if (request is not None and request.headers.get("user-agent", "").startswith("treg/")
-            and (answer.get("balance_micro") or 0) <= 0 and not caller.org.autotopup_enabled
-            and (offer := await referrals.share_offer_or_none(caller.user.id)) is not None):
-        text, _ = user_notice.referral(offer, channel="cli", opening="Your team's treg balance is $0.")
-        answer = {**answer, "user_notice": text}
-        analytics.capture(caller.email, "referral_offer_shown", {"surface": "cli", "tool": "balance"},
-                          groups={"team": caller.org.slug})
-    return answer
+    return await billing.balance_of(db, caller, limit=limit, offset=offset)
 
 
 @view.renders(org_balance)
@@ -67,10 +57,7 @@ async def _balance_view(answer: view.Answer) -> str:
     if caller is None:
         return account_views.balance(answer.object(), team="", autotopup=None)
     autotopup = await view.quietly(view_context.autotopup(caller))
-    text = account_views.balance(answer.object(), team=caller.org.slug if caller.org else "", autotopup=autotopup)
-    if notice := answer.object().get("user_notice"):
-        text = f"{text.rstrip()}\n\n  user_notice: {notice}\n\n"
-    return text
+    return account_views.balance(answer.object(), team=caller.org.slug if caller.org else "", autotopup=autotopup)
 
 
 balance_router = app

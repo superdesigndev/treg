@@ -1,0 +1,9 @@
+{
+  "name": "treg-local-business",
+  "version": "0.2.1",
+  "openclaw": {
+    "template": "CLAW.md"
+  },
+  "description": "Use treg to find local businesses that match map filters and rank them with evidence from reviews, ads, social pages and nearby competitors.",
+  "homepage": "https://treg.to/local-business"
+}

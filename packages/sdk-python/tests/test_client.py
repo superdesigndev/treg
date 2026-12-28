@@ -323,3 +323,23 @@ async def test_a_routed_result_keeps_the_served_answer_and_its_source_on_one_rea
     assert _client(handler).calls.result("c") == saved
     assert await _client(handler, AsyncTreg).calls.result("c") == saved
     assert paths == ["/calls/c/result", "/calls/c/result"]
+
+
+async def test_catalog_pricing():
+    def handler(request):
+        assert request.method == "GET" and request.url.raw_path == b"/catalog/pricing"
+        return httpx.Response(200, json={"groups": []})
+
+    assert _client(handler).catalog.pricing() == {"groups": []}
+    assert await _client(handler, AsyncTreg).catalog.pricing() == {"groups": []}
+
+
+async def test_file_results_return_the_private_link_without_fetching_it():
+    saved = {"stored": True, "response": None, "download_url": "/m/file", "content_type": "image/png", "size_bytes": 42}
+
+    def handler(request):
+        assert request.url.path == "/calls/c/result"
+        return httpx.Response(200, json=saved)
+
+    assert _client(handler).calls.result("c") == saved
+    assert await _client(handler, AsyncTreg).calls.result("c") == saved

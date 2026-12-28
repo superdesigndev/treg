@@ -71,7 +71,7 @@ export default {
               <span class="pl-stack" aria-hidden="true"><ProviderLogo v-for="s in t.logos" :key="s" :service="s" /></span>
               <span v-if="t.range" class="pl-job-p">{{t.range}}</span>
             </span>
-            <span class="pl-meta">{{t.provN}} providers<template v-if="t.routed"> · <span class="pl-job-auto" title="One call: treg picks the provider for you">auto-route</span></template></span>
+            <span class="pl-meta">{{t.provN}} providers<template v-if="t.routed"> · <span class="pl-job-auto" title="One call: treg picks the provider for you">Smart Router</span></template></span>
           </a>
           <button v-else class="pl-card pl-job" :class="{on:drawerTool===t.id}" :title="t.e.summary||t.title" @click="openTool(t.id)">
             <b>{{t.title}}</b>
@@ -91,7 +91,7 @@ export default {
                  interactive surface @row-click="openShelfItem">
         <template #cell-tool="{ row: t }"><b :title="t.job ? t.hint : (t.e.summary||t.title)">{{t.title}}</b></template>
         <template #cell-provider="{ row: t }">
-          <span v-if="t.job" class="pl-by"><span class="pl-stack" aria-hidden="true"><ProviderLogo v-for="s in t.logosFew" :key="s" :service="s" /></span>{{t.provN}} providers<template v-if="t.routed"> · <span class="pl-job-auto">auto-route</span></template></span>
+          <span v-if="t.job" class="pl-by"><span class="pl-stack" aria-hidden="true"><ProviderLogo v-for="s in t.logosFew" :key="s" :service="s" /></span>{{t.provN}} providers<template v-if="t.routed"> · <span class="pl-job-auto">Smart Router</span></template></span>
           <span v-else class="pl-by"><ProviderLogo :service="t.e.provider" />{{t.e.provider_display||t.e.provider}}</span>
         </template>
         <template #cell-price="{ row: t }">{{t.job ? t.range : toolPrice(t.e)}}</template>
@@ -126,7 +126,7 @@ export default {
       <!-- treg's own answer first when there is one: one call, and nobody has to choose. -->
       <section v-if="platComparison.routed" class="pl-autocard">
         <div class="pl-auto-t">
-          <p class="pl-eyebrow">Auto-route<span v-if="free" class="pl-free-pill" :class="{off:!freeOpen}">
+          <p class="pl-eyebrow">Smart Router<span v-if="free" class="pl-free-pill" :class="{off:!freeOpen}">
             <template v-if="freeUsedUp">Free used up · resets in {{hoursToReset}}h</template>
             <template v-else-if="freeReset">Free paused until {{freeReset}} UTC</template>
             <template v-else>Daily free</template></span></p>
@@ -164,8 +164,8 @@ export default {
 
       <section class="pl-sec">
         <h2 class="pl-h"><span>{{platComparison.routed ? 'Or choose a provider' : 'Choose a provider'}}</span><i></i><em>{{platComparisonRows.length}}</em></h2>
-        <p v-if="freeOpen" class="pl-free-banner"><b>Daily free calls go through auto-route above.</b> It asks these providers in
-          order<template v-if="freeCap">, any that costs up to {{freeCap}} a call</template>. Calling one provider directly is billed at the price below.</p>
+        <p v-if="freeOpen" class="pl-free-banner"><b>Call Smart Router for free every day.</b> It tries the providers below in order
+          until one succeeds.</p>
         <DataTable :columns="comparisonColumns" :rows="platComparisonRows" :row-key="r => r.id" v-model:sort="platComparisonSort"
                    :selected="drawerTool" interactive variant="plain" surface @row-click="r => openTool(r.id)">
           <template #cell-provider="{ row: r }"><div class="c-prov-i">

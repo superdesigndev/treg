@@ -3,12 +3,17 @@ named transforms. Small on purpose — anything that needs code is a named trans
 
 from __future__ import annotations
 
+import functools
 import json
-
 import re
 from datetime import UTC, datetime
 from typing import Any
 from urllib.parse import unquote, unquote_plus
+
+from ....free_mail import email_domain
+from ....page_text import (assistant_text_block, error_page, fold, http_error, instagram_mentions, lost_path,
+                          pages_miss, wall_page)
+from ....phones import drop_trunk_zero, e164_digits, first_usable, off_plan, with_country_code
 
 _MISSING = object()
 _INDEX = re.compile(r"^(\w+)\[(\d+)\]$")
@@ -298,25 +303,6 @@ def of_type(items: Any, kind: Any) -> dict | None:
     return next((i for i in items if isinstance(i, dict) and i.get("type") == kind), None)
 
 
-def assistant_text_block(output: Any) -> dict | None:
-    """The first nonblank `output_text` block in the last assistant message with text."""
-    if not isinstance(output, list):
-        return None
-    for message in reversed(output):
-        if not isinstance(message, dict) or message.get("type") != "message":
-            continue
-        content = message.get("content")
-        if message.get("role") not in (None, "assistant") or not isinstance(content, list):
-            continue
-        for block in content:
-            if not isinstance(block, dict) or block.get("type") != "output_text":
-                continue
-            text = block.get("text")
-            if isinstance(text, str) and text.strip():
-                return block
-    return None
-
-
 def year(v: Any) -> int | None:
     """`year('2016-01-01T00:00:00Z')` → 2016: the year of a number, of text that is only a four-digit
     year, or of an ISO date or date-time. A year outside 1000-9999 (a provider's `0`, `0000-00-00`) and
@@ -507,68 +493,6 @@ def linkedin_url(v: Any, page: str = "in") -> str | None:
     return f"https://www.linkedin.com/{'company' if page == 'company' else 'in'}/{handle}"
 
 
-def free_mail(domain: Any) -> bool:
-    """True for a mailbox domain anyone can open (gmail.com, outlook.com, ...)."""
-    return isinstance(domain, str) and _is_free_mail(domain.lower())
-
-
-def _is_free_mail(domain: str) -> bool:
-    return domain in _FREE_MAIL or _REGIONAL_MAIL.fullmatch(domain) is not None
-
-
-def personal_email(v: Any) -> bool:
-    """True for an address at a free mailbox (`free_mail`)."""
-    return isinstance(v, str) and "@" in v and free_mail(v.rsplit("@", 1)[1].strip())
-
-
-def email_domain(v: Any) -> str | None:
-    if not isinstance(v, str) or "@" not in v:
-        return None
-    d = v.rsplit("@", 1)[1].lower()
-    return None if _is_free_mail(d) else d
-
-
-# yahoo.ca, hotmail.com.ar. Not outlook or live: some of those country domains are other companies'.
-_REGIONAL_MAIL = re.compile(r"(?:yahoo|hotmail)\.(?:com?\.)?[a-z]{2}")
-# Mailboxes anyone can open (global and regional free mail, ISP mail, common disposable and alias services):
-# their domain says nothing about the person's company.
-_FREE_MAIL = frozenset({
-    # global free mail
-    "gmail.com", "googlemail.com", "outlook.com", "hotmail.com", "live.com", "msn.com", "yahoo.com",
-    "ymail.com", "rocketmail.com", "aol.com", "aim.com", "icloud.com", "me.com", "mac.com",
-    "proton.me", "protonmail.com", "protonmail.ch", "pm.me", "tutanota.com", "tuta.io", "zoho.com",
-    "zohomail.com", "gmx.com", "gmx.net", "mail.com", "email.com", "hey.com", "fastmail.com",
-    "yandex.com", "yandex.ru", "ya.ru", "mail.ru", "inbox.ru", "list.ru", "bk.ru", "rambler.ru",
-    # regional free mail
-    "qq.com", "foxmail.com", "163.com", "126.com", "yeah.net", "sina.com", "sina.cn", "sohu.com",
-    "aliyun.com", "139.com", "naver.com", "daum.net", "hanmail.net", "nate.com", "yahoo.co.jp",
-    "yahoo.co.uk", "yahoo.fr", "yahoo.de", "yahoo.es", "yahoo.it", "yahoo.com.br", "yahoo.co.in",
-    "hotmail.co.uk", "hotmail.fr", "hotmail.de", "hotmail.it", "hotmail.es", "outlook.de", "outlook.fr",
-    "outlook.es", "outlook.jp", "outlook.at", "outlook.be", "outlook.cl", "outlook.co.id", "outlook.co.il",
-    "outlook.co.th", "outlook.com.ar", "outlook.com.au", "outlook.com.br", "outlook.com.gr", "outlook.com.tr",
-    "outlook.com.vn", "outlook.cz", "outlook.dk", "outlook.hu", "outlook.ie", "outlook.in", "outlook.it",
-    "outlook.kr", "outlook.my", "outlook.ph", "outlook.pt", "outlook.sa", "outlook.sg", "outlook.sk",
-    "live.at", "live.be", "live.ca", "live.cl", "live.cn", "live.co.za", "live.com.ar", "live.com.au",
-    "live.com.mx", "live.com.pt", "live.de", "live.dk", "live.ie", "live.in", "live.it", "live.jp", "live.nl",
-    "live.no", "live.se", "live.co.uk", "live.fr", "web.de", "gmx.de", "gmx.at", "gmx.ch",
-    "t-online.de", "freenet.de", "orange.fr", "wanadoo.fr", "free.fr", "laposte.net", "sfr.fr",
-    "libero.it", "virgilio.it", "tiscali.it", "seznam.cz", "wp.pl", "onet.pl", "o2.pl", "interia.pl",
-    "uol.com.br", "bol.com.br", "terra.com.br", "rediffmail.com",
-    # ISP mail
-    "comcast.net", "verizon.net", "att.net", "sbcglobal.net", "bellsouth.net", "cox.net", "charter.net",
-    "earthlink.net", "optonline.net", "btinternet.com", "sky.com", "virginmedia.com", "talktalk.net",
-    "shaw.ca", "rogers.com", "sympatico.ca", "bigpond.com", "optusnet.com.au", "xtra.co.nz",
-    # disposable
-    "mailinator.com", "guerrillamail.com", "10minutemail.com", "temp-mail.org", "tempmail.com",
-    "yopmail.com", "trashmail.com", "sharklasers.com", "getnada.com", "dispostable.com",
-    "maildrop.cc", "throwawaymail.com", "mohmal.com", "emailondeck.com", "fakeinbox.com",
-    # forwarding aliases: a real company's site, but anyone can get an address there
-    "duck.com", "privaterelay.appleid.com", "mozmail.com", "relay.firefox.com", "simplelogin.com",
-    "simplelogin.co", "simplelogin.fr", "slmail.me", "aleeas.com", "8alias.com", "addy.io", "anonaddy.com",
-    "anonaddy.me", "passmail.net", "passmail.com", "passinbox.com", "33mail.com",
-})
-
-
 def host(v: Any) -> str | None:
     """`https://www.stripe.com:8443/about#team` → `stripe.com`: the host name alone, without a
     port, user, path, query or fragment; an IPv6 literal keeps its brackets (`[2001:db8::1]`); a
@@ -685,10 +609,10 @@ def country_alpha2(v: Any) -> str | None:
     more spellings than `iso_country`, which free text goes through."""
     if not isinstance(v, str) or not v.strip():
         return None
-    key = _fold(v).removeprefix("the ")
+    key = fold(v).removeprefix("the ")
     names = _table("countries.json")
     if not _COUNTRY_NAMES:
-        _COUNTRY_NAMES.update({_fold(name): code for code, name in names.items()})
+        _COUNTRY_NAMES.update({fold(name): code for code, name in names.items()})
     code = _COUNTRY_ALIASES.get(key) or (key if key in names else _COUNTRY_NAMES.get(key)) or next(
         (alpha2 for alpha2, alpha3 in _table("country_alpha3.json").items() if alpha3.lower() == key), None)
     return code.upper() if code else None
@@ -834,6 +758,136 @@ def industry_v1_all(v: Any) -> list | None:
     if not labels or any(m is None for m in mapped):
         return None
     return industry_v1(labels)
+
+
+def _industry_key(label: str) -> str:
+    """One key for the spellings of an industry label: case, `&`, and the commas (LeadOcean:
+    semicolons) of a list are not part of the name."""
+    key = re.sub(r"[,;]?\s*(?:&|\band\b)\s*", " and ", label.lower().replace(";", ","))
+    return re.sub(r"\s+", " ", key).strip()
+
+
+def _labels(v: Any) -> list[str]:
+    return [x for x in (v if isinstance(v, list) else [v]) if isinstance(x, str) and x.strip()]
+
+
+@functools.lru_cache(maxsize=4)
+def _closed_industries(name: str) -> dict[str, str]:
+    """`_industry_key` -> the value on one provider's list. A legacy LinkedIn label the list lacks
+    points at the name it has now (`linkedin_industries_renamed.json`). The nearest-ancestor table
+    behind `industry_v1` is no use backwards: it files Fire Protection under Judiciary."""
+    listed = {_industry_key(x): x for x in _table(name)}
+    renamed = {_industry_key(legacy): next((listed[k] for x in now if (k := _industry_key(x)) in listed), None)
+               for legacy, now in _table("linkedin_industries_renamed.json").items()}
+    return {**{k: v for k, v in renamed.items() if v}, **listed}
+
+
+def _industry_on(name: str, v: Any) -> list | None:
+    """Industry labels as the values of one provider's closed list, in any case and with `&` or `and`.
+    A word on no list is left out; None when nothing is left."""
+    listed = _closed_industries(name)
+    return list(dict.fromkeys(listed[k] for x in _labels(v) if (k := _industry_key(x)) in listed)) or None
+
+
+def _whole(name: str, v: Any) -> list | None:
+    """`_industry_on` for a list that must arrive whole (an exclusion): None unless every label is on
+    the provider's list, so it is never sent part of what the caller excluded."""
+    labels = _labels(v)
+    return _industry_on(name, labels) if labels and all(_industry_on(name, x) for x in labels) else None
+
+
+def hunter_industry(v: Any) -> list | None:
+    """`hunter_industry('airlines/aviation')` → ['Airlines and Aviation'] (https://hunter.io/files/industries.json)."""
+    return _industry_on("hunter_industries.json", v)
+
+
+def hunter_industry_all(v: Any) -> list | None:
+    return _whole("hunter_industries.json", v)
+
+
+def leadocean_industry(v: Any) -> list | None:
+    """`leadocean_industry('Technology, Information and Internet')` → ['Technology; Information and
+    Internet'] (the `industry` enum of https://api.leadocean.io/openapi.json)."""
+    return _industry_on("leadocean_industries.json", v)
+
+
+def leadocean_industry_all(v: Any) -> list | None:
+    return _whole("leadocean_industries.json", v)
+
+
+# Words that make a phrase a job title by itself: its head noun, or a rank it opens with.
+_ROLE_NOUNS = frozenset("""
+    accountant administrator advisor adviser agent agronomist analyst architect assistant associate attorney
+    banker broker buyer ceo cfo chairman chairperson chief chro cio ciso cmo cofounder consultant controller coo
+    coordinator counsel cpo cro cto cdo designer developer director editor engineer executive foreman founder head
+    intern lawyer lead leader manager nurse officer operator owner partner physician planner president principal
+    producer professor programmer recruiter representative researcher scientist secretary specialist strategist
+    superintendent supervisor teacher technician trader treasurer writer""".split())
+_ROLE_RANKS = frozenset({"vp", "svp", "evp", "avp", "head", "chief", "director", "vice president"})
+
+
+def _is_title(part: str) -> bool:
+    text = part.lower().replace("co-founder", "cofounder")
+    head = re.split(r"\s+(?:of|for|in|at)\s+", text)[0].split()
+    return bool(head) and (head[-1] in _ROLE_NOUNS or head[-1].removesuffix("s") in _ROLE_NOUNS
+                           or head[0] in _ROLE_RANKS or " ".join(head[:2]) in _ROLE_RANKS)
+
+
+# A part that says where a role is, not what it is.
+_TITLE_PLACES = frozenset("""
+    africa amer americas anz apac apj asia benelux dach emea eu europe global international latam mea mena na
+    nordics remote uk us usa worldwide""".split()) | {"asia pacific", "latin america", "middle east", "north america"}
+
+
+# A rank that borrows what follows the next one: 'Assistant or Associate Professor', 'Head or Director of Sales'.
+_TITLE_BORROWS = _ROLE_RANKS | {"assistant", "associate", "deputy", "executive", "lead", "manager", "principal"}
+_TITLE_LINK = re.compile(r"(,(?:\s*(?:and|or)\s)?|\sor\s)", re.I)
+
+
+def _title_parts(piece: str) -> list[str]:
+    """The titles in one text without `;` or `|`: one item when it is one title."""
+    text = " ".join(piece.split())
+    # One title that lists skills or bosses: 'Executive Assistant to the CEO, CFO and COO'.
+    if re.search(r"[()\[\]]|\b(?:to|for)\b", text, flags=re.I):
+        return [text]
+    split = _TITLE_LINK.split(text)
+    parts, links = [p.strip() for p in split[::2]], [x.strip(", ").lower() for x in split[1::2]]
+    if not all(parts):
+        kept = [i for i, p in enumerate(parts) if p]
+        parts, links = [parts[i] for i in kept], [links[i - 1] for i in kept[1:]]
+    if len(parts) > 1 and (last := re.fullmatch(r"(\S+) and (\S+)", parts[-1], flags=re.I)) and all(map(_is_title, last.groups())):
+        parts[-1:] = last.groups()
+        links.append("and")
+    if len(parts) < 2 or any(_is_place(p) for p in parts):
+        return [text]
+    if all(map(_is_title, parts)):
+        borrowed = any(link and a.lower() in _TITLE_BORROWS and " " in b for a, b, link in zip(parts, parts[1:], links, strict=False))
+        # 'Senior Vice President, General Counsel' is how one person's title is written.
+        one = len(parts) == 2 and not links[0] and any(" " in p for p in parts)
+        return [text] if borrowed or one else parts
+    # Five or more parts on bare commas are a list a program joined, once two of them are titles:
+    # in 'Director of Sales,Marketing,Operations,Finance,HR' one role covers every part.
+    joined = len(parts) > 4 and not any(links) and ", " not in text and sum(map(_is_title, parts)) > 1
+    return parts if joined else [text]
+
+
+def _is_place(part: str) -> bool:
+    return part.lower() in _TITLE_PLACES or part.lower() in country_names()
+
+
+def titles(v: Any) -> Any:
+    """`titles('CEO, Founder')` → ['CEO', 'Founder']: several job titles written in one string, as a
+    list. Split only where each part stands by itself: 'Marketing Manager, EMEA' and 'Director of
+    Sales or Marketing' are one title, and half of one matches strangers. One title is returned as sent."""
+    out: dict[str, str] = {}
+    for text in _labels(v):
+        pieces = [p.strip() for p in re.split(r"[;|]", text) if p.strip()]
+        parts = [t for p in pieces for t in _title_parts(p)]
+        if len(pieces) > 1 and not all(map(_is_title, parts)):
+            parts = [text]
+        for t in parts:
+            out.setdefault(t.lower(), t)
+    return list(out.values()) if len(out) > 1 else v
 
 
 def places(city: Any, state: Any, countries: Any) -> list | None:
@@ -1010,107 +1064,10 @@ def choose(condition: Any, when_true: Any, when_false: Any) -> Any:
     return when_true if condition else when_false
 
 
-def e164_digits(v: Any) -> str | None:
-    """`+44 7790 606023` or `0044…` → `447790606023`; None for a number not written internationally.
-
-    Digits alone are never trusted: a national `6175551212` reads as a `61` (Australian) number."""
-    if not isinstance(v, str):
-        return None
-    s = v.strip()
-    if s.startswith("+"):
-        digits = re.sub(r"\D", "", s)
-    elif s.startswith("00"):
-        digits = re.sub(r"\D", "", s)[2:]
-    else:
-        return None
-    return digits if 7 <= len(digits) <= 15 else None
-
-
-# ITU country calling codes are prefix-free: one digit for 1 and 7, these two-digit codes, and
-# three digits for every other country.
-_CC2 = frozenset({"20", "27", "30", "31", "32", "33", "34", "36", "39", "40", "41", "43", "44", "45", "46",
-                  "47", "48", "49", "51", "52", "53", "54", "55", "56", "57", "58", "60", "61", "62", "63",
-                  "64", "65", "66", "81", "82", "84", "86", "90", "91", "92", "93", "94", "95", "98"})
-
-
-def calling_code(v: Any) -> str | None:
-    """`+44 7790 606023` → `44`, `+1 617…` → `1`: the country calling code of an international
-    number (shared by every country of one plan, so `1` is the US, Canada and the Caribbean)."""
-    digits = e164_digits(v)
-    if digits is None:
-        return None
-    if digits[0] in "17":
-        return digits[0]
-    return digits[:2] if digits[:2] in _CC2 else digits[:3]
-
-
 def key(obj: Any, name: Any) -> Any:
     """`key(queryParams, 'phone.country_hint')`: one entry by its whole name, for parameter names
     that contain a dot (a path would read it as nesting)."""
     return obj.get(name) if isinstance(obj, dict) and isinstance(name, str) else None
-
-
-# A national number is trusted only with a country whose numbering plan it fits exactly.
-_NATIONAL_PLANS = {"US": ("1", re.compile(r"[2-9]\d{9}")), "CA": ("1", re.compile(r"[2-9]\d{9}"))}
-
-
-def with_country_code(v: Any, country: Any) -> Any:
-    """`6175550142` or `(617) 555-0142` with country `US` → `+16175550142`; anything else comes back unchanged.
-
-    Only national digits (spaces, `-`, `.` and parentheses aside) that fit the plan of a country in
-    `_NATIONAL_PLANS` are rewritten."""
-    plan = _NATIONAL_PLANS.get(country.strip().upper()) if isinstance(country, str) else None
-    digits = re.sub(r"[\s\-.()]", "", v) if isinstance(v, str) else ""
-    if plan is None or not plan[1].fullmatch(digits):
-        return v
-    return f"+{plan[0]}{digits}"
-
-
-# Calling codes whose national numbers never begin with 0: there a 0 written after the code is the
-# national trunk prefix. Italy (39) and the other plans that keep a leading 0 are left out.
-_TRUNK_ZERO = frozenset({"27", "31", "32", "33", "41", "43", "44", "46", "49", "61", "64", "91", "353"})
-
-
-def drop_trunk_zero(v: Any) -> Any:
-    """`+330612345678` or `+44 (0)20 7946 0000` → `+33612345678`, `+442079460000`: an international
-    number that keeps its national trunk 0 after the country code, rewritten without it. Only for
-    the calling codes in `_TRUNK_ZERO`; anything else comes back unchanged."""
-    code = calling_code(v)
-    if code not in _TRUNK_ZERO:
-        return v
-    rest = e164_digits(v)[len(code):]
-    return f"+{code}{rest[1:]}" if rest.startswith("0") else v
-
-
-_NANP = re.compile(r"[2-9]\d{2}[2-9]\d{6}")
-_NANP_TOLL_FREE = frozenset({"800", "833", "844", "855", "866", "877", "888"})
-_EXTENSION = re.compile(r"\s*(?:ext\.?|x|#)\s*\d+\s*$", re.I)
-
-
-def off_plan(v: Any, country: Any = None) -> bool:
-    """True when a number cannot be a subscriber line under the North American plan: without ten
-    national digits that fit it (`+1 665 054 7370`, `+1 123 456 7890`), or on the unassigned 555
-    exchange (`+1 514 555 5555`). A number is judged when it is written with `+1`, or is bare
-    digits beside a `country` of `US` or `CA`; any other number is not this plan's to judge. An
-    extension (`x123`, `ext. 4`, `#5`) is left out. Not judged: the 555-0100 to 555-0199 block,
-    reserved for examples, and 555 under a toll-free area code."""
-    if not isinstance(v, str):
-        return False
-    v = _EXTENSION.sub("", v)
-    digits = e164_digits(v)
-    if digits is not None:
-        if digits[0] != "1":
-            return False
-        national = digits[1:]
-    elif isinstance(country, str) and country.strip().upper() in _NATIONAL_PLANS:
-        national = re.sub(r"[\s\-.()]", "", v)
-        if not national.isdigit():
-            return False
-    else:
-        return False
-    if not _NANP.fullmatch(national):
-        return True
-    return national[3:6] == "555" and national[6:8] != "01" and national[:3] not in _NANP_TOLL_FREE
 
 
 def first_on_plan(items: Any, path: Any) -> str | None:
@@ -1118,21 +1075,7 @@ def first_on_plan(items: Any, path: Any) -> str | None:
     does not rule out, or None when no item carries one."""
     if not isinstance(items, list) or not isinstance(path, str):
         return None
-    for item in items:
-        number = get_path(item, path)
-        if isinstance(number, str) and number.strip() and not off_plan(number):
-            return number
-    return None
-
-
-# An Instagram handle in page text: `instagram.com/<handle>` anywhere, or `@<handle>` on a page that
-# mentions Instagram (elsewhere an @ is as likely an X or TikTok handle). Not after a word or a dot, so
-# an email address is no handle.
-_IG_HANDLE = re.compile(r"(?:instagram\.com/|(?<![\w.@])@)([A-Za-z0-9_](?:[A-Za-z0-9_.]{0,28}[A-Za-z0-9_])?)")
-_IG_LINK_ONLY = re.compile(r"instagram\.com/")
-# Instagram's own paths, which look like handles after `instagram.com/`.
-_IG_RESERVED = {"p", "reel", "reels", "explore", "stories", "accounts", "tv", "about", "developer", "legal",
-                "direct", "instagram", "web", "help", "privacy", "terms"}
+    return first_usable(get_path(item, path) for item in items)
 
 
 def current_role(history: Any) -> dict | None:
@@ -1236,26 +1179,9 @@ def instagram_handles(results: Any) -> list | None:
     the site it came from."""
     if not isinstance(results, list):
         return None
-    rows, seen = [], set()
-    for r in results:
-        if not isinstance(r, dict):
-            continue
-        text = " ".join(t for t in (r.get("highlights") or []) if isinstance(t, str))
-        on_instagram = "instagram" in (text + " " + str(r.get("url") or "")).lower()
-        for m in _IG_HANDLE.finditer(text):
-            if not on_instagram and not _IG_LINK_ONLY.match(text, m.start()):
-                continue
-            handle = m.group(1)
-            # An all-digit handle is a real account (`instagram.com/433`) only in a link; after an @
-            # it is as likely a number in prose.
-            if (handle.lower() in _IG_RESERVED or handle.lower() in seen
-                    or (handle.isdigit() and not _IG_LINK_ONLY.match(text, m.start()))):
-                continue
-            seen.add(handle.lower())
-            around = " ".join(text[max(0, m.start() - 40):m.end() + 100].split())
-            rows.append({"username": handle, "url": f"https://www.instagram.com/{handle}/",
-                         "biography": around, "matched_from": host(r.get("url"))})
-    return rows
+    return [{"username": handle, "url": f"https://www.instagram.com/{handle}/",
+             "biography": around, "matched_from": host(r.get("url"))}
+            for r, handle, around in instagram_mentions(results)]
 
 
 def count_with(items: Any, path: Any) -> int | None:
@@ -1301,18 +1227,30 @@ def comparable_host(value: Any) -> str | None:
     return h if "." in h and "*" not in h and not h.startswith(".") else None
 
 
-def _breadcrumb_on_site(sites: list[tuple[str, str]], breadcrumb: Any, *, strict: bool = False) -> bool | None:
-    """Google display labels can confirm a path but cannot rule one out. Only a complete URL can."""
+def _is_google_goto(h: str, path: str) -> bool:
+    return h == "google.com" and (path == "/goto" or path.startswith("/goto/"))
+
+
+def _breadcrumb_link(breadcrumb: Any) -> tuple[str, str, str] | None:
+    """The leading URL of a result's breadcrumb as (URL as written, host, path), or None when the
+    breadcrumb is other text or its host is cut."""
     if not isinstance(breadcrumb, str) or not breadcrumb.lower().startswith(("https://", "http://")):
         return None
-    head, *labels = breadcrumb.split("›")
-    token = head.split(maxsplit=1)[0]
+    token = breadcrumb.split("›", 1)[0].split(maxsplit=1)[0]
     try:
         h, path = host_path(token)
     except ValueError:
         return None
-    if not h or "..." in h or "…" in h:
+    return (token, h, path) if h and "..." not in h and "…" not in h else None
+
+
+def _breadcrumb_on_site(sites: list[tuple[str, str]], breadcrumb: Any, *, strict: bool = False) -> bool | None:
+    """Google display labels can confirm a path but cannot rule one out. Only a complete URL can."""
+    link = _breadcrumb_link(breadcrumb)
+    if link is None:
         return None
+    token, h, path = link
+    head, *labels = breadcrumb.split("›")
     if strict:
         h = comparable_host(h)
         if not h:
@@ -1338,7 +1276,7 @@ def result_on_site(sites: list[tuple[str, str]], url: Any, breadcrumb: Any = Non
         h, path = host_path(url)
     except ValueError:
         return None
-    if h == "google.com" and (path == "/goto" or path.startswith("/goto/")):
+    if _is_google_goto(h, path):
         return _breadcrumb_on_site(sites, breadcrumb, strict=strict)
     if "/url?" in url and (strict or path == "/url"):
         return None
@@ -1347,6 +1285,30 @@ def result_on_site(sites: list[tuple[str, str]], url: Any, breadcrumb: Any = Non
         if not h or "%" in url:
             return None
     return any(on_site(site, (h, path)) for site in sites)
+
+
+def _row_link(row: dict) -> str | None:
+    return next((row[k] for k in ("url", "link", "href") if isinstance(row.get(k), str) and row[k]), None)
+
+
+_FULL_HOST = re.compile(r"(?:[\w-]+\.)+(?:xn--[a-z0-9-]+|[^\W\d_]{2,})")
+
+
+def goto_destinations(rows: Any) -> list[dict[str, Any]]:
+    """`{index, host}` for each row whose link is a Google /goto link and whose breadcrumb starts
+    with a URL on a complete host. Any other row is left out: its site is unknown or in its link."""
+    found = []
+    for i, row in enumerate(rows if isinstance(rows, list) else []):
+        link = _row_link(row) if isinstance(row, dict) else None
+        try:
+            if link is None or not _is_google_goto(*host_path(link)):
+                continue
+        except ValueError:
+            continue
+        shown = _breadcrumb_link(row.get("breadcrumb"))
+        if shown and not set("@\\") & set(shown[0].split("/", 3)[2]) and _FULL_HOST.fullmatch(shown[1]):
+            found.append({"index": i, "host": shown[1]})
+    return found
 
 
 def no_result_on_site(q: Any, rows: Any) -> bool:
@@ -1361,8 +1323,7 @@ def no_result_on_site(q: Any, rows: Any) -> bool:
     off_site = False
     for row in rows:
         if isinstance(row, dict):
-            link = next((row[k] for k in ("url", "link", "href") if isinstance(row.get(k), str) and row[k]), None)
-            match = result_on_site(sites, link, row.get("breadcrumb"))
+            match = result_on_site(sites, _row_link(row), row.get("breadcrumb"))
             if match is True:
                 return False
             if match is False:
@@ -1371,13 +1332,6 @@ def no_result_on_site(q: Any, rows: Any) -> bool:
 
 
 _QUOTED = re.compile(r'"([^"]{2,})"|\u201c([^\u201d]{2,})\u201d')
-
-
-def _fold(text: str) -> str:
-    """Lowercase, accents stripped, punctuation to spaces: `Café-Société` and `cafe societe` meet."""
-    import unicodedata
-    t = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode().lower()
-    return " ".join(re.sub(r"[^a-z0-9]+", " ", t).split())
 
 
 def _strings(v: Any) -> list[str]:
@@ -1400,12 +1354,12 @@ def quoted_absent(q: Any, rows: Any) -> bool:
     `-intitle:"jobs"`) is not asked for. A question with no quoted phrase, or no rows, is never judged."""
     if not isinstance(q, str) or not isinstance(rows, list) or not rows:
         return False
-    phrases = [_fold(m.group(1) or m.group(2)) for m in _QUOTED.finditer(q)
+    phrases = [fold(m.group(1) or m.group(2)) for m in _QUOTED.finditer(q)
                if not re.search(r"\S*$", q[:m.start()]).group().startswith("-")]
     phrases = [p for p in phrases if p]
     if not phrases:
         return False
-    texts = [" " + _fold(" ".join(_strings(r))) + " " for r in rows if isinstance(r, dict)]
+    texts = [" " + fold(" ".join(_strings(r))) + " " for r in rows if isinstance(r, dict)]
     if not texts:
         return False
     if len(set(phrases)) > 1 and not re.search(r"(?<!\S)OR(?!\S)", _QUOTED.sub(" ", q)):
@@ -1413,34 +1367,6 @@ def quoted_absent(q: Any, rows: Any) -> bool:
     return not any(" " + p + " " in t for p in phrases for t in texts)
 
 
-_LOCALE_SEGMENT = re.compile(r"[a-z]{2}(?:[-_][a-z]{2})?")
-
-
-def lost_path(requested: Any, final: Any) -> bool:
-    """True when the page asked for had a path but the provider ended on the site's home page: the
-    root, or one locale segment (`/`, `/en`, `/en-us/`). A provider that reports where it finally
-    read the page names both fields in its miss rule, so a redirect to a storefront or a sign-in
-    root is not taken for the page. Missing either address is never a loss."""
-    from urllib.parse import urlsplit
-    if not isinstance(requested, str) or not isinstance(final, str) or not requested or not final:
-        return False
-    asked = [s for s in urlsplit(requested).path.split("/") if s]
-    ended = [s for s in urlsplit(final).path.split("/") if s]
-    if not asked or len(ended) > 1:
-        return False
-    if ended and not _LOCALE_SEGMENT.fullmatch(ended[0].lower()):
-        return False
-    return len(asked) > len(ended)
-
-
-def http_error(v: Any) -> bool:
-    """True when `v` is an HTTP error status, 400 to 599 (an int or a numeric string). A provider that
-    answers 200 while reporting the TARGET's own status in the body names that field in its miss rule,
-    so the target's error page is not an extracted page."""
-    try:
-        return 400 <= int(v) <= 599
-    except (TypeError, ValueError):
-        return False
 
 
 def x_post_id(v: Any) -> str | None:
@@ -1495,178 +1421,6 @@ def reddit_post_id(v: Any) -> str | None:
     return f"t3_{m.group(1).lower()}" if m else None
 
 
-_URL = re.compile(r"(?:https?:)?//\S+|www\.\S+", re.I)
-_WALL_READ_MAX = 20_000    # characters of text: a wall is never this long, so a longer page is not read further
-_WALL_SCAN_MAX = 256_000   # characters plus one per node, links and markup included, before the page is left unjudged
-_WALL_NODES_MAX = 50_000   # values visited, strings or not, before the page is left unjudged
-_WALL_URL_MAX = 4096       # a longer string is not a bare link
-_WALL_CHARS_MAX = 1000     # a wall page is short: past this, a phrase is the page talking about it
-_WALL_GENERIC_WORDS = 25   # two common phrases decide only on a page this short, or a real page saying them stays a page
-_WALL_GENERIC_ONE = 15     # one common phrase decides only on a page shorter still
-# Said only by an interstitial (a captcha or a browser check standing in for the page).
-_WALL_PHRASES = tuple(_fold(p) for p in (
-    "verify you are human", "verify that you are human", "verifying you are human",
-    "confirm you are human", "confirm you are a human", "prove you are human",
-    "recaptcha requires verification", "complete the captcha", "solve the captcha",
-    "checking your browser", "pardon our interruption", "complete the security check",
-    "needs to review the security of your connection", "click the button below to continue shopping"))
-# Also said by real pages (a profile with a sign-in line, a form with "I'm not a robot").
-_WALL_GENERIC = tuple(_fold(p) for p in (
-    "are you a robot", "not a robot", "human verification", "security checkpoint", "verify your browser",
-    "attention required", "access to this page has been denied", "you have been blocked", "request was blocked",
-    "access denied", "access restricted", "enable javascript", "enable js", "javascript is disabled",
-    "javascript is required", "turn on javascript", "enable cookies", "cookies are disabled",
-    "cookies must be enabled", "accept cookies to continue", "sign in to continue", "log in to continue",
-    "login to continue", "sign in to view", "log in to view", "sign up to view", "join to view",
-    "create an account to", "create a free account to", "you must be logged in", "please log in",
-    "please sign in"))
-_WALL_SECONDARY = (_fold("forgot password"),)   # counted only beside a common phrase, never alone
-
-
-def _wall_page_one(page: Any, budget: list[int]) -> bool:
-    parts, size = [], 0
-    stack = [iter((page,))]
-    while stack:
-        v = next(stack[-1], _MISSING)
-        if v is _MISSING:
-            stack.pop()
-            continue
-        budget[0] += 1
-        budget[1] += len(v) + 1 if isinstance(v, str) else 1
-        if budget[0] > _WALL_NODES_MAX or budget[1] > _WALL_SCAN_MAX:
-            return False
-        if isinstance(v, (dict, list)):
-            if budget[0] + len(v) > _WALL_NODES_MAX:   # every item would be visited: stop before it
-                return False
-            stack.append(iter(v.values() if isinstance(v, dict) else v))
-        elif isinstance(v, str):
-            if v[:64].lstrip().startswith("<") or (len(v) <= _WALL_URL_MAX and _URL.fullmatch(v.strip())):
-                continue
-            size += len(v)
-            if size > _WALL_READ_MAX:
-                return False
-            parts.append(v)
-    if not parts:
-        return False
-    raw = _URL.sub(" ", " ".join(parts)).strip()
-    if not raw or raw[:1] in ("{", "["):
-        return False
-    text = f" {_fold(raw)} "
-    if len(raw) <= _WALL_CHARS_MAX and any(f" {p} " in text for p in _WALL_PHRASES):
-        return True
-    said = sum(f" {p} " in text for p in _WALL_GENERIC)
-    if not said:
-        return False
-    said += sum(f" {p} " in text for p in _WALL_SECONDARY)
-    words = len(re.findall(r"\w+", raw))
-    return words < (_WALL_GENERIC_WORDS if said > 1 else _WALL_GENERIC_ONE)
-
-
-def wall_page(page: Any) -> bool:
-    """True when an extracted page (a page object, its text, or a non-empty list whose items are
-    all walls) is not content: its text, links and markup left out, says it is a wall. An
-    interstitial's phrase (a captcha, a browser check) decides on a page of at most 1,000
-    characters; phrases real pages also carry (sign in to view, not a robot, access denied, enable
-    JavaScript or cookies) only on a short page: two of them under twenty-five words, one alone
-    under fifteen. A short answer is not a wall for
-    being short ("OK", an address, a price). A structured answer (text starting with `{` or `[`), a
-    page past 20,000 characters of text, 256,000 characters in all or 50,000 values (never read
-    further) and a blank page are never walls: emptiness is the row's own miss rule."""
-    if isinstance(page, list):
-        if not page or len(page) > _WALL_NODES_MAX:
-            return False
-        budget = [0, 0]
-        return all(_wall_page_one(item, budget) for item in page)
-    return _wall_page_one(page, [0, 0])
-
-
-# An error document standing in for the page (a CDN's refusal, a browser's own error page) gives
-# these words a line of their own; a page that discusses the error writes them inside a sentence.
-_ERROR_LINE = re.compile(r"(?:error )?(?:the request could not be satisfied|http error [45]\d\d)")
-_ERROR_PAGE_NODES_MAX = 200
-
-
-def error_page(page: Any) -> bool:
-    """True when an extracted page (its text, or a page object) is the target's own error document
-    relayed as content: at most 1,000 characters of text, bare links left out, with a line that is
-    only an error document's words ("The request could not be satisfied", "HTTP ERROR 403"). For a
-    provider that answers 200 and reports no target status; a larger or deeper answer is a page."""
-    lines, size, seen, stack = [], 0, 0, [page]
-    while stack:
-        v = stack.pop()
-        seen += 1
-        if seen > _ERROR_PAGE_NODES_MAX:
-            return False
-        if isinstance(v, dict):
-            stack.extend(v.values())
-        elif isinstance(v, list):
-            stack.extend(v)
-        elif isinstance(v, str) and not _URL.fullmatch(v.strip()):
-            size += len(v)
-            if size > _WALL_CHARS_MAX:
-                return False
-            lines.extend(v.splitlines())
-    return any(_ERROR_LINE.fullmatch(_fold(line)) for line in lines)
-
-
-def _field_empty(v: Any, budget: list[int]) -> bool:
-    if v in (None, "", [], {}):
-        return True
-    if isinstance(v, str):
-        if not v[0].isspace():
-            return False
-        budget[1] += len(v) + 1
-        return budget[1] <= _WALL_SCAN_MAX and v.isspace()
-    if isinstance(v, list):
-        for x in v:
-            budget[0] += 1
-            if budget[0] > _WALL_NODES_MAX:
-                return False
-            if x is None or x == "":
-                continue
-            if not isinstance(x, str) or not x[0].isspace():
-                return False
-            budget[1] += len(x) + 1
-            if budget[1] > _WALL_SCAN_MAX or not x.isspace():
-                return False
-        return True
-    return False
-
-
-def pages_miss(pages: Any, *fields: str) -> bool:
-    """True when `pages` has no usable page: not a non-empty list, or every item is empty across
-    `fields`, a wall page, or (when an arg is written `requested->final`) a `lost_path` redirect.
-    Shares one wall_page scan budget across the batch and leaves oversized batches unjudged."""
-    if not isinstance(pages, list) or not pages:
-        return True
-    if len(pages) > _WALL_NODES_MAX:
-        return False
-    redirect = None
-    text_fields = []
-    for f in fields:
-        if isinstance(f, str) and "->" in f:
-            req, fin = f.split("->", 1)
-            redirect = (req, fin)
-        elif isinstance(f, str):
-            text_fields.append(f)
-    budget = [0, 0]
-    for item in pages:
-        if not isinstance(item, dict):
-            budget[0] += 1
-            continue
-        if redirect and lost_path(item.get(redirect[0]), item.get(redirect[1])):
-            budget[0] += 1
-            continue
-        if text_fields and all(_field_empty(item.get(k), budget) for k in text_fields):
-            budget[0] += 1
-            continue
-        if not _wall_page_one(item, budget):
-            return False
-        if budget[0] > _WALL_NODES_MAX or budget[1] > _WALL_SCAN_MAX:
-            return False
-    return budget[0] <= _WALL_NODES_MAX and budget[1] <= _WALL_SCAN_MAX
-
-
 def starts_with(v: Any, prefix: Any) -> bool:
     return isinstance(v, str) and prefix is not None and v.startswith(str(prefix))
 
@@ -1675,7 +1429,8 @@ TRANSFORMS = {"values": values, "get": get_path, "null_if": null_if, "choose": c
               "assistant_text_block": assistant_text_block,
               "dfs_country": dfs_country, "dfs_keyword": dfs_keyword, "dfs_keyword_text": dfs_keyword_text,
               "dfs_location": dfs_location, "seranking_source": seranking_source, "lower": lower, "upper": upper,
-              "list": as_list, "first": first, "union": union, "items": items, "objs": objs, "conds": conds, "all_of": all_of, "add": add, "industry_v1": industry_v1, "industry_v1_all": industry_v1_all, "places": places, "long_words": long_words, "ampersand": ampersand, "semicolons": semicolons, "slug": slug, "size_bands": size_bands, "company_text": company_text, "tca_filters": tca_filters, "at_least": at_least, "at_most": at_most, "ceil_to": ceil_to, "zero_based": zero_based,
+              "list": as_list, "first": first, "union": union, "items": items, "objs": objs, "conds": conds, "all_of": all_of, "add": add, "industry_v1": industry_v1, "industry_v1_all": industry_v1_all, "hunter_industry": hunter_industry, "hunter_industry_all": hunter_industry_all,
+              "leadocean_industry": leadocean_industry, "leadocean_industry_all": leadocean_industry_all, "places": places, "long_words": long_words, "ampersand": ampersand, "semicolons": semicolons, "slug": slug, "size_bands": size_bands, "company_text": company_text, "tca_filters": tca_filters, "at_least": at_least, "at_most": at_most, "ceil_to": ceil_to, "zero_based": zero_based,
               "linkedin_handle": linkedin_handle, "linkedin_url": linkedin_url,
               "x_post_id": x_post_id, "linkedin_job_id": linkedin_job_id, "reddit_post_id": reddit_post_id,
               "instagram_post_url": instagram_post_url,

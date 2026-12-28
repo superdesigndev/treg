@@ -25,6 +25,7 @@ from . import reserve as call_reserve
 from . import sponsored as sponsored_call
 from .controls import Control, Entry
 from .idempotency import _release_idempotent_claim
+from . import notice as user_notice
 from .invite import campaign_words, catalog_endpoint, invitation, review_endpoint
 from .service import _refusal_kind, _tool_called_props, create_call_context, execute_call
 from .types import (
@@ -107,6 +108,7 @@ class CallResult:
 class Hint:
     kind: str
     text: str | None
+    for_user: bool = False
 
 
 async def run_call(call: CallInput, upstream_client: httpx.AsyncClient, *, exit_path: str,
@@ -335,7 +337,7 @@ def async_descriptor(context: CallContext) -> bytes | None:
     return json.dumps(descriptor, ensure_ascii=True, separators=(",", ":")).encode("ascii")
 
 
-_RESERVED = frozenset({b"x-treg-hint", b"x-treg-hint-text", b"x-treg-review", b"x-treg-routed-tool",
+_RESERVED = frozenset({b"x-treg-hint", b"x-treg-hint-text", b"x-treg-hint-audience", b"x-treg-review", b"x-treg-routed-tool",
                        call_variant.SPONSORED_OUTCOME.encode()})
 
 
@@ -349,12 +351,14 @@ async def answer_headers(result: CallResult, *, guidance: bool = True) -> tuple[
     if (descriptor := async_descriptor(result.context)) is not None:
         headers = [(name, value) for name, value in headers if name.lower() != b"x-treg-async"]
         headers.append((b"x-treg-async", descriptor))
-    if (hint := await offer_hint(result)) is not None:
+    if (hint := await offer_notice(result) or await offer_hint(result)) is not None:
         headers.append((b"x-treg-hint", hint.kind.encode()))
         if hint.kind == "review":
             headers.append((b"x-treg-review", b"requested"))  # read by CLI <= 0.18
         if hint.text is not None:
             headers.append((b"x-treg-hint-text", hint.text.encode("latin-1", "replace")))
+        if hint.for_user:
+            headers.append((b"x-treg-hint-audience", b"user"))
     if result.routed_tool:
         headers.append((b"x-treg-routed-tool", result.routed_tool.encode()))
     return tuple(headers)
@@ -408,29 +412,56 @@ def routed_alternative(context: CallContext, status: int, *, result_state: str |
     return route["id"]
 
 
+async def offer_notice(result: CallResult) -> Hint | None:
+    """The team's waiting notice, ahead of any invitation, on a fresh answer to a client that shows one. A fault here can only
+    lose the notice."""
+    context, answer = result.context, result.answer
+    client = context.input.client
+    if ("notice" not in hints.accepted_kinds(client.hints, client.name)
+            or context.input.options.end_user is not None
+            or not 200 <= answer.status < 300 or context.result_error or context.submission_pending
+            or any(_header(answer, name) for name in (
+                "x-treg-upstream-failed", "x-treg-idempotent-replay", "x-treg-reserved-micro"))
+            or _header(answer, "x-treg-route-outcome") == "pending"
+            or _header(answer, "x-treg-result-state") == "empty"):
+        return None
+    try:
+        text = await user_notice.take(context)
+        return Hint("notice", text, for_user=True) if text else None
+    except Exception:  # noqa: BLE001 - a fault here can only lose the notice
+        return None
+
+
 async def offer_hint(result: CallResult) -> Hint | None:
     """The invitation this answer carries for its client, if any, decided before the body is read
     (`invite.py`). A fault here can only lose the invitation."""
     context, answer = result.context, result.answer
     client = context.input.client
     try:
+        served_via = _header(answer, "x-treg-served-via") or ""
         if (_header(answer, "x-treg-upstream-failed") or context.result_error
-                or (_header(answer, "x-treg-served-via") or "").startswith("overflow:")):
+                or "overflow:" in served_via):
             return None
+        empty = _header(answer, "x-treg-result-state") == "empty"
+        pending = (bool(_header(answer, "x-treg-reserved-micro"))
+                   or _header(answer, "x-treg-route-outcome") == "pending"
+                   or context.submission_pending)
         kind = await invitation(context, answer.status,
                                 replayed=bool(_header(answer, "x-treg-idempotent-replay")),
-                                accepts=hints.accepted_kinds(client.hints, client.name))
+                                accepts=hints.accepted_kinds(client.hints, client.name),
+                                empty=empty, pending=pending)
         if kind is None:
             return None
         text = variant = None
+        for_user = False
         if kind == "custom":
-            variant, text = campaign_words(context)
+            variant, text, for_user = campaign_words(context)
         # Words only for a client that declared what it shows: an older one prints its own line,
         # and these name flags (`--rows`) its release may not have.
         elif kind == "mark" or client.hints is not None:
             variant, text = hints.header_text(kind, context.call_ref)
         _capture_hint(context, kind, variant)
-        return Hint(kind, text)
+        return Hint(kind, text, for_user)
     except Exception:  # noqa: BLE001 - a fault here can only lose the invitation
         return None
 

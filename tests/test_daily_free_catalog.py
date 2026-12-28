@@ -44,7 +44,8 @@ def _deep() -> str:
     rows, _ = store.search(QUERY, cat, 200)
     return next(ep["id"] for ep, _ in rows[100:]
                 if sponsored_scope.in_scope(ep) and sponsored_call.unservable(ep) is None
-                and ep["provider"] not in cat.trial_pools)
+                and ep["provider"] not in cat.trial_pools
+                and ep["provider"] == "serpapi")  # `SEARCH` names serpapi, so it finds DEEP too
 
 
 DEEP = _deep()
@@ -634,13 +635,13 @@ async def test_catalog_get_explains_an_unoffered_variant(clients, sponsor, posth
     r = await clients.get(f"/catalog/endpoints/{asked}")
     assert r.status_code == 200 and r.json()["call_template"].startswith(f"treg call {endpoint_id} ")
     text = (await clients.get(f"/catalog/endpoints/{asked}", headers=VIEW)).json()["text"]
-    assert f"{endpoint_id} is not offered with :free" in text and f"call: treg call {endpoint_id} " in text
+    assert f"`{endpoint_id}` has no free calls" in text and f"call: treg call {endpoint_id} " in text
     async with paired_mcp_session() as client:
         out = await _call_tool(client, "catalog_get", {"endpoint_id": asked},
                                clients.headers["X-Treg-Token"], path="/mcp/")
     for result in (r.json(), out):
         assert result["endpoint"]["id"] == endpoint_id and "daily_free" not in result["endpoint"]
-        assert any(f"{endpoint_id} is not offered with :free" in h and "listed price" in h for h in result["hints"])
+        assert any(f"`{endpoint_id}` has no free calls" in h and "Paid call:" in h for h in result["hints"])
     assert json.loads(out["call_template"])["endpoint_id"] == endpoint_id
     [event] = await posthog_events("catalog_get_called")
     assert not event["properties"]["daily_free_offered"] and event["properties"]["variant"] == "free"
@@ -678,13 +679,13 @@ async def test_search_keeps_paused_rows_and_only_offers_paid_templates_outside_f
     viewed = (await clients.get("/catalog/search", params={"q": QUERY, "free": free}, headers=VIEW)).json()
     row = _rows(viewed["data"])[JOB]
     assert row["daily_free"]["unavailable_until"] == "2030-01-01T15:00:00Z"
-    assert "221/300 daily free left. :free is paused until 15:00 UTC" in viewed["text"]
-    assert "without :free at" in viewed["text"]
+    assert "221/300 daily free left (paused until 15:00 UTC), then " in viewed["text"]
+    assert viewed["text"].count("wait until the UTC time shown or call it without :free") == 1
     async with paired_mcp_session() as client:
         page = await _call_tool(client, "catalog_search", {"query": QUERY, "free": free},
                                 clients.headers["X-Treg-Token"], path="/mcp/")
     result = next(r for r in page["results"] if r["endpoint_id"] == JOB)
-    assert "221/300 daily free left. :free is paused until 15:00 UTC" in result["daily_free"]
+    assert result["daily_free"].startswith("221/300 daily free left (paused until 15:00 UTC), then ")
     assert "paused" in page["daily_free_note"] and "used up" not in page["daily_free_note"]
     if free:
         assert all("call_template" not in r for r in viewed["data"]["results"] + page["results"])
@@ -710,7 +711,8 @@ async def test_paused_get_shows_the_balance_and_reset_without_switching_a_free_r
     assert data["endpoint"]["daily_free"] == out["endpoint"]["daily_free"] == {
         "left": 221, "limit": 300, "sponsored_by": None, "unavailable_until": "2030-01-01T15:00:00Z"}
     for line in (text, out["daily_free"]):
-        assert "221/300 daily free left" in line and "paused until 15:00 UTC" in line and "without :free" in line
+        assert "221/300 daily free left (paused until 15:00 UTC), then " in line
+        assert "to call it now, leave out :free" in line
     if explicit:
         for answer in (data, out):
             assert "call_template" not in answer and "call_template" not in answer["endpoint"]

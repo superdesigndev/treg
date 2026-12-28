@@ -31,13 +31,13 @@ import re
 import subprocess
 import sys
 import time
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, date, datetime
 from decimal import Decimal
 from pathlib import Path
 
 import yaml
-from treg.domain.catalog.schema import spelling
 
 ROOT = Path(__file__).resolve().parent.parent
 CATALOG = ROOT / "src" / "treg" / "catalog"
@@ -186,10 +186,8 @@ def carry_verification(provider: str, endpoints: list[dict], *, carry_capability
     route itself (method + path) still matches — a route that moved is a different endpoint and
     its old result means nothing.
 
-    When enabled, a carried `capability` brings its `platform` with it: the validator requires platform ==
-    the capability's first segment, and review sometimes refines the ingest guess (e.g. douyin ->
-    douyin-xingtu, tiktok -> tiktok-shop), so regenerating the guess over the reviewed platform
-    would break validation on the next run.
+    When enabled, a carried `capability` decides the row's platform (its first segment): review
+    sometimes refines the ingest guess (e.g. douyin -> douyin-xingtu, tiktok -> tiktok-shop).
 
     A stamp carries its `test_request` with it. The generated request is our best guess from the
     docs; a request stamped `verified` is one we watched succeed, including the case where the
@@ -198,10 +196,8 @@ def carry_verification(provider: str, endpoints: list[dict], *, carry_capability
     learn what the file already knew. `--refresh` re-fetches the docs; re-verifying is what
     replaces a proven request, not re-ingesting.
 
-    A generated `cost.note` is the exception inside a carried `cost`: it describes today's rate
-    card, so the fresh one is written over the carried one. With `fresh_price_note` the same holds
-    for a carried v2 `price` (AnyAPI's note names its sources and failover ceiling); every other
-    provider keeps its reviewed `price` whole, note included.
+    A provider keeps its reviewed `price` whole, note included. With `fresh_price_note` the fresh
+    note is written over the carried one (AnyAPI's names its sources and failover ceiling).
     """
     old_file = CATALOG / f"{provider}.extended.yaml"
     old = ({ep["id"]: ep for ep in (yaml.safe_load(old_file.read_text()) or {}).get("endpoints") or []}
@@ -218,15 +214,13 @@ def carry_verification(provider: str, endpoints: list[dict], *, carry_capability
         if not prev or prev.get("method") != ep.get("method") or prev.get("path") != ep.get("path"):
             place_added(ep)
             continue
-        fresh_notes = {key: ep[key].get("note") for key in (("cost", "price") if fresh_price_note else ("cost",))
-                       if isinstance(ep.get(key), dict)}
+        fresh_note = (ep.get("price") or {}).get("note") if fresh_price_note else None
         carried_fields = [
             "verified", "example_response", "unverified", "name", "kind", "platform_blocked", "platform_account",
-            # Reviewed per-row facts no spec carries: a price read from the provider's own bill
-            # (`cost`, the verifier's `observed_cost`), the success rule (`expect`), why a row
+            # Reviewed per-row facts no spec carries: the outcome and settle rules, why a row
             # cannot be tested, and a retired/broken `status`. Dropping them on a re-ingest
-            # silently un-prices, un-checks and un-retires rows.
-            "cost", "observed_cost", "expect", "untestable", "status",
+            # silently un-checks and un-retires rows.
+            "expect", "error", "miss", "not_found", "reserve", "settle", "bill", "untestable", "status",
             # A caller-facing caveat about the whole tool, written by a reviewer: no ingest writes one.
             "note",
             # Whether the row handles a person's data: a reviewed decision, true or false.
@@ -235,24 +229,20 @@ def carry_verification(provider: str, endpoints: list[dict], *, carry_capability
             "cache",
             # Meta publishes no machine-readable request schema or grant matrix. These contracts
             # are reviewed against its HTML docs and must survive the next deterministic ingest.
-            "authorization_method", "authorization_methods", "authorization_paths",
+            "authorization_methods", "authorization_paths",
             "required_scopes", "required_resource", "token_type",
         ]
-        if spelling(prev) == "v2":
-            # A row in the v2 spelling carries its reviewed cost and its outcome rules, which hold
-            # the miss its adapter no longer does.
-            carried_fields += ["reserve", "settle", "bill", "error", "miss", "not_found"]
-            if prev.get("price") is not None:
-                # A price and its provenance are one reviewed fact: an absent provenance inherits the
-                # provider's default and a null one opts the row out, whatever the fresh entry says.
-                ep["price"] = prev["price"]
-                if "provenance" in prev:
-                    ep["provenance"] = prev["provenance"]
-                else:
-                    ep.pop("provenance", None)
-            for key in ("price", "expect", "reserve", "settle", "bill", "error", "miss", "not_found"):
-                if key in prev and prev[key] is None:
-                    ep[key] = None  # a reviewed opt-out of the provider's default
+        if prev.get("price") is not None:
+            # A price and its provenance are one reviewed fact: an absent provenance inherits the
+            # provider's default and a null one opts the row out, whatever the fresh entry says.
+            ep["price"] = prev["price"]
+            if "provenance" in prev:
+                ep["provenance"] = prev["provenance"]
+            else:
+                ep.pop("provenance", None)
+        for key in ("price", "expect", "reserve", "settle", "bill", "error", "miss", "not_found"):
+            if key in prev and prev[key] is None:
+                ep[key] = None  # a reviewed opt-out of the provider's default
         if carry_input:
             carried_fields.append("input")
         if carry_capability:
@@ -264,12 +254,11 @@ def carry_verification(provider: str, endpoints: list[dict], *, carry_capability
                 continue
             if prev.get(field) is not None:
                 ep[field] = prev[field]
-        for key, note in fresh_notes.items():
-            if note and isinstance(ep.get(key), dict):
-                ep[key] = {**ep[key], "note": note}
-        if carry_capability and prev.get("capability") is not None and prev.get("platform"):
-            # the reviewed platform (capability's first segment) wins over the ingest guess
-            ep["platform"] = prev["platform"]
+        if fresh_note and isinstance(ep.get("price"), dict):
+            ep["price"] = {**ep["price"], "note": fresh_note}
+        if carry_capability and prev.get("capability") is not None:
+            # the reviewed capability's platform wins over the ingest guess
+            ep["platform"] = prev["capability"].split(".")[0]
         if prev.get("verified"):
             kept += 1
             if prev.get("test_request") is not None:
@@ -318,6 +307,12 @@ def write_extended(provider: str, source: dict, endpoints: list[dict], notes: li
         if ep["id"] in seen:
             raise SystemExit(f"{provider}: duplicate generated id {ep['id']}")
         seen.add(ep["id"])
+    gaps = Counter(gap for ep in endpoints if (gap := ep.pop("scope_gap", None)))
+    for gap, count in gaps.most_common():
+        print(f"  scope gap on {count} route(s): {gap}", file=sys.stderr)
+    for ep in endpoints:
+        if ep.get("capability"):
+            del ep["platform"]
     out = CATALOG / f"{provider}.extended.yaml"
     carry_note = (
         "# `capability` mappings (with their platform correction) are added later and carried across"
@@ -1378,6 +1373,8 @@ def _replicate_schema(model: dict) -> dict:
                             key=lambda item: (item[1].get("x-order", 9999), item[0])):
         field = {key: raw[key] for key in ("type", "description", "default", "minimum", "maximum", "enum")
                  if key in raw}
+        if "description" in field:
+            field["note"] = field.pop("description")
         if "minimum" in field:
             field["min"] = field.pop("minimum")
         if "maximum" in field:
@@ -1392,6 +1389,7 @@ def ingest_replicate(refresh: bool) -> tuple[Path, dict]:
     if not token:
         raise SystemExit("replicate ingest requires REPLICATE_API_TOKEN")
     headers = {"Authorization": f"Bearer {token}"}
+    ingested = "2026-09-01"
     collections: dict[tuple[str, str], tuple[dict, set[str]]] = {}
     urls = []
     for slug in ("text-to-image", "text-to-video", "image-to-video"):
@@ -1412,9 +1410,9 @@ def ingest_replicate(refresh: bool) -> tuple[Path, dict]:
         if ("POST", path) in skip:
             continue
         platform = "video-gen" if groups & {"text-to-video", "image-to-video"} else "image-gen"
+        docs_url = str(model.get("url") or f"https://replicate.com/{owner}/{name}")
         ep = {
             "id": slug_id("replicate", f"{owner}/{name}"),
-            "tier": "extended",
             "platform": platform,
             "domain": "models",
             "method": "POST",
@@ -1422,30 +1420,17 @@ def ingest_replicate(refresh: bool) -> tuple[Path, dict]:
             "name": f"{owner}/{name}"[:60],
             "summary": clean(str(model.get("description") or f"Run the official {owner}/{name} model."))[:400],
             "input": {"body": {"input": _replicate_schema(model)}, "bodyType": "json"},
-            "cost": {"type": "per_success", "value": None, "confidence": "unknown",
-                     "note": "Replicate does not expose this model's price in the collection API; the generated row is BYOK-only."},
-            "docs_url": str(model.get("url") or f"https://replicate.com/{owner}/{name}"),
+            "price": {"value": None,
+                      "note": "Replicate does not expose this model's price in the collection API; the generated row is BYOK-only."},
+            "provenance": {"source": "docs", "source_url": docs_url, "checked": ingested, "confidence": "unknown"},
+            "docs_url": docs_url,
         }
         endpoints.append(ep)
-    async_default = {
-        "id_from": "id",
-        "poll": {"url_from": "urls.get", "url_hosts": ["api.replicate.com"]},
-        "status": {"path": "status", "success": ["succeeded"],
-                   "failure": ["failed", "canceled"]},
-        "result": {"path": "output"},
-        "interval": 2,
-    }
-    out = write_extended("replicate", {"spec_urls": urls, "ingested": "2026-09-01"}, endpoints, [
+    out = write_extended("replicate", {"spec_urls": urls, "ingested": ingested}, endpoints, [
         "Generated from Replicate's maintained text-to-image, text-to-video, and image-to-video collections.",
         "Only official models are included. Input fields come from latest_version.openapi_schema.",
         "Generated rows intentionally carry no price; an unpriced row is BYOK-only.",
     ], carry_capability=False)
-    generated = yaml.safe_load(out.read_text())
-    doc = {"provider": generated["provider"], "source": generated["source"],
-           "async": async_default, "endpoints": generated["endpoints"]}
-    header, _, _ = out.read_text().partition("provider:")
-    out.write_text(header + yaml.safe_dump(doc, sort_keys=False, allow_unicode=True, width=4096))
-    one_vocabulary(out)
     return out, {"models": len(endpoints)}
 
 
@@ -1754,7 +1739,7 @@ INGESTERS = {
 # credential actually DO?". Three things are therefore different here and are worth stating once:
 #
 #   - **Scope gaps are data, not a filter.** A method whose Google/X scopes are NOT covered by what
-#     treg's OAuth apps request is still listed, carrying `scope_gap:` naming the missing scope.
+#     treg's OAuth apps request is still listed, and the run prints each missing scope.
 #     Dropping them would hide exactly the list someone needs in order to decide which scopes to
 #     add to the registered apps. Nothing generated here is callable-by-default in the way a
 #     scraper route is, so "listed" never implies "works today".
@@ -1854,7 +1839,7 @@ def _scope_gap(needed: list[str], granted: set[str]) -> str:
 
 def google_entry(
     provider: str, m: dict, *, platform: str, granted: set[str],
-    host: str = "", scope: str = "own_account", cost: dict | None = None, docs_url: str = "",
+    host: str = "", scope: str = "own_account", price: dict | None = None, docs_url: str = "",
 ) -> dict:
     """One extended entry from one discovery method.
 
@@ -1868,7 +1853,6 @@ def google_entry(
     tail = ".".join(mid.split(".")[-2:])
     entry: dict = {
         "id": slug_id(provider, mid),
-        "tier": "extended",
         "platform": platform,
         "method": str(m["httpMethod"]).upper(),
         "path": path,
@@ -1877,8 +1861,8 @@ def google_entry(
     }
     if host:
         entry["host"] = host
-    if cost:
-        entry["cost"] = cost
+    if price:
+        entry["price"] = price
     if docs_url:
         entry["docs_url"] = docs_url
     gap = _scope_gap(m.get("scopes") or [], granted)
@@ -1927,7 +1911,7 @@ def google_flat_path_params(entry: dict) -> dict:
     return entry
 
 
-FREE_QUOTA = {"type": "free", "value": 0.0, "currency": "USD", "unit": "call",
+FREE_QUOTA = {"value": "0", "currency": "USD", "unit": "call",
               "note": "no per-call charge; billed against the API's daily quota"}
 
 
@@ -1944,7 +1928,7 @@ def ingest_google_search_console(refresh: bool) -> tuple[Path, dict]:
         # the Mobile-Friendly Test declares no scope at all: it tests any public URL and merely
         # happens to be hosted here, so it is not an own-account read
         public = not (m.get("scopes") or [])
-        e = google_entry(provider, m, platform="search-console", granted=granted, cost=FREE_QUOTA,
+        e = google_entry(provider, m, platform="search-console", granted=granted, price=FREE_QUOTA,
                          scope="any_account" if public else "own_account",
                          docs_url="https://developers.google.com/webmaster-tools/v1/api_reference_index")
         if _route_key(e["method"], e["path"]) in skip:
@@ -1975,14 +1959,14 @@ def ingest_google_analytics(refresh: bool) -> tuple[Path, dict]:
     skip = core_route_keys(provider)
     endpoints, gaps, admin = [], 0, 0
     for m in google_methods(google_discovery("analyticsdata", "v1beta", refresh)):
-        e = google_entry(provider, m, platform="google-analytics", granted=granted, cost=FREE_QUOTA,
+        e = google_entry(provider, m, platform="google-analytics", granted=granted, price=FREE_QUOTA,
                          docs_url="https://developers.google.com/analytics/devguides/reporting/data/v1")
         if _route_key(e["method"], e["path"]) in skip:
             continue
         gaps += bool(e.get("scope_gap"))
         endpoints.append(e)
     for m in google_methods(google_discovery("analyticsadmin", "v1beta", refresh)):
-        e = google_entry(provider, m, platform="google-analytics", granted=granted, cost=FREE_QUOTA,
+        e = google_entry(provider, m, platform="google-analytics", granted=granted, price=FREE_QUOTA,
                          host="analyticsadmin.googleapis.com",
                          docs_url="https://developers.google.com/analytics/devguides/config/admin/v1")
         if _route_key(e["method"], e["path"]) in skip:
@@ -2005,7 +1989,7 @@ def ingest_google_analytics(refresh: bool) -> tuple[Path, dict]:
         "Every entry WITHOUT a `host:` is callable through the provisioned google-analytics tool.",
         "",
         "treg requests analytics.readonly only. Every Admin write method (create/update/delete/",
-        "archive) therefore carries `scope_gap:` naming analytics.edit — that list is the answer to",
+        "archive) needs analytics.edit, which the ingest prints as a scope gap — the answer to",
         "'which scope would make GA4 writable'.",
     ]
     return write_extended(provider, _oauth_source(
@@ -2031,7 +2015,7 @@ def ingest_google_tag_manager(refresh: bool) -> tuple[Path, dict]:
             m,
             platform="google-tag-manager",
             granted=granted,
-            cost=FREE_QUOTA,
+            price=FREE_QUOTA,
             docs_url="https://developers.google.com/tag-platform/tag-manager/api/reference/rest/v2",
         )
         google_flat_path_params(e)
@@ -2046,7 +2030,7 @@ def ingest_google_tag_manager(refresh: bool) -> tuple[Path, dict]:
         "edit.containers, edit.containerversions, and publish respectively.",
         "",
         "Methods that require tagmanager.delete.containers, tagmanager.manage.users, or",
-        "tagmanager.manage.accounts remain listed with `scope_gap:` for discoverability, but are",
+        "tagmanager.manage.accounts remain listed for discoverability, but are",
         "intentionally unavailable: treg does not request destructive container deletion or account",
         "administration access.",
     ]
@@ -2102,7 +2086,7 @@ def ingest_google_business_profile(refresh: bool) -> tuple[Path, dict]:
     for service, version, host in GBP_SERVICES:
         for m in google_methods(google_discovery(service, version, refresh)):
             e = google_entry(provider, m, platform="google-business", granted=granted,
-                             host=host, cost=FREE_QUOTA,
+                             host=host, price=FREE_QUOTA,
                              docs_url=f"https://developers.google.com/my-business/reference/{service}/rest")
             if _route_key(e["method"], e["path"]) in skip:
                 continue
@@ -2114,9 +2098,9 @@ def ingest_google_business_profile(refresh: bool) -> tuple[Path, dict]:
         if _route_key(method, path) in skip:
             continue
         endpoints.append({
-            "id": f"{provider}.v4-{slug}", "tier": "extended", "platform": "google-business",
+            "id": f"{provider}.v4-{slug}", "platform": "google-business",
             "method": method, "path": path, "summary": summary, "scope": "own_account",
-            "host": "mybusiness.googleapis.com", "cost": FREE_QUOTA,
+            "host": "mybusiness.googleapis.com", "price": FREE_QUOTA,
             "docs_url": "https://developers.google.com/my-business/reference/rest/v4/accounts.locations.reviews",
         })
     notes = [
@@ -2134,7 +2118,7 @@ def ingest_google_business_profile(refresh: bool) -> tuple[Path, dict]:
         "and are the only ones in this file not machine-derived — treat their paths with more",
         "suspicion than the rest. (The core file's two review endpoints have the same origin.)",
         "",
-        "No scope_gap anywhere: the My Business discovery documents declare no scopes at all, so",
+        "No scope gap is computed: the My Business discovery documents declare no scopes at all, so",
         "coverage cannot be computed from the spec. business.manage — what treg requests — is in",
         "practice the single scope the whole family uses. The real gate on this provider is not the",
         "scope but Google's separate Business Profile API quota grant, which starts every project at",
@@ -2291,15 +2275,14 @@ def ingest_google_ads(refresh: bool) -> tuple[Path, dict]:
             break
         endpoints.append({
             "id": f"{provider}.gaql-{resource.replace('_', '-')}",
-            "tier": "extended",
             "platform": "google-ads",
             "method": "POST",
             "path": path,
             "summary": f"GAQL FROM {resource} — {summary}",
             "scope": "own_account",
-            "cost": {"type": "free", "value": 0.0, "currency": "USD",
-                     "note": "no per-call charge; counts against the developer token's daily "
-                             "operation limit (Basic access: 15,000 operations/day)"},
+            "price": {"value": "0", "currency": "USD", "unit": "call",
+                      "note": "no per-call charge; counts against the developer token's daily "
+                              "operation limit (Basic access: 15,000 operations/day)"},
             "input": {
                 "pathParams": {"customer_id": {
                     "type": "string", "required": True,
@@ -2341,7 +2324,8 @@ def ingest_google_ads(refresh: bool) -> tuple[Path, dict]:
 
 X_OPENAPI = "https://api.twitter.com/2/openapi.json"
 # treg's X app requests these across its read + write capabilities. Anything else is a scope gap.
-X_GRANTED = {"tweet.read", "tweet.write", "media.write", "users.read", "offline.access"}
+X_GRANTED = {"tweet.read", "tweet.write", "media.write", "bookmark.read", "bookmark.write", "users.read",
+             "offline.access"}
 # Path fragments that make a route act on the CONNECTED account rather than read public data.
 X_OWN = re.compile(
     r"/(me|dm_conversations|dm_events|bookmarks|blocking|muting|compliance|usage"
@@ -2361,7 +2345,7 @@ X_OWN = re.compile(
 # stranger to it, so a connected member reading their own timeline pays the ordinary Posts rate.
 # Pricing those routes at $0.001 would have under-billed the calls treg is charged the most for.
 X_PRICING_URL = "https://docs.x.com/x-api/getting-started/pricing"
-X_PRICE_CHECKED = "2026-08-18"
+X_PRICE_CHECKED = "2026-12-22"
 
 # (value, cost type, unit) exactly as the card states it. Reads are per RESOURCE RETURNED; the
 # entries marked per_call are the card's own per-REQUEST rows (counts and trends sit in the write
@@ -2397,6 +2381,9 @@ X_RATES = {
 # `api._oauth_billed_estimate` falls back to, so the published price still equals the metered one —
 # `inferred` says we are quoting treg's fallback, not a rate X published.
 X_FALLBACK_READ, X_FALLBACK_WRITE = "posts", "post_create"
+
+# Page sizes X documents in prose and leaves out of the spec.
+X_PAGE_DEFAULTS = {"/2/users/{id}/mentions": 10}
 
 # (methods, path regex, rate key, confidence). FIRST MATCH WINS, so the specific rows precede the
 # families they sit inside. `documented` means the card names this resource; `inferred` means the
@@ -2453,12 +2440,23 @@ X_ROUTE_RATES: list[tuple[str, str, str, str]] = [
 _X_COMPILED = [(set(ms.split("|")), re.compile(rx), key, conf) for ms, rx, key, conf in X_ROUTE_RATES]
 
 
-def _x_cost(method: str, path: str, scope: str = "") -> dict:
-    """The rate `api._oauth_billed_estimate` will actually charge this route, written down.
+def _x_reserve(path: str, query: dict[str, dict]) -> dict | None:
+    """The most resources one read can return, by the page size or the id list its spec declares.
+    A page size without a documented default holds the largest default X documents elsewhere. A
+    route with neither holds, and bills at most, one resource."""
+    if "max_results" in query:
+        size = query["max_results"]
+        return {"rows": {"param": "query.max_results", "max": size["maximum"],
+                         "default": {"value": size.get("default") or X_PAGE_DEFAULTS.get(path, 100), "source": "docs"}}}
+    for name in ("ids", "usernames", "user_ids", "media_keys"):
+        if name in query:
+            return {"entities": {"from": f"query.{name}", "max": 100}}
+    return None
 
-    Never returns `free`: nothing on X's v2 API is free to treg any more, and a `free` block here
-    both misleads the catalog reader and is skipped by the meter (its `usd` is 0, which is falsy),
-    so the two numbers silently disagree — the display says $0 and the balance says otherwise."""
+
+def _x_cost(method: str, path: str, query: dict[str, dict]) -> dict:
+    """The billing keys of one route. Nothing on X's v2 API is free to treg, so a route whose
+    resource the card does not name takes the rate an unlisted route is billed at."""
     key = conf = None
     for methods, rx, k, c in _X_COMPILED:
         if method in methods and rx.search(path):
@@ -2475,11 +2473,16 @@ def _x_cost(method: str, path: str, scope: str = "") -> dict:
                 f"{'per resource' if ctype == 'per_result' else 'per request'} — the same figure "
                 f"the proxy falls back to") if key in (X_FALLBACK_READ, X_FALLBACK_WRITE) else \
                (f"{note}; which row applies is a judgement call, and this takes the dearer reading")
-    if key == "post_create" and conf == "documented":
-        note += " — $0.200 when the text carries a URL, which the proxy prices at the higher rate"
-    return {"type": ctype, "value": value, "currency": "USD", "per": 1, "unit": unit,
-            "source": "docs", "source_url": X_PRICING_URL, "checked": X_PRICE_CHECKED,
-            "confidence": conf, "note": note}
+    out = {"price": {"value": _money(value), "currency": "USD", "per": 1, "unit": unit, "note": note},
+           "provenance": {"source": "docs", "source_url": X_PRICING_URL, "checked": X_PRICE_CHECKED,
+                          "confidence": conf}}
+    if ctype == "per_call":
+        return {**out, "bill": {"miss": "charged", "error": "charged"}}
+    reserve = _x_reserve(path, query)
+    return {**out,
+            **({"reserve": reserve, "settle": {"count": {"path": "response.data"}}} if reserve else {}),
+            "miss": {"when": [{"path": "response", "op": "present"},
+                              {"any": [{"path": "response.data", "op": op} for op in ("absent", "empty")]}]}}
 
 
 def _x_scopes(op: dict) -> list[str]:
@@ -2509,13 +2512,13 @@ def ingest_x(refresh: bool) -> tuple[Path, dict]:
             scope = "own_account" if (method != "GET" or X_OWN.search(path)) else "any_account"
             entry: dict = {
                 "id": slug_id(provider, slug),
-                "tier": "extended",
                 "platform": "x",
                 "method": method,
                 "path": path,
                 "summary": summary[:400],
                 "scope": scope,
-                "cost": _x_cost(method, path, scope),
+                **_x_cost(method, path, {p["name"]: p.get("schema") or {} for p in op.get("parameters") or []
+                                         if p.get("name") and p.get("in") == "query"}),
                 "docs_url": "https://docs.x.com/x-api",
             }
             needed = _x_scopes(op)
@@ -2553,9 +2556,10 @@ def ingest_x(refresh: bool) -> tuple[Path, dict]:
         "exactly OAuthProvider.base_url, so every path here is already relative to it.",
         "",
         f"SCOPE GAPS ARE THE STORY. treg's X app requests only {', '.join(sorted(X_GRANTED))};",
-        f"{gaps} of these routes need something else — likes, follows, lists, spaces, bookmarks, mutes,",
-        "blocks, DMs and media upload each have their own scope. They are listed with `scope_gap:`",
-        "rather than omitted, because that list IS the decision of which scopes to add to the app.",
+        f"{gaps} of these routes need something else — likes, follows, lists, spaces, mutes,",
+        "blocks, DMs and media upload each have their own scope. They are listed",
+        "rather than omitted, and the ingest prints the missing scopes: that list IS the decision of",
+        "which scopes to add to the app.",
         "",
         "Beyond scopes, a route may still answer 403 on a project whose access the spec cannot",
         "express — the OpenAPI document lists the whole surface, not what one app may reach.",
@@ -2585,7 +2589,7 @@ def ingest_x(refresh: bool) -> tuple[Path, dict]:
 # the official reference page for that node. Accuracy over volume.
 #
 # Every path is relative to base_url, which already ends in /v25.0 — do NOT prefix the version.
-# Each tuple holds slug, method, path, summary, then scope_gap or an empty string.
+# Each tuple holds slug, method, path, summary, then the missing scope or an empty string.
 
 META_GRAPH_DOCS = "https://developers.facebook.com/docs/graph-api/reference"
 
@@ -2792,11 +2796,10 @@ def ingest_meta(service: str, refresh: bool) -> tuple[Path, dict]:
         if (method.upper(), path) in skip:
             continue
         entry: dict = {
-            "id": f"{service}.{slug}", "tier": "extended", "platform": platform,
+            "id": f"{service}.{slug}", "platform": platform,
             "method": method, "path": path, "summary": summary, "scope": "own_account",
-            "cost": {"type": "free", "value": 0.0, "currency": "USD",
-                     "unit": "call",
-                     "note": "no per-call charge; counted against the app's Graph API rate limit"},
+            "price": {"value": "0", "currency": "USD", "unit": "call",
+                      "note": "no per-call charge; counted against the app's Graph API rate limit"},
             "docs_url": docs,
         }
         if gap:
@@ -2816,7 +2819,7 @@ def ingest_meta(service: str, refresh: bool) -> tuple[Path, dict]:
         "Bumping the Graph version is a base_url change in oauth_providers.py, not an edit here.",
         "",
         f"treg's app requests {granted}.",
-        f"{gaps} entr{'ies' if gaps != 1 else 'y'} need a scope beyond that and carry `scope_gap:`. Meta gates most of those behind",
+        f"{gaps} entr{'ies' if gaps != 1 else 'y'} need a scope beyond that. Meta gates most of those behind",
         "App Review with a screencast per permission, so a scope gap here is a product decision, not",
         "a config change.",
         "",
@@ -2859,7 +2862,8 @@ def main(argv: list[str]) -> int:
         data = yaml.safe_load(path.read_text())
         used = {}
         for ep in data["endpoints"]:
-            used[ep["platform"]] = used.get(ep["platform"], 0) + 1
+            platform = ep["capability"].split(".")[0] if ep.get("capability") else ep["platform"]
+            used[platform] = used.get(platform, 0) + 1
         unknown = sorted(set(used) - platforms)
         print(f"  {len(data['endpoints'])} endpoint(s) → {path.relative_to(ROOT)}")
         print("  platforms: " + ", ".join(f"{k} ({v})" for k, v in sorted(used.items(), key=lambda kv: -kv[1])))

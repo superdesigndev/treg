@@ -117,12 +117,17 @@ def test_ok_when_beside_a_status_makes_both_a_4xx_and_an_empty_2xx_a_miss():
 
 
 def test_an_outcome_plugin_that_raises_is_false(monkeypatch):
+    from treg.domain.plugins import Answer
     module = types.ModuleType("treg.domain.plugins.demo")
     module.boom = lambda request, answer: 1 / 0
     module.found_nothing = lambda request, answer: answer is None or answer.body == {}
     monkeypatch.setitem(sys.modules, "treg.domain.plugins.demo", module)
     assert outcome.judge(row(miss={"plugin": "demo.boom"}), 200, {}).state == "hit"
     assert outcome.judge(row(miss={"plugin": "demo.found_nothing"}), 200, {}).state == "miss"
+    both = row(miss={"status": [404], "ok_plugin": "demo.found_nothing"})
+    assert outcome.judge(both, 404, {"a": 1}).state == "miss"
+    for doc, state in (({}, "miss"), ({"a": 1}, "hit")):
+        assert outcome.judge(both, 200, doc, answer=Answer(200, {}, b"", doc)).state == state
 
 
 def test_routing_hands_an_outcome_plugin_the_answer_it_holds(monkeypatch):
@@ -226,6 +231,26 @@ def test_treg_key_refuses_more_entities_than_the_max_before_any_hold():
     assert exc.value.status_code == 400 and exc.value.detail["error"] == "catalog_parameter_invalid"
 
 
+def test_required_entities_refuse_a_request_none_can_be_counted_in():
+    schema = {"body": {"domains": {"type": "array"}, "ids": {"type": "array"}}}
+    entities = {"from": ["body.domains", "body.ids"], "max": 4}
+    ep = row(schema, price={"value": "0.001"}, reserve={"entities": entities | {"required": True}})
+    optional = row(schema, price={"value": "0.001"}, reserve={"entities": entities})
+
+    def check(ep, body):
+        cost.require_entities(ep, settlement.request_evidence([], json.dumps(body).encode()))
+
+    for body in ({"domains": ["a"]}, {"ids": [1, 2], "domains": None}):
+        check(ep, body)
+    for body, parameter in (({}, "body.domains"), ({"ids": []}, "body.domains"), ({"ids": "a"}, "body.ids"),
+                            ({"domains": ["a"], "ids": {"a": 1}}, "body.ids"),
+                            ({"domains": ["a"], "IDs": [1, 2]}, "body.ids"), (["a"], "body.domains")):
+        with pytest.raises(ResolutionFailed) as exc:
+            check(ep, body)
+        assert exc.value.detail["parameter"] == parameter, body
+        check(optional, body)
+
+
 def test_a_price_table_matches_after_input_defaults_and_coercion_and_falls_back():
     input_schema = {"body": {"size": {"type": "string", "default": "1K"},
                              "seconds": {"type": "integer", "min": 1, "max": 10}}}
@@ -234,7 +259,9 @@ def test_a_price_table_matches_after_input_defaults_and_coercion_and_falls_back(
         {"when": [{"path": "body.size", "op": "equals", "value": "2K"}], "value": "0.05", "times": "body.seconds"}]})
     assert call(ep, {})[0] == 100000
     assert call(ep, {"size": "2K", "seconds": 4})[0] == 200000
-    assert call(ep, {"size": "2K", "seconds": 40})[0] == 900000         # out of range: the fallback
+    assert call(ep, {"size": "2K", "seconds": "5"})[0] == 250000        # a query string's number
+    for seconds in (40, 0, -3, float("nan"), float("inf"), [2]):        # out of range: the fallback
+        assert call(ep, {"size": "2K", "seconds": seconds})[0] == 900000
     assert call(ep, {"size": "8K"})[0] == 900000
     assert ep["cost"]["table"][0] == {"when": {"body.size": "1K"}, "value": 0.1}
 
@@ -303,6 +330,15 @@ def test_a_reported_charge_settles_uncapped_and_a_4xx_only_when_it_reports_one(s
     assert (decision.billable, decision.actual_micro) == (billable, actual)
 
 
+@pytest.mark.parametrize("unit,amount,actual", [
+    ("usd", 0, 0), ("usd", "0.0000015", 2), ("usd", 0.025, 25000), ("credit", 3, 60000), ("credit", "2", 40000),
+    *((unit, bad, 20000) for unit in ("usd", "credit") for bad in (None, True, -1, "bad", "NaN", "Infinity", {})),
+])
+def test_a_reported_charge_that_is_not_an_amount_settles_at_the_hold(unit, amount, actual):
+    ep = row(settle={"reported": {"path": "response.billing.actual", "unit": unit}})
+    assert call(ep, answer={"billing": {"actual": amount}, "credits": 999})[1].actual_micro == actual
+
+
 @pytest.mark.parametrize("bill,status,reason", [
     ({"miss": "charged"}, 400, "rejected_unbilled_400"),               # today's per_call label
     ({"miss": "charged"}, 429, ""),                                     # not the caller's fault
@@ -354,6 +390,16 @@ def test_a_count_settle_counts_non_null_items_capped_at_the_declared_max():
     assert call(many, answer={"items": [{"id": 1}, {"id": None}, {}]})[1].actual_micro == 20000
 
 
+def test_a_count_beside_a_reported_charge_bills_the_rows_only_when_no_charge_is_reported():
+    ep = row(reserve={"rows": {"param": "body.n", "default": {"value": 3, "source": "docs"}, "max": 10}},
+             settle={"reported": {"header": "x-cost", "unit": "credit"}, "count": {"path": "response.items"}})
+    assert call(ep, answer={"items": [1, 2]}, headers=httpx.Headers({"X-Cost": "5"}))[1].actual_micro == 100000
+    assert call(ep, answer={"items": [1, 2]})[1].actual_micro == 40000
+    assert call(ep, answer={"items": "x"})[1].actual_micro == 60000      # unreadable: the hold
+    with pytest.raises(ValueError):
+        row(settle={"count": {"path": "response.items"}, "usage": {"path": "response.used", "unit": "credit"}})
+
+
 def test_a_count_settle_without_a_declared_max_is_capped_at_the_hold(monkeypatch):
     module = types.ModuleType("treg.domain.plugins.demo")
     module.rows = lambda request, answer: answer.body["n"]
@@ -378,6 +424,28 @@ def test_usage_meters_settle_from_the_frozen_basis_and_may_exceed_the_hold():
     assert call(ep, answer={"other": 1})[1].actual_micro == 10000
 
 
+@pytest.mark.parametrize("meters", [{"in": -1, "out": 5}, {"in": "lots", "out": 5}, {}])
+def test_a_malformed_meter_settles_at_the_hold_instead_of_billing_less(meters):
+    ep = row(price={"value": "0.01"}, settle={"usage": {"unit": "usd", "terms": [
+        {"path": "response.in", "rate": "0.001"}, {"path": "response.out", "rate": "0.001"}]}})
+    assert call(ep, answer=meters)[1].actual_micro == 10000
+
+
+def test_a_batch_stream_settles_at_its_closing_summary_line():
+    ep = row(settle={"usage": {"path": "response.summary.cost", "unit": "credit"}})
+    stream = b'{"url": "https://a.example", "cost": "0.250"}\n{"summary": {"cost": "1.250"}}\n'
+    assert call(ep, answer=stream)[1].actual_micro == 25000
+
+
+def test_usage_missing_zero_bills_nothing_when_the_answer_leaves_its_meter_out():
+    ep = row(settle={"usage": {"path": "response.used", "unit": "credit", "missing": 0}})
+    assert call(ep, answer={"used": 3})[1].actual_micro == 60000
+    assert call(ep, answer={"other": 1})[1].actual_micro == 0
+    assert call(ep, answer={"used": "x"})[1].actual_micro == 20000      # unreadable: the hold
+    with pytest.raises(ValueError, match="missing belongs beside"):
+        row(settle={"usage": {"terms": [{"path": "response.used", "rate": "1"}], "unit": "credit", "missing": 0}})
+
+
 def test_a_declared_worst_case_is_held_while_a_missing_meter_settles_at_the_estimate():
     ep = row(price={"value": "1", "currency": "credit"},
              settle={"usage": {"path": "response.cost", "unit": "credit"}, "worst_case": "15"})
@@ -388,6 +456,27 @@ def test_a_declared_worst_case_is_held_while_a_missing_meter_settles_at_the_esti
     assert hold == 20000 and decision.actual_micro == 20000
     with pytest.raises(ValueError, match="worst_case belongs beside"):
         row(settle={"count": {"path": "response.items"}, "worst_case": "15"})
+
+
+TIERS = [{"when": {"path": "response.kind", "op": "equals", "value": "short"}, "value": "0.5"},
+         {"when": {"path": "response.kind", "op": "present"}, "value": "0.75"}]
+
+
+@pytest.mark.parametrize("answer,actual", [
+    ({"kind": "short"}, 10000), ({"kind": "other"}, 15000), ({}, 20000), (b"not json", 20000)])
+def test_a_tiered_settle_bills_the_first_tier_that_holds_else_the_hold(answer, actual):
+    ep = row(settle={"tiers": TIERS}, bill={"miss": "charged", "error": "charged"})
+    assert ep["cost"]["type"] == "per_call"
+    assert "kind" in cost.evidence_paths(ep)
+    hold, decision = call(ep, answer=answer)
+    assert (hold, decision.actual_micro) == (20000, actual)
+
+
+def test_a_tier_is_never_above_the_price_the_row_holds():
+    with pytest.raises(ValueError, match="settle.tiers"):
+        row(settle={"tiers": [{**TIERS[0], "value": "2"}]})
+    with pytest.raises(ValueError, match="settle.tiers"):
+        row(price={"value": "1", "base": "1", "currency": "credit"}, settle={"tiers": TIERS})
 
 
 def test_a_header_report_is_scaled_and_a_settle_plugin_without_evidence_is_the_hold(monkeypatch):
@@ -419,8 +508,6 @@ def test_an_async_terminal_answer_settles_at_the_charge_reported_on_its_submissi
     assert cost.settle_terminal(unreported, "success", {"items": [1], "used": 1}) == hold
     assert cost.settle_terminal(unreported, "success", {"items": [], "used": 1}) == 0
     assert cost.settle_terminal(unreported, "billed_failure", {"used": 1}) == hold
-    legacy = {"when": "terminal", "amount": {"kind": "observed"}, "fallback_micro": 9, "reserve_micro": 9}
-    assert cost.settle_terminal(legacy, "success", {}) == 9
 
 
 def test_a_spooled_v2_row_keeps_every_answer_path_its_rules_read():
@@ -473,12 +560,12 @@ def test_a_many_valued_count_settles_at_the_hold_when_its_list_is_unreadable(pat
     assert call(ep, answer=answer)[1].actual_micro == actual
 
 
-def test_a_rates_row_is_held_at_its_reserve_max_and_quoted_at_its_display():
+def test_a_rates_row_is_priced_at_the_unit_it_displays_and_keeps_its_ceiling():
     from treg.domain.catalog import store
     ep = row(price={"rates": {"result": "0.01"}, "display": {"unit": "result", "value": "0.01"}},
              reserve={"plugin": "demo.hold", "max": "0.5"})
     view = store.load().cost_view(ep["cost"], "demo")
-    assert view["usd"] == 0.5 and store.load().advertised_usd(view) == 0.01
+    assert view["usd"] == store.load().advertised_usd(view) == 0.01 and view["fallback"]["value"] == 0.5
     assert store.load().platform_eligible(ep)
 
 
@@ -502,7 +589,6 @@ def test_a_v2_miss_opts_into_result_aware_caching_only_beside_a_verified_adapter
     ({**row(miss={"status": [404]}), "capability": "lookup"}, True),
     ({**row(miss={"when": {"path": "response.name", "op": "absent"}}), "capability": "lookup"}, True),
     ({**row(), "capability": "lookup"}, False),
-    ({"capability": "lookup", "miss": {"status": 404, "means": "today's spelling"}}, False),
 ])
 def test_an_adapter_without_a_miss_verifies_beside_any_v2_miss_rule(endpoint, verified):
     from pathlib import Path
@@ -547,13 +633,13 @@ def test_platform_max_bounds_treg_key_only_and_must_sit_below_max():
     for n in (None, 1, 100):
         cost.require_rows(ep, settlement.request_evidence([], json.dumps({"n": n}).encode()))
     over = settlement.request_evidence([], json.dumps({"n": 101}).encode())
-    cost.require_request(ep, over)                                      # every tier: up to max
+    cost.require_request(ep, over)
     with pytest.raises(ResolutionFailed) as exc:
         cost.require_rows(ep, over)                                     # treg's key: up to platform_max
     assert exc.value.status_code == 400 and exc.value.detail["parameter"] == "body.n"
     assert ep["reserve"]["rows"]["platform_max"] == 100
     for bad in ({**rows, "platform_max": 1000}, {**rows, "platform_max": 2},
-                {"default": {"value": 3, "source": "legacy"}, "max": 10, "platform_max": 5}):
+                {"default": {"value": 3, "source": "docs"}, "max": 10}):
         with pytest.raises(ValueError):
             row(reserve={"rows": bad})
 
@@ -756,6 +842,11 @@ def test_a_platform_check_refuses_with_its_reason_and_fails_closed(monkeypatch):
                                                 b'{"ok": true}', query)
     assert "ok" not in exc.value.detail["message"]
     call_resolution._enforce_platform_check({**ep, "platform_check": None}, b'[1]', query)
+    seen = []
+    module.record = lambda request: seen.append(request.body)
+    for body in (b"", b"{}"):                                               # no body is None, `{}` an object
+        call_resolution._enforce_platform_check({**ep, "platform_check": {"plugin": "demo.record"}}, body, query)
+    assert seen == [None, {}]
     with pytest.raises(ValueError, match="plugin"):
         row(platform_check={"plugin": "nodot"})
 
@@ -774,3 +865,41 @@ def test_platform_query_declared_takes_only_the_declared_names():
                                             call_resolution.QueryValues((("token", "x"),)))
     with pytest.raises(ValueError):
         row(platform_query="all")
+
+
+@pytest.mark.parametrize("ok_only,status,charged", [
+    ({}, 422, 60_000), ({"ok_only": True}, 422, 0), ({"ok_only": True}, 200, 60_000), ({"ok_only": True}, 404, 0),
+])
+def test_ok_only_reads_a_reported_charge_on_a_2xx_alone(ok_only, status, charged):
+    ep = row(settle={"reported": {"header": "x-cost", "unit": "credit", **ok_only}})
+    _, decision = call(ep, status=status, answer={"error": "budget"}, headers={"x-cost": "3"})
+    assert (decision.charged_micro or 0) == charged
+
+
+def test_a_submission_charge_adds_to_the_finished_jobs_meter():
+    ep = row(settle={"usage": {"path": "response.used", "unit": "credit",
+                               "submission": {"path": "response.email", "value": "1"}}})
+    hold, _, _, terms = cost.price(ep, Rates(), {})
+    basis = cost.basis(Rates(), ep, hold, terminal=True)
+    for email, submitted in (("a@example.com", 20_000), ("", 0), (None, 0)):
+        assert settlement.non_deferred_charge_micro(basis, {"email": email}) == submitted
+        frozen = {**basis, "submission_charge_micro": submitted, "terms": terms}
+        assert cost.settle_terminal(frozen, "success", {"used": 2}) == 40_000 + submitted
+        assert cost.settle_terminal(frozen, "success", {}) == hold
+
+
+def test_a_metered_miss_bills_what_the_answer_reports():
+    settle = {"usage": {"path": "response.used", "unit": "credit"}}
+    ep = row(settle=settle, bill={"miss": "metered"}, miss={"when": {"path": "response.email", "op": "absent"}})
+    hold, _, _, terms = cost.price(ep, Rates(), {})
+    for terminal in (True, False):
+        basis = cost.persisted(cost.basis(Rates(), ep, hold, terminal=terminal), terms)
+        for answer, charged in (({"used": 0.25}, 5_000), ({"used": 0}, 0), ({}, 0),
+                                ({"email": "a@example.com", "used": 1}, 20_000), ({"email": "a@example.com"}, hold)):
+            if terminal:
+                assert cost.settle_terminal(basis, "success", answer) == charged
+            else:
+                assert cost.charge(terms, basis, hold, 200, answer)[1] == charged
+    assert ep["cost"]["type"] == "per_success" and "bills_miss" not in ep["cost"]
+    with pytest.raises(ValueError, match="metered needs settle.usage"):
+        row(bill={"miss": "metered"})

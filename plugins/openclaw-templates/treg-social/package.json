@@ -1,0 +1,9 @@
+{
+  "name": "treg-social",
+  "version": "0.2.1",
+  "openclaw": {
+    "template": "CLAW.md"
+  },
+  "description": "Use treg to find breakout posts, explain their structure and audience response, and prepare two versions for an optional, separately approved posting test.",
+  "homepage": "https://treg.to/social"
+}

@@ -1,7 +1,8 @@
 """AgentLine's sub-account API, called with treg's main key (team-accounts.md).
 
-Transport only: create a team's sub-account, replace its key, close it. A key AgentLine returns is
-shown once and never logged; an error carries the status and AgentLine's error text, never a key.
+Transport only: create a team's sub-account, replace its key, close it, list the events about the
+sub-accounts, and read one of a team's numbers with the team's own key. A key AgentLine returns is shown once and never logged; an error carries
+the status and AgentLine's error text, never a key.
 """
 
 from __future__ import annotations
@@ -95,6 +96,33 @@ async def close(client: httpx.AsyncClient, main_key: str, account_ref: str) -> d
     return body
 
 
+async def events(client: httpx.AsyncClient, main_key: str, *, limit: int, offset: int) -> list[dict]:
+    """One page of the events about every sub-account, newest first, each with its webhook
+    `delivery` state."""
+    try:
+        response = await client.get(f"{BASE_URL}/v1/sub-accounts/events", params={
+            "limit": limit, "offset": offset}, headers=_headers(main_key), timeout=_TIMEOUT)
+    except httpx.HTTPError as exc:
+        raise AccountApiError("events", 0, type(exc).__name__) from None
+    page = _json(response).get("events")
+    if response.status_code != 200 or not isinstance(page, list):
+        raise AccountApiError("events", response.status_code, _reason(response))
+    return [event for event in page if isinstance(event, dict)]
+
+
+async def number(client: httpx.AsyncClient, team_key: str, number_id: str) -> dict:
+    """One number of the team's sub-account, as AgentLine answers `GET /v1/numbers/{id}`."""
+    try:
+        response = await client.get(f"{BASE_URL}/v1/numbers/{_ref(number_id)}",
+                                    headers=_headers(team_key), timeout=_TIMEOUT)
+    except httpx.HTTPError as exc:
+        raise AccountApiError("number", 0, type(exc).__name__) from None
+    body = _json(response)
+    if response.status_code != 200 or not body:
+        raise AccountApiError("number", response.status_code, _reason(response))
+    return body
+
+
 def _json(response: httpx.Response) -> dict:
     try:
         body = response.json()
@@ -106,5 +134,5 @@ def _json(response: httpx.Response) -> dict:
 def _ref(account_ref: str) -> str:
     # A provider id is used in a path: refuse anything that could add URL syntax.
     if not account_ref or not all(c.isalnum() or c in "-_" for c in account_ref):
-        raise AccountApiError("path", 0, "malformed sub-account id")
+        raise AccountApiError("path", 0, "malformed provider id")
     return account_ref

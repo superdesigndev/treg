@@ -195,12 +195,16 @@ class SponsorBalanceContext:
 class PoolBalance:
     """This team's sponsored calls in one pool: `left` today of its daily `limit`,
     0 <= left <= limit, limit > 0. `routes` may hold a narrower balance for calls through one of the
-    pool's `routes`, valid the same way. `unavailable_until` is the timezone-aware reset of a
-    temporary pause. It does not reduce the daily balance."""
+    pool's `routes`, valid the same way. `endpoint_limit`, when set, also caps the team's calls today
+    of each of the pool's `endpoints`, and `endpoint_used` says how many it made of those it called.
+    `unavailable_until` is the timezone-aware reset of a temporary pause. It does not reduce the
+    daily balance."""
     left: int
     limit: int
     routes: Mapping[str, "PoolBalance"] = MappingProxyType({})
     unavailable_until: datetime | None = None
+    endpoint_limit: int | None = None
+    endpoint_used: Mapping[str, int] = MappingProxyType({})
 
 
 @dataclass(frozen=True)
@@ -230,9 +234,9 @@ class SponsorOutcome(StrEnum):
 
 
 SPONSOR_NOT_OFFERED = SponsorRefusal(
-    400, "This deployment does not offer sponsored calls. Call the endpoint without :free to pay its normal price.")
+    400, "Free calls are not offered here. Paid call: the same id without `:free`.")
 SPONSOR_UNAVAILABLE = SponsorRefusal(
-    503, "Sponsored calls are unavailable right now. Call the endpoint without :free to pay its normal price.")
+    503, "Free calls are unavailable right now. Try again in 5 seconds.", retry_after_s=5)
 
 
 def _valid_refusal(refusal: SponsorRefusal) -> bool:
@@ -343,11 +347,13 @@ def _valid_balances(answer: object, pools: Mapping[str, SponsorPool]) -> dict[st
         if not (type(pool_id) is str and pool_id in pools and _valid_balance(b)):
             return None
         try:
-            routes = dict(b.routes)
+            routes, used = dict(b.routes), dict(b.endpoint_used)
         except Exception:  # noqa: BLE001 - as above
             return None
         if not all(type(r) is str and r in pools[pool_id].routes and _valid_balance(rb) and not rb.routes
-                   for r, rb in routes.items()):
+                   and rb.endpoint_limit is None for r, rb in routes.items()):
+            return None
+        if not all(type(e) is str and type(n) is int and n >= 0 for e, n in used.items()):
             return None
     return balances
 
@@ -355,6 +361,8 @@ def _valid_balances(answer: object, pools: Mapping[str, SponsorPool]) -> dict[st
 def _valid_balance(b: object) -> bool:
     return (isinstance(b, PoolBalance) and type(b.left) is int and type(b.limit) is int
             and 0 <= b.left <= b.limit and b.limit > 0 and isinstance(b.routes, Mapping)
+            and isinstance(b.endpoint_used, Mapping)
+            and (b.endpoint_limit is None or type(b.endpoint_limit) is int and b.endpoint_limit > 0)
             and (b.unavailable_until is None or isinstance(b.unavailable_until, datetime)
                  and b.unavailable_until.utcoffset() is not None))
 
@@ -450,10 +458,6 @@ class PolicyRegistry:
         if pool is not None and endpoint_id in pool.routes[route]:
             return pool
         return _serving(self._sponsor.pool_of.get(endpoint_id, ()), source)
-
-    def sponsored_route(self, route: str, *, source: str) -> SponsorPool | None:
-        """The pool that opens the routed endpoint `route` to a team whose source is `source`, or None."""
-        return _serving(self._sponsor.route_of.get(route, ()), source) if self._sponsor is not None else None
 
     async def sponsor_balance(self, ctx: SponsorBalanceContext) -> Mapping[str, PoolBalance]:
         """The calls this team has left today per pool id, read-only. Default and failure empty: no numbers.

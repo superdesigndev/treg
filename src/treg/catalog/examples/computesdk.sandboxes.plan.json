@@ -1,0 +1,80 @@
+{
+  "dryRun": true,
+  "plan": {
+    "ok": true,
+    "providerOrder": [
+      "managed/lithosbox",
+      "managed/amber",
+      "… 33 more item(s) truncated"
+    ],
+    "orderType": "limit",
+    "placement": {
+      "source": "house",
+      "provider": "lithosbox",
+      "region": null,
+      "size": "xsmall",
+      "box": {
+        "provider": "lithosbox",
+        "sizeName": "xsmall"
+      }
+    },
+    "rate": {
+      "usd": 0.0666,
+      "per": "hour"
+    },
+    "rateUsd": {
+      "perSecond": 1.8500000000000002e-05,
+      "perMinute": 0.00111,
+      "perHour": 0.0666
+    },
+    "estimatedCostUsd": 0.00111,
+    "requiredHoldUsd": 0.00111,
+    "houseSpread": {
+      "strategy": "auto",
+      "accounts": [
+        {
+          "provider": "lithosbox",
+          "region": null,
+          "rate": {
+            "usd": 0.0666,
+            "per": "hour"
+          },
+          "share": 0.593
+        },
+        {
+          "provider": "promigence",
+          "region": null,
+          "rate": {
+            "usd": 0.0666,
+            "per": "hour"
+          },
+          "share": 0.148
+        },
+        "… 3 more item(s) truncated"
+      ]
+    },
+    "walk": [
+      {
+        "entry": "managed/lithosbox",
+        "provider": "lithosbox",
+        "region": null,
+        "account": "house",
+        "verdict": "places"
+      },
+      {
+        "entry": "managed/amber",
+        "provider": "amber",
+        "region": null,
+        "account": "house",
+        "verdict": "skipped",
+        "reason": "No amber managed account sells this size for this walk"
+      },
+      "… 33 more item(s) truncated"
+    ],
+    "cooling": [],
+    "pool": {
+      "eligible": false,
+      "banked": 0
+    }
+  }
+}

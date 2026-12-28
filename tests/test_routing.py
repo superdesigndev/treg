@@ -19,9 +19,8 @@ from httpx import AsyncClient
 from pydantic import ValidationError
 from sqlmodel import select
 
-from treg import audit
+from treg import audit, page_text
 from treg.domain import money as ledger
-from treg.domain.catalog.schema import is_v2
 from treg.application.call import overflow as call_overflow
 from treg.application.call import resolve as call_resolve
 from treg.application.call import cost as call_cost
@@ -104,7 +103,6 @@ def _relay_by_provider(answers: dict[str, list[tuple[int, dict]]], seen: list):
             (k.encode(), v.encode()) for k, v in (extra[0] if extra else {}).items())
         return UpstreamResponse(status, headers, _s(), _c)
     return _relay
-
 
 
 def test_limit_exceeded_note_names_adapter_shape():
@@ -916,8 +914,10 @@ def test_a_zero_table_match_is_a_price_and_invalid_or_excluded_tables_use_the_ca
     assert quote(ep, {**given, "limit": 21}) == fallback
     assert quote({**ep, "reserve": {"money": {}}}) == fallback
     assert quote({**ep, "settle": {"worst_case": "1"}}) == fallback
-    ep["price"]["table"][0]["times"] = "body.limit"
+    ep["price"]["table"][0]["times"] = "body.max_depth"
     assert quote(ep) == fallback
+    ep["price"]["table"][0] |= {"value": "0.001", "times": "body.limit"}   # the field `limit` fills
+    assert 0 < quote(ep, {**given, "limit": 5}) < quote(ep) < fallback
 
 
 def test_phrase_leaves_out_what_the_text_already_says():
@@ -1039,7 +1039,6 @@ def test_prefer_when_is_retired_and_the_validator_refuses_it(tmp_path, monkeypat
                       "publish a route rule for that order"]
 
 
-
 def test_every_shipped_adapter_round_trips_its_fixture():
     cat = catalog_store.load()
     bad = {eid: a.verify_note for eid, a in cat.adapters.items() if not a.verified}
@@ -1099,7 +1098,14 @@ def test_every_routed_list_adapter_pages_through_a_treg_cursor():
     for eid, adapter in sorted(cat.adapters.items()):
         ep = cat.by_id[eid]
         caps = [c for c in (ep["capability"], *adapter.verified_capabilities) if c in routed]
-        if not adapter.route or not adapter.verified or "next_cursor" not in adapter.out_map or not caps:
+        if not adapter.route or not adapter.verified or not caps:
+            continue
+        if "next_cursor" not in adapter.out_map:
+            path = catalog_store.example_path(eid)
+            sample = json.loads(path.read_text()) if path and path.exists() else None
+            if (isinstance(sample, dict) and sample.get("next_cursor")
+                    and any("cursor" in cat.contracts[c].filters for c in caps)):
+                failures[eid] = "its answer carries next_cursor and the adapter does not map it"
             continue
         if not adapter.paging:
             failures[eid] = "maps out.next_cursor without paging: the provider's own token leaks"
@@ -1114,15 +1120,18 @@ def test_every_routed_list_adapter_pages_through_a_treg_cursor():
         token = f"tok-{eid}"
         example = deepcopy(json.loads(catalog_store.example_path(eid).read_text()))
         out_path = adapter.out_map["next_cursor"].removeprefix("coalesce(").split(",")[0].rstrip(")")
-        P.set_path(example, out_path, token)
-        if adapter.from_upstream(example).get("next_cursor") != token:
+        if out_path.startswith("choose("):  # a page number counted from the answer, not a token it carries
+            token = adapter.from_upstream(example).get("next_cursor")
+        else:
+            P.set_path(example, out_path, token)
+        if token is None or adapter.from_upstream(example).get("next_cursor") != token:
             failures[eid] = f"out.next_cursor {out_path} does not read the token back"
             continue
         identity, variant = _fixture_identity(cat, adapter, ep)
         for cap in caps:
             given = {**identity, "limit": 2}
             cursor = call_route._next_cursor(SimpleNamespace(endpoint=ep), token, given)
-            if not cursor or not cursor.startswith("trg1.") or token in cursor:
+            if not cursor or not cursor.startswith("trg1.") or (isinstance(token, str) and token in cursor):
                 failures[eid] = f"{cap}: page one did not carry a treg cursor"
                 continue
             try:
@@ -1133,7 +1142,7 @@ def test_every_routed_list_adapter_pages_through_a_treg_cursor():
             query, body = adapter.to_upstream(identity, variant)
             call_route._resume_at(adapter, query, body, value)
             sent = P.get_path({"queryParams": query, "body": body}, path)
-            if served != eid or sent != token:
+            if served != eid or str(sent) != str(token):
                 failures[eid] = f"{cap}: page two went to {served} with {path}={sent!r}"
             checked += 1
     assert failures == {}, failures
@@ -1304,10 +1313,11 @@ async def _route_tavily_over_its_max_results(clients, monkeypatch, mode: str, an
 _EXA_HIT = (200, {"results": [{"title": "Example", "url": "https://example.com"}], "costDollars": {"total": 0.007}})
 
 
-async def test_a_child_whose_request_breaks_its_declaration_is_dropped_not_called(clients, monkeypatch):
+async def test_a_child_whose_request_breaks_its_declaration_is_dropped_not_called(clients, monkeypatch, caplog):
     """Tavily declares max_results up to 20: in refuse mode a routed limit of 25 drops it from the
     plan, naming its parameter and never the value, and the next provider serves. Sent, its 400
     would have ended the routed call as the caller's fault."""
+    caplog.set_level(logging.INFO, logger="treg.param_check")
     response, seen = await _route_tavily_over_its_max_results(clients, monkeypatch, "refuse", {"exa": [_EXA_HIT]})
     assert response.status_code == 200, response.text
     data = response.json()
@@ -1315,6 +1325,18 @@ async def test_a_child_whose_request_breaks_its_declaration_is_dropped_not_calle
     assert [row[0] for row in seen] == ["exa"]
     assert {"endpoint_id": "tavily.web.search",
             "why": "needs body.max_results: must be at most 20"} in data["_treg"]["dropped"]
+    assert not any(r.name == "treg.param_check" for r in caplog.records)
+
+
+async def test_preview_collects_parameter_warnings_without_logging_them(monkeypatch, caplog):
+    caplog.set_level(logging.INFO, logger="treg.param_check")
+    monkeypatch.setattr(get_settings(), "param_check", "log")
+    plan = await call_route.build_plan(
+        catalog_store.load().by_id["treg.web.search"], {"q": "example query", "limit": 25},
+        SimpleNamespace(org_id=None, org=None), call_route.RouteOptions())
+    assert {"endpoint_id": "tavily.web.search", "parameter": "body.max_results",
+            "rule": "range", "tier": "platform"} in plan.would_drop
+    assert not any(r.name == "treg.param_check" for r in caplog.records)
 
 
 async def test_in_log_mode_the_child_is_kept_and_its_drop_is_logged(clients, monkeypatch, caplog):
@@ -1330,11 +1352,12 @@ async def test_in_log_mode_the_child_is_kept_and_its_drop_is_logged(clients, mon
     assert data["_treg"]["served_by"] == "tavily.web.search"
     assert [row[0] for row in seen] == ["tavily"] and seen[0][3]["max_results"] == 25
     assert not any(d["endpoint_id"] == "tavily.web.search" for d in data["_treg"].get("dropped") or [])
+    call_ref = response.headers["X-Treg-Call-Id"]
     lines = [r.getMessage() for r in caplog.records
              if r.name == "treg.param_check" and '"endpoint_id":"tavily.web.search"' in r.getMessage()]
     assert lines == [
         'catalog_parameter_would_refuse {"endpoint_id":"tavily.web.search","parameter":"body.max_results",'
-        '"rule":"range","tier":"platform","road":"routed_plan"}',
+        f'"rule":"range","tier":"platform","road":"routed_plan","call_ref":"{call_ref}"}}',
     ]
 
 
@@ -2204,6 +2227,8 @@ async def test_treg_accounts_used_up_allowance_is_skipped_not_the_routes_error(
                     if cat.by_id.get(e, {}).get("capability") == "people.search"})
     for p in provs:
         monkeypatch.setenv(f"TREG_PLATFORM_KEY_{p.upper().replace('-', '_')}", "PLATFORM-KEY")
+    monkeypatch.setenv("TREG_PLATFORM_ACCOUNTS", json.dumps({
+        "datalegion": {"person-base-contact": {"platform_key_datalegion": "PLATFORM-KEY"}}}))
     monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", ",".join(provs))
     get_settings.cache_clear()
     pace = (429, {"success": False, "error": {"message": "Fair-use pace reached — this account has received "
@@ -2459,21 +2484,6 @@ async def test_a_400_after_another_provider_answered_is_that_providers_own_rejec
     assert before - await _balance(clients) == 8_900 == int(r.headers["X-Treg-Cost-Micro"])
 
 
-def test_a_per_success_miss_settles_at_zero_when_the_adapter_can_tell():
-    """Live 2026-08-28: the first waterfall charged tomba, findymail and leadsforge for misses the
-    catalog calls free. The adapter's `miss` predicate is the missing knowledge."""
-    from test_marketplace_call import _mk
-    from treg.application.call import settle as A
-    miss_tomba = b'{"data": {"email": null, "score": null, "first_name": "Z", "verification": {"status": null}}}'
-    assert A._observed_cost_micro(_mk("tomba", endpoint_id="tomba.people.email.find", cost_type="per_success"), miss_tomba) == 0
-    hit_tomba = b'{"data": {"email": "z@x.io", "score": 90}}'
-    assert A._observed_cost_micro(_mk("tomba", endpoint_id="tomba.people.email.find", cost_type="per_success"), hit_tomba) is None, "a hit still settles at the estimate"
-    assert A._observed_cost_micro(_mk("findymail", endpoint_id="findymail.search.name", cost_type="per_success"), b'{"contact": {"email": null}}') == 0
-    assert A._observed_cost_micro(_mk("leadsforge", endpoint_id="leadsforge.people.email.find", cost_type="per_success"), b'{"email": null, "status": "failed"}') == 0
-    assert A._observed_cost_micro(_mk("leadsforge", endpoint_id="leadsforge.people.email.find", cost_type="per_call"), b'{"email": null}') is None, "per_call bills the call"
-    assert A._observed_cost_micro(_mk("tomba", endpoint_id="tomba.companies.emails.count", cost_type="per_success"), b'{"data": {}}') is None, "no adapter → no opinion"
-
-
 def test_an_overflow_answer_is_not_judged_a_tenant():
     """An overflow child settles before the route classifies its answer, so a tenant miss would
     leave the caller paying for it even when the route then fails: the rule is skipped there."""
@@ -2503,19 +2513,6 @@ def test_a_child_looked_up_by_linkedin_alone_is_not_judged_by_its_website():
     outcome = call_route.child_outcome(ep, cat.contracts["companies.enrich"], adapter, 200, raw,
                                        tier="platform", identity=identity)
     assert outcome.kind == "hit", outcome
-
-
-def test_a_direct_getleadsio_name_lookup_of_a_hosted_company_still_bills():
-    """The tenant rule is the router's, which sees the question: a direct call that finds a company
-    whose website is a page on a hosting domain is a found answer, settled at the estimate."""
-    from test_marketplace_call import _mk
-    from treg.application.call import settle as A
-    body = json.dumps({"ok": True, "found": True, "company": {
-        "org_domain": "hosting.example", "co_name": "Example Club",
-        "co_website": "hosting.example/example-club-1ed8b"}}).encode()
-    rec = _mk("getleadsio", endpoint_id="getleadsio.companies.enrich", cost_type="per_success")
-    assert A._observed_cost_micro(rec, body) is None
-    assert A._observed_cost_micro(rec, b'{"ok": true, "found": false}') == 0
 
 
 async def test_discovery_puts_the_routed_parent_first_and_its_children_under_it(clients: AsyncClient):
@@ -3167,8 +3164,7 @@ def test_only_the_two_rows_that_name_error_page_read_an_error_document():
     """`error_page` is opt-in per row: every other extract adapter, and the contract's own
     `question_miss`, judges an error-document body by the rules it had."""
     cat = catalog_store.load()
-    named = {eid for eid, a in cat.adapters.items() if "error_page(" in (a.miss or "")}
-    assert named == {"search1api.web.crawl", "serper.web.extract"}
+    assert not [eid for eid, a in cat.adapters.items() if "error_page(" in (a.miss or "")]
     assert "error_page" not in cat.contracts["web.extract"].question_miss
     for text in (_CDN_403, _BROWSER_403):
         for shape in (text, {"markdown": text}, {"text": text, "title": "Error"}, [{"content": text}]):
@@ -3256,7 +3252,7 @@ def test_wall_page_stops_after_a_bounded_number_of_values():
     nested = [{"text": wall, "a": Counted([Counted([0] * 40)] * 40_000)}]
     assert P.wall_page(flat) is False
     assert P.wall_page(nested) is False
-    assert read[0] <= P._WALL_NODES_MAX
+    assert read[0] <= page_text.WALL_NODES_MAX
     read[0] = 0
     assert P.wall_page([{"text": wall, "a": Counted([0] * 100)}]) is True
     assert read[0] == 100, "every value read is counted"
@@ -3469,14 +3465,14 @@ def test_wall_page_on_a_list_requires_every_item_to_be_a_wall():
 
 def test_choose_short_circuits_and_avoids_duplicate_wall_page_scans(monkeypatch):
     calls = 0
-    orig_wall_one = P._wall_page_one
+    orig_wall_one = page_text.wall_page_one
 
     def counted_wall(item, budget):
         nonlocal calls
         calls += 1
         return orig_wall_one(item, budget)
 
-    monkeypatch.setattr(P, "_wall_page_one", counted_wall)
+    monkeypatch.setattr(page_text, "wall_page_one", counted_wall)
     single_expr = (
         "choose([1] == null, "
         "choose(coalesce([0].markdown, [0].html, '') == '', true, wall_page(.)), "
@@ -4118,22 +4114,6 @@ async def test_a_declared_miss_status_is_a_miss_not_a_caller_fault(clients: Asyn
     assert r.json()["output"]["phone"] is None
 
 
-def test_every_declared_miss_status_names_its_meaning():
-    """`miss: {status, means}` is agent-facing (`endpoint_view`) and router-facing: both halves
-    are required. The router honours a 4xx only — a `status: 200` block is documentation for the
-    agent (tikhub answers 200 with a null body for an unknown id) and the adapter's own predicate
-    decides that case, so `_miss_status` must never turn a success into a miss."""
-    cat = catalog_store.load()
-    declared = {e["id"]: e["miss"] for e in cat.by_id.values() if e.get("miss") and not is_v2(e)}
-    assert "aviato.people.phone.find" in declared and "aviato.companies.enrich" in declared
-    for eid, m in declared.items():
-        assert isinstance(m, dict) and m.get("status") is not None and m.get("means"), eid
-        assert int(m["status"]) < 500, f"{eid}: a 5xx is never 'asked and answered'"
-    assert call_route._miss_status(cat.by_id["aviato.people.phone.find"]) == 404
-    assert call_route._miss_status(cat.by_id["tikhub.reddit-app-fetch-post-comments"]) is None
-    assert call_route._miss_status({"id": "x"}) is None
-
-
 async def test_capped_signal_when_max_cost_truncates_waterfall(clients: AsyncClient, enrichment_with_quickenrich_on, monkeypatch):
     """Feedback #131: When max-cost stops the waterfall early, the result should indicate that more
     expensive providers were skipped (capped=true). This lets callers distinguish an exhaustive miss
@@ -4195,25 +4175,6 @@ def test_adapter_unit_quote_requires_nonnegative_integer(expression, expected):
     from dataclasses import replace
     ad = replace(catalog_store.load().adapters['quickenrich.people.search.domain'], cost_units=expression)
     assert cost_at({'usd': 0.004834}, {}, ad) == expected
-
-
-@pytest.mark.parametrize('endpoint,given,expected', [
-    ('people.email.find', {'first_name': 'Example', 'last_name': 'Person', 'domain': 'example.com'}, 4834),
-    ('people.search', {'company_domain': 'example.com', 'limit': 10}, 0),
-    ('people.search.domain', {'company_domain': 'example.com', 'title': 'CEO', 'limit': 1}, 96680),
-    ('companies.search', {'domain': 'example.com', 'limit': 100}, 483400),
-])
-def test_enrichment_route_quote_matches_direct_reservation(endpoint, given, expected):
-    from treg.application.call.resolve import _marketplace_pricing
-    from treg.domain.catalog.routing.contracts import adapter_accepts
-    cat = catalog_store.load()
-    ep = cat.by_id['quickenrich.' + endpoint]
-    ad = cat.adapters[ep['id']]
-    ident, _ = canonical_identity(cat.contracts[ep['capability']], given)
-    query, body = ad.to_upstream(ident, adapter_accepts(ad, ident))
-    cost = cat.cost_view(ep['cost'], ep['provider'])
-    direct, _ = _marketplace_pricing(ep['provider'], ep['id'], cost, query, json.dumps(body).encode())
-    assert direct == cost_at(cost, ident, ad) == expected
 
 
 @pytest.mark.parametrize('value,expected', [
@@ -4411,13 +4372,14 @@ async def test_prospeo_no_match_400_is_treated_as_miss_not_error(
 
 def test_declared_miss_honours_when_predicate_and_never_crashes():
     from treg.application.call import route as call_route
-    ep = {"id": "x", "miss": {"status": 400, "when": "error_code == 'NO_MATCH'", "means": "no match"}}
+    ep = {"id": "x", "miss": {"status": [400], "means": "no match",
+                             "when": {"path": "response.error_code", "op": "equals", "value": "NO_MATCH"}}}
     assert call_route._declared_miss(ep, 400, b'{"error":true,"error_code":"NO_MATCH"}')
     assert not call_route._declared_miss(ep, 400, b'{"error":true,"error_code":"INVALID_DATAPOINTS"}')
     assert not call_route._declared_miss(ep, 404, b'{"error":true,"error_code":"NO_MATCH"}')
     assert not call_route._declared_miss(ep, 400, b'["NO_MATCH"]')      # array body: no crash, not a miss
     assert not call_route._declared_miss(ep, 400, b'not json')
-    plain = {"id": "y", "miss": {"status": 404, "means": "gone"}}
+    plain = {"id": "y", "miss": {"status": [404], "means": "gone"}}
     assert call_route._declared_miss(plain, 404, b'Not Found')
     assert not call_route._declared_miss(plain, 400, b'')
     cat = catalog_store.load()
@@ -5187,6 +5149,32 @@ def test_a_contract_default_the_caller_did_not_send_is_not_an_ignored_filter():
         [c.endpoint["id"] for c in rank(quote)] == ["seranking.google.keywords.volume", "dataforseo.google.keywords.volume"]
 
 
+async def test_a_restated_contract_default_ranks_as_if_it_was_left_out(clients, platform_on, monkeypatch):
+    """`{keywords, language: en}` builds the same child requests as `{keywords}`, so both get the same
+    order. The filter is still named, and strict filters still skip the provider without the field."""
+    cat = catalog_store.load()
+    ep = cat.by_id["treg.google.keywords.volume"]
+    for p in ("DATAFORSEO", "SERANKING"):
+        monkeypatch.setenv(f"TREG_PLATFORM_KEY_{p}", f"PLATFORM-{p}-KEY")
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "dataforseo,seranking")
+    get_settings.cache_clear()
+    caller = SimpleNamespace(org_id=1, org=SimpleNamespace(id=1, platform_overflow_disabled=False))
+    options = call_route.RouteOptions.from_headers(lambda key: None)
+    flat, no_language = "dataforseo.google.keywords.volume", "seranking.google.keywords.volume"
+
+    async def plan(body, options=options):
+        return await call_route.build_plan(ep, {"keywords": ["tea"], **body}, caller, options)
+
+    omitted, restated = await plan({}), await plan({"language": "en"})
+    assert [c.endpoint["id"] for c in omitted.candidates] == [no_language, flat]
+    assert [c.endpoint["id"] for c in restated.candidates] == [no_language, flat]
+    assert omitted.candidates[0].ignored == () and restated.candidates[0].ignored == ("language",)
+    assert [c.endpoint["id"] for c in (await plan({"language": "de"})).candidates] == [flat, no_language]
+    strict = await plan({"language": "en"}, call_route.RouteOptions.from_headers(
+        lambda key: "1" if key == call_route.STRICT_FILTERS_HEADER else None))
+    assert [c.endpoint["id"] for c in strict.candidates] == [flat]
+
+
 async def test_a_missed_child_releases_its_hold_before_the_next_child_reserves(
     clients: AsyncClient, enrichment_on, monkeypatch,
 ):
@@ -5332,6 +5320,58 @@ async def test_a_routed_limit_inside_its_declared_range_is_served(
     assert seen
     async with session_maker() as db:
         assert (await db.execute(select(LedgerEntry).where(LedgerEntry.kind == "reserve"))).scalars().all()
+
+
+@pytest.mark.parametrize("sent, status", [(5, 200), (6, 400)])
+async def test_a_routed_list_longer_than_declared_is_refused_before_any_hold(
+    clients: AsyncClient, monkeypatch, platform_on, sent, status,
+):
+    """Every google.keywords.trends provider refuses a sixth keyword, which read as a miss."""
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "dataforseo")
+    monkeypatch.setenv("TREG_PLATFORM_KEY_DATAFORSEO", "DFS-KEY")
+    get_settings.cache_clear()
+    seen = []
+    doc = {"status_code": 20000, "tasks": [{"status_code": 20000, "result": [{"items": [{"type": "dataforseo_trends_graph"}]}]}]}
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider({"dataforseo": [(200, doc)]}, seen))
+    r = await clients.post("/call/treg.google.keywords.trends", json={"keywords": [f"k{i}" for i in range(sent)]})
+    get_settings.cache_clear()
+    assert r.status_code == status, r.text
+    assert len(seen) == (1 if status == 200 else 0)
+    if status == 400:
+        assert r.json()["detail"] == {
+            "error": "catalog_parameter_invalid", "endpoint_id": "treg.google.keywords.trends", "parameter": "body.keywords",
+            "message": "treg.google.keywords.trends takes at most 5 keywords in one call. Nothing was charged.", "charged_micro": 0}
+        async with session_maker() as db:
+            assert (await db.execute(select(LedgerEntry).where(LedgerEntry.kind == "reserve"))).scalars().all() == []
+
+
+async def test_a_full_maps_page_billed_per_place_stays_inside_the_quoted_range(
+    clients: AsyncClient, monkeypatch, platform_on,
+):
+    """The route asks this provider for ten places and it bills each one."""
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "apify")
+    monkeypatch.setenv("TREG_PLATFORM_KEY_APIFY", "APIFY-KEY")
+    get_settings.cache_clear()
+    ep = catalog_store.load().by_id["treg.google.serp.maps"]
+    quoted = next(row["usd"] for row in (await clients.get("/catalog/endpoints/treg.google.serp.maps")).json()["routing"]["plan"]
+                  if row["endpoint_id"] == "apify.google.serp.maps")
+    seen = []
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider({"apify": [(201, [{"title": f"Cafe {i}"} for i in range(10)])]}, seen))
+    r = await clients.post("/call/treg.google.serp.maps", json={"q": "coffee"})
+    get_settings.cache_clear()
+    assert r.status_code == 200 and seen, r.text
+    charged = int(r.headers["X-Treg-Cost-Micro"]) / 1_000_000
+    assert charged == quoted <= ep["cost_range_usd"][1]
+
+
+@pytest.mark.parametrize("routed", ["treg.google.serp.maps", "treg.companies.similar"])
+def test_a_routed_range_tops_out_at_the_dearest_child_the_router_quotes(routed):
+    """Both ask a per-row provider for ten rows on every call."""
+    cat = catalog_store.load()
+    ep = cat.by_id[routed]
+    quotes = [call_route.quote_child(cat, cat.by_id[eid], cat.adapters[eid], cat.adapters[eid].accepts[0])[0]
+              for eid in ep["routed_children"]]
+    assert round(ep["cost_range_usd"][1] * 1_000_000) == max(quotes)
 
 
 async def test_a_provider_that_caps_a_filter_is_skipped_above_the_cap(clients: AsyncClient, monkeypatch):
@@ -5550,6 +5590,7 @@ def test_a_routed_per_result_child_settles_a_miss_at_what_ranking_assumes():
     }
     billed_per_row = {
         "tavily.web.extract": "a returned page without raw_content is a routing miss and a billed result",
+        "tinyfish.web.fetch": "a returned page that is a wall is a routing miss and a billed page",
     }
     cat = catalog_store.load()
     kids = {c for r in cat.by_id.values() if r.get("kind") == "routed" for c in r["routed_children"]}
@@ -5703,6 +5744,17 @@ def test_routed_miss_count_includes_a_per_success_child_that_bills_a_miss():
     # The note names the children that bill a miss, so the routed price says who makes a miss cost.
     assert row["cost"]["note"] == ("2 of 3 providers also charge when nothing is found (a.find, c.find); "
                                    "a call is capped at $1")
+
+    # A metered miss costs part of the price or nothing: named in the note, and the price stays quoted.
+    metered = {**endpoints[1], "bill": {"miss": "metered"}}
+    mixed = synthetic.routed_endpoint(contract, [endpoints[0], metered, endpoints[2]], adapters, cost_view)
+    assert mixed["cost"]["note"] == ("every provider also charges when nothing is found; b.find only part of its price; "
+                                     "a call is capped at $1")
+    free = {"id": "c.find", "provider": "c", "cost": {"type": "per_success", "value": 3}}
+    only = synthetic.routed_endpoint(contract, [metered, free], adapters, cost_view)
+    assert only["miss_billed_by"] == ["b.find"] and only["cost"].get("varies") is not True
+    assert only["cost"]["note"] == ("1 of 2 providers can also charge part of its price when nothing is found (b.find); "
+                                    "a call is capped at $1")
 
     free_only = [
         {"id": "b.find", "provider": "b", "cost": {"type": "per_success", "value": 2}},
@@ -6234,16 +6286,23 @@ async def test_a_same_named_secret_never_makes_a_public_provider_an_own_key_chil
     assert tiers.get("financialdatasets.prices.snapshot") == "anonymous", tiers
 
 
+@pytest.mark.parametrize(("provider_is_public", "said", "never_said"), [
+    (True, "not enabled", "key on this deployment"),
+    (False, "key", "keyless public API"),
+])
 async def test_a_keyless_child_not_served_is_dropped_and_quoted_with_the_true_reason(
-        clients: AsyncClient, monkeypatch):
+        clients: AsyncClient, monkeypatch, provider_is_public, said, never_said):
     """A keyless row the anonymous tier does not take (provider not allow-listed) is dropped by the
-    router and skipped by the quote as "not enabled" — never as a missing key nobody can connect."""
+    router and skipped by the quote. A public provider has nothing to connect, so it is "not
+    enabled", never a missing key. A key provider's row is refused for its key, which a team's own
+    key would satisfy, never as a keyless public API."""
     import dataclasses
     from treg import oauth_providers
     from treg.models import Org
     from treg.routers.catalog import _quote_skip
-    monkeypatch.setitem(oauth_providers.REGISTRY, "financialdatasets", dataclasses.replace(
-        oauth_providers.REGISTRY["financialdatasets"], auth_kind="public"))
+    if provider_is_public:
+        monkeypatch.setitem(oauth_providers.REGISTRY, "financialdatasets", dataclasses.replace(
+            oauth_providers.REGISTRY["financialdatasets"], auth_kind="public"))
     cat = catalog_store.load()
     row = cat.by_id["financialdatasets.prices.snapshot"]
     monkeypatch.setitem(row, "platform_auth", "anonymous")
@@ -6257,9 +6316,9 @@ async def test_a_keyless_child_not_served_is_dropped_and_quoted_with_the_true_re
                                        SimpleNamespace(org_id=org_id, org=org),
                                        call_route.RouteOptions.from_headers(lambda key: None))
     why = {d["endpoint_id"]: d["why"] for d in plan.dropped}.get("financialdatasets.prices.snapshot", "")
-    assert "not enabled" in why and "key on this deployment" not in why, plan.dropped
+    assert said in why and never_said not in why, plan.dropped
     skip = _quote_skip(row, cat) or ""
-    assert "not enabled" in skip and "key on this deployment" not in skip, skip
+    assert said in skip and never_said not in skip, skip
 
 
 async def test_a_keyless_child_answers_a_routed_call_with_no_credential_hold_or_charge(
@@ -6302,30 +6361,6 @@ async def test_a_keyless_child_answers_a_routed_call_with_no_credential_hold_or_
     assert r.json()["raw"] == answer
     async with session_maker() as db:
         assert (await db.execute(select(Hold))).scalars().all() == []
-
-
-async def test_a_key_providers_keyless_row_is_never_called_a_keyless_public_api(
-        clients: AsyncClient, monkeypatch):
-    """Only a public provider has nothing to connect. A key provider's keyless row not served here
-    is refused for its key, which a team's own key would satisfy — never as a keyless public API."""
-    from treg.models import Org
-    from treg.routers.catalog import _quote_skip
-    cat = catalog_store.load()
-    row = cat.by_id["financialdatasets.prices.snapshot"]
-    monkeypatch.setitem(row, "platform_auth", "anonymous")
-    monkeypatch.setitem(row, "cost", {"type": "free", "value": 0, "currency": "USD", "unit": "call"})
-    monkeypatch.setattr(get_settings(), "platform_providers", "")
-    monkeypatch.setattr(get_settings(), "platform_key_financialdatasets", "")
-    org_id = (await clients.get("/orgs")).json()[0]["org_id"]
-    async with session_maker() as db:
-        org = await db.get(Org, org_id)
-    plan = await call_route.build_plan(cat.by_id["treg.stocks.quote.live"], {"symbol": "AAPL"},
-                                       SimpleNamespace(org_id=org_id, org=org),
-                                       call_route.RouteOptions.from_headers(lambda key: None))
-    why = {d["endpoint_id"]: d["why"] for d in plan.dropped}.get("financialdatasets.prices.snapshot", "")
-    assert why and "keyless public API" not in why, plan.dropped
-    skip = _quote_skip(row, cat) or ""
-    assert skip and "keyless public API" not in skip, skip
 
 
 async def test_a_route_that_fails_only_on_treg_s_read_cap_is_logged_as_treg_s_limit(
@@ -6407,11 +6442,9 @@ async def test_an_unenabled_routed_keyless_child_answers_503_capacity(
         oauth_providers.REGISTRY["financialdatasets"], auth_kind="public"))
     cat = catalog_store.load()
     route_ep = cat.by_id["treg.stocks.quote.live"]
-    for e in cat.endpoints:  # only the keyless child answers this capability
-        if e.get("capability") == route_ep["capability"] and e["id"] not in (
-                route_ep["id"], "financialdatasets.prices.snapshot"):
-            monkeypatch.setitem(e, "capability", "test.elsewhere")
     row = cat.by_id["financialdatasets.prices.snapshot"]
+    # only the keyless child answers this capability
+    monkeypatch.setattr(catalog_store.Catalog, "for_capability", lambda self, capability: [row, route_ep])
     monkeypatch.setitem(row, "platform_auth", "anonymous")
     monkeypatch.setitem(row, "cost", {"type": "free", "value": 0, "currency": "USD", "unit": "call"})
     monkeypatch.setattr(get_settings(), "platform_providers", "")

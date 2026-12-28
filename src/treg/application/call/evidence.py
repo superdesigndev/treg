@@ -403,6 +403,13 @@ class AnswerMask:
     def __bool__(self) -> bool:
         return bool(self._needles)
 
+    @property
+    def max_needle_bytes(self) -> int:
+        return len(self._needles[0]) if self._needles else 0
+
+    def has_probe(self, body: bytes) -> bool:
+        return any(probe in body for probe in self._probes)
+
     def mask(self, body: bytes) -> bytes:
         """Identity bytes with every spelling replaced by `***`; `body` itself when none occurs."""
         found = [probe for probe in self._probes if probe in body]

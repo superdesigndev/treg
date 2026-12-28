@@ -14,7 +14,7 @@ import pytest
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import select, update
 
-from conftest import verified_identity, verified_signup
+from conftest import verified_session, verified_signup
 
 from treg import email, worker
 from treg.api import app
@@ -202,8 +202,8 @@ async def test_a_team_whose_credit_is_in_its_allowance_hold_is_not_told_it_is_us
 
 async def test_one_person_hears_once_whichever_team_brought_them_in(c, resend):
     first = await _out_of_free_credit(c, "two@x.dev")
-    token = await verified_identity(c, "two@x.dev")
-    second = (await c.post("/orgs", json={"name": "second"}, headers={"X-Treg-Token": token})).json()["org_id"]
+    headers = await verified_session(c, "two@x.dev")
+    second = (await c.post("/orgs", json={"name": "second"}, headers=headers)).json()["org_id"]
     async with session_maker() as db:
         await db.execute(update(Org).where(Org.id == second).values(balance_micro=0))
         db.add(CallRecord(org_id=second, user_email="two@x.dev", tool_name="x", method="POST", path="/call/x",
