@@ -17,7 +17,7 @@ from treg.application.call.types import UpstreamResponse
 from treg.config import get_settings
 from treg.domain.catalog import grants, store as catalog_store
 from treg.infra.db import session_maker
-from treg.models import AsyncTaskRecord, IdempotentCall, Membership, Org
+from treg.models import AsyncTaskRecord, IdempotentCall, Membership, Org, ProviderResource
 from treg.timeutil import utcnow_naive
 
 OTHER = "tomba.people.email.find"
@@ -469,4 +469,40 @@ async def test_hub_recipe_idempotent_replay_rechecks_step_access(env):
 
     await _set(env, [])
     revoked = await env.member.post(f"/call/{env.hub_tool}", json=NAME, headers=headers)
+    assert revoked.status_code == 403 and revoked.headers.get("x-treg-error-code") == "tool_access_denied"
+
+
+async def test_managed_resource_idempotent_replay_uses_platform_tier_with_bare_secret(env, monkeypatch):
+    await _own_key(env, "fishaudio")
+    async with session_maker() as db:
+        db.add(ProviderResource(org_id=env.org_id, provider="fishaudio", resource_kind="voice",
+                                upstream_id="voice_1", source_call_id="c-voice"))
+        await db.commit()
+    seen = []
+
+    async def tts_relay(request, upstream_url, tool, secrets, client, **kwargs):
+        seen.append(upstream_url)
+
+        async def stream():
+            yield b"ID3-audio-bytes"
+
+        async def close():
+            return None
+
+        return UpstreamResponse(200, ((b"content-type", b"audio/mpeg"),), stream(), close)
+
+    monkeypatch.setattr(service, "relay", tts_relay)
+    ep = "fishaudio.tts.s2-1-pro"
+    await _set(env, [ep])
+    headers = {"Idempotency-Key": "fish-managed-1", "model": "s2.1-pro"}
+    body = {"text": "hello", "reference_id": "voice_1"}
+    first = await env.member.post(f"/call/{ep}", json=body, headers=headers)
+    assert first.status_code == 200, first.text
+    assert len(seen) == 1
+
+    replay = await env.member.post(f"/call/{ep}", json=body, headers=headers)
+    assert replay.status_code == 200 and len(seen) == 1
+
+    await _set(env, [])
+    revoked = await env.member.post(f"/call/{ep}", json=body, headers=headers)
     assert revoked.status_code == 403 and revoked.headers.get("x-treg-error-code") == "tool_access_denied"

@@ -222,6 +222,8 @@ async def prepare_call_intake(
                     caller, db, rest, catalog_only=bool(call_input and call_input.catalog_only), method=method,
                     query=call_input.query_items if call_input else (), end_user=bool(end_user),
                     authorization_method=call_input.options.authorization_method if call_input else "",
-                    replay=replay.body, request_body=body)
+                    replay=replay.body, request_body=body,
+                    request_headers=({k.decode("latin-1").lower(): v.decode("latin-1")
+                                      for k, v in call_input.raw_headers} if call_input else {}))
         return IntakeResult(key, fingerprint, replay, None, meta)
     return IntakeResult(key, fingerprint, None, (caller.membership.id, key, call_ref), meta)

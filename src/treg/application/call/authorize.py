@@ -20,7 +20,8 @@ from ...models import Tool
 from ...timeutil import seconds_to_midnight, utcnow_naive
 from . import controls
 from .controls import Control, Entry
-from .resolve import QueryValues, _catalog_endpoint_for, _resolve_call, catalog_own_target, vendor_path_endpoint
+from .resolve import (QueryValues, _catalog_endpoint_for, _made_on_tregs_account, _resolve_call,
+                      catalog_own_target, vendor_path_endpoint)
 from .types import AuthorizationFailed, ResolutionFailed
 
 log = logging.getLogger("treg.call")
@@ -163,7 +164,7 @@ async def _check_hub_saved_access(caller: Caller, db, rest: str, *, end_user: bo
 async def check_saved_access(caller: Caller, db, rest: str, *, catalog_only: bool,
                              method: str = "GET", query: tuple = (), authorization_method: str = "",
                              end_user: bool = False, replay: bytes = b"", request_body: bytes = b"",
-                             _allow_hub: bool = True) -> None:
+                             request_headers: dict[str, str] | None = None, _allow_hub: bool = True) -> None:
     """Recheck a saved answer or task against current permissions without executing a call."""
     denied = AuthorizationFailed("tool_access_denied", status_code=403,
                                  detail="You no longer have access to this tool. Ask a team admin for access.")
@@ -224,10 +225,17 @@ async def check_saved_access(caller: Caller, db, rest: str, *, catalog_only: boo
             probe_query = QueryValues(query) if route is None else routed_queries.get(endpoint["id"])
             tool, secret, _ = await catalog_own_target(
                 endpoint, provider, methods, caller, db, None, query=probe_query)
-            if tool is not None:
+            on_tregs_account = (
+                route is None and (tool is not None or secret is not None)
+                and await _made_on_tregs_account(
+                    endpoint, provider, probe_query or QueryValues(()), request_body, request_headers, caller, db)
+            )
+            if tool is not None and not on_tregs_account:
                 check_tool_use(caller, tool)
-            elif catalog_denial(caller, endpoint, "credential" if secret is not None else "platform", route):
-                raise denied
+            else:
+                tier = "credential" if secret is not None and not on_tregs_account else "platform"
+                if catalog_denial(caller, endpoint, tier, route):
+                    raise denied
     except (ResolutionFailed, ValueError) as exc:
         raise denied from exc
 
