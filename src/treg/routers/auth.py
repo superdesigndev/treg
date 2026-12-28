@@ -255,7 +255,8 @@ _SOCIAL_HTTP_ERRORS = {
 }
 
 _SOCIAL_PAGE_ERRORS = {
-    "bad_state": ("Login failed", "Bad state. Please start the login again.", False, 400),
+    "bad_state": ("Sign-in didn't finish", "Continue in this browser to sign in. Started from a terminal? "
+                  "Run <code>treg login</code> again.", False, 400),
     "github_no_access_token": ("Login failed", "No access token from GitHub.", False, 400),
     "github_no_verified_email": ("Login failed", "No verified email on your GitHub account.", False, 400),
     "google_no_access_token": ("Login failed", "No access token from Google.", False, 400),
@@ -289,13 +290,13 @@ async def auth_github(request: Request, cli: str = "", return_to: str = ""):
     return resp
 
 
-def _auth_page(headline: str, sub: str = "", *, ok: bool = True, status: int = 200) -> HTMLResponse:
+def _auth_page(headline: str, sub: str = "", *, ok: bool = True, status: int = 200, action: str = "") -> HTMLResponse:
     """A brand-styled full-page response for the browser-facing auth flow (GitHub callback)."""
     sub_html = f"<p>{sub}</p>" if sub else ""
     html = (
         f'{_AUTH_HEAD}<body><div class="wrap"><div class="card">'
         f'{_BRAND}<div class="status {"ok" if ok else "bad"}">{_ICON_OK if ok else _ICON_BAD}</div>'
-        f"<h1>{headline}</h1>{sub_html}</div></div></body></html>"
+        f"<h1>{headline}</h1>{sub_html}{action}</div></div></body></html>"
     )
     return HTMLResponse(html, status_code=status)
 
@@ -350,11 +351,13 @@ def _finish_oauth_login(request: Request, user: User, st: tuple | None) -> Redir
     return resp
 
 
-def _social_login_failure(exc: auth_use_cases.SocialLoginError) -> HTMLResponse:
+def _social_login_failure(exc: auth_use_cases.SocialLoginError, door: str = "") -> HTMLResponse:
     if exc.kind in ("machine_identity", "one_tap_off"):
         raise _social_http_error(exc) from exc
     headline, sub, ok, status = _SOCIAL_PAGE_ERRORS[exc.kind]
-    return _auth_page(headline, sub, ok=ok, status=status)
+    action = (f'<a class="pbtn" style="width:100%;margin-top:22px;text-decoration:none" href="/auth/{door}">'
+              f'Continue with {_SOCIAL_NAMES[door]}</a>') if door and exc.kind == "bad_state" else ""
+    return _auth_page(headline, sub, ok=ok, status=status, action=action)
 
 
 @app.get("/auth/github/callback")
@@ -371,7 +374,7 @@ async def auth_github_callback(
     except auth_use_cases.CliPairingError:
         return _social_login_failure(auth_use_cases.SocialLoginError("callback_failed"))
     except auth_use_cases.SocialLoginError as exc:
-        return _social_login_failure(exc)
+        return _social_login_failure(exc, "github")
     return await _after_social_proof(request, proof)
 
 
@@ -451,15 +454,28 @@ async def auth_social_check(request: Request, captcha_token: str = Form("")):
 @app.get("/auth/google")
 async def auth_google(request: Request, cli: str = "", return_to: str = ""):
     """Human login via Google OAuth — a parallel door to GitHub, same session/CLI-handshake plumbing."""
+    return await _start_google(request, cli, return_to, handoff=not cli and _in_x_app(request))
+
+
+def _in_x_app(request: Request) -> bool:
+    """X's in-app browser opens accounts.google.com in the system browser, which has none of the
+    cookies the in-app one was given."""
+    agent = request.headers.get("user-agent", "")
+    return "TwitterAndroid" in agent or "Twitter for iP" in agent
+
+
+async def _start_google(request: Request, cli: str = "", return_to: str = "", *, handoff: bool = False):
     try:
-        started = await auth_use_cases.start_google_login(cli, lambda: _login_callback_base(request))
+        started = await auth_use_cases.start_google_login(
+            cli, lambda: _login_callback_base(request), handoff=handoff)
     except auth_use_cases.CliPairingError as exc:
         raise _cli_http_error(exc) from exc
     except auth_use_cases.SocialLoginError as exc:
         raise _social_http_error(exc) from exc
     resp = RedirectResponse(started.url, status_code=302)
-    resp.set_cookie("treg_oauth_state", started.state, httponly=True, max_age=600,
-                    samesite="lax", secure=_is_https(request))
+    if not handoff:
+        resp.set_cookie("treg_oauth_state", started.state, httponly=True, max_age=600,
+                        samesite="lax", secure=_is_https(request))
     _arena_login_return(resp, request, return_to if not cli else "")
     return resp
 
@@ -469,6 +485,8 @@ async def auth_google_callback(
     request: Request, code: str = "", state: str = "",
     treg_oauth_state: str = Cookie(default=""),
 ):
+    if auth_use_cases.is_google_handoff(state):
+        return await _start_google(request)
     try:
         proof = await auth_use_cases.complete_google_login(
             lambda: request.app.state.http, code, state, treg_oauth_state,
@@ -478,7 +496,7 @@ async def auth_google_callback(
     except auth_use_cases.CliPairingError:
         return _social_login_failure(auth_use_cases.SocialLoginError("callback_failed"))
     except auth_use_cases.SocialLoginError as exc:
-        return _social_login_failure(exc)
+        return _social_login_failure(exc, "google")
     return await _after_social_proof(request, proof)
 
 
@@ -509,7 +527,7 @@ async def auth_google_one_tap_callback(request: Request, credential: str = Form(
         if resp.status_code == 302:
             resp.status_code = 303
     except auth_use_cases.SocialLoginError as exc:
-        resp = _social_login_failure(exc)
+        resp = _social_login_failure(exc, "google")
     resp.delete_cookie(_ONE_TAP_COOKIE, path="/auth/google/one-tap")
     return resp
 

@@ -642,17 +642,28 @@ async def start_github_login(cli: str, callback_base: Callable[[], str]) -> Soci
     return SocialLoginStart(state=state, url=url)
 
 
-async def start_google_login(cli: str, callback_base: Callable[[], str]) -> SocialLoginStart:
+_HANDOFF_STATE = "handoff."
+
+
+def is_google_handoff(state: str) -> bool:
+    return state.startswith(_HANDOFF_STATE)
+
+
+async def start_google_login(
+    cli: str, callback_base: Callable[[], str], *, handoff: bool = False,
+) -> SocialLoginStart:
+    """`handoff` asks Google to answer without showing a page. The callback discards that answer and
+    starts the real login in whichever browser received it."""
     s = get_settings()
     if not s.google_client_id:
         raise SocialLoginError("google_not_configured")
     redirect = f"{callback_base()}/auth/google/callback"
-    state = crypto.new_token()
+    state = (_HANDOFF_STATE if handoff else "") + crypto.new_token()
     if cli:  # a `treg login` handshake, not a browser session
         await _remember_cli_state(state, cli)
     url = (f"{s.google_authorize_url}?client_id={s.google_client_id}"
            f"&redirect_uri={quote(redirect, safe='')}&response_type=code"
-           f"&scope={quote('openid email profile')}&state={state}&prompt=select_account")
+           f"&scope={quote('openid email profile')}&state={state}&prompt={'none' if handoff else 'select_account'}")
     return SocialLoginStart(state=state, url=url)
 
 

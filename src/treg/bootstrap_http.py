@@ -36,7 +36,7 @@ _REDIRECT_PATHS = {"/", "/login", "/terms", "/privacy", "/support", "/contact", 
 # The auth ENTRY points redirect unconditionally, and that is a correctness fix, not a marketing
 # one: each parks a host-scoped cookie and then continues on `public_url` — started on the legacy
 # host, the continuation never sees the cookie. /auth/github + /auth/google set the CSRF state
-# cookie the provider callback must find ("Bad state" otherwise); GET /oauth/authorize, signed out,
+# cookie the provider callback must find (`bad_state` otherwise); GET /oauth/authorize, signed out,
 # parks the whole authorization request in `treg_oauth_return` and sends the browser through `/` to
 # sign in. Exact paths only; the /callback routes (and POST /oauth/authorize, the consent approval)
 # must keep serving in place — the middleware only touches GET/HEAD.

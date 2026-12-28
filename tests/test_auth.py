@@ -189,6 +189,63 @@ async def test_bad_state_rejected(login):
     await c.get(f"/auth/{provider}", follow_redirects=False)
     cb = await c.get(f"/auth/{provider}/callback?code=abc&state=WRONG", follow_redirects=False)
     assert cb.status_code == 400
+    assert not c.cookies.get("treg_session")
+    assert f'href="/auth/{provider}"' in cb.text
+
+
+_X_IPHONE = ("Mozilla/5.0 (iPhone; CPU iPhone OS 27_2_1 like Mac OS X) AppleWebKit/605.1.15 "
+             "(KHTML, like Gecko) Mobile/24B156 Twitter for iPhone/12.55")
+_X_ANDROID = ("Mozilla/5.0 (Linux; Android 17; Pixel 9 Build/CP4A.261205.008.B2; wv) AppleWebKit/537.36 "
+              "(KHTML, like Gecko) Version/4.0 Chrome/159.0.8154.107 Mobile Safari/537.36 "
+              "TwitterAndroid/12.54.3-prod.01")
+
+
+def _query(response) -> dict:
+    return parse_qs(urlsplit(response.headers["location"]).query)
+
+
+@pytest.mark.parametrize("user_agent", [_X_IPHONE, _X_ANDROID])
+@pytest.mark.parametrize("answer", [{"error": "interaction_required"}, {"code": "from-the-first-trip"}])
+async def test_google_login_from_x_finishes_in_the_browser_x_hands_it_to(monkeypatch, user_agent, answer):
+    async with _oauth_client(monkeypatch, "google") as system_browser:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://registry",
+                               headers={"User-Agent": user_agent}) as x_browser:
+            first = _query(await x_browser.get("/auth/google"))
+        assert first["prompt"] == ["none"]
+
+        restarted = await system_browser.get("/auth/google/callback",
+                                             params={"state": first["state"][0], **answer})
+        assert restarted.status_code == 302
+        assert not system_browser.cookies.get("treg_session")
+        second = _query(restarted)
+        assert second["prompt"] == ["select_account"]
+
+        done = await system_browser.get("/auth/google/callback",
+                                        params={"state": second["state"][0], "code": "abc"})
+        assert done.status_code == 302 and done.headers["location"] == "/app"
+        assert (await system_browser.get("/auth/me")).json()["email"] == "guser@example.com"
+
+
+async def test_google_login_restarts_once_when_the_browser_keeps_no_cookies(monkeypatch):
+    async with _oauth_client(monkeypatch, "google") as client:
+        first = _query(await client.get("/auth/google", headers={"User-Agent": _X_IPHONE}))
+        second = _query(await client.get("/auth/google/callback", params={
+            "state": first["state"][0], "error": "interaction_required"}))
+        client.cookies.clear()
+        stopped = await client.get("/auth/google/callback",
+                                   params={"state": second["state"][0], "code": "abc"})
+        assert stopped.status_code == 400
+        assert 'href="/auth/google"' in stopped.text
+
+
+async def test_terminal_login_opened_in_x_keeps_its_pairing(monkeypatch):
+    async with _oauth_client(monkeypatch, "google") as client:
+        started = (await client.post("/auth/cli/start")).json()
+        begun = _query(await client.get("/auth/google", params={"cli": started["login_id"]},
+                                        headers={"User-Agent": _X_IPHONE}))
+        assert begun["prompt"] == ["select_account"]
+        done = await client.get("/auth/google/callback", params={"state": begun["state"][0], "code": "abc"})
+        assert done.headers["location"] == f"/login?cli={started['login_id']}"
 
 
 async def test_configured_alias_keeps_social_login_on_its_own_origin(login, monkeypatch):
