@@ -595,3 +595,51 @@ async def test_hub_replay_reauthorizes_recorded_version_not_latest(env):
     await _set(env, [EP])
     still_allowed = await env.member.post(f"/call/{env.hub_tool}", json=NAME, headers=headers)
     assert still_allowed.status_code == 200 and still_allowed.json()["run_id"] == first.json()["run_id"]
+
+
+async def test_routed_pending_kept_replay_rechecks_kept_contributor(env):
+    headers = {"Idempotency-Key": "pending-kept-1"}
+    await _set(env, [EP, OTHER])
+    first = await env.member.post(f"/call/{ROUTED}", json=NAME, headers=headers)
+    assert first.status_code == 200, first.text
+    pending_replay = json.dumps({
+        "_treg": {
+            "served_by": OTHER,
+            "outcome": "pending",
+            "kept": {"served_by": EP, "provider": "hunter", "outcome": "weak", "output": {}, "raw": {}},
+            "tried": [{"endpoint_id": EP, "provider": "hunter", "outcome": "weak"}],
+        },
+    }).encode()
+    async with session_maker() as db:
+        await db.execute(update(IdempotentCall).where(
+            IdempotentCall.membership_id == env.member_id).values(response_body=pending_replay, response_status=202))
+        await db.commit()
+
+    allowed = await env.member.post(f"/call/{ROUTED}", json=NAME, headers=headers)
+    assert allowed.status_code == 202 and allowed.headers.get("x-treg-idempotent-replay") == "true"
+
+    await _set(env, [OTHER])
+    revoked = await env.member.post(f"/call/{ROUTED}", json=NAME, headers=headers)
+    assert revoked.status_code == 403 and revoked.headers.get("x-treg-error-code") == "tool_access_denied"
+
+
+async def test_own_key_fallback_replay_rechecks_catalog_grant(env):
+    sid = (await env.owner.post("/secrets", json={"name": "hk-fb", "value": "TEAM-BAD"})).json()["id"]
+    created = await env.owner.post("/tools", json={
+        "name": "my-hunter", "base_url": "https://api.hunter.io/v2", "secret_id": sid,
+    })
+    assert created.status_code == 200, created.text
+    env.provider.own_status = 401
+    await _set(env, ["my-hunter", EP])
+    headers = {"Idempotency-Key": "fallback-replay-1"}
+    first = await env.member.get(f"/call/{EP}", params=NAME, headers=headers)
+    assert first.status_code == 200, first.text
+    assert first.headers.get("x-treg-served-via") == "own-key-fallback"
+
+    replay = await env.member.get(f"/call/{EP}", params=NAME, headers=headers)
+    assert replay.status_code == 200
+
+    # Revoking the catalog grant while keeping the own-tool grant must block replaying the fallback answer.
+    await _set(env, ["my-hunter"])
+    revoked = await env.member.get(f"/call/{EP}", params=NAME, headers=headers)
+    assert revoked.status_code == 403 and revoked.headers.get("x-treg-error-code") == "tool_access_denied"

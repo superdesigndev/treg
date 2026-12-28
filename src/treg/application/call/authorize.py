@@ -7,6 +7,7 @@ from datetime import date
 from urllib.parse import urlsplit
 
 from ... import oauth_providers
+from ...config import get_settings
 from ...domain.catalog import grants, store as catalog_store
 from ...domain.catalog.routing.contracts import canonical_identity, split_values
 from ...domain.catalog.routing.plan import candidates_for
@@ -159,7 +160,7 @@ def _routed_contributors(meta: dict) -> list[str]:
         for item in meta.get("tried") or ():
             if isinstance(item, dict):
                 add(item.get("endpoint_id"))
-    for aux in (meta.get("verification"), meta.get("upgrade")):
+    for aux in (meta.get("verification"), meta.get("upgrade"), meta.get("kept")):
         if isinstance(aux, dict):
             add(aux.get("served_by"))
             if isinstance(aux.get("verification"), dict):
@@ -215,7 +216,8 @@ async def _check_hub_saved_access(caller: Caller, db, rest: str, *, end_user: bo
 async def check_saved_access(caller: Caller, db, rest: str, *, catalog_only: bool,
                              method: str = "GET", query: tuple = (), authorization_method: str = "",
                              end_user: bool = False, replay: bytes = b"", request_body: bytes = b"",
-                             request_headers: dict[str, str] | None = None, _allow_hub: bool = True) -> None:
+                             request_headers: dict[str, str] | None = None,
+                             replay_metered: bool = False, _allow_hub: bool = True) -> None:
     """Recheck a saved answer or task against current permissions without executing a call."""
     denied = AuthorizationFailed("tool_access_denied", status_code=403,
                                  detail="You no longer have access to this tool. Ask a team admin for access.")
@@ -273,6 +275,11 @@ async def check_saved_access(caller: Caller, db, rest: str, *, catalog_only: boo
             )
             if tool is not None and not on_tregs_account:
                 check_tool_use(caller, tool)
+                if (route is None and replay_metered
+                        and not (getattr(provider, "platform_billed", False)
+                                 and endpoint["provider"] in get_settings().oauth_billed_set)):
+                    if catalog_denial(caller, endpoint, "platform", route):
+                        raise denied
             else:
                 tier = "credential" if secret is not None and not on_tregs_account else "platform"
                 if catalog_denial(caller, endpoint, tier, route):

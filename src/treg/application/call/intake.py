@@ -224,6 +224,7 @@ async def prepare_call_intake(
                     authorization_method=call_input.options.authorization_method if call_input else "",
                     replay=replay.body, request_body=body,
                     request_headers=({k.decode("latin-1").lower(): v.decode("latin-1")
-                                      for k, v in call_input.raw_headers} if call_input else {}))
+                                      for k, v in call_input.raw_headers} if call_input else {}),
+                    replay_metered=bool(replay.charged_micro > 0 or replay.body or replay.answer_copy))
         return IntakeResult(key, fingerprint, replay, None, meta)
     return IntakeResult(key, fingerprint, None, (caller.membership.id, key, call_ref), meta)
