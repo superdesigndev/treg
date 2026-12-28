@@ -123,9 +123,16 @@ def pools_of(endpoint: dict, pins: Iterable[tuple[str, str]] = (), source: str =
     return (pool,) if pool is not None else ()
 
 
-def route_balance(balance: policy.PoolBalance | None, route: str | None) -> policy.PoolBalance | None:
-    """`balance` as it counts on `route`: with its narrower one for that route, when it has one."""
-    narrow = balance.routes.get(route) if balance is not None and route is not None else None
+def row_balance(pool: policy.SponsorPool, balance: policy.PoolBalance | None,
+                endpoint_id: str | None) -> policy.PoolBalance | None:
+    """`balance` as it counts on the row `endpoint_id`: with the pool's narrower balance for that
+    route, or its cap on each endpoint, when it has one."""
+    if balance is None or endpoint_id is None:
+        return balance
+    narrow = balance.routes.get(endpoint_id)
+    if narrow is None and balance.endpoint_limit is not None and endpoint_id in pool.endpoints:
+        used = balance.endpoint_used.get(endpoint_id, 0)
+        narrow = policy.PoolBalance(left=max(0, balance.endpoint_limit - used), limit=balance.endpoint_limit)
     if narrow is None:
         return balance
     resets = (balance.unavailable_until, narrow.unavailable_until)
@@ -149,7 +156,7 @@ async def has_calls_left(ep: dict, caller: CallerSnapshot, facts: SponsoredCall)
     """Whether a pool that pays for the routed `ep` still has calls for this team now, or its balance
     is not known."""
     balances = await policy.registry.sponsor_balance(balance_context(caller, facts))
-    found = [route_balance(balances.get(pool.id), ep["id"]) for pool in pools_of(ep, facts.pins, facts.source)]
+    found = [row_balance(pool, balances.get(pool.id), ep["id"]) for pool in pools_of(ep, facts.pins, facts.source)]
     return any(b is None or (b.left > 0 and b.unavailable_until is None) for b in found)
 
 

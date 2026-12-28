@@ -14,7 +14,7 @@ from ..config import get_settings
 from ..domain import money
 from ..domain.catalog import store as catalog_store
 from .call import sponsored as sponsored_call
-from .call.sponsored import balance_context, pools_of, route_balance
+from .call.sponsored import balance_context, pools_of, row_balance
 from .catalog_reader import CatalogReader
 from .call.types import CallerSnapshot, SponsoredCall
 
@@ -81,14 +81,14 @@ def as_route(endpoint_id: str, variant: str | None) -> bool:
 
 
 def terms(pools: Iterable[policy.SponsorPool], balances: Mapping[str, policy.PoolBalance] | None = None,
-          route: str | None = None) -> dict:
+          endpoint_id: str | None = None) -> dict:
     """`{left, limit, sponsored_by}` for a row its `pools` pay for: the calls left and the limit
     summed over them (None unless `balances` has numbers for every one), and the sponsor when one
-    pays for them all. On the routed row `route`, a pool's narrower balance for it counts instead.
+    pays for them all. On the row `endpoint_id`, a pool's narrower balance for it counts instead.
     `call_max_usd`, when every pool caps one call, is the lowest cap. Only when every pool with
     calls left is paused does the row show the first reset."""
     pools = tuple(pools)
-    found = [route_balance((balances or {}).get(pool.id), route) for pool in pools]
+    found = [row_balance(pool, (balances or {}).get(pool.id), endpoint_id) for pool in pools]
     known = all(found) and bool(found)
     labels = {pool.label for pool in pools}
     caps = [pool.call_max_micro for pool in pools if pool.call_max_micro is not None]
@@ -101,11 +101,6 @@ def terms(pools: Iterable[policy.SponsorPool], balances: Mapping[str, policy.Poo
     if resets and all(resets):
         offer["unavailable_until"] = min(resets).astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
     return offer
-
-
-def route_of(endpoint: dict) -> str | None:
-    """The routed endpoint whose narrower balances count on `endpoint`'s row: itself, when it is one."""
-    return endpoint["id"] if endpoint.get("kind") == "routed" else None
 
 
 def used_up(offer: dict) -> bool:
@@ -160,4 +155,4 @@ async def offers(endpoint_ids: Iterable[str], who: Callable[[], Awaitable[Known 
     pools = {i: found for i, ep in asked.items() if (found := pools_of(ep, pins, source))}
     balances: Mapping[str, policy.PoolBalance] = (
         await policy.registry.sponsor_balance(balance_context(*known)) if known is not None and pools else {})
-    return Offers({i: terms(found, balances, route_of(asked[i])) for i, found in pools.items()})
+    return Offers({i: terms(found, balances, i) for i, found in pools.items()})

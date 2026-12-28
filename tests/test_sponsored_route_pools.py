@@ -193,6 +193,36 @@ async def test_the_catalog_offers_a_pool_for_one_source_to_no_other_team(clients
     assert await _offer(clients, VERIFY) is None
 
 
+def _capped(used: dict[str, int], left: int = 90) -> dict:
+    return {"direct": policy.PoolBalance(left=left, limit=100, endpoint_limit=30, endpoint_used=used)}
+
+
+@pytest.mark.parametrize(("used", "left", "shown"), [
+    ({TOMBA: 12}, 90, (18, 30)), ({}, 90, (30, 30)), ({TOMBA: 31}, 90, (0, 30)), ({TOMBA: 1}, 5, (5, 30))])
+async def test_the_catalog_shows_what_is_left_of_an_endpoints_own_cap(clients, pools, used, left, shown):
+    pools(policy.SponsorPool(id="direct", endpoints=[TOMBA]), balances=_capped(used, left))
+    offer = await _offer(clients, TOMBA)
+    assert (offer["left"], offer["limit"]) == shown
+    assert ("call_template" in offer) is (shown[0] > 0)
+
+
+async def test_an_endpoint_cap_does_not_narrow_the_routed_row_over_it(clients, pools):
+    pools(policy.SponsorPool(id="direct", endpoints=[TOMBA]), balances=_capped({TOMBA: 30}))
+    offer = await _offer(clients, VERIFY)
+    assert (offer["left"], offer["limit"]) == (90, 100), "the route may still ask its other providers"
+
+
+@pytest.mark.parametrize("cap", [
+    {"endpoint_limit": 0}, {"endpoint_limit": True}, {"endpoint_limit": 30, "endpoint_used": {TOMBA: -1}},
+    {"endpoint_limit": 30, "endpoint_used": {TOMBA: "1"}}, {"endpoint_limit": 30, "endpoint_used": [TOMBA]}])
+async def test_a_malformed_endpoint_cap_shows_no_numbers(cap):
+    registry, _ = _registry(policy.SponsorPool(id="direct", endpoints=[TOMBA]),
+                            balances={"direct": policy.PoolBalance(left=1, limit=2, **cap)})
+    ctx = policy.SponsorBalanceContext(org_id=1, user_id=1, caller_email="a@b.c", owner_email=None,
+                                       org_has_paid=False, org_created_at=None, api_key_id=None)
+    assert dict(await registry.sponsor_balance(ctx)) == {}
+
+
 async def _platform_offer(clients, endpoint_id: str, headers: dict | None = None):
     r = await clients.get("/catalog/platforms/people", params={"include_hidden": 1}, headers=headers or {})
     assert r.status_code == 200, r.text
