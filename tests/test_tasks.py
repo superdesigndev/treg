@@ -818,7 +818,7 @@ def _poll(number, state="pending", *, delay=2, cost=0, owner="submission"):
 
 @pytest.mark.parametrize("args,wait,sleeps", [
     ({}, 0, []), ({"wait_seconds": 0}, 0, []), ({"wait_seconds": -1}, 0, []),
-    ({"wait_seconds": 10}, 10, [4, 4, 2]), ({"wait_seconds": 99}, 30, [4] * 7 + [2]),
+    ({"wait_seconds": 10}, 10, [4, 4]), ({"wait_seconds": 99}, 30, [4] * 7),
 ])
 async def test_task_status_wait_bounds_and_deadline(clients, monkeypatch, poll_clock, posthog_events,
                                                    args, wait, sleeps):
@@ -835,18 +835,20 @@ async def test_task_status_wait_bounds_and_deadline(clients, monkeypatch, poll_c
     assert "wait_seconds=25" in out["hint"] and out["retry_after_s"] == 4
     event, = await posthog_events("mcp_task_status_called")
     props = event["properties"]
-    assert (props["wait_seconds"], props["polls"], props["duration_ms"]) == (wait, polls, wait * 1000)
+    assert (props["wait_seconds"], props["polls"], props["duration_ms"]) == (wait, polls, sum(sleeps) * 1000)
 
 
-@pytest.mark.parametrize("wait,latency,sleeps", [(1, 0, []), (10, 8.5, []), (10, 11, [])])
+@pytest.mark.parametrize("wait,delay,latency,sleeps", [
+    (1, 2, 0, []), (25, 30, 0, []), (10, 2, 8.5, []), (10, 2, 11, []),
+])
 async def test_task_status_wait_counts_lookup_time_and_never_polls_too_soon(
-    clients, monkeypatch, poll_clock, wait, latency, sleeps,
+    clients, monkeypatch, poll_clock, wait, delay, latency, sleeps,
 ):
     from treg import mcp
 
     async def look(*args, **kwargs):
         poll_clock.now += latency
-        return _poll(1)
+        return _poll(1, delay=delay)
 
     lookup = AsyncMock(side_effect=look)
     monkeypatch.setattr(tasks_app, "look", lookup)

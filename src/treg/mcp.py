@@ -5956,10 +5956,9 @@ async def _task_status_impl(call_id: str, ctx: Context, wait_seconds: int = 0) -
             if not wait_seconds or status["state"] != "pending" or not looked.free_owned_poll:
                 break
             del looked
-            remaining = deadline - time.monotonic()
-            if remaining < _TASK_MIN_POLL_SECONDS:
+            step = max(_TASK_MIN_POLL_SECONDS, status.get("retry_after_s") or 0)
+            if deadline - time.monotonic() < step:
                 break
-            step = min(remaining, max(_TASK_MIN_POLL_SECONDS, status.get("retry_after_s") or 0))
             await asyncio.sleep(step)
             if polls == 1:
                 options = replace(options, free_owned_poll_only=True)
