@@ -3,6 +3,7 @@ schemaVersion: 1
 agent:
   id: treg-leads-signals
   name: "Lead Signals"
+  description: "Use treg to turn dated public hiring, funding, technology and discussion signals into a ranked list of newly relevant companies."
   identity:
     avatar: avatars/treg-leads-signals.svg
 categories: [research, productivity]

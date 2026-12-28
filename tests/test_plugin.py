@@ -633,7 +633,8 @@ def test_the_sdr_template_needs_the_published_plugin_and_starts_paused():
 
 def test_every_collection_template_needs_the_published_plugin_and_starts_paused():
     """Each Template in the collection references the plugin at the version this repo publishes,
-    ships the skill and files its manifest names, and installs any scheduled job paused."""
+    ships the skill and files its manifest names, and installs any scheduled job paused. ClawHub
+    lists a Template by the manifest's own description, so it matches the package's."""
     import yaml
 
     plugin = json.loads((OPENCLAW_DIR / "package.json").read_text(encoding="utf-8"))
@@ -643,6 +644,7 @@ def test_every_collection_template_needs_the_published_plugin_and_starts_paused(
         claw = yaml.safe_load((template / "CLAW.md").read_text(encoding="utf-8").split("---")[1])
         package = json.loads((template / "package.json").read_text(encoding="utf-8"))
         assert package["name"] == template.name and package["openclaw"] == {"template": "CLAW.md"}
+        assert claw["agent"]["description"] == package["description"], template.name
         assert claw["plugins"] == [{"ref": plugin["name"], "version": plugin["version"]}], template.name
         for skill in claw["skills"]:
             assert (template / skill["path"] / "SKILL.md").exists(), template.name

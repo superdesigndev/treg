@@ -3,6 +3,7 @@ schemaVersion: 1
 agent:
   id: treg-jobs-api
   name: "Jobs API"
+  description: "Use treg to compare live openings against a résumé, trace who owns the work, and check what employers actually offer."
   identity:
     avatar: avatars/treg-jobs-api.svg
 categories: [research, productivity]

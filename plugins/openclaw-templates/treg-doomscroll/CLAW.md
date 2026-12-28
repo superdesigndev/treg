@@ -3,6 +3,7 @@ schemaVersion: 1
 agent:
   id: treg-doomscroll
   name: "Doomscroll"
+  description: "Use treg to turn a topic and a time window into a short cross-platform digest of new stories, watchable clips, and linked firsthand reactions."
   identity:
     avatar: avatars/treg-doomscroll.svg
 categories: [research, productivity]
