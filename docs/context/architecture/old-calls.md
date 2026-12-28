@@ -56,12 +56,13 @@ GRANT SELECT(id, org_id, user_email, tool_name, method, path, status_code, creat
 ```
 
 `TREG_CATALOG_STATS_SOURCE` other than `postgres` also needs the columns `hit`, `outcome` and `verdict`,
-in the table and the grant, and a `max_execution_time` that may be raised to 10 seconds.
+in the table and the grant. It and `TREG_USAGE_ROLLUP_SOURCE=clickhouse` need a `max_execution_time` that may be
+raised to 10 seconds.
 
 ## Rules of a read
 
 - **`application/old_calls.py` is the only reader of a team's calls.** (`application/catalog_stats_clickhouse.py`
-  counts all teams' calls for the catalog and returns none.) Each of its reads takes a `Scope`: the team, when
+  and `application/call_usage_rollup_clickhouse.py` count all teams' calls for two jobs and return none.) Each of its reads takes a `Scope`: the team, when
   it was made, the pins and the end user, none with a default. One function builds every statement and
   puts those filters first, with the meaning of `pinned_tag_predicates` and
   `end_users.call_predicates`. A row of another team in an answer is an error, not a row.
@@ -108,7 +109,7 @@ that count. It never prints a value of a call. It exits 1
 on any difference or failed read.
 
 The background jobs that look back at calls read this database only, but for `catalog stats` where
-`TREG_CATALOG_STATS_SOURCE` is `clickhouse`. They have to follow old calls to
+`TREG_CATALOG_STATS_SOURCE` is `clickhouse`, and `usage rollup` where `TREG_USAGE_ROLLUP_SOURCE` is. They have to follow old calls to
 ClickHouse before `TREG_CALLRECORD_RETENTION_DAYS` drops them.
 
 Alembic `0169` leaves the calls it does not copy in `callrecord_legacy`, where no reader looks. It

@@ -225,7 +225,7 @@ def _answers(monkeypatch, now: datetime, calls: dict[str, int], fail: str = "", 
             return []
         return [[EP, 200, None, None, None, None, calls[day], str(params["since"]), calls[day], [10] * calls[day]]]
     monkeypatch.setattr(clickhouse, "query", query)
-    monkeypatch.setattr(catalog_stats_clickhouse, "RETRY_S", 0)
+    monkeypatch.setattr(clickhouse, "JOB_RETRY_S", 0)
 
 
 NOON = datetime(2026, 10, 20, 12, 30)

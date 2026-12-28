@@ -17,6 +17,10 @@ from .tls import cached_ssl_context
 log = logging.getLogger("treg.clickhouse")
 
 TIMEOUT_S = 5       # one query, every wait before it included
+JOB_TIMEOUT_S = 10  # one query of a job
+JOB_TRIES = 3
+JOB_RETRY_S = 2.0
+JOB_MAX_ROWS = 500_000
 _SLOTS = 4          # simultaneous queries of this process
 # Sent with every query, so that neither the server's nor the login's own settings can make an answer
 # shorter, take a value from a call's earlier copy, or change how an id or a time is written.
@@ -80,3 +84,16 @@ async def query(sql: str, params: dict[str, object], *, max_rows: int, timeout_s
     except (TimeoutError, httpx.HTTPError, ValueError, KeyError, TypeError) as exc:
         log.warning("ClickHouse query failed: %s", type(exc).__name__)
         raise ClickHouseUnavailable(type(exc).__name__) from None
+
+
+async def job_query(sql: str, params: dict[str, object]) -> list[list]:
+    """`query` for a scheduled job, tried again a few times: customers' reads can hold every place for
+    a moment."""
+    for left in reversed(range(JOB_TRIES)):
+        try:
+            return await query(sql, params, max_rows=JOB_MAX_ROWS, timeout_s=JOB_TIMEOUT_S, limit_s=JOB_TIMEOUT_S)
+        except ClickHouseUnavailable:
+            if not left:
+                raise
+            await asyncio.sleep(JOB_RETRY_S)
+    raise AssertionError("unreachable")

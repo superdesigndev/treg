@@ -98,8 +98,10 @@ sources:
   - src/treg/alembic/versions/0090_ledgerentry_topup_index.py
   - src/treg/alembic/versions/0095_ledgerentry_grant_index.py
   - src/treg/application/call_usage_rollup.py
+  - src/treg/application/call_usage_rollup_clickhouse.py
   - src/treg/application/call_usage.py
   - tests/test_call_usage_rollup.py
+  - tests/test_call_usage_rollup_clickhouse.py
   - src/treg/timeutil.py
   - src/treg/infra/db.py
   - src/treg/infra/money_timing.py
@@ -160,7 +162,7 @@ Single writers (AGENTS.md lists the money, audit and showcase ones):
 |---|---|
 | `EndpointDayStat`, `EndpointRefusalHour`, `EndpointStatCursor`, `RoutedCostDay` | `application/catalog_stats.py`; the cursor also `application/catalog_stats_clickhouse.py` (dirty markers: `infra/catalog_stat_dirty.py`) |
 | `ApiKeySpendDay`, `ApiKeySpendCursor` | `application/key_spend_rollup.py` (`treg-worker spend rollup`) |
-| `CallUsageDay`, `CallUsageCursor` | `application/call_usage_rollup.py` (`treg-worker usage rollup`) |
+| `CallUsageDay`, `CallUsageCursor` | `application/call_usage_rollup.py`, and `application/call_usage_rollup_clickhouse.py` with the calls read from ClickHouse (`treg-worker usage rollup`) |
 | `TagSpendDay`, `TagSpendRollupCursor` | `domain/money/tag_rollup.py`, run by `treg-worker tagspend rollup` ([money](money.md)) |
 | `PeopleSuppression` | `application/suppression.py`, through the staff routes |
 | `TrialUsage` | `domain/governance/trial_usage.py`, driven by the call runtime's trial places ([money](money.md), "Trial pools") |

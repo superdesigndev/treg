@@ -200,6 +200,29 @@ async def test_overlapping_runs_never_fold_the_same_rows_twice(clients):
     assert await _folded() == await _in_history()
 
 
+async def test_a_team_deleted_during_a_fold_goes_whole_and_its_deletion_does_not_fail(clients):
+    """The deletion has walked the day rows and not yet removed the team when the fold runs."""
+    org_id, other_id = await _team(clients)
+    await rollup.refresh()
+    at = utcnow_naive() - timedelta(minutes=5)
+    await _add(_call(other_id, "a@example.dev", "t", at), _call(org_id, "a@example.dev", "t", at))
+    before = await _folded(org_id)
+    if engine.dialect.name == "postgresql":
+        async with session_maker() as db:
+            await team_guard.exclusive(db, other_id, guard=team_guard.AUDIT_GUARD)
+            out = await asyncio.wait_for(rollup.refresh(), 5)
+            assert out["rows"] == 0 and not out["caught_up"]
+            assert (await _folded(org_id), await _folded(other_id)) == (before, 0)
+            await cascade_delete_org(await db.get(Org, other_id), db)
+            await db.commit()
+    else:
+        async with session_maker() as db:
+            await cascade_delete_org(await db.get(Org, other_id), db)
+            await db.commit()
+    assert (await rollup.refresh())["caught_up"]
+    assert (await _folded(org_id), await _folded(other_id)) == (before + 1, 0)
+
+
 async def _used_today(clients, org_id: int, email: str) -> dict[str, int]:
     """Today's count for `email` as the members list and the member's own `/usage/me` report it."""
     members = (await clients.get(f"/orgs/{org_id}/members")).json()

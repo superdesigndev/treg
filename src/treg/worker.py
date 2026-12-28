@@ -652,7 +652,7 @@ async def _lifecycle_balance_refused(args) -> int:
 async def _usage_rollup(args) -> int:
     from .infra.db import verify_db
     from .application import call_record_partitions
-    from .application.call_usage_rollup import refresh
+    from .application.call_usage_rollup_clickhouse import run
 
     await verify_db()
     # This cron reads `callrecord` every few minutes, so it also keeps the table's coming week
@@ -665,7 +665,7 @@ async def _usage_rollup(args) -> int:
         import logging
         upkeep_failed = True
         logging.getLogger("treg.worker").error("callrecord partition upkeep failed", exc_info=True)
-    print(json.dumps(await refresh(max_rows=args.max_rows), sort_keys=True))
+    print(json.dumps(await run(max_rows=args.max_rows), sort_keys=True))
     return 1 if upkeep_failed else 0
 
 
