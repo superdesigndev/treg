@@ -5121,6 +5121,31 @@ TASTELABS = OAuthProvider(
     probe_path="/v2/account",  # free; an invalid key gets 401 UNAUTHORIZED
 )
 
+READABLEBYAI = OAuthProvider(
+    service="readablebyai",
+    display_name="ReadableByAI",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="your ReadableByAI API key",
+    token_header="Authorization",
+    token_format="Bearer {secret}",
+    setup_url="https://readablebyai.com/docs/api#get-a-key",
+    setup_action_label="Get your ReadableByAI API key",
+    setup_steps=(
+        "Open the ReadableByAI API docs and enter an email under Get a key.",
+        "Copy the key. It is shown once.",
+    ),
+    setup_note="A scan is billed only when it probed the site and got an answer; cached results and the key check are free.",
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="SEO",
+    summary="Check whether GPTBot, ClaudeBot, PerplexityBot and other AI crawlers can reach, fetch and read a website.",
+    base_url="https://readablebyai.com",
+    docs_url="https://readablebyai.com/docs/api",
+    probe_path="/api/keys/me",  # free; a made-up key gets a 401 here
+)
+
 REGISTRY: dict[str, OAuthProvider] = {
     p.service: p
     for p in (
@@ -5139,7 +5164,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         SCRAPECREATORS, VIRLOAI,
         # SEO API-key providers
         DATAFORSEO, SERANKING, MOZ, MAJESTIC, SERPSTAT, EXA, SEARCH1API, TAVILY, OCTEN, LINKUP, PARALLEL, YOU, VALYU, KEENABLE, OLOSTEP, FIRECRAWL, CRAWL4AI, SPIDERCLOUD, PERPLEXITY,
-        SCRAPEGRAPHAI, SERPER, SEARCHAPI, BRAVESEARCH, TASTELABS, LITESCRAPE, CLORO, LOCALFALCON,
+        SCRAPEGRAPHAI, SERPER, SEARCHAPI, BRAVESEARCH, TASTELABS, LITESCRAPE, CLORO, LOCALFALCON, READABLEBYAI,
         # more Enrichment API-key providers
         LUSHA, CORESIGNAL, DIFFBOT, THECOMPANIESAPI, LEADMAGIC, ENRICHLAYER, FIBER_AI, CRUSTDATA, THEIRSTACK, JOBSPIPE, AVIATO,
         COMPANYENRICH, FUNDABLE, CORPOAPI, OCEANIO, ADYNTEL, TOMBA, TRESTLEIQ, HLRLOOKUP, FORAGER, PREDICTLEADS, FINDYMAIL, MILLIONPHONES, DESCOVO, DATALEGION, UPCELL, SURFE, ANYMAILFINDER, ENROW, FILTRAT, FILTRAT_FINDER, DROPCONTACT, BRANDDEV, ICYPEAS, LEADSFORGE, MAPSDATA, FIRMABLE,
