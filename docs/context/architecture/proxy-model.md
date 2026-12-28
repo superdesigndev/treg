@@ -664,7 +664,9 @@ contracts: [api](../interface/api.md).
 ([call events](call-events.md#failed-calls)). `domain.catalog.results.classify` shares hit/miss
 rules between telemetry and cache admission and inspects only already-buffered bodies
 ([archive result admission](archive.md#result-admission)). Overflow keeps both attempt rows under
-one call reference but emits one product event (`defer_analytics`).
+one call reference but emits one product event (`defer_analytics`). When overflow serves an answer,
+its status and body determine the event's hit and result fields. The capacity signal still
+describes the direct attempt.
 
 A failed attempt's `tool_called` also carries `failure_kind`: the `CallFailure` kind (its
 `log_kind` where it has one), a fixed name from `FAILURE_KINDS`, never detail. `refused_by` keeps

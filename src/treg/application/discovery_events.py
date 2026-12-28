@@ -165,6 +165,7 @@ def get_properties(
     *, outcome: str, status_code: int | None, body: Any, started: float, cat: catalog_store.Catalog,
     raw_ep: dict | None, variant: str | None, call_template_variant: str | None = None,
     requested_limit: int | None = None, routed_providers_truncated: bool | None = None,
+    siblings_eligible: bool | None = None,
 ) -> dict[str, Any]:
     """`catalog_get_called`'s properties for one answer: `body` is what the caller was shown."""
     endpoint_id = capability = provider = kind = None
@@ -215,6 +216,7 @@ def get_properties(
         "hub_listed": hub_listed,
         "has_routed_alternative": has_routed_alternative,
         "siblings_count": len(answer.get("siblings") or []) if outcome == "ok" and body is not None else None,
+        "siblings_eligible": siblings_eligible,
         "routing_plan_count": len(plan) if isinstance(plan, list) else None,
         "routed_providers_truncated": routed_providers_truncated,
         "did_you_mean_count": len(answer.get("did_you_mean") or []) if outcome == "unknown" and body is not None else None,

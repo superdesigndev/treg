@@ -3210,7 +3210,7 @@ def provider_failure_call(monkeypatch):
 
     events = []
 
-    def capture(_distinct_id, event, props, *, groups):
+    def capture(_distinct_id, event, props, *, groups=None):
         if event == "mcp_alternatives_suggested":
             events.append((props, groups))
 
@@ -3270,7 +3270,7 @@ async def test_provider_failure_suggests_two_distinct_providers_in_observation_o
     assert "catalog_get" in suggestion
     (props, groups), = case.events
     assert props["source"] == "mcp"
-    assert groups == {"team": "example-team"}
+    assert groups is None and props["team"] == "example-team"
     assert {key: props[key] for key in ("endpoint_id", "capability", "status_code", "suggested_count", "suggested_ids")} == {
         "endpoint_id": "tomba.lookup.direct", "capability": "example.lookup", "status_code": status,
         "suggested_count": 2, "suggested_ids": ["hunter.lookup.fast", "lusha.lookup.direct"],
@@ -3299,7 +3299,7 @@ async def test_treg_capacity_refusal_suggests_other_providers_before_egress(
     assert "example.lookup: ashby.lookup.public (free), apollo.lookup.direct (~$0.005/call)" in suggestion
     assert "tomba" not in suggestion and "catalog_get" in suggestion
     (props, groups), = case.events
-    assert props["source"] == "mcp" and groups == {"team": "example-team"}
+    assert props["source"] == "mcp" and groups is None and props["team"] == "example-team"
     assert props["endpoint_id"] == "tomba.lookup.direct" and props["capability"] == "example.lookup"
     assert props["status_code"] == status and props["suggested_count"] == 2
     assert props["suggested_ids"] == ["ashby.lookup.public", "apollo.lookup.direct"]
