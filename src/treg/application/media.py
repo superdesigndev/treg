@@ -396,7 +396,8 @@ def start_answer_copy(*, org_id: int, call_id: str, content_type: str, size: int
             return await keep_answer(org_id=org_id, call_id=call_id, content_type=content_type,
                                      size=upload_size, body=upload_body, ttl_s=ttl_s, index=index)
         except Exception as exc:  # noqa: BLE001 - best effort, never fail the paid call
-            log.warning("answer copy failed reason=%s", object_store.failure_reason(exc))
+            log.warning("answer copy failed reason=%s status=%s size=%s", object_store.failure_reason(exc),
+                        getattr(exc, "status", None), size)
             return None
         finally:
             if extra_release:
