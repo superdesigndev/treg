@@ -297,6 +297,7 @@ _CALLER_FAULT = frozenset({400, 401, 403, 404, 405, 409, 422})
 _CANDIDATE_LOCAL_FAILURES = frozenset({"tool_access_denied", "policy_denied", "capability_pinned",
                                        "org_endpoint_quota_exceeded"})
 _QUOTA_REFUSALS = frozenset({"org_endpoint_quota_exceeded"})
+_UNANSWERED = frozenset({"read_timeout", "connect_failed"})  # the provider gave no answer
 _GLOBAL_REFUSALS = frozenset({"insufficient_balance", "free_credit_excludes_video",
                               "tag_spend_cap_reached", "end_user_spend_cap_reached", "platform_daily_cap_reached",
                               "member_spend_cap_reached", "daily_cap_reached"}) | SUPPRESSION_REFUSALS
@@ -2254,6 +2255,15 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
         return (not plan.contract.idempotent or errors > MAX_ERROR_FALLBACKS or rejections >= MAX_ERROR_FALLBACKS
                 or (errors == MAX_ERROR_FALLBACKS and time.monotonic() - walk_started >= ERROR_WALK_S))
 
+    def retry_page(n: int, cand: Candidate, child: CallContext, failed_status: int | None = None) -> None:
+        """Ask a continued page's provider once more: its cursor means nothing to another. Not after
+        a 4xx, other than the `failed_status` that is its own failure, and one that is failing right
+        now is asked only the once its health probe allows."""
+        failing = route_health.mode() == "on" and plan.health.get(
+            cand.endpoint["id"], health_rules.OK) not in (health_rules.OK, health_rules.SLOW)
+        if resume and n == 0 and not failing and not child.refusals - {failed_status}:
+            queue.append((1, cand))
+
     def kept() -> tuple | None:
         """The answer already paid for that the call returns when nothing better turns up. Every
         list that keeps one is read here, and only here."""
@@ -2368,6 +2378,7 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
                                  f"no answer within {cancel_s:g} s; moved on"))
             if out_of_errors():
                 break
+            retry_page(n, cand, child)
             continue
         except CallFailure as exc:
             _note_call(parent, plan, cand, child, tried)
@@ -2459,6 +2470,8 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
             tried.append(Attempt(cand.endpoint["id"], cand.endpoint["provider"], "error", exc.status_code, 0, str(exc.detail)[:120]))
             if out_of_errors():
                 break
+            if exc.kind in _UNANSWERED:
+                retry_page(n, cand, child)
             continue
         try:
             raw = await _bounded(deadline, _read(response))
@@ -2471,6 +2484,7 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
                                  f"answer not finished within {cancel_s:g} s; moved on"))
             if out_of_errors():
                 break
+            retry_page(n, cand, child)
             continue
         except _ChildTooLarge as exc:
             # Too big to wrap, not the provider failing: unbilled, no health strike, and the next
@@ -2489,6 +2503,8 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
                                  f"failed to read response: {exc}"[:120]))
             if out_of_errors():
                 break
+            if isinstance(exc, httpx.RequestError):
+                retry_page(n, cand, child)
             continue
         failed, failed_team = _provider_failed(cand, child, response, raw)
         _note_health(cand, child, failed=failed, team=failed_team,
@@ -2676,6 +2692,9 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
                     rate_limited[id(tried[-1])] = wait
             if out_of_errors():
                 break
+            if (health_rules.failed_status(response.status)
+                    or health_rules.failure_body(cand.endpoint["provider"], response.status, raw)):
+                retry_page(n, cand, child, response.status)
             continue
         if outcome.kind == "adapter_error":
             # An adapter that throws on unexpected provider output must not crash the parent after
@@ -3526,8 +3545,12 @@ def _note_call(parent: CallContext, plan: Plan, cand: Candidate, child: CallCont
     if not child.reached_provider:
         return
     route = dict((parent.route_summary or {}).get("route_rule") or {})
-    passed = {t.endpoint_id for t in tried}
     called = cand.endpoint["id"]
+    passed = {t.endpoint_id for t in tried}
+    if called in passed:  # a continued page asked again: no order chose it twice
+        if "route_order" in route:
+            return
+        passed.discard(called)
 
     def next_in(order: str) -> str | None:
         return next((e for e in plan.orders.get(order, ()) if e not in passed), None)

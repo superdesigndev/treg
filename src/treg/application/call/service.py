@@ -2540,6 +2540,8 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                         force_identity=force_identity,
                         **relay_options,
                     )
+                    if 400 <= response.status < 500:
+                        request.context.refusals.add(response.status)
                 finally:
                     relay_module.ON_SEND.reset(reached)
                     relay_module.ON_WRITE.reset(wrote)
@@ -2592,6 +2594,8 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                             retry_response = await relay(
                                 upstream_request, upstream_url, tool, secrets, upstream_client,
                                 drop_params=drop_params or None, force_identity=True)
+                            if 400 <= retry_response.status < 500:
+                                request.context.refusals.add(retry_response.status)
                         finally:
                             rate_observe.record(retry_seen, retry_response.status
                                                 if retry_response is not None else None)
