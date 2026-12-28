@@ -8,7 +8,7 @@ import pytest
 from sqlalchemy import select, update
 
 from test_bounceban_async import EMAIL, VERIFY, VERIFYING, Upstream, _finished, fast_polls  # noqa: F401
-from test_call_controls import EP, NAME, ROUTED, _arena, _own_key, env, gate  # noqa: F401
+from test_call_controls import EP, NAME, ROUTED, _arena, _own_key, _publish_hub_tool, env, gate  # noqa: F401
 from test_route_verify import TOMBA_HIT, _bb, _relay
 from treg import archive
 from treg.application import callers
@@ -421,3 +421,52 @@ async def test_tools_and_bundles_mark_catalog_id_collisions_not_grantable(env):
     assert "grantable" not in tools["my.dotted.api"]
     assert bundles[OTHER].get("grantable") is False
     assert "grantable" not in bundles["my.dotted.skill"]
+
+
+async def test_routed_miss_idempotent_replay_rechecks_attempted_children(env, monkeypatch):
+    seen = []
+
+    async def miss_relay(request, upstream_url, tool, secrets, client, **kwargs):
+        seen.append(upstream_url)
+        payload = json.dumps({"data": {"email": None}}).encode()
+
+        async def stream():
+            yield payload
+
+        async def close():
+            return None
+
+        return UpstreamResponse(200, ((b"content-type", b"application/json"),), stream(), close)
+
+    monkeypatch.setattr(service, "relay", miss_relay)
+    await _set(env, [EP])
+    headers = {"Idempotency-Key": "routed-miss-1"}
+    first = await env.member.post(f"/call/{ROUTED}", json=NAME, headers=headers)
+    assert first.status_code == 200, first.text
+    assert first.json()["_treg"]["served_by"] is None
+    assert len(seen) == 1
+
+    replay = await env.member.post(f"/call/{ROUTED}", json=NAME, headers=headers)
+    assert replay.status_code == 200 and len(seen) == 1
+
+    await _set(env, [])
+    revoked = await env.member.post(f"/call/{ROUTED}", json=NAME, headers=headers)
+    assert revoked.status_code == 403 and revoked.headers.get("x-treg-error-code") == "tool_access_denied"
+
+
+async def test_hub_recipe_idempotent_replay_rechecks_step_access(env):
+    await _publish_hub_tool(env)
+    await _set(env, [EP])
+    headers = {"Idempotency-Key": "hub-replay-1"}
+    first = await env.member.post(f"/call/{env.hub_tool}", json=NAME, headers=headers)
+    assert first.status_code == 200, first.text
+    steps_after_first = sum(1 for c in env.calls if c.entry.value == "hub_step")
+
+    replay = await env.member.post(f"/call/{env.hub_tool}", json=NAME, headers=headers)
+    assert replay.status_code == 200
+    assert sum(1 for c in env.calls if c.entry.value == "hub_step") == steps_after_first
+    assert replay.json()["run_id"] == first.json()["run_id"]
+
+    await _set(env, [])
+    revoked = await env.member.post(f"/call/{env.hub_tool}", json=NAME, headers=headers)
+    assert revoked.status_code == 403 and revoked.headers.get("x-treg-error-code") == "tool_access_denied"

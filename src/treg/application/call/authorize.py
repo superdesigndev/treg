@@ -142,9 +142,28 @@ def _routed_probe_queries(cat, ep: dict, endpoints: list[dict | None],
     return mapped
 
 
+async def _check_hub_saved_access(caller: Caller, db, rest: str, *, end_user: bool) -> bool:
+    """Recheck a hub tool's caller-scoped steps for a saved replay; False if `rest` is not a hub tool."""
+    from .. import hub as hub_app
+
+    hub_row = await hub_app.tool_for(
+        db, rest, caller_org_id=caller.org_id, caller_slug=caller.org.slug, caller_email=caller.email)
+    if hub_row is None:
+        return False
+    uses = list((hub_row.manifest or {}).get("uses") or ())
+    own_tools = {u for u in uses if "." not in u}
+    for step_target in uses:
+        if step_target in own_tools and hub_row.org_id != caller.org_id:
+            continue
+        await check_saved_access(
+            caller, db, step_target, catalog_only=False, end_user=end_user, _allow_hub=False)
+    return True
+
+
 async def check_saved_access(caller: Caller, db, rest: str, *, catalog_only: bool,
                              method: str = "GET", query: tuple = (), authorization_method: str = "",
-                             end_user: bool = False, replay: bytes = b"", request_body: bytes = b"") -> None:
+                             end_user: bool = False, replay: bytes = b"", request_body: bytes = b"",
+                             _allow_hub: bool = True) -> None:
     """Recheck a saved answer or task against current permissions without executing a call."""
     denied = AuthorizationFailed("tool_access_denied", status_code=403,
                                  detail="You no longer have access to this tool. Ask a team admin for access.")
@@ -165,6 +184,8 @@ async def check_saved_access(caller: Caller, db, rest: str, *, catalog_only: boo
                 ep, path_params = found
                 query = query + path_params
         if ep is None:
+            if not catalog_only and _allow_hub and await _check_hub_saved_access(caller, db, rest, end_user=end_user):
+                return
             raise denied
         route = None
         endpoints = [ep]
@@ -177,9 +198,20 @@ async def check_saved_access(caller: Caller, db, rest: str, *, catalog_only: boo
                 raise denied
             served = meta.get("merged_from") or ([meta["served_by"]] if meta.get("served_by") else [])
             if not served:
-                if catalog_denial(caller, ep, "platform"):
+                tried = [t["endpoint_id"] for t in (meta.get("tried") or ())
+                         if isinstance(t, dict) and t.get("endpoint_id")]
+                if tried:
+                    served = tried
+                else:
+                    if not catalog_denial(caller, ep, "platform"):
+                        return
+                    if not replay:
+                        cat = catalog_store.load()
+                        for child_id in ep.get("routed_children") or ():
+                            child = cat.by_id.get(child_id)
+                            if child is not None and not catalog_denial(caller, child, "platform"):
+                                return
                     raise denied
-                return
             cat = catalog_store.load()
             endpoints = [cat.by_id.get(name) for name in served]
             routed_queries = _routed_probe_queries(cat, ep, endpoints, request_body, query)
