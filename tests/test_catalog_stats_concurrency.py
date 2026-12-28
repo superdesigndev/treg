@@ -7,10 +7,11 @@ isolated TREG_TEST_DB_URL only, and never open a separate database or production
 from __future__ import annotations
 
 import asyncio
+import os
 from datetime import datetime, timedelta
 
 import pytest
-from sqlalchemy import event, select, text
+from sqlalchemy import delete, event, select, text
 
 from treg.application import catalog_stats
 from treg.domain.catalog import stats
@@ -21,8 +22,11 @@ from treg.infra.catalog_observations import (
 )
 from treg.infra.catalog_stat_dirty import mark_dirty
 from treg.infra.db import reset_db, session_maker
-from treg.models import CallRecord, EndpointDayStat, EndpointStatCursor, EndpointStatDirty
+from treg.models import (
+    CallRecord, EndpointDayStat, EndpointStatCursor, EndpointStatDirty, Org, RoutedCostDay,
+)
 from treg import timeutil
+from conftest import seed_teams
 
 NOW = datetime(2026, 10, 15, 12)
 SUBMITTED = datetime(2026, 10, 14, 23)
@@ -342,3 +346,35 @@ async def test_postgres_query_cancellation_rolls_back_replacement_and_reuses_poo
                                              now=marker.retry_at + timedelta(seconds=1))
         assert later["repaired"] == 1 and later["repair_pending"] == 0
         assert (await _bucket(hot)).n == (await _bucket(hot)).hits == 1
+
+
+@pytest.mark.skipif(not os.environ.get("TREG_TEST_DB_URL"), reason="row locks need the Postgres test database")
+async def test_the_prune_of_old_days_does_not_deadlock_with_a_team_deletion(clients):
+    """A deletion locks the team's cost rows, expired ones too, and then its team row. The fold must
+    not wait for an expired cost row while it holds the team row."""
+    await seed_teams(1)
+    now = timeutil.utcnow_naive()
+    await catalog_stats.refresh(session_maker, now=now)   # the first run empties the cost table
+    async with session_maker() as db:
+        db.add(RoutedCostDay(endpoint_id="treg.people.email.find", day="2020-01-01", org_id=1, calls=1))
+        db.add(CallRecord(org_id=1, user_email="a@b.c", tool_name="x", method="GET", path="/x", status_code=200,
+                          endpoint_id="treg.people.email.find", provider="treg", credential_tier="routed",
+                          route_cost_hit=True, cost_charged_micro=5,
+                          created_at=now - timedelta(minutes=5)))
+        await db.commit()
+    async with session_maker() as deletion:
+        await deletion.execute(delete(RoutedCostDay).where(RoutedCostDay.org_id == 1))
+        fold = asyncio.create_task(catalog_stats.refresh(session_maker, now=now))
+        async with asyncio.timeout(10):
+            while True:
+                async with session_maker() as db:
+                    if (await db.execute(text("SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock' "
+                                              "AND datname = current_database()"))).scalar_one():
+                        break
+                await asyncio.sleep(0.05)
+        await deletion.execute(text("SET LOCAL lock_timeout = '3s'"))
+        await deletion.execute(select(Org.id).where(Org.id == 1).with_for_update())
+        await deletion.commit()
+    assert (await fold)["caught_up"]
+    async with session_maker() as db:
+        assert "2020-01-01" not in (await db.execute(select(RoutedCostDay.day))).scalars().all()

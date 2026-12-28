@@ -170,14 +170,17 @@ async def _store_refusals(db: AsyncSession, keys: set[tuple[str, str]]) -> None:
             (EndpointDayStat.limited, limited), (EndpointDayStat.limited_teams, teams))}))
 
 
-async def _prune(db: AsyncSession, at: datetime, watermark: datetime | None) -> None:
+async def prune(session_factory, at: datetime, watermark: datetime | None) -> None:
     """Drop the days before the window (plus the day the window's instant falls in), which nobody
-    reads again."""
-    await db.execute(delete(EndpointDayStat).where(EndpointDayStat.day < stats.window_days(at)))
-    await db.execute(delete(RoutedCostDay).where(RoutedCostDay.day < stats.window_days(at)))
-    if watermark is not None:   # not the clock: a fold that is behind still needs its days
-        await db.execute(delete(EndpointRefusalHour).where(
-            EndpointRefusalHour.day < _day(watermark - timedelta(days=1))))
+    reads again. In a transaction that holds no team row: a team's deletion locks its cost rows, these
+    old ones too, before its team row."""
+    async with session_factory() as db:
+        await db.execute(delete(EndpointDayStat).where(EndpointDayStat.day < stats.window_days(at)))
+        await db.execute(delete(RoutedCostDay).where(RoutedCostDay.day < stats.window_days(at)))
+        if watermark is not None:   # not the clock: a fold that is behind still needs its days
+            await db.execute(delete(EndpointRefusalHour).where(
+                EndpointRefusalHour.day < _day(watermark - timedelta(days=1))))
+        await db.commit()
 
 
 async def _seed_corrections(session_factory, at: datetime) -> None:
@@ -412,7 +415,7 @@ async def refresh(session_factory=session_maker, *, max_rows: int = 500_000,
     consumed = 0
     buckets_touched: set[tuple[str, str]] = set()
     caught_up = False
-    cursor_id = 0
+    cursor_id, watermark = 0, None
     while consumed < max_rows and not caught_up:
         async with session_factory() as db:
             state = (await db.execute(
@@ -483,13 +486,14 @@ async def refresh(session_factory=session_maker, *, max_rows: int = 500_000,
             caught_up = deferred or len(rows) < limit
             if caught_up:
                 state.caught_up_at = at
-                await _prune(db, at, state.watermark)
             state.updated_at = at
             db.add(state)
-            cursor_id = state.cursor_id
+            cursor_id, watermark = state.cursor_id, state.watermark
             await db.commit()
             if not rows:
                 break
+    if caught_up:
+        await prune(session_factory, at, watermark)
     await _seed_corrections(session_factory, at)
     repairs = await _repair_dirty(session_factory, at, max_dirty_buckets=max_dirty_buckets,
                                  max_repair_seconds=max_repair_seconds,
