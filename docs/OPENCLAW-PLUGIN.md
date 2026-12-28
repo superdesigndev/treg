@@ -1,11 +1,12 @@
-# The OpenClaw plugin and the SDR Template
+# The OpenClaw plugin and Templates
 
-Two ClawHub packages under the `@superdesigndev` org:
+ClawHub packages under the `@superdesigndev` org:
 
 | Package | Folder | Family | What a user gets |
 |---|---|---|---|
 | `@superdesigndev/treg` | `plugins/openclaw/` | bundle plugin | treg's MCP server (OAuth) and a marketplace build of the treg skill |
 | `@superdesigndev/sdr` | `plugins/openclaw-sdr/` | Template | an SDR agent: the plugin, the `lead-signals` skill, a first-run ICP setup and a weekly job that starts paused |
+| `treg-<job>` (13) | `plugins/openclaw-templates/<name>/` | Template | one agent per treg demo page (local leads, company research, reviews, recruiting and more); each names its page in `homepage` |
 
 `scripts/build_plugin.py` generates the plugin's skill and manifests and the Template's
 `package.json` and skill copy; never edit them by hand. The Template's `CLAW.md`, `BOOTSTRAP.md`,
@@ -13,6 +14,11 @@ Two ClawHub packages under the `@superdesigndev` org:
 `scripts/build_plugin.py`, not the CLI version: ClawHub never takes a version twice, and a fix here
 ships without a CLI release. Bump it to republish, and the Template's `CLAW.md` plugin `version`
 with it (`test_the_sdr_template_needs_the_published_plugin_and_starts_paused`).
+
+The collection in `plugins/openclaw-templates/` is hand-written and versions each Template on its own
+(`package.json`). Each `CLAW.md` pins the plugin at the same version
+(`test_every_collection_template_needs_the_published_plugin_and_starts_paused`): a plugin bump
+moves every pin, and each changed Template needs its own version bump to republish.
 
 Run `clawhub package validate` with `--out <elsewhere>`: without it the report lands in
 `plugins/openclaw/reports/` and the next publish ships it.
@@ -62,6 +68,15 @@ clawhub package publish plugins/openclaw --family bundle-plugin --owner superdes
 openclaw templates build plugins/openclaw-sdr --out /tmp/sdr-<version>.tgz
 clawhub package publish /tmp/sdr-<version>.tgz --family template --owner superdesigndev --dry-run
 clawhub package publish /tmp/sdr-<version>.tgz --family template --owner superdesigndev --wait
+```
+
+Each collection Template publishes the same way as the SDR Template, from its own folder:
+
+```bash
+openclaw templates build plugins/openclaw-templates/<name> --out /tmp/<name>-<version>.tgz
+clawhub package publish /tmp/<name>-<version>.tgz --family template --owner superdesigndev \
+  --source-repo superdesigndev/treg --source-commit "$(git rev-parse HEAD)" \
+  --source-path plugins/openclaw-templates/<name> --wait
 ```
 
 Template publishing is experimental on ClawHub; it takes only a built `.tgz`, never a folder.

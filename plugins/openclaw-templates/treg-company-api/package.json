@@ -1,0 +1,9 @@
+{
+  "name": "treg-company-api",
+  "version": "0.1.0",
+  "openclaw": {
+    "template": "CLAW.md"
+  },
+  "description": "Give treg a domain and get a sourced company brief covering the business, financing, stack, market presence, customer feedback, leadership and hiring.",
+  "homepage": "https://treg.to/company-api"
+}

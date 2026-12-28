@@ -1,0 +1,9 @@
+{
+  "name": "treg-recruit",
+  "version": "0.1.1",
+  "openclaw": {
+    "template": "CLAW.md"
+  },
+  "description": "Use treg to source candidates from a job post, check their public work against the brief and prepare a shortlist for human review.",
+  "homepage": "https://treg.to/recruit"
+}
