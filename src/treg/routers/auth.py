@@ -467,7 +467,8 @@ def _in_x_app(request: Request) -> bool:
 async def _start_google(request: Request, cli: str = "", return_to: str = "", *, handoff: bool = False):
     try:
         started = await auth_use_cases.start_google_login(
-            cli, lambda: _login_callback_base(request), handoff=handoff)
+            cli, lambda: _login_callback_base(request),
+            handoff_to=_arena_return_target(return_to) if handoff else None)
     except auth_use_cases.CliPairingError as exc:
         raise _cli_http_error(exc) from exc
     except auth_use_cases.SocialLoginError as exc:
@@ -485,8 +486,9 @@ async def auth_google_callback(
     request: Request, code: str = "", state: str = "",
     treg_oauth_state: str = Cookie(default=""),
 ):
-    if auth_use_cases.is_google_handoff(state):
-        return await _start_google(request)
+    handoff_target = auth_use_cases.google_handoff_target(state)
+    if handoff_target is not None:
+        return await _start_google(request, return_to=handoff_target)
     try:
         proof = await auth_use_cases.complete_google_login(
             lambda: request.app.state.http, code, state, treg_oauth_state,

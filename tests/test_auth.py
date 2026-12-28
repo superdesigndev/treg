@@ -226,6 +226,26 @@ async def test_google_login_from_x_finishes_in_the_browser_x_hands_it_to(monkeyp
         assert (await system_browser.get("/auth/me")).json()["email"] == "guser@example.com"
 
 
+async def test_google_login_from_x_returns_to_the_page_it_started_on(monkeypatch):
+    page = "/web-arena?run=42&mode=blind"
+    async with _oauth_client(monkeypatch, "google") as client:
+        first = _query(await client.get("/auth/google", params={"return_to": page},
+                                        headers={"User-Agent": _X_IPHONE}))
+        client.cookies.clear()
+        second = _query(await client.get("/auth/google/callback", params={
+            "state": first["state"][0], "error": "interaction_required"}))
+        done = await client.get("/auth/google/callback", params={"state": second["state"][0], "code": "abc"})
+        assert done.headers["location"] == page
+
+
+@pytest.mark.parametrize("target", ["https://evil.example/", "//evil.example/", "/app"])
+async def test_a_forged_handoff_cannot_choose_where_the_login_lands(monkeypatch, target):
+    async with _oauth_client(monkeypatch, "google") as client:
+        second = _query(await client.get("/auth/google/callback", params={"state": f"handoff.{target}"}))
+        done = await client.get("/auth/google/callback", params={"state": second["state"][0], "code": "abc"})
+        assert done.headers["location"] == "/app"
+
+
 async def test_google_login_restarts_once_when_the_browser_keeps_no_cookies(monkeypatch):
     async with _oauth_client(monkeypatch, "google") as client:
         first = _query(await client.get("/auth/google", headers={"User-Agent": _X_IPHONE}))
