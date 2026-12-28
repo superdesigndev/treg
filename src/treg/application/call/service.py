@@ -1799,6 +1799,9 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
         request.context.tool_name = tool.name
         mk.deferred = request.context.deferred_settles
         mk.routed_allowance = bool(request.context.routed_allowance)
+    if options.free_owned_poll_only and (mk is None or not mk.free_owned_poll):
+        raise ResolutionFailed("poll_not_free", status_code=409,
+                               detail="Automatic polling stopped because this check is no longer free on treg's key.")
     try:
         slot_day = await _await_before_reserve(
             authorize_call(

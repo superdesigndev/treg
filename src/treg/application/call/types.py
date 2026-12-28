@@ -40,6 +40,7 @@ FAILURE_KINDS: dict[str, tuple[Blame, str]] = {
     "catalog_retired": ("caller", "treg_policy"),
     "catalog_parameter_invalid": ("caller", "caller_input"),
     "async_resource_not_owned": ("caller", "treg_policy"),
+    "poll_not_free": ("treg", "treg_policy"),
     "provider_resource_not_owned": ("caller", "treg_policy"),
     "provider_resource_state_failed": ("treg", "treg_error"),
     "capability_pinned": ("caller", "treg_policy"),
@@ -451,6 +452,7 @@ class CallOptions:
     max_age: str | None = None
     keep_reported_charge: str | None = None
     routed_async_wait_budget_s: float | None = None
+    free_owned_poll_only: bool = False
 
     def route_option(self, name: str) -> str | None:
         wanted = name.lower()

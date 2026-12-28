@@ -132,7 +132,9 @@ would; a path no catalog tool lists is a 404 with `X-Treg-Error: 1`, never relay
 The MCP server at `{BASE}/mcp/` takes a bearer header or OAuth, and offers `catalog_search`,
 `catalog_get`, `call`, `call_media` (audio), `task_status`, `call_result`, `resources_list`, `balance`,
 `my_tools`, `catalog_request`, `feedback`, `review` and `mark`.
-`task_status` checks a pending catalog task using the submission's `call_id`.
+`task_status` checks a pending catalog task once using the submission's `call_id`.
+Without local sleep, pass `wait_seconds=25` (1-30) to wait on the server. Only free polls on
+treg's key repeat. Each check counts toward daily call limits.
 `call_result` reads a stored answer that was lost, truncated or omitted (`GET {BASE}/calls/<call id>/result`
 over HTTP). When `call`, `call_media` or `call_result` includes `downloads`, save the relevant
 file or give the user its `url`. Anyone with the link can fetch it without a token until `expires_at`.

@@ -290,8 +290,9 @@ treg call minimax.video-gen.h3.generate --await --timeout 900 --data @body.json
   `--await` prints the result or a command to resume waiting.
 - Videos take 1-5 minutes. Raise your shell timeout or run the call in the background.
 - **MCP** Pending -> `task_status`. Lost, truncated or omitted -> `call_result`.
-  Follow the `async_task.hint` from `call` or `call_media`: wait the interval, then pass the
-  submission's `call_id` to `task_status`. If it returns `fetch_call`, pass that JSON to `call`.
+  Follow `async_task.hint` and pass the submission's `call_id` to `task_status`. Without local
+  sleep, add `wait_seconds=25` to wait on the server. Only free polls on treg's key repeat.
+  If it returns `fetch_call`, pass that JSON to `call`.
 - **Raw HTTP:** `X-Treg-Async` describes where to poll, when to stop, and where the result is.
 - When MCP returns `downloads`, give the user the matching `url` or save it with curl.
   Anyone with the link can fetch the file without a token until `expires_at`.
