@@ -506,3 +506,26 @@ async def test_managed_resource_idempotent_replay_uses_platform_tier_with_bare_s
     await _set(env, [])
     revoked = await env.member.post(f"/call/{ep}", json=body, headers=headers)
     assert revoked.status_code == 403 and revoked.headers.get("x-treg-error-code") == "tool_access_denied"
+
+
+async def test_routed_verification_replay_rechecks_verifier_access(env, monkeypatch):
+    sid = (await env.owner.post("/secrets", json={"name": "bb-key", "value": "TEAM-BB"})).json()["id"]
+    created = await env.owner.post("/tools", json={
+        "name": "my-bounceban", "base_url": "https://api.bounceban.com/v1", "secret_id": sid,
+    })
+    assert created.status_code == 200, created.text
+    seen = []
+    monkeypatch.setattr(service, "relay", _relay({"tomba": [TOMBA_HIT], "bounceban": [_bb("deliverable")]}, seen))
+    await _set(env, [OTHER, "my-bounceban"])
+    headers = {"Idempotency-Key": "verify-replay-1", "X-Treg-Route-Verify": "true"}
+    first = await env.member.post(f"/call/{ROUTED}", json=NAME, headers=headers)
+    assert first.status_code == 200, first.text
+    assert first.json()["_treg"]["verification"]["served_by"] == VERIFY
+    assert seen == ["tomba", "bounceban"]
+
+    replay = await env.member.post(f"/call/{ROUTED}", json=NAME, headers=headers)
+    assert replay.status_code == 200 and seen == ["tomba", "bounceban"]
+
+    await _set(env, [OTHER])
+    revoked = await env.member.post(f"/call/{ROUTED}", json=NAME, headers=headers)
+    assert revoked.status_code == 403 and revoked.headers.get("x-treg-error-code") == "tool_access_denied"

@@ -143,6 +143,41 @@ def _routed_probe_queries(cat, ep: dict, endpoints: list[dict | None],
     return mapped
 
 
+def _routed_contributors(meta: dict) -> list[str]:
+    """Every catalog endpoint whose answer contributed to a saved routed envelope."""
+    seen: list[str] = []
+
+    def add(value) -> None:
+        if isinstance(value, str) and value and value not in seen:
+            seen.append(value)
+
+    for item in meta.get("merged_from") or ():
+        add(item)
+    if not seen:
+        add(meta.get("served_by"))
+    if not seen:
+        for item in meta.get("tried") or ():
+            if isinstance(item, dict):
+                add(item.get("endpoint_id"))
+    for aux in (meta.get("verification"), meta.get("upgrade")):
+        if isinstance(aux, dict):
+            add(aux.get("served_by"))
+            if isinstance(aux.get("verification"), dict):
+                add(aux["verification"].get("served_by"))
+    confirmed_by = (
+        meta["confirmation"].get("confirmed_by")
+        if isinstance(meta.get("confirmation"), dict) else None
+    )
+    for item in meta.get("tried") or ():
+        if not isinstance(item, dict):
+            continue
+        if confirmed_by and item.get("provider") == confirmed_by:
+            add(item.get("endpoint_id"))
+        if isinstance(item.get("verification"), dict):
+            add(item["verification"].get("served_by"))
+    return seen
+
+
 async def _check_hub_saved_access(caller: Caller, db, rest: str, *, end_user: bool) -> bool:
     """Recheck a hub tool's caller-scoped steps for a saved replay; False if `rest` is not a hub tool."""
     from .. import hub as hub_app
@@ -197,22 +232,17 @@ async def check_saved_access(caller: Caller, db, rest: str, *, catalog_only: boo
             meta = envelope.get("_treg") or {}
             if meta.get("tier") == "credential":
                 raise denied
-            served = meta.get("merged_from") or ([meta["served_by"]] if meta.get("served_by") else [])
+            served = _routed_contributors(meta)
             if not served:
-                tried = [t["endpoint_id"] for t in (meta.get("tried") or ())
-                         if isinstance(t, dict) and t.get("endpoint_id")]
-                if tried:
-                    served = tried
-                else:
-                    if not catalog_denial(caller, ep, "platform"):
-                        return
-                    if not replay:
-                        cat = catalog_store.load()
-                        for child_id in ep.get("routed_children") or ():
-                            child = cat.by_id.get(child_id)
-                            if child is not None and not catalog_denial(caller, child, "platform"):
-                                return
-                    raise denied
+                if not catalog_denial(caller, ep, "platform"):
+                    return
+                if not replay:
+                    cat = catalog_store.load()
+                    for child_id in ep.get("routed_children") or ():
+                        child = cat.by_id.get(child_id)
+                        if child is not None and not catalog_denial(caller, child, "platform"):
+                            return
+                raise denied
             cat = catalog_store.load()
             endpoints = [cat.by_id.get(name) for name in served]
             routed_queries = _routed_probe_queries(cat, ep, endpoints, request_body, query)
