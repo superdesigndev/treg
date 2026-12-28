@@ -412,7 +412,7 @@ endpoints:
     path: /v1/redline/reviews/{reviewId}/apply
     name: "Apply accepted changes and save a new document version"
     summary: "Accept or reject each change from a review and save a new document version, optionally copying an accepted change to its template or knowledge base entry. Returns the new document id, applied count and write-back statuses."
-    note: "Acts at once: a review can be applied once and saves a new document with a new id. A change you do not list is dropped. Use the same API key as turbodocx.redlines.compare."
+    note: "Acts at once: a review can be applied once and saves a new document with a new id; the old id then returns 404. A change you do not list is dropped. Use the same API key as turbodocx.redlines.compare."
     input:
       pathParams:
         reviewId: {type: string, required: true, example: 4d5e6f7a-8b9c-4d0e-9f1a-2b3c4d5e6f70, note: The review id from turbodocx.redlines.compare.}
@@ -1377,6 +1377,7 @@ endpoints:
     path: /v1/types/{id}
     name: "Rename a product category, price book type or industry"
     summary: "Rename a product category, bundle category, price book type or company industry. Returns the updated type."
+    note: "Needs an administrator key."
     input:
       pathParams:
         id: {type: string, required: true, example: type_abc123, note: From turbodocx.quote_types.list.}
@@ -1394,7 +1395,7 @@ endpoints:
     path: /v1/types/{id}
     name: "Delete a product category, price book type or industry"
     summary: "Delete a product category, bundle category, price book type or company industry by id."
-    note: "Acts at once: removes the type."
+    note: "Acts at once: removes the type. Needs an administrator key."
     input:
       pathParams:
         id: {type: string, required: true, example: type_abc123, note: From turbodocx.quote_types.list.}
