@@ -1,0 +1,1402 @@
+provider: turbodocx
+source:
+  docs: https://docs.turbodocx.com/docs
+  openapi: https://docs.turbodocx.com/openapi.json
+  curated: '2026-12-28'
+pricing_url: https://www.turbodocx.com/pricing
+
+proposed_capabilities:
+  documents.templates.list: "List templates and folders with tags"
+  documents.templates.get: "Get a template with variables and metadata"
+  documents.templates.update: "Update template name, description, folder and tags"
+  documents.templates.upload: "Upload a file and create a template"
+  documents.deliverables.list: "List generated deliverables"
+  documents.deliverables.get: "Get a generated deliverable"
+  documents.deliverables.generate: "Generate a document from a template"
+  documents.deliverables.update: "Update a deliverable's name, description, folder and tags"
+  documents.deliverables.download: "Download a deliverable source file"
+  documents.deliverables.download_pdf: "Download a deliverable as PDF"
+  documents.knowledge.list: "List reusable text, images and clauses in the knowledge base"
+  documents.knowledge.create: "Save reusable text or an image to the knowledge base"
+  documents.knowledge.update: "Update a knowledge base entry"
+  documents.knowledge.delete: "Delete knowledge base entries"
+  documents.knowledge.drift: "List templates that drifted from a knowledge base clause"
+  documents.knowledge.drift_fix: "Replace a template's pasted clause with the entry's field"
+  documents.redlines.compare: "Compare a returned document copy with the original"
+  documents.redlines.apply: "Apply accepted changes and save a new document version"
+  documents.signatures.prepare: "Prepare a document for e-signature review"
+  documents.signatures.send: "Send a document for e-signature"
+  documents.signatures.status: "Get a signature document's status"
+  documents.signatures.audit_trail: "Get a signature document's audit trail"
+  documents.signatures.download: "Download a signed document"
+  documents.signatures.resend: "Resend signing emails to recipients"
+  documents.signatures.remind: "Send a signing reminder to recipients"
+  documents.signatures.change_email: "Change a signer's email address"
+  documents.signatures.void: "Void a signature document"
+  documents.quotes.list: "List quotes with filters and pipeline stats"
+  documents.quotes.get: "Get a quote with line items and status"
+  documents.quotes.create: "Create a draft quote for a company contact"
+  documents.quotes.update: "Update a draft quote's fields"
+  documents.quotes.delete: "Delete a quote"
+  documents.quotes.pdf: "Download a quote as a PDF"
+  documents.quotes.duplicate: "Duplicate a quote with its line items"
+  documents.quotes.send: "Send a quote to its contact by email"
+  documents.quotes.send_with_document: "Send a quote with a generated document attached"
+  documents.quotes.void: "Void a sent quote"
+  documents.quote_items.add: "Add one or more line items to a quote"
+  documents.quote_items.update: "Update a line item on a quote"
+  documents.quote_items.delete: "Remove a line item from a quote"
+  documents.companies.list: "List companies with pagination and industry filters"
+  documents.companies.create: "Create a company with its contacts"
+  documents.companies.update: "Update a company's details and location"
+  documents.contacts.list: "List contacts with pagination and company filter"
+  documents.contacts.create: "Create a contact for a company"
+  documents.contacts.update: "Update a contact's details and title"
+  documents.products.list: "List products in the product catalog"
+  documents.products.get: "Get one product by id"
+  documents.products.create: "Create a product in the catalog"
+  documents.products.update: "Update a product in the catalog"
+  documents.products.delete: "Delete a product from the catalog"
+  documents.pricebooks.list: "List price books and their pricing"
+  documents.pricebooks.get: "Get one price book by id"
+  documents.pricebooks.products: "List products priced in a price book"
+  documents.pricebooks.create: "Create a price book with discounts"
+  documents.pricebooks.update: "Update a price book's pricing"
+  documents.pricebooks.delete: "Delete a price book by id"
+  documents.bundles.list: "List product bundles and their prices"
+  documents.bundles.get: "Get one bundle by id"
+  documents.bundles.create: "Create a bundle of products"
+  documents.bundles.update: "Update a bundle and its items"
+  documents.bundles.delete: "Delete a bundle by id"
+  documents.quote_types.list: "List product categories, price book types and industries"
+  documents.quote_types.create: "Create a product category, price book type or industry"
+  documents.quote_types.update: "Rename a product category, price book type or industry"
+  documents.quote_types.delete: "Delete a product category, price book type or industry"
+
+defaults:
+  scope: own_account
+  price: {value: '0', currency: USD, unit: call}
+  provenance: {source: docs, source_url: 'https://www.turbodocx.com/pricing', checked: '2026-12-28', confidence: documented}
+
+endpoints:
+  # --- Templates and generated documents ---
+  - id: turbodocx.templates.list
+    added: '2026-12-28'
+    capability: documents.templates.list
+    method: GET
+    path: /template-item
+    name: "List templates and folders with tags"
+    summary: "List templates and folders in your workspace, filtered by search text or tags, with optional sorting and paging. Returns each item's id, name, type and tags."
+    input:
+      queryParams:
+        query: {type: string, required: false, note: Search text matched against item names.}
+        type: {type: string, required: false, enum: [template], note: 'Send template to list templates at every folder level, without folders. Leave it out for the top level.'}
+        selectedTags: {type: array, items: {type: string}, required: false, note: Only items that have all of these tags. Repeat the parameter for several tag IDs.}
+        showTags: {type: boolean, required: false, default: true, note: Include each item's tags.}
+        includeSignatureTemplates: {type: boolean, required: false, default: false, note: Also list PDF signature templates.}
+        pdfOnly: {type: boolean, required: false, default: false, note: List only folders and PDF signature templates.}
+        column0: {type: string, required: false, enum: [name, createdOn, updatedOn, email, templateCount], note: Sort column.}
+        order0: {type: string, required: false, enum: [asc, desc], note: Sort direction for column0.}
+        limit: {type: integer, required: false, min: 1, note: Items per page.}
+        offset: {type: integer, required: false, min: 0, default: 0, note: How many items to skip.}
+    test_request: {queryParams: {limit: 1}}
+    docs_url: https://docs.turbodocx.com/docs/API/get-templates-and-folders
+
+  - id: turbodocx.templates.get
+    added: '2026-12-28'
+    capability: documents.templates.get
+    method: GET
+    path: /template/{templateId}
+    name: "Get a template with variables and metadata"
+    summary: "Fetch one template by id with its metadata, folder, tags and merged variables. Returns the placeholder variables and fonts to fill when generating a document."
+    input:
+      pathParams:
+        templateId: {type: string, required: true, example: 11111111-1111-4111-8111-111111111111, note: From turbodocx.templates.list.}
+      queryParams:
+        showTags: {type: boolean, required: false, note: Send true to include tags; leave it out otherwise.}
+    untestable: "Needs the id of a template in your organization."
+    docs_url: https://docs.turbodocx.com/docs/API/get-template-by-id
+
+  - id: turbodocx.templates.update
+    added: '2026-12-28'
+    kind: action
+    capability: documents.templates.update
+    method: PATCH
+    path: /template/{templateId}
+    name: "Update template name, description, folder and tags"
+    summary: "Rename a template, change its description, move it to another folder or replace its tags. Returns the updated template metadata."
+    note: "Acts at once: sending tags replaces all of the template's tags."
+    input:
+      pathParams:
+        templateId: {type: string, required: true, example: 11111111-1111-4111-8111-111111111111, note: From turbodocx.templates.list.}
+      bodyType: json
+      body:
+        name: {type: string, required: false, minLength: 3, maxLength: 255}
+        description: {type: string, required: false, note: Send an empty string to clear it.}
+        templateFolderId: {type: string, required: false, note: Move the template into this folder. Requires the administrator or contributor role.}
+        tags: {type: array, required: false, items: {type: object, properties: {id: {type: string, required: true}}}, note: Replaces all of the template's tags. Send an empty array to remove every tag.}
+    untestable: "Needs the id of a template in your organization."
+    docs_url: https://docs.turbodocx.com/docs/API/edit-template-metadata
+
+  - id: turbodocx.templates.upload
+    added: '2026-12-28'
+    kind: action
+    capability: documents.templates.upload
+    method: POST
+    path: /template/upload-and-create
+    name: "Upload a file and create a template"
+    summary: "Upload a Word, PowerPoint or PDF file as a new template and extract its placeholders automatically. Returns the template id, its extracted variables and fonts."
+    note: "Acts at once: creates a template in your organization. A PDF upload creates a signature-only template."
+    input:
+      bodyType: multipart
+      body:
+        templateFile: {type: string, required: true, example: contract-template.docx, note: 'The binary content of a .docx, .pptx or .pdf file.'}
+        name: {type: string, required: true, example: Employment contract template}
+        description: {type: string, required: false}
+        variables: {type: string, required: false, note: Optional JSON string of pre-defined variables; placeholders are extracted from the file.}
+        tags: {type: string, required: false, note: Optional JSON string of tag objects with their id.}
+    untestable: "Creates a template in your organization."
+    docs_url: https://docs.turbodocx.com/docs/TurboDocx-Templating/API-Templates
+
+  - id: turbodocx.deliverables.list
+    added: '2026-12-28'
+    capability: documents.deliverables.list
+    method: GET
+    path: /v1/deliverable
+    name: "List generated deliverables"
+    summary: "List generated documents in your organization, newest first, filtered by name with optional tags. Returns each deliverable's id, name, template id and file type."
+    input:
+      queryParams:
+        limit: {type: integer, required: false, min: 1, max: 100, note: Number of deliverables per page.}
+        offset: {type: integer, required: false, min: 0, default: 0, note: Number of deliverables to skip before the page starts.}
+        query: {type: string, required: false, note: Search text matched against the deliverable name.}
+        showTags: {type: boolean, required: false, default: false, note: Include each deliverable's tags in the response.}
+    test_request: {queryParams: {limit: 1}}
+    docs_url: https://docs.turbodocx.com/docs/API/list-deliverables
+
+  - id: turbodocx.deliverables.get
+    added: '2026-12-28'
+    capability: documents.deliverables.get
+    method: GET
+    path: /v1/deliverable/{id}
+    name: "Get a generated deliverable"
+    summary: "Fetch one generated document by id with the variable values it was generated from. Turn on showTags to include its tags."
+    input:
+      pathParams:
+        id: {type: string, required: true, example: 22222222-2222-4222-8222-222222222222, note: From turbodocx.deliverables.list.}
+      queryParams:
+        showTags: {type: boolean, required: false, note: Send true to include tags; leave it out otherwise.}
+    untestable: "Needs the id of a generated document in your organization."
+    docs_url: https://docs.turbodocx.com/docs/API/get-deliverable
+
+  - id: turbodocx.deliverables.generate
+    added: '2026-12-28'
+    kind: action
+    capability: documents.deliverables.generate
+    method: POST
+    path: /v1/deliverable
+    name: "Generate a document from a template"
+    summary: "Fill a template's placeholders with variable values and create a new deliverable with a PDF copy. Returns the deliverable id and a report of unmatched placeholders."
+    note: "Acts at once: creates a new deliverable in your organization. A PDF signature template cannot generate documents."
+    input:
+      bodyType: json
+      body:
+        name: {type: string, required: true, minLength: 3, maxLength: 255, example: Employment contract}
+        templateId: {type: string, required: true, example: 11111111-1111-4111-8111-111111111111, note: From turbodocx.templates.list.}
+        description: {type: string, required: false, maxLength: 65535}
+        deliverableFolderId: {type: string, required: false, note: Folder to place the deliverable in.}
+        variables: {type: array, required: true, example: [{placeholder: '{EmployeeName}', text: Jane Doe, mimeType: text}], items: {type: object, properties: {placeholder: {type: string, required: true, maxLength: 255, example: '{EmployeeName}', note: The placeholder exactly as it appears in the template.}, text: {type: string, required: false, example: Jane Doe, note: Required unless the variable has a variableStack or isDisabled is true.}, mimeType: {type: string, required: false, enum: [text, html, image, markdown], note: How text is interpreted; text when omitted.}, isDisabled: {type: boolean, required: false, default: false, note: Set to true to skip this variable during generation.}, subvariables: {type: array, required: false, note: Values for placeholders inside this variable's HTML text. The parent must have mimeType html., items: {type: object, properties: {placeholder: {type: string, required: false}, text: {type: string, required: false}, mimeType: {type: string, required: false, enum: [text, html, image, markdown]}}}}, variableStack: {type: object, required: false, properties: {}, note: 'Repeating content keyed by position (0, 1, ...). An array of the same objects is also accepted.'}, aiPrompt: {type: string, required: false, maxLength: 16000, note: Prompt used to generate the value with AI.}}}, note: One entry per placeholder. Read them with turbodocx.templates.get.}
+        tags: {type: array, required: false, maxItems: 50, items: {type: string}, note: 'Tag labels (1 to 255 characters each), or tag objects with their id.'}
+        keepAnchoredTags: {type: boolean, required: false, note: Keep the template's TurboSign field tags as literal text so a later signature request can place fields on them.}
+        strict: {type: boolean, required: false, note: 'When true, refuse with 400 PlaceholderMismatch if a placeholder has no value or a value has no placeholder.'}
+        replaceFonts: {type: boolean, required: false, default: false, note: Set to true to replace the document's fonts with defaultFont.}
+        defaultFont: {type: string, required: false, note: 'Font to use. When omitted, the template''s own default font is used.'}
+        fonts: {type: array, required: false, items: {type: object, properties: {name: {type: string, required: true}, usage: {type: string, required: true}}}}
+    untestable: "Needs the id of a template in your organization."
+    docs_url: https://docs.turbodocx.com/docs/API/generate-deliverable
+
+  - id: turbodocx.deliverables.update
+    added: '2026-12-28'
+    kind: action
+    capability: documents.deliverables.update
+    method: PATCH
+    path: /v1/deliverable/{id}
+    name: "Update a deliverable's name, description, folder and tags"
+    summary: "Change a generated document's name, description, folder, tags or fonts. Only the fields you send change."
+    note: "Acts at once: sending tags replaces all existing tags; an empty array removes every tag."
+    input:
+      pathParams:
+        id: {type: string, required: true, example: 22222222-2222-4222-8222-222222222222, note: From turbodocx.deliverables.list.}
+      bodyType: json
+      body:
+        name: {type: string, required: false, minLength: 3, maxLength: 255}
+        description: {type: string, required: false, maxLength: 65535}
+        deliverableFolderId: {type: string, required: false, note: Folder to move the deliverable to.}
+        tags: {type: array, required: false, maxItems: 50, items: {type: string, minLength: 1, maxLength: 255}, note: The full list of tag labels. Replaces the existing tags.}
+        defaultFont: {type: string, required: false, note: Default font for the deliverable.}
+        fonts: {type: array, required: false, items: {type: object, properties: {name: {type: string, required: true}, usage: {type: string, required: true}}}}
+    untestable: "Needs the id of a generated document in your organization."
+    docs_url: https://docs.turbodocx.com/docs/API/update-deliverable
+
+  - id: turbodocx.deliverables.download
+    added: '2026-12-28'
+    capability: documents.deliverables.download
+    method: GET
+    path: /v1/deliverable/file/{deliverableId}
+    name: "Download a deliverable source file"
+    summary: "Download a generated document in its source format, Word .docx or PowerPoint .pptx, as an attachment. Your plan must include file downloads."
+    input:
+      pathParams:
+        deliverableId: {type: string, required: true, example: 22222222-2222-4222-8222-222222222222, note: From turbodocx.deliverables.list.}
+    untestable: "Needs the id of a generated document in your organization."
+    docs_url: https://docs.turbodocx.com/docs/API/download-deliverable-source-file
+
+  - id: turbodocx.deliverables.download_pdf
+    added: '2026-12-28'
+    capability: documents.deliverables.download_pdf
+    method: GET
+    path: /v1/deliverable/file/pdf/{deliverableId}
+    name: "Download a deliverable as PDF"
+    summary: "Download the PDF version of a generated deliverable as an attachment named after the deliverable."
+    input:
+      pathParams:
+        deliverableId: {type: string, required: true, example: 22222222-2222-4222-8222-222222222222, note: From turbodocx.deliverables.list.}
+    untestable: "Needs the id of a generated document in your organization."
+    docs_url: https://docs.turbodocx.com/docs/API/download-deliverable-pdf
+
+  # --- Knowledge base and returned documents ---
+  - id: turbodocx.knowledge.list
+    added: '2026-12-28'
+    capability: documents.knowledge.list
+    method: GET
+    path: /Variable
+    name: "List reusable text, images and clauses in the knowledge base"
+    summary: "List the reusable text, images and clauses in your knowledge base or a template folder, with search, tags and paging. Returns each entry with its variableMapId."
+    note: "Send either isGlobal or templateFolderId, not both."
+    input:
+      queryParams:
+        isGlobal: {type: boolean, required: false, note: 'Set to true to list the knowledge base. Send either isGlobal or templateFolderId, not both.'}
+        templateFolderId: {type: string, required: false, example: c1a2b3c4-d5e6-4f70-8a9b-0c1d2e3f4a5b, note: List the variables of this template folder instead of the knowledge base.}
+        query: {type: string, required: false, minLength: 1, maxLength: 100, example: confidentiality, note: 'Search text, 1 to 100 characters.'}
+        selectedTags: {type: array, items: {type: string}, required: false, note: Only variables with these tags. Repeat the parameter for several tag IDs.}
+        showTags: {type: boolean, required: false, note: Include each variable's tags.}
+        limit: {type: integer, required: false, min: 1, max: 100, default: 10, example: 25, note: 'Variables per page, 1 to 100.'}
+        offset: {type: integer, required: false, min: 0, default: 0, example: 0, note: How many variables to skip.}
+    test_request: {queryParams: {limit: 1}}
+    docs_url: https://docs.turbodocx.com/docs/API/read-variables-folder
+
+  - id: turbodocx.knowledge.create
+    added: '2026-12-28'
+    kind: action
+    capability: documents.knowledge.create
+    method: POST
+    path: /Variable
+    name: "Save reusable text or an image to the knowledge base"
+    summary: "Save a reusable text, HTML or image entry to your knowledge base or a template folder, with a name, placeholder and tags, so templates can fill it in."
+    note: "Send either isGlobal or templateFolderId. Writing to the knowledge base (isGlobal) needs an administrator or contributor key."
+    input:
+      bodyType: json
+      body:
+        name: {type: string, required: false, maxLength: 255, example: Company name, note: 'The name of the variable, up to 255 characters.'}
+        description: {type: string, required: false, maxLength: 255, note: 'The description of the variable, up to 255 characters.'}
+        tags: {type: array, required: false, note: Tags to attach., items: {type: object, properties: {id: {type: string, required: true, example: a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d, note: The tag id.}}}}
+        placeholder: {type: string, required: false, maxLength: 255, example: '{CompanyName}', note: 'In curly braces; letters, numbers, dashes and underscores only.'}
+        text: {type: string, required: true, example: Acme Corporation, note: 'The content: text, HTML, or a base64 encoded string for images.'}
+        mimeType: {type: string, required: true, example: text, enum: [text, html, image], note: The type of content that text holds.}
+        allowRichTextInjection: {type: boolean, required: false, note: 'For knowledge base and folder variables, leave this set to true.'}
+        isGlobal: {type: boolean, required: false, note: Set to true to add the variable to the knowledge base. Send either isGlobal or templateFolderId.}
+        templateFolderId: {type: string, required: false, example: b2c3d4e5-f6a7-4b8c-9d0e-1f2a3b4c5d6e, note: Add the variable to this template folder instead of the knowledge base.}
+    untestable: "Creates a knowledge base entry in your organization."
+    docs_url: https://docs.turbodocx.com/docs/API/create-image-variable-folder
+
+  - id: turbodocx.knowledge.update
+    added: '2026-12-28'
+    kind: action
+    capability: documents.knowledge.update
+    method: PUT
+    path: /Variable/{variableId}
+    name: "Update a knowledge base entry"
+    summary: "Change a knowledge base or template folder entry: its content, name, description, placeholder and tags."
+    note: "Acts at once: changes the variable and replaces its tags with the tags you send. Send either isGlobal or templateFolderId, not both."
+    input:
+      pathParams:
+        variableId: {type: string, required: true, example: d4e5f6a7-b8c9-4d0e-a1f2-3b4c5d6e7f80, note: The variableMapId from turbodocx.knowledge.list.}
+      bodyType: json
+      body:
+        id: {type: string, required: true, example: d4e5f6a7-b8c9-4d0e-a1f2-3b4c5d6e7f80, note: The same id as variableId in the path.}
+        name: {type: string, required: false, minLength: 1, maxLength: 255, example: Company name, note: 'The name of the variable, 1 to 255 characters.'}
+        description: {type: string, required: false, maxLength: 255, note: 'The description of the variable, up to 255 characters.'}
+        placeholder: {type: string, required: false, example: '{CompanyAddress}', note: In curly braces; it must stay unique in the knowledge base or folder.}
+        text: {type: string, required: true, example: Acme Corporation, note: 'The content: text, HTML, or a base64 encoded image, depending on mimeType.'}
+        mimeType: {type: string, required: true, example: text, enum: [text, html, image], note: The type of content in text.}
+        allowRichTextInjection: {type: boolean, required: false, note: 'For knowledge base and folder variables, leave this set to true.'}
+        tags: {type: array, required: false, note: 'The tags to attach, replacing the current ones.', items: {type: object, properties: {id: {type: string, required: false, example: a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d, note: The tag id.}}}}
+        isGlobal: {type: boolean, required: false, note: 'Set to true for a knowledge base variable. Send either isGlobal or templateFolderId, not both.'}
+        templateFolderId: {type: string, required: false, example: b2c3d4e5-f6a7-4b8c-9d0e-1f2a3b4c5d6e, note: 'The folder of a folder variable. Send either templateFolderId or isGlobal, not both.'}
+    untestable: "Needs the id of a knowledge base entry in your organization."
+    docs_url: https://docs.turbodocx.com/docs/API/update-variable-by-id
+
+  - id: turbodocx.knowledge.delete
+    added: '2026-12-28'
+    kind: action
+    capability: documents.knowledge.delete
+    method: DELETE
+    path: /Variable/bulk/action
+    name: "Delete knowledge base entries"
+    summary: "Delete one or more knowledge base or template folder entries in a single call."
+    note: "Acts at once: deletes every entry listed."
+    input:
+      bodyType: json
+      body:
+        ids: {type: array, required: true, items: {type: string}, example: [7f6e5d4c-3b2a-4c1d-9e8f-0a1b2c3d4e5f], note: 'IDs of the variables to delete, each a variableMapId from turbodocx.knowledge.list.'}
+    untestable: "Deletes knowledge base entries."
+    docs_url: https://docs.turbodocx.com/docs/API/delete-variables-by-i-ds
+
+  - id: turbodocx.knowledge.drift
+    added: '2026-12-28'
+    capability: documents.knowledge.drift
+    method: GET
+    path: /v1/knowledge-base/{variableMapId}/drift
+    name: "List templates that drifted from a knowledge base clause"
+    summary: "List the templates that use a knowledge base entry's field and the templates holding a pasted copy of its text that drifted. Returns each copy's template, paragraph ids, text, similarity and whether it is exact."
+    note: "An org-wide entry checks every template in your organization; a folder entry checks its folder. Reads up to 200 Word templates, and truncated is true when there are more."
+    input:
+      pathParams:
+        variableMapId: {type: string, required: true, example: 2b3c4d5e-6f70-4a8b-9c0d-1e2f3a4b5c6d, note: 'The knowledge base or folder entry, from turbodocx.knowledge.list.'}
+    untestable: "Needs the id of a knowledge base entry in your organization."
+    docs_url: https://docs.turbodocx.com/docs/API/Redline-and-Template-API
+
+  - id: turbodocx.knowledge.drift_fix
+    added: '2026-12-28'
+    kind: action
+    capability: documents.knowledge.drift_fix
+    method: POST
+    path: /v1/knowledge-base/{variableMapId}/drift/swap
+    name: "Replace a template's pasted clause with the entry's field"
+    summary: "Replace a pasted copy of a knowledge base entry's text in a template with the entry's field, so the template follows the entry. Returns the change record id and the template's new file hash."
+    note: "Acts at once: changes the template. Send text exactly as copies[].text from turbodocx.knowledge.drift, or the call is refused and nothing is written."
+    input:
+      pathParams:
+        variableMapId: {type: string, required: true, example: 2b3c4d5e-6f70-4a8b-9c0d-1e2f3a4b5c6d, note: 'The knowledge base entry, from turbodocx.knowledge.list.'}
+      bodyType: json
+      body:
+        templateId: {type: string, required: true, example: 5a6b7c8d-9e0f-4a1b-8c2d-3e4f5a6b7c8d, note: 'The template holding the copy, from copies[].templateId in turbodocx.knowledge.drift.'}
+        text: {type: string, required: true, minLength: 1, maxLength: 20000, example: The supplier shall deliver the goods within thirty days of the order., note: 'The exact text to replace, from copies[].text in turbodocx.knowledge.drift. 1 to 20,000 characters.'}
+        placeholder: {type: string, required: true, minLength: 3, maxLength: 120, example: '{delivery_term}', note: 'The field to put in its place, normally the entry''s placeholder. 3 to 120 characters.'}
+        paragraphIds: {type: array, items: {type: string}, required: false, maxItems: 50, note: 'The copy''s paragraphIds from turbodocx.knowledge.drift, needed when the text appears more than once in the template.'}
+    untestable: "Changes a template in your organization."
+    docs_url: https://docs.turbodocx.com/docs/API/Redline-and-Template-API
+
+  - id: turbodocx.redlines.compare
+    added: '2026-12-28'
+    kind: action
+    capability: documents.redlines.compare
+    method: POST
+    path: /v1/redline/reviews
+    name: "Compare a returned document copy with the original"
+    summary: "Compare an edited .docx copy of a generated document with the version TurboDocx created and list every change by class and kind. Returns the review id, the document, each change and anything unsafe removed from the file."
+    note: "Use the same API key for turbodocx.redlines.apply; a review belongs to the key that created it."
+    input:
+      bodyType: multipart
+      body:
+        file: {type: string, required: true, example: contract-edited.docx, note: 'The returned copy as a .docx file, up to 25 MB.'}
+        deliverableId: {type: string, required: false, example: 3c4d5e6f-7a8b-4c9d-0e1f-2a3b4c5d6e7f, note: 'Only needed when TurboDocx cannot tell which document the copy belongs to, such as a copy rebuilt in another editor.'}
+    untestable: "Needs an edited copy of a document generated in TurboDocx."
+    docs_url: https://docs.turbodocx.com/docs/API/Redline-and-Template-API
+
+  - id: turbodocx.redlines.apply
+    added: '2026-12-28'
+    kind: action
+    capability: documents.redlines.apply
+    method: POST
+    path: /v1/redline/reviews/{reviewId}/apply
+    name: "Apply accepted changes and save a new document version"
+    summary: "Accept or reject each change from a review and save a new deliverable version, optionally copying an accepted change to its template or knowledge base entry. Returns the new deliverable id, applied count and write-back statuses."
+    note: "Acts at once: a review can be applied once and saves a new document with a new id. A change you do not list is dropped. Use the same API key as turbodocx.redlines.compare."
+    input:
+      pathParams:
+        reviewId: {type: string, required: true, example: 4d5e6f7a-8b9c-4d0e-9f1a-2b3c4d5e6f70, note: The review id from turbodocx.redlines.compare.}
+      bodyType: json
+      body:
+        decisions: {type: array, required: true, minItems: 1, maxItems: 200, example: [{changeId: c1, accept: true}], note: 1 to 200 decisions. A change you do not list is dropped., items: {type: object, properties: {changeId: {type: string, required: true, example: c1, note: A change id from turbodocx.redlines.compare.}, accept: {type: boolean, required: true, example: true, note: 'true keeps the change, false drops it.'}, writeBack: {type: string, required: false, enum: [template, kb], example: template, note: Also copy an accepted change into the template or the knowledge base entry (kb).}}}}
+    untestable: "Applies a review once and saves a new document."
+    docs_url: https://docs.turbodocx.com/docs/API/Redline-and-Template-API
+
+  # --- E-signatures ---
+  - id: turbodocx.signatures.prepare
+    added: '2026-12-28'
+    kind: action
+    capability: documents.signatures.prepare
+    method: POST
+    path: /turbosign/single/prepare-for-review
+    name: "Prepare a document for e-signature review"
+    summary: "Create a signature request from a file link, deliverable or template with recipients and fields, and get the document id, recipient ids and a preview URL for review."
+    note: "Emails no one: the reply has a preview URL where a person checks the request and sends it. To use your own file, give a public URL in fileLink."
+    people_data: true
+    input:
+      bodyType: json
+      body:
+        deliverableId: {type: string, required: false, example: d3b0c1a2-4e5f-4a6b-8c7d-9e0f1a2b3c4d, note: 'From turbodocx.deliverables.list; send exactly one of deliverableId, templateId or fileLink.'}
+        templateId: {type: string, required: false, example: a2c4e6f8-1b3d-4f5a-9c7e-2d4f6a8b0c1e, note: From turbodocx.templates.list; send exactly one document source; recipients with a role need a PDF signature template or a deliverable.}
+        fileLink: {type: string, required: false, maxLength: 2048, example: 'https://example.com/contract.pdf', note: 'Public URL of a PDF, DOCX or PPTX; send exactly one document source.'}
+        fileName: {type: string, required: false, maxLength: 255, example: service-agreement.pdf, note: File name to use for the downloaded file.}
+        documentName: {type: string, required: false, maxLength: 255, example: Service Agreement}
+        documentDescription: {type: string, required: false, maxLength: 1000, example: Please sign this service agreement., note: Message included in the signature email.}
+        recipients: {type: string, required: true, example: '[{"name":"Alex Rivera","email":"alex@example.com","signingOrder":1}]', note: 'JSON-encoded string of 1 to 15 signers, not an array. Each has name, email and signingOrder (from 1, no gaps), or role instead of signingOrder to use a signer role saved on the template.'}
+        fields: {type: string, required: false, example: '[{"recipientEmail":"alex@example.com","type":"signature","template":{"anchor":"{Signature1}","placement":"replace","size":{"width":200,"height":80}}}]', note: 'JSON-encoded string of up to 150 fields, not an array. Place each by template.anchor text, or by page, x, y, width and height. Types: signature, initial, date, full_name, title, company, text, checkbox. Required unless a recipient has a role.'}
+        ccEmails: {type: string, required: false, example: '["billing@example.com"]', note: JSON-encoded string of up to 15 addresses copied on the completed document.}
+        senderName: {type: string, required: false, maxLength: 255, example: Alex Rivera, note: Sender name shown to recipients; defaults to the name of your API key.}
+        senderEmail: {type: string, required: false, maxLength: 255, example: sender@example.com, note: Reply-to address on the signature email and sender in the audit trail; a generic address is used when omitted.}
+        language: {type: string, required: false, enum: [en, fr, es, pt], example: en, note: 'Language of the emails; defaults to your organization''s preference, then en.'}
+        remindersEnabled: {type: boolean, required: false, note: Send reminder emails to signers who have not signed; omitted means your organization's default.}
+        reminderDelay: {type: object, required: false, note: Time from a signer's invitation to their first reminder., properties: {value: {type: integer, required: true, min: 1, max: 23976, example: 3}, unit: {type: string, required: true, enum: [hours, days], example: days}}}
+        reminderInterval: {type: object, required: false, note: Gap between later reminders., properties: {value: {type: integer, required: true, min: 1, max: 23976, example: 3}, unit: {type: string, required: true, enum: [hours, days], example: days}}}
+        maxReminders: {type: integer, required: false, min: -1, max: 50, note: Most reminders per signer; -1 means unlimited and 0 means none.}
+        expirationEnabled: {type: boolean, required: false, note: Close the signing window after expireAfter; omitted means your organization's default.}
+        expireAfter: {type: object, required: false, note: 'How long the document stays signable, counted from sending.', properties: {value: {type: integer, required: true, min: 1, max: 23976, example: 3}, unit: {type: string, required: true, enum: [hours, days], example: days}}}
+        expirationWarning: {type: object, required: false, note: How long before expiry the warning emails start; 0 means never warn., properties: {value: {type: integer, required: true, min: 0, max: 23976, example: 3}, unit: {type: string, required: true, enum: [hours, days], example: days}}}
+        expirationWarningInterval: {type: object, required: false, note: Gap between warning emails once they start., properties: {value: {type: integer, required: true, min: 1, max: 23976, example: 3}, unit: {type: string, required: true, enum: [hours, days], example: days}}}
+    untestable: "Uses an e-signature from the plan."
+    price: {value: '0', currency: USD, unit: call, note: Preparing a document uses one TurboDocx e-signature from your plan's monthly allowance; signatures sent through the API beyond it start at $0.30 each.}
+    docs_url: https://docs.turbodocx.com/docs/API/prepare-document-for-review
+
+  - id: turbodocx.signatures.send
+    added: '2026-12-28'
+    kind: action
+    capability: documents.signatures.send
+    method: POST
+    path: /turbosign/single/prepare-for-signing
+    name: "Send a document for e-signature"
+    summary: "Create a signature request from a file link, deliverable or template with recipients and fields, and send it for signature, returning the document id and recipient ids."
+    note: "Acts at once: emails the signers. To use your own file, give a public URL in fileLink. Set sendEmail to false when signers sign inside your app."
+    people_data: true
+    input:
+      bodyType: json
+      body:
+        deliverableId: {type: string, required: false, example: d3b0c1a2-4e5f-4a6b-8c7d-9e0f1a2b3c4d, note: 'From turbodocx.deliverables.list; send exactly one of deliverableId, templateId or fileLink.'}
+        templateId: {type: string, required: false, example: a2c4e6f8-1b3d-4f5a-9c7e-2d4f6a8b0c1e, note: From turbodocx.templates.list; send exactly one document source; recipients with a role need a PDF signature template or a deliverable.}
+        fileLink: {type: string, required: false, maxLength: 2048, example: 'https://example.com/contract.pdf', note: 'Public URL of a PDF, DOCX or PPTX; send exactly one document source.'}
+        fileName: {type: string, required: false, maxLength: 255, example: service-agreement.pdf, note: File name to use for the downloaded file.}
+        documentName: {type: string, required: false, maxLength: 255, example: Service Agreement}
+        documentDescription: {type: string, required: false, maxLength: 1000, example: Please sign this service agreement., note: Message included in the signature email.}
+        recipients: {type: string, required: true, example: '[{"name":"Alex Rivera","email":"alex@example.com","signingOrder":1}]', note: 'JSON-encoded string of 1 to 15 signers, not an array. Each has name, email and signingOrder (from 1, no gaps), or role instead of signingOrder to use a signer role saved on the template.'}
+        fields: {type: string, required: false, example: '[{"recipientEmail":"alex@example.com","type":"signature","template":{"anchor":"{Signature1}","placement":"replace","size":{"width":200,"height":80}}}]', note: 'JSON-encoded string of up to 150 fields, not an array. Place each by template.anchor text, or by page, x, y, width and height. Types: signature, initial, date, full_name, title, company, text, checkbox. Required unless a recipient has a role.'}
+        ccEmails: {type: string, required: false, example: '["billing@example.com"]', note: JSON-encoded string of up to 15 addresses copied on the completed document.}
+        senderName: {type: string, required: false, maxLength: 255, example: Alex Rivera, note: Sender name shown to recipients; defaults to the name of your API key.}
+        senderEmail: {type: string, required: false, maxLength: 255, example: sender@example.com, note: Reply-to address on the signature email and sender in the audit trail; a generic address is used when omitted.}
+        language: {type: string, required: false, enum: [en, fr, es, pt], example: en, note: 'Language of the emails; defaults to your organization''s preference, then en.'}
+        remindersEnabled: {type: boolean, required: false, note: Send reminder emails to signers who have not signed; omitted means your organization's default.}
+        reminderDelay: {type: object, required: false, note: Time from a signer's invitation to their first reminder., properties: {value: {type: integer, required: true, min: 1, max: 23976, example: 3}, unit: {type: string, required: true, enum: [hours, days], example: days}}}
+        reminderInterval: {type: object, required: false, note: Gap between later reminders., properties: {value: {type: integer, required: true, min: 1, max: 23976, example: 3}, unit: {type: string, required: true, enum: [hours, days], example: days}}}
+        maxReminders: {type: integer, required: false, min: -1, max: 50, note: Most reminders per signer; -1 means unlimited and 0 means none.}
+        expirationEnabled: {type: boolean, required: false, note: Close the signing window after expireAfter; omitted means your organization's default.}
+        expireAfter: {type: object, required: false, note: 'How long the document stays signable, counted from sending.', properties: {value: {type: integer, required: true, min: 1, max: 23976, example: 3}, unit: {type: string, required: true, enum: [hours, days], example: days}}}
+        expirationWarning: {type: object, required: false, note: How long before expiry the warning emails start; 0 means never warn., properties: {value: {type: integer, required: true, min: 0, max: 23976, example: 3}, unit: {type: string, required: true, enum: [hours, days], example: days}}}
+        expirationWarningInterval: {type: object, required: false, note: Gap between warning emails once they start., properties: {value: {type: integer, required: true, min: 1, max: 23976, example: 3}, unit: {type: string, required: true, enum: [hours, days], example: days}}}
+        sendEmail: {type: boolean, required: false, default: true, note: 'Set false when signers sign inside your app: no signing-link emails are sent; passcode and completed-copy emails still go out.'}
+    untestable: "Uses an e-signature from the plan and emails the signers."
+    price: {value: '0', currency: USD, unit: call, note: Preparing a document uses one TurboDocx e-signature from your plan's monthly allowance; signatures sent through the API beyond it start at $0.30 each.}
+    docs_url: https://docs.turbodocx.com/docs/API/send-document-for-signature
+
+  - id: turbodocx.signatures.status
+    added: '2026-12-28'
+    capability: documents.signatures.status
+    method: GET
+    path: /turbosign/documents/{documentId}/status
+    name: "Get a signature document's status"
+    summary: "Get a signature document's current status and expiry deadline so you can tell when it is completed, voided or expired."
+    people_data: true
+    input:
+      pathParams:
+        documentId: {type: string, required: true, example: 8c1f4a2e-6b7d-4c3e-9a0b-1d2e3f4a5b6c, note: From turbodocx.signatures.prepare or turbodocx.signatures.send.}
+    untestable: "Needs the id of a signature document in your organization."
+    docs_url: https://docs.turbodocx.com/docs/API/get-document-status
+
+  - id: turbodocx.signatures.audit_trail
+    added: '2026-12-28'
+    capability: documents.signatures.audit_trail
+    method: GET
+    path: /turbosign/documents/{documentId}/audit-trail
+    name: "Get a signature document's audit trail"
+    summary: "List every recorded event on a signature document in time order, such as sent, viewed, signed and voided, with the person who acted and a hash chain."
+    people_data: true
+    input:
+      pathParams:
+        documentId: {type: string, required: true, example: 8c1f4a2e-6b7d-4c3e-9a0b-1d2e3f4a5b6c, note: From turbodocx.signatures.prepare or turbodocx.signatures.send.}
+    untestable: "Needs the id of a signature document in your organization."
+    docs_url: https://docs.turbodocx.com/docs/API/get-audit-trail
+
+  - id: turbodocx.signatures.download
+    added: '2026-12-28'
+    capability: documents.signatures.download
+    method: GET
+    path: /turbosign/documents/{documentId}/download
+    name: "Download a signed document"
+    summary: "Get a temporary download link for the signed PDF of a completed signature document; the link is valid for one hour."
+    note: "Only works once the document status is completed."
+    people_data: false
+    input:
+      pathParams:
+        documentId: {type: string, required: true, example: 8c1f4a2e-6b7d-4c3e-9a0b-1d2e3f4a5b6c, note: From turbodocx.signatures.prepare or turbodocx.signatures.send.}
+    untestable: "Needs the id of a signature document in your organization."
+    docs_url: https://docs.turbodocx.com/docs/API/download-signed-document
+
+  - id: turbodocx.signatures.resend
+    added: '2026-12-28'
+    kind: action
+    capability: documents.signatures.resend
+    method: POST
+    path: /turbosign/documents/{documentId}/resend-email
+    name: "Resend signing emails to recipients"
+    summary: "Send the original signing invitation again to recipients whose turn it is and who have not signed; returns the count of recipients emailed."
+    note: "Acts at once: emails each listed signer. All-or-nothing: if any recipient is not eligible, no email is sent."
+    people_data: false
+    input:
+      pathParams:
+        documentId: {type: string, required: true, example: 8c1f4a2e-6b7d-4c3e-9a0b-1d2e3f4a5b6c, note: From turbodocx.signatures.prepare or turbodocx.signatures.send.}
+      bodyType: json
+      body:
+        recipientIds: {type: array, required: true, minItems: 1, items: {type: string}, example: [5d1c2a3b-4e5f-4a6b-8c7d-9e0f1a2b3c4d], note: From recipients returned by turbodocx.signatures.prepare or turbodocx.signatures.send.}
+    untestable: "Emails real signers."
+    docs_url: https://docs.turbodocx.com/docs/API/resend-signing-email
+
+  - id: turbodocx.signatures.remind
+    added: '2026-12-28'
+    kind: action
+    capability: documents.signatures.remind
+    method: POST
+    path: /turbosign/documents/{documentId}/send-reminder
+    name: "Send a signing reminder to recipients"
+    summary: "Send a reminder email now to signers whose turn it is, even when scheduled reminders are off or capped, and get each recipient's result including skipped ones."
+    note: "Acts at once: emails reminders to signers whose turn it is. Reports each recipient considered, including those skipped."
+    people_data: false
+    input:
+      pathParams:
+        documentId: {type: string, required: true, example: 8c1f4a2e-6b7d-4c3e-9a0b-1d2e3f4a5b6c, note: From turbodocx.signatures.prepare or turbodocx.signatures.send.}
+      bodyType: json
+      body:
+        recipientIds: {type: array, required: false, minItems: 1, items: {type: string}, note: 'Omit to remind everyone whose turn it is; when present, needs at least one recipient id.'}
+    untestable: "Emails real signers."
+    docs_url: https://docs.turbodocx.com/docs/API/send-signing-reminder
+
+  - id: turbodocx.signatures.change_email
+    added: '2026-12-28'
+    kind: action
+    capability: documents.signatures.change_email
+    method: PATCH
+    path: /turbosign/documents/{documentId}/recipients/{recipientId}/email
+    name: "Change a signer's email address"
+    summary: "Correct a signer's email address on a document out for signing; the old link stops working and a fresh request goes to the new address when it is their turn."
+    note: "Acts at once: records the change and emails a fresh signing link to the new address when it is the signer's turn. Only a signer who has not signed can be changed."
+    people_data: true
+    input:
+      pathParams:
+        documentId: {type: string, required: true, example: 8c1f4a2e-6b7d-4c3e-9a0b-1d2e3f4a5b6c, note: From turbodocx.signatures.prepare or turbodocx.signatures.send.}
+        recipientId: {type: string, required: true, example: b4d6f8a0-2c4e-4a6c-8e0a-1b3d5f7a9c2e, note: From recipients returned by turbodocx.signatures.prepare or turbodocx.signatures.send.}
+      bodyType: json
+      body:
+        email: {type: string, required: true, maxLength: 320, example: jordan.lee@example.com, note: The corrected address.}
+    untestable: "Changes a real signer's address and can email them."
+    docs_url: https://docs.turbodocx.com/docs/TurboSign/API-Signatures
+
+  - id: turbodocx.signatures.void
+    added: '2026-12-28'
+    kind: action
+    capability: documents.signatures.void
+    method: POST
+    path: /turbosign/documents/{documentId}/void
+    name: "Void a signature document"
+    summary: "Cancel a signature document so signers cannot sign it and record the reason in the audit trail; returns the voided document details."
+    note: "Acts at once: signers cannot sign the document after this. A document that is already voided or expired cannot be voided."
+    people_data: false
+    input:
+      pathParams:
+        documentId: {type: string, required: true, example: 8c1f4a2e-6b7d-4c3e-9a0b-1d2e3f4a5b6c, note: From turbodocx.signatures.prepare or turbodocx.signatures.send.}
+      bodyType: json
+      body:
+        reason: {type: string, required: true, minLength: 1, maxLength: 500, example: Contract replaced by a new version., note: Why the document is being voided; recorded in the audit trail.}
+    untestable: "Cancels a real signature request."
+    docs_url: https://docs.turbodocx.com/docs/API/void-document
+
+  # --- Quotes, companies and contacts ---
+  - id: turbodocx.quotes.list
+    added: '2026-12-28'
+    capability: documents.quotes.list
+    method: GET
+    path: /v1/quotes
+    name: "List quotes with filters and pipeline stats"
+    summary: "List quotes with pagination and optional filters by status, company, contact and currency. Returns the results with totals and pipeline stats."
+    people_data: true
+    input:
+      queryParams:
+        limit: {type: integer, required: false, min: 1, max: 100, default: 10}
+        offset: {type: integer, required: false, min: 0, default: 0}
+        query: {type: string, required: false, note: Search by quote name or quote number.}
+        statuses: {type: array, items: {type: string, enum: [draft, pending_approval, sent, accepted, declined, voided]}, required: false}
+        companyId: {type: string, required: false, note: From turbodocx.companies.list.}
+        contactId: {type: string, required: false, note: From turbodocx.contacts.list.}
+        currency: {type: string, required: false, enum: [USD, EUR, GBP, CAD, AUD, INR]}
+    test_request: {queryParams: {limit: 1}}
+    docs_url: https://docs.turbodocx.com/docs/SDKs/quote
+
+  - id: turbodocx.quotes.get
+    added: '2026-12-28'
+    capability: documents.quotes.get
+    method: GET
+    path: /v1/quotes/{id}
+    name: "Get a quote with line items and status"
+    summary: "Fetch one quote by id with its company, contact, line items, status transition flags and prepared-by identity."
+    people_data: true
+    input:
+      pathParams:
+        id: {type: string, required: true, example: quote_abc123, note: From turbodocx.quotes.list.}
+    untestable: "Needs the id of a quote in your organization."
+    docs_url: https://docs.turbodocx.com/docs/SDKs/quote
+
+  - id: turbodocx.quotes.create
+    added: '2026-12-28'
+    kind: action
+    capability: documents.quotes.create
+    method: POST
+    path: /v1/quotes
+    name: "Create a draft quote for a company contact"
+    summary: "Create a draft quote with a name, company, contact, currency, term and optional validity date, tax rate and price book. Returns the new quote."
+    note: "Creates the quote in draft status; add line items with turbodocx.quote_items.add and send it with turbodocx.quotes.send."
+    people_data: false
+    input:
+      bodyType: json
+      body:
+        name: {type: string, required: true, example: Q3 Renewal Proposal, maxLength: 255}
+        companyId: {type: string, required: true, example: comp_12345, note: From turbodocx.companies.list.}
+        contactId: {type: string, required: true, example: cont_67890, note: From turbodocx.contacts.list.}
+        currency: {type: string, required: false, enum: [USD, EUR, GBP, CAD, AUD, INR]}
+        termDays: {type: integer, required: false, min: -1, max: 3650, default: 60, note: 0 is one-time and -1 is auto-renewal; defaults to 60.}
+        renewalPeriod: {type: string, required: false, enum: [weekly, monthly, quarterly, annually], note: Required when termDays is -1; omit or pass null for any other term.}
+        validUntil: {type: string, required: false, note: ISO date the quote is valid until.}
+        taxRate: {type: number, required: false, min: 0, max: 100}
+        priceBookId: {type: string, required: false, note: From turbodocx.pricebooks.list.}
+    untestable: "Creates a quote; needs a company and a contact in your organization."
+    docs_url: https://docs.turbodocx.com/docs/SDKs/quote
+
+  - id: turbodocx.quotes.update
+    added: '2026-12-28'
+    kind: action
+    capability: documents.quotes.update
+    method: PATCH
+    path: /v1/quotes/{id}
+    name: "Update a draft quote's fields"
+    summary: "Patch a quote's name, company, contact, term, validity date, tax rate, currency or price book. Returns the updated quote."
+    note: "Send only the fields to change; null clears renewalPeriod, validUntil, taxRate or priceBookId. Renaming is draft-only."
+    people_data: false
+    input:
+      pathParams:
+        id: {type: string, required: true, example: quote_abc123, note: From turbodocx.quotes.list.}
+      bodyType: json
+      body:
+        name: {type: string, required: false, maxLength: 255}
+        companyId: {type: string, required: false, note: From turbodocx.companies.list.}
+        contactId: {type: string, required: false, note: From turbodocx.contacts.list.}
+        termDays: {type: integer, required: false, min: -1, max: 3650, note: 0 is one-time and -1 is auto-renewal.}
+        renewalPeriod: {type: string, required: false, enum: [weekly, monthly, quarterly, annually], note: Required when termDays is -1; omit or pass null for any other term.}
+        validUntil: {type: string, required: false, note: ISO date the quote is valid until.}
+        taxRate: {type: number, required: false, min: 0, max: 100}
+        currency: {type: string, required: false, enum: [USD, EUR, GBP, CAD, AUD, INR]}
+        priceBookId: {type: string, required: false, note: From turbodocx.pricebooks.list.}
+    untestable: "Needs the id of a quote in your organization."
+    docs_url: https://docs.turbodocx.com/docs/SDKs/quote
+
+  - id: turbodocx.quotes.delete
+    added: '2026-12-28'
+    kind: action
+    capability: documents.quotes.delete
+    method: DELETE
+    path: /v1/quotes/{id}
+    name: "Delete a quote"
+    summary: "Delete a quote from your quotes by id. Returns a confirmation message."
+    note: "Acts at once: removes the quote."
+    input:
+      pathParams:
+        id: {type: string, required: true, example: quote_abc123, note: From turbodocx.quotes.list.}
+    untestable: "Deletes a quote."
+    docs_url: https://docs.turbodocx.com/docs/SDKs/quote
+
+  - id: turbodocx.quotes.pdf
+    added: '2026-12-28'
+    capability: documents.quotes.pdf
+    method: GET
+    path: /v1/quotes/{id}/pdf
+    name: "Download a quote as a PDF"
+    summary: "Download a quote as a PDF file. The reply is the file itself."
+    input:
+      pathParams:
+        id: {type: string, required: true, example: quote_abc123, note: From turbodocx.quotes.list.}
+    untestable: "Needs the id of a quote in your organization."
+    docs_url: https://docs.turbodocx.com/docs/SDKs/quote
+
+  - id: turbodocx.quotes.duplicate
+    added: '2026-12-28'
+    kind: action
+    capability: documents.quotes.duplicate
+    method: POST
+    path: /v1/quotes/{id}/duplicate
+    name: "Duplicate a quote with its line items"
+    summary: "Copy a quote and its line items into a new draft. The copy is named Copy of the original name, cut to 255 characters."
+    note: "Returns the new draft quote; rename it with turbodocx.quotes.update before sending."
+    input:
+      pathParams:
+        id: {type: string, required: true, example: quote_abc123, note: From turbodocx.quotes.list.}
+    untestable: "Needs the id of a quote in your organization."
+    docs_url: https://docs.turbodocx.com/docs/SDKs/quote
+
+  - id: turbodocx.quotes.send
+    added: '2026-12-28'
+    kind: action
+    capability: documents.quotes.send
+    method: POST
+    path: /v1/quotes/{id}/send
+    name: "Send a quote to its contact by email"
+    summary: "Send a draft quote to its contact with optional CC recipients, validity date and reminder or expiration schedule. Returns the quote and a message."
+    note: "Acts at once: marks the quote sent and emails the contact. Expiry is pinned to validUntil and the reminder cadence must fit inside it."
+    people_data: true
+    input:
+      pathParams:
+        id: {type: string, required: true, example: quote_abc123, note: From turbodocx.quotes.list.}
+      bodyType: json
+      body:
+        ccEmails: {type: array, items: {type: string}, required: false, note: Additional email addresses to copy., maxItems: 15}
+        validUntil: {type: string, required: false, note: ISO date the quote is valid until.}
+        remindersEnabled: {type: boolean, required: false}
+        reminderDelay: {type: object, required: false, note: 'Duration {value, unit} from 1 to 999 days or 23976 hours.', properties: {value: {type: integer, required: true}, unit: {type: string, required: true, enum: [hours, days]}}}
+        reminderInterval: {type: object, required: false, note: 'Duration {value, unit} from 1 to 999 days or 23976 hours.', properties: {value: {type: integer, required: true}, unit: {type: string, required: true, enum: [hours, days]}}}
+        maxReminders: {type: integer, required: false, min: -1, max: 50, note: '-1 is unlimited, 0 is none and 50 is the maximum.'}
+        expirationEnabled: {type: boolean, required: false}
+        expirationWarning: {type: object, required: false, note: 'Duration {value, unit}; set value to 0 to never warn.', properties: {value: {type: integer, required: true}, unit: {type: string, required: true, enum: [hours, days]}}}
+        expirationWarningInterval: {type: object, required: false, note: 'Duration {value, unit} from 1 to 999 days or 23976 hours.', properties: {value: {type: integer, required: true}, unit: {type: string, required: true, enum: [hours, days]}}}
+    untestable: "Uses a quote from the plan and emails the customer."
+    price: {value: '0', currency: USD, unit: call, note: Sending uses one quote from your TurboDocx plan's monthly allowance.}
+    docs_url: https://docs.turbodocx.com/docs/SDKs/quote
+
+  - id: turbodocx.quotes.send_with_document
+    added: '2026-12-28'
+    kind: action
+    capability: documents.quotes.send_with_document
+    method: POST
+    path: /v1/quotes/{id}/send-with-deliverable
+    name: "Send a quote with a generated document attached"
+    summary: "Email a draft quote to its contact with a generated document merged before or after the quote PDF. Returns the quote, message and document id."
+    note: "Acts at once: marks the quote sent and emails the contact. Expiry is pinned to the quote's validUntil and the reminder cadence must fit inside it."
+    people_data: true
+    input:
+      pathParams:
+        id: {type: string, required: true, example: quote_abc123, note: From turbodocx.quotes.list.}
+      bodyType: json
+      body:
+        deliverableId: {type: string, required: true, example: deliv_12345, note: From turbodocx.deliverables.list.}
+        mergePosition: {type: string, required: true, enum: [beginning, end], example: end, note: Where the document goes relative to the quote PDF.}
+        ccEmails: {type: array, items: {type: string}, required: false, note: Additional email addresses to copy., maxItems: 15}
+        remindersEnabled: {type: boolean, required: false}
+        reminderDelay: {type: object, required: false, note: 'Duration {value, unit} from 1 to 999 days or 23976 hours.', properties: {value: {type: integer, required: true}, unit: {type: string, required: true, enum: [hours, days]}}}
+        reminderInterval: {type: object, required: false, note: 'Duration {value, unit} from 1 to 999 days or 23976 hours.', properties: {value: {type: integer, required: true}, unit: {type: string, required: true, enum: [hours, days]}}}
+        maxReminders: {type: integer, required: false, min: -1, max: 50, note: '-1 is unlimited, 0 is none and 50 is the maximum.'}
+        expirationEnabled: {type: boolean, required: false}
+        expirationWarning: {type: object, required: false, note: 'Duration {value, unit}; set value to 0 to never warn.', properties: {value: {type: integer, required: true}, unit: {type: string, required: true, enum: [hours, days]}}}
+        expirationWarningInterval: {type: object, required: false, note: 'Duration {value, unit} from 1 to 999 days or 23976 hours.', properties: {value: {type: integer, required: true}, unit: {type: string, required: true, enum: [hours, days]}}}
+    untestable: "Uses a quote from the plan and emails the customer."
+    price: {value: '0', currency: USD, unit: call, note: Sending uses one quote from your TurboDocx plan's monthly allowance.}
+    docs_url: https://docs.turbodocx.com/docs/SDKs/quote
+
+  - id: turbodocx.quotes.void
+    added: '2026-12-28'
+    kind: action
+    capability: documents.quotes.void
+    method: POST
+    path: /v1/quotes/{id}/void
+    name: "Void a sent quote"
+    summary: "Cancel a sent quote so the customer can no longer accept it, with a required reason. Returns the updated quote."
+    note: "Acts at once: voids the quote and cannot be undone. Only a sent quote can be voided."
+    input:
+      pathParams:
+        id: {type: string, required: true, example: quote_abc123, note: From turbodocx.quotes.list.}
+      bodyType: json
+      body:
+        reason: {type: string, required: true, example: Superseded by a revised proposal, maxLength: 190}
+    untestable: "Cancels a sent quote."
+    docs_url: https://docs.turbodocx.com/docs/SDKs/quote
+
+  - id: turbodocx.quote_items.add
+    added: '2026-12-28'
+    kind: action
+    capability: documents.quote_items.add
+    method: POST
+    path: /v1/quotes/{id}/items
+    name: "Add one or more line items to a quote"
+    summary: "Add product line items to a quote with product name, unit price and billing frequency, plus optional quantity, discount and cost. Returns the created items."
+    note: "Accepts one item or an array of up to 50 items. The productId key must be present; pass null for a custom line item."
+    input:
+      pathParams:
+        id: {type: string, required: true, example: quote_abc123, note: From turbodocx.quotes.list.}
+      bodyType: json
+      body:
+        productId: {type: string, required: true, example: prod_12345, note: The key must be present; pass null for a custom line item.}
+        productName: {type: string, required: true, example: Professional Services}
+        unitPrice: {type: number, required: true, example: 150, min: 0}
+        billingFrequency: {type: string, required: true, enum: [monthly, quarterly, annual, one-time], example: one-time}
+        quantity: {type: integer, required: false, default: 1, min: 1}
+        discountPercent: {type: number, required: false, min: 0, max: 100}
+        discountType: {type: string, required: false, enum: [percent, amount]}
+        discountAmount: {type: number, required: false, min: 0}
+        categoryId: {type: string, required: false}
+        categoryName: {type: string, required: false}
+        cost: {type: number, required: false, min: 0}
+        productSku: {type: string, required: false}
+        productDescription: {type: string, required: false}
+    untestable: "Needs the id of a quote in your organization."
+    docs_url: https://docs.turbodocx.com/docs/SDKs/quote
+
+  - id: turbodocx.quote_items.update
+    added: '2026-12-28'
+    kind: action
+    capability: documents.quote_items.update
+    method: PATCH
+    path: /v1/quotes/{id}/items/{itemId}
+    name: "Update a line item on a quote"
+    summary: "Patch a line item's quantity, unit price, discount, display order, billing frequency, category, cost or product details. Returns the updated item."
+    note: "Send only the fields to change; null clears displayOrder, categoryId, categoryName, cost, productSku or productDescription."
+    input:
+      pathParams:
+        id: {type: string, required: true, example: quote_abc123, note: From turbodocx.quotes.list.}
+        itemId: {type: string, required: true, example: item_45678, note: From turbodocx.quote_items.add.}
+      bodyType: json
+      body:
+        quantity: {type: integer, required: false, min: 1}
+        unitPrice: {type: number, required: false, min: 0}
+        discountPercent: {type: number, required: false, min: 0, max: 100}
+        discountType: {type: string, required: false, enum: [percent, amount]}
+        discountAmount: {type: number, required: false, min: 0}
+        displayOrder: {type: integer, required: false, min: 0}
+        billingFrequency: {type: string, required: false, enum: [monthly, quarterly, annual, one-time]}
+        categoryId: {type: string, required: false}
+        categoryName: {type: string, required: false}
+        cost: {type: number, required: false, min: 0}
+        showItemsToEndUser: {type: boolean, required: false}
+        productName: {type: string, required: false}
+        productSku: {type: string, required: false}
+        productDescription: {type: string, required: false}
+    untestable: "Needs the id of a quote and one of its items in your organization."
+    docs_url: https://docs.turbodocx.com/docs/SDKs/quote
+
+  - id: turbodocx.quote_items.delete
+    added: '2026-12-28'
+    kind: action
+    capability: documents.quote_items.delete
+    method: DELETE
+    path: /v1/quotes/{id}/items/{itemId}
+    name: "Remove a line item from a quote"
+    summary: "Remove a line item from a quote by id. Returns a confirmation message."
+    note: "Acts at once: removes the line item from the quote."
+    input:
+      pathParams:
+        id: {type: string, required: true, example: quote_abc123, note: From turbodocx.quotes.list.}
+        itemId: {type: string, required: true, example: item_45678, note: From turbodocx.quote_items.add.}
+    untestable: "Removes an item from a quote."
+    docs_url: https://docs.turbodocx.com/docs/SDKs/quote
+
+  - id: turbodocx.companies.list
+    added: '2026-12-28'
+    capability: documents.companies.list
+    method: GET
+    path: /v1/companies
+    name: "List companies with pagination and industry filters"
+    summary: "List companies with pagination, search and optional filters by industry, returning each company's contact and location details."
+    people_data: true
+    input:
+      queryParams:
+        limit: {type: integer, required: false, min: 1, max: 100, default: 10}
+        offset: {type: integer, required: false, min: 0, default: 0}
+        query: {type: string, required: false, note: Search companies.}
+        industryIds: {type: array, items: {type: string}, required: false, note: Filter by one industry id or an array of industry ids.}
+    test_request: {queryParams: {limit: 1}}
+    docs_url: https://docs.turbodocx.com/docs/SDKs/quote
+
+  - id: turbodocx.companies.create
+    added: '2026-12-28'
+    kind: action
+    capability: documents.companies.create
+    method: POST
+    path: /v1/companies
+    name: "Create a company with its contacts"
+    summary: "Create a company with a name, at least one contact, and optional phone, city, state, country and industry. Returns the new company."
+    people_data: true
+    input:
+      bodyType: json
+      body:
+        name: {type: string, required: true, example: Blue Harbor Logistics}
+        contacts: {type: array, required: true, minItems: 1, example: [{name: Jordan Lee, email: jordan@example.com}], items: {type: object, properties: {name: {type: string, required: true, example: Jordan Lee}, email: {type: string, required: true, example: jordan@example.com}, phone: {type: string, required: false}, title: {type: string, required: false}}}}
+        phone: {type: string, required: false}
+        city: {type: string, required: false}
+        state: {type: string, required: false}
+        country: {type: string, required: false}
+        industryId: {type: string, required: false}
+    untestable: "Creates a company in your organization."
+    docs_url: https://docs.turbodocx.com/docs/SDKs/quote
+
+  - id: turbodocx.companies.update
+    added: '2026-12-28'
+    kind: action
+    capability: documents.companies.update
+    method: PATCH
+    path: /v1/companies/{id}
+    name: "Update a company's details and location"
+    summary: "Patch a company's name, phone, city, state, country or industry. Returns the updated company."
+    note: "Send only the fields to change; null clears phone, city, state, country or industryId."
+    people_data: true
+    input:
+      pathParams:
+        id: {type: string, required: true, example: comp_12345, note: From turbodocx.companies.list.}
+      bodyType: json
+      body:
+        name: {type: string, required: false}
+        phone: {type: string, required: false}
+        city: {type: string, required: false}
+        state: {type: string, required: false}
+        country: {type: string, required: false}
+        industryId: {type: string, required: false}
+    untestable: "Needs the id of a company in your organization."
+    docs_url: https://docs.turbodocx.com/docs/SDKs/quote
+
+  - id: turbodocx.contacts.list
+    added: '2026-12-28'
+    capability: documents.contacts.list
+    method: GET
+    path: /v1/contacts
+    name: "List contacts with pagination and company filter"
+    summary: "List contacts with pagination and search, optionally filtered to one company. Returns each contact's company details."
+    people_data: true
+    input:
+      queryParams:
+        limit: {type: integer, required: false, min: 1, max: 100, default: 10}
+        offset: {type: integer, required: false, min: 0, default: 0}
+        query: {type: string, required: false, note: Search contacts.}
+        companyId: {type: string, required: false, note: From turbodocx.companies.list.}
+    test_request: {queryParams: {limit: 1}}
+    docs_url: https://docs.turbodocx.com/docs/SDKs/quote
+
+  - id: turbodocx.contacts.create
+    added: '2026-12-28'
+    kind: action
+    capability: documents.contacts.create
+    method: POST
+    path: /v1/contacts
+    name: "Create a contact for a company"
+    summary: "Create a contact with a name, company, and optional email, phone and title. Returns the new contact."
+    people_data: true
+    input:
+      bodyType: json
+      body:
+        name: {type: string, required: true, example: Jordan Lee}
+        companyId: {type: string, required: true, example: comp_12345, note: From turbodocx.companies.list.}
+        email: {type: string, required: false}
+        phone: {type: string, required: false}
+        title: {type: string, required: false}
+    untestable: "Creates a contact in your organization."
+    docs_url: https://docs.turbodocx.com/docs/SDKs/quote
+
+  - id: turbodocx.contacts.update
+    added: '2026-12-28'
+    kind: action
+    capability: documents.contacts.update
+    method: PATCH
+    path: /v1/contacts/{id}
+    name: "Update a contact's details and title"
+    summary: "Patch a contact's name, email, phone or title. Returns the updated contact."
+    note: "Send only the fields to change; null clears email, phone or title."
+    people_data: true
+    input:
+      pathParams:
+        id: {type: string, required: true, example: cont_67890, note: From turbodocx.contacts.list.}
+      bodyType: json
+      body:
+        name: {type: string, required: false}
+        email: {type: string, required: false}
+        phone: {type: string, required: false}
+        title: {type: string, required: false}
+    untestable: "Needs the id of a contact in your organization."
+    docs_url: https://docs.turbodocx.com/docs/SDKs/quote
+
+  # --- Quote catalog ---
+  - id: turbodocx.products.list
+    added: '2026-12-28'
+    capability: documents.products.list
+    method: GET
+    path: /v1/products
+    name: "List products in the product catalog"
+    summary: "List products with their prices, billing frequency, categories and catalog totals, filtered by category, billing frequency, currency or catalog visibility."
+    input:
+      queryParams:
+        limit: {type: integer, required: false, min: 1, max: 100, default: 10}
+        offset: {type: integer, required: false, min: 0, default: 0}
+        query: {type: string, required: false, note: Search text.}
+        categoryIds: {type: array, items: {type: string}, required: false, note: Filter by category ids from turbodocx.quote_types.list.}
+        billingFrequency: {type: string, required: false, enum: [monthly, quarterly, annual, one-time], example: annual}
+        currency: {type: string, required: false, enum: [USD, EUR, GBP, CAD, AUD, INR], example: USD}
+        showInCatalog: {type: boolean, required: false}
+    test_request: {queryParams: {limit: 1}}
+    docs_url: https://docs.turbodocx.com/docs/SDKs/quote
+
+  - id: turbodocx.products.get
+    added: '2026-12-28'
+    capability: documents.products.get
+    method: GET
+    path: /v1/products/{id}
+    name: "Get one product by id"
+    summary: "Get a single product by id with its price, cost, billing frequency, category, description and uploaded images."
+    input:
+      pathParams:
+        id: {type: string, required: true, example: product_abc123, note: From turbodocx.products.list.}
+    untestable: "Needs the id of a product in your organization."
+    docs_url: https://docs.turbodocx.com/docs/SDKs/quote
+
+  - id: turbodocx.products.create
+    added: '2026-12-28'
+    kind: action
+    capability: documents.products.create
+    method: POST
+    path: /v1/products
+    name: "Create a product in the catalog"
+    summary: "Create a product with its name, list price, billing frequency and category, and optional SKU, cost, minimum order quantity and currency."
+    input:
+      bodyType: json
+      body:
+        name: {type: string, required: true, example: Business Support Plan}
+        listPrice: {type: number, required: true, example: 1200, min: 0}
+        billingFrequency: {type: string, required: true, enum: [monthly, quarterly, annual, one-time], example: annual}
+        categoryId: {type: string, required: true, example: type_abc123, note: From turbodocx.quote_types.list with categoryType product_category.}
+        sku: {type: string, required: false}
+        description: {type: string, required: false}
+        detailedSpecification: {type: string, required: false}
+        internalNotes: {type: string, required: false}
+        cost: {type: number, required: false, min: 0}
+        minimumOrderQuantity: {type: integer, required: false, min: 1}
+        currency: {type: string, required: false, enum: [USD, EUR, GBP, CAD, AUD, INR], example: USD}
+        showInCatalog: {type: boolean, required: false}
+    untestable: "Creates a product in your organization."
+    docs_url: https://docs.turbodocx.com/docs/SDKs/quote
+
+  - id: turbodocx.products.update
+    added: '2026-12-28'
+    kind: action
+    capability: documents.products.update
+    method: PATCH
+    path: /v1/products/{id}
+    name: "Update a product in the catalog"
+    summary: "Update a product's name, list price, billing frequency, category, SKU, cost, description, minimum order quantity, currency or catalog visibility."
+    input:
+      pathParams:
+        id: {type: string, required: true, example: product_abc123, note: From turbodocx.products.list.}
+      bodyType: json
+      body:
+        name: {type: string, required: false}
+        listPrice: {type: number, required: false, min: 0}
+        billingFrequency: {type: string, required: false, enum: [monthly, quarterly, annual, one-time], example: annual}
+        sku: {type: string, required: false}
+        description: {type: string, required: false}
+        detailedSpecification: {type: string, required: false}
+        internalNotes: {type: string, required: false}
+        categoryId: {type: string, required: false, example: type_abc123, note: From turbodocx.quote_types.list with categoryType product_category.}
+        cost: {type: number, required: false, min: 0}
+        minimumOrderQuantity: {type: integer, required: false, min: 1}
+        currency: {type: string, required: false, enum: [USD, EUR, GBP, CAD, AUD, INR], example: USD}
+        showInCatalog: {type: boolean, required: false}
+    untestable: "Needs the id of a product in your organization."
+    docs_url: https://docs.turbodocx.com/docs/SDKs/quote
+
+  - id: turbodocx.products.delete
+    added: '2026-12-28'
+    kind: action
+    capability: documents.products.delete
+    method: DELETE
+    path: /v1/products/{id}
+    name: "Delete a product from the catalog"
+    summary: "Delete a product by id from the product catalog."
+    note: "Acts at once: removes the product from the catalog."
+    input:
+      pathParams:
+        id: {type: string, required: true, example: product_abc123, note: From turbodocx.products.list.}
+    untestable: "Removes a product."
+    docs_url: https://docs.turbodocx.com/docs/SDKs/quote
+
+  - id: turbodocx.pricebooks.list
+    added: '2026-12-28'
+    capability: documents.pricebooks.list
+    method: GET
+    path: /v1/pricebooks
+    name: "List price books and their pricing"
+    summary: "List price books with their discounts, validity dates and product counts, filtered by price book type or quote builder visibility."
+    input:
+      queryParams:
+        limit: {type: integer, required: false, min: 1, max: 100, default: 10}
+        offset: {type: integer, required: false, min: 0, default: 0}
+        query: {type: string, required: false, note: Search text.}
+        priceBookTypeIds: {type: array, items: {type: string}, required: false, note: Filter by price book type ids from turbodocx.quote_types.list.}
+        showInQuoteBuilder: {type: boolean, required: false}
+    test_request: {queryParams: {limit: 1}}
+    docs_url: https://docs.turbodocx.com/docs/SDKs/quote
+
+  - id: turbodocx.pricebooks.get
+    added: '2026-12-28'
+    capability: documents.pricebooks.get
+    method: GET
+    path: /v1/pricebooks/{id}
+    name: "Get one price book by id"
+    summary: "Get a single price book by id with its discount, validity dates, type and per-product pricing."
+    input:
+      pathParams:
+        id: {type: string, required: true, example: pricebook_abc123, note: From turbodocx.pricebooks.list.}
+    untestable: "Needs the id of a price book in your organization."
+    docs_url: https://docs.turbodocx.com/docs/SDKs/quote
+
+  - id: turbodocx.pricebooks.products
+    added: '2026-12-28'
+    capability: documents.pricebooks.products
+    method: GET
+    path: /v1/pricebooks/{id}/products
+    name: "List products priced in a price book"
+    summary: "List the products in a price book with each product's discount percentage and final price, optionally filtered by category."
+    input:
+      pathParams:
+        id: {type: string, required: true, example: pricebook_abc123, note: From turbodocx.pricebooks.list.}
+      queryParams:
+        limit: {type: integer, required: false, min: 1, max: 100, default: 10}
+        offset: {type: integer, required: false, min: 0, default: 0}
+        query: {type: string, required: false, note: Search text.}
+        categoryIds: {type: array, items: {type: string}, required: false, note: Filter by category ids from turbodocx.quote_types.list.}
+    untestable: "Needs the id of a price book in your organization."
+    docs_url: https://docs.turbodocx.com/docs/SDKs/quote
+
+  - id: turbodocx.pricebooks.create
+    added: '2026-12-28'
+    kind: action
+    capability: documents.pricebooks.create
+    method: POST
+    path: /v1/pricebooks
+    name: "Create a price book with discounts"
+    summary: "Create a price book with its type, validity dates and optional blanket discount, default flag, quote builder visibility and per-product pricing."
+    input:
+      bodyType: json
+      body:
+        name: {type: string, required: true, example: Partner Pricing}
+        priceBookTypeId: {type: string, required: true, example: type_abc123, note: From turbodocx.quote_types.list with categoryType pricebook_type.}
+        validFrom: {type: string, required: true, example: '2027-01-01'}
+        discountPercent: {type: number, required: true, min: 0, max: 100, example: 10, note: Discount on every product; send 0 for none.}
+        description: {type: string, required: false}
+        validTo: {type: string, required: false, example: '2027-12-31'}
+        isDefault: {type: boolean, required: false}
+        showInQuoteBuilder: {type: boolean, required: false}
+        productPricing: {type: array, required: false, items: {type: object, properties: {productId: {type: string, required: true, example: product_abc123, note: From turbodocx.products.list.}, discountPercent: {type: number, required: false, min: 0, max: 100}, discountType: {type: string, required: false, enum: [percent, amount], example: percent}, discountAmount: {type: number, required: false, min: 0}, finalPrice: {type: number, required: false, min: 0}}}}
+    untestable: "Creates a price book in your organization."
+    docs_url: https://docs.turbodocx.com/docs/SDKs/quote
+
+  - id: turbodocx.pricebooks.update
+    added: '2026-12-28'
+    kind: action
+    capability: documents.pricebooks.update
+    method: PATCH
+    path: /v1/pricebooks/{id}
+    name: "Update a price book's pricing"
+    summary: "Update a price book's name, type, description, discount, validity dates, default flag, quote builder visibility or per-product pricing."
+    input:
+      pathParams:
+        id: {type: string, required: true, example: pricebook_abc123, note: From turbodocx.pricebooks.list.}
+      bodyType: json
+      body:
+        name: {type: string, required: false}
+        priceBookTypeId: {type: string, required: false, example: type_abc123, note: From turbodocx.quote_types.list with categoryType pricebook_type.}
+        description: {type: string, required: false}
+        discountPercent: {type: number, required: false, min: 0, max: 100}
+        validFrom: {type: string, required: false, example: '2027-01-01'}
+        validTo: {type: string, required: false, example: '2027-12-31'}
+        isDefault: {type: boolean, required: false}
+        showInQuoteBuilder: {type: boolean, required: false}
+        productPricing: {type: array, required: false, items: {type: object, properties: {productId: {type: string, required: true, example: product_abc123, note: From turbodocx.products.list.}, discountPercent: {type: number, required: false, min: 0, max: 100}, discountType: {type: string, required: false, enum: [percent, amount], example: percent}, discountAmount: {type: number, required: false, min: 0}, finalPrice: {type: number, required: false, min: 0}}}}
+    untestable: "Needs the id of a price book in your organization."
+    docs_url: https://docs.turbodocx.com/docs/SDKs/quote
+
+  - id: turbodocx.pricebooks.delete
+    added: '2026-12-28'
+    kind: action
+    capability: documents.pricebooks.delete
+    method: DELETE
+    path: /v1/pricebooks/{id}
+    name: "Delete a price book by id"
+    summary: "Delete a price book by id from the organization."
+    note: "Acts at once: removes the price book."
+    input:
+      pathParams:
+        id: {type: string, required: true, example: pricebook_abc123, note: From turbodocx.pricebooks.list.}
+    untestable: "Removes a price book."
+    docs_url: https://docs.turbodocx.com/docs/SDKs/quote
+
+  - id: turbodocx.bundles.list
+    added: '2026-12-28'
+    capability: documents.bundles.list
+    method: GET
+    path: /v1/bundles
+    name: "List product bundles and their prices"
+    summary: "List bundles with their discounts, currencies, catalog visibility and totals, filtered by category, currency or catalog visibility."
+    input:
+      queryParams:
+        limit: {type: integer, required: false, min: 1, max: 100, default: 10}
+        offset: {type: integer, required: false, min: 0, default: 0}
+        query: {type: string, required: false, note: Search text.}
+        categoryIds: {type: array, items: {type: string}, required: false, note: Filter by category ids from turbodocx.quote_types.list.}
+        currency: {type: string, required: false, enum: [USD, EUR, GBP, CAD, AUD, INR], example: USD}
+        showInCatalog: {type: boolean, required: false}
+    test_request: {queryParams: {limit: 1}}
+    docs_url: https://docs.turbodocx.com/docs/SDKs/quote
+
+  - id: turbodocx.bundles.get
+    added: '2026-12-28'
+    capability: documents.bundles.get
+    method: GET
+    path: /v1/bundles/{id}
+    name: "Get one bundle by id"
+    summary: "Get a single bundle by id with its items, prices, discounts, currency, category and catalog settings."
+    input:
+      pathParams:
+        id: {type: string, required: true, example: bundle_abc123, note: From turbodocx.bundles.list.}
+    untestable: "Needs the id of a bundle in your organization."
+    docs_url: https://docs.turbodocx.com/docs/SDKs/quote
+
+  - id: turbodocx.bundles.create
+    added: '2026-12-28'
+    kind: action
+    capability: documents.bundles.create
+    method: POST
+    path: /v1/bundles
+    name: "Create a bundle of products"
+    summary: "Create a bundle with its name, category and optional items, description, SKU, bundle discount, currency, catalog visibility and product sync."
+    input:
+      bodyType: json
+      body:
+        name: {type: string, required: true, example: Office Starter Pack}
+        categoryId: {type: string, required: true, example: type_abc123, note: From turbodocx.quote_types.list with categoryType bundle_category.}
+        items: {type: array, required: false, items: {type: object, properties: {productId: {type: string, required: true, example: product_abc123, note: From turbodocx.products.list.}, unitPrice: {type: number, required: true, example: 200, min: 0}, billingFrequency: {type: string, required: true, enum: [monthly, quarterly, annual, one-time], example: monthly}, quantity: {type: integer, required: false, default: 1, min: 1}, discountPercent: {type: number, required: false, min: 0, max: 100}, discountType: {type: string, required: false, enum: [percent, amount], example: percent}, discountAmount: {type: number, required: false, min: 0}, finalPrice: {type: number, required: false, min: 0}, cost: {type: number, required: false, min: 0}}}}
+        description: {type: string, required: false}
+        sku: {type: string, required: false}
+        bundleDiscountPercent: {type: number, required: false, min: 0, max: 100}
+        bundleDiscountType: {type: string, required: false, enum: [percent, amount], example: percent}
+        bundleDiscountAmount: {type: number, required: false, min: 0}
+        currency: {type: string, required: false, enum: [USD, EUR, GBP, CAD, AUD, INR], example: USD}
+        showItemsToEndUser: {type: boolean, required: false}
+        showInCatalog: {type: boolean, required: false}
+        syncWithProducts: {type: boolean, required: false}
+    untestable: "Creates a bundle in your organization."
+    docs_url: https://docs.turbodocx.com/docs/SDKs/quote
+
+  - id: turbodocx.bundles.update
+    added: '2026-12-28'
+    kind: action
+    capability: documents.bundles.update
+    method: PATCH
+    path: /v1/bundles/{id}
+    name: "Update a bundle and its items"
+    summary: "Update a bundle's name, items, description, SKU, category, discount, currency, catalog visibility, item display or product sync."
+    input:
+      pathParams:
+        id: {type: string, required: true, example: bundle_abc123, note: From turbodocx.bundles.list.}
+      bodyType: json
+      body:
+        name: {type: string, required: false}
+        items: {type: array, required: false, items: {type: object, properties: {productId: {type: string, required: true, example: product_abc123, note: From turbodocx.products.list.}, unitPrice: {type: number, required: true, example: 200, min: 0}, billingFrequency: {type: string, required: true, enum: [monthly, quarterly, annual, one-time], example: monthly}, quantity: {type: integer, required: false, default: 1, min: 1}, discountPercent: {type: number, required: false, min: 0, max: 100}, discountType: {type: string, required: false, enum: [percent, amount], example: percent}, discountAmount: {type: number, required: false, min: 0}, finalPrice: {type: number, required: false, min: 0}, cost: {type: number, required: false, min: 0}}}}
+        description: {type: string, required: false}
+        sku: {type: string, required: false}
+        categoryId: {type: string, required: false, example: type_abc123, note: From turbodocx.quote_types.list with categoryType bundle_category.}
+        bundleDiscountPercent: {type: number, required: false, min: 0, max: 100}
+        bundleDiscountType: {type: string, required: false, enum: [percent, amount], example: percent}
+        bundleDiscountAmount: {type: number, required: false, min: 0}
+        currency: {type: string, required: false, enum: [USD, EUR, GBP, CAD, AUD, INR], example: USD}
+        showItemsToEndUser: {type: boolean, required: false}
+        showInCatalog: {type: boolean, required: false}
+        syncWithProducts: {type: boolean, required: false}
+    untestable: "Needs the id of a bundle in your organization."
+    docs_url: https://docs.turbodocx.com/docs/SDKs/quote
+
+  - id: turbodocx.bundles.delete
+    added: '2026-12-28'
+    kind: action
+    capability: documents.bundles.delete
+    method: DELETE
+    path: /v1/bundles/{id}
+    name: "Delete a bundle by id"
+    summary: "Delete a product bundle by id from the organization."
+    note: "Acts at once: removes the bundle."
+    input:
+      pathParams:
+        id: {type: string, required: true, example: bundle_abc123, note: From turbodocx.bundles.list.}
+    untestable: "Removes a bundle."
+    docs_url: https://docs.turbodocx.com/docs/SDKs/quote
+
+  - id: turbodocx.quote_types.list
+    added: '2026-12-28'
+    capability: documents.quote_types.list
+    method: GET
+    path: /v1/types
+    name: "List product categories, price book types and industries"
+    summary: "List category types for product categories, price book types, company industries and bundle categories, with optional usage details."
+    input:
+      queryParams:
+        limit: {type: integer, required: false, min: 1, max: 100, default: 10}
+        offset: {type: integer, required: false, min: 0, default: 0}
+        query: {type: string, required: false, note: Search text.}
+        categoryType: {type: string, required: false, enum: [product_category, pricebook_type, company_industry, bundle_category], example: product_category}
+        includeUsage: {type: boolean, required: false, note: Include usage count and where each type is used.}
+    test_request: {queryParams: {limit: 1}}
+    docs_url: https://docs.turbodocx.com/docs/SDKs/quote
+
+  - id: turbodocx.quote_types.create
+    added: '2026-12-28'
+    kind: action
+    capability: documents.quote_types.create
+    method: POST
+    path: /v1/types
+    name: "Create a product category, price book type or industry"
+    summary: "Create a type to group your catalog: a product category, bundle category, price book type or company industry."
+    input:
+      bodyType: json
+      body:
+        name: {type: string, required: true, example: Office Furniture}
+        categoryType: {type: string, required: true, enum: [product_category, pricebook_type, company_industry, bundle_category], example: product_category}
+    untestable: "Creates a quote type in your organization."
+    docs_url: https://docs.turbodocx.com/docs/SDKs/quote
+
+  - id: turbodocx.quote_types.update
+    added: '2026-12-28'
+    kind: action
+    capability: documents.quote_types.update
+    method: PATCH
+    path: /v1/types/{id}
+    name: "Rename a product category, price book type or industry"
+    summary: "Rename a product category, bundle category, price book type or company industry. Returns the updated type."
+    input:
+      pathParams:
+        id: {type: string, required: true, example: type_abc123, note: From turbodocx.quote_types.list.}
+      bodyType: json
+      body:
+        name: {type: string, required: true, example: Software}
+    untestable: "Needs the id of a quote type in your organization."
+    docs_url: https://docs.turbodocx.com/docs/SDKs/quote
+
+  - id: turbodocx.quote_types.delete
+    added: '2026-12-28'
+    kind: action
+    capability: documents.quote_types.delete
+    method: DELETE
+    path: /v1/types/{id}
+    name: "Delete a product category, price book type or industry"
+    summary: "Delete a product category, bundle category, price book type or company industry by id."
+    note: "Acts at once: removes the type."
+    input:
+      pathParams:
+        id: {type: string, required: true, example: type_abc123, note: From turbodocx.quote_types.list.}
+    untestable: "Removes a quote type."
+    docs_url: https://docs.turbodocx.com/docs/SDKs/quote
