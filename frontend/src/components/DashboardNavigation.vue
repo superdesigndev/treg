@@ -53,7 +53,7 @@ export default {
         <a v-if="authed" class="rd-referral" href="#referrals" @click.prevent="go('referrals')" :aria-current="view==='referrals'?'page':null" :title="refEntryTitle()" :aria-label="'Referral: '+refEntryTitle()"><img src="/media/redesign/referral-gift.svg" alt=""><span>Referral</span></a>
         <details v-if="dailyFree" class="rd-wallet" :ref="el => setElement('walletMenu', el)">
           <summary :aria-label="(billing ? 'Balance '+money(billing.balance_micro)+', plus ' : '')+'free calls every day'">
-            <template v-if="billing">{{moneyGlance(billing.balance_micro)}}<i>+</i></template><b>free</b>
+            <span v-if="billing">{{moneyGlance(billing.balance_micro)}}<i>+</i></span><b>free</b>
           </summary>
           <div class="rd-wallet-panel">
             <div v-if="billing" class="rd-wallet-row"><b>Balance</b><strong>{{money(billing.balance_micro)}}</strong><p>For paid calls. <a href="#orgs" @click.prevent="orgTab='billing'; go('orgs')">Billing</a></p></div>

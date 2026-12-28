@@ -53,6 +53,7 @@ body:has(.redesign)::before { display:none; }
 .rd-wallet summary::-webkit-details-marker { display:none; }
 .rd-wallet summary::after,.welcome-free .peel-face::after { content:""; position:absolute; z-index:-1; inset:0 0 0 auto; width:64px; background:linear-gradient(90deg,color-mix(in srgb,var(--green) 12%,transparent),color-mix(in srgb,var(--green) 32%,transparent) 55%,color-mix(in srgb,var(--green) 85%,transparent)); -webkit-mask:url(dither.svg) right top / 64px 40px repeat-y; mask:url(dither.svg) right top / 64px 40px repeat-y; }
 .rd-wallet summary b { font-weight:600; }
+.rd-wallet summary span { display:flex; gap:inherit; }
 .rd-wallet summary::after { transform:translateX(4px); transition:transform 160ms steps(2); }
 .rd-wallet summary:hover::after,.rd-wallet[open] summary::after { transform:none; }
 .rd-wallet summary i { color:var(--muted); font-style:normal; font-weight:400; }
@@ -232,6 +233,7 @@ body:has(.redesign)::before { display:none; }
   .rd-balance { padding:7px 9px; }
   .rd-balance span, .rd-top .orgmain .role { display:none; }
   .rd-wallet summary { gap:4px; padding:0 20px 0 11px; }
+  .rd-wallet-panel { right:-40px; width:min(316px,calc(100vw - 24px)); }
   .rd-nav { min-height:40px; padding-inline:12px; }
   .redesign main { padding:18px 12px 100px; }
   .rd-welcome { flex-wrap:wrap; margin-top:20px; gap:14px; }
@@ -251,6 +253,8 @@ body:has(.redesign)::before { display:none; }
   .rd-account-panel,   .rd-start > details { padding:0 8px; }
 }
 @media(max-width:360px) {
+  .rd-wallet summary { padding:0 14px; }
+  .rd-wallet summary span { display:none; }
   .rd-nav { padding-inline:8px; font-size:12px; }
   .rd-top .orgblock { width:120px; }
   .rd-top .role { display:none; }
