@@ -65,12 +65,14 @@ async def _lifespan(app: FastAPI):
         asyncio.create_task(bootstrap.pool_gauge()) if analytics.enabled() else None,
         asyncio.create_task(rate_observe.flush_worker()) if rate_observe.enabled() else None,
     ) if task is not None]
-    stall_watch = start_loop_stall_watch()
     fault_handler = analytics.install_fault_handler()
     analytics.capture_service_started(ROLE)
     traffic_reporting = org_traffic.start_reporting()
+    stall_watch = None
     try:
-        yield
+        with bootstrap.frozen_startup_heap():
+            stall_watch = start_loop_stall_watch()
+            yield
     finally:
         try:
             await policy.drain_sponsor_finishes()
