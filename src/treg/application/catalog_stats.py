@@ -170,6 +170,16 @@ async def _store_refusals(db: AsyncSession, keys: set[tuple[str, str]]) -> None:
             (EndpointDayStat.limited, limited), (EndpointDayStat.limited_teams, teams))}))
 
 
+async def _prune(db: AsyncSession, at: datetime, watermark: datetime | None) -> None:
+    """Drop the days before the window (plus the day the window's instant falls in), which nobody
+    reads again."""
+    await db.execute(delete(EndpointDayStat).where(EndpointDayStat.day < stats.window_days(at)))
+    await db.execute(delete(RoutedCostDay).where(RoutedCostDay.day < stats.window_days(at)))
+    if watermark is not None:   # not the clock: a fold that is behind still needs its days
+        await db.execute(delete(EndpointRefusalHour).where(
+            EndpointRefusalHour.day < _day(watermark - timedelta(days=1))))
+
+
 async def _seed_corrections(session_factory, at: datetime) -> None:
     """Queue legacy mutable buckets without scanning CallRecord or re-marking existing work."""
     cat = catalog_store.load()
@@ -473,13 +483,7 @@ async def refresh(session_factory=session_maker, *, max_rows: int = 500_000,
             caught_up = deferred or len(rows) < limit
             if caught_up:
                 state.caught_up_at = at
-                # The window prune: a bucket older than the window (plus the day the window's
-                # instant falls in) can never be read again.
-                await db.execute(delete(EndpointDayStat).where(EndpointDayStat.day < stats.window_days(at)))
-                await db.execute(delete(RoutedCostDay).where(RoutedCostDay.day < stats.window_days(at)))
-                if state.watermark is not None:   # not the clock: a fold that is behind still needs its days
-                    await db.execute(delete(EndpointRefusalHour).where(
-                        EndpointRefusalHour.day < _day(state.watermark - timedelta(days=1))))
+                await _prune(db, at, state.watermark)
             state.updated_at = at
             db.add(state)
             cursor_id = state.cursor_id

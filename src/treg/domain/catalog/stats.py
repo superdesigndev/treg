@@ -184,26 +184,9 @@ class Tally:
         """
         if refused_by is not None:
             return False     # treg said no before a byte went upstream: the caller's account, not the endpoint
-        self.n += 1
-        success, failure = decided(status_code, hit, outcome, empty_fails)
-        if failure:
-            self.bad += 1
-        if success:
-            self.ok += 1
-            if self.last_ok is None or created_at > self.last_ok:
-                self.last_ok = created_at
-        hit = found(hit, outcome, hit_from)
-        if hit is not None:
-            self.hit_decided += 1
-            if hit:
-                self.hits += 1
-        elif success and cost_observed_micro is not None:
-            if cost_observed_micro > 0:
-                self.paid_hits += 1
-            elif cost_observed_micro == 0:
-                self.free_misses += 1
-        if verdict is not None:
-            self.verdicts[verdict] = self.verdicts.get(verdict, 0) + 1
+        success = self.count(1, last=created_at, status_code=status_code, hit=hit,
+                             cost_observed_micro=cost_observed_micro, verdict=verdict,
+                             empty_fails=empty_fails, outcome=outcome, hit_from=hit_from)
         if success and duration_ms is not None:
             self.latency_seen += 1
             ms = int(duration_ms)
@@ -214,6 +197,34 @@ class Tally:
                 if slot < LATENCY_SAMPLE:
                     self.latencies[slot] = ms
         return True
+
+    def count(self, calls: int, *, last: datetime, status_code: int, hit: bool | None,
+              cost_observed_micro: int | None, verdict: str | None, empty_fails: bool,
+              outcome: str | None, hit_from: str) -> bool:
+        """Count `calls` answered rows that are alike in all that decides, the newest made at
+        `last`. Of the cost only the sign matters. Durations are the caller's to add. Returns
+        whether these rows are successes."""
+        self.n += calls
+        success, failure = decided(status_code, hit, outcome, empty_fails)
+        if failure:
+            self.bad += calls
+        if success:
+            self.ok += calls
+            if self.last_ok is None or last > self.last_ok:
+                self.last_ok = last
+        hit = found(hit, outcome, hit_from)
+        if hit is not None:
+            self.hit_decided += calls
+            if hit:
+                self.hits += calls
+        elif success and cost_observed_micro is not None:
+            if cost_observed_micro > 0:
+                self.paid_hits += calls
+            elif cost_observed_micro == 0:
+                self.free_misses += calls
+        if verdict is not None:
+            self.verdicts[verdict] = self.verdicts.get(verdict, 0) + calls
+        return success
 
     def merge(self, other: "Tally") -> "Tally":
         """Sum two tallies (e.g. thirty days into a window). Samples concatenate with weights:
