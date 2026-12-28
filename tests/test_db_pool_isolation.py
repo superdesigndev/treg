@@ -106,6 +106,7 @@ EXPECTED_MAKERS: dict[str, set[str]] = {
     "worker.py": {API, "read_session_maker"},
     # Runs only inside `treg-worker catalog stats`; same reasoning as `worker.py`.
     "application/catalog_stats.py": {API}, "application/catalog_stats_clickhouse.py": {API},
+    "application/call_usage_rollup_clickhouse.py": {API},
     # Runs only inside `treg-worker catalog refusals` and only reads: the replica when configured.
     "application/catalog_refusals.py": {"read_session_maker"},
     # Runs only inside `treg-worker billing autotopup-blocked` and only reads: the replica when configured.

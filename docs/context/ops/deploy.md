@@ -1074,6 +1074,12 @@ Unlike active commands, `treg-worker compare collect` remains a compatibility no
   `callrecord` holds every call since the last good run; `--max-rows` bounds how fast. A late result
   that the copy did not have yet is then not looked for again, and `limited` of that day misses refusals. Go back after a run that
   ended well: after one that stopped between two days, calls written around that midnight can be missed or counted twice.
+- **`usage rollup` from ClickHouse.** The copy must be made in the order of the ids. Give the job `TREG_OLD_CALLS_*` and set
+  `TREG_USAGE_ROLLUP_SOURCE` on it alone to `clickhouse`. It adds the same calls to the same rows with the same cursor, so
+  switching either way continues where the other stopped, with nothing to rebuild. Reports read the calls after the
+  cursor from `callrecord` as before, so a slow or stopped copy makes them slower, not wrong; `callrecord` must keep
+  every call after the cursor. A run fails when ClickHouse does not answer or when calls have waited for the copy for more
+  than an hour; what it added before stays, and the next run goes on. The first build always reads this database.
 - **`catalog refusals`** is run by hand, not scheduled. It compares the published reliability score
   with one that counts provider 429s on treg's key: a JSON line per tool and per job that would move,
   then a summary. It reads `endpointdaystat` once, from the replica when one is configured, and
