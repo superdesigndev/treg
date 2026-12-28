@@ -3371,8 +3371,8 @@ def _capture_catalog_get(
         props = discovery_events.get_properties(
             outcome=outcome, status_code=status_code, body=out, started=started, cat=cat, raw_ep=raw_ep,
             variant=variant, call_template_variant=call_template_variant if out and raw_ep else None,
-            requested_limit=requested_limit, routed_providers_truncated=routed_providers_truncated)
-        props["siblings_eligible"] = siblings_eligible
+            requested_limit=requested_limit, routed_providers_truncated=routed_providers_truncated,
+            siblings_eligible=siblings_eligible)
         if plan_count is not None:
             props["routing_plan_count"] = plan_count
         discovery_events.capture(discovery_events.GET_EVENT, token, _asker(token, host, team_slug, arms),
