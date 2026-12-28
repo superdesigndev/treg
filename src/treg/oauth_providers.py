@@ -2121,6 +2121,34 @@ FISHAUDIO = OAuthProvider(
     probe_reject_statuses=(401, 403),
 )
 
+SALESBLINK = OAuthProvider(
+    service="salesblink",
+    display_name="SalesBlink",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="your SalesBlink API key",
+    token_header="Authorization",
+    token_format="{secret}",
+    setup_url="https://run.salesblink.io/account/api-keys",
+    setup_action_label="Get your SalesBlink API key",
+    setup_steps=(
+        "Sign in to SalesBlink and open Settings, then API keys.",
+        "Create a key with the scopes the agent needs and copy it.",
+    ),
+    setup_note="API calls have no per-call charge: they come with your SalesBlink plan. A key "
+               "acts on one workspace.",
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Other",
+    summary="Run cold email from your own SalesBlink workspace: leads, sequences, mailboxes, "
+            "replies and campaign analytics.",
+    base_url="https://run.salesblink.io/api/public/v1.0.0",
+    docs_url="https://developer.salesblink.io",
+    probe_path="/account/verify",  # free; an invalid key gets a 401 here
+)
+
+
 AGENTLINE = OAuthProvider(
     service="agentline",
     display_name="AgentLine",
@@ -5154,6 +5182,8 @@ REGISTRY: dict[str, OAuthProvider] = {
         MICROSOFT_ADS, SNAPCHAT_ADS, TIKTOK_ADS, PINTEREST_ADS,
         # Phone numbers, calls and text messages for agents
         AGENTLINE, COMPUTESDK,
+        # Cold email outreach from the caller's own workspace
+        SALESBLINK,
     )
 }
 
