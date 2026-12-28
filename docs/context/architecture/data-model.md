@@ -119,6 +119,8 @@ sources:
   - tests/test_call_event_quota.py
   - src/treg/mcp.py
   - tests/test_mcp_refusal_and_read_analytics.py
+  - src/treg/application/call_history.py
+  - tests/test_call_history.py
   - src/treg/application/discovery_events.py
   - src/treg/application/output_experiments.py
   - tests/test_output_experiments.py
@@ -1187,9 +1189,13 @@ events are sampled at `TREG_HINT_EVENT_SAMPLE_PERCENT` (default 1) with `sample_
 unknown persistence. The event carries the rating, reason presence and row count without free text.
 
 `mcp_call_result_called` records call history and result reads, including paging, download presence,
-file count, indexes and media classes. A successful read records the authorized result's reference
-as both `call_ref` and `call_id`, even for a lookup by row number.
-Lists, invalid requests, misses and errors record null. The caller's lookup string stays private.
+file count, indexes and media classes. Only a successful read records `stored`, `routed` and the
+authorized result's reference as both `call_ref` and `call_id`, even for a lookup by row number.
+When `stored` is false, `call_history.unavailable_reason` maps the note to a fixed category.
+The note and the caller's lookup string stay private. Lists, misses and errors leave these fields
+null. `failure_kind` classifies team, membership and history failures, cancellations and exceptions.
+`http_status` records member refusals, history errors other than a missing call and the two typed
+503 responses. Both fields are null for `not_found`.
 `mcp_alternatives_suggested` records the failed
 catalog `endpoint_id`, its `capability` and `status_code`, plus `suggested_count` and ordered
 `suggested_ids`. Outcomes and reasons use fixed values. These events omit caller argument text,

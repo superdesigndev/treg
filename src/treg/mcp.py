@@ -1795,6 +1795,7 @@ def _db_tool(tool, *, status_key="status"):
                 out = {**SATURATED, "error": "treg_saturated", status_key: 503, "whose_error": "treg",
                        "retry_after": SATURATED_HEADERS["Retry-After"]}
             else:
+                analytics.capture_fault(exc, component="mcp_tool")
                 raise
             return CallToolResult(content=[TextContent(type="text", text=json.dumps(out))],
                                   structured_content=out, is_error=True)
@@ -1990,6 +1991,14 @@ def _org_failure_kind(problem: dict) -> str:
     if error == _AMBIGUOUS_TEAM_ERROR:
         return "ambiguous_team"
     return "org_lookup_failed"
+
+
+def _member_failure_kind(status: int) -> str:
+    return {
+        400: "member_bad_request",
+        401: "member_unauthorized",
+        403: "member_forbidden",
+    }.get(status, "member_lookup_failed")
 
 
 def _key_problem(exc: HTTPException) -> dict:
@@ -5614,17 +5623,18 @@ def _file_class(mime: str) -> str:
 
 
 def _capture_call_result(
-    token: str, *, started: float, slug: str | None, outcome: str, reading: bool, matched_call_id: str | None,
+    token: str, *, started: float, slug: str | None, outcome: str, reading: bool, read: dict | None,
+    failure_kind: str | None, http_status: int | None,
     offset: int, max_chars: int, page: dict | None, fields: list[str] | None,
     max_items: int | None, has_outline: bool, downloads: list[DownloadOut] | None,
 ) -> None:
     if not analytics.enabled():
         return
     try:
-        limit = None
-        if reading:
-            from .application.call_history import RESULT_PAGE_MAX_CHARS
-            limit = max(1, min(max_chars, RESULT_PAGE_MAX_CHARS))
+        from .application.call_history import RESULT_PAGE_MAX_CHARS, unavailable_reason
+
+        limit = max(1, min(max_chars, RESULT_PAGE_MAX_CHARS)) if reading else None
+        matched_call_id = (read.get("call_ref") or read.get("call_id")) if read is not None else None
         files = downloads or []
         indexes = []
         for item in files:
@@ -5640,6 +5650,11 @@ def _capture_call_result(
             "file_indexes": indexes,
             "file_classes": [_file_class(item["mime_type"]) for item in files],
             "outcome": outcome,
+            "failure_kind": failure_kind,
+            "http_status": http_status,
+            "stored": bool(read.get("stored")) if read is not None else None,
+            "routed": read.get("credential_tier") == "routed" if read is not None else None,
+            "unavailable_reason": unavailable_reason(read) if read is not None else None,
             "paged": bool(reading and offset > 0),
             "has_more": page["next_offset"] is not None if reading and outcome == "ok" and page is not None else None,
             "max_chars": limit,
@@ -5681,7 +5696,8 @@ async def _call_result_impl(call_id: str, limit: int, ctx: Context, *, offset: i
     token = ""
     slug = None
     page = None
-    matched_call_id = None
+    failure_kind = None
+    http_status = None
     result: CallResultOut = {}
     outcome = "error"
     try:
@@ -5711,10 +5727,13 @@ async def _call_result_impl(call_id: str, limit: int, ctx: Context, *, offset: i
         _, slug, problem = await _resolve_org(grant)
         if problem:
             outcome = "org_error"
+            failure_kind = _org_failure_kind(problem)
             return problem
         try:
             caller = await _member(grant, slug)
         except HTTPException as exc:
+            http_status = exc.status_code
+            failure_kind = _member_failure_kind(http_status)
             return {"error": "could not read the call" if call_id else "could not list recent calls",
                     **_refusal(exc)}
         end_user = _caller_end_user.get()
@@ -5726,13 +5745,17 @@ async def _call_result_impl(call_id: str, limit: int, ctx: Context, *, offset: i
         if status != 200:
             if status == 404:
                 outcome = "not_found"
+            else:
+                http_status = status
+                reason = body.get("report_busy") if isinstance(body, dict) else None
+                failure_kind = f"report_{reason}" if reason in ("busy", "timeout", "conflict") else "history_failed"
             return {"error": "could not read the call" if call_id else "could not list recent calls",
                     "detail": body}
 
         if call_id:
             if not isinstance(body, dict):
+                failure_kind, http_status = "history_failed", status
                 return {"error": "could not read the call", "detail": body}
-            matched_call_id = body.get("call_ref") or body.get("call_id")
             missing, truncated = [], []
             stored = body.get("stored")
             if stored is False and body.get("note") == "not stored yet: the async task is still pending":
@@ -5844,12 +5867,21 @@ async def _call_result_impl(call_id: str, limit: int, ctx: Context, *, offset: i
                 _fit_recent_calls(result, envelope_limit)
         outcome = "ok"
         return result
-    except Exception:
+    except BaseException as exc:
         outcome = "error"
+        if isinstance(exc, asyncio.CancelledError):
+            failure_kind = "cancelled"
+        elif isinstance(exc, old_calls.OldCallsUnavailable):
+            failure_kind, http_status = "old_calls_unavailable", 503
+        elif answers_db_busy(exc):
+            failure_kind, http_status = "db_pool", 503
+        else:
+            failure_kind = "unexpected_exception"
         raise
     finally:
         _capture_call_result(token, started=started, slug=slug, outcome=outcome, reading=bool(call_id),
-                             matched_call_id=matched_call_id if outcome == "ok" else None,
+                             read=result.get("result") if outcome == "ok" else None,
+                             failure_kind=failure_kind, http_status=http_status,
                              offset=offset, max_chars=max_chars, page=page, fields=fields, max_items=max_items,
                              has_outline=bool(result.get("outline")),
                              downloads=result.get("downloads") if outcome == "ok" else None)
@@ -6219,11 +6251,7 @@ async def _balance_impl(ctx: Context) -> BalanceOut:
             caller = await _member(grant, slug)
         except HTTPException as exc:
             usage.http_status = exc.status_code
-            usage.failure_kind = {
-                400: "member_bad_request",
-                401: "member_unauthorized",
-                403: "member_forbidden",
-            }.get(exc.status_code, "member_lookup_failed")
+            usage.failure_kind = _member_failure_kind(exc.status_code)
             return {"error": "could not read the balance", **_refusal(exc)}
         async with session_maker() as db:
             body = await billing.balance_of(db, caller)
