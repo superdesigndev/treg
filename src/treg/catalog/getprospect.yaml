@@ -24,7 +24,6 @@ endpoints:
   - id: getprospect.people.email.find
     added: '2026-11-24'
     capability: people.email.find
-    platform: people
     method: POST
     path: /email/find
     name: "Find a person's verified work email by name and company"
@@ -52,7 +51,6 @@ endpoints:
   - id: getprospect.people.email.verify
     added: '2026-11-24'
     capability: people.email.verify
-    platform: people
     method: POST
     path: /email/verify
     name: "Verify an email address: valid, invalid or catch-all"
@@ -80,7 +78,6 @@ endpoints:
   - id: getprospect.people.enrich
     added: '2026-11-24'
     capability: people.enrich
-    platform: people
     method: POST
     path: /people/enrich
     name: "Enrich a person by LinkedIn URL, email, or name and company"
@@ -114,7 +111,6 @@ endpoints:
   - id: getprospect.people.enrich.bulk
     added: '2026-11-24'
     capability: people.enrich
-    platform: people
     method: POST
     path: /people/bulk-enrich
     name: "Bulk-enrich up to 50 people with work emails"
@@ -151,7 +147,6 @@ endpoints:
   - id: getprospect.people.search
     added: '2026-11-24'
     capability: people.search
-    platform: people
     method: POST
     path: /people/search
     name: "Search people by title, seniority, company, location"
@@ -181,7 +176,6 @@ endpoints:
   - id: getprospect.people.search.count
     added: '2026-11-24'
     capability: people.search.count
-    platform: people
     method: POST
     path: /people/count
     name: "Count people matching a search, by country or role"
@@ -207,7 +201,6 @@ endpoints:
   - id: getprospect.companies.enrich
     added: '2026-11-24'
     capability: companies.enrich
-    platform: companies
     domain: companies
     method: POST
     path: /companies/enrich
@@ -233,7 +226,6 @@ endpoints:
   - id: getprospect.companies.enrich.bulk
     added: '2026-11-24'
     capability: companies.enrich
-    platform: companies
     domain: companies
     method: POST
     path: /companies/bulk-enrich
@@ -260,7 +252,6 @@ endpoints:
   - id: getprospect.companies.search
     added: '2026-11-24'
     capability: companies.search
-    platform: companies
     domain: companies
     method: POST
     path: /companies/search
@@ -287,7 +278,6 @@ endpoints:
   - id: getprospect.people.search.suggest
     added: '2026-11-24'
     capability: people.search.filters
-    platform: people
     method: POST
     path: /search/suggest
     name: "Suggest location, job title and industry filter values"
@@ -310,7 +300,6 @@ endpoints:
   - id: getprospect.people.search.filters
     added: '2026-11-24'
     capability: people.search.filters
-    platform: people
     method: GET
     path: /enums
     name: "List the allowed values of the search filters"
