@@ -3,6 +3,7 @@ schemaVersion: 1
 agent:
   id: treg-follower-analysis
   name: "Follower Analysis"
+  description: "Use treg to sample a public follower audience, summarize its roles and seniority, and show which groups have evidence of customer fit."
   identity:
     avatar: avatars/treg-follower-analysis.svg
 categories: [research, productivity]

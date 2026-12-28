@@ -3,6 +3,7 @@ schemaVersion: 1
 agent:
   id: treg-rea-seo
   name: "REA for SEO"
+  description: "Use treg to trace a company’s Google visits and AI recommendations to the exact queries, pages and sources behind them, then build a stage-fit playbook."
   identity:
     avatar: avatars/treg-rea-seo.svg
 categories: [research, productivity]

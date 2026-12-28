@@ -3,6 +3,7 @@ schemaVersion: 1
 agent:
   id: treg-company-api
   name: "Company API"
+  description: "Give treg a domain and get a sourced company brief covering the business, financing, stack, market presence, customer feedback, leadership and hiring."
   identity:
     avatar: avatars/treg-company-api.svg
 categories: [research, productivity]

@@ -3,6 +3,7 @@ schemaVersion: 1
 agent:
   id: treg-web-access
   name: "Web Access"
+  description: "Use treg to search and read the public web, returning the source data alongside the route that actually delivered it."
   identity:
     avatar: avatars/treg-web-access.svg
 categories: [research, productivity]

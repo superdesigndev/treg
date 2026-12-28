@@ -3,6 +3,7 @@ schemaVersion: 1
 agent:
   id: treg-social
   name: "Social Autopilot"
+  description: "Use treg to find breakout posts, explain their structure and audience response, and prepare two versions for an optional, separately approved posting test."
   identity:
     avatar: avatars/treg-social.svg
 categories: [productivity]
