@@ -29,7 +29,7 @@
   <div class="eyebrow">Legal</div>
   <h1>Treg Privacy Policy</h1>
   <div class="stamp">
-    <span>Last updated: 19 December 2026</span>
+    <span>Last updated: 28 December 2026</span>
     <span>Effective: 22 July 2026</span>
   </div>
 
@@ -83,6 +83,8 @@
   <ul>
     <li>For each proxied or local-run call: the caller's email, the tool name, HTTP method, request
       path, status code, and timestamp.</li>
+    <li>For each catalog search an agent makes: the caller's email, the search text, the description of the
+      whole job when the agent sends one, and the tools shown.</li>
   </ul>
   <div class="note">
     <p>We may keep a copy of a provider's answer so the same question can be answered without a new
@@ -105,6 +107,7 @@
     <tr><td>Email, team membership</td><td>Provide the account; sign-in; invitations</td><td>Contract</td></tr>
     <tr><td>Stored credentials, OAuth tokens</td><td>Execute the calls you ask for; keep them valid</td><td>Contract</td></tr>
     <tr><td>Call records</td><td>Show teams who used what; enforce caps; investigate abuse</td><td>Legitimate interests / Contract</td></tr>
+    <tr><td>Search records</td><td>Improve which tools and skills a search shows</td><td>Legitimate interests</td></tr>
     <tr><td>Payment records</td><td>Take payments; keep accounting records</td><td>Contract / Legal obligation</td></tr>
     <tr><td>Product analytics, support chat</td><td>Improve the product; answer support questions</td><td>Legitimate interests</td></tr>
     <tr><td>Server logs, rate-limit counters</td><td>Security, abuse prevention, service reliability</td><td>Legitimate interests</td></tr>
@@ -205,7 +208,7 @@
     <tr><td>Intercom</td><td>Your email address and support messages</td><td>Support chat</td><td>USA</td></tr>
     <tr><td>Grafana</td><td>Service logs, without credentials</td><td>Monitoring</td><td>USA</td></tr>
     <tr><td>Vercel AI Gateway</td><td>Requests to language-model features, which it passes on to the model provider that answers them (Anthropic or OpenAI)</td><td>Language models</td><td>USA</td></tr>
-    <tr><td>TypeSafe AI</td><td>The text of your catalog searches; the reviews and feedback you write, with part of the answer a review is about</td><td>Ranks search results; classifies reviews and feedback</td><td>USA</td></tr>
+    <tr><td>TypeSafe AI</td><td>The text of your catalog searches, and the description of the whole job when your agent sends one with a search; the reviews and feedback you write, with part of the answer a review is about</td><td>Ranks search results and suggests skills; classifies reviews and feedback</td><td>USA</td></tr>
     <tr><td>OpenRouter</td><td>The text of your catalog searches, which it passes on to Voyage AI</td><td>Text embeddings for catalog search</td><td>USA</td></tr>
     <tr><td>WorkOS</td><td>Your sign-in identity, if your company uses single sign-on</td><td>Enterprise sign-in</td><td>USA</td></tr>
     <tr><td>Resend</td><td>Your email address and the message body</td><td>Sends sign-in codes and invitations</td><td>USA</td></tr>
@@ -284,6 +287,7 @@
     <tr><td>Credentials and OAuth tokens</td><td>Until you delete them, disconnect the provider, or delete the team</td></tr>
     <tr><td>Skills and tool definitions</td><td>Until deleted by you or a team admin</td></tr>
     <tr><td>Call records</td><td>While the owning team exists; deleted with it</td></tr>
+    <tr><td>Search records</td><td>While the owning team exists; deleted with it</td></tr>
     <tr><td>Copies of answers kept to serve a repeat question</td><td>Until no longer needed, or earlier on request. A team admin can stop the storing at any time in the team's settings</td></tr>
     <tr><td>YouTube answers</td><td>Never kept</td></tr>
     <tr><td>Sign-in codes, rate-limit counters</td><td>Minutes — expired rows are swept automatically</td></tr>

@@ -9,6 +9,7 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 from threading import Lock
+from urllib.parse import unquote
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import Response, StreamingResponse
@@ -24,6 +25,7 @@ from ..application import output_experiments
 from ..application import feedback as feedback_app
 from ..application import legacy_cli
 from ..application import public_skills
+from ..application import skill_suggestion
 from ..application import view_context
 from ..application.call import route_rules as route_rules_app
 from ..application.catalog_reader import CatalogReader
@@ -544,7 +546,7 @@ def _cli_search_event(request: Request, who_reads: CatalogReader, out: dict | No
             free_only=free, daily_free_unsupported=bool((out or {}).get("daily_free_unsupported")),
             judge_ms=meta.get("judge_ms"), judge_error=meta.get("judge_error"),
             baseline_empty=meta.get("baseline_empty"), found=meta.get("found"),
-            skill_matched=meta.get("skill_matched"))
+            suggested=meta.get("suggested"))
         asker = _cli_asker(request, who_reads, meta.get("team"))
         if outcome == "ok" and "routed_price_v2" in asker.arms:
             mode = request.headers.get("x-treg-catalog-output")
@@ -625,27 +627,37 @@ async def catalog_search(request: Request, response: Response, q: str = "", limi
     judged answer where it runs, the same records), in this route's row shape: the CLI's search.
     Absent, the route is the plain keyword search it always was.
 
+    The header `X-Treg-Task`, percent-encoded, may carry one sentence on the whole job, which an
+    agent's search uses to pick the skill it names (`skill_suggestion.suggest`). A header, because a
+    URL is written to access logs.
+
     `free` keeps only the tools a caller may try at no cost (`search_app.free_page`), with or
     without words. Whatever the page, a row the caller may call with `:free` carries `daily_free`
     (`daily_free.offers`)."""
     from .sponsored import callers_of   # sponsored imports call, which imports this module
 
     started, who_reads, meta = time.monotonic(), _reader(request), {}
+    task = unquote(request.headers.get("x-treg-task", ""))
     await _refuse_legacy_cli_search(request, who_reads)
     try:
-        out, private = await search_answer(who_reads, client_ip.of(request), q, limit, added_within_days, sort,
-                                           engine, free, observations, db, callers_of(request.app), meta=meta)
+        async with skill_suggestion.suggesting(
+                q, task, plain=engine == "agent" and not (free or sort or added_within_days),
+                by_task=_arms(request).get("skill_pick") == "task",
+                identify=lambda: _search_identity(who_reads), client_ip=client_ip.of(request)) as suggesting:
+            out, private = await search_answer(who_reads, client_ip.of(request), q, limit, added_within_days, sort,
+                                               engine, free, observations, db, callers_of(request.app), meta=meta,
+                                               task=task)
+            suggestion = await suggesting
     except HTTPException as exc:
         _cli_search_event(request, who_reads, None, meta, started=started, q=q, sort=sort,
                           added_within_days=added_within_days, free=free,
                           outcome="invalid_option" if exc.status_code == 400 else "error")
         raise
-    if private:
+    if private or task:
         _private(response)
-    if engine == "agent" and not (free or sort or added_within_days) and (skill := public_skills.match(q)):
-        meta["skill_matched"] = skill.name
-        if _arms(request).get("public_skill") != "hidden":
-            out = {"skill": skill_card(skill), **out}
+    meta["suggested"] = suggestion.properties()
+    if suggestion.skill is not None and _arms(request).get("public_skill") != "hidden":
+        out = {"skill": skill_card(suggestion.skill), **out}
     _cli_search_event(request, who_reads, out, meta, started=started, q=q, sort=sort,
                       added_within_days=added_within_days, free=free, outcome="ok" if out["results"] else "empty")
     token = request.headers.get("x-treg-token", "")
@@ -659,7 +671,7 @@ async def catalog_search(request: Request, response: Response, q: str = "", limi
 async def search_answer(who_reads: CatalogReader, client_ip: str, q: str, limit: int,
                         added_within_days: int | None, sort: str, engine: str, free: bool,
                         observations: endpoint_stats.EndpointObservationReader, db: AsyncSession,
-                        callers, *, meta: dict | None = None) -> tuple[dict, bool]:
+                        callers, *, meta: dict | None = None, task: str | None = None) -> tuple[dict, bool]:
     """`GET /catalog/search`'s answer for `who_reads` asking from `client_ip`, and whether it is
     that reader's own (`_private`). Raises the route's `HTTPException`. `meta`, when given, gets
     what the answer's event needs and the answer does not show (`_agent_search`)."""
@@ -688,7 +700,7 @@ async def search_answer(who_reads: CatalogReader, client_ip: str, q: str, limit:
             out = await _added_search(who_reads, q, limit, opts, cat, observations, db, only=None)
         elif engine == "agent" and q.strip():
             out = await _agent_search(who_reads, client_ip, q, limit, cat, observations,
-                                      {} if meta is None else meta)
+                                      {} if meta is None else meta, task)
         else:
             out = await _keyword_search(who_reads, q, limit, cat, observations, db)
         offered, private = await _offers(who_reads, db, [r["id"] for r in out["results"] if r.get("kind") != "hub"],
@@ -834,8 +846,27 @@ async def _keyword_search(who_reads: CatalogReader, q: str, limit: int, cat,
     return out
 
 
+async def _search_identity(who_reads: CatalogReader, meta: dict | None = None) -> tuple[int | None, str | None]:
+    """`(org_id, email)` for a judged search's cap and record; its team's slug goes into `meta`."""
+    from ..domain.identity import access
+    from ..infra.db import session_maker
+
+    if not who_reads.credential:
+        return None, None
+    try:
+        async with session_maker() as s:
+            member = await access.require_member(None, x_treg_token=who_reads.credential, treg_session="", db=s,
+                                                 x_treg_org=who_reads.org)
+    except Exception:  # noqa: BLE001 - who is asking is attribution, never a reason to fail a search
+        return None, None
+    if meta is not None and member.org is not None:
+        meta["team"] = member.org.slug
+    return (member.org.id if member.org is not None else None), member.email
+
+
 async def _agent_search(who_reads: CatalogReader, client_ip: str, q: str, limit: int, cat,
-                        observations: endpoint_stats.EndpointObservationReader, meta: dict) -> dict:
+                        observations: endpoint_stats.EndpointObservationReader, meta: dict,
+                        task: str | None) -> dict:
     """`/catalog/search?engine=agent`: `application.catalog_search.search`, the use case behind an
     agent's `catalog_search`, shaped as this route's rows plus the answer's verdict and jobs.
 
@@ -844,31 +875,15 @@ async def _agent_search(who_reads: CatalogReader, client_ip: str, q: str, limit:
     of their own, closed at once, and the route's session is never touched. A caller who is not
     signed in (or whose token does not resolve) is capped by address, not in one shared bucket."""
     from ..application import catalog_search as search_app
-    from ..domain.identity import access
     from ..infra.db import session_maker
     from .hub_gate import reader_of
-
-    token = who_reads.credential
-
-    async def identify() -> tuple[int | None, str | None]:
-        if not token:
-            return None, None
-        try:
-            async with session_maker() as s:
-                member = await access.require_member(None, x_treg_token=token, treg_session="", db=s,
-                                                     x_treg_org=who_reads.org)
-        except Exception:  # noqa: BLE001 - who is asking is attribution, never a reason to fail a search
-            return None, None
-        if member.org is not None:
-            meta["team"] = member.org.slug
-        return (member.org.id if member.org is not None else None), member.email
 
     async with session_maker() as s:
         slug, email = await reader_of(who_reads, s)
     page = await search_app.search(
         q, limit, cat=cat, source="cli", caller=search_app.Caller(hub_slug=slug, hub_email=email),
-        observed=lambda ids: _observed_or_empty(observations, ids), identify=identify,
-        provider_display=_provider_display, client_ip=client_ip)
+        observed=lambda ids: _observed_or_empty(observations, ids), identify=lambda: _search_identity(who_reads, meta),
+        provider_display=_provider_display, client_ip=client_ip, task=task)
     meta.update(search_id=page.search_id, judge_ms=page.log.get("judge_ms"),
                 judge_error=page.log.get("judge_error"),
                 baseline_empty=page.lexical_empty if page.log else None,
