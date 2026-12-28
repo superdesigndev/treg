@@ -1,0 +1,334 @@
+provider: kompy
+source:
+  docs: https://kompy.io/docs
+  openapi: https://api.kompy.io/api/docs/openapi.json
+  curated: 2026-12-28
+limits: "20 requests a minute and 2 at once on Hobby, 70 and 20 on Pro, 180 and 30 on Business"
+pricing_url: https://kompy.io/pricing
+proposed_capabilities:
+  walmart.product.by_barcode: "Find a product by its UPC, EAN or ISBN"
+  walmart.product.sellers: "List the sellers offering a product by its ID"
+  walmart.product.price.history: "Get a product's price history by its ID"
+  walmart.product.stats.history: "Get a product's rating, review and offer counts over time"
+  walmart.product.sales.estimate: "Estimate a product's unit sales and revenue"
+  walmart.seller.profile: One Walmart Marketplace seller
+  walmart.seller.products: "List a seller's products"
+  walmart.seller.stats: "Get a seller's buy box, stock and catalog statistics"
+  walmart.category.products: "List the products of a category"
+  walmart.departments.list: "List the top-level departments"
+  walmart.department.categories: "List a department's categories"
+proposed_people_data:
+  walmart.seller.profile: true
+  walmart.product.by_barcode: false
+  walmart.product.sellers: false
+  walmart.product.price.history: false
+  walmart.product.stats.history: false
+  walmart.product.sales.estimate: false
+  walmart.seller.products: false
+  walmart.seller.stats: false
+  walmart.category.products: false
+  walmart.departments.list: false
+  walmart.department.categories: false
+defaults:
+  price: {value: '1', currency: credit, per: 1, unit: call}
+  provenance: {source: observed, source_url: 'https://api.kompy.io/api/v1/account', checked: '2026-12-28', confidence: verified}
+endpoints:
+  - id: kompy.walmart.product.price.history
+    added: '2026-12-28'
+    capability: walmart.product.price.history
+    scope: any_account
+    method: GET
+    path: /walmart/history/offers
+    name: "Walmart price history by seller"
+    summary: "Get a Walmart product's price history: each seller's price, availability and shipping at every recorded date"
+    note: "Covers the last 30 days unless from is set, so set from for older data. How far back records go differs by product."
+    input:
+      queryParams:
+        product_id: {type: string, required: true, note: "Walmart item ID: the number at the end of a walmart.com/ip/ link", example: "750130224"}
+        from: {type: string, required: false, note: "start of the range, RFC 3339, default 30 days ago", example: "2026-12-01T00:00:00Z"}
+        to: {type: string, required: false, note: "end of the range, RFC 3339, default now", example: "2026-12-28T00:00:00Z"}
+        limit: {type: integer, required: false, default: 100, min: 1, max: 1000, note: "snapshots to return, newest first", example: 10}
+        fields: {type: string, required: false, note: "comma-separated field names to return, default all", example: "price,was_price"}
+        offer_id: {type: string, required: false, note: "only this seller's offer, default all; an offer_id from an earlier answer's meta", example: "D3C4C27CFA7E37A1879454D938823276"}
+    test_request:
+      queryParams: {product_id: "750130224", limit: 1}
+    miss: {status: [404], means: "no history on record for this product and range"}
+    docs_url: https://kompy.io/docs/api/history-offers
+
+  - id: kompy.walmart.product.stats.history
+    added: '2026-12-28'
+    capability: walmart.product.stats.history
+    scope: any_account
+    method: GET
+    path: /walmart/history/product
+    name: "Walmart rating, review and buy box history"
+    summary: "Get a Walmart product's history of review count, average rating, number of offers, badges and buy box winner at every recorded date"
+    note: "Covers the last 30 days unless from is set, so set from for older data. How far back records go differs by product."
+    input:
+      queryParams:
+        product_id: {type: string, required: true, note: "Walmart item ID: the number at the end of a walmart.com/ip/ link", example: "750130224"}
+        from: {type: string, required: false, note: "start of the range, RFC 3339, default 30 days ago", example: "2026-12-01T00:00:00Z"}
+        to: {type: string, required: false, note: "end of the range, RFC 3339, default now", example: "2026-12-28T00:00:00Z"}
+        limit: {type: integer, required: false, default: 100, min: 1, max: 1000, note: "snapshots to return, newest first", example: 10}
+        fields: {type: string, required: false, note: "comma-separated field names to return, default all", example: "review_count,average_rating"}
+    test_request:
+      queryParams: {product_id: "750130224", limit: 1}
+    miss: {status: [404], means: "no history on record for this product and range"}
+    docs_url: https://kompy.io/docs/api/history-product
+
+  - id: kompy.walmart.product.sales.estimate
+    added: '2026-12-28'
+    capability: walmart.product.sales.estimate
+    scope: any_account
+    method: GET
+    path: /walmart/sales-estimation/{id}
+    name: "Estimated sales of a Walmart product"
+    summary: "Estimate a Walmart product's daily and monthly units sold and revenue, with a confidence score"
+    input:
+      pathParams:
+        id: {type: string, required: true, note: "Walmart item ID: the number at the end of a walmart.com/ip/ link", example: "14513064851"}
+    test_request:
+      pathParams: {id: "14513064851"}
+    # A 2xx answer costs a credit even when it is empty; a 4xx or 5xx is refunded.
+    bill: {miss: charged}
+    # Nothing at this ID: 204 with no body.
+    miss: {when: {path: response.data, op: absent}}
+    docs_url: https://kompy.io/docs/api/sales-estimation
+
+  - id: kompy.walmart.product.sellers
+    added: '2026-12-28'
+    capability: walmart.product.sellers
+    scope: any_account
+    method: GET
+    path: /walmart/seller-offers/b2b/{id}
+    name: "Sellers, prices and stock of a Walmart product"
+    summary: "List the sellers offering a Walmart product, each with price, units in stock and delivery options"
+    note: "Reads Walmart Business: a seller that offers only on walmart.com can be missing. An availableQuantity of 9999 means untracked, so do not read it as a count."
+    input:
+      pathParams:
+        id: {type: string, required: true, note: "Walmart item ID: the number at the end of a walmart.com/ip/ link", example: "10452492"}
+      queryParams:
+        raw: {type: string, required: true, enum: ["false"], note: "always false: without it the answer is Walmart's full page data, up to 500 KB, in another shape", example: "false"}
+    test_request:
+      pathParams: {id: "10452492"}
+      queryParams: {raw: "false"}
+    # A 2xx answer costs a credit even when it is empty; a 4xx or 5xx is refunded.
+    bill: {miss: charged}
+    miss: {when: {any: [{path: response.data.product.allOffers, op: absent}, {path: response.data.product.allOffers, op: empty}]}}
+    docs_url: https://kompy.io/docs/api/seller-offers-b2b
+
+  - id: kompy.walmart.search.products
+    added: '2026-12-28'
+    capability: walmart.search.products
+    scope: any_account
+    method: GET
+    path: /walmart/search
+    name: "Search Walmart products"
+    summary: "Search Walmart by keyword and return products with price, rating, review count, seller and availability, filtered by price or stock"
+    input:
+      queryParams:
+        q: {type: string, required: true, note: "keywords", example: "wireless earbuds"}
+        page: {type: integer, required: false, default: 1, min: 1, example: 1}
+        sort: {type: string, required: false, default: best_match, enum: [best_match, price_low, price_high, best_seller, new, rating_high], example: best_seller}
+        min_price: {type: number, required: false, note: "US dollars", example: 10}
+        max_price: {type: number, required: false, note: "US dollars", example: 50}
+        in_stock: {type: boolean, required: false, default: false, example: true}
+        postal_code: {type: string, required: false, note: "5-digit US ZIP code the price and availability are answered for, default 95829", example: "40218"}
+        raw: {type: string, required: true, enum: ["false"], note: "always false: without it the answer is Walmart's full page data, up to 500 KB, in another shape", example: "false"}
+    test_request:
+      queryParams: {q: "wireless earbuds", raw: "false"}
+    # A 2xx answer costs a credit even when it is empty; a 4xx or 5xx is refunded.
+    bill: {miss: charged}
+    miss: {when: {any: [{path: response.data.items, op: absent}, {path: response.data.items, op: empty}]}}
+    docs_url: https://kompy.io/docs/api/search
+
+  - id: kompy.walmart.product.detail
+    added: '2026-12-28'
+    capability: walmart.product.detail
+    scope: any_account
+    method: GET
+    path: /walmart/product/{id}
+    name: "Walmart product by item ID"
+    summary: "Get one Walmart product live: price, availability, seller, badges, images, description and specifications"
+    note: "Leaves out stock counts: read them from kompy.walmart.product.sellers."
+    input:
+      pathParams:
+        id: {type: string, required: true, note: "Walmart item ID: the number at the end of a walmart.com/ip/ link", example: "14513064851"}
+      queryParams:
+        postal_code: {type: string, required: false, note: "5-digit US ZIP code the price and availability are answered for, default 95829", example: "40218"}
+        raw: {type: string, required: true, enum: ["false"], note: "always false: without it the answer is Walmart's full page data, up to 500 KB, in another shape", example: "false"}
+    test_request:
+      pathParams: {id: "14513064851"}
+      queryParams: {raw: "false"}
+    # A 2xx answer costs a credit even when it is empty; a 4xx or 5xx is refunded.
+    bill: {miss: charged}
+    # Nothing at this ID: 204 with no body.
+    miss: {when: {path: response.data, op: absent}}
+    docs_url: https://kompy.io/docs/api/product
+
+  - id: kompy.walmart.product.by_barcode
+    added: '2026-12-28'
+    capability: walmart.product.by_barcode
+    scope: any_account
+    method: GET
+    path: /walmart/barcode/{code}
+    name: "Walmart product by barcode"
+    summary: "Find the Walmart product behind a UPC, EAN or ISBN, with its item ID, price, rating and seller, plus similar items"
+    input:
+      pathParams:
+        code: {type: string, required: true, note: "digits only", example: "194253397168"}
+      queryParams:
+        type: {type: string, required: false, default: ean, enum: [upc, ean, isbn], example: upc}
+        postal_code: {type: string, required: false, note: "5-digit US ZIP code the price and availability are answered for, default 95829", example: "40218"}
+        raw: {type: string, required: true, enum: ["false"], note: "always false: without it the answer is Walmart's full page data, up to 500 KB, in another shape", example: "false"}
+    test_request:
+      pathParams: {code: "194253397168"}
+      queryParams: {type: upc, raw: "false"}
+    # A 2xx answer costs a credit even when it is empty; a 4xx or 5xx is refunded.
+    bill: {miss: charged}
+    miss: {when: {any: [{path: response.data.product, op: absent}, {path: response.data.product, op: empty}]}}
+    docs_url: https://kompy.io/docs/api/barcode
+
+  - id: kompy.walmart.product.reviews
+    added: '2026-12-28'
+    capability: walmart.product.reviews
+    scope: any_account
+    method: GET
+    path: /walmart/reviews/{id}
+    name: "Walmart product reviews"
+    summary: "List a Walmart product's customer reviews with text, rating and helpful votes, plus the average and the count per star"
+    input:
+      pathParams:
+        id: {type: string, required: true, note: "Walmart item ID: the number at the end of a walmart.com/ip/ link", example: "14513064851"}
+      queryParams:
+        page: {type: integer, required: false, default: 1, min: 1, example: 1}
+        sort: {type: string, required: false, default: relevancy, enum: [relevancy, submission-desc, submission-asc, rating-desc, rating-asc], example: submission-desc}
+        limit: {type: integer, required: false, default: 20, min: 1, max: 50, note: "reviews a page", example: 20}
+        rating: {type: integer, required: false, min: 1, max: 5, note: "only reviews with this many stars", example: 5}
+        raw: {type: string, required: true, enum: ["false"], note: "always false: without it the answer is Walmart's full page data, up to 500 KB, in another shape", example: "false"}
+    test_request:
+      pathParams: {id: "14513064851"}
+      queryParams: {limit: 1, raw: "false"}
+    # A 2xx answer costs a credit even when it is empty; a 4xx or 5xx is refunded.
+    bill: {miss: charged}
+    miss: {when: {any: [{path: response.data.customerReviews, op: absent}, {path: response.data.customerReviews, op: empty}]}}
+    docs_url: https://kompy.io/docs/api/reviews
+
+  - id: kompy.walmart.seller.profile
+    added: '2026-12-28'
+    capability: walmart.seller.profile
+    scope: any_account
+    method: GET
+    path: /walmart/seller-page/{id}
+    name: "Walmart seller profile"
+    summary: "Get a Walmart seller's display and legal name, rating breakdown, about text and business address and phone"
+    note: "Walmart withholds contact details for some sellers, so treat each field as optional."
+    people_data: true
+    input:
+      pathParams:
+        id: {type: string, required: true, note: "numeric catalog seller ID, 3 to 15 digits: the number in a walmart.com/seller/ link", example: "101045134"}
+      queryParams:
+        raw: {type: string, required: true, enum: ["false"], note: "always false: without it the answer is Walmart's full page data, up to 500 KB, in another shape", example: "false"}
+    test_request:
+      pathParams: {id: "101045134"}
+      queryParams: {raw: "false"}
+    # A 2xx answer costs a credit even when it is empty; a 4xx or 5xx is refunded.
+    bill: {miss: charged}
+    miss: {when: {any: [{path: response.data.seller, op: absent}, {path: response.data.seller, op: empty}]}}
+    docs_url: https://kompy.io/docs/api/seller-page
+
+  - id: kompy.walmart.seller.stats
+    added: '2026-12-28'
+    capability: walmart.seller.stats
+    scope: any_account
+    method: GET
+    path: /walmart/seller-statistics/{id}
+    name: "Walmart seller statistics"
+    summary: "Get a Walmart seller's buy box rate, Walmart-fulfilled rate, in-stock rate, average price and products added or removed"
+    note: "The first request for a seller starts its tracking and answers tracked false with null statistics: ask again after its first catalog snapshot."
+    input:
+      pathParams:
+        id: {type: string, required: true, note: "numeric catalog seller ID, 3 to 15 digits: the number in a walmart.com/seller/ link", example: "103131326"}
+    test_request:
+      pathParams: {id: "103131326"}
+    miss: {status: [404], means: "no such seller on Walmart"}
+    docs_url: https://kompy.io/docs/api/seller-statistics
+
+  - id: kompy.walmart.seller.products
+    added: '2026-12-28'
+    capability: walmart.seller.products
+    scope: any_account
+    method: GET
+    path: /walmart/seller-catalog/{id}
+    name: "Products of a Walmart seller"
+    summary: "List a Walmart seller's products with price, rating and availability, 40 a page"
+    input:
+      pathParams:
+        id: {type: string, required: true, note: "numeric catalog seller ID, 3 to 15 digits: the number in a walmart.com/seller/ link", example: "103131326"}
+      queryParams:
+        page: {type: integer, required: false, default: 1, min: 1, max: 25, note: "40 products a page; Walmart serves at most 25 pages", example: 1}
+        raw: {type: string, required: true, enum: ["false"], note: "always false: without it the answer is Walmart's full page data, up to 500 KB, in another shape", example: "false"}
+    test_request:
+      pathParams: {id: "103131326"}
+      queryParams: {raw: "false"}
+    # A 2xx answer costs a credit even when it is empty; a 4xx or 5xx is refunded.
+    bill: {miss: charged}
+    miss: {when: {any: [{path: response.data.items, op: absent}, {path: response.data.items, op: empty}]}}
+    docs_url: https://kompy.io/docs/api/seller-catalog
+
+  - id: kompy.walmart.departments.list
+    added: '2026-12-28'
+    capability: walmart.departments.list
+    scope: any_account
+    method: GET
+    path: /walmart/departments
+    name: "Walmart departments"
+    summary: "List Walmart's top-level departments with the ID of each"
+    input:
+      queryParams:
+        raw: {type: string, required: true, enum: ["false"], note: "always false: without it the answer is Walmart's full page data, up to 500 KB, in another shape", example: "false"}
+    test_request:
+      queryParams: {raw: "false"}
+    docs_url: https://kompy.io/docs/api/departments
+
+  - id: kompy.walmart.department.categories
+    added: '2026-12-28'
+    capability: walmart.department.categories
+    scope: any_account
+    method: GET
+    path: /walmart/department
+    name: "Categories of a Walmart department"
+    summary: "List a Walmart department's categories with the category ID that lists their products"
+    input:
+      queryParams:
+        id: {type: string, required: true, note: "department ID from kompy.walmart.departments.list", example: "2636"}
+        raw: {type: string, required: true, enum: ["false"], note: "always false: without it the answer is Walmart's full page data, up to 500 KB, in another shape", example: "false"}
+    test_request:
+      queryParams: {id: "2636", raw: "false"}
+    # A 2xx answer costs a credit even when it is empty; a 4xx or 5xx is refunded.
+    bill: {miss: charged}
+    # Nothing at this ID: 204 with no body.
+    miss: {when: {path: response.data, op: absent}}
+    docs_url: https://kompy.io/docs/api/department
+
+  - id: kompy.walmart.category.products
+    added: '2026-12-28'
+    capability: walmart.category.products
+    scope: any_account
+    method: GET
+    path: /walmart/browse
+    name: "Products in a Walmart category"
+    summary: "List the products of a Walmart category with price, rating, review count and availability, sorted by best seller, price or rating"
+    note: "Walmart serves about the first 400 items of a category: stop at the first page without items."
+    input:
+      queryParams:
+        category_id: {type: string, required: true, note: "category path ID, parts joined by _: from kompy.walmart.department.categories or a walmart.com/browse link", example: "1085666_1007039_6013946"}
+        page: {type: integer, required: false, default: 1, min: 1, max: 25, note: "20 items a page, sponsored ones aside", example: 1}
+        sort: {type: string, required: false, default: best_match, enum: [best_match, price_low, price_high, best_seller, new, rating_high], example: best_seller}
+        raw: {type: string, required: true, enum: ["false"], note: "always false: without it the answer is Walmart's full page data, up to 500 KB, in another shape", example: "false"}
+    test_request:
+      queryParams: {category_id: "1085666_1007039_6013946", raw: "false"}
+    # A 2xx answer costs a credit even when it is empty; a 4xx or 5xx is refunded.
+    bill: {miss: charged}
+    miss: {when: {any: [{path: response.data.items, op: absent}, {path: response.data.items, op: empty}]}}
+    docs_url: https://kompy.io/docs/api/browse
