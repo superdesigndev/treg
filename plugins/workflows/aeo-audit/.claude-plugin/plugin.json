@@ -1,0 +1,13 @@
+{
+  "name": "aeo-audit",
+  "version": "0.33.0",
+  "description": "Use to audit a site for AI search - \"AEO audit\", \"GEO audit\", \"AEO site audit\", \"why does ChatGPT recommend them and not us\", \"which page do I fix to get cited by AI\". It asks ChatGPT, Gemini, Google AI Mode, Bing AI Mode and the Google AI Overview the buyer prompts, finds the prompts that the brand loses, puts the brand page beside the pages that the engines cite, and gives a list of fixes in order. To study how another company gets its search traffic, use rea-seo. To ask other sites to add the brand, use get-listed-in-ai-answers.",
+  "author": {
+    "name": "Superdesign dev, Inc.",
+    "email": "jason@superdesign.dev",
+    "url": "https://treg.to"
+  },
+  "homepage": "https://treg.to",
+  "repository": "https://github.com/superdesigndev/treg",
+  "license": "Apache-2.0"
+}

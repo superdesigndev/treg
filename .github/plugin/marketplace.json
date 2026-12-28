@@ -21,6 +21,12 @@
       "description": "Search a catalog of external data tools and generative models from Copilot and call them through one hosted MCP server: SEO and SERP data, people and company enrichment, ad libraries, social and web data, image and video generation, plus the API keys your team registered. Sign-in is OAuth. Calls on treg's keys spend a prepaid treg balance; calls on your own keys are not billed."
     },
     {
+      "name": "aeo-audit",
+      "source": "./plugins/workflows/aeo-audit",
+      "description": "Use to audit a site for AI search - \"AEO audit\", \"GEO audit\", \"AEO site audit\", \"why does ChatGPT recommend them and not us\", \"which page do I fix to get cited by AI\". It asks ChatGPT, Gemini, Google AI Mode, Bing AI Mode and the Google AI Overview the buyer prompts, finds the prompts that the brand loses, puts the brand page beside the pages that the engines cite, and gives a list of fixes in order. To study how another company gets its search traffic, use rea-seo. To ask other sites to add the brand, use get-listed-in-ai-answers.",
+      "category": "productivity"
+    },
+    {
       "name": "ai-ugc-video",
       "source": "./plugins/workflows/ai-ugc-video",
       "description": "\"Make realistic AI UGC videos cheaply: viral research, locked assets, scripts, Seedance/Avatar IV generation, and final edit. Use for AI UGC ads, talking-head videos, or AIGC short films.\"",
@@ -33,9 +39,21 @@
       "category": "productivity"
     },
     {
+      "name": "find-competitor-affiliates",
+      "source": "./plugins/workflows/find-competitor-affiliates",
+      "description": "Use to recruit affiliates and partners from a rival's program - \"find affiliates of <rival>\", \"who gets paid to promote <rival>\", \"affiliate recruitment\", \"find partners for our affiliate program\", \"which blogs have <rival> affiliate links\". It finds the sites that link to a rival with an affiliate link, proves the link on the live page, finds the owner and an email, and writes a draft that invites them to the program of the user. It sends nothing. To get onto pages that AI engines cite, use get-listed-in-ai-answers.",
+      "category": "productivity"
+    },
+    {
       "name": "follower-analysis",
       "source": "./plugins/workflows/follower-analysis",
       "description": "Use when someone wants to know who their followers on X, Instagram or TikTok are, with their roles, seniority, where they are, the topics they care about and their pain points, how many are potential customers, plus a shareable card and a tagged network map they can search.",
+      "category": "productivity"
+    },
+    {
+      "name": "get-listed-in-ai-answers",
+      "source": "./plugins/workflows/get-listed-in-ai-answers",
+      "description": "Use to get a brand onto the pages that AI engines cite - \"get us listed where ChatGPT looks\", \"which listicles do AI answers cite that leave us out\", \"find who to ask to add us to best-of lists\", GEO or AEO outreach, digital PR for AI search, or link building from AI citations. It asks ChatGPT, Gemini, Google AI Mode, Bing AI Mode and the Google AI Overview the buyer prompts, finds the cited pages that name rivals and not the brand, finds who runs each page and a checked email, and writes a draft to each. It sends nothing. For what to change on your own pages, use aeo-audit. For sites that a rival pays to promote it, use find-competitor-affiliates.",
       "category": "productivity"
     },
     {

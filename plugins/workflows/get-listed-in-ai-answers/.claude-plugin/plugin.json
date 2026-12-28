@@ -1,0 +1,13 @@
+{
+  "name": "get-listed-in-ai-answers",
+  "version": "0.33.0",
+  "description": "Use to get a brand onto the pages that AI engines cite - \"get us listed where ChatGPT looks\", \"which listicles do AI answers cite that leave us out\", \"find who to ask to add us to best-of lists\", GEO or AEO outreach, digital PR for AI search, or link building from AI citations. It asks ChatGPT, Gemini, Google AI Mode, Bing AI Mode and the Google AI Overview the buyer prompts, finds the cited pages that name rivals and not the brand, finds who runs each page and a checked email, and writes a draft to each. It sends nothing. For what to change on your own pages, use aeo-audit. For sites that a rival pays to promote it, use find-competitor-affiliates.",
+  "author": {
+    "name": "Superdesign dev, Inc.",
+    "email": "jason@superdesign.dev",
+    "url": "https://treg.to"
+  },
+  "homepage": "https://treg.to",
+  "repository": "https://github.com/superdesigndev/treg",
+  "license": "Apache-2.0"
+}

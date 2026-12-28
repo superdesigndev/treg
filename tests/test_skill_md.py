@@ -137,7 +137,8 @@ async def test_opt_in_skills_are_served_but_not_indexed(clients):
     """Served by URL with their placeholders filled (a page's prompt points agents at them), but kept
     out of the index so install.sh never installs them unasked: several spend real money per run."""
     indexed = [s["name"] for s in (await clients.get("/.well-known/skills/index.json")).json()["skills"]]
-    for name in ("rea-growth", "rea-marketing", "rea-seo", "ai-ugc-video", "jev-memory"):
+    for name in ("rea-growth", "rea-marketing", "rea-seo", "ai-ugc-video", "jev-memory", "aeo-audit",
+                 "get-listed-in-ai-answers", "find-competitor-affiliates"):
         r = await clients.get(f"/skills/{name}/SKILL.md")
         assert r.status_code == 200, name
         assert yaml.safe_load(r.text.split("---\n", 2)[1])["name"] == name

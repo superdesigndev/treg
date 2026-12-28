@@ -11,9 +11,12 @@ not install the CLI for this.
 In Claude Code, treg's marketplace also offers ready workflow skills as separate plugins, each
 described in `/plugin`:
 
+- `aeo-audit`
 - `ai-ugc-video`
 - `doomscroll`
+- `find-competitor-affiliates`
 - `follower-analysis`
+- `get-listed-in-ai-answers`
 - `jev-memory`
 - `lead-signals`
 - `make-ugc`

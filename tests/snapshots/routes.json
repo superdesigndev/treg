@@ -1077,6 +1077,33 @@
       "GET",
       "HEAD"
     ],
+    "name": "aeo_audit_skill_md",
+    "path": "/skills/aeo-audit/SKILL.md"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "get_listed_in_ai_answers_skill_md",
+    "path": "/skills/get-listed-in-ai-answers/SKILL.md"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "find_competitor_affiliates_skill_md",
+    "path": "/skills/find-competitor-affiliates/SKILL.md"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
     "name": "feedback_md",
     "path": "/feedback.md"
   },

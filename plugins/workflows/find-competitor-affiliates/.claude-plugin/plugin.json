@@ -1,0 +1,13 @@
+{
+  "name": "find-competitor-affiliates",
+  "version": "0.33.0",
+  "description": "Use to recruit affiliates and partners from a rival's program - \"find affiliates of <rival>\", \"who gets paid to promote <rival>\", \"affiliate recruitment\", \"find partners for our affiliate program\", \"which blogs have <rival> affiliate links\". It finds the sites that link to a rival with an affiliate link, proves the link on the live page, finds the owner and an email, and writes a draft that invites them to the program of the user. It sends nothing. To get onto pages that AI engines cite, use get-listed-in-ai-answers.",
+  "author": {
+    "name": "Superdesign dev, Inc.",
+    "email": "jason@superdesign.dev",
+    "url": "https://treg.to"
+  },
+  "homepage": "https://treg.to",
+  "repository": "https://github.com/superdesigndev/treg",
+  "license": "Apache-2.0"
+}
