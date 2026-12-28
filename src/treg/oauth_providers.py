@@ -3545,9 +3545,8 @@ CLORO = OAuthProvider(
         "Create a key and copy it — the full key is shown only once.",
     ),
     setup_note=(
-        "Every monitor call spends credits from your cloro balance (Google Search / Bing Search 5, "
-        "Google AI Mode / Bing AI Mode / Gemini / Meta AI 6, "
-        "ChatGPT 7, each including the +2 sync surcharge; optional "
+        "Every monitor call spends credits from your cloro balance (Google Search / Bing Search 3, "
+        "Google AI Mode / Bing AI Mode / Gemini / Meta AI 4, ChatGPT 5; optional "
         "include flags and US state targeting add more). The free plan grants 500 credits a "
         "month, and up to 3,000 a month with the free-credit rewards. Connecting spends "
         "nothing — the probe is the free credit-balance route."
