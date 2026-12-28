@@ -4201,9 +4201,15 @@ def _apply_opted_out_receipt(out: dict[str, Any], r: httpx.Response) -> None:
         out["opted_out_rows"] = int(removed)
 
 
+_TASK_MAX_WAIT_SECONDS = 30
+_TASK_SUGGESTED_WAIT_SECONDS = 25
+_TASK_MIN_POLL_SECONDS = 2.0
+
+
 def _task_poll_instruction(call_id: str, delay: float | None, *, server_wait: bool = True) -> str:
-    if server_wait:
-        hint = f"Call task_status(call_id={call_id!r}, wait_seconds=25) to wait on the server."
+    if server_wait and (delay is None or delay < _TASK_SUGGESTED_WAIT_SECONDS):
+        hint = (f"Call task_status(call_id={call_id!r}, wait_seconds={_TASK_SUGGESTED_WAIT_SECONDS}) "
+                "to wait on the server.")
         if delay is not None:
             hint += f" For a single check, wait {delay} seconds first."
         return hint
@@ -5759,8 +5765,6 @@ async def call_result(ctx: Context, call_id: str = "", limit: int = 10, offset: 
 
 _CALL_ID_MAX = 128
 _TASK_DETAIL_BYTES = 2 * 1024
-_TASK_MAX_WAIT_SECONDS = 30
-_TASK_MIN_POLL_SECONDS = 2.0
 
 
 def _cap_task_detail(detail: Any) -> Any:

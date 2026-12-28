@@ -256,7 +256,8 @@ responses on all four paths and checks that retired calls never reach a provider
 - Team `call` and `call_media` lift `X-Treg-Opted-Out-Rows` into `opted_out_rows`: the rows the
   people opt-out took out of the answer ([suppression](suppression.md#enforce-mode)).
   For a static catalog poll, the receipt suggests `task_status` with the submission's `call_id`
-  and `wait_seconds=25`, or a single check after `retry_after_s`. Routed submissions use the parent ID.
+  and `wait_seconds=25` when `retry_after_s` fits below that wait, or a client-side wait before a
+  single check otherwise. Routed submissions use the parent ID.
   The receipt also carries `poll_call` JSON as a fallback. A dynamic poll URL has its own
   guidance because it requires a matching team tool.
 - `task_status` requires `treg:call` and checks immediately via `application.tasks.look`.

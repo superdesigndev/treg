@@ -855,6 +855,8 @@ async def test_task_status_wait_counts_lookup_time_and_never_polls_too_soon(
     ctx = SimpleNamespace(headers={"Authorization": "Bearer " + clients.headers["X-Treg-Token"]})
     out = (await mcp.task_status("submission", ctx, wait_seconds=wait)).structured_content
     assert out["state"] == "pending" and poll_clock.sleeps == sleeps
+    if delay >= mcp._TASK_SUGGESTED_WAIT_SECONDS:
+        assert "wait_seconds" not in out["hint"] and f"Wait {delay} seconds" in out["hint"]
     lookup.assert_awaited_once()
 
 
