@@ -33,7 +33,6 @@ endpoints:
   - id: blotato.account.identity
     added: '2026-12-16'
     capability: account.identity
-    platform: account
     kind: account
     scope: own_account
     method: GET
@@ -48,7 +47,6 @@ endpoints:
   - id: blotato.account.usage
     added: '2026-12-16'
     capability: account.usage
-    platform: account
     kind: account
     scope: own_account
     method: GET
@@ -61,7 +59,6 @@ endpoints:
   - id: blotato.blotato.accounts.list
     added: '2026-12-16'
     capability: blotato.accounts.list
-    platform: blotato
     scope: own_account
     method: GET
     path: /users/me/accounts
@@ -76,7 +73,6 @@ endpoints:
   - id: blotato.blotato.account.subaccounts
     added: '2026-12-16'
     capability: blotato.account.subaccounts
-    platform: blotato
     scope: own_account
     method: GET
     path: /users/me/accounts/{accountId}/subaccounts
@@ -91,7 +87,6 @@ endpoints:
   - id: blotato.blotato.pinterest.boards
     added: '2026-12-16'
     capability: blotato.pinterest.boards
-    platform: blotato
     scope: own_account
     method: GET
     path: /social/pinterest/boards
@@ -106,7 +101,6 @@ endpoints:
   - id: blotato.blotato.media.upload
     added: '2026-12-16'
     capability: blotato.media.upload
-    platform: blotato
     kind: action
     scope: own_account
     method: POST
@@ -123,7 +117,6 @@ endpoints:
   - id: blotato.blotato.media.upload.create
     added: '2026-12-16'
     capability: blotato.media.upload.create
-    platform: blotato
     kind: action
     scope: own_account
     method: POST
@@ -139,7 +132,6 @@ endpoints:
   - id: blotato.blotato.post.create
     added: '2026-12-16'
     capability: blotato.post.create
-    platform: blotato
     kind: action
     scope: own_account
     method: POST
@@ -163,7 +155,6 @@ endpoints:
   - id: blotato.blotato.post.status
     added: '2026-12-16'
     capability: blotato.post.status
-    platform: blotato
     scope: own_account
     method: GET
     path: /posts/{postSubmissionId}
@@ -179,7 +170,6 @@ endpoints:
   - id: blotato.blotato.posts.list
     added: '2026-12-16'
     capability: blotato.posts.list
-    platform: blotato
     scope: own_account
     method: GET
     path: /posts
@@ -201,7 +191,6 @@ endpoints:
   - id: blotato.blotato.published.posts.search
     added: '2026-12-16'
     capability: blotato.published.posts.search
-    platform: blotato
     scope: own_account
     method: GET
     path: /published-posts
@@ -222,7 +211,6 @@ endpoints:
   - id: blotato.blotato.published.post.detail
     added: '2026-12-16'
     capability: blotato.published.post.detail
-    platform: blotato
     scope: own_account
     method: GET
     path: /published-posts/{id}
