@@ -988,14 +988,14 @@ async def test_obstore_factory_configuration_and_missing_objects(monkeypatch, wr
     from obstore.store import S3Store
     import obstore.store
     from treg.config import Settings
-    captured = {}
+    opened = []
     class Missing(MemoryObstoreSDK):
         async def head_async(self, path):
             raise FileNotFoundError('absent')
         async def get_async(self, path, **kwargs):
             raise FileNotFoundError('absent')
     def factory(bucket, **kwargs):
-        captured.update(kwargs)
+        opened.append(kwargs)
         # Parse config with the real wheel, but perform no network I/O.
         S3Store(bucket, **kwargs)
         return Missing()
@@ -1008,11 +1008,12 @@ async def test_obstore_factory_configuration_and_missing_objects(monkeypatch, wr
     async with open_r2(settings) as store:
         assert await store.head('0' * 64) is None
         assert await store.get('0' * 64) is None
-    assert captured['config']['checksum_algorithm'] == 'SHA256'
-    assert captured['config']['region'] == 'auto'
-    assert captured['retry_config'] == {'max_retries': 0}
     transport_timeout = f'{max(write_timeout, read_timeout)}s'
-    assert captured['client_options'] == {'timeout': transport_timeout, 'connect_timeout': transport_timeout}
+    assert 'SHA256' in [kwargs['config'].get('checksum_algorithm') for kwargs in opened]
+    for kwargs in opened:
+        assert kwargs['config']['region'] == 'auto'
+        assert kwargs['retry_config'] == {'max_retries': 0}
+        assert kwargs['client_options'] == {'timeout': transport_timeout, 'connect_timeout': transport_timeout}
 
 
 @pytest.mark.parametrize('reason,level', [('not_found', 'WARNING'), ('timeout', 'WARNING'),
