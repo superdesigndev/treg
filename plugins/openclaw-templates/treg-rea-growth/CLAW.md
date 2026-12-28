@@ -6,7 +6,7 @@ agent:
   description: "Use treg to reconstruct how a company found users, then turn its best-supported distribution moves into experiments for your stage."
   identity:
     avatar: avatars/treg-rea-growth.svg
-categories: [research, productivity]
+categories: [product, research]
 workspace:
   files:
     - source: assets/icon.png

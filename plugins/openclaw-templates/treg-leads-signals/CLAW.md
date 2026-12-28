@@ -6,7 +6,7 @@ agent:
   description: "Use treg to turn dated public hiring, funding, technology and discussion signals into a ranked list of newly relevant companies."
   identity:
     avatar: avatars/treg-leads-signals.svg
-categories: [research, productivity]
+categories: [sales, research]
 workspace:
   files:
     - source: assets/icon.png
