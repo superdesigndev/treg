@@ -6,10 +6,24 @@ source:
 limits: "Free account: 10 calls a minute, 1 at once. From the first $5 top-up: 300 calls a minute, 15 at once."
 pricing_url: https://extructapi.com/pricing
 proposed_capabilities:
+  airbnb.listing.detail: One Airbnb listing
+  airbnb.search.listings: Search Airbnb homes by place, dates and price
+  booking.hotel.detail: One Booking.com hotel
+  booking.search.hotels: Search Booking.com hotels by place and dates
+  app-store.reviews: List reviews for an App Store product
+  google-play.reviews: List reviews for a Google Play product
   google.maps.contacts: Get the emails, social profiles and named contacts of a Google Maps place
   places.detail: "Get a place's details, opening hours, scores and quotable review statements"
+  glassdoor.company.reviews: Reviews of a company on Glassdoor
+  indeed.search.jobs: Indeed job search results
 proposed_people_data:
+  airbnb.listing.detail: true
+  airbnb.search.listings: true
+  booking.hotel.detail: true
+  booking.search.hotels: true
   google.maps.contacts: true
+  glassdoor.company.reviews: false
+  indeed.search.jobs: true
 # Every 2xx answer states its charge in `meta.costUsd`. An empty search costs one request. A failed
 # call, such as a 404 for a video that does not exist, has no `meta` and is free.
 defaults:
@@ -294,55 +308,6 @@ endpoints:
     miss: {status: [404], ok_when: {path: response.data.comments, op: empty}, means: "no such video, or no comments on it"}
     docs_url: https://extructapi.com/docs/youtube/comments
 
-  - id: extructapi.instagram.user.profile
-    added: '2026-12-28'
-    capability: instagram.user.profile
-    scope: any_account
-    method: POST
-    path: /v1/tools/instagram/profile
-    name: "Instagram profile"
-    summary: "Get the bio, links, category, verification and follower counts of public Instagram profiles"
-    input:
-      bodyType: json
-      body:
-        targets: {type: array, items: {type: string}, required: false, minItems: 1, maxItems: 100, note: "usernames or profile URLs; required unless nextCursor is sent", example: ["nasa"]}
-        addProfileStatistics: {type: boolean, required: false, default: false, note: "adds average likes, comments and engagement rate"}
-        statisticsLimit: {type: integer, required: false, default: 12, min: 1, max: 100, note: "latest posts used for the statistics"}
-        fields: {type: array, items: {type: string}, required: false, note: 'fields to return; ["*"] returns all'}
-        nextCursor: {type: string, required: false, note: "from the last answer, sent alone; works for 60 minutes"}
-    test_request:
-      body: {targets: ["nasa"]}
-    price: {value: '0.0001', currency: USD, per: 1, unit: record, note: "a profile that does not exist is free"}
-    bill: {miss: free, free_when: {path: response.meta.costUsd, op: absent}}
-    reserve: {entities: {from: body.targets, max: 100}}
-    miss: {status: [404], ok_when: {path: response.data.records, op: empty}, means: "no such public profile"}
-    docs_url: https://extructapi.com/docs/instagram/profile
-
-  - id: extructapi.instagram.user.posts
-    added: '2026-12-28'
-    capability: instagram.user.posts
-    scope: any_account
-    method: POST
-    path: /v1/tools/instagram/profile-posts
-    name: "Instagram profile posts"
-    summary: "List the recent posts or reels of an Instagram profile, with caption, media, likes, comments and date"
-    input:
-      bodyType: json
-      body:
-        targets: {type: array, items: {type: string}, required: false, minItems: 1, maxItems: 1, note: "one username or profile URL; required unless nextCursor is sent", example: ["nasa"]}
-        type: {type: string, required: false, enum: [posts, reels], default: posts}
-        maxResults: {type: integer, required: false, default: 20, min: 1, max: 10000, note: "one call reads about 45 posts; nextCursor reads on", example: 10}
-        onlyNewerThan: {type: string, required: false, note: "a UTC date, or a relative time such as 7 days", example: "2026-01-31"}
-        onlyReels: {type: boolean, required: false, default: false}
-        fields: {type: array, items: {type: string}, required: false, note: 'fields to return; ["*"] returns all'}
-        nextCursor: {type: string, required: false, note: "from the last answer, sent alone; works for 60 minutes"}
-    test_request:
-      body: {targets: ["nasa"], maxResults: 1}
-    price: {value: '0.0001', currency: USD, per: 100, unit: post, round: up, note: "a profile that does not exist is free; one without a matching post is one request"}
-    reserve: {rows: {param: body.maxResults, default: {value: 20, source: docs}, max: 10000}}
-    miss: {status: [404], ok_when: {path: response.data.records, op: empty}, means: "no such public profile, or no post matches"}
-    docs_url: https://extructapi.com/docs/instagram/profile-posts
-
   - id: extructapi.trustpilot.business.reviews
     added: '2026-12-28'
     capability: trustpilot.business.reviews
@@ -372,22 +337,283 @@ endpoints:
     miss: {status: [404], ok_when: {path: response.data.reviews, op: empty}, means: "no such company, or no review matches"}
     docs_url: https://extructapi.com/docs/trustpilot/reviews
 
-  - id: extructapi.amazon.product.detail
+  - id: extructapi.yelp.business.reviews
     added: '2026-12-28'
-    capability: amazon.product.detail
+    capability: yelp.business.reviews
     scope: any_account
     method: POST
-    path: /v1/tools/amazon/product
-    name: "Amazon product"
-    summary: "Get an amazon.com product by ASIN: title, price, stock, seller, rating and review summary"
+    path: /v1/tools/yelp/reviews
+    name: "Yelp reviews"
+    summary: "List the Yelp reviews of a business with stars, text, date, author, votes and the owner's reply"
     input:
       bodyType: json
       body:
-        product: {type: string, required: true, note: "an ASIN or an amazon.com product link", example: "B09B8V1LZ3"}
-        zipCode: {type: string, required: false, default: "10001", note: "US ZIP code; Amazon sets price and stock for it"}
+        business: {type: string, required: false, note: "a Yelp alias, business ID or business URL; required unless nextCursor is sent", example: "ramen-ryoma-portland"}
+        maxResults: {type: integer, required: false, default: 20, min: 1, max: 10000, example: 10}
+        sortBy: {type: string, required: false, enum: [DATE_DESC, DATE_ASC, RATING_DESC, RATING_ASC, ELITES_DESC], default: DATE_DESC, note: "with query, the best match comes first instead"}
+        ratings: {type: array, items: {type: integer, min: 1, max: 5}, required: false, note: "star ratings to keep; all by default"}
+        languageCode: {type: string, required: false, default: en, note: "only reviews in this language come back"}
+        query: {type: string, required: false, note: "keep only reviews with these words"}
+        fields: {type: array, items: {type: string}, required: false, note: 'fields to return; ["*"] returns all'}
+        nextCursor: {type: string, required: false, note: "from the last answer, sent alone; works for 60 minutes"}
+    test_request:
+      body: {business: "ramen-ryoma-portland", maxResults: 1}
+    price: {value: '0.0001', currency: USD, per: 100, unit: review, round: up}
+    reserve: {rows: {param: body.maxResults, default: {value: 20, source: docs}, max: 10000}}
+    miss: {status: [404], ok_when: {path: response.data.reviews, op: empty}, means: "no such business, or no review matches"}
+    docs_url: https://extructapi.com/docs/yelp/reviews
+
+  - id: extructapi.glassdoor.company.reviews
+    added: '2026-12-28'
+    capability: glassdoor.company.reviews
+    scope: any_account
+    method: POST
+    path: /v1/tools/glassdoor/company-reviews
+    name: "Glassdoor company reviews"
+    summary: "List the Glassdoor reviews of an employer with ratings, pros, cons, job title and date, and the ratings of the whole company"
+    input:
+      bodyType: json
+      body:
+        employerUrl: {type: string, required: false, note: "Glassdoor page of the company; send one of employerUrl, employerId, employerQuery or nextCursor", example: "https://www.glassdoor.com/Overview/Working-at-Google-EI_IE9079.htm"}
+        employerId: {type: integer, required: false, note: "the number after IE or E in the Glassdoor link", example: 9079}
+        employerQuery: {type: string, required: false, note: "company name or website; reads the best match, so check the company in the answer", example: "shopify.com"}
+        strictDomainMatch: {type: boolean, required: false, default: true, note: "with a website in employerQuery, take only a company that shows this website"}
+        maxResults: {type: integer, required: false, default: 20, min: 1, max: 10000, example: 10}
+        sort: {type: string, required: false, enum: [DATE, RATING], default: DATE, note: "newest first, or 5 stars first"}
+        language: {type: string, required: false, default: eng, note: "three-letter code such as fra; one call reads one language"}
+        fields: {type: array, items: {type: string}, required: false, note: 'fields to return; ["*"] returns all'}
+        nextCursor: {type: string, required: false, note: "from the last answer, sent alone; works for 60 minutes"}
+    test_request:
+      body: {employerUrl: "https://www.glassdoor.com/Overview/Working-at-Google-EI_IE9079.htm", maxResults: 1}
+    price: {value: '0.0001', currency: USD, per: 100, unit: review, round: up}
+    reserve: {rows: {param: body.maxResults, default: {value: 20, source: docs}, max: 10000}}
+    miss: {status: [404], ok_when: {path: response.data.reviews, op: empty}, means: "no such company, or no review in this language"}
+    docs_url: https://extructapi.com/docs/glassdoor/reviews
+
+  - id: extructapi.indeed.search.jobs
+    added: '2026-12-28'
+    capability: indeed.search.jobs
+    domain: jobs
+    scope: any_account
+    method: POST
+    path: /v1/tools/indeed/jobs
+    name: "Search Indeed jobs"
+    summary: "Search Indeed job ads by keyword and place in 62 countries, with title, company, pay, location, dates and apply link"
+    input:
+      bodyType: json
+      body:
+        keyword: {type: string, required: false, note: "all jobs without it", example: "registered nurse"}
+        location: {type: string, required: false, note: "city, state or region; the whole country without it", example: "Austin, TX"}
+        country: {type: string, required: false, default: US, note: "two-letter code of the Indeed site, such as UK, DE or IN"}
+        maxResults: {type: integer, required: false, default: 20, min: 1, max: 10000, note: "Indeed ends a list after 500 to 900 jobs; sort date gives more", example: 10}
+        jobType: {type: string, required: false, enum: [fulltime, parttime, contract, temporary, internship]}
+        radius: {type: string, required: false, default: "35", note: "distance from location"}
+        radiusUnit: {type: string, required: false, enum: [miles, km], default: miles}
+        sort: {type: string, required: false, enum: [relevance, date], default: relevance}
+        fromDays: {type: string, required: false, note: "only jobs of the last days", example: "7"}
+        remote: {type: string, required: false, enum: [remote, hybrid]}
+        fields: {type: array, items: {type: string}, required: false, note: 'fields to return; ["*"] returns all'}
+        nextCursor: {type: string, required: false, note: "from the last answer, sent alone; works for 60 minutes"}
+    test_request:
+      body: {keyword: "registered nurse", location: "Austin, TX", maxResults: 1}
+    price: {value: '0.0001', currency: USD, per: 100, unit: result, round: up}
+    reserve: {rows: {param: body.maxResults, default: {value: 20, source: docs}, max: 10000}}
+    miss: {when: {path: response.data.jobs, op: empty}}
+    docs_url: https://extructapi.com/docs/indeed/jobs
+
+  - id: extructapi.airbnb.search.listings
+    added: '2026-12-28'
+    capability: airbnb.search.listings
+    scope: any_account
+    method: POST
+    path: /v1/tools/airbnb/search
+    name: "Search Airbnb"
+    summary: "Search Airbnb homes by place, dates, guests and price, with nightly price, rating, photos and coordinates"
+    input:
+      bodyType: json
+      body:
+        location: {type: string, required: false, note: "city, address or region; required unless latitude and longitude, or nextCursor, are sent", example: "Asheville, North Carolina"}
+        latitude: {type: number, required: false, min: -90, max: 90, note: "sent with longitude"}
+        longitude: {type: number, required: false, min: -180, max: 180}
+        checkIn: {type: string, required: false, note: "YYYY-MM-DD, sent with checkOut"}
+        checkOut: {type: string, required: false, note: "YYYY-MM-DD"}
+        adults: {type: integer, required: false, default: 1, min: 1}
+        children: {type: integer, required: false, default: 0}
+        minPrice: {type: number, required: false, note: "per night"}
+        maxPrice: {type: number, required: false, note: "per night"}
+        currency: {type: string, required: false, default: USD}
+        minBedrooms: {type: integer, required: false}
+        maxResults: {type: integer, required: false, default: 20, min: 1, max: 10000, example: 10}
+        fields: {type: array, items: {type: string}, required: false, note: 'fields to return; ["*"] returns all'}
+        nextCursor: {type: string, required: false, note: "from the last answer, sent alone; works for 60 minutes"}
+    test_request:
+      body: {location: "Asheville, North Carolina", maxResults: 1}
+    price: {value: '0.0001', currency: USD, per: 100, unit: result, round: up}
+    reserve: {rows: {param: body.maxResults, default: {value: 20, source: docs}, max: 10000}}
+    miss: {when: {path: response.data.results, op: empty}}
+    docs_url: https://extructapi.com/docs/airbnb/search
+
+  - id: extructapi.airbnb.listing.detail
+    added: '2026-12-28'
+    capability: airbnb.listing.detail
+    scope: any_account
+    method: POST
+    path: /v1/tools/airbnb/listing
+    name: "Airbnb listing"
+    summary: "Get an Airbnb listing by link or ID, with its type, capacity, amenities, rating, host and house rules, without a price"
+    input:
+      bodyType: json
+      body:
+        listing: {type: string, required: true, note: "an Airbnb listing URL or ID", example: "43615196"}
+        checkIn: {type: string, required: false, note: "YYYY-MM-DD, sent with checkOut; adds the cancellation policy"}
+        checkOut: {type: string, required: false, note: "YYYY-MM-DD"}
+        adults: {type: integer, required: false, default: 1, min: 1}
         fields: {type: array, items: {type: string}, required: false, note: 'fields to return; ["*"] returns all'}
     test_request:
-      body: {product: "B09B8V1LZ3"}
+      body: {listing: "43615196"}
     price: {value: '0.0001', currency: USD, per: 1, unit: call}
-    miss: {status: [404], means: "Amazon has no such product"}
-    docs_url: https://extructapi.com/docs/amazon/product
+    miss: {status: [404], means: "Airbnb has no such listing"}
+    docs_url: https://extructapi.com/docs/airbnb/listing
+
+  - id: extructapi.booking.search.hotels
+    added: '2026-12-28'
+    capability: booking.search.hotels
+    scope: any_account
+    method: POST
+    path: /v1/tools/booking/search
+    name: "Search Booking.com"
+    summary: "Search Booking.com hotels by place and dates, with price of the stay, stars, review score and link"
+    input:
+      bodyType: json
+      body:
+        search: {type: string, required: false, note: "city, region or country; required with checkIn and checkOut unless nextCursor is sent", example: "Lisbon"}
+        checkIn: {type: string, required: false, note: "YYYY-MM-DD, or relative to today", example: "60 days"}
+        checkOut: {type: string, required: false, note: "YYYY-MM-DD, or relative to today; after checkIn", example: "63 days"}
+        adults: {type: integer, required: false, default: 2, min: 1}
+        children: {type: integer, required: false, default: 0}
+        rooms: {type: integer, required: false, default: 1, min: 1}
+        currency: {type: string, required: false, note: "three-letter code", example: "USD"}
+        filterReviewScore: {type: string, required: false, enum: ["5+", "6+", "7+", "8+", "9+"]}
+        filterStarRating: {type: array, items: {type: integer, min: 1, max: 5}, required: false}
+        sortBy: {type: string, required: false, enum: [relevance, recommended, rating_highest, guest_rating, price_lowest, distance, stars_highest, stars_lowest], default: relevance}
+        language: {type: string, required: false, default: en-us}
+        maxResults: {type: integer, required: false, default: 20, min: 1, max: 10000, note: "Booking.com lists about 1,100 hotels for one place at most", example: 10}
+        fields: {type: array, items: {type: string}, required: false, note: 'fields to return; ["*"] returns all'}
+        nextCursor: {type: string, required: false, note: "from the last answer, sent alone; works for 60 minutes"}
+    test_request:
+      body: {search: "Lisbon", checkIn: "60 days", checkOut: "63 days", maxResults: 1}
+    price: {value: '0.0001', currency: USD, per: 100, unit: result, round: up}
+    reserve: {rows: {param: body.maxResults, default: {value: 20, source: docs}, max: 10000}}
+    miss: {status: [404], ok_when: {path: response.data.results, op: empty}, means: "Booking.com does not know the place, or no hotel matches"}
+    docs_url: https://extructapi.com/docs/booking/search
+
+  - id: extructapi.booking.hotel.detail
+    added: '2026-12-28'
+    capability: booking.hotel.detail
+    scope: any_account
+    method: POST
+    path: /v1/tools/booking/hotel
+    name: "Booking.com hotel"
+    summary: "Get a Booking.com hotel by link or ID, with address, stars, scores by topic and facilities, and prices and free rooms for given dates"
+    input:
+      bodyType: json
+      body:
+        hotel: {type: string, required: true, note: "a Booking.com hotel ID or URL; the ID is safer", example: "39147"}
+        checkIn: {type: string, required: false, note: "YYYY-MM-DD, or relative to today; sent with checkOut, it adds prices and free rooms", example: "60 days"}
+        checkOut: {type: string, required: false, note: "YYYY-MM-DD, or relative to today", example: "63 days"}
+        adults: {type: integer, required: false, default: 2, min: 1}
+        children: {type: integer, required: false, default: 0}
+        rooms: {type: integer, required: false, default: 1, min: 1}
+        currency: {type: string, required: false, note: "three-letter code", example: "USD"}
+        language: {type: string, required: false, default: en-us}
+        fields: {type: array, items: {type: string}, required: false, note: 'fields to return; ["*"] returns all'}
+    test_request:
+      body: {hotel: "39147"}
+    price: {value: '0.0001', currency: USD, per: 1, unit: call}
+    miss: {status: [404], means: "Booking.com has no such hotel"}
+    docs_url: https://extructapi.com/docs/booking/hotel
+
+  - id: extructapi.tripadvisor.business.reviews
+    added: '2026-12-28'
+    capability: tripadvisor.business.reviews
+    scope: any_account
+    method: POST
+    path: /v1/tools/tripadvisor/reviews
+    name: "Tripadvisor reviews"
+    summary: "List the Tripadvisor reviews of a hotel, restaurant or attraction with stars, title, text, date, author and owner response"
+    input:
+      bodyType: json
+      body:
+        business: {type: string, required: false, note: "a Tripadvisor URL or location ID; required unless nextCursor is sent", example: "195144"}
+        maxResults: {type: integer, required: false, default: 20, min: 1, max: 10000, example: 10}
+        language: {type: string, required: false, default: all, note: "a language code such as en"}
+        rating: {type: array, items: {type: integer, min: 1, max: 5}, required: false, note: "star ratings to keep; all by default"}
+        tripType: {type: array, items: {type: string, enum: [Business, Couples, Family, Friends, Solo]}, required: false}
+        sortBy: {type: string, required: false, enum: [recent, detailed, highest], default: recent}
+        since: {type: string, required: false, note: "YYYY-MM-DD; needs sortBy recent"}
+        searchQuery: {type: string, required: false, note: "keep only reviews with these words"}
+        fields: {type: array, items: {type: string}, required: false, note: 'fields to return; ["*"] returns all'}
+        nextCursor: {type: string, required: false, note: "from the last answer, sent alone; works for 60 minutes"}
+    test_request:
+      body: {business: "195144", maxResults: 1}
+    price: {value: '0.0001', currency: USD, per: 100, unit: review, round: up}
+    reserve: {rows: {param: body.maxResults, default: {value: 20, source: docs}, max: 10000}}
+    miss: {status: [404], ok_when: {path: response.data.reviews, op: empty}, means: "no such business, or no review matches"}
+    docs_url: https://extructapi.com/docs/tripadvisor/reviews
+
+  - id: extructapi.app-store.reviews
+    added: '2026-12-28'
+    capability: app-store.reviews
+    scope: any_account
+    method: POST
+    path: /v1/tools/app-store/reviews
+    name: "App Store reviews"
+    summary: "List the App Store reviews of an app in one country with stars, title, text, date, version and developer reply"
+    input:
+      bodyType: json
+      body:
+        apps: {type: array, items: {type: string}, required: false, minItems: 1, maxItems: 1, note: "one app ID or App Store link; required unless nextCursor is sent", example: ["324684580"]}
+        countries: {type: array, items: {type: string}, required: false, minItems: 1, maxItems: 1, default: [us], note: "one two-letter country code"}
+        maxResults: {type: integer, required: false, default: 20, min: 1, max: 10000, example: 10}
+        sort: {type: string, required: false, enum: [mostRecent, mostHelpful, highestRating, lowestRating], default: mostRecent}
+        sinceDate: {type: string, required: false, note: "keep reviews from this date on", example: "2026-01-31"}
+        untilDate: {type: string, required: false, note: "keep reviews up to this date"}
+        keywords: {type: array, items: {type: string}, required: false, note: "keep reviews with at least one of these words"}
+        developerReply: {type: string, required: false, enum: [any, with, without], default: any}
+        fields: {type: array, items: {type: string}, required: false, note: 'fields to return; ["*"] returns all'}
+        nextCursor: {type: string, required: false, note: "from the last answer, sent alone; works for 60 minutes"}
+    test_request:
+      body: {apps: ["324684580"], maxResults: 1}
+    price: {value: '0.0001', currency: USD, per: 100, unit: review, round: up}
+    reserve: {rows: {param: body.maxResults, default: {value: 20, source: docs}, max: 10000}}
+    miss: {status: [404], ok_when: {path: response.data.reviews, op: empty}, means: "no such app, or no review matches"}
+    docs_url: https://extructapi.com/docs/app-store/reviews
+
+  - id: extructapi.google-play.reviews
+    added: '2026-12-28'
+    capability: google-play.reviews
+    scope: any_account
+    method: POST
+    path: /v1/tools/google/play/reviews
+    name: "Google Play reviews"
+    summary: "List the Google Play reviews of an app in one language with stars, text, date, version, helpful votes and developer reply"
+    input:
+      bodyType: json
+      body:
+        apps: {type: array, items: {type: string}, required: false, minItems: 1, maxItems: 1, note: "one package name or Google Play link; required unless nextCursor is sent", example: ["com.spotify.music"]}
+        languages: {type: array, items: {type: string}, required: false, minItems: 1, maxItems: 1, default: [en], note: "one language code"}
+        country: {type: string, required: false, default: us, note: "two-letter country code"}
+        maxResults: {type: integer, required: false, default: 20, min: 1, max: 10000, example: 10}
+        sort: {type: string, required: false, enum: [newest, relevant], default: newest}
+        sinceDate: {type: string, required: false, note: "keep reviews from this date on", example: "2026-01-31"}
+        untilDate: {type: string, required: false, note: "keep reviews up to this date"}
+        keywords: {type: array, items: {type: string}, required: false, note: "keep reviews with at least one of these words"}
+        developerReply: {type: string, required: false, enum: [any, with, without], default: any}
+        fields: {type: array, items: {type: string}, required: false, note: 'fields to return; ["*"] returns all'}
+        nextCursor: {type: string, required: false, note: "from the last answer, sent alone; works for 60 minutes"}
+    test_request:
+      body: {apps: ["com.spotify.music"], maxResults: 1}
+    price: {value: '0.0001', currency: USD, per: 100, unit: review, round: up}
+    reserve: {rows: {param: body.maxResults, default: {value: 20, source: docs}, max: 10000}}
+    miss: {status: [404], ok_when: {path: response.data.reviews, op: empty}, means: "no such app, or no review matches"}
+    docs_url: https://extructapi.com/docs/google-play/reviews

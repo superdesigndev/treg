@@ -5143,7 +5143,7 @@ EXTRUCTAPI = OAuthProvider(
     scopes={},
     client_id_setting="", client_secret_setting="",
     category="Social media",
-    summary="Google Maps, Reddit, TikTok, YouTube, Instagram, Trustpilot and Amazon data as JSON.",
+    summary="Reviews, places, jobs, stays, comments and transcripts from 13 sites as JSON.",
     base_url="https://extructapi.com/api",
     docs_url="https://extructapi.com/docs",
     probe_path="/v1/usage",  # free; an invalid key gets 401 invalid_api_key
