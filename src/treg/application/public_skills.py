@@ -42,10 +42,6 @@ def named(name: str) -> Skill | None:
     return _skills.get(name)
 
 
-def match(query: str) -> Skill | None:
-    return domain.match(query, _skills.values())
-
-
 def reset(*skills: Skill) -> None:
     global _skills
     _skills = {skill.name: skill for skill in skills}
