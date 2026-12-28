@@ -255,11 +255,13 @@ responses on all four paths and checks that retired calls never reach a provider
   descriptor and submission. Native audio and submissions that already finished omit it.
 - Team `call` and `call_media` lift `X-Treg-Opted-Out-Rows` into `opted_out_rows`: the rows the
   people opt-out took out of the answer ([suppression](suppression.md#enforce-mode)).
-  For a static catalog poll, the receipt directs the agent to wait `retry_after_s` when present
-  and pass the submission's `call_id` to `task_status`. Routed submissions use the parent ID.
+  For a static catalog poll, the receipt suggests `task_status` with the submission's `call_id`
+  and `wait_seconds=25`, or a single check after `retry_after_s`. Routed submissions use the parent ID.
   The receipt also carries `poll_call` JSON as a fallback. A dynamic poll URL has its own
   guidance because it requires a matching team tool.
-- `task_status` requires `treg:call` and polls once via `application.tasks.look`. Each check
+- `task_status` requires `treg:call` and checks immediately via `application.tasks.look`.
+  By default it checks once. With `wait_seconds` (clamped to 0-30), the server repeats
+  only [free owned polls](tasks.md#team-mcp) while the task is pending. Each check
   counts against daily call limits. Checking an owned catalog task costs no treg credit and
   can settle or release the original hold. Providers bill polls on the team's own key.
   `poll_cost_usd` reports only a nonzero charge for the poll itself.
@@ -275,8 +277,9 @@ responses on all four paths and checks that retired calls never reach a provider
   `call_result` suggests `task_status` for a visible, pollable task. A routed 202 keeps the
   parent ID for checking progress and never returns a later terminal answer under that ID.
 - The best-effort `mcp_task_status_called` event records the outcome, endpoint ID, submission
-  (`call_ref`) and poll (`poll_call_id`) call IDs, retryability, whether the reply omitted the result or has a URL or fetch call,
-  whether the poll charged, and duration.
+  (`call_ref`) and last poll (`poll_call_id`) call IDs, retryability, whether the reply omitted
+  the result or has a URL or fetch call, whether the poll charged, the requested wait after
+  clamping (`wait_seconds`), check count (`polls`) and duration. It fires once per tool call.
 - `call_media` sends an empty `X-Treg-Hints` to opt out of invitations. `call` accepts
   `review`, `mark` and `feedback` invitations with `treg:catalog`. The `custom` kind asks for no
   tool and is available on every scope. See [feedback](feedback.md).
@@ -410,7 +413,7 @@ provider, never set the caller, its address or its attribution. Both call tools 
 with `call_variant.split` before building the URL. `_route_headers` turns route variants into
 `X-Treg-Route`. A sponsored variant reaches `mcp_calls.call` as `variant` and uses the same
 forward as `/call/` (`sponsored_forward.forward`). `task_status` calls
-`application.tasks.look` directly, sharing the task lookup and single `run_call` poll with
+`application.tasks.look` directly, sharing each lookup and `run_call` poll with
 `GET /tasks/{call_id}`. It passes the member, network `Origin`, `ClientInfo` and `CallOptions`
 from the MCP connection, including metadata and end user. The account, feedback and history tools
 (`balance`, `my_tools`, `resources_list`, `call_result`, `review`, `mark`, `feedback`,

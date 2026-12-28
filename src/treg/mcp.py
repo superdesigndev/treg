@@ -4201,9 +4201,14 @@ def _apply_opted_out_receipt(out: dict[str, Any], r: httpx.Response) -> None:
         out["opted_out_rows"] = int(removed)
 
 
-def _task_poll_instruction(call_id: str, delay: float | None) -> str:
+def _task_poll_instruction(call_id: str, delay: float | None, *, server_wait: bool = True) -> str:
+    if server_wait:
+        hint = f"Call task_status(call_id={call_id!r}, wait_seconds=25) to wait on the server."
+        if delay is not None:
+            hint += f" For a single check, wait {delay} seconds first."
+        return hint
     wait = f"Wait {delay} seconds, then call" if delay is not None else "Call"
-    return f"{wait} task_status(call_id={call_id!r})"
+    return f"{wait} task_status(call_id={call_id!r}) again."
 
 
 def _catalog_call_args(endpoint_id: str, method: str, query: tuple[tuple[str, str], ...],
@@ -4270,7 +4275,7 @@ def _apply_async_receipt(out: dict[str, Any], r: httpx.Response, document: Any,
     call_id = out.get("call_id")
     use_task_status = poll_ep is not None and bool(call_id)
     if use_task_status:
-        hint = _task_poll_instruction(call_id, task.get("retry_after_s")) + "; repeat while its state is pending."
+        hint = _task_poll_instruction(call_id, task.get("retry_after_s")) + " Follow the next hint while pending."
     elif "poll_call" in task:
         delay = task.get("retry_after_s")
         hint = "Pass the decoded poll_call JSON as arguments to call."
@@ -5754,6 +5759,8 @@ async def call_result(ctx: Context, call_id: str = "", limit: int = 10, offset: 
 
 _CALL_ID_MAX = 128
 _TASK_DETAIL_BYTES = 2 * 1024
+_TASK_MAX_WAIT_SECONDS = 30
+_TASK_MIN_POLL_SECONDS = 2.0
 
 
 def _cap_task_detail(detail: Any) -> Any:
@@ -5822,7 +5829,7 @@ def _task_status_lookup_error(call_id: str, status: int, body: dict, headers: Ma
     if status in (429, 503):
         delay = tasks_app._retry_delay(headers.get("Retry-After")) or tasks_app.DEFAULT_INTERVAL_S
         out["retry_after_s"] = delay
-        hint = _task_poll_instruction(call_id, delay) + " again."
+        hint = _task_poll_instruction(call_id, delay, server_wait=False)
     body, refusal_hint = _payment_refusal(status, headers, body)
     detail = body.get("detail")
     if isinstance(detail, dict):
@@ -5849,7 +5856,7 @@ def _task_status_view(call_id: str, looked: tasks_app.TaskLook) -> TaskStatusOut
     retryable = (error.get("retryable") and not capped) or (
         error.get("by") == "provider" and error.get("http_status") == 429)
     if state == "pending" or retryable:
-        out["retry_after_s"] = view["retry_after"]
+        out["retry_after_s"] = view.get("retry_after") or _TASK_MIN_POLL_SECONDS
     if state == "failed":
         out["billed"] = view["billed"]
     response = view.get("response") or {}
@@ -5890,7 +5897,8 @@ def _task_status_view(call_id: str, looked: tasks_app.TaskLook) -> TaskStatusOut
     else:
         hint = _task_artifact_hint(result_url, fetch_call, ttl_note)
     if "retry_after_s" in out:
-        hint = _task_poll_instruction(call_id, out["retry_after_s"]) + " again."
+        hint = _task_poll_instruction(call_id, out["retry_after_s"],
+                                      server_wait=state == "pending" and looked.free_owned_poll)
     if hint:
         out["hint"] = hint
     if ttl_note:
@@ -5904,8 +5912,11 @@ def _task_status_view(call_id: str, looked: tasks_app.TaskLook) -> TaskStatusOut
     return out
 
 
-async def _task_status_impl(call_id: str, ctx: Context) -> TaskStatusOut:
+async def _task_status_impl(call_id: str, ctx: Context, wait_seconds: int = 0) -> TaskStatusOut:
     started = time.monotonic()
+    wait_seconds = max(0, min(wait_seconds, _TASK_MAX_WAIT_SECONDS))
+    deadline = started + wait_seconds
+    polls = 1
     token = ""
     slug = None
     outcome = "error"
@@ -5935,13 +5946,27 @@ async def _task_status_impl(call_id: str, ctx: Context) -> TaskStatusOut:
         origin = Origin(ip=_caller_ip.get(), asn=_caller_asn.get())
         client = _client_info(token, client_name="mcp", invites=False)
         options = CallOptions(meta=_inbound_meta(ctx).get("X-Treg-Meta"), end_user=_caller_end_user.get())
-        looked = await tasks_app.look(call_id, caller, _app().state.http, origin=origin, client=client,
-                                      options=options, traffic=None)
-        matched_call_id = call_id
-        poll_call_id = looked.call_ref
-        out = _task_status_view(call_id, looked)
+        while True:
+            looked = await tasks_app.look(call_id, caller, _app().state.http, origin=origin, client=client,
+                                          options=options, traffic=None)
+            matched_call_id = call_id
+            poll_call_id = looked.call_ref
+            status = _task_status_view(call_id, looked)
+            stored_ref, routed = looked.stored_ref, looked.routed
+            if not wait_seconds or status["state"] != "pending" or not looked.free_owned_poll:
+                break
+            del looked
+            remaining = deadline - time.monotonic()
+            if remaining < _TASK_MIN_POLL_SECONDS:
+                break
+            step = min(remaining, max(_TASK_MIN_POLL_SECONDS, status.get("retry_after_s") or 0))
+            await asyncio.sleep(step)
+            if polls == 1:
+                options = replace(options, free_owned_poll_only=True)
+            polls += 1
+        out = status
         outcome = f"error:{out['error']}" if "error" in out else out["state"]
-        return _fit_task_status(out, _result_envelope_bytes(ctx), stored_ref=looked.stored_ref, routed=looked.routed)
+        return _fit_task_status(out, _result_envelope_bytes(ctx), stored_ref=stored_ref, routed=routed)
     except tasks_app.TaskNotFound:
         outcome = "http:404"
         hint = ("Use the call_id from the call or call_media reply instead of async_task.task_id. "
@@ -5982,6 +6007,8 @@ async def _task_status_impl(call_id: str, ctx: Context) -> TaskStatusOut:
                 "endpoint_id": out.get("endpoint_id"),
                 "call_ref": matched_call_id,
                 "poll_call_id": poll_call_id,
+                "wait_seconds": wait_seconds,
+                "polls": polls,
                 "retryable": out["state"] == "error" and "retry_after_s" in out,
                 "result_omitted": out.get("result_omitted", False),
                 "has_result_url": "result_url" in out,
@@ -5995,18 +6022,21 @@ async def _task_status_impl(call_id: str, ctx: Context) -> TaskStatusOut:
 
 @mcp.tool(
     description=(
-        "Check an async task once using the call_id returned by call or call_media. "
+        "Check an async task using the call_id returned by call or call_media. "
+        "wait_seconds=0 (default) checks once immediately. Without local sleep, use wait_seconds=25 "
+        f"(1-{_TASK_MAX_WAIT_SECONDS}) to wait on the server until the task finishes or the wait expires. "
+        "Only free owned catalog polls repeat. "
         "Each check counts against daily call limits. Checking an owned catalog task carries no treg charge "
         "and can settle the original hold. Your provider bills own-key polls. poll_cost_usd appears only "
-        "if treg billed the poll itself. While pending, wait retry_after_s seconds before checking again. "
+        "if treg billed the poll itself. While pending, follow the hint. "
         "On success, read result, download result_url or pass the decoded fetch_call JSON to call. "
         "Use call_result to re-read a stored answer."
     ),
     annotations=_TASK_STATUS,
     structured_output=True,
 )
-async def task_status(call_id: str, ctx: Context) -> Annotated[CallToolResult, TaskStatusOut]:
-    out = jsontext.scrub_surrogates(await _task_status_impl(call_id, ctx))
+async def task_status(call_id: str, ctx: Context, wait_seconds: int = 0) -> Annotated[CallToolResult, TaskStatusOut]:
+    out = jsontext.scrub_surrogates(await _task_status_impl(call_id, ctx, wait_seconds))
     return CallToolResult(content=[TextContent(type="text", text=jsontext.dumps(out, indent=2))],
                           structuredContent=out)
 
