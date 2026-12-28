@@ -26,7 +26,7 @@ from .. import audit, crypto, email as email_sender, ratestore
 from ..application.onboard import demo as demo_seed
 from ..application.onboard import first_run
 from ..infra import db as database
-from ..infra import turnstile
+from ..infra import google_id_token, turnstile
 from ..config import get_settings
 from ..domain.identity import session as sess
 from ..domain.identity import mcp_oauth
@@ -658,6 +658,7 @@ async def start_google_login(cli: str, callback_base: Callable[[], str]) -> Soci
 
 async def _social_identity_proven(
     email: str, state: str, door: str, entry_surface: str, account_created_at: str = "",
+    client: str = "",
 ) -> SocialLoginProof | SocialCheckPending:
     """Sign in a verified user now. An address no verified user holds yet waits for the browser
     check, because its first proof is where signup credit is decided."""
@@ -672,14 +673,14 @@ async def _social_identity_proven(
                     "door": door,
                     "login": crypto.encrypt(json.dumps({
                         "email": email, "state": state, "entry_surface": entry_surface,
-                        "account_created_at": account_created_at,
+                        "account_created_at": account_created_at, "client": client,
                     })),
                 }, HANDSHAKE_TTL)
                 await db.commit()
                 return SocialCheckPending(nonce=nonce)
             await db.commit()
     return await _provision_social_user(email, state, door, entry_surface,
-                                        account_created_at=account_created_at)
+                                        account_created_at=account_created_at, client=client)
 
 
 async def social_check_door(nonce: str) -> str | None:
@@ -709,7 +710,8 @@ async def finish_social_check(nonce: str, captcha_token: str, client_ip: str) ->
         action=SOCIAL_TURNSTILE_ACTION, refuse=False)
     return await _provision_social_user(
         login["email"], login["state"], kept["door"], login["entry_surface"],
-        account_created_at=login["account_created_at"], captcha=captcha, promo_eligible=promo_eligible)
+        account_created_at=login["account_created_at"], captcha=captcha, promo_eligible=promo_eligible,
+        client=login.get("client", ""))
 
 
 async def _provision_social_user(
@@ -971,6 +973,39 @@ async def complete_google_login(
         print(f"[auth] google callback error: {exc}")  # keep internals server-side, not in the response
         raise SocialLoginError("callback_failed") from exc
     return await _social_identity_proven(email, state, "google", entry_surface)
+
+
+def start_google_one_tap() -> tuple[str, str]:
+    """(client id, nonce) for one prompt. The browser keeps the nonce in a cookie and Google signs it
+    into the ID token, so a token from another browser cannot sign this one in."""
+    s = get_settings()
+    if not (s.google_one_tap and s.google_client_id):
+        raise SocialLoginError("one_tap_off")
+    return s.google_client_id, crypto.new_token()
+
+
+async def complete_google_one_tap(
+    client_factory: Callable[[], Any], credential: str, cookie_nonce: str, *, entry_surface: str = "",
+) -> SocialLoginProof | SocialCheckPending:
+    s = get_settings()
+    if not (s.google_one_tap and s.google_client_id):
+        raise SocialLoginError("one_tap_off")
+    if not cookie_nonce:
+        raise SocialLoginError("bad_state")
+    try:
+        claims = await google_id_token.verify(client_factory(), credential, client_id=s.google_client_id)
+    except google_id_token.InvalidIdToken as exc:
+        raise SocialLoginError("bad_state") from exc
+    except google_id_token.KeysUnavailable as exc:
+        logging.getLogger("treg").warning("event=google_keys_unavailable error=%s", exc)
+        raise SocialLoginError("callback_failed") from exc
+    if not hmac.compare_digest(str(claims.get("nonce") or "").encode(), cookie_nonce.encode()):
+        raise SocialLoginError("bad_state")
+    if not claims.get("email"):
+        raise SocialLoginError("google_no_email")
+    if claims.get("email_verified") is not True:
+        raise SocialLoginError("google_unverified_email")
+    return await _social_identity_proven(claims["email"], "", "google", entry_surface, client="one_tap")
 
 
 async def current_identity(x_treg_token: str, session_cookie: str) -> CurrentIdentity:

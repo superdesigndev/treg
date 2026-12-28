@@ -93,15 +93,15 @@ _CSP_SOURCES = {
     "default-src": "'self'",
     "script-src": "'self' {analytics} https://*.posthog.com https://widget.intercom.io "
                   "https://js.intercomcdn.com https://challenges.cloudflare.com https://cdn.jsdelivr.net "
-                  "https://www.googletagmanager.com",
-    "style-src": "'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.jsdelivr.net",
+                  "https://www.googletagmanager.com https://accounts.google.com/gsi/client",
+    "style-src": "'self' 'unsafe-inline' https://accounts.google.com/gsi/style https://fonts.googleapis.com https://cdn.jsdelivr.net",
     "font-src": "'self' data: https://fonts.gstatic.com https://js.intercomcdn.com https://fonts.intercomcdn.com",
     "img-src": "'self' data: blob: https:",
     "media-src": "'self' blob: https:",
     "connect-src": "'self' {analytics} https://*.posthog.com https://*.intercom.io wss://*.intercom.io "
                    "https://*.intercomcdn.com https://*.google-analytics.com https://*.googletagmanager.com "
-                   "https://challenges.cloudflare.com https://cdn.jsdelivr.net",
-    "frame-src": "'self' https://challenges.cloudflare.com https://www.youtube.com https://www.youtube-nocookie.com "
+                   "https://challenges.cloudflare.com https://cdn.jsdelivr.net https://accounts.google.com/gsi/",
+    "frame-src": "'self' https://accounts.google.com/gsi/ https://challenges.cloudflare.com https://www.youtube.com https://www.youtube-nocookie.com "
                  "https://*.intercom.io https://intercom-sheets.com",
     "worker-src": "'self' blob:",
     "object-src": "'none'",

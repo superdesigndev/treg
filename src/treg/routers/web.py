@@ -3491,7 +3491,12 @@ async def landing(request: Request, treg_session: str = Cookie(default=""),
             # so PostHog records the exposure (sitetrack.js).
             ab = json.dumps({k: v for k, v in bootstrap.items() if k != "assigned"}).replace("<", "\\u003c")
             html = html.replace("</head>", f"<script>window.__tregExperiment={ab}</script>\n</head>", 1)
-        resp = HTMLResponse(html, headers={"Cache-Control": "private, no-store", "Vary": "Cookie"})
+        headers = {"Cache-Control": "private, no-store", "Vary": "Cookie"}
+        settings = get_settings()
+        if settings.google_one_tap and settings.google_client_id and not signed_in:
+            html = html.replace("</body>", '<script src="/media/one-tap.js" defer></script>\n</body>', 1)
+            headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+        resp = HTMLResponse(html, headers=headers)
         if bootstrap and bootstrap.get("assigned"):
             resp.set_cookie(_HOME_COOKIE, arm, max_age=90 * 86400, path="/", samesite="lax",
                             secure=_is_https(request))

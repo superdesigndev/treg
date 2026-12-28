@@ -1541,6 +1541,10 @@ class Settings(BaseSettings):
     # its capability needs, so the two never share a consent screen.
     google_client_id: str = ""
     google_client_secret: str = ""
+    # Offer Google One Tap on the homepage to signed-out desktop visitors in the `test` arm of the
+    # PostHog flag `google-one-tap`. The client above must list <public_url> as an authorized
+    # JavaScript origin first; without it Google shows no prompt.
+    google_one_tap: bool = False
     # Product analytics (dashboard onboarding + Try-it). Empty key = OFF, so self-hosted treg instances
     # send nothing — only a deployment that sets TREG_POSTHOG_KEY reports. The key is a PUBLIC posthog
     # ingestion key (safe to expose to the browser); host defaults to EU cloud.

@@ -150,6 +150,8 @@ _CONTROL_ROUTE_KEYS: frozenset[RouteKey] = frozenset({
     ('/auth/github/callback', ('GET',), 'auth_github_callback'),
     ('/auth/google', ('GET',), 'auth_google'),
     ('/auth/google/callback', ('GET',), 'auth_google_callback'),
+    ('/auth/google/one-tap/start', ('POST',), 'auth_google_one_tap_start'),
+    ('/auth/google/one-tap/callback', ('POST',), 'auth_google_one_tap_callback'),
     ('/auth/social/check', ('GET',), 'auth_social_check_page'),
     ('/auth/social/check', ('POST',), 'auth_social_check'),
     ('/auth/cli/start', ('POST',), 'auth_cli_start'),

@@ -46,10 +46,13 @@ sources:
   - tests/test_token_revocation.py
   - src/treg/routers/auth.py
   - src/treg/infra/turnstile.py
+  - src/treg/infra/google_id_token.py
+  - src/treg/web/media/one-tap.js
   - src/treg/client_ip.py
   - tests/test_client_ip.py
   - src/treg/web/captcha.js
   - tests/test_turnstile.py
+  - tests/test_google_one_tap.py
   - frontend/tests/captcha.test.ts
   - src/treg/routers/orgs.py
   - src/treg/routers/resources.py
@@ -249,6 +252,12 @@ name, so nothing gates on it. Scoping a detected agent means minting it a token.
   GitHub, the account age in days. `TREG_TURNSTILE_SOCIAL=false` skips the check on both social doors
   (a new address signs in at once with credit, its log line reads `captcha=-`) while the email door
   keeps its own.
+- **Google One Tap** (`TREG_GOOGLE_ONE_TAP`, off by default) is the Google door without the redirect:
+  `/media/one-tap.js` on the homepage posts Google's ID token to `/auth/google/one-tap/callback`,
+  which verifies it (`infra/google_id_token.py`) and then takes the same social check and credit rules.
+  The token's nonce must match the browser's `treg_one_tap` cookie, or a cross-site form could sign a
+  visitor in as someone else. Both arms of the `google-one-tap` flag are exposed when the prompt is
+  due, not on page load, so the arms compare visitors who would have seen it.
 - **GitHub account age on the device flow.** `treg login --github` passes no browser, so no
   Turnstile: a new address gets credit only when the GitHub account is at least
   `TREG_GITHUB_DEVICE_MIN_ACCOUNT_AGE_DAYS` old (default 30, 0 = any); younger or undated accounts
