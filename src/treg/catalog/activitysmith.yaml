@@ -1,0 +1,448 @@
+# unverified: every write endpoint delivers to the real iPhones and iPads paired with the connected
+# account, so only the two reads carry a test_request.
+#
+# ActivitySmith reaches the user on their own phone. It sends only to devices paired with the key's
+# account, so every endpoint is scope own_account and is included in that account's plan.
+#
+# The usual flows:
+#   - an event: notification.send, then notification.replace or notification.dismiss with the
+#     `notification_id` it returned;
+#   - something in progress: live_activity.set with one stable `stream_key` per task, again for every
+#     change, then live_activity.end;
+#   - a number to keep in view: widget.metric.set one time for its label and format, then
+#     widget.value.set for every new value;
+#   - a decision before a risky step: approval.request, then approval.get with `wait` and the returned
+#     `approval.id` until `approval.status` is no longer `pending`. Only `approved` means go ahead.
+#     To show the work, approval.screenshot.upload first and pass each `screenshot.id` in `screenshots`.
+#
+# DELIBERATELY ABSENT: POST /live-activity/start, /update and /end. They are the older manual
+# lifecycle, and PUT and DELETE /live-activity/stream/{stream_key} do the same job with one key.
+provider: activitysmith
+source:
+  docs: https://activitysmith.com/docs/api-reference/introduction
+  openapi: https://activitysmith.com/openapi.json
+  curated: 2026-12-04
+
+limits: "per account: 60 requests a minute for Push Notifications, 60 for the App Icon Badge, 300 for Live Activities, 300 for widget metrics, 30 for approval requests, 30 for approval screenshots and 120 for approval checks and cancellations together"
+pricing_url: https://activitysmith.com/pricing
+defaults:
+  provenance: {source: docs, source_url: 'https://activitysmith.com/pricing', checked: '2026-12-04', confidence: documented}
+  price: {value: '0', currency: USD, unit: call, note: "included with the connected account's ActivitySmith plan or free trial"}
+
+proposed_capabilities:
+  activitysmith.notification.send: "Send a Push Notification to your iPhone and iPad"
+  activitysmith.notification.replace: "Replace a Push Notification you already sent"
+  activitysmith.notification.dismiss: "Clear a Push Notification from your devices"
+  activitysmith.live_activity.set: "Start or update a Live Activity on your Lock Screen"
+  activitysmith.live_activity.end: "End a Live Activity"
+  activitysmith.widget.metric.set: "Create a Lock Screen Widget metric or change its format"
+  activitysmith.widget.value.set: "Update the number a Lock Screen Widget shows"
+  activitysmith.approval.request: "Ask for your approval before a risky step"
+  activitysmith.approval.screenshot.upload: "Upload a screenshot to show with an approval"
+  activitysmith.approval.get: "Wait for your decision on an approval"
+  activitysmith.approval.cancel: "Withdraw an approval that is no longer needed"
+  activitysmith.badge.set: "Set the number on the app icon"
+  activitysmith.devices.list: "List the iPhones and iPads paired with your account"
+proposed_people_data:
+  activitysmith.devices.list: true
+
+endpoints:
+  - id: activitysmith.account.identity
+    added: '2026-12-04'
+    kind: account
+    capability: account.identity
+    platform: account
+    scope: own_account
+    method: GET
+    path: /account
+    name: "Check an ActivitySmith key's plan, trial and sending status"
+    summary: "Check the ActivitySmith account a key belongs to: its plan, trial days left and whether it can send"
+    note: "When `can_send` is false, notifications, Live Activities and widget values are paused until the account upgrades at `upgrade_url`."
+    test_request: {queryParams: {}}
+    docs_url: https://activitysmith.com/docs/api-reference/endpoint/account
+
+  - id: activitysmith.activitysmith.devices.list
+    added: '2026-12-04'
+    kind: utility
+    capability: activitysmith.devices.list
+    platform: activitysmith
+    scope: own_account
+    method: GET
+    path: /account/devices
+    name: "List the iPhones and iPads paired with ActivitySmith"
+    summary: "List the iPhones and iPads paired with your ActivitySmith account, with owner, name, iOS version and app version"
+    note: "An empty list means no device is paired: install the ActivitySmith app and sign in. A key limited to Channels gets a 403 here."
+    input:
+      queryParams:
+        limit: {type: integer, required: false, default: 100, min: 1, max: 100, example: 10}
+        offset: {type: integer, required: false, default: 0, min: 0, note: "`meta.next_offset` from the previous page", example: 0}
+        include_inactive: {type: boolean, required: false, default: false, note: "true also returns unpaired devices", example: false}
+    test_request: {queryParams: {limit: 1}}
+    docs_url: https://activitysmith.com/docs/api-reference/endpoint/account-devices
+
+  - id: activitysmith.activitysmith.notification.send
+    added: '2026-12-04'
+    kind: action
+    capability: activitysmith.notification.send
+    platform: activitysmith
+    scope: own_account
+    method: POST
+    path: /push-notification
+    name: "Send a Push Notification to your iPhone and iPad"
+    summary: "Send a Push Notification to your iPhone and iPad, with an optional image, video, link, sound or action buttons"
+    note: "Reaches every device paired with the account unless `target` names Channels. Keep the returned `notification_id` to replace or dismiss it later. With no paired device it answers 422."
+    input:
+      body:
+        title: {type: string, required: true, example: "Report ready"}
+        message: {type: string, required: false, note: "Apple limits a notification to 4 KB, so a longer message is shortened on the device; the app's history keeps up to 16 KB", example: "The weekly sales report is finished."}
+        subtitle: {type: string, required: false, example: "Sales"}
+        redirection: {type: string, required: false, maxLength: 2048, note: "URL opened on tap: HTTP, HTTPS, a shortcuts:// URL, or an installed app's custom scheme", example: "https://example.com/reports/weekly"}
+        media: {type: string, required: false, format: url, note: "HTTPS URL of an image, audio file or video shown when the notification is expanded; not together with `actions`", example: "https://cdn.example.com/chart.png"}
+        icon: {type: string, required: false, format: url, note: "HTTPS image URL for a custom icon, such as a logo or avatar; the app icon then shows small beside it", example: "https://cdn.example.com/logo.png"}
+        actions:
+          type: array
+          required: false
+          maxItems: 4
+          note: "buttons shown when the notification is expanded; not together with `media`"
+          items:
+            type: object
+            properties:
+              title: {type: string, required: true}
+              type: {type: string, required: true, enum: [open_url, webhook]}
+              url: {type: string, required: true}
+              method: {type: string, required: false, enum: [GET, POST], default: POST, note: "webhook only"}
+              body: {type: object, required: false, note: "webhook only: the JSON payload"}
+          example: [{title: "Open report", type: open_url, url: "https://example.com/reports/weekly"}]
+        interruption_level: {type: string, required: false, enum: [passive, active, time-sensitive], default: active, note: "passive makes no sound; time-sensitive can break through Focus", example: "active"}
+        sound: {type: string, required: false, minLength: 1, maxLength: 50, note: "a sound bundled with the app, such as bell, chime or coin; default for the one picked on the device; none for silence", example: "chime"}
+        badge: {type: integer, required: false, note: "number to show on the app icon", example: 3}
+        tags: {type: array, items: {type: string}, required: false, note: "labels for filtering the notification history in the app", example: ["reports"]}
+        metadata: {type: object, required: false, note: "details shown only inside the app: up to 50 string, number or boolean values", example: {rows: 1204}}
+        target: {type: object, required: false, properties: {channels: {type: array, items: {type: string}, required: true}}, note: "Channel slugs to send to instead of the whole account", example: {channels: ["ops"]}}
+    unverified: "write action: sends a real notification to the paired devices"
+    docs_url: https://activitysmith.com/docs/api-reference/endpoint/push-notification
+
+  - id: activitysmith.activitysmith.notification.replace
+    added: '2026-12-04'
+    kind: action
+    capability: activitysmith.notification.replace
+    platform: activitysmith
+    scope: own_account
+    method: PUT
+    path: /push-notification/{notification_id}
+    name: "Replace a sent Push Notification by its id"
+    summary: "Replace a Push Notification you already sent, in place and silently, on every device that got it"
+    note: "Send the whole new content: `title` is always required. A dismissed notification answers 409."
+    input:
+      pathParams:
+        notification_id: {type: string, required: true, note: "`notification_id` from activitysmith.notification.send"}
+      body:
+        title: {type: string, required: true, example: "Checkout recovered"}
+        message: {type: string, required: false, example: "The error rate is back to normal."}
+        subtitle: {type: string, required: false, example: "Production"}
+        redirection: {type: string, required: false, maxLength: 2048, note: "URL opened on tap", example: "https://example.com/incidents/42"}
+        media: {type: string, required: false, format: url, note: "HTTPS URL of an image, audio file or video; not together with `actions`"}
+        icon: {type: string, required: false, format: url, note: "HTTPS image URL for a custom icon, such as a logo or avatar; the app icon then shows small beside it"}
+        actions:
+          type: array
+          required: false
+          maxItems: 4
+          note: "same buttons as in activitysmith.notification.send; not together with `media`"
+          items:
+            type: object
+            properties:
+              title: {type: string, required: true}
+              type: {type: string, required: true, enum: [open_url, webhook]}
+              url: {type: string, required: true}
+              method: {type: string, required: false, enum: [GET, POST], default: POST, note: "webhook only"}
+              body: {type: object, required: false, note: "webhook only: the JSON payload"}
+        badge: {type: integer, required: false, note: "number to show on the app icon"}
+        tags: {type: array, items: {type: string}, required: false, note: "leave out to keep the stored tags; [] clears them"}
+        metadata: {type: object, required: false, note: "leave out to keep the stored metadata; {} clears it"}
+    unverified: "write action: changes a notification on the paired devices"
+    docs_url: https://activitysmith.com/docs/api-reference/endpoint/push-notification-replace
+
+  - id: activitysmith.activitysmith.notification.dismiss
+    added: '2026-12-04'
+    kind: action
+    capability: activitysmith.notification.dismiss
+    platform: activitysmith
+    scope: own_account
+    method: POST
+    path: /push-notification/{notification_id}/dismiss
+    name: "Dismiss a sent Push Notification by its id"
+    summary: "Clear a Push Notification you already sent from the Lock Screen and Notification Center of every device that got it"
+    note: "A 200 means the dismissal is recorded. Each device clears the notification in the background, at the latest when the app next opens. The app's history keeps it."
+    input:
+      pathParams:
+        notification_id: {type: string, required: true, note: "`notification_id` from activitysmith.notification.send"}
+    unverified: "write action: clears a notification from the paired devices"
+    docs_url: https://activitysmith.com/docs/api-reference/endpoint/push-notification-dismiss
+
+  - id: activitysmith.activitysmith.live_activity.set
+    added: '2026-12-04'
+    kind: action
+    capability: activitysmith.live_activity.set
+    platform: activitysmith
+    scope: own_account
+    method: PUT
+    path: /live-activity/stream/{stream_key}
+    name: "Start or update a Live Activity by stream key"
+    summary: "Start a Live Activity on the Lock Screen, or update it: progress, steps, stats, metrics, a timer, an alert or one value"
+    note: "One `stream_key` is one Live Activity: the first call starts it, later calls update it. iOS throttles frequent updates, so send changes, not a polling loop; the answer then carries a `warning`."
+    input:
+      pathParams:
+        stream_key: {type: string, required: true, maxLength: 255, note: "your own stable name for the task: letters, numbers, underscores and hyphens", example: "nightly-backup"}
+      body:
+        content_state:
+          type: object
+          required: true
+          note: "send `type` on the first call, plus the fields of that type: segmented_progress takes number_of_steps and current_step; progress takes percentage, or value and upper_limit; metrics and stats take metrics; timer takes duration_seconds; alert takes message; value takes value"
+          properties:
+            title: {type: string, required: true, note: "an empty string shows no title"}
+            subtitle: {type: string, required: false}
+            type: {type: string, required: false, enum: [segmented_progress, progress, metrics, stats, alert, timer, value]}
+            number_of_steps: {type: integer, required: false, min: 1}
+            current_step: {type: integer, required: false, min: 0}
+            percentage: {type: number, required: false, min: 0, max: 100}
+            value: {type: [string, number], required: false}
+            upper_limit: {type: number, required: false}
+            metrics:
+              type: array
+              required: false
+              maxItems: 8
+              items:
+                type: object
+                properties:
+                  label: {type: string, required: true, minLength: 1}
+                  value: {type: [string, number], required: true}
+                  unit: {type: string, required: false}
+            message: {type: string, required: false, minLength: 1}
+            duration_seconds: {type: number, required: false, note: "starts or resets the timer; leave it out on later updates to keep the timer running"}
+            counts_down: {type: boolean, required: false, default: true, note: "false shows elapsed time"}
+            color: {type: string, required: false, enum: [lime, green, cyan, blue, purple, magenta, red, orange, yellow, gray]}
+            icon: {type: object, required: false, note: "an Apple SF Symbol: {symbol, color}"}
+            badge: {type: object, required: false, note: "{title, color}; not for metrics, stats or timer"}
+          example: {title: "Nightly backup", subtitle: "Upload archive", type: segmented_progress, number_of_steps: 3, current_step: 2}
+        action: {type: object, required: false, note: "a button: {title, type: open_url or webhook, url}", example: {title: "Open run", type: open_url, url: "https://example.com/runs/42"}}
+        secondary_action: {type: object, required: false, note: "a second button, same shape; for alert, progress, segmented_progress and value"}
+        sound: {type: string, required: false, minLength: 1, maxLength: 50, note: "a sound bundled with the app, such as bell or chime; updates are silent without it"}
+        tags: {type: array, items: {type: string}, required: false, note: "labels for filtering the history in the app"}
+        metadata: {type: object, required: false, note: "details shown only inside the app: up to 50 string, number or boolean values"}
+        channels: {type: array, items: {type: string}, required: false, minItems: 1, note: "Channel slugs to send to instead of the whole account"}
+    unverified: "write action: starts or changes a Live Activity on the paired devices"
+    docs_url: https://activitysmith.com/docs/api-reference/endpoint/live-activity-stream
+
+  - id: activitysmith.activitysmith.live_activity.end
+    added: '2026-12-04'
+    kind: action
+    capability: activitysmith.live_activity.end
+    platform: activitysmith
+    scope: own_account
+    method: DELETE
+    path: /live-activity/stream/{stream_key}
+    name: "End a Live Activity by stream key"
+    summary: "End a Live Activity and remove it from the Lock Screen, with an optional last update"
+    note: "A `stream_key` that was never started answers 404. A later activitysmith.live_activity.set with the same key starts a new Live Activity."
+    input:
+      pathParams:
+        stream_key: {type: string, required: true, maxLength: 255, note: "the key used with activitysmith.live_activity.set", example: "nightly-backup"}
+      body:
+        content_state: {type: object, required: false, note: "the last content to show, same fields as in activitysmith.live_activity.set, plus auto_dismiss_seconds or auto_dismiss_minutes for how long it stays", example: {title: "Nightly backup", subtitle: "Done", number_of_steps: 3, current_step: 3, auto_dismiss_minutes: 2}}
+        sound: {type: string, required: false, minLength: 1, maxLength: 50, note: "a sound bundled with the app; the end is silent without it"}
+    unverified: "write action: ends a Live Activity on the paired devices"
+    docs_url: https://activitysmith.com/docs/api-reference/endpoint/live-activity-stream-end
+
+  - id: activitysmith.activitysmith.widget.metric.set
+    added: '2026-12-04'
+    kind: action
+    capability: activitysmith.widget.metric.set
+    platform: activitysmith
+    scope: own_account
+    method: PUT
+    path: /metrics/{key}
+    name: "Create or change a Lock Screen Widget metric by key"
+    summary: "Create a metric for Lock Screen Widgets, or change its label and format: number, currency, percent, unit or text"
+    note: "Only the fields you send change. This sets how the metric looks; its number comes from activitysmith.widget.value.set. The user adds the widget to the Lock Screen on the device."
+    input:
+      pathParams:
+        key: {type: string, required: true, minLength: 1, maxLength: 64, note: "lowercase letters, numbers, dots, underscores and dashes", example: "mrr"}
+      body:
+        label: {type: string, required: false, minLength: 1, maxLength: 80, note: "name shown on the widget", example: "MRR"}
+        format: {type: string, required: false, enum: [number, currency, percent, unit, string], note: "currency needs currency_code; percent shows 99.9 as 99.9%; string shows text", example: "currency"}
+        currency_code: {type: string, required: false, note: "three-letter ISO 4217 code", example: "USD"}
+        unit: {type: string, required: false, maxLength: 16, note: "suffix for the unit format", example: "ms"}
+        unit_spacing: {type: string, required: false, enum: [none, space], note: "none shows 120ms, space shows 120 ms"}
+    unverified: "write action: creates or changes a metric in the connected account"
+    docs_url: https://activitysmith.com/docs/api-reference/endpoint/metric-upsert
+
+  - id: activitysmith.activitysmith.widget.value.set
+    added: '2026-12-04'
+    kind: action
+    capability: activitysmith.widget.value.set
+    platform: activitysmith
+    scope: own_account
+    method: POST
+    path: /metrics/{key}/value
+    name: "Update a Lock Screen Widget metric's value by key"
+    summary: "Update the number or text a Lock Screen Widget shows"
+    note: "A new key creates the metric with a plain number or text format. A metric the user deleted is not created again: the call answers 404 `metric_deleted`."
+    input:
+      pathParams:
+        key: {type: string, required: true, minLength: 1, maxLength: 64, note: "lowercase letters, numbers, dots, underscores and dashes", example: "mrr"}
+      body:
+        value: {type: [number, string], required: true, note: "text is up to 64 characters", example: 12480}
+        timestamp: {type: string, required: false, note: "ISO 8601 time the value was measured; default is the time of the call", example: "2026-12-04T09:00:00Z"}
+    unverified: "write action: changes what the widgets on the paired devices show"
+    docs_url: https://activitysmith.com/docs/api-reference/endpoint/metric-value-update
+
+  - id: activitysmith.activitysmith.approval.request
+    added: '2026-12-04'
+    kind: action
+    capability: activitysmith.approval.request
+    platform: activitysmith
+    scope: own_account
+    method: POST
+    path: /approvals
+    name: "Ask the user for approval before a risky step"
+    summary: "Send a decision to the user's iPhone and iPad, where they approve, reject, reply, or pick one of 2 to 4 options"
+    note: "Answers at once with `approval.id` and status `pending`: pass the id to activitysmith.approval.get for the decision. It expires after 30 minutes. Every call sends a new request, so do not repeat it to check."
+    input:
+      body:
+        question: {type: string, required: true, minLength: 1, maxLength: 500, note: "the decision, as one short question", example: "Deploy version 2.4 to production?"}
+        details: {type: string, required: false, minLength: 1, maxLength: 4000, note: "context that helps the user decide", example: "All tests passed. The deploy takes about 3 minutes."}
+        execution_context:
+          type: object
+          required: false
+          note: "the operation that waits, shown to the user; up to 16,000 characters as JSON, without secrets"
+          properties:
+            tool: {type: string, required: true, minLength: 1, maxLength: 128}
+            command: {type: string, required: false, minLength: 1, maxLength: 2000}
+            arguments: {type: object, required: false}
+          example: {tool: "shell", command: "./deploy.sh production"}
+        scope:
+          type: object
+          required: false
+          note: "where the operation applies"
+          properties:
+            type: {type: string, required: true, enum: [working_directory, repository, project, environment, customer, account, resource]}
+            value: {type: string, required: true, minLength: 1, maxLength: 500}
+          example: {type: environment, value: production}
+        changes:
+          type: object
+          required: false
+          note: "a summary of the changed files"
+          properties:
+            files_changed: {type: integer, required: true, min: 1, max: 1000000}
+            lines_added: {type: integer, required: true, min: 0, max: 1000000000}
+            lines_removed: {type: integer, required: true, min: 0, max: 1000000000}
+            top_files: {type: array, items: {type: string}, required: false, maxItems: 2, note: "the most changed files first"}
+          example: {files_changed: 4, lines_added: 120, lines_removed: 36}
+        links:
+          type: array
+          required: false
+          maxItems: 5
+          note: "pages that help the user check the work"
+          items:
+            type: object
+            properties:
+              title: {type: string, required: true, minLength: 1, maxLength: 120}
+              url: {type: string, required: true, maxLength: 2000, note: "HTTPS only"}
+          example: [{title: "Pull request", url: "https://example.com/pull/42"}]
+        screenshots:
+          type: array
+          required: false
+          maxItems: 5
+          note: "images to show with the question, uploaded first; each upload works in one approval"
+          items:
+            type: object
+            properties:
+              id: {type: string, required: true, minLength: 1, maxLength: 64, note: "`screenshot.id` from activitysmith.approval.screenshot.upload"}
+              title: {type: string, required: false, minLength: 1, maxLength: 60, note: "short caption"}
+        options:
+          type: array
+          required: false
+          minItems: 2
+          maxItems: 4
+          note: "choices shown instead of Approve and Reject; mark at most one as recommended"
+          items:
+            type: object
+            properties:
+              id: {type: string, required: true, minLength: 1, maxLength: 64, note: "letters, numbers, hyphens and underscores; unique in the request"}
+              label: {type: string, required: true, minLength: 1, maxLength: 80}
+              recommended: {type: boolean, required: false}
+              screenshot_id: {type: string, required: false, minLength: 1, maxLength: 64, note: "id of the one in `screenshots` that shows this option"}
+        approve_label: {type: string, required: false, minLength: 1, maxLength: 24, default: "Approve", note: "ignored with `options`", example: "Deploy"}
+        reject_label: {type: string, required: false, minLength: 1, maxLength: 24, default: "Reject", note: "ignored with `options`", example: "Cancel"}
+        target: {type: object, required: false, properties: {channels: {type: array, items: {type: string}, required: true}}, note: "Channel slugs to ask instead of the whole account", example: {channels: ["ops"]}}
+    unverified: "write action: sends a real approval request to the paired devices"
+    docs_url: https://activitysmith.com/docs/api-reference/endpoint/approval-request
+
+  - id: activitysmith.activitysmith.approval.screenshot.upload
+    added: '2026-12-04'
+    kind: action
+    capability: activitysmith.approval.screenshot.upload
+    platform: activitysmith
+    scope: own_account
+    method: POST
+    path: /approvals/screenshots
+    name: "Upload a screenshot for an approval"
+    summary: "Upload one image to show with an approval, such as the page or design the user decides on, and get its `screenshot.id`"
+    note: "The body is the image file itself, not JSON or multipart: with the CLI, `--file shot.png --content-type image/png`. Pass the id to activitysmith.approval.request within an hour, or the upload is deleted."
+    input:
+      body: {type: string, required: true, note: "the raw bytes of a PNG, JPEG or WebP file up to 2 MB, with the matching Content-Type: image/png, image/jpeg or image/webp"}
+    unverified: "write action: stores an image in the connected account, and its raw file body has no `test_request` form"
+    docs_url: https://activitysmith.com/docs/api-reference/endpoint/approval-screenshot
+
+  - id: activitysmith.activitysmith.approval.get
+    added: '2026-12-04'
+    kind: utility
+    capability: activitysmith.approval.get
+    platform: activitysmith
+    scope: own_account
+    method: GET
+    path: /approvals/{approval_id}
+    name: "Wait for the user's decision on an approval by its id"
+    summary: "Get an approval's status and the user's decision, reply or chosen option, holding the call up to 45 seconds until they decide"
+    note: "Call again while `approval.status` is `pending`. Only `approved` means go ahead. `chosen` carries `selected_option` and `replied` carries `reply`. Any other status means no."
+    input:
+      pathParams:
+        approval_id: {type: string, required: true, minLength: 1, note: "`approval.id` from activitysmith.approval.request"}
+      queryParams:
+        wait: {type: integer, required: false, default: 0, min: 0, max: 45, note: "seconds to wait for a decision; 0 answers with the current state at once", example: 45}
+    unverified: "needs the id of an approval in the connected account, and only a request sent to the paired devices makes one"
+    docs_url: https://activitysmith.com/docs/api-reference/endpoint/approval-get
+
+  - id: activitysmith.activitysmith.approval.cancel
+    added: '2026-12-04'
+    kind: action
+    capability: activitysmith.approval.cancel
+    platform: activitysmith
+    scope: own_account
+    method: POST
+    path: /approvals/{approval_id}/cancel
+    name: "Cancel a pending approval by its id"
+    summary: "Withdraw a pending approval and remove its Push Notification from the devices"
+    note: "An approval that already ended stays as it is and the call still answers 200: read `approval.status` for the result."
+    input:
+      pathParams:
+        approval_id: {type: string, required: true, minLength: 1, note: "`approval.id` from activitysmith.approval.request"}
+    unverified: "write action: withdraws an approval from the paired devices"
+    docs_url: https://activitysmith.com/docs/api-reference/endpoint/approval-cancel
+
+  - id: activitysmith.activitysmith.badge.set
+    added: '2026-12-04'
+    kind: action
+    capability: activitysmith.badge.set
+    platform: activitysmith
+    scope: own_account
+    method: POST
+    path: /badge
+    name: "Set the ActivitySmith App Icon Badge count"
+    summary: "Show a number on the ActivitySmith app icon, or clear it with 0"
+    input:
+      body:
+        badge: {type: integer, required: true, min: 0, max: 2147483647, note: "0 clears it", example: 7}
+        target: {type: object, required: false, properties: {channels: {type: array, items: {type: string}, required: true}}, note: "Channel slugs to send to instead of the whole account", example: {channels: ["ops"]}}
+    unverified: "write action: changes the badge on the paired devices"
+    docs_url: https://activitysmith.com/docs/api-reference/endpoint/app-icon-badge-count
