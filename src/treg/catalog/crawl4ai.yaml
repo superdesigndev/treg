@@ -6731,3 +6731,58 @@ endpoints:
     verified: '2026-12-24'
     added: '2026-12-24'
     example_response: examples/crawl4ai.trademarks.us.status.json
+  - id: crawl4ai.jobs.search
+    added: '2026-12-28'
+    capability: companies.jobs.search
+    scope: any_account
+    method: POST
+    path: /tools/job-search
+    name: Job postings from several job boards in one search
+    summary: "Search open jobs by title on LinkedIn, Indeed and Glassdoor at once (with remote on, also Remote OK, We Work Remotely and Hacker News 'Who is hiring'), one row a job with title, company, location, remote, salary, posted day, age in days, board and link."
+    note: "A job two boards list comes once. Glassdoor is asked only with remote on or no location. No company filter: a title search only."
+    body_allowlist: true
+    input:
+      bodyType: json
+      body:
+        query: {type: string, required: true, note: "a job title (senior python developer)", example: data engineer}
+        location: {type: string, required: false, note: "a city or a country; empty for anywhere", example: New York}
+        country: {type: string, required: false, note: "two letters for Indeed's country site (de, gb); empty for the US site. It picks Indeed's site only: put the place in location", example: gb}
+        remote: {type: boolean, required: false, applied: soft, note: "a hint, not a filter: true also asks the remote boards, and rows that are not remote still come; read each row's remote. Default false", example: true}
+        skill: {type: string, required: false, note: "one word for the remote boards; empty for the first word of query that is not senior or lead", example: python}
+        posted: {type: string, required: false, enum: [day, week, month, any], note: "how new the jobs are; default month", example: week}
+        limit: {type: integer, required: false, min: 1, max: 100, note: "the most jobs in one answer; default 50", example: 10}
+        timeout: {type: number, required: false, min: 5, max: 120, note: "seconds, 5 to 120: answer within this time; outside the range answers 400"}
+    price: {value: '0.15', currency: credit, per: 1, unit: call, note: "treg's account price: 0.15 credits a call, every board included; an answer with no rows, a refused input and a failed call are free. The x-c4-cost header settles the actual charge."}
+    provenance: {source: observed, source_url: https://api.crawl4ai.com/v1/prices, checked: '2026-12-28', confidence: verified}
+    error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
+    miss: {when: {any: [{path: response.rows, op: absent}, {path: response.rows, op: empty}]}}
+    docs_url: https://crawl4ai.com/llms.txt
+    test_request: {body: {query: data engineer, location: New York, posted: week, limit: 5}}
+    verified: '2026-12-28'
+    example_response: examples/crawl4ai.jobs.search.json
+  - id: crawl4ai.google.serp.ai_mode.direct
+    added: '2026-12-28'
+    capability: google.serp.ai_mode
+    domain: serp
+    scope: any_account
+    method: POST
+    path: /tools/google-ai-mode
+    name: Google AI Mode answer and its sources by country
+    summary: "Get Google AI Mode's answer to one question as one row: the whole answer text, one paragraph or list item per line, and every source it cites with site name and link, asked as a person in a chosen country and language would."
+    note: "Where AI Mode is turned off in a region, the answer has no row and a warning, free. A source Google gives only as a redirect token carries the site's own address."
+    body_allowlist: true
+    input:
+      bodyType: json
+      body:
+        question: {type: string, required: true, note: "any question as typed into Google, up to 512 bytes", example: what is a stock split}
+        country: {type: string, required: false, note: "two letters (us, gb, de, in): Google answers as for a person in that country; default us", example: us}
+        language: {type: string, required: false, note: "Google's language code (en, de, fr, pt-br), the language of the answer; default en", example: en}
+        timeout: {type: number, required: false, min: 5, max: 120, note: "seconds, 5 to 120: answer within this time; outside the range answers 400"}
+    price: {value: '0.15', currency: credit, per: 1, unit: call, note: "treg's account price: 0.15 credits a call; an answer with no row, a refused input and a failed call are free. The x-c4-cost header settles the actual charge."}
+    provenance: {source: observed, source_url: https://api.crawl4ai.com/v1/prices, checked: '2026-12-28', confidence: verified}
+    error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
+    miss: {when: {any: [{path: response.rows, op: absent}, {path: response.rows, op: empty}]}}
+    docs_url: https://crawl4ai.com/llms.txt
+    test_request: {body: {question: what is a stock split, country: us, language: en}}
+    verified: '2026-12-28'
+    example_response: examples/crawl4ai.google.serp.ai_mode.direct.json
