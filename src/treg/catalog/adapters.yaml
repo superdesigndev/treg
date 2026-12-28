@@ -2380,6 +2380,19 @@ adapters:
     const: {body.page: 0}
     max: {limit: 100}
     out: {jobs: data}
+  crawl4ai.jobs.search:
+    # Title searches only: it has no company filter. `country` picks only Indeed's site, so a
+    # country with no location also goes in as the place.
+    accepts: [[title]]
+    in: {title: body.query}
+    in_expr:
+      body.location: "coalesce(location, country_name(country))"
+      body.country: "lower(country)"
+      body.remote: "choose(remote == true, true, null)"
+      body.posted: "choose(posted_within_days == null, null, choose(at_most(posted_within_days, 1) == posted_within_days, 'day', choose(at_most(posted_within_days, 7) == posted_within_days, 'week', choose(at_most(posted_within_days, 30) == posted_within_days, 'month', 'any'))))"
+      body.limit: limit
+    max: {limit: 100}
+    out: {jobs: rows, count: "len(rows)"}
   crustdata.companies.jobs.search:
     # A name match is the company's whole posting history; newest first puts live roles on page one.
     accepts: [[name]]
@@ -4880,6 +4893,12 @@ adapters:
     in: {q: queryParams.q, country: queryParams.gl}
     const: {queryParams.deep: "0"}
     out: {answer: data.answer.text}
+  crawl4ai.google.serp.ai_mode.direct:
+    route: false
+    accepts: [[q]]
+    in: {q: body.question}
+    in_expr: {body.country: "lower(country)"}
+    out: {answer: "rows[0].answer", sources: "rows[0].sources"}
   serpapi.google-ai-mode:
     route: false
     accepts: [[q]]
