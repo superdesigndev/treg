@@ -178,12 +178,28 @@ def _routed_contributors(meta: dict) -> list[str]:
     return seen
 
 
-async def _check_hub_saved_access(caller: Caller, db, rest: str, *, end_user: bool) -> bool:
-    """Recheck a hub tool's caller-scoped steps for a saved replay; False if `rest` is not a hub tool."""
+async def _check_hub_saved_access(caller: Caller, db, rest: str, *, end_user: bool,
+                                  replay: bytes = b"") -> bool:
+    """Recheck the hub version that produced a saved replay; False if `rest` is not a hub tool."""
     from .. import hub as hub_app
 
+    target = rest
+    if replay:
+        try:
+            doc = json.loads(replay)
+        except (ValueError, UnicodeDecodeError):
+            doc = {}
+        if isinstance(doc, dict):
+            detail = doc.get("detail")
+            recipe = doc.get("recipe") or (detail.get("recipe") if isinstance(detail, dict) else None)
+            if isinstance(recipe, str) and "@" in recipe:
+                saved_id, _ = hub_app.split_id(recipe)
+                req_id, _ = hub_app.split_id(rest)
+                if saved_id == req_id:
+                    target = recipe
     hub_row = await hub_app.tool_for(
-        db, rest, caller_org_id=caller.org_id, caller_slug=caller.org.slug, caller_email=caller.email)
+        db, target, live_only=False, caller_org_id=caller.org_id,
+        caller_slug=caller.org.slug, caller_email=caller.email)
     if hub_row is None:
         return False
     uses = list((hub_row.manifest or {}).get("uses") or ())
@@ -220,7 +236,8 @@ async def check_saved_access(caller: Caller, db, rest: str, *, catalog_only: boo
                 ep, path_params = found
                 query = query + path_params
         if ep is None:
-            if not catalog_only and _allow_hub and await _check_hub_saved_access(caller, db, rest, end_user=end_user):
+            if (not catalog_only and _allow_hub
+                    and await _check_hub_saved_access(caller, db, rest, end_user=end_user, replay=replay)):
                 return
             raise denied
         route = None

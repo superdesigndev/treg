@@ -562,3 +562,36 @@ async def test_hub_routed_step_replay_fails_closed_when_child_grant_swapped(env)
     await _set(env, [ROUTED])
     allowed = await env.member.post(f"/call/{tool_id}", json=NAME, headers=headers)
     assert allowed.status_code == 200 and allowed.json()["run_id"] == first.json()["run_id"]
+
+
+async def test_hub_replay_reauthorizes_recorded_version_not_latest(env):
+    await _publish_hub_tool(env)
+    await _set(env, [EP])
+    headers = {"Idempotency-Key": "hub-version-1"}
+    first = await env.member.post(f"/call/{env.hub_tool}", json=NAME, headers=headers)
+    assert first.status_code == 200, first.text
+    assert first.json()["recipe"].endswith("@1")
+
+    # Publish v2 using OTHER instead of EP, then swap caller's grant EP -> OTHER.
+    v2_manifest = {"name": "email-of", "summary": "The work email of a person.",
+                   "inputs": {"full_name": {"type": "string", "example": "Patrick Collison"},
+                              "domain": {"type": "string", "example": "stripe.com"}},
+                   "uses": [OTHER],
+                   "steps": [{"name": "find", "call": OTHER,
+                              "input": {"full_name": "$input.full_name", "domain": "$input.domain"}}],
+                   "output": {"email": "$find.data.email"}, "price_usd": 0.01}
+    r = await env.owner.post("/hub/tools", json={"manifest": v2_manifest, "readme": "x",
+                                                 "check": {"inputs": NAME, "fields": ["email"]}})
+    assert r.status_code in (200, 201), r.text
+    from treg.models import HubTool
+    async with session_maker() as db:
+        await db.execute(update(HubTool).where(HubTool.tool_id == env.hub_tool, HubTool.version == 2).values(status="live"))
+        await db.commit()
+
+    await _set(env, [OTHER])
+    swapped = await env.member.post(f"/call/{env.hub_tool}", json=NAME, headers=headers)
+    assert swapped.status_code == 403 and swapped.headers.get("x-treg-error-code") == "tool_access_denied"
+
+    await _set(env, [EP])
+    still_allowed = await env.member.post(f"/call/{env.hub_tool}", json=NAME, headers=headers)
+    assert still_allowed.status_code == 200 and still_allowed.json()["run_id"] == first.json()["run_id"]
