@@ -1,0 +1,364 @@
+provider: stayapi
+source:
+  docs: https://stayapi.com/docs
+  openapi: https://api.stayapi.com/openapi.json
+  curated: 2026-12-28
+pricing_url: https://stayapi.com/pricing
+proposed_capabilities:
+  booking.search.hotels: "Search Booking.com hotels by destination and stay dates"
+  booking.hotel.detail: "One Booking.com hotel"
+  booking.hotel.rooms: "Get room availability and live rates for a Booking.com hotel"
+  booking.hotel.reviews: "List guest reviews for a Booking.com hotel"
+  airbnb.search.listings: "Search Airbnb listings by location and stay dates"
+  airbnb.listing.detail: "One Airbnb listing"
+  airbnb.listing.reviews: "List guest reviews for an Airbnb listing"
+  travel.hotels.search: "Search hotels and vacation rentals for a stay"
+  travel.hotels.prices: "Compare live OTA booking prices for a hotel on Google Hotels"
+  travel.hotels.match: "Match a hotel by name and location to its listing URLs across OTAs"
+defaults:
+  provenance: {source: observed, source_url: 'https://stayapi.com/pricing', checked: '2026-12-28', confidence: verified}
+  bill: {miss: charged}
+  price: {value: '1', currency: credit, per: 1, unit: call, note: "1 credit per 2xx or 404 call; 400 and 5xx errors are free"}
+endpoints:
+  - id: stayapi.booking.search.hotels
+    added: '2026-12-28'
+    capability: booking.search.hotels
+    scope: any_account
+    method: GET
+    path: /v1/booking/search
+    name: "Search Booking.com hotels"
+    summary: "Search Booking.com hotels in a destination with star ratings, review scores, and live total stay prices"
+    input:
+      queryParams:
+        dest_id: {type: integer, required: true, note: "Booking.com numeric destination ID (e.g. -1456928 for Paris, -2167973 for Lisbon)", example: -1456928}
+        dest_type: {type: string, required: false, default: "CITY", note: "Destination type: CITY, REGION, or HOTEL", example: "CITY"}
+        checkin: {type: string, required: false, note: "Check-in date YYYY-MM-DD; omit both dates for dateless search", example: "2027-05-12"}
+        checkout: {type: string, required: false, note: "Check-out date YYYY-MM-DD; requires checkin", example: "2027-05-15"}
+        adults: {type: integer, required: false, default: 2, min: 1, max: 30, example: 2}
+        children: {type: integer, required: false, default: 0, min: 0, max: 10, example: 0}
+        rooms: {type: integer, required: false, default: 1, min: 1, max: 8, example: 1}
+        rows_per_page: {type: integer, required: false, default: 25, min: 1, max: 100, note: "Results per page", example: 10}
+        offset: {type: integer, required: false, default: 0, min: 0, example: 0}
+        currency: {type: string, required: false, note: "Three-letter ISO currency code", example: "USD"}
+        language: {type: string, required: false, note: "Booking.com language code, default en-us", example: "en-us"}
+    test_request:
+      queryParams: {dest_id: -1456928, checkin: "2027-05-12", checkout: "2027-05-15", adults: 2, rooms: 1, rows_per_page: 1}
+    miss: {when: {path: response.data.hotels, op: empty}}
+    people_data: false
+    docs_url: https://stayapi.com/docs
+
+  - id: stayapi.booking.hotel.detail
+    added: '2026-12-28'
+    capability: booking.hotel.detail
+    scope: any_account
+    method: GET
+    path: /v2/booking/hotel/details
+    name: "Booking.com hotel details"
+    summary: "Fetch full Booking.com hotel details including address, coordinates, star rating, description, and amenities"
+    input:
+      queryParams:
+        hotel_id: {type: string, required: true, note: "Booking.com numeric hotel ID", example: "1331780"}
+    test_request:
+      queryParams: {hotel_id: "1331780"}
+    miss: {status: [404], means: "no Booking.com hotel found for this hotel_id"}
+    people_data: false
+    docs_url: https://stayapi.com/docs
+
+  - id: stayapi.booking.hotel.rooms
+    added: '2026-12-28'
+    capability: booking.hotel.rooms
+    scope: any_account
+    method: GET
+    path: /v1/booking/hotel/rooms
+    name: "Booking.com room availability and rates"
+    summary: "Fetch live Booking.com room types, availability status, occupancy rules, and nightly or stay rates for a hotel"
+    input:
+      queryParams:
+        hotel_id: {type: integer, required: true, note: "Booking.com numeric hotel ID", example: 1331780}
+        checkin: {type: string, required: false, note: "Arrival date YYYY-MM-DD; defaults to 14 days from today", example: "2027-02-15"}
+        checkout: {type: string, required: false, note: "Departure date YYYY-MM-DD; defaults to 1 night after checkin", example: "2027-02-17"}
+        adults: {type: integer, required: false, default: 2, min: 1, max: 30, example: 2}
+        children: {type: integer, required: false, default: 0, min: 0, max: 10, example: 0}
+        rooms: {type: integer, required: false, default: 1, min: 1, max: 8, example: 1}
+        currency: {type: string, required: false, note: "Three-letter ISO currency code", example: "USD"}
+    test_request:
+      queryParams: {hotel_id: 1331780, checkin: "2027-02-15", checkout: "2027-02-17", adults: 2, rooms: 1}
+    miss: {status: [404], means: "no Booking.com hotel found for this hotel_id"}
+    people_data: false
+    docs_url: https://stayapi.com/docs
+
+  - id: stayapi.booking.hotel.reviews
+    added: '2026-12-28'
+    capability: booking.hotel.reviews
+    scope: any_account
+    method: GET
+    path: /v1/booking/hotel/reviews
+    name: "Booking.com hotel reviews"
+    summary: "List paginated Booking.com guest reviews for a hotel with scores, pros, cons, dates, and language filtering"
+    input:
+      queryParams:
+        hotel_id: {type: string, required: true, note: "Booking.com numeric hotel ID", example: "1302021"}
+        page: {type: integer, required: false, default: 1, min: 1, example: 1}
+        per_page: {type: integer, required: false, default: 10, min: 1, max: 25, example: 10}
+        language: {type: string, required: false, note: "Two-letter language code filter (e.g. en, de)", example: "en"}
+        sort: {type: string, required: false, note: "Sort order, default most_relevant", example: "most_relevant"}
+        include_stay_dates: {type: boolean, required: false, default: false, example: false}
+    test_request:
+      queryParams: {hotel_id: "1302021", per_page: 1, language: "en"}
+    miss: {status: [404], means: "no Booking.com hotel found for this hotel_id"}
+    people_data: false
+    docs_url: https://stayapi.com/docs
+
+  - id: stayapi.tripadvisor.search.general
+    added: '2026-12-28'
+    capability: tripadvisor.search.general
+    scope: any_account
+    method: GET
+    path: /v1/tripadvisor/search
+    name: "Search Tripadvisor hotels"
+    summary: "Search Tripadvisor hotels in a geographic area with ratings, review counts, and live stay pricing"
+    input:
+      queryParams:
+        geo_id: {type: integer, required: true, note: "Tripadvisor numeric geographic area ID (e.g. 60763 for New York City)", example: 60763}
+        check_in: {type: string, required: false, note: "Check-in date YYYY-MM-DD", example: "2027-05-12"}
+        check_out: {type: string, required: false, note: "Check-out date YYYY-MM-DD", example: "2027-05-15"}
+        adults: {type: integer, required: false, default: 2, min: 1, max: 8, example: 2}
+        rooms: {type: integer, required: false, default: 1, min: 1, max: 4, example: 1}
+        limit: {type: integer, required: false, default: 30, min: 1, max: 50, example: 10}
+        offset: {type: integer, required: false, default: 0, min: 0, example: 0}
+        sort: {type: string, required: false, default: "BEST_VALUE", note: "BEST_VALUE, POPULARITY, or PRICE_LOW_TO_HIGH", example: "BEST_VALUE"}
+        currency: {type: string, required: false, default: "USD", note: "Three-letter ISO currency code", example: "USD"}
+    test_request:
+      queryParams: {geo_id: 60763, limit: 1}
+    miss: {when: {path: response.hotels, op: empty}}
+    people_data: false
+    docs_url: https://stayapi.com/docs
+
+  - id: stayapi.tripadvisor.hotel.detail
+    added: '2026-12-28'
+    capability: tripadvisor.hotel.detail
+    scope: any_account
+    method: GET
+    path: /v1/tripadvisor/hotel/details/{location_id}
+    name: "Tripadvisor hotel details"
+    summary: "Fetch Tripadvisor hotel details by location ID including name, category, location breadcrumbs, ratings, and amenities"
+    input:
+      pathParams:
+        location_id: {type: integer, required: true, note: "Tripadvisor numeric hotel location ID", example: 99392}
+    test_request:
+      pathParams: {location_id: 99392}
+    miss: {status: [404], means: "no Tripadvisor hotel found for this location_id"}
+    people_data: false
+    docs_url: https://stayapi.com/docs
+
+  - id: stayapi.tripadvisor.business.reviews
+    added: '2026-12-28'
+    capability: tripadvisor.business.reviews
+    scope: any_account
+    method: GET
+    path: /v1/tripadvisor/hotel/reviews/{location_id}
+    name: "Tripadvisor hotel reviews"
+    summary: "List paginated Tripadvisor guest reviews for a hotel with ratings, titles, review text, and language filtering"
+    input:
+      pathParams:
+        location_id: {type: integer, required: true, note: "Tripadvisor numeric hotel location ID", example: 99392}
+      queryParams:
+        page: {type: integer, required: false, default: 1, min: 1, example: 1}
+        per_page: {type: integer, required: false, default: 10, min: 1, max: 50, note: "At most 20 reviews are returned per page", example: 10}
+        language: {type: string, required: false, default: "all", note: "Tripadvisor language code or all", example: "all"}
+    test_request:
+      pathParams: {location_id: 99392}
+      queryParams: {page: 1, per_page: 1}
+    miss: {status: [404], means: "no reviews found for this Tripadvisor location_id"}
+    people_data: false
+    docs_url: https://stayapi.com/docs
+
+  - id: stayapi.airbnb.search.listings
+    added: '2026-12-28'
+    capability: airbnb.search.listings
+    scope: any_account
+    method: GET
+    path: /v1/airbnb/search
+    name: "Search Airbnb listings"
+    summary: "Search Airbnb vacation rentals by city, neighborhood, or postal code with ratings, prices, and listing IDs"
+    input:
+      queryParams:
+        location: {type: string, required: true, minLength: 2, maxLength: 200, note: "City, neighborhood, or postal code (not a property name)", example: "Lisbon"}
+        check_in: {type: string, required: false, note: "Check-in date YYYY-MM-DD; requires check_out", example: "2027-05-12"}
+        check_out: {type: string, required: false, note: "Check-out date YYYY-MM-DD; requires check_in", example: "2027-05-15"}
+        adults: {type: integer, required: false, default: 1, min: 1, max: 16, example: 2}
+        children: {type: integer, required: false, default: 0, min: 0, max: 16, example: 0}
+        infants: {type: integer, required: false, default: 0, min: 0, max: 5, example: 0}
+        pets: {type: integer, required: false, default: 0, min: 0, max: 5, example: 0}
+        page: {type: integer, required: false, default: 1, min: 1, max: 15, note: "Fixed 18 listings per page", example: 1}
+        currency: {type: string, required: false, default: "USD", note: "Three-letter ISO currency code", example: "USD"}
+    test_request:
+      queryParams: {location: "Lisbon", adults: 2}
+    miss: {when: {path: response.listings, op: empty}}
+    people_data: false
+    docs_url: https://stayapi.com/docs
+
+  - id: stayapi.airbnb.listing.detail
+    added: '2026-12-28'
+    capability: airbnb.listing.detail
+    scope: any_account
+    method: GET
+    path: /v1/airbnb/listing/{listing_id}/details
+    name: "Airbnb listing details"
+    summary: "Fetch Airbnb listing details including title, photos, amenities, house rules, and stay pricing for dates"
+    input:
+      pathParams:
+        listing_id: {type: integer, required: true, note: "Airbnb numeric listing ID", example: 1369349}
+      queryParams:
+        check_in: {type: string, required: true, note: "Check-in date YYYY-MM-DD", example: "2027-05-12"}
+        check_out: {type: string, required: true, note: "Check-out date YYYY-MM-DD", example: "2027-05-15"}
+        adults: {type: integer, required: false, default: 1, min: 1, max: 16, example: 2}
+        children: {type: integer, required: false, default: 0, min: 0, max: 10, example: 0}
+        infants: {type: integer, required: false, default: 0, min: 0, max: 5, example: 0}
+        pets: {type: integer, required: false, default: 0, min: 0, max: 5, example: 0}
+        currency: {type: string, required: false, default: "USD", note: "Three-letter ISO currency code", example: "USD"}
+    test_request:
+      pathParams: {listing_id: 1369349}
+      queryParams: {check_in: "2027-05-12", check_out: "2027-05-15", adults: 2}
+    miss: {status: [404], means: "no Airbnb listing found for this listing_id"}
+    people_data: false
+    docs_url: https://stayapi.com/docs
+
+  - id: stayapi.airbnb.listing.reviews
+    added: '2026-12-28'
+    capability: airbnb.listing.reviews
+    scope: any_account
+    method: GET
+    path: /v1/airbnb/listing/reviews/{listing_id}
+    name: "Airbnb listing reviews"
+    summary: "List paginated guest reviews for an Airbnb listing with star ratings, review text, and total count"
+    input:
+      pathParams:
+        listing_id: {type: integer, required: true, note: "Airbnb numeric listing ID", example: 1369349}
+      queryParams:
+        limit: {type: integer, required: false, default: 10, min: 1, max: 50, example: 10}
+        offset: {type: string, required: false, default: "0", example: "0"}
+        sort_by: {type: string, required: false, default: "BEST_QUALITY", enum: [BEST_QUALITY, MOST_RECENT], example: "BEST_QUALITY"}
+    test_request:
+      pathParams: {listing_id: 1369349}
+      queryParams: {limit: 1}
+    miss: {status: [404], means: "no Airbnb listing found for this listing_id"}
+    people_data: false
+    docs_url: https://stayapi.com/docs
+
+  - id: stayapi.travel.hotels.search
+    added: '2026-12-28'
+    capability: travel.hotels.search
+    scope: any_account
+    method: GET
+    path: /v1/google_travel/search
+    name: "Search Google Hotels"
+    summary: "Search Google Hotels by free-text query with nightly rates, guest ratings, amenities, and entity tokens"
+    input:
+      queryParams:
+        query: {type: string, required: true, note: "Free-text hotel search query", example: "hotels in Lisbon"}
+        check_in: {type: string, required: false, note: "Check-in date YYYY-MM-DD, up to 330 days ahead; requires check_out", example: "2027-05-12"}
+        check_out: {type: string, required: false, note: "Check-out date YYYY-MM-DD; requires check_in", example: "2027-05-15"}
+        adults: {type: integer, required: false, default: 2, min: 1, max: 10, example: 2}
+        min_rating: {type: number, required: false, enum: [3.5, 4.0, 4.5], example: 4.0}
+        page: {type: integer, required: false, default: 1, min: 1, example: 1}
+        hl: {type: string, required: false, default: "en", note: "UI language code", example: "en"}
+        gl: {type: string, required: false, default: "us", note: "Two-letter country code", example: "us"}
+        currency: {type: string, required: false, default: "USD", note: "Three-letter ISO currency code", example: "USD"}
+    test_request:
+      queryParams: {query: "hotels in Lisbon", adults: 2}
+    miss: {when: {path: response.results, op: empty}}
+    people_data: false
+    docs_url: https://stayapi.com/docs
+
+  - id: stayapi.travel.hotels.prices
+    added: '2026-12-28'
+    capability: travel.hotels.prices
+    scope: any_account
+    method: GET
+    path: /v1/google_travel/prices
+    name: "Google Hotels OTA price comparison"
+    summary: "Compare live hotel booking prices and offers across OTAs from Google Hotels for a given entity token and stay dates"
+    input:
+      queryParams:
+        entity_token: {type: string, required: true, note: "Google Travel entity token from stayapi.travel.hotels.search", example: "ChcIzJfLkaXO4_tBGgsvZy8xdGtfajBkZBAB"}
+        check_in: {type: string, required: false, note: "Check-in date YYYY-MM-DD; requires check_out", example: "2027-05-12"}
+        check_out: {type: string, required: false, note: "Check-out date YYYY-MM-DD; requires check_in", example: "2027-05-15"}
+        adults: {type: integer, required: false, default: 2, min: 1, max: 10, example: 2}
+        hl: {type: string, required: false, default: "en", example: "en"}
+        gl: {type: string, required: false, default: "us", note: "Point-of-sale country code", example: "us"}
+        currency: {type: string, required: false, default: "USD", example: "USD"}
+    test_request:
+      queryParams: {entity_token: "ChcIzJfLkaXO4_tBGgsvZy8xdGtfajBkZBAB", check_in: "2027-05-12", check_out: "2027-05-15", adults: 2}
+    miss: {when: {path: response.offers, op: empty}}
+    people_data: false
+    docs_url: https://stayapi.com/docs
+
+  - id: stayapi.travel.hotels.search.expedia
+    added: '2026-12-28'
+    capability: travel.hotels.search
+    scope: any_account
+    method: GET
+    path: /v1/expedia/search
+    name: "Search Expedia properties"
+    summary: "Search Expedia hotel properties in a region for stay dates with live rates, star ratings, and amenity filters"
+    input:
+      queryParams:
+        region_id: {type: string, required: true, note: "Expedia numeric region ID (e.g. 2734 for Paris)", example: "2734"}
+        check_in: {type: string, required: true, note: "Check-in date YYYY-MM-DD", example: "2027-05-12"}
+        check_out: {type: string, required: true, note: "Check-out date YYYY-MM-DD", example: "2027-05-15"}
+        adults: {type: integer, required: false, default: 2, min: 1, max: 8, example: 2}
+        offset: {type: integer, required: false, default: 0, min: 0, max: 1000, example: 0}
+        limit: {type: integer, required: false, default: 10, min: 1, max: 10, example: 10}
+        stars: {type: string, required: false, note: "Comma-separated star ratings 1-5", example: "4,5"}
+        min_guest_rating: {type: string, required: false, enum: ["7", "8", "9"], example: "8"}
+        sort: {type: string, required: false, enum: [recommended, price_low_to_high, price_high_to_low, star_rating, guest_rating], example: "recommended"}
+        free_cancellation: {type: boolean, required: false, default: false, example: false}
+        currency: {type: string, required: false, default: "USD", example: "USD"}
+    test_request:
+      queryParams: {region_id: "2734", check_in: "2027-05-12", check_out: "2027-05-15", adults: 2, limit: 1}
+    miss: {when: {path: response.properties, op: empty}}
+    people_data: false
+    docs_url: https://stayapi.com/docs
+
+  - id: stayapi.travel.hotels.search.agoda
+    added: '2026-12-28'
+    capability: travel.hotels.search
+    scope: any_account
+    method: GET
+    path: /v1/agoda/search
+    name: "Search Agoda hotels"
+    summary: "Search Agoda hotels by city ID and stay dates with live nightly pricing, guest ratings, and pagination"
+    input:
+      queryParams:
+        city_id: {type: integer, required: true, note: "Positive Agoda city ID (e.g. 15470 for Paris)", example: 15470}
+        check_in: {type: string, required: true, note: "Check-in date YYYY-MM-DD, within 365 days", example: "2027-05-12"}
+        check_out: {type: string, required: true, note: "Check-out date YYYY-MM-DD, max 90 nights", example: "2027-05-15"}
+        adults: {type: integer, required: false, default: 2, min: 1, max: 60, example: 2}
+        rooms: {type: integer, required: false, default: 1, min: 1, max: 9, example: 1}
+        children: {type: integer, required: false, default: 0, min: 0, max: 9, example: 0}
+        page: {type: integer, required: false, default: 1, min: 1, max: 1000, example: 1}
+        currency: {type: string, required: false, note: "Three-letter ISO currency code", example: "USD"}
+    test_request:
+      queryParams: {city_id: 15470, check_in: "2027-05-12", check_out: "2027-05-15", adults: 2, rooms: 1}
+    miss: {when: {path: response.hotels, op: empty}}
+    people_data: false
+    docs_url: https://stayapi.com/docs
+
+  - id: stayapi.travel.hotels.match
+    added: '2026-12-28'
+    capability: travel.hotels.match
+    scope: any_account
+    method: GET
+    path: /v1/meta/search
+    name: "Match hotel across OTAs"
+    summary: "Match a hotel by name and location to its direct listing URLs across Booking.com, Expedia, Tripadvisor, Agoda, and brand sites"
+    input:
+      queryParams:
+        hotel_name: {type: string, required: true, note: "Hotel name to look up", example: "Sheraton Times Square"}
+        location: {type: string, required: false, note: "City or country to disambiguate the hotel", example: "New York"}
+    test_request:
+      queryParams: {hotel_name: "Sheraton Times Square", location: "New York"}
+    miss: {status: [404], means: "no matching hotel found across OTAs"}
+    people_data: false
+    docs_url: https://stayapi.com/docs
