@@ -447,7 +447,8 @@ X-Treg-Original-Cost-Micro: <charge>     what the first call cost (or reserved)
 request is compared by method, path, query and body; a JSON body by its parsed value, so the same
 object with its keys in another order or other whitespace is the same request
 (`_canonical_json`, bodies up to `_CANONICAL_MAX_BYTES`). The 409 (`idempotency_in_progress`) carries `Retry-After` and names the first
-call in `detail.call_id`. Over MCP it is the `idempotency_key` argument and a replay carries
+call in `detail.call_id`; it also covers the moment a large answer is being stored. A stored answer that cannot be read right now is a
+503 (`idempotency_response_unavailable`) with `Retry-After`. Over MCP it is the `idempotency_key` argument and a replay carries
 `replayed: true`; `call_result` lists the team's recent calls and reads one's stored answer
 (`GET /calls`, `GET /calls/{call_ref}`, `GET /calls/{id}/result`), and only one end user's with `X-Treg-End-User`. Storage rules: [money](../architecture/money.md).
 

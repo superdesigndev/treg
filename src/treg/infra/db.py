@@ -78,6 +78,7 @@ BACKGROUND_CONSUMERS: dict[str, int] = {
     "api_keys last used": 1,      # throttled best-effort managed-key display metadata
     "allowance_sweep.worker": 2,  # one fold or idle close, and the lane beside it (_fold_behind)
     "first_free_call._record": 1,   # one write at a time (first_free_call.MAX_WRITES)
+    "idempotency._start_storing": 1,   # one row write at a time (idempotency.MAX_STORING_WRITES)
     "affiliates.worker": 1,       # one short read or write; never held while Dub is called
 }
 

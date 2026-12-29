@@ -2079,6 +2079,9 @@ class IdempotentCall(SQLModel, table=True):
     # reads them from there, instead of the same answer being stored twice.
     archive_key_hash: str | None = Field(default=None)
     archive_content_hash: str | None = Field(default=None)
+    # The object holding a large answer (`idempotency_object_min_bytes`); `response_body` is then
+    # NULL. It is this row's alone. Expired rows leave it to the bucket's lifecycle rule.
+    response_object: str | None = Field(default=None)
 
 
 class Feedback(SQLModel, table=True):

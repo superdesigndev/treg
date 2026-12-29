@@ -71,6 +71,10 @@ class MemoryObjectStore:
             raise ObjectStoreError('store_error')
         return self.objects.get(name)
 
+    async def delete_named(self, name: str) -> None:
+        self.check_io()
+        self.objects.pop(name, None)
+
 
 class MemoryObstoreSDK:
     """The obstore methods used by our adapter, without Rust or network I/O."""
