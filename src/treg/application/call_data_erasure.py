@@ -443,8 +443,7 @@ async def _plan(org_id: int, call_ids: list[str], review_ids: list[int], mark_id
             terminal = {archive.cache_key("GET", endpoint_id, f"treg://asynctasks/{ref}", b"", {})
                         for ref, endpoint_id in asked if endpoint_id}
             replays = (await db.execute(select(IdempotentCall.call_ref, IdempotentCall.archive_key_hash).where(
-                IdempotentCall.org_id == org_id, IdempotentCall.call_ref.in_(touched),
-                IdempotentCall.status == "done"))).all()
+                IdempotentCall.org_id == org_id, IdempotentCall.call_ref.in_(touched)))).all()
             plan.replays = len(replays)
             key_hashes = ({h for ref, *_, h in rows if h and ref in answered}
                           | {h for ref, h in replays if h and ref in answered} | terminal)

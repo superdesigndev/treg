@@ -795,14 +795,15 @@ explicitly and the FK cascades as a backstop, so token revocation never 500s on 
   (`idempotency_response_lost` with the charge when the ledger shows one, else
   `idempotency_outcome_unknown`). The key never runs again: a lapsed lease does not prove its
   owner stopped. Rows without a `call_ref` answer 409 until they expire.
-- A completed 2xx with NULL `response_body` and no archive pointer looks up its
+- A completed 2xx with NULL `response_body`, no archive pointer and no `response_object` looks up its
   [answer copy](media.md#private-answer-copies) by `call_ref`. A real empty body is stored as
   zero bytes. Missing copies return 410. A charged spool without a copy keeps a 410 receipt,
   as does an answer over `archive_max_body_bytes` with no copy.
-- An answer of `TREG_IDEMPOTENCY_OBJECT_MIN_BYTES` or more (0, the default, turns it off) goes to
+- A 2xx answer of `TREG_IDEMPOTENCY_OBJECT_MIN_BYTES` or more (0, the default, turns it off) goes to
   the archive's bucket as `retry-answers/<random>/<sha256>`, and `response_object` (Alembic 0175)
   names it with `response_body` NULL: a few large answers are most of the bytes this table writes.
-  The upload runs after the response is sent (`idempotency._start_storing`, drained at shutdown).
+  The response does not wait for the upload (`idempotency._start_storing`, drained at shutdown),
+  whose row write takes the background pool.
   Until the row is finished the claim stays `pending`, so a retry meanwhile gets the 409, and a
   process killed first leaves a stale claim, closed with the 410 above. A failed upload, or more
   than `_STORING_MAX_BYTES` waiting, keeps the answer in the row.
@@ -812,7 +813,9 @@ explicitly and the FK cascades as a backstop, so token revocation never 500s on 
   belongs to one row, so a call erasure deletes it at once, and closes a claim whose upload is still
   running so that the upload's own object is deleted when it ends. A delete the store refuses leaves
   an object no row names to the lifecycle rule. **Expired rows and deleted teams leave
-  theirs to the bucket's lifecycle rule: give it one that deletes `retry-answers/` after 2 days.**
+  theirs to the bucket's lifecycle rule: give it one that deletes `retry-answers/` after 2 days.** Turn it on only once every web and
+  worker process has 0175: an older one answers such a retry with a 410, and its call erasure misses
+  an answer still being uploaded.
 - The per-call expired-label sweep deletes at most `IDEMPOTENCY_SWEEP_BATCH` rows with
   `FOR UPDATE SKIP LOCKED`, so a member's concurrent calls never queue on each other.
 - `treg-worker idempotency prune` (hourly) deletes expired completed rows for every team, leaving a row

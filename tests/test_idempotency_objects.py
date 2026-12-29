@@ -1,5 +1,6 @@
 """Large retry answers in object storage: replayed whole, never run twice, erased with their call."""
 import asyncio
+import contextvars
 
 import pytest
 from sqlmodel import select
@@ -158,15 +159,32 @@ async def test_an_erasure_during_the_upload_leaves_nothing_to_replay(clients, bu
     monkeypatch.setattr(bucket, "put_named", slow)
     first = await _get(clients)
     org_id = (await clients.get("/orgs")).json()[0]["org_id"]
-    async with session_maker() as db:
-        erased, objects = await idempotency.erase_replays(db, org_id, [first.headers["X-Treg-Call-Id"]])
-        await db.commit()
-    assert erased == 1 and not objects
+    ref = first.headers["X-Treg-Call-Id"]
+    plan = await call_data_erasure.dry_run(org_id, [ref])
+    result = await call_data_erasure.execute(org_id, [ref], plan.fingerprint)
+    assert result.errors == [] and plan.replays == result.replays_erased == 1
     gate.set()
     await idempotency.drain()
     assert bucket.put_calls == 1 and not bucket.objects
     gone = await _get(clients)
     assert gone.status_code == 410 and gone.json()["detail"]["error"] == "erased"
+    assert gone.headers["X-Treg-Original-Cost-Micro"] == first.headers["X-Treg-Cost-Micro"] != "0"
+
+
+async def test_the_upload_keeps_no_context_and_takes_no_request_connection(clients, bucket, monkeypatch):
+    asked = contextvars.ContextVar("asked", default="nothing")
+    seen, put, api = [], bucket.put_named, idempotency.session_maker
+
+    async def look(name, body):
+        seen.append(asked.get())
+        monkeypatch.setattr(idempotency, "session_maker", lambda: pytest.fail("the request pool"))
+        await put(name, body)
+    monkeypatch.setattr(bucket, "put_named", look)
+    asked.set("a call's credentials")
+    await _get(clients)
+    await idempotency.drain()
+    monkeypatch.setattr(idempotency, "session_maker", api)
+    assert seen == ["nothing"] and (await _claim()).response_object
 
 
 async def test_an_erasure_by_a_build_without_the_column_is_honoured(clients, bucket):

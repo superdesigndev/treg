@@ -1160,9 +1160,10 @@ class Settings(BaseSettings):
     # Private answer links are off at zero. Set 86400 for one day.
     answer_copy_ttl_s: int = Field(default=0, ge=0)
 
-    # A retry answer (`IdempotentCall`) of this many bytes or more goes to the archive's bucket above,
+    # A 2xx retry answer (`IdempotentCall`) of this many bytes or more goes to the archive's bucket above,
     # under `retry-answers/`, instead of the row; 0 keeps every answer in the row. Startup refuses it
-    # while that bucket is not configured. Give the bucket a lifecycle rule that deletes
+    # while that bucket is not configured. Set it only once every process runs a build that has it
+    # (Alembic 0175). Give the bucket a lifecycle rule that deletes
     # `retry-answers/` after 2 days: nothing else deletes the object of an expired answer.
     idempotency_object_min_bytes: int = Field(default=0, ge=0)
 

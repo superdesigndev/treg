@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextvars
 import hashlib
 import json
 import logging
@@ -26,7 +27,9 @@ from ...config import get_settings
 from ...domain.catalog import store as catalog_store
 from ...infra import kv
 from ...infra.object_store import ObjectStoreError, failure_reason
-from ...infra.db import is_connection_lost, is_db_busy, is_recovery_conflict, read_session_maker, session_maker
+from ...infra.db import (
+    background_session_maker, is_connection_lost, is_db_busy, is_recovery_conflict, read_session_maker, session_maker,
+)
 from ...domain.identity.access import Caller
 from ...models import AsyncTaskRecord, CallCharge, CallRecord, Hold, IdempotentCall, LedgerEntry
 from ...timeutil import utcnow_naive
@@ -62,8 +65,11 @@ _OBJECT_PUT_TIMEOUT_S = 5.0
 _OBJECT_READ_TIMEOUT_S = 5.0
 _OBJECT_READ_ATTEMPTS = 2
 _STORING_MAX_BYTES = 64 * 1024 * 1024  # answers waiting for their upload; past it they go to the row
+MAX_STORING_WRITES = 1   # `BACKGROUND_CONSUMERS` holds one slot for it
 _storing: set[asyncio.Task] = set()
 _storing_bytes = 0
+_storing_writes: asyncio.Semaphore | None = None
+_storing_writes_loop = None
 
 
 def _idempotency_key(raw_header: str | None) -> str:
@@ -539,7 +545,6 @@ async def _replay_from_object(replay: IdempotentReplay, key: str) -> IdempotentR
         raise IdempotencyFailed(
             "idempotency_response_unavailable", status_code=503, retry_after_s=_IN_PROGRESS_RETRY_S,
             detail={"error": "idempotency_response_unavailable", "call_id": replay.call_ref,
-                    "charged_micro": replay.charged_micro,
                     "message": (f"the call with Idempotency-Key {_idem_display(key)!r} completed, but its "
                                 "stored response cannot be read right now. Retry with the same key "
                                 "shortly to receive it without a second charge.")}) from None
@@ -694,8 +699,8 @@ async def _store_idempotent(key: str, caller: Caller, *, status_code: int, body:
     Anything else drops the claim, which frees the label immediately rather than making the caller
     wait out the window before they can try again.
 
-    An answer of `idempotency_object_min_bytes` or more goes to object storage and the row names it.
-    That upload runs after this returns: until the row is finished the claim stays pending, so a
+    A 2xx answer of `idempotency_object_min_bytes` or more goes to object storage and the row names it.
+    This does not wait for that upload: until the row is finished the claim stays pending, so a
     retry meanwhile gets the 409 and never a second run. A process that dies first leaves a stale
     claim, closed as any other (`_resolve_stale_claim`). When the upload fails the row carries the bytes.
 
@@ -715,9 +720,10 @@ async def _store_idempotent(key: str, caller: Caller, *, status_code: int, body:
     elif keep and len(body) > get_settings().archive_max_body_bytes:
         body, status_code, media_type = _too_large_note(key, call_ref, charged_micro, len(body))
 
-    async def _finish(object_name: str | None = None) -> None:
+    async def _finish(object_name: str | None = None, *, later: bool = False) -> None:
         async def _write() -> int:
-            async with session_maker() as db:
+            # A write after the upload is background work: it must not take a request's connection.
+            async with (background_session_maker if later else session_maker)() as db:
                 if not keep:
                     done = await db.execute(delete(IdempotentCall).where(*owned))
                 else:
@@ -726,6 +732,12 @@ async def _store_idempotent(key: str, caller: Caller, *, status_code: int, body:
                         response_body=None if object_name else body, response_object=object_name,
                         response_media_type=media_type or "application/json",
                         charged_micro=charged_micro, route_variant=route_variant))
+                    if later and not done.rowcount:
+                        # Erased during the upload: the receipt still says what the call cost.
+                        await db.execute(update(IdempotentCall).where(
+                            *_owned(caller.membership.id, key, call_ref), IdempotentCall.response_status == 410,
+                            IdempotentCall.charged_micro == 0,
+                        ).values(charged_micro=charged_micro, route_variant=route_variant))
                 await db.commit()
                 return done.rowcount
 
@@ -737,7 +749,8 @@ async def _store_idempotent(key: str, caller: Caller, *, status_code: int, body:
             logging.getLogger("treg.idempotency").error(
                 "could not record idempotency key %s: %s", key, exc, exc_info=True)
 
-    if keep and body and _goes_to_object_storage(len(body)):
+    # Only a 2xx: a receipt or a routed failure is a short text that the row can carry.
+    if keep and body and 200 <= status_code < 300 and _goes_to_object_storage(len(body)):
         _start_storing(body, _finish)
     else:
         await _finish()
@@ -755,22 +768,35 @@ def _goes_to_object_storage(size: int) -> bool:
 
 
 def _start_storing(body: bytes, finish) -> None:
-    """Upload `body` off the request path, then `finish(object name)`, or `finish()` when the upload
-    failed. `drain` waits for it at shutdown."""
+    """Upload `body` off the request path, then `finish` with the object's name, or with None when the
+    upload failed. An empty context, so the task keeps no reference to the call's opened
+    credentials. `drain` waits for it at shutdown."""
     global _storing_bytes
     _storing_bytes += len(body)
 
     async def run() -> None:
-        await finish(await _put_answer_object(body))
+        name = await _put_answer_object(body)
+        async with _storing_write_slot():
+            await finish(name, later=True)
 
     def done(task: asyncio.Task) -> None:
         global _storing_bytes
         _storing.discard(task)
         _storing_bytes -= len(body)
 
-    task = asyncio.get_running_loop().create_task(run())
+    context = contextvars.Context()
+    task = asyncio.get_running_loop().create_task(run(), context=context)
     _storing.add(task)
-    task.add_done_callback(done)
+    task.add_done_callback(done, context=context)
+
+
+def _storing_write_slot() -> asyncio.Semaphore:
+    """Bound to the running loop, as `archive._get_sem`."""
+    global _storing_writes, _storing_writes_loop
+    loop = asyncio.get_running_loop()
+    if _storing_writes is None or _storing_writes_loop is not loop:
+        _storing_writes, _storing_writes_loop = asyncio.Semaphore(MAX_STORING_WRITES), loop
+    return _storing_writes
 
 
 async def _put_answer_object(body: bytes) -> str | None:
@@ -789,7 +815,10 @@ async def _put_answer_object(body: bytes) -> str | None:
 async def drain() -> None:
     """Wait for the answers still being stored."""
     while _storing:
-        await asyncio.gather(*list(_storing), return_exceptions=True)
+        tasks = list(_storing)
+        await asyncio.gather(*tasks, return_exceptions=True)
+        # Not left to the done callback: a gather of finished tasks never yields to it.
+        _storing.difference_update(tasks)
 
 
 @dataclass(frozen=True)
