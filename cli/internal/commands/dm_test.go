@@ -143,3 +143,34 @@ func TestSeparateOAuthLoginNeedsExplicitChoice(t *testing.T) {
 		t.Fatalf("expected separate start: %v", err)
 	}
 }
+
+func TestDMHelpShowsInboxAndReplyExamples(t *testing.T) {
+	env := loginEnv(t, func(w http.ResponseWriter, r *http.Request) {
+		t.Errorf("help called %s", r.URL)
+	}, false)
+	out, err := runCommand(t, env, "dm", "--help")
+	if err != nil || !strings.Contains(out, "treg dm list ") || !strings.Contains(out, "treg dm reply ") {
+		t.Fatalf("expected DM help, got %s %v", out, err)
+	}
+}
+
+func TestDMJSONPollReturnsMessagesAndCursorUnderResult(t *testing.T) {
+	env := loginEnv(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if r.URL.Path == "/connections" {
+			io.WriteString(w, messageConnections)
+			return
+		}
+		io.WriteString(w, `{"data":[{"id":"event","event_type":"MessageCreate","sender_id":"20"}],"meta":{"next_token":"next"}}`)
+	}, false)
+	out, err := runCommand(t, NewEnv(env.Cfg, true, ""), "dm", "list", "2", "--inbound")
+	var reply struct {
+		Result struct {
+			Messages []inboxMessage `json:"messages"`
+			Cursor   string         `json:"next_cursor"`
+		} `json:"result"`
+	}
+	if err != nil || json.Unmarshal([]byte(out), &reply) != nil || reply.Result.Cursor != "next" || len(reply.Result.Messages) != 1 || reply.Result.Messages[0].Sender != "20" {
+		t.Fatalf("unexpected JSON inbox %s %v", out, err)
+	}
+}

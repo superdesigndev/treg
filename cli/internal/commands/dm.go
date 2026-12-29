@@ -27,8 +27,11 @@ func dmCmd(env *Env) *cobra.Command {
 		"treg connections ls",
 		"treg dm list 12 --inbound",
 		"treg dm reply 12 --to 123456 --text 'Thanks for your message'")
-	list := leaf("list <connection-id>", "Read X events or Instagram conversations. Use the connection ID from treg connections ls.", "treg dm list 12 --inbound", "treg dm list 12 --inbound --cursor NEXT_CURSOR")
-	reply := leaf("reply <connection-id>", "Send one direct message to sender_id from the inbox. Instagram requires an inbound conversation within Meta's messaging window.", "treg dm reply 12 --to 123456 --text 'Thanks for your message'")
+	list := leaf("list <connection-id>", "Read X events or Instagram conversations. Use the connection ID from treg connections ls.",
+		"treg dm list 12 --inbound",
+		"treg dm list 12 --inbound --cursor NEXT_CURSOR")
+	reply := leaf("reply <connection-id>", "Send one direct message to sender_id from the inbox. Instagram requires an inbound conversation within Meta's messaging window.",
+		"treg dm reply 12 --to 123456 --text 'Thanks for your message'")
 	var cursor, to, text string
 	var inbound bool
 	list.Flags().BoolVar(&inbound, "inbound", false, "return incoming messages on this page in a common JSON format")

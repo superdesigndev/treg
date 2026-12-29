@@ -454,8 +454,7 @@ STORE_SETUP = {
 or the CLI is enough.
 
 1. **You can see treg's MCP tools** (`catalog_search`, `catalog_get`, `call`, `balance`,
-   `my_tools`): treg is connected. Use them; every `treg` command on this page maps onto a tool (see
-   "Over MCP" below). A tool that answers "not authenticated" means the human signs in through the
+   `my_tools`): treg is connected. Use them as described under "Over MCP". A tool that answers "not authenticated" means the human signs in through the
    app's MCP settings.
 2. **`treg` runs in your terminal**: run `treg`. It prints the account, the active team and your
    role, the balance, the team's own tools and the next commands to run. Not signed in: run
@@ -469,8 +468,8 @@ or the CLI is enough.
 
    Never ask the human to paste a treg token into the chat or into a command.""",
     "openclaw": """This plugin connects treg's MCP server. Its tools (`catalog_search`, `catalog_get`, `call`,
-`balance`; some hosts show them with the server's name as a prefix, such as `treg__call`) replace
-the CLI: every `treg` command on this page maps onto one of them (see "Over MCP" below). A tool that
+`balance`; some hosts show them with the server's name as a prefix, such as `treg__call`) handle
+catalog and team calls (see "Over MCP" below). A tool that
 answers "not authenticated", or no treg tools at all, means the human signs in: OpenClaw Control
 UI, Settings, Plugins, treg, then **Sign in**. Do not install anything yourself, and never ask the
 human to paste a treg token into the chat or into a command.""",

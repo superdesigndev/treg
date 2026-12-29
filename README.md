@@ -281,7 +281,7 @@ the account at sign-in, treg reuses its connection automatically. For other prov
 dashboard and Go CLI ask you to choose an existing tool or add a separate login.
 For X and Instagram, find your sending account with `treg connections ls`, then run
 `treg dm list ID --inbound`. See [how to reply and automate inbox checks](USAGE.md#x-and-instagram-messages-go-cli).
-For SMS and MMS, use the AgentLine catalog tools.
+For SMS and MMS, use the AgentLine catalog tools. Sending requires your team's AgentLine key.
 
 Full options for every command: [`USAGE.md`](USAGE.md).
 

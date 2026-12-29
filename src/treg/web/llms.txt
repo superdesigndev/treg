@@ -30,7 +30,7 @@ holds those accounts and bills a fraction of a cent per call.
   a team can turn this off in its settings. What the team already made on treg's key (a cloned
   voice, a phone number) stays in treg's account, so calls on it keep using treg's key.
 - **X and Instagram DMs** use `treg dm` in the Go CLI. See [account selection, polling and replies]({BASE}/calling.md#direct-messages).
-  For SMS/MMS use `agentline.messages.list` and `agentline.messages.send` in the catalog.
+  For SMS/MMS use `agentline.messages.list`. Sending with `agentline.messages.send` requires your team's AgentLine key.
 - **Managed Auth**: a product built on treg can let each of its end users connect their own
   account through treg's app (`POST {BASE}/end-users/<user-id>/connect`) and then call tools
   as that end user with the `X-Treg-End-User: <user-id>` header. Such a call uses only that
