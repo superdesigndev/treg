@@ -60,7 +60,7 @@ func Root(env *Env) *cobra.Command {
 		toolCmd(env),
 		secretCmd(env),
 		connectionsCmd(env),
-		messagesCmd(env),
+		dmCmd(env),
 		oauthCmd(env),
 		resourcesCmd(env),
 		auditCmd(env),

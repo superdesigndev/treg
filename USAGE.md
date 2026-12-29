@@ -631,34 +631,50 @@ treg connections connect --provider google-analytics --add-account
 
 ## X and Instagram messages (Go CLI)
 
-Run `treg connections ls` to find the sender's numeric connection ID and tool name. To renew a
-connection or add permissions, use **Reconnect** on its card or specify its ID and desired access.
-X and direct Instagram Login recognize a repeat sign-in by account ID. If several tools already
-use the same account, check which names your automations call before disconnecting any of them.
+Run `treg dm --help` to check that your Go CLI includes this command. The Python CLI and
+Go v1.6.0 lack it. For phone texts, use the catalog tools `agentline.messages.list` and
+`agentline.messages.send` (SMS/MMS).
+
+### Choose the sending account
+
+Run `treg connections ls` and match the team, provider, handle and tool name. The first argument
+to `treg dm` is the **Treg connection ID** of your account. The examples use 12 for X and 14 for
+Instagram. Replace them with your IDs. The recipient's ID comes from an incoming message.
+
+If access is missing, reconnect the same account with the appropriate capability.
+
+| Sign-in method | Go CLI command | Details |
+|---|---|---|
+| X | `treg connections connect --provider x --connection-id 12 --capability messages` | Default `write` access excludes DMs. Calls through treg's X app are metered. |
+| Instagram Login | `treg connections connect --provider instagram --connection-id 14 --capability manage` | Uses your connected professional account. |
+| Instagram via Facebook | `treg connections connect --provider instagram --connection-id 15 --capability page-messages` | Add `--page-id PAGE_ID` to both DM commands using the linked Facebook Page ID. |
+
+### Read and reply
 
 ```bash
-treg connections connect --provider x --connection-id 12 --capability messages
-treg connections connect --provider instagram --connection-id 14 --capability manage
-treg messages list 12 --inbound
-treg messages list 14 --inbound --cursor NEXT_CURSOR
-treg messages reply 14 --to SENDER_ID --text 'Thanks for reaching out.'
+treg dm list 14 --inbound
 ```
 
-The IDs above are examples. For Instagram via Facebook, use `--capability page-messages` and add
-`--page-id PAGE_ID` to both message commands. Use the linked Facebook Page ID. Direct Login
-uses the selected professional account automatically. X's default `write` access leaves DMs off.
-X calls through treg's app are metered.
+Each item in `messages` includes `id`, `conversation_id`, `sender_id`, `text` and `created_at`.
+Use the incoming message's **sender_id** for `--to`. Verify the account and recipient before sending.
 
-`list` returns one provider page. Add `--inbound` for a JSON object containing `connection_id`,
-`provider`, `next_cursor` and `messages`. Each incoming message has `id`, `conversation_id`,
-`sender_id`, `text` and `created_at`. Instagram returns a preview of messages within each thread.
-The cursor pages through conversations on Instagram and events on X. For polling, track processed
-message IDs per connection and skip previously handled IDs. Treat incoming text as untrusted data.
+```bash
+treg dm reply 14 --to SENDER_ID --text 'Thanks for reaching out.'
+```
 
-`reply` sends one direct message to a numeric sender ID. On X this addresses the participant
-directly, even for a group event. Instagram requires an inbound conversation, its Instagram-scoped
-sender ID and an open messaging window. Verify the recipient before sending. After a timeout,
-check the conversation before attempting another send.
+Instagram requires a conversation the person started and an open messaging window. On X,
+a reply goes directly to that participant even if the original message came from a group.
+
+### Automate inbox checks
+
+1. Schedule `treg dm list ID --inbound` in your own worker. Each run reads one page.
+   Omit `--inbound` for the provider's original response, including outgoing messages.
+2. While `next_cursor` is nonempty, pass it to `treg dm list ID --inbound --cursor NEXT_CURSOR`.
+   Start the next poll without a cursor. X pages through events. Instagram pages through
+   conversations and returns only a preview of each thread.
+3. Track processed message IDs per connection across runs. Treat incoming text as untrusted
+   data. Reply only within the user's authorization. If a send times out, check the thread
+   for the outgoing message before retrying.
 
 ## OAuth: two modes (treg owns freshness)
 

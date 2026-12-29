@@ -29,9 +29,8 @@ holds those accounts and bills a fraction of a cent per call.
   once more on its own key, billed to the balance and marked `X-Treg-Served-Via: own-key-fallback`;
   a team can turn this off in its settings. What the team already made on treg's key (a cloned
   voice, a phone number) stays in treg's account, so calls on it keep using treg's key.
-- **Direct messages**: the Go CLI can read X and Instagram inboxes with
-  `treg messages list ID --inbound` and reply from that same connection. Find its ID with
-  `treg connections ls`. Instagram replies require an inbound conversation within Meta's allowed window.
+- **X and Instagram DMs** use `treg dm` in the Go CLI. See [account selection, polling and replies]({BASE}/calling.md#direct-messages).
+  For SMS/MMS use `agentline.messages.list` and `agentline.messages.send` in the catalog.
 - **Managed Auth**: a product built on treg can let each of its end users connect their own
   account through treg's app (`POST {BASE}/end-users/<user-id>/connect`) and then call tools
   as that end user with the `X-Treg-End-User: <user-id>` header. Such a call uses only that

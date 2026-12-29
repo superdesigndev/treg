@@ -16,7 +16,7 @@ const messageConnections = `[
     {"id":4,"name":"page","provider":"instagram","authorization_method":"facebook-page","resource_ref":"13","scopes":["instagram_basic","instagram_manage_messages","pages_messaging"]}
 ]`
 
-func TestMessagesUseSelectedAccount(t *testing.T) {
+func TestDMUseSelectedAccount(t *testing.T) {
 	for _, tc := range []struct{ args, path, queryKey, queryValue, body string }{
 		{"list 2 --cursor next", "/call/work/2/dm_events", "pagination_token", "next", ""},
 		{"list 3 --cursor next", "/call/photo/12/conversations", "after", "next", ""},
@@ -47,7 +47,7 @@ func TestMessagesUseSelectedAccount(t *testing.T) {
 				}
 				io.WriteString(w, `{"sentinel":"ok"}`)
 			}, false)
-			out, err := runCommand(t, env, strings.Fields("messages "+tc.args)...)
+			out, err := runCommand(t, env, strings.Fields("dm "+tc.args)...)
 			if err != nil || calls != 1 || !strings.Contains(out, "sentinel") {
 				t.Fatalf("calls %d: %s %v", calls, out, err)
 			}
@@ -55,7 +55,7 @@ func TestMessagesUseSelectedAccount(t *testing.T) {
 	}
 }
 
-func TestMessagesStopBeforeCall(t *testing.T) {
+func TestDMStopBeforeCall(t *testing.T) {
 	for _, args := range []string{"reply 1 --to 99 --text hello", "reply 2 --to @name --text hello", "reply 2 --to 1", "list 4", "list 3 --page-id 91", "list 99"} {
 		env := loginEnv(t, func(w http.ResponseWriter, r *http.Request) {
 			if r.URL.Path != "/connections" {
@@ -63,7 +63,7 @@ func TestMessagesStopBeforeCall(t *testing.T) {
 			}
 			io.WriteString(w, messageConnections)
 		}, false)
-		_, err := runCommand(t, env, strings.Fields("messages "+args)...)
+		_, err := runCommand(t, env, strings.Fields("dm "+args)...)
 		if err == nil {
 			t.Fatalf("%s was accepted", args)
 		}
@@ -107,7 +107,7 @@ func TestInboxSkipsOwnMessagesAndNonMessageEvents(t *testing.T) {
 			}
 			io.WriteString(w, tc.answer)
 		}, false)
-		out, err := runCommand(t, env, "messages", "list", tc.id, "--inbound")
+		out, err := runCommand(t, env, "dm", "list", tc.id, "--inbound")
 		var page struct {
 			Messages []inboxMessage `json:"messages"`
 			Cursor   string         `json:"next_cursor"`
