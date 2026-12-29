@@ -864,9 +864,8 @@ endpoints:
       queryParams:
         query: {type: string, required: true, minLength: 1, maxLength: 100, example: stri}
     test_request: {queryParams: {query: stri}}
-    price: {value: '1', currency: credit, unit: call, note: "One credit on entry plans. Free on Pro, Growth and Scale."}
-    provenance: {source: docs, source_url: https://docs.context.dev/account/credits, checked: '2026-12-29', confidence: documented}
-    settle: *context_meter
+    price: {value: '0', currency: USD, unit: call, note: "Free on treg. With your own Context key, entry plans use one credit and Pro, Growth and Scale are free."}
+    provenance: *context_credits
     miss: {when: {path: response.results, op: empty}}
     verified: '2026-12-29'
     example_response: examples/contextdev.brand.search.json
