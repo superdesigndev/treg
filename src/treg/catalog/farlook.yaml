@@ -17,7 +17,7 @@ endpoints:
     method: POST
     path: /v1/search
     name: Search the web
-    summary: "Find ranked web pages by keyword and return titles, URLs, excerpts, source engines and scores."
+    summary: "Find ranked web pages by keyword and return titles, URLs, excerpts and scores."
     input:
       body:
         query: {type: string, required: true, minLength: 1, example: "PostgreSQL documentation"}
