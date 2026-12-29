@@ -13,7 +13,6 @@ endpoints:
   - id: everyinfra.douyin.search.videos
     added: '2026-12-29'
     capability: douyin.search.videos
-    platform: douyin
     scope: any_account
     method: POST
     path: /api/v1/social/douyin/search
@@ -34,7 +33,6 @@ endpoints:
   - id: everyinfra.douyin.video.detail
     added: '2026-12-29'
     capability: douyin.video.detail
-    platform: douyin
     scope: any_account
     method: POST
     path: /api/v1/social/douyin/video
@@ -51,7 +49,6 @@ endpoints:
   - id: everyinfra.douyin.user.profile
     added: '2026-12-29'
     capability: douyin.user.profile
-    platform: douyin
     scope: any_account
     method: POST
     path: /api/v1/social/douyin/profile
@@ -68,7 +65,6 @@ endpoints:
   - id: everyinfra.douyin.video.comments
     added: '2026-12-29'
     capability: douyin.video.comments
-    platform: douyin
     scope: any_account
     method: POST
     path: /api/v1/social/douyin/comments
@@ -89,7 +85,6 @@ endpoints:
   - id: everyinfra.xiaohongshu.search.notes
     added: '2026-12-29'
     capability: xiaohongshu.search.notes
-    platform: xiaohongshu
     scope: any_account
     method: POST
     path: /api/v1/social/xiaohongshu/search
@@ -109,7 +104,6 @@ endpoints:
   - id: everyinfra.xiaohongshu.note.detail
     added: '2026-12-29'
     capability: xiaohongshu.note.detail
-    platform: xiaohongshu
     scope: any_account
     method: POST
     path: /api/v1/social/xiaohongshu/note
@@ -129,7 +123,6 @@ endpoints:
   - id: everyinfra.taobao.search.items
     added: '2026-12-29'
     capability: taobao.search.items
-    platform: taobao
     scope: any_account
     method: POST
     path: /api/v1/social/taobao/search
@@ -152,7 +145,6 @@ endpoints:
   - id: everyinfra.taobao.item.detail
     added: '2026-12-29'
     capability: taobao.item.detail
-    platform: taobao
     scope: any_account
     method: POST
     path: /api/v1/social/taobao/product_detail
@@ -169,7 +161,6 @@ endpoints:
   - id: everyinfra.jd.search.items
     added: '2026-12-29'
     capability: jd.search.items
-    platform: jd
     scope: any_account
     method: POST
     path: /api/v1/social/jd/search
@@ -188,7 +179,6 @@ endpoints:
   - id: everyinfra.jd.item.detail
     added: '2026-12-29'
     capability: jd.item.detail
-    platform: jd
     scope: any_account
     method: POST
     path: /api/v1/social/jd/product_detail
@@ -205,7 +195,6 @@ endpoints:
   - id: everyinfra.1688.search.items
     added: '2026-12-29'
     capability: 1688.search.items
-    platform: '1688'
     scope: any_account
     method: POST
     path: /api/v1/social/alibaba1688/search
@@ -228,7 +217,6 @@ endpoints:
   - id: everyinfra.1688.item.detail
     added: '2026-12-29'
     capability: 1688.item.detail
-    platform: '1688'
     scope: any_account
     method: POST
     path: /api/v1/social/alibaba1688/product_detail
@@ -246,7 +234,6 @@ endpoints:
   - id: everyinfra.xianyu.search.items
     added: '2026-12-29'
     capability: xianyu.search.items
-    platform: xianyu
     scope: any_account
     method: POST
     path: /api/v1/social/xianyu/search
@@ -264,7 +251,6 @@ endpoints:
   - id: everyinfra.weibo.search.posts
     added: '2026-12-29'
     capability: weibo.search.posts
-    platform: weibo
     scope: any_account
     method: POST
     path: /api/v1/social/weibo/search
@@ -285,7 +271,6 @@ endpoints:
   - id: everyinfra.bilibili.search.videos
     added: '2026-12-29'
     capability: bilibili.search.videos
-    platform: bilibili
     scope: any_account
     method: POST
     path: /api/v1/social/bilibili/search
