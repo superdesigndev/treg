@@ -1,0 +1,265 @@
+provider: stophy
+source:
+  docs: https://docs.stophy.dev
+  openapi: https://docs.stophy.dev/api-reference/openapi.json
+  curated: '2026-12-29'
+pricing_url: https://docs.stophy.dev/pricing
+limits: "Requests per minute grow with the total an account has paid: 20 at $0, 200 at $10, 1,000 at $100, 5,000 at $500, 10,000 at $1,000"
+defaults:
+  provenance: {source: observed, source_url: 'https://docs.stophy.dev/pricing', checked: '2026-12-29', confidence: verified}
+  settle: {reported: {path: response.cost_usd, unit: usd}}
+  expect: {path: response.success, op: equals, value: true}
+endpoints:
+  - id: stophy.web.search
+    added: '2026-12-29'
+    capability: web.search
+    domain: search
+    scope: any_account
+    method: POST
+    path: /v1/search
+    name: Search the web
+    summary: Search the web and get each result's title, link and description
+    body_allowlist: true
+    input:
+      bodyType: json
+      body:
+        query: {type: string, required: true, example: "anthropic claude"}
+        limit: {type: integer, required: false, default: 10, min: 1, max: 10, example: 5}
+    test_request:
+      bodyType: json
+      body: {query: "anthropic claude", limit: 5}
+    price: {value: '0.001', currency: USD, per: 1, unit: call}
+    miss: {when: {path: response.data.web, op: empty}}
+    docs_url: https://docs.stophy.dev/search
+
+  - id: stophy.web.extract
+    added: '2026-12-29'
+    capability: web.extract
+    domain: extract
+    scope: any_account
+    method: POST
+    path: /v1/scrape
+    name: Read a web page
+    summary: Turn a page into Markdown with its title, author and dates
+    people_data: true
+    body_allowlist: true
+    input:
+      bodyType: json
+      body:
+        url: {type: string, required: true, format: url, example: "https://example.com"}
+    test_request:
+      bodyType: json
+      body: {url: "https://example.com"}
+    price: {value: '0.001', currency: USD, per: 1, unit: call}
+    docs_url: https://docs.stophy.dev/scrape
+
+  - id: stophy.youtube.search.videos
+    added: '2026-12-29'
+    capability: youtube.search.videos
+    scope: any_account
+    method: POST
+    path: /v1/scrape
+    name: Search YouTube videos
+    summary: "Search YouTube by topic and get each video's title, link, channel, length and views"
+    body_allowlist: true
+    input:
+      bodyType: json
+      body:
+        tool.provider: {type: string, required: true, enum: [youtube], example: youtube}
+        tool.capability: {type: string, required: true, enum: [search], example: search}
+        tool.options.query: {type: string, required: true, note: "what to search for", example: "rust programming"}
+        tool.options.type: {type: string, required: false, enum: [video, shorts, channel, playlist], default: video, example: video}
+        tool.options.cursor: {type: string, required: false, note: "the previous answer's data.next_cursor, unchanged"}
+    test_request:
+      bodyType: json
+      body: {"tool": {"provider": "youtube", "capability": "search", "options": {"query": "rust programming"}}}
+    price: {value: '0.001', currency: USD, per: 1, unit: call}
+    miss: {when: {path: response.data.items, op: empty}}
+    docs_url: https://docs.stophy.dev/site-tools
+
+  - id: stophy.youtube.video.captions
+    added: '2026-12-29'
+    capability: youtube.video.captions
+    scope: any_account
+    method: POST
+    path: /v1/scrape
+    name: YouTube video transcript
+    summary: "Get what is said in a YouTube video as full text and timed lines"
+    body_allowlist: true
+    input:
+      bodyType: json
+      body:
+        tool.provider: {type: string, required: true, enum: [youtube], example: youtube}
+        tool.capability: {type: string, required: true, enum: [transcript], example: transcript}
+        tool.options.video: {type: string, required: true, note: "video link or id", example: "dQw4w9WgXcQ"}
+        tool.options.language: {type: string, required: false, note: "language code; without it, the language spoken in the video", example: en}
+    test_request:
+      bodyType: json
+      body: {"tool": {"provider": "youtube", "capability": "transcript", "options": {"video": "dQw4w9WgXcQ"}}}
+    price: {value: '0.001', currency: USD, per: 1, unit: call}
+    miss: {status: [404], means: "the video does not exist or has no captions"}
+    docs_url: https://docs.stophy.dev/site-tools
+
+  - id: stophy.reddit.search.posts
+    added: '2026-12-29'
+    capability: reddit.search.posts
+    scope: any_account
+    method: POST
+    path: /v1/scrape
+    name: Search Reddit posts
+    summary: "Search Reddit by topic and get each post's title, text, score and comment count"
+    body_allowlist: true
+    input:
+      bodyType: json
+      body:
+        tool.provider: {type: string, required: true, enum: [reddit], example: reddit}
+        tool.capability: {type: string, required: true, enum: [search], example: search}
+        tool.options.query: {type: string, required: true, note: "what to search for", example: "best espresso machine"}
+        tool.options.type: {type: string, required: false, enum: [posts, communities, users], default: posts, example: posts}
+        tool.options.subreddit: {type: string, required: false, note: "search only inside this subreddit", example: espresso}
+        tool.options.cursor: {type: string, required: false, note: "the previous answer's data.next_cursor, unchanged"}
+    test_request:
+      bodyType: json
+      body: {"tool": {"provider": "reddit", "capability": "search", "options": {"query": "best espresso machine"}}}
+    price: {value: '0.001', currency: USD, per: 1, unit: call}
+    miss: {when: {path: response.data.items, op: empty}}
+    docs_url: https://docs.stophy.dev/site-tools
+
+  - id: stophy.reddit.post.comments
+    added: '2026-12-29'
+    capability: reddit.post.comments
+    scope: any_account
+    method: POST
+    path: /v1/scrape
+    name: Reddit post with its comments
+    summary: "Read a Reddit post and its comments"
+    body_allowlist: true
+    input:
+      bodyType: json
+      body:
+        tool.provider: {type: string, required: true, enum: [reddit], example: reddit}
+        tool.capability: {type: string, required: true, enum: [post], example: post}
+        tool.options.post: {type: string, required: true, note: "post link or id", example: "https://www.reddit.com/r/JamesHoffmann/comments/1w58kht/best_espresso_machine_to_buy_right_now_in_2026/"}
+        tool.options.cursor: {type: string, required: false, note: "the previous answer's data.next_cursor, unchanged"}
+    test_request:
+      bodyType: json
+      body: {"tool": {"provider": "reddit", "capability": "post", "options": {"post": "https://www.reddit.com/r/JamesHoffmann/comments/1w58kht/best_espresso_machine_to_buy_right_now_in_2026/"}}}
+    price: {value: '0.001', currency: USD, per: 1, unit: call}
+    miss: {status: [404], means: "no public post at this link or id"}
+    docs_url: https://docs.stophy.dev/site-tools
+
+  - id: stophy.google.serp.maps
+    added: '2026-12-29'
+    capability: google.serp.maps
+    scope: any_account
+    method: POST
+    path: /v1/scrape
+    name: Search Google Maps places
+    summary: "Find places on Google Maps with address, phone, rating, hours and place_id"
+    body_allowlist: true
+    input:
+      bodyType: json
+      body:
+        tool.provider: {type: string, required: true, enum: [google_maps], example: google_maps}
+        tool.capability: {type: string, required: true, enum: [search], example: search}
+        tool.options.query: {type: string, required: true, note: "what to look for, with the city unless location is sent", example: "coffee in Austin, TX"}
+        tool.options.location: {type: string, required: false, note: "a place name or lat,lng", example: "Austin, TX"}
+    test_request:
+      bodyType: json
+      body: {"tool": {"provider": "google_maps", "capability": "search", "options": {"query": "coffee in Austin, TX"}}}
+    price: {value: '0.001', currency: USD, per: 1, unit: call}
+    miss: {when: {path: response.data.items, op: empty}}
+    docs_url: https://docs.stophy.dev/site-tools
+
+  - id: stophy.google.maps.reviews
+    added: '2026-12-29'
+    capability: google.maps.reviews
+    scope: any_account
+    method: POST
+    path: /v1/scrape
+    name: Google Maps reviews of a place
+    summary: "List a place's Google Maps reviews with rating, text and date, 20 at a time"
+    body_allowlist: true
+    input:
+      bodyType: json
+      body:
+        tool.provider: {type: string, required: true, enum: [google_maps], example: google_maps}
+        tool.capability: {type: string, required: true, enum: [reviews], example: reviews}
+        tool.options.place: {type: string, required: true, note: "Google Maps link, place_id or cid", example: "ChIJN1t_tDeuEmsRUsoyG83frY4"}
+        tool.options.sort: {type: string, required: false, enum: [relevance, newest, highest, lowest], default: relevance, example: relevance}
+        tool.options.cursor: {type: string, required: false, note: "the previous answer's data.next_cursor, unchanged"}
+    test_request:
+      bodyType: json
+      body: {"tool": {"provider": "google_maps", "capability": "reviews", "options": {"place": "ChIJN1t_tDeuEmsRUsoyG83frY4"}}}
+    price: {value: '0.001', currency: USD, per: 1, unit: call}
+    miss: {status: [404], means: "no public place for this identifier"}
+    docs_url: https://docs.stophy.dev/site-tools
+
+  - id: stophy.amazon.search.products
+    added: '2026-12-29'
+    capability: amazon.search.products
+    scope: any_account
+    method: POST
+    path: /v1/scrape
+    name: Search Amazon products
+    summary: "Search Amazon by keyword and get each product's ASIN, title, price and rating"
+    body_allowlist: true
+    input:
+      bodyType: json
+      body:
+        tool.provider: {type: string, required: true, enum: [amazon], example: amazon}
+        tool.capability: {type: string, required: true, enum: [search], example: search}
+        tool.options.query: {type: string, required: true, note: "what to search for", example: "usb c cable"}
+        tool.options.country: {type: string, required: false, enum: [us, br, de, nl, se, pl, ae, sa, eg, in], default: us, example: us}
+    test_request:
+      bodyType: json
+      body: {"tool": {"provider": "amazon", "capability": "search", "options": {"query": "usb c cable"}}}
+    price: {value: '0.001', currency: USD, per: 1, unit: call}
+    miss: {when: {path: response.data.items, op: empty}}
+    docs_url: https://docs.stophy.dev/site-tools
+
+  - id: stophy.amazon.product.detail
+    added: '2026-12-29'
+    capability: amazon.product.detail
+    scope: any_account
+    method: POST
+    path: /v1/scrape
+    name: Amazon product by ASIN or link
+    summary: "Get an Amazon product's title, price, stock, rating, features, specs and images"
+    body_allowlist: true
+    input:
+      bodyType: json
+      body:
+        tool.provider: {type: string, required: true, enum: [amazon], example: amazon}
+        tool.capability: {type: string, required: true, enum: [product], example: product}
+        tool.options.product: {type: string, required: true, note: "product link or ASIN", example: "B088NRLMPV"}
+        tool.options.country: {type: string, required: false, enum: [us, br, de, nl, se, pl, ae, sa, eg, in], default: us, example: us}
+    test_request:
+      bodyType: json
+      body: {"tool": {"provider": "amazon", "capability": "product", "options": {"product": "B088NRLMPV"}}}
+    price: {value: '0.001', currency: USD, per: 1, unit: call}
+    miss: {status: [404], means: "no product at this ASIN in this store"}
+    docs_url: https://docs.stophy.dev/site-tools
+
+  - id: stophy.tiktok.video.captions
+    added: '2026-12-29'
+    capability: tiktok.video.captions
+    scope: any_account
+    method: POST
+    path: /v1/scrape
+    name: TikTok video transcript
+    summary: "Get what is said in a TikTok video as full text and timed lines"
+    body_allowlist: true
+    input:
+      bodyType: json
+      body:
+        tool.provider: {type: string, required: true, enum: [tiktok], example: tiktok}
+        tool.capability: {type: string, required: true, enum: [transcript], example: transcript}
+        tool.options.video: {type: string, required: true, note: "video link or id", example: "https://www.tiktok.com/@nasa/video/7722259756647288077"}
+        tool.options.language: {type: string, required: false, note: "language code; without it, the language spoken in the video", example: eng-US}
+    test_request:
+      bodyType: json
+      body: {"tool": {"provider": "tiktok", "capability": "transcript", "options": {"video": "https://www.tiktok.com/@nasa/video/7722259756647288077"}}}
+    price: {value: '0.001', currency: USD, per: 1, unit: call}
+    miss: {status: [404], means: "the video does not exist or has no captions"}
+    docs_url: https://docs.stophy.dev/site-tools

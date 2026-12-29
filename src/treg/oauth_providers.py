@@ -2355,6 +2355,31 @@ PIAPI = OAuthProvider(
     probe_path="/account/info",  # free; a bad key answers 401 {"message":"Failed to verify api key"}
 )
 
+STOPHY = OAuthProvider(
+    service="stophy",
+    display_name="Stophy",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="your Stophy API key",
+    token_header="Authorization",
+    token_format="Bearer {secret}",
+    setup_url="https://stophy.dev/dashboard/api-keys",
+    setup_action_label="Get your Stophy API key",
+    setup_steps=(
+        "Sign in to Stophy and open API keys.",
+        "Create an API key and paste it here.",
+    ),
+    setup_note="A call that returns data costs $0.001. Errors and empty results are free.",
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="SEO",
+    summary="Web search, page reading, and data from YouTube, Reddit, Google Maps, Amazon and TikTok.",
+    base_url="https://api.stophy.dev",
+    docs_url="https://docs.stophy.dev",
+    probe_path="/v1/usage",  # free; an invalid key gets a 401 here
+)
+
 TINYFISH = OAuthProvider(
     service="tinyfish",
     display_name="TinyFish",
@@ -5174,7 +5199,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         OPENROUTER, NAREV,
         TYPESAFE,
         REPLICATE,
-        REAPI, PIAPI, GOOGLE_AI, TINYFISH,
+        REAPI, PIAPI, GOOGLE_AI, TINYFISH, STOPHY,
         TIKHUB, GETXAPI, BRIGHTDATA, SEMRUSH, JUSTONEAPI, EVERYINFRA,
         SCRAPECREATORS, VIRLOAI,
         # SEO API-key providers
