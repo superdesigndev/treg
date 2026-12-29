@@ -360,6 +360,8 @@ endpoints:
   added: '2026-07-28'
   example_response: examples/justoneapi.amazon-search-products-v1.json
 - id: justoneapi.beike-community-list-v1
+  status: retired
+  status_note: JustOneAPI deprecated this route and returns code 300 (API INVALID).
   added: '2026-07-28'
   method: GET
   path: /api/beike/community/list/v1
@@ -399,6 +401,8 @@ endpoints:
   unverified: provider answers code 600 NO PERMISSION — this API is not enabled for the account used on 2026-07-28
   capability: beike.community.list
 - id: justoneapi.beike-ershoufang-detail-v1
+  status: retired
+  status_note: JustOneAPI deprecated this route and returns code 300 (API INVALID).
   added: '2026-07-28'
   method: GET
   path: /api/beike/ershoufang/detail/v1
@@ -428,6 +432,8 @@ endpoints:
   untestable: no test value for required param(s) houseCode — none of the verified responses in this provider carries one
   capability: beike.listing.detail
 - id: justoneapi.beike-get-ershoufang-list-v1
+  status: retired
+  status_note: JustOneAPI deprecated this route and returns code 300 (API INVALID).
   added: '2026-07-28'
   method: GET
   path: /api/beike/get-ershoufang-list/v1
@@ -696,6 +702,8 @@ endpoints:
       shareUrl: https://live.bilibili.com/173551?broadcast_type=0&is_room_feed=1
   unverified: needs a real short share link ('https://b23.tv/'); no such link appears in any verified response, so it cannot be generated from catalog data
 - id: justoneapi.dewu-search-item-list-v1
+  status: retired
+  status_note: JustOneAPI deprecated this route and repeated requests failed with code 301 (COLLECT FAILED).
   added: '2026-07-28'
   method: GET
   path: /api/dewu/search-item-list/v1
@@ -881,6 +889,8 @@ endpoints:
   added: '2026-07-28'
   example_response: examples/justoneapi.douban-get-subject-detail-v1.json
 - id: justoneapi.llm-doubao-answer-v1
+  status: retired
+  status_note: JustOneAPI deprecated this route and returns code 300 (API INVALID).
   added: '2026-07-28'
   method: GET
   path: /api/llm/doubao-answer/v1
@@ -965,6 +975,9 @@ endpoints:
   added: '2026-07-28'
   example_response: examples/justoneapi.douyin-get-user-video-list-v1.json
 - id: justoneapi.douyin-get-user-video-list-v3
+  status: retired
+  status_note: JustOneAPI deprecated V3 and recommends V1 for published videos. V1 accepts secUid and maxCursor.
+  superseded_by: justoneapi.douyin-get-user-video-list-v1
   capability: douyin.user.videos
   method: GET
   path: /api/douyin/get-user-video-list/v3
@@ -3950,6 +3963,9 @@ endpoints:
   added: '2026-07-28'
   example_response: examples/justoneapi.jd-get-item-comments-v1.json
 - id: justoneapi.jd-get-item-comments-v2
+  status: retired
+  status_note: JustOneAPI deprecated this route and returns code 300 (API INVALID).
+  superseded_by: justoneapi.jd-get-item-comments-v1
   capability: jd.item.comments
   method: GET
   path: /api/jd/get-item-comments/v2
@@ -4053,6 +4069,8 @@ endpoints:
       itemId: '10160545687002'
   unverified: upstream scrape fails (code 301 COLLECT FAILED) on every attempt — 6 passes on 2026-07-28, up to 6 retries each, the last two converting 1 endpoint apiece (convergence). Provider-s
 - id: justoneapi.jd-get-item-price-v1
+  status: retired
+  status_note: JustOneAPI deprecated this route and returns code 300 (API INVALID).
   capability: jd.item.price
   method: GET
   path: /api/jd/get-item-price/v1
@@ -4132,6 +4150,9 @@ endpoints:
   added: '2026-07-28'
   example_response: examples/justoneapi.jd-search-item-list-v1.json
 - id: justoneapi.jd-search-item-list-v2
+  status: retired
+  status_note: JustOneAPI deprecated this route and returns code 300 (API INVALID).
+  superseded_by: justoneapi.jd-search-item-list-v1
   capability: jd.search.items
   method: GET
   path: /api/jd/search-item-list/v2
@@ -5851,6 +5872,8 @@ endpoints:
   added: '2026-07-28'
   example_response: examples/justoneapi.taobao-get-shop-item-list-v2.json
 - id: justoneapi.taobao-get-shop-item-list-v4
+  status: retired
+  status_note: JustOneAPI deprecated this route and returns code 300 (API INVALID). For V1, supply userId instead of sellerId.
   added: '2026-07-28'
   platform: taobao
   method: GET
@@ -6000,6 +6023,8 @@ endpoints:
   added: '2026-07-28'
   example_response: examples/justoneapi.tiktok-get-post-sub-comment-v1.json
 - id: justoneapi.tiktok-search-user-v1
+  status: retired
+  status_note: JustOneAPI deprecated this route and repeated requests failed with code 301 (COLLECT FAILED). Use treg.tiktok.search.users with q for keyword search.
   capability: tiktok.search.users
   method: GET
   path: /api/tiktok/search-user/v1
@@ -6819,6 +6844,8 @@ endpoints:
         example: ''
   skipped: skipped to conserve balance (¥1.0/call); WeChat account-info family verified via justoneapi.weixin-get-account-basic-info-v1
 - id: justoneapi.weixin-get-account-today-articles-v1
+  status: retired
+  status_note: JustOneAPI deprecated this route and returns code 300 (API INVALID).
   capability: wechat-mp.account.articles
   method: GET
   path: /api/weixin/get-account-today-articles/v1

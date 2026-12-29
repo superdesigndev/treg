@@ -2463,12 +2463,12 @@ adapters:
     in_expr: {queryParams.limit: limit}
     out: {articles: data}
 
-  justoneapi.tiktok-search-user-v1:
+  tikhub.tiktok-app-v3-fetch-user-search-result:
     accepts: [[q]]
     in:  {q: queryParams.keyword}
-    const: {queryParams.cursor: "0"}
+    const: {queryParams.offset: 0, queryParams.count: 5}
     out: {users: data.user_list, next_cursor: data.cursor, has_more: data.has_more}
-    paging: {cursor: queryParams.cursor}
+    paging: {cursor: queryParams.offset}
 
   justoneapi.tiktok.search.videos:
     accepts: [[q]]
