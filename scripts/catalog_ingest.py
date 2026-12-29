@@ -67,6 +67,18 @@ _TolerantLoader.add_constructor("tag:yaml.org,2002:value", lambda loader, node: 
 _TolerantLoader.add_constructor("tag:yaml.org,2002:timestamp", lambda loader, node: node.value)
 
 
+class _OpenApiLoader(_TolerantLoader):
+    """OpenAPI files are YAML 1.2, where only true/false are booleans. PyYAML follows 1.1 and also
+    turns a bare YES, NO, on or off into one, so an enum `[YES, NO]` would list true/false."""
+
+
+_OpenApiLoader.yaml_implicit_resolvers = {
+    ch: [(tag, rx) for tag, rx in resolvers if tag != "tag:yaml.org,2002:bool"]
+    for ch, resolvers in _TolerantLoader.yaml_implicit_resolvers.items()}
+_OpenApiLoader.add_implicit_resolver("tag:yaml.org,2002:bool", re.compile(r"^(?:true|True|TRUE|false|False|FALSE)$"),
+                                     list("tTfF"))
+
+
 def fetch(url: str, key: str, *, refresh: bool = False, headers: dict[str, str] | None = None) -> bytes:
     """GET `url` through curl, cached on disk by `key`. Tolerates a truncated body (see tikhub)."""
     CACHE.mkdir(parents=True, exist_ok=True)
@@ -1809,7 +1821,7 @@ def ingest_searchapi(refresh: bool = False):
         if engine in skip:
             continue
         spec_url = SEARCHAPI_SPEC.format(engine)
-        spec = yaml.load(fetch(spec_url, f"searchapi_{engine}.yaml", refresh=refresh), Loader=_TolerantLoader)
+        spec = yaml.load(fetch(spec_url, f"searchapi_{engine}.yaml", refresh=refresh), Loader=_OpenApiLoader)
         ep: dict = {
             "id": f"searchapi.{engine.replace('_', '-')}",
             "platform": row["platform"],

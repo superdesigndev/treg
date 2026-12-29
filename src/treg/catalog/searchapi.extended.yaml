@@ -9464,8 +9464,8 @@ endpoints:
         required: false
         note: Filter patent results by litigation status
         enum:
-        - "true"
-        - "false"
+        - 'YES'
+        - 'NO'
       clustered:
         type: boolean
         required: false
