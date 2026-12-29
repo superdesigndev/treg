@@ -5134,6 +5134,34 @@ TASTELABS = OAuthProvider(
     probe_path="/v2/account",  # free; an invalid key gets 401 UNAUTHORIZED
 )
 
+EXTRUCTAPI = OAuthProvider(
+    service="extructapi",
+    display_name="ExtructAPI",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="ex_live_…",
+    token_header="Authorization",
+    token_format="Bearer {secret}",
+    setup_url="https://extructapi.com/dashboard/keys",
+    setup_action_label="Get your ExtructAPI key",
+    setup_steps=(
+        "Sign in at extructapi.com. A new account starts with $1 of free credit.",
+        "Open API keys in the dashboard and create a key. Keys start with ex_live_.",
+    ),
+    setup_note=(
+        "One request costs $0.0001 and covers one input and up to 100 results. A search that finds "
+        "nothing is one request; a failed call and the usage check are free."
+    ),
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Social media",
+    summary="Reviews, places, jobs, stays and Reddit posts from 11 sites as JSON.",
+    base_url="https://extructapi.com",
+    docs_url="https://extructapi.com/docs",
+    probe_path="/api/v1/usage",  # free; an invalid key gets 401 invalid_api_key
+)
+
 REGISTRY: dict[str, OAuthProvider] = {
     p.service: p
     for p in (
@@ -5149,7 +5177,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         REPLICATE,
         REAPI, PIAPI, GOOGLE_AI, TINYFISH,
         TIKHUB, GETXAPI, BRIGHTDATA, SEMRUSH, JUSTONEAPI,
-        SCRAPECREATORS, VIRLOAI,
+        SCRAPECREATORS, VIRLOAI, EXTRUCTAPI,
         # SEO API-key providers
         DATAFORSEO, SERANKING, MOZ, MAJESTIC, SERPSTAT, EXA, SEARCH1API, TAVILY, OCTEN, LINKUP, PARALLEL, YOU, VALYU, KEENABLE, OLOSTEP, FIRECRAWL, CRAWL4AI, SPIDERCLOUD, PERPLEXITY,
         SCRAPEGRAPHAI, SERPER, SEARCHAPI, BRAVESEARCH, TASTELABS, LITESCRAPE, CLORO, LOCALFALCON,
