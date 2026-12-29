@@ -1,0 +1,34 @@
+{
+  "object": "geogrid_points",
+  "shape": "square",
+  "rings": null,
+  "grid_size": 3,
+  "radius_km": 1.0,
+  "step_km": 1.0,
+  "count": 9,
+  "points": [
+    {
+      "index": 0,
+      "ring": 0,
+      "lat": 40.7484,
+      "lng": -73.9857,
+      "dx_km": 0.0,
+      "dy_km": 0.0
+    },
+    {
+      "index": 1,
+      "ring": 1,
+      "lat": 40.757383,
+      "lng": -73.9857,
+      "dx_km": 0.0,
+      "dy_km": 1.0
+    },
+    "… 7 more item(s) truncated"
+  ],
+  "price_preview": {
+    "standard_micros": 22500,
+    "standard_usd": 0.0225,
+    "fast_micros": 40500,
+    "fast_usd": 0.0405
+  }
+}

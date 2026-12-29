@@ -1,0 +1,206 @@
+{
+  "object": "job",
+  "id": "351eb3c9-aa23-4003-b048-4639a4b9bd64",
+  "tool": "geogrid_plan",
+  "status": "done",
+  "execution_mode": "async",
+  "replayed": false,
+  "deduplicated": false,
+  "created_at": "2026-12-24T18:43:57.070330Z",
+  "finished_at": "2026-12-24T18:46:14.988677Z",
+  "result": {
+    "mode": "business",
+    "tier1": {
+      "tier": "T1",
+      "query": "deli",
+      "subscores": {
+        "purity_L": 0.8167,
+        "momentum_M": 0.3333,
+        "rank_gap_G": 1.0,
+        "commercial_C": 1.0,
+        "opportunity_O": 0.3275
+      },
+      "demand_band": "10000+",
+      "score_0_100": 79.6,
+      "volume_source": "ad_planner",
+      "category_purity": 0.8167,
+      "top10_review_band": "50-199",
+      "collapsed_synonyms": [
+        "deli location",
+        "delis",
+        "… 3 more item(s) truncated"
+      ],
+      "data_hygiene_flags": [
+        "EST",
+        "COLLISION"
+      ],
+      "demand_ratio_vs_t1": 1.0,
+      "target_center_rank": 6,
+      "marginal_uniqueness": 1.0,
+      "commercial_value_band": "low",
+      "service_verified_on_site": null,
+      "weak_listings_under_50_reviews": 2
+    },
+    "tier2": [],
+    "tier3": [
+      {
+        "tier": "T3",
+        "query": "sandwich",
+        "subscores": {
+          "purity_L": 0.9,
+          "momentum_M": 0.0303,
+          "rank_gap_G": 0.3,
+          "commercial_C": 0.7696,
+          "opportunity_O": 0.2458
+        },
+        "demand_band": "2000-9999",
+        "score_0_100": 57.3,
+        "volume_source": "ad_planner",
+        "category_purity": 0.9,
+        "top10_review_band": "200-999",
+        "collapsed_synonyms": [
+          "sandwiches"
+        ],
+        "data_hygiene_flags": [],
+        "demand_ratio_vs_t1": 0.0838,
+        "target_center_rank": 1,
+        "marginal_uniqueness": 0.5,
+        "commercial_value_band": "low",
+        "service_verified_on_site": null,
+        "weak_listings_under_50_reviews": 0
+      },
+      {
+        "tier": "T3",
+        "query": "fast food",
+        "subscores": {
+          "purity_L": 0.55,
+          "momentum_M": 0.1111,
+          "rank_gap_G": 0.6,
+          "commercial_C": 0.7435,
+          "opportunity_O": 0.1612
+        },
+        "demand_band": "2000-9999",
+        "score_0_100": 53.3,
+        "volume_source": "ad_planner",
+        "category_purity": 0.55,
+        "top10_review_band": "200-999",
+        "collapsed_synonyms": [],
+        "data_hygiene_flags": [],
+        "demand_ratio_vs_t1": 0.0633,
+        "target_center_rank": null,
+        "marginal_uniqueness": 0.9,
+        "commercial_value_band": "low",
+        "service_verified_on_site": null,
+        "weak_listings_under_50_reviews": 1
+      },
+      "… 1 more item(s) truncated"
+    ],
+    "pruned": [
+      {
+        "note": "Category purity 0.45 is below the 0.50 gate.",
+        "query": "restaurant",
+        "reason": "PRUNED_OUT_OF_CATEGORY",
+        "score_0_100": 57.3,
+        "category_purity": 0.45,
+        "collapsed_synonyms": []
+      },
+      {
+        "note": "Category purity 0.40 is below the 0.50 gate.",
+        "query": "takeout",
+        "reason": "PRUNED_OUT_OF_CATEGORY",
+        "score_0_100": 36.2,
+        "category_purity": 0.4,
+        "collapsed_synonyms": []
+      },
+      "… 8 more item(s) truncated"
+    ],
+    "schema": "cto-legends/geogrid-plan/v1",
+    "audit_id": "ggp_f83a9cdd7712400d",
+    "provenance": {
+      "computed_at_utc": "2026-12-24T18:46:14.979513Z",
+      "evidence_bundle_sha256": "83227e9b0de07d15295343398ac42a2574588250f88d0f53a82ae63af4139454",
+      "cache_hit": false
+    },
+    "seed_keyword": "deli",
+    "launch_actions": [
+      {
+        "tier": "T1",
+        "tool": "geogrid_audit",
+        "label": "Run Tier 1 GeoGrid: deli",
+        "params": {
+          "zoom": 14,
+          "rings": 3,
+          "keyword": "deli",
+          "radius_km": 1.6,
+          "center_lat": 40.722233,
+          "center_lng": -73.987429,
+          "business_name": "Katz's Delicatessen"
+        },
+        "estimated_cold_usd": 1.48,
+        "estimated_cold_credits": 148
+      }
+    ],
+    "target_profile": {
+      "gbp_matched": true,
+      "rating_band": "4.5-4.7",
+      "business_name": "Katz's Delicatessen",
+      "primary_category": "Deli",
+      "review_count_band": "1000+",
+      "additional_categories": [
+        "American restaurant",
+        "Jewish restaurant",
+        "… 2 more item(s) truncated"
+      ],
+      "offered_services_verified": []
+    },
+    "head_categories": [
+      "Deli"
+    ],
+    "summary_metrics": {
+      "jaccard_se3": 0.0595,
+      "clusters_formed": 14,
+      "candidates_evaluated": 20,
+      "duplicates_collapsed": 6,
+      "pairs_within_1se_pct": 4.2,
+      "recommended_scan_count": 1,
+      "clustering_threshold_tau": 0.45
+    },
+    "center_coordinates": {
+      "lat": 40.722233,
+      "lng": -73.987429,
+      "probe_pins_count": 3,
+      "coastal_rim_adjusted": false
+    },
+    "location_canonical": "New York, NY",
+    "recommended_geometry": {
+      "hex_points": 37,
+      "geometry_class": "dense_urban",
+      "recommended_zoom": 14,
+      "recommended_rings": 3,
+      "starter_radius_km": 1.6,
+      "sab_hidden_address_share": 0.0,
+      "median_competitor_reach_km": 0.7
+    },
+    "methodology_disclosure": "Deterministic multi-pin Maps competitive clustering (average-linkage Top-20 Jaccard at tau = 0.45), demand hygiene (city-collision and cross-cluster close-variant fingerprint guards, median ratio backfill, and 3-tier restricted-keyword cascade: ad_planner -> clickstream_fallback -> policy_restricted_maps_proxy), and greedy diminishing-returns tiering (ratio >= 0.10, marginal uniqueness >= 0.40). Outputs are derived Legends scores and documented categorical bands only: demand_band (unmeasured, <1… [804 chars total]"
+  },
+  "billing": {
+    "currency": "USD",
+    "charged_micros": 750000,
+    "charged_usd": 0.75,
+    "charged_display": "$0.75",
+    "unit_price_micros": null,
+    "units_planned": 4,
+    "units_delivered": 4,
+    "units_failed_refunded": 0,
+    "max_cost_micros": 750000,
+    "held_micros": 0,
+    "released_micros": 0,
+    "cache_hit": false,
+    "settled": true,
+    "balance_after_micros": 10000000,
+    "balance_after_usd": 10.0
+  },
+  "links": {
+    "self": "/v1/jobs/351eb3c9-aa23-4003-b048-4639a4b9bd64"
+  }
+}
