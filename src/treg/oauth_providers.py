@@ -3971,8 +3971,8 @@ BLOOMBERRY = OAuthProvider(
     auth_kind="key",
     token_label="API key",
     token_placeholder="your Bloomberry API key",
-    # The docs show an `api_key` query parameter; the API also accepts the same key as
-    # `Authorization: Bearer <key>` (checked 2026-12-29), so the key never rides in a URL.
+    # Documented: `Authorization: Bearer <key>` or an `api_key` query parameter. The header
+    # keeps the key out of URLs.
     token_header="Authorization",
     token_format="Bearer {secret}",
     setup_url="https://app.bloomberry.com",
