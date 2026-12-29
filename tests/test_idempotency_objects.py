@@ -171,6 +171,37 @@ async def test_an_erasure_during_the_upload_leaves_nothing_to_replay(clients, bu
     assert gone.headers["X-Treg-Original-Cost-Micro"] == first.headers["X-Treg-Cost-Micro"] != "0"
 
 
+async def test_a_slow_delete_holds_up_no_other_answer(clients, bucket, monkeypatch):
+    uploads, deletes, deleting = asyncio.Event(), asyncio.Event(), asyncio.Event()
+    put, remove = bucket.put_named, bucket.delete_named
+
+    async def slow_put(name, body):
+        await uploads.wait()
+        await put(name, body)
+
+    async def slow_delete(name):
+        deleting.set()
+        await deletes.wait()
+        await remove(name)
+    monkeypatch.setattr(bucket, "put_named", slow_put)
+    monkeypatch.setattr(bucket, "delete_named", slow_delete)
+    erased = await _get(clients)
+    org_id = (await clients.get("/orgs")).json()[0]["org_id"]
+    async with session_maker() as db:
+        await idempotency.erase_replays(db, org_id, [erased.headers["X-Treg-Call-Id"]])
+        await db.commit()
+    uploads.set()
+    await asyncio.wait_for(deleting.wait(), 5)
+    other = await _get(clients, "other")
+    async with asyncio.timeout(5):
+        while (await _claim("other")).status != "done":
+            await asyncio.sleep(0.01)
+    assert (await _get(clients, "other")).content == other.content
+    deletes.set()
+    await idempotency.drain()
+    assert list(bucket.objects) == [(await _claim("other")).response_object]
+
+
 async def test_the_upload_keeps_no_context_and_takes_no_request_connection(clients, bucket, monkeypatch):
     asked = contextvars.ContextVar("asked", default="nothing")
     seen, put, api = [], bucket.put_named, idempotency.session_maker

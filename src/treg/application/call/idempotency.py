@@ -720,7 +720,8 @@ async def _store_idempotent(key: str, caller: Caller, *, status_code: int, body:
     elif keep and len(body) > get_settings().archive_max_body_bytes:
         body, status_code, media_type = _too_large_note(key, call_ref, charged_micro, len(body))
 
-    async def _finish(object_name: str | None = None, *, later: bool = False) -> None:
+    async def _finish(object_name: str | None = None, *, later: bool = False) -> bool:
+        """Whether a claim was there to finish; True when that is not known."""
         async def _write() -> int:
             # A write after the upload is background work: it must not take a request's connection.
             async with (background_session_maker if later else session_maker)() as db:
@@ -742,12 +743,11 @@ async def _store_idempotent(key: str, caller: Caller, *, status_code: int, body:
                 return done.rowcount
 
         try:
-            if not await _with_pool_retry(_write) and object_name:
-                # The claim was erased or closed during the upload: nothing names this object.
-                await media.delete_objects(deque([object_name]))
+            return bool(await _with_pool_retry(_write))
         except Exception as exc:
             logging.getLogger("treg.idempotency").error(
                 "could not record idempotency key %s: %s", key, exc, exc_info=True)
+            return True
 
     # Only a 2xx: a receipt or a routed failure is a short text that the row can carry.
     if keep and body and 200 <= status_code < 300 and _goes_to_object_storage(len(body)):
@@ -777,7 +777,11 @@ def _start_storing(body: bytes, finish) -> None:
     async def run() -> None:
         name = await _put_answer_object(body)
         async with _storing_write_slot():
-            await finish(name, later=True)
+            finished = await finish(name, later=True)
+        if name and not finished:
+            # The claim was erased or closed during the upload: nothing names this object. Deleted
+            # with the slot given back, so a slow delete holds up no other answer.
+            await media.delete_objects(deque([name]))
 
     def done(task: asyncio.Task) -> None:
         global _storing_bytes
