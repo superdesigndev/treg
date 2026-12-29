@@ -113,8 +113,13 @@ async with AsyncTreg() as treg:
 ## Errors
 
 Any non-2xx answer raises `TregError` with `status`, `code` (treg's error kind, for example
-`end_user_not_connected` or `route_max_cost`; `None` for the provider's own error), `body` and
-`call_id`.
+`end_user_not_connected` or `route_max_cost`; `None` for the provider's own error), `body`,
+`headers` and `call_id`.
+
+On a `:free` refusal (`sponsored_refused` 429 or `sponsored_over_cap` 400), inspect
+`err.body["detail"].get("limit_scope")` and `err.headers.get("retry-after")`: `"concurrency"` means
+wait `Retry-After` seconds and send free calls serially, while `"endpoint"` or `"team"` (and
+`sponsored_over_cap`) carry `err.body["detail"]["paid_retry"]` for a paid retry without `:free`.
 
 ## Call options
 

@@ -154,11 +154,19 @@ func envelope(r *api.Response, ctype string) callEnvelope {
 }
 
 func retrySeconds(s string) int {
-	n, err := strconv.ParseUint(s, 10, strconv.IntSize-1)
+	if s == "" {
+		return 0
+	}
+	for i := 0; i < len(s); i++ {
+		if s[i] < '0' || s[i] > '9' {
+			return 0
+		}
+	}
+	n, err := strconv.Atoi(s)
 	if err != nil {
 		return 0
 	}
-	return int(n)
+	return n
 }
 
 func routeStop(body []byte) (string, int) {
