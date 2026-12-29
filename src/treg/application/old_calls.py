@@ -15,7 +15,7 @@ import logging
 import time
 from collections.abc import AsyncIterator, Iterable, Iterator
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 
 from sqlalchemy import case, func
 from sqlmodel import select
@@ -53,6 +53,7 @@ _IN_FEED = "kind != 'async_poll' AND (kind != 'local_run' OR method = 'GRANT')"
 _LOCAL_RUN = "kind = 'local_run' AND method = 'GRANT'"
 
 _MAX_WHOLE = 5_000   # rows of a set that is read whole: past it the answer is a failure, not a part
+_MAX_GROUPS = 100_000   # the same for `upstream_by_day`
 _REFS = 200          # references that one query looks for
 _NEAR_LEDGER = timedelta(days=1)   # around a call's first ledger entry, where it is looked for first
 _NEAR_AT_ONCE = timedelta(days=14)   # days that one query for several references covers near their entries
@@ -256,6 +257,23 @@ async def children(scope: Scope, line: datetime, parent: CallRecord, since: date
                                            "created_at <= {until:DateTime64(6, 'UTC')}"],
                              {"prefix": f"{parent.call_ref}:", "until": parent.created_at + margin},
                              since=max(since, parent.created_at - audit.CHILD_ROWS_MAX))
+
+
+async def upstream_by_day(scope: Scope, line: datetime, *, since: datetime, api_key_id: int | None,
+                          through_id: int | None) -> tuple[list[tuple[date, str | None, str | None, int]], int]:
+    """How many calls reached a provider, as `(UTC day, provider, endpoint_id, calls)`, among those with an id
+    up to `through_id` (None: all), and the highest id of the calls counted."""
+    where, params = ["refused_by IS NULL"], {}
+    if through_id is not None:
+        where.append("id <= {through_id:Int64}")
+        params["through_id"] = through_id
+    rows = await _select(scope, line, ["toString(toDate(created_at)) AS day", "provider", "endpoint_id", "count()", "max(id)"],
+                         where, params, tail="GROUP BY day, provider, endpoint_id", limit=_MAX_GROUPS + 1,
+                         since=since, api_key_id=api_key_id)
+    if len(rows) > _MAX_GROUPS:
+        raise OldCallsUnavailable
+    return ([(date.fromisoformat(day), provider, endpoint_id, int(calls)) for day, provider, endpoint_id, calls, _ in rows],
+            max((int(row[-1]) for row in rows), default=0))
 
 
 async def _read_whole(scope: Scope, line: datetime, where: list[str], params: dict, *,

@@ -27,6 +27,7 @@ _SLOTS = 4          # simultaneous queries of this process
 _SETTINGS = {
     "wait_end_of_query": 1, "cancel_http_readonly_queries_on_client_close": 1,
     "result_overflow_mode": "throw", "read_overflow_mode": "throw", "timeout_overflow_mode": "throw",
+    "group_by_overflow_mode": "throw",
     "use_skip_indexes_if_final_exact_mode": 1,
     "output_format_json_quote_64bit_integers": 0, "date_time_output_format": "simple",
 }
