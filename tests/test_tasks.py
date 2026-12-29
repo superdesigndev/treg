@@ -649,7 +649,7 @@ async def test_team_mcp_omits_async_receipt_on_failed_submission(
     from treg.domain.catalog import results as catalog_results
 
     if document["id"] == "t-upstream-failed":
-        monkeypatch.setattr(catalog_results, "fails_expect", lambda endpoint_id, body: "tasks.0.status_code=40501")
+        monkeypatch.setattr(catalog_results, "fails_outcome", lambda endpoint_id, body: "tasks.0.status_code=40501")
     monkeypatch.setattr(call_service, "relay", Script(document))
     token = clients.headers["X-Treg-Token"]
     async with mcp_session(clients) as client:
