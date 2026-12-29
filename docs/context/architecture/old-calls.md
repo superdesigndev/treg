@@ -109,7 +109,8 @@ that count. It never prints a value of a call. It exits 1
 on any difference or failed read.
 
 The background jobs that look back at calls read this database only, but for `catalog stats` where
-`TREG_CATALOG_STATS_SOURCE` is `clickhouse`, and `usage rollup` where `TREG_USAGE_ROLLUP_SOURCE` is. They have to follow old calls to
+`TREG_CATALOG_STATS_SOURCE` is `clickhouse`, `usage rollup` where `TREG_USAGE_ROLLUP_SOURCE` is, and the
+history of a new source in `showcase activity`. They have to follow old calls to
 ClickHouse before `TREG_CALLRECORD_RETENTION_DAYS` drops them.
 
 Alembic `0169` leaves the calls it does not copy in `callrecord_legacy`, where no reader looks. It
