@@ -3570,6 +3570,39 @@ CLORO = OAuthProvider(
     probe_path="/v1/credits",
 )
 
+QUERYINGAI = OAuthProvider(
+    service="queryingai",
+    display_name="querying.ai",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="vt_…",
+    token_header="Authorization",
+    token_format="Bearer {secret}",
+    setup_url="https://querying.ai/dashboard/keys",
+    setup_action_label="Get your querying.ai API key",
+    setup_steps=(
+        "Sign in to querying.ai and open API Keys in the dashboard.",
+        "Create an API key and copy it — the full key is shown only once.",
+    ),
+    setup_note=(
+        "Calls spend credits from your querying.ai balance (0.3-1.25 credits across listed "
+        "endpoints; failed tasks cost 0). Perplexity and Microsoft Copilot require the Pro plan "
+        "or higher. Connecting spends nothing — the probe is GET /v1/credits."
+    ),
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="SEO",
+    summary=(
+        "Ask ChatGPT, Perplexity, Gemini, Google AI Overviews, Google AI Mode, Bing AI Mode "
+        "and Microsoft Copilot from supported countries, plus Google SERP, Google News, Google "
+        "Places, web search and page extraction."
+    ),
+    base_url="https://api.querying.ai",
+    docs_url="https://docs.querying.ai",
+    probe_path="/v1/credits",
+)
+
 
 COMPANYENRICH = OAuthProvider(
     service="companyenrich",
@@ -5139,7 +5172,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         SCRAPECREATORS, VIRLOAI,
         # SEO API-key providers
         DATAFORSEO, SERANKING, MOZ, MAJESTIC, SERPSTAT, EXA, SEARCH1API, TAVILY, OCTEN, LINKUP, PARALLEL, YOU, VALYU, KEENABLE, OLOSTEP, FIRECRAWL, CRAWL4AI, SPIDERCLOUD, PERPLEXITY,
-        SCRAPEGRAPHAI, SERPER, SEARCHAPI, BRAVESEARCH, TASTELABS, LITESCRAPE, CLORO, LOCALFALCON,
+        SCRAPEGRAPHAI, SERPER, SEARCHAPI, BRAVESEARCH, TASTELABS, LITESCRAPE, CLORO, QUERYINGAI, LOCALFALCON,
         # more Enrichment API-key providers
         LUSHA, CORESIGNAL, DIFFBOT, THECOMPANIESAPI, LEADMAGIC, ENRICHLAYER, FIBER_AI, CRUSTDATA, THEIRSTACK, JOBSPIPE, AVIATO,
         COMPANYENRICH, FUNDABLE, CORPOAPI, OCEANIO, ADYNTEL, TOMBA, TRESTLEIQ, HLRLOOKUP, FORAGER, PREDICTLEADS, FINDYMAIL, MILLIONPHONES, DESCOVO, DATALEGION, UPCELL, SURFE, ANYMAILFINDER, ENROW, FILTRAT, FILTRAT_FINDER, DROPCONTACT, BRANDDEV, ICYPEAS, LEADSFORGE, MAPSDATA, FIRMABLE,
