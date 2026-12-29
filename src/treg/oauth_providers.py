@@ -5143,10 +5143,10 @@ EXTRUCTAPI = OAuthProvider(
     scopes={},
     client_id_setting="", client_secret_setting="",
     category="Social media",
-    summary="Reviews, places, jobs, stays, comments and transcripts from 13 sites as JSON.",
-    base_url="https://extructapi.com/api",
+    summary="Reviews, places, jobs, stays and Reddit posts from 11 sites as JSON.",
+    base_url="https://extructapi.com",
     docs_url="https://extructapi.com/docs",
-    probe_path="/v1/usage",  # free; an invalid key gets 401 invalid_api_key
+    probe_path="/api/v1/usage",  # free; an invalid key gets 401 invalid_api_key
 )
 
 REGISTRY: dict[str, OAuthProvider] = {
