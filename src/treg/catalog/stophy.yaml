@@ -164,6 +164,7 @@ endpoints:
         tool.capability: {type: string, required: true, enum: [search], example: search}
         tool.options.query: {type: string, required: true, note: "what to look for, with the city unless location is sent", example: "coffee in Austin, TX"}
         tool.options.location: {type: string, required: false, note: "a place name or lat,lng", example: "Austin, TX"}
+        tool.options.cursor: {type: string, required: false, note: "the previous answer's data.next_cursor, unchanged"}
     test_request:
       bodyType: json
       body: {"tool": {"provider": "google_maps", "capability": "search", "options": {"query": "coffee in Austin, TX"}}}
@@ -211,6 +212,7 @@ endpoints:
         tool.capability: {type: string, required: true, enum: [search], example: search}
         tool.options.query: {type: string, required: true, note: "what to search for", example: "usb c cable"}
         tool.options.country: {type: string, required: false, enum: [us, br, de, nl, se, pl, ae, sa, eg, in], default: us, example: us}
+        tool.options.cursor: {type: string, required: false, note: "the previous answer's data.next_cursor, unchanged"}
     test_request:
       bodyType: json
       body: {"tool": {"provider": "amazon", "capability": "search", "options": {"query": "usb c cable"}}}
