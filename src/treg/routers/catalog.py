@@ -722,6 +722,16 @@ def skill_card(skill: public_skills.Skill) -> dict:
             **({"price": skill.price} if skill.price else {}), "page": skill.page}
 
 
+@app.get("/catalog/daily-free")
+async def catalog_daily_free(request: Request, response: Response) -> dict:
+    """The caller's team's calls left today over every pool (`daily_free.total`)."""
+    from .sponsored import callers_of, remembered   # sponsored imports call, which imports this module
+
+    _private(response)
+    who_reads = _reader(request)
+    return await daily_free.total(lambda: remembered(who_reads, callers_of(request.app)), who_reads)
+
+
 @app.get("/catalog/skills")
 async def catalog_skills() -> dict:
     """Open: the public skills this deployment lists, in the order its skill site shows them, and

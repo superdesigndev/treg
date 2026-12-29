@@ -42,6 +42,11 @@ money(micro){ const m=Math.round(Number(micro)||0), s=m<0?'-':'', a=Math.abs(m);
     // wants the dollars; the exact figure is on hover and on the Billing tab.
     moneyGlance(micro){ const m=Math.round(Number(micro)||0);
       return m>0 && m<10000 ? '<$0.01' : this.money(Math.trunc(m/10000)*10000); },
+// The team's free calls left today, over every tool. A failed or numberless answer shows no count.
+async loadFreeCalls(){ if(!this.dailyFree || !this.activeOrgId) return;
+      const live=this.ticket('freeCalls');
+      const answer=await this.api('/catalog/daily-free').catch(()=>null);
+      if(live()) this.freeCalls=answer && answer.left!=null && answer.limit ? answer : null; },
 async loadBilling(){ if(!this.canAdmin || !this.activeOrgId){ this.billing=null; return; }
       this.autoOpen=false; this.autoConsent=false; this.autoErr='';
       const live=this.ticket('billing'), org=this.activeOrgId;

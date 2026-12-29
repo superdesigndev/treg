@@ -175,6 +175,10 @@ that cannot be finished:
   or more (`SPONSOR_BALANCE_SLOW_S`, so also an extension that turns its own timeout
   into an empty answer), the point rests 5 s (`SPONSOR_BALANCE_REST_S`) and answers empty without
   asking: a store that hangs slows one request per process in that time, not every search.
+- `sponsor_total(SponsorBalanceContext) -> PoolBalance | None`, same budget: what the team has left
+  today over every pool together. An extension passes `on_sponsor(total=)` only when it has such a
+  limit; the pools' own balances cannot be summed into it. It shares `sponsor_balance`'s rest after a
+  failure, since both read one store.
 - `sponsor_admission(CallAdmissionContext) -> SponsorGrant | SponsorRefusal`, budget 250 ms (it may count in
   a store of its own several times). With no handler, the 400 `SPONSOR_NOT_OFFERED`. A raise, a timeout
   or anything but a grant or a well-formed refusal (status 400, 403, 429 or 503, a non-empty message,
@@ -440,9 +444,12 @@ with no colon or `%3` takes the paid path with no other work.
 (`/catalog/platforms/{slug}`) mark each sponsored endpoint so an agent learns to write `:free` where
 it picks a tool. The dashboard's comparison page shows a job's auto-route row from that answer: the
 starting price struck through for Free, the calls left today, the `:free` line to copy, and a note
-that a provider called directly is billed at its price. Nothing else shows the numbers (no call
-response, home page or balance): `/meta`'s `daily_free` says only that some pool serves every team,
-and the dashboard then names free calls beside the balance and in the welcome dialog. A routed row is marked like one when a
+that a provider called directly is billed at its price. `/meta`'s `daily_free` says only that some
+pool serves every team, and the dashboard then names free calls beside the balance and in the welcome
+dialog. Beside the balance it counts them from `GET /catalog/daily-free` (`daily_free.total`:
+`{left, limit}`, `unavailable_until` during a pause, nulls without a number), read on load, on
+opening the balance, on returning to the tab and, in a visible tab, at a random moment of the minute
+after a refill, so open dashboards do not all ask at once. No call response or CLI balance shows them. A routed row is marked like one when a
 sponsored child the caller may call sits under it (`daily_free.pools_of`), so an agent that picks the
 routed row, as it usually does, finds `:free` there; its numbers are its children's pools' summed
 (`daily_free.terms`, a pool's narrower route balance counting on its route's row, and its `endpoint_limit`

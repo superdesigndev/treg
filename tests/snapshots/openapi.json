@@ -7706,6 +7706,27 @@
         "summary": "Get Call"
       }
     },
+    "/catalog/daily-free": {
+      "get": {
+        "description": "The caller's team's calls left today over every pool (`daily_free.total`).",
+        "operationId": "catalog_daily_free_catalog_daily_free_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Catalog Daily Free Catalog Daily Free Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Catalog Daily Free"
+      }
+    },
     "/catalog/endpoints/{endpoint_id}": {
       "get": {
         "description": "Open: everything about ONE endpoint — the INSPECT half of the loop.\n\nDeliberately one round-trip: params, cost, the sibling providers offering the same capability\n(so a price/verification comparison needs no second call), a paste-ready `call_template`, and the\ncaptured example response inline — an agent shouldn't have to fetch /catalog/examples to learn\nthe response shape it is about to parse.",

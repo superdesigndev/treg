@@ -95,6 +95,15 @@
       "GET",
       "HEAD"
     ],
+    "name": "catalog_daily_free",
+    "path": "/catalog/daily-free"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
     "name": "catalog_skills",
     "path": "/catalog/skills"
   },

@@ -40,7 +40,7 @@ from datetime import datetime
 from enum import StrEnum
 from importlib.metadata import entry_points
 from types import MappingProxyType
-from typing import TYPE_CHECKING, Protocol
+from typing import TYPE_CHECKING, Protocol, TypeVar
 
 from . import analytics
 from .infra import kv
@@ -58,6 +58,7 @@ SPONSOR_BALANCE_BUDGET_S = 0.1
 SPONSOR_BALANCE_SLOW_S = 0.05
 SPONSOR_BALANCE_REST_S = 5.0
 _clock = time.monotonic
+_T = TypeVar("_T")
 SPONSOR_REFUSAL_STATUSES = frozenset({400, 403, 429, 503})
 _FAILED_LOG_EVERY_S = 10.0
 
@@ -252,6 +253,7 @@ CallAdmissionHandler = Callable[[CallAdmissionContext], Awaitable[CallDecision]]
 SponsorAdmissionHandler = Callable[[CallAdmissionContext], Awaitable[SponsorGrant | SponsorRefusal]]
 SponsorFinishHandler = Callable[..., Awaitable[None]]  # (ctx, grant, outcome) or (..., cost_micro=...)
 SponsorBalanceHandler = Callable[[SponsorBalanceContext], Awaitable[Mapping[str, PoolBalance]]]
+SponsorTotalHandler = Callable[[SponsorBalanceContext], Awaitable[PoolBalance | None]]
 _NO_BALANCE: Mapping[str, PoolBalance] = MappingProxyType({})
 
 
@@ -264,6 +266,7 @@ class _Sponsor:
     finish: SponsorFinishHandler
     balance: SponsorBalanceHandler
     finish_takes_cost: bool = False
+    total: SponsorTotalHandler | None = None
 
 
 def _takes_cost(handler: SponsorFinishHandler) -> bool:
@@ -392,11 +395,12 @@ class PolicyRegistry:
         self._call_admission = handler
 
     def on_sponsor(self, *, pools: Iterable[SponsorPool], admission: SponsorAdmissionHandler,
-                   finish: SponsorFinishHandler, balance: SponsorBalanceHandler) -> None:
+                   finish: SponsorFinishHandler, balance: SponsorBalanceHandler,
+                   total: SponsorTotalHandler | None = None) -> None:
         """Offer sponsored calls on the endpoints and routes of `pools`. An endpoint or route is in at
         most one pool for every team, and in source pools whose sources do not overlap; a team's own
         source pool pays before the one for every team. They come together, so nothing is granted
-        that cannot be finished. Pools that contradict themselves raise here, naming every problem;
+        that cannot be finished. `total`, when given, answers `sponsor_total`. Pools that contradict themselves raise here, naming every problem;
         `bootstrap` then checks their endpoints against the catalog."""
         if self._sponsor is not None:
             raise RuntimeError("sponsor handlers are already registered")
@@ -408,7 +412,7 @@ class PolicyRegistry:
         if problems := _pool_problems(pools):
             raise ValueError(f"sponsor pools are invalid: {', '.join(problems)}")
         self._sponsor = _Sponsor(pools, _pool_of(pools), _route_of(pools), admission, finish, balance,
-                                 _takes_cost(finish))
+                                 _takes_cost(finish), total)
 
     def close_sponsored_endpoints(self, endpoint_ids: Iterable[str]) -> None:
         """Take `endpoint_ids` out of their pools for the life of the process, so nothing reads them
@@ -465,27 +469,45 @@ class PolicyRegistry:
         that took `SPONSOR_BALANCE_SLOW_S` or more, it rests `SPONSOR_BALANCE_REST_S`, answering empty,
         so a store that hangs costs one request its wait, not every request, even when the extension
         hides its own timeout behind an empty answer."""
-        if self._sponsor is None or (started := _clock()) < self._balance_rests_until:
+        if self._sponsor is None:
             return _NO_BALANCE
+        pools = {pool.id: pool for pool in self._sponsor.pools}
+        balances = await self._read_balance("sponsor_balance", self._sponsor.balance, ctx,
+                                            lambda answer: _valid_balances(answer, pools))
+        return _NO_BALANCE if balances is None else MappingProxyType(balances)
+
+    async def sponsor_total(self, ctx: SponsorBalanceContext) -> PoolBalance | None:
+        """The calls this team has left today over every pool together, of its daily limit on them all,
+        with `unavailable_until` while all of them are paused. None when the extension has no such
+        limit or gives no number. It rests with `sponsor_balance`: both read one store."""
+        if self._sponsor is None or self._sponsor.total is None:
+            return None
+        found = await self._read_balance("sponsor_total", self._sponsor.total, ctx,
+                                         lambda answer: (answer,) if answer is None or _valid_balance(answer) else None)
+        return found[0] if found else None
+
+    async def _read_balance(self, point: str, handler: Callable[[SponsorBalanceContext], Awaitable[object]],
+                            ctx: SponsorBalanceContext, valid: Callable[[object], _T | None]) -> _T | None:
+        """What `valid` makes of the handler's answer; None while resting and on any failure."""
+        if (started := _clock()) < self._balance_rests_until:
+            return None
         budget_s = SPONSOR_BALANCE_BUDGET_S
         try:
             async with asyncio.timeout(budget_s):
-                answer = await self._sponsor.balance(ctx)
+                answer = await handler(ctx)
         except Exception as exc:  # noqa: BLE001 - any extension failure shows no numbers
             ended = _clock()
             self._balance_rests_until = ended + SPONSOR_BALANCE_REST_S
-            return _failed("sponsor_balance", type(exc).__name__, _NO_BALANCE, "empty",
+            return _failed(point, type(exc).__name__, None, "empty",
                            elapsed_ms=(ended - started) * 1000, budget_ms=budget_s * 1000)
         ended = _clock()
         if ended - started >= SPONSOR_BALANCE_SLOW_S:
             self._balance_rests_until = ended + SPONSOR_BALANCE_REST_S
-            _failed("sponsor_balance", "Slow", None, "rest",
-                    elapsed_ms=(ended - started) * 1000, budget_ms=budget_s * 1000)
-        balances = _valid_balances(answer, {pool.id: pool for pool in self._sponsor.pools})
-        if balances is None:
-            return _failed("sponsor_balance", "BadOutcome", _NO_BALANCE, "empty",
+            _failed(point, "Slow", None, "rest", elapsed_ms=(ended - started) * 1000, budget_ms=budget_s * 1000)
+        if (found := valid(answer)) is None:
+            return _failed(point, "BadOutcome", None, "empty",
                            elapsed_ms=(ended - started) * 1000, budget_ms=budget_s * 1000)
-        return MappingProxyType(balances)
+        return found
 
     async def sponsor_admission(self, ctx: CallAdmissionContext) -> SponsorGrant | SponsorRefusal:
         """Default `SPONSOR_NOT_OFFERED`; failure `SPONSOR_UNAVAILABLE`, never a grant."""
