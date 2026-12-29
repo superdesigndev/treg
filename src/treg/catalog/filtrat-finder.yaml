@@ -19,7 +19,6 @@ endpoints:
     added: '2026-11-10'
     domain: people
     capability: people.email.find
-    platform: people
     scope: any_account
     method: POST
     path: /finder/search
@@ -63,7 +62,6 @@ endpoints:
     added: '2026-11-13'
     domain: companies
     capability: companies.enrich
-    platform: companies
     scope: any_account
     method: POST
     path: /company/linkedin-page

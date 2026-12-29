@@ -276,6 +276,13 @@ treg oauth connect gsc --client-secret client_secret.json \
   --scopes https://www.googleapis.com/auth/webmasters.readonly
 ```
 
+Use **Reconnect** to keep a tool’s name and existing automations. When a provider identifies
+the account at sign-in, treg reuses its connection automatically. For other providers, the
+dashboard and Go CLI ask you to choose an existing tool or add a separate login.
+For X and Instagram, find your sending account with `treg connections ls`, then run
+`treg dm list ID --inbound`. See [how to reply and automate inbox checks](USAGE.md#x-and-instagram-messages-go-cli).
+For SMS and MMS, use the AgentLine catalog tools. Sending requires your team's AgentLine key.
+
 Full options for every command: [`USAGE.md`](USAGE.md).
 
 The CLI and its installer send anonymous usage to PostHog when using treg.to (which command ran and

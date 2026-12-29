@@ -12,7 +12,6 @@ proposed_people_data:
 endpoints:
   - id: orbisearch.people.email.verify
     capability: people.email.verify
-    platform: people
     domain: contacts
     scope: any_account
     method: GET
@@ -46,7 +45,6 @@ endpoints:
 
   - id: orbisearch.people.email.find
     capability: people.email.find
-    platform: people
     domain: contacts
     scope: any_account
     method: POST
@@ -86,7 +84,6 @@ endpoints:
 
   - id: orbisearch.companies.enrich
     capability: companies.enrich
-    platform: companies
     domain: enrichment
     scope: any_account
     method: GET
@@ -122,7 +119,6 @@ endpoints:
   - id: orbisearch.account.usage
     kind: account
     capability: account.usage
-    platform: account
     scope: own_account
     method: GET
     path: /v1/credits
@@ -149,7 +145,6 @@ endpoints:
 
   - id: orbisearch.people.email.content.spam_check
     capability: people.email.content.spam_check
-    platform: people
     domain: contacts
     scope: any_account
     platform_blocked: "The free daily quota is shared with the vendor dashboard and has no observed remaining-quota meter."

@@ -9,7 +9,7 @@
 # edit.containers, edit.containerversions, and publish respectively.
 #
 # Methods that require tagmanager.delete.containers, tagmanager.manage.users, or
-# tagmanager.manage.accounts remain listed with `scope_gap:` for discoverability, but are
+# tagmanager.manage.accounts remain listed for discoverability, but are
 # intentionally unavailable: treg does not request destructive container deletion or account
 # administration access.
 
@@ -75,7 +75,6 @@ endpoints:
     unit: call
     note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/tag-platform/tag-manager/api/reference/rest/v2
-  scope_gap: 'treg''s OAuth app does not request this; needs one of: tagmanager.manage.accounts'
   input:
     pathParams:
       accountsId:
@@ -129,7 +128,6 @@ endpoints:
     unit: call
     note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/tag-platform/tag-manager/api/reference/rest/v2
-  scope_gap: 'treg''s OAuth app does not request this; needs one of: tagmanager.delete.containers'
   input:
     pathParams:
       accountsId:
@@ -703,7 +701,6 @@ endpoints:
     unit: call
     note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/tag-platform/tag-manager/api/reference/rest/v2
-  scope_gap: 'treg''s OAuth app does not request this; needs one of: tagmanager.delete.containers'
   input:
     pathParams:
       accountsId:
@@ -3399,7 +3396,6 @@ endpoints:
     unit: call
     note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/tag-platform/tag-manager/api/reference/rest/v2
-  scope_gap: 'treg''s OAuth app does not request this; needs one of: tagmanager.manage.users'
   input:
     pathParams:
       accountsId:
@@ -3424,7 +3420,6 @@ endpoints:
     unit: call
     note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/tag-platform/tag-manager/api/reference/rest/v2
-  scope_gap: 'treg''s OAuth app does not request this; needs one of: tagmanager.manage.users'
   input:
     pathParams:
       accountsId:
@@ -3449,7 +3444,6 @@ endpoints:
     unit: call
     note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/tag-platform/tag-manager/api/reference/rest/v2
-  scope_gap: 'treg''s OAuth app does not request this; needs one of: tagmanager.manage.users'
   input:
     pathParams:
       accountsId:
@@ -3473,7 +3467,6 @@ endpoints:
     unit: call
     note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/tag-platform/tag-manager/api/reference/rest/v2
-  scope_gap: 'treg''s OAuth app does not request this; needs one of: tagmanager.manage.users'
   input:
     pathParams:
       accountsId:
@@ -3497,7 +3490,6 @@ endpoints:
     unit: call
     note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/tag-platform/tag-manager/api/reference/rest/v2
-  scope_gap: 'treg''s OAuth app does not request this; needs one of: tagmanager.manage.users'
   input:
     pathParams:
       accountsId:

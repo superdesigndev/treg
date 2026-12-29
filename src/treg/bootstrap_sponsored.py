@@ -16,7 +16,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.responses import Response
 
 from . import analytics, audit, bootstrap, bootstrap_handlers, call_events, policy
-from .application.call import keyslots
+from .application.call import first_free_call, keyslots
 from .application.call import sponsored as sponsored_call
 from .application.call import segment_lookup
 from .application.call import route_rules as route_rules_app
@@ -25,7 +25,7 @@ from .bootstrap_http import _BodyDecodeMiddleware
 from .config import get_settings
 from .domain.capacity import rate_observe
 from .ids import new_sponsored_call_id
-from .infra import kv, org_endpoint_quota, org_traffic, provider_rate
+from .infra import kv, org_endpoint_quota, org_traffic, process_memory, provider_rate, request_cpu
 from .infra.db import DB_BUSY_ERRORS, DB_BUSY_WRAPPERS, log_connection_budget, trim_idle_connections, verify_db
 from .infra.loop_stall import start_loop_stall_watch, stop_loop_stall_watch
 from .routers import call as call_routes
@@ -49,50 +49,60 @@ def _unrecorded(handler: Handler) -> Handler:
 
 @asynccontextmanager
 async def _lifespan(app: FastAPI):
-    log = logging.getLogger("treg")
-    await verify_db()
-    log_connection_budget()
-    if kv.configured() and not await kv.store().ping():
-        log.warning("kv configured but unreachable at startup")
-    await route_rules_app.warm()
-    await segment_lookup.warm()
-    await suppression_app.warm()
-    app.state.http = bootstrap.upstream_http_client()
-    workers = [task for task in (
-        asyncio.create_task(suppression_app.keep_fresh()) if suppression_app.enabled() else None,
-        asyncio.create_task(segment_lookup.keep_fresh()) if segment_lookup.enabled() else None,
-        asyncio.create_task(trim_idle_connections()),
-        asyncio.create_task(bootstrap.pool_gauge()) if analytics.enabled() else None,
-        asyncio.create_task(rate_observe.flush_worker()) if rate_observe.enabled() else None,
-    ) if task is not None]
-    stall_watch = start_loop_stall_watch()
-    fault_handler = analytics.install_fault_handler()
-    analytics.capture_service_started(ROLE)
-    traffic_reporting = org_traffic.start_reporting()
-    try:
-        yield
-    finally:
+    settings = get_settings()
+    async with request_cpu.metering(settings.request_cpu_log):
+        log = logging.getLogger("treg")
+        await verify_db()
+        log_connection_budget()
+        if kv.configured() and not await kv.store().ping():
+            log.warning("kv configured but unreachable at startup")
+        await route_rules_app.warm()
+        await segment_lookup.warm()
+        await suppression_app.warm()
+        app.state.http = bootstrap.upstream_http_client()
+        workers = [task for task in (
+            asyncio.create_task(suppression_app.keep_fresh()) if suppression_app.enabled() else None,
+            asyncio.create_task(segment_lookup.keep_fresh()) if segment_lookup.enabled() else None,
+            asyncio.create_task(trim_idle_connections()),
+            asyncio.create_task(process_memory.report()),
+            asyncio.create_task(bootstrap.pool_gauge()) if analytics.enabled() else None,
+            asyncio.create_task(rate_observe.flush_worker()) if rate_observe.enabled() else None,
+        ) if task is not None]
+        if settings.stack_sample_at:
+            from .infra import stack_sample
+            workers.append(asyncio.create_task(stack_sample.run(
+                settings.stack_sample_at, settings.stack_sample_s, settings.stack_sample_hz, scope=ROLE)))
+        fault_handler = analytics.install_fault_handler()
+        analytics.capture_service_started(ROLE)
+        traffic_reporting = org_traffic.start_reporting()
+        stall_watch = None
         try:
-            await policy.drain_sponsor_finishes()
-            for task in workers:
-                task.cancel()
-            await asyncio.gather(*workers, return_exceptions=True)
-            await audit.drain()
-            await call_events.drain()
-            if rate_observe.enabled():
-                rate_observe.flush()
-            await analytics.drain()
-            await app.state.http.aclose()
-            await provider_rate.drain()
-            await kv.close()
-            await org_endpoint_quota.close()
+            with bootstrap.frozen_startup_heap():
+                stall_watch = start_loop_stall_watch()
+                yield
         finally:
-            if traffic_reporting:
-                org_traffic.stop_reporting()
             try:
-                await stop_loop_stall_watch(stall_watch)
+                await policy.drain_sponsor_finishes()
+                await first_free_call.drain()
+                for task in workers:
+                    task.cancel()
+                await asyncio.gather(*workers, return_exceptions=True)
+                await audit.drain()
+                await call_events.drain()
+                if rate_observe.enabled():
+                    rate_observe.flush()
+                await analytics.drain()
+                await app.state.http.aclose()
+                await provider_rate.drain()
+                await kv.close()
+                await org_endpoint_quota.close()
             finally:
-                analytics.remove_fault_handler(fault_handler)
+                if traffic_reporting:
+                    org_traffic.stop_reporting()
+                try:
+                    await stop_loop_stall_watch(stall_watch)
+                finally:
+                    analytics.remove_fault_handler(fault_handler)
 
 
 def create_sponsored_app() -> FastAPI:
@@ -101,8 +111,12 @@ def create_sponsored_app() -> FastAPI:
         raise RuntimeError("TREG_SPONSORED_FORWARD_TOKEN is not set: the sponsored service answers only "
                            "requests the main service forwards with it")
     bootstrap.configure_table_price()
+    from .domain.catalog import store as catalog_store
+    from .domain.governance import access as access_policy
+    access_policy.configure_catalog_ids(lambda name: name in catalog_store.load().by_id)
     keyslots.check_accounts()
     bootstrap.configure_provider_labels()
+    bootstrap.configure_key_usage()
 
     app = FastAPI(title="treg sponsored calls", version="0.0.1", lifespan=_lifespan,
                   openapi_url=None, docs_url=None, redoc_url=None)
@@ -110,6 +124,7 @@ def create_sponsored_app() -> FastAPI:
     app.state.sponsored_callers = sponsored_routes.SponsoredCallers()
     app.add_middleware(_BodyDecodeMiddleware)
     app.add_middleware(org_traffic.RequestLogMiddleware)
+    app.add_middleware(request_cpu.RequestCpuMiddleware)
     bootstrap_handlers._stamp_call_exit = call_routes._stamp_call_exit
     for busy in DB_BUSY_ERRORS:
         app.add_exception_handler(busy, _unrecorded(bootstrap_handlers._pool_saturated))

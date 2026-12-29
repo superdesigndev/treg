@@ -258,6 +258,18 @@ async def test_checkin_flips_connected(env):
     assert listed[0]["connected"] is True, "the poll must see the check-in synchronously"
 
 
+async def test_an_agent_whose_calls_left_the_call_records_stays_connected(env):
+    path = f"/orgs/{env.org_id}/agents"
+    await env.c.post(path, json={"name": "idle"}, headers=_h(env.owner))
+    listed = (await env.c.get(path, headers=_h(env.owner))).json()[0]
+    assert listed["connected"] is False
+    async with session_maker() as db:
+        db.add(CallUsageDay(org_id=env.org_id, day="2026-01-02", user_email=listed["email"], kind="call",
+                            tool_name="t", client="", calls=1, last_at=datetime(2026, 1, 2)))
+        await db.commit()
+    assert (await env.c.get(path, headers=_h(env.owner))).json()[0]["connected"] is True
+
+
 async def test_roster_probes_each_agent_once_and_never_walks_its_history(env):
     called, idle, elsewhere = [await _agent(env, name) for name in ("called-bot", "idle-bot", "elsewhere-bot")]
     async with session_maker() as s:
@@ -397,6 +409,48 @@ async def test_first_call_reports_check_in_then_the_first_tool(env):
     assert (await env.c.get(f"/orgs/{other_id}/first-call", headers=_h(env.member))).status_code == 403
 
 
+async def test_a_first_call_older_than_the_call_records_is_not_replaced_by_a_later_one(env):
+    """`callrecord` begins at the oldest copied or kept week; `Org.first_call_at` does not."""
+    path = f"/orgs/{env.org_id}/first-call"
+    assert (await env.c.get("/call/alpha/ok", headers=_h(env.member))).status_code == 200
+    await audit.drain()
+    first_call_at = datetime(2026, 1, 2, 3, 4, 5)
+    async with session_maker() as db:
+        (await db.get(Org, env.org_id)).first_call_at = first_call_at
+        await db.commit()
+    assert (await env.c.get(path, headers=_h(env.member))).json() == {
+        "connected": True, "first_call": {"tool": None, "at": first_call_at.isoformat()}}
+
+
+async def test_a_second_call_soon_after_a_first_that_is_gone_is_not_shown_as_the_first(env):
+    """`callrecord` begins between the two, so the oldest call it has for the team is the second."""
+    path = f"/orgs/{env.org_id}/first-call"
+    assert (await env.c.get("/call/alpha/ok", headers=_h(env.member))).status_code == 200
+    await audit.drain()
+    async with session_maker() as db:
+        begins = (await db.execute(select(CallRecord).order_by(CallRecord.id))).scalars().first()
+        first_call_at = begins.created_at - timedelta(seconds=1)
+        (await db.get(Org, env.org_id)).first_call_at = first_call_at
+        await db.execute(update(CallRecord).values(id=CallRecord.id + 100))
+        await db.commit()
+    assert (await env.c.get(path, headers=_h(env.member))).json() == {
+        "connected": True, "first_call": {"tool": None, "at": first_call_at.isoformat()}}
+
+
+async def test_a_team_stays_connected_once_its_only_activity_left_the_call_records(env):
+    path = f"/orgs/{env.org_id}/first-call"
+    async with session_maker() as db:
+        db.add(CallUsageDay(org_id=env.org_id, day="2026-01-02", user_email="", kind="call", tool_name="t",
+                            client="", calls=1, last_at=datetime(2026, 1, 2)))
+        await db.commit()
+    assert (await env.c.get(path, headers=_h(env.member))).json()["connected"] is False
+    async with session_maker() as db:
+        db.add(CallUsageDay(org_id=env.org_id, day="2026-01-02", user_email="m@x.dev", kind="checkin",
+                            tool_name="t", client="", calls=1, last_at=datetime(2026, 1, 2)))
+        await db.commit()
+    assert (await env.c.get(path, headers=_h(env.member))).json() == {"connected": True, "first_call": None}
+
+
 async def test_first_call_ignores_legacy_and_agent_key_use(env):
     agent = await _agent(env)
     assert (await env.c.get("/auth/me", headers=_h(env.member))).status_code == 200
@@ -436,8 +490,8 @@ async def test_first_call_uses_indexed_exists_in_order(env):
     finally:
         event.remove(engine.sync_engine, "before_cursor_execute", record_sql)
     assert result.json() == {"connected": False, "first_call": None}
-    assert len(statements) == 3
-    assert "apikey" in statements[1][0].lower()
+    assert len(statements) == 4
+    assert "apikey" in statements[2][0].lower()
     async with engine.connect() as conn:
         async def plan(sql, parameters):
             rows = await conn.exec_driver_sql("EXPLAIN QUERY PLAN " + sql, parameters)
@@ -446,7 +500,9 @@ async def test_first_call_uses_indexed_exists_in_order(env):
         calls = await plan(*statements[0])
         assert any("search callrecord using covering index ix_callrecord_org_id_user_email_created_at"
                    in line and "org_id=? and user_email>?" in line for line in calls), calls
-        grants = await plan(*statements[2])
+        days = await plan(*statements[1])
+        assert any("search callusageday using" in line and "org_id=?" in line for line in days), days
+        grants = await plan(*statements[3])
         for table in ("oauthrefresh", "oauthgrant"):
             assert any(line.startswith(f"search {table} using ") and "index" in line
                        for line in grants), grants

@@ -23,7 +23,6 @@ endpoints:
   - id: tiktok.tiktok.user.profile
     added: '2026-07-28'
     capability: tiktok.user.profile
-    platform: tiktok
     scope: own_account
     method: GET
     path: /v2/user/info/
@@ -43,7 +42,6 @@ endpoints:
   - id: tiktok.tiktok.user.videos
     added: '2026-07-28'
     capability: tiktok.user.videos
-    platform: tiktok
     scope: own_account
     method: POST
     path: /v2/video/list/
@@ -87,7 +85,6 @@ endpoints:
     added: '2026-07-28'
     kind: account
     capability: tiktok.creator.info
-    platform: tiktok
     scope: own_account
     method: POST
     path: /v2/post/publish/creator_info/query/
@@ -107,7 +104,6 @@ endpoints:
     added: '2026-07-28'
     kind: action
     capability: tiktok.video.publish
-    platform: tiktok
     scope: own_account
     method: POST
     path: /v2/post/publish/video/init/
@@ -131,7 +127,6 @@ endpoints:
     added: '2026-07-28'
     kind: action
     capability: tiktok.video.draft
-    platform: tiktok
     scope: own_account
     method: POST
     path: /v2/post/publish/inbox/video/init/
@@ -157,7 +152,6 @@ endpoints:
     added: '2026-07-28'
     kind: action
     capability: tiktok.photo.publish
-    platform: tiktok
     scope: own_account
     method: POST
     path: /v2/post/publish/content/init/
@@ -183,7 +177,6 @@ endpoints:
     added: '2026-07-28'
     kind: utility
     capability: tiktok.publish.status
-    platform: tiktok
     scope: own_account
     method: POST
     path: /v2/post/publish/status/fetch/

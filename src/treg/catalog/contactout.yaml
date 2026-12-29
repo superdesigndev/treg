@@ -16,7 +16,6 @@ endpoints:
   added: '2026-09-08'
   domain: contacts
   capability: people.search.count
-  platform: people
   scope: any_account
   method: POST
   path: /v1/people/count
@@ -136,7 +135,6 @@ endpoints:
   added: '2026-09-08'
   domain: contacts
   capability: people.email.personal.availability
-  platform: people
   scope: any_account
   method: GET
   path: /v1/people/linkedin/personal_email_status
@@ -166,7 +164,6 @@ endpoints:
   added: '2026-09-08'
   domain: contacts
   capability: people.email.work.availability
-  platform: people
   scope: any_account
   method: GET
   path: /v1/people/linkedin/work_email_status
@@ -190,7 +187,6 @@ endpoints:
   added: '2026-09-08'
   domain: contacts
   capability: people.phone.availability
-  platform: people
   scope: any_account
   method: GET
   path: /v1/people/linkedin/phone_status
@@ -213,7 +209,6 @@ endpoints:
 - id: contactout.people.email.verify
   domain: contacts
   capability: people.email.verify
-  platform: people
   scope: any_account
   method: GET
   path: /v1/email/verify
@@ -236,7 +231,7 @@ endpoints:
     per: 1
     unit: call
     note: "ContactOut bills one verifier credit per valid, invalid or accept_all verdict, single or batch. Unknown, disposable and no verdict are not charged."
-  provenance: {source: docs, source_url: 'https://api.contactout.com/', checked: '2026-11-24', confidence: inferred}
+  provenance: {source: docs, source_url: 'https://api.contactout.com/', checked: '2026-11-24', confidence: documented}
   miss: {when: {any: [{path: response.data.status, op: absent}, {path: response.data.status, op: in, value: [unknown, disposable]}]}}
   verified: 2026-09-09
   added: '2026-09-08'
@@ -246,7 +241,6 @@ endpoints:
   added: '2026-09-08'
   domain: contacts
   capability: people.search
-  platform: people
   scope: any_account
   method: POST
   path: /v1/people/search
@@ -332,7 +326,6 @@ endpoints:
   added: '2026-09-08'
   domain: contacts
   capability: people.search
-  platform: people
   scope: any_account
   method: GET
   path: /v1/people/decision-makers
@@ -377,7 +370,6 @@ endpoints:
   added: '2026-09-08'
   domain: contacts
   capability: people.search
-  platform: people
   scope: any_account
   method: POST
   path: /v1/people/search
@@ -464,7 +456,6 @@ endpoints:
   added: '2026-09-08'
   domain: contacts
   capability: people.search
-  platform: people
   scope: any_account
   method: GET
   path: /v1/people/decision-makers
@@ -508,7 +499,6 @@ endpoints:
 - id: contactout.companies.search
   domain: companies
   capability: companies.search
-  platform: companies
   scope: any_account
   method: POST
   path: /v1/company/search
@@ -570,7 +560,6 @@ endpoints:
 - id: contactout.companies.enrich
   domain: companies
   capability: companies.enrich
-  platform: companies
   scope: any_account
   method: POST
   path: /v1/domain/enrich
@@ -607,7 +596,6 @@ endpoints:
   added: '2026-09-08'
   domain: contacts
   capability: linkedin.profile.from_email
-  platform: linkedin
   scope: any_account
   method: GET
   path: /v1/people/person
@@ -632,7 +620,6 @@ endpoints:
   added: '2026-09-08'
   domain: contacts
   capability: people.email.find
-  platform: people
   scope: any_account
   method: GET
   path: /v1/people/linkedin
@@ -675,7 +662,6 @@ endpoints:
   added: '2026-09-08'
   domain: contacts
   capability: people.email.find.personal
-  platform: people
   scope: any_account
   method: GET
   path: /v1/people/linkedin
@@ -718,7 +704,6 @@ endpoints:
   added: '2026-09-08'
   domain: contacts
   capability: people.phone.find
-  platform: people
   scope: any_account
   method: GET
   path: /v1/people/linkedin
@@ -763,7 +748,6 @@ endpoints:
   added: '2026-09-08'
   domain: contacts
   capability: linkedin.user.profile
-  platform: linkedin
   scope: any_account
   method: GET
   path: /v1/linkedin/enrich
@@ -797,7 +781,6 @@ endpoints:
   added: '2026-09-08'
   domain: contacts
   capability: people.enrich
-  platform: people
   scope: any_account
   method: POST
   path: /v1/people/enrich
@@ -857,7 +840,6 @@ endpoints:
   added: '2026-09-08'
   domain: contacts
   capability: people.enrich
-  platform: people
   scope: any_account
   method: POST
   path: /v1/people/enrich
@@ -906,7 +888,6 @@ endpoints:
   added: '2026-09-08'
   domain: contacts
   capability: people.enrich
-  platform: people
   scope: any_account
   method: POST
   path: /v1/people/enrich
@@ -955,7 +936,6 @@ endpoints:
   added: '2026-09-08'
   domain: contacts
   capability: people.enrich
-  platform: people
   scope: any_account
   method: GET
   path: /v1/email/enrich
@@ -989,7 +969,6 @@ endpoints:
   added: '2026-11-27'
   domain: contacts
   capability: people.job.start
-  platform: people
   scope: any_account
   method: POST
   path: /v1/email/verify/batch
@@ -1043,7 +1022,6 @@ endpoints:
   kind: utility
   domain: contacts
   capability: people.job.results
-  platform: people
   scope: any_account
   method: GET
   path: /v1/email/verify/batch/{job_uuid}
@@ -1066,7 +1044,6 @@ endpoints:
   added: '2026-11-25'
   domain: contacts
   capability: people.audience.email_hash
-  platform: people
   scope: any_account
   method: POST
   path: /v1/people/identifiers
@@ -1117,7 +1094,6 @@ endpoints:
   added: '2026-11-27'
   domain: contacts
   capability: people.enrich.bulk
-  platform: people
   scope: any_account
   method: POST
   path: /v2/people/linkedin/batch
@@ -1181,7 +1157,6 @@ endpoints:
   kind: utility
   domain: contacts
   capability: people.job.results
-  platform: people
   scope: any_account
   method: GET
   path: /v2/people/linkedin/batch/{job_id}

@@ -19,7 +19,6 @@ proposed_people_data:
 endpoints:
   - id: fetchinio.linkedin.user.profile
     capability: linkedin.user.profile
-    platform: linkedin
     domain: contacts
     scope: any_account
     method: GET
@@ -62,7 +61,6 @@ endpoints:
 
   - id: fetchinio.linkedin.company.profile
     capability: linkedin.company.profile
-    platform: linkedin
     domain: companies
     scope: any_account
     method: GET
@@ -101,7 +99,6 @@ endpoints:
 
   - id: fetchinio.linkedin.user.posts
     capability: linkedin.user.posts
-    platform: linkedin
     domain: content
     scope: any_account
     method: GET
@@ -144,7 +141,6 @@ endpoints:
 
   - id: fetchinio.linkedin.user.reactions
     capability: linkedin.user.reactions
-    platform: linkedin
     domain: content
     scope: any_account
     method: GET
@@ -181,7 +177,6 @@ endpoints:
 
   - id: fetchinio.linkedin.post.comments
     capability: linkedin.post.comments
-    platform: linkedin
     domain: content
     scope: any_account
     method: GET
@@ -224,7 +219,6 @@ endpoints:
 
   - id: fetchinio.linkedin.post.reactions
     capability: linkedin.post.reactions
-    platform: linkedin
     domain: content
     scope: any_account
     method: GET
@@ -266,7 +260,6 @@ endpoints:
 
   - id: fetchinio.linkedin.post.engagement
     capability: linkedin.post.engagement
-    platform: linkedin
     domain: content
     scope: any_account
     method: GET

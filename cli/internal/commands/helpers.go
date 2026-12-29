@@ -91,6 +91,9 @@ func (e *Env) pickOrg(rows []orgRow) *orgRow {
 			return &rows[i]
 		}
 	}
+	if e.requestedOrg() != "" {
+		return nil
+	}
 	for i := range rows {
 		if rows[i].Active {
 			return &rows[i]

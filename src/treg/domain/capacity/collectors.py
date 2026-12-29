@@ -29,6 +29,15 @@ async def _get(c: httpx.AsyncClient, url: str, **kw) -> dict:
     return r.json()
 
 
+async def _everyinfra(c, key):
+    d = await _get(c, "https://api.everyinfra.com/api/v1/account",
+                   headers={"Authorization": f"Bearer {key}"})
+    balance = d.get("balance") if isinstance(d, dict) else None
+    # EveryInfra includes both paid and bonus funds in total_usd.
+    total = balance.get("total_usd") if isinstance(balance, dict) else None
+    return {"value": _balance(total, "EveryInfra"), "unit": "USD", "note": ""}
+
+
 async def _orbisearch(c, key):
     d = await _get(c, "https://api.orbisearch.com/v1/credits",
                    headers={"X-API-Key": key})
@@ -1250,7 +1259,7 @@ async def _anyapi(c, key):
 
 
 async def _cloro(c, key):
-    # GET /v1/credits charges 0 credits (cloro.dev/docs/api-reference/endpoint/get-credits).
+    # GET /v1/credits charges 0 credits (cloro.com/docs/api-reference/endpoint/get-credits).
     d = await _get(c, "https://api.cloro.dev/v1/credits", headers={"Authorization": f"Bearer {key}"})
     return {"value": _balance(d.get("remaining"), "cloro", signed=True), "unit": "credits",
             "note": f"{d.get('perCycle')} per cycle; cycle resets {(d.get('cycleResetsAt') or '?')[:10]}"}
@@ -1280,6 +1289,7 @@ async def _piapi(c, key):
 
 
 BALANCE_ROUTES = {
+    "everyinfra": _everyinfra,
     "orbisearch": _orbisearch,
     "airscale": _airscale,
     "dropcontact": _dropcontact,
@@ -1425,6 +1435,8 @@ NO_BALANCE_API = {
     "google_ai": "no balance endpoint: the Gemini API bills the key's Google Cloud project "
                  "postpaid, and Cloud Billing reads need OAuth, not the API key (checked "
                  "ai.google.dev 2026-09-29) — spend and budgets live in the Cloud console",
+    "theswarm": "no remaining-balance endpoint (checked docs.theswarm.com 2026-12-27); GET /credits/usage "
+                "returns credits used, and the plan bills overage",
     "upspring": "no balance endpoint (checked public-api.upspring.ai/v1/docs 2026-12-06); "
                 "x-credits-remaining rides only on charged answers, and treg's plan bills overage "
                 "at month end",

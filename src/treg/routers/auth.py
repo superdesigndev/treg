@@ -251,10 +251,12 @@ _SOCIAL_HTTP_ERRORS = {
     "github_not_configured": (503, "GitHub login not configured"),
     "google_not_configured": (503, "Google login not configured"),
     "machine_identity": (403, "this address cannot be used to sign in"),
+    "one_tap_off": (404, "Google One Tap is off"),
 }
 
 _SOCIAL_PAGE_ERRORS = {
-    "bad_state": ("Login failed", "Bad state. Please start the login again.", False, 400),
+    "bad_state": ("Sign-in didn't finish", "Continue in this browser to sign in. Started from a terminal? "
+                  "Run <code>treg login</code> again.", False, 400),
     "github_no_access_token": ("Login failed", "No access token from GitHub.", False, 400),
     "github_no_verified_email": ("Login failed", "No verified email on your GitHub account.", False, 400),
     "google_no_access_token": ("Login failed", "No access token from Google.", False, 400),
@@ -288,13 +290,13 @@ async def auth_github(request: Request, cli: str = "", return_to: str = ""):
     return resp
 
 
-def _auth_page(headline: str, sub: str = "", *, ok: bool = True, status: int = 200) -> HTMLResponse:
+def _auth_page(headline: str, sub: str = "", *, ok: bool = True, status: int = 200, action: str = "") -> HTMLResponse:
     """A brand-styled full-page response for the browser-facing auth flow (GitHub callback)."""
     sub_html = f"<p>{sub}</p>" if sub else ""
     html = (
         f'{_AUTH_HEAD}<body><div class="wrap"><div class="card">'
         f'{_BRAND}<div class="status {"ok" if ok else "bad"}">{_ICON_OK if ok else _ICON_BAD}</div>'
-        f"<h1>{headline}</h1>{sub_html}</div></div></body></html>"
+        f"<h1>{headline}</h1>{sub_html}{action}</div></div></body></html>"
     )
     return HTMLResponse(html, status_code=status)
 
@@ -349,11 +351,13 @@ def _finish_oauth_login(request: Request, user: User, st: tuple | None) -> Redir
     return resp
 
 
-def _social_login_failure(exc: auth_use_cases.SocialLoginError) -> HTMLResponse:
-    if exc.kind == "machine_identity":
+def _social_login_failure(exc: auth_use_cases.SocialLoginError, door: str = "") -> HTMLResponse:
+    if exc.kind in ("machine_identity", "one_tap_off"):
         raise _social_http_error(exc) from exc
     headline, sub, ok, status = _SOCIAL_PAGE_ERRORS[exc.kind]
-    return _auth_page(headline, sub, ok=ok, status=status)
+    action = (f'<a class="pbtn" style="width:100%;margin-top:22px;text-decoration:none" href="/auth/{door}">'
+              f'Continue with {_SOCIAL_NAMES[door]}</a>') if door and exc.kind == "bad_state" else ""
+    return _auth_page(headline, sub, ok=ok, status=status, action=action)
 
 
 @app.get("/auth/github/callback")
@@ -370,7 +374,7 @@ async def auth_github_callback(
     except auth_use_cases.CliPairingError:
         return _social_login_failure(auth_use_cases.SocialLoginError("callback_failed"))
     except auth_use_cases.SocialLoginError as exc:
-        return _social_login_failure(exc)
+        return _social_login_failure(exc, "github")
     return await _after_social_proof(request, proof)
 
 
@@ -450,15 +454,29 @@ async def auth_social_check(request: Request, captcha_token: str = Form("")):
 @app.get("/auth/google")
 async def auth_google(request: Request, cli: str = "", return_to: str = ""):
     """Human login via Google OAuth — a parallel door to GitHub, same session/CLI-handshake plumbing."""
+    return await _start_google(request, cli, return_to, handoff=not cli and _in_x_app(request))
+
+
+def _in_x_app(request: Request) -> bool:
+    """X's in-app browser opens accounts.google.com in the system browser, which has none of the
+    cookies the in-app one was given."""
+    agent = request.headers.get("user-agent", "")
+    return "TwitterAndroid" in agent or "Twitter for iP" in agent
+
+
+async def _start_google(request: Request, cli: str = "", return_to: str = "", *, handoff: bool = False):
     try:
-        started = await auth_use_cases.start_google_login(cli, lambda: _login_callback_base(request))
+        started = await auth_use_cases.start_google_login(
+            cli, lambda: _login_callback_base(request),
+            handoff_to=_arena_return_target(return_to) if handoff else None)
     except auth_use_cases.CliPairingError as exc:
         raise _cli_http_error(exc) from exc
     except auth_use_cases.SocialLoginError as exc:
         raise _social_http_error(exc) from exc
     resp = RedirectResponse(started.url, status_code=302)
-    resp.set_cookie("treg_oauth_state", started.state, httponly=True, max_age=600,
-                    samesite="lax", secure=_is_https(request))
+    if not handoff:
+        resp.set_cookie("treg_oauth_state", started.state, httponly=True, max_age=600,
+                        samesite="lax", secure=_is_https(request))
     _arena_login_return(resp, request, return_to if not cli else "")
     return resp
 
@@ -468,6 +486,9 @@ async def auth_google_callback(
     request: Request, code: str = "", state: str = "",
     treg_oauth_state: str = Cookie(default=""),
 ):
+    handoff_target = auth_use_cases.google_handoff_target(state)
+    if handoff_target is not None:
+        return await _start_google(request, return_to=handoff_target)
     try:
         proof = await auth_use_cases.complete_google_login(
             lambda: request.app.state.http, code, state, treg_oauth_state,
@@ -477,8 +498,40 @@ async def auth_google_callback(
     except auth_use_cases.CliPairingError:
         return _social_login_failure(auth_use_cases.SocialLoginError("callback_failed"))
     except auth_use_cases.SocialLoginError as exc:
-        return _social_login_failure(exc)
+        return _social_login_failure(exc, "google")
     return await _after_social_proof(request, proof)
+
+
+_ONE_TAP_COOKIE = "treg_one_tap"
+
+
+@app.post("/auth/google/one-tap/start")
+async def auth_google_one_tap_start(request: Request, response: Response) -> dict:
+    """What `/media/one-tap.js` needs to ask Google for a prompt; 404 while One Tap is off."""
+    try:
+        client_id, nonce = auth_use_cases.start_google_one_tap()
+    except auth_use_cases.SocialLoginError as exc:
+        raise _social_http_error(exc) from exc
+    response.headers["Cache-Control"] = "no-store"
+    response.set_cookie(_ONE_TAP_COOKIE, nonce, httponly=True, max_age=3600, path="/auth/google/one-tap",
+                        samesite="strict", secure=_is_https(request))
+    return {"client_id": client_id, "nonce": nonce}
+
+
+@app.post("/auth/google/one-tap/callback")
+async def auth_google_one_tap_callback(request: Request, credential: str = Form("")):
+    try:
+        proof = await auth_use_cases.complete_google_one_tap(
+            lambda: request.app.state.http, credential, request.cookies.get(_ONE_TAP_COOKIE, ""),
+            entry_surface=request.cookies.get("treg_entry_surface", ""),
+        )
+        resp = await _after_social_proof(request, proof)
+        if resp.status_code == 302:
+            resp.status_code = 303
+    except auth_use_cases.SocialLoginError as exc:
+        resp = _social_login_failure(exc, "google")
+    resp.delete_cookie(_ONE_TAP_COOKIE, path="/auth/google/one-tap")
+    return resp
 
 
 app = APIRouter()
@@ -697,7 +750,9 @@ def _login_page_html(login_id: str, *, session_email: str | None, github: bool, 
         '<div class="hint" id="hint"></div>'
         '<div id="code-row" style="display:none"><input id="code" inputmode="numeric" autocomplete="one-time-code" '
         'placeholder="6-digit code" onkeyup="if(event.key===\'Enter\')verifyCode()">'
-        '<button class="btn primary" onclick="verifyCode()">Sign in</button></div></div>']
+        '<button class="btn primary" onclick="verifyCode()">Sign in</button>'
+        '<button class="btn" id="resend" onclick="resendCode()">Didn\'t receive the email? Send again</button>'
+        '<div class="hint" id="resent" role="status"></div></div></div>']
     if github or google:
         doors.append('<div class="div">or sign in with</div>')
     if github:
@@ -845,7 +900,7 @@ async function loadOrgs(){const box=document.getElementById('orgpick');if(!box)r
   tn.appendChild(nm);tn.appendChild(mt);b.appendChild(tn);
   if(first&&orgs.length===1){const c=document.createElement('span');c.textContent='→';b.appendChild(c)}
   box.appendChild(b)})}
-async function sendCode(){err('');const em=document.getElementById('em').value.trim();if(!em)return err('Enter your email address.');
+async function sendCode(){err('');document.getElementById('resent').textContent='';const em=document.getElementById('em').value.trim();if(!em)return err('Enter your email address.');
  const b=document.querySelector('#email-row button');if(b.disabled)return;b.disabled=true;
  try{const t=window.tregCaptcha?await window.tregCaptcha.token('email_start'):'';  // /captcha.js
   const d=await post('/auth/email/start',{email:em,captcha_token:t});
@@ -855,8 +910,17 @@ async function sendCode(){err('');const em=document.getElementById('em').value.t
   const ch=document.createElement('a');ch.href='#';ch.textContent='change';h.appendChild(ch);
   ch.onclick=e=>{e.preventDefault();h.textContent='';document.getElementById('code-row').style.display='none';
    document.getElementById('email-row').style.display='';document.getElementById('em').focus()};
-  document.getElementById('code').focus();
+  document.getElementById('code').focus();resendCountdown();return true;
  }catch(e){err(e.message)}finally{b.disabled=false}}
+async function resendCode(){const b=document.getElementById('resend');b.disabled=true;
+ if(await sendCode()){document.getElementById('code').value='';
+  document.getElementById('resent').textContent='New code sent. Check spam too. Only the newest code works.'}
+ else b.disabled=false}
+let resendTimer=0;
+function resendCountdown(){const b=document.getElementById('resend'),until=Date.now()+30000;clearInterval(resendTimer);
+ const tick=()=>{const left=Math.ceil((until-Date.now())/1000);b.disabled=left>0;
+  b.textContent=left>0?'Send again in '+left+'s':"Didn't receive the email? Send again";if(left<=0)clearInterval(resendTimer)};
+ resendTimer=setInterval(tick,500);tick()}
 async function verifyCode(){err('');const em=document.getElementById('em').value.trim(),co=document.getElementById('code').value.trim();
  if(!co)return err('Enter the 6-digit code from the email.');
  try{await post('/auth/email/verify',{email:em,code:co,cli_pairing:true});
@@ -892,6 +956,8 @@ async def auth_me(
     broke `isPersonal` and join-by-code."""
     try:
         identity = await auth_use_cases.current_identity(x_treg_token, treg_session)
+    except auth_use_cases.TeamSSORequired as exc:
+        raise HTTPException(403, str(exc), headers={"Cache-Control": "no-store"}) from exc
     except auth_use_cases.IdentityLookupError as exc:
         raise HTTPException(status_code=401, detail="no session") from exc
     out = {"email": identity.email, "onboarded": identity.onboarded,
@@ -1512,7 +1578,12 @@ async def auth_cli_token(
         )
     except auth_use_cases.IdentityLookupError as exc:
         raise HTTPException(403, str(exc), headers={"Cache-Control": "no-store"}) from exc
-    response.headers["Cache-Control"] = "no-store"
+    if result["default_key_state"] == "disabled" and _client(request) == "cli":
+        response.status_code = 409
+        result["detail"] = (
+            f"The Default key for {result['org']} is disabled. "
+            f"A team admin can enable it at {get_settings().public_url.rstrip('/')}/app#orgs/keys"
+        )
     return result
 
 

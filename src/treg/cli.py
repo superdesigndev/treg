@@ -1151,16 +1151,6 @@ def _spinner(msg: str):
         _SPINNER_ACTIVE = False
 
 
-def _show_calls(cfg: dict) -> None:
-    with _client(cfg) as c:
-        calls = c.get("/calls", params={"limit": 6}).json()
-    for cr in (calls if isinstance(calls, list) else [])[:6]:
-        st = cr.get("status_code", "")
-        col = _G if (isinstance(st, int) and st < 400) else _M
-        print(f"   {cr.get('user_email',''):<26}{_M}{cr.get('method',''):<5}{_R}{col}{st}{_R}  {_M}{cr.get('tool_name','')}{_R}")
-    _arrow("full log:  treg audit")
-
-
 _ONBOARD_SUGGESTIONS = [
     ("a TikTok profile", "tiktok profile"),
     ("backlinks for a domain", "backlinks for a domain"),
@@ -5537,8 +5527,8 @@ def cmd_review(args, cfg) -> None:
     if not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", call_id):
         _feedback_error("invalid_call_id", "Use the call ID from the catalog call response.")
     reason = args.reason.strip() if args.reason is not None else None
-    if reason is not None and not 1 <= len(reason) <= 200:
-        _feedback_error("invalid_reason", "Reason must contain 1-200 characters after trimming. Omit private data.")
+    if reason == "":
+        _feedback_error("invalid_reason", "Reason cannot be blank. Omit private data.")
     body = {"call_id": call_id, "usefulness": args.usefulness}
     if reason is not None:
         body["reason"] = reason
@@ -6009,6 +5999,9 @@ def _catalog_get(endpoint_id: str, cfg, *, limit: int | None = None) -> None:
     if r.status_code != 200:
         _fail_response(r)
     body = r.json()
+    if skill := body.get("skill"):
+        print(catalog_views.skill_text(skill), end="")
+        return
     e = body["endpoint"]
     if e.get("kind") == "hub":
         _emit(catalog_views.head(e) | catalog_views.hub(e))
@@ -6913,7 +6906,7 @@ def build_parser() -> argparse.ArgumentParser:
                 'treg review CALL_ID useful --reason "Helped answer the question."')
     review.add_argument("call_id", help="the call ID from a catalog call response")
     review.add_argument("usefulness", choices=REVIEW_USEFULNESS, help="how the result helped your task")
-    review.add_argument("--reason", help="optional sanitized reason, 1-200 characters")
+    review.add_argument("--reason", help="optional sanitized reason, shortened to at most 200 characters")
     review.set_defaults(fn=cmd_review)
 
     ho = mk(sub, "host", "Host a reference file (image / audio / video) at a public URL that a vendor can fetch: "

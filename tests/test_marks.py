@@ -136,7 +136,7 @@ async def test_rate_limit(clients, monkeypatch):
     {'call_id': 'private@example.com'}, {'basis': 'guess'}, {'items': []},
     {'items': [{'verdict': 'excellent'}]}, {'items': [{'verdict': 'wrong', 'index': -1}]},
     {'items': [{'verdict': 'wrong', 'field': 'a b'}]}, {'items': [{'verdict': 'wrong', 'x': 1}]},
-    {'items': [{'verdict': 'wrong'}] * 201}, {'checked': -1}, {'note': ' '}, {'note': 'x' * 501},
+    {'items': [{'verdict': 'wrong'}] * 201}, {'checked': -1}, {'note': ''}, {'note': ' '}, {'note': 123},
     {'replaces': 0}, {'endpoint_id': 'spoofed'}, {'evidence_call_id': 'a@b'},
 ])
 async def test_mark_validation(clients, fields):
@@ -144,6 +144,17 @@ async def test_mark_validation(clients, fields):
                                                  'items': WRONG} | fields)
     assert response.status_code == 422
     assert await rows() == []
+
+
+async def test_mark_clips_long_note_before_deduplication(clients):
+    org = await seed(clients)
+    response = await submit(clients, org, note='x' * 650)
+    assert response.status_code == 201, response.text
+    retry = await submit(clients, org, note='x' * 500)
+    assert retry.status_code == 200
+    row, = await rows()
+    assert row.note == 'x' * 500
+    assert retry.json() == {'mark_id': row.id, 'status': 'already_received'}
 
 
 async def test_admin_mark_pagination(clients, monkeypatch):
@@ -167,18 +178,23 @@ async def test_concurrent_identical_marks_share_one_receipt(clients):
     assert len(await rows()) == 1
 
 
-async def test_mcp_mark_relay(clients):
+@pytest.mark.parametrize('note,expected', [
+    (None, None), ('Checked rows ' * 50, ('Checked rows ' * 38).rstrip()),
+], ids=['omitted', 'long'])
+async def test_mcp_mark_relay(clients, note, expected):
     from test_mcp import _call_tool as team_call, mcp_session
 
     org = await seed(clients)
+    args = {'call_id': 'mark-call', 'basis': 'user_said', 'items': [{'verdict': 'stale', 'index': 1}],
+            'checked': 3}
+    if note is not None:
+        args['note'] = note
     async with mcp_session(clients) as client:
-        result = await team_call(client, 'mark', {'call_id': 'mark-call', 'basis': 'user_said',
-                                                  'items': [{'verdict': 'stale', 'index': 1}],
-                                                  'checked': 3}, token=org['token'])
+        result = await team_call(client, 'mark', args, token=org['token'])
     row, = await rows()
     assert result == {'mark_id': row.id, 'status': 'received'}
     assert (row.basis, row.items, row.checked, row.note) == (
-        'user_said', [{'index': 1, 'verdict': 'stale'}], 3, None)
+        'user_said', [{'index': 1, 'verdict': 'stale'}], 3, expected)
 
 
 @pytest.mark.parametrize('item', [{'verdict': 'wrong', 'row': 2}, {'verdict': 'wrong', 'index': -1},

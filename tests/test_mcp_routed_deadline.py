@@ -11,11 +11,12 @@ from unittest.mock import AsyncMock, Mock
 import httpx
 import pytest
 from pydantic import ValidationError
+from sqlalchemy import select
 
 from conftest import stub_mcp_calls
 from test_marketplace_call import platform_on as platform_on
 from test_mcp_directory import _call_tool, paired_mcp_session
-from test_route_verify import _relay, verifiers_on as verifiers_on
+from test_route_verify import TOMBA_FIND_PRICE, _relay, verifiers_on as verifiers_on
 from test_routing import _relay_by_provider
 from treg import mcp
 from treg.application.call import async_bridge, keyslots, route, service
@@ -23,7 +24,7 @@ from treg.config import Settings, get_settings
 from treg.domain.catalog import store as catalog_store
 from treg.domain.identity import mcp_oauth
 from treg.infra.db import session_maker
-from treg.models import AsyncTaskRecord, CallTask, Hold
+from treg.models import AsyncTaskRecord, CallTask, Hold, LedgerEntry
 
 EVENT = "mcp_routed_deadline"
 FIND = "treg.people.email.find"
@@ -58,9 +59,8 @@ def test_settings_and_stable_independent_arms(monkeypatch):
         assert [mcp._email_deadline_arm(token) for token in tokens] == [arm, arm]
 
     monkeypatch.setattr(get_settings(), "mcp_email_deadline_rate", 0.5)
-    monkeypatch.setattr(get_settings(), "mcp_call_projection_rate", 0.5)
     monkeypatch.setattr(mcp, "_mcp_caller_id", lambda token: token)
-    assert any(mcp._email_deadline_arm(str(i)) != mcp._call_projection_arm(str(i)) for i in range(10))
+    assert any(mcp._email_deadline_arm(str(i)) != mcp._caller_arm(str(i), 0.5, "other-salt") for i in range(10))
     monkeypatch.setattr(mcp, "_mcp_caller_id", lambda _: pytest.fail("unexpected caller lookup"))
     assert mcp._email_deadline_arm("") == "off"
     monkeypatch.setattr(get_settings(), "mcp_email_deadline_rate", 0)
@@ -128,6 +128,8 @@ async def test_pending_keeps_the_task_and_hold(clients, providers, clock, postho
         out = await _call_tool(client, "call", args, token, path="/mcp/")
         assert out["status"] == 202, out
         assert out["async_task"]["task_id"] == out["body"]["_treg"]["async"]["task_id"] == "654"
+        assert out["hint"] == "Pending: do not treat empty output as a miss. " + out["async_task"]["hint"]
+        assert f"task_status(call_id={out['call_id']!r}, wait_seconds=25)" in out["hint"]
         assert out["reserved_usd"] > 0 and "cost_usd" not in out
         assert [s[:2] for s in seen] == [("hunter", "GET"), ("wiza", "POST")] + [("wiza", "GET")] * polls
         clock.wait.assert_awaited_once()
@@ -144,6 +146,7 @@ async def test_pending_keeps_the_task_and_hold(clients, providers, clock, postho
             assert (await db.get(Hold, child)).amount_micro == task.reserved_micro > 0
         replay = await _call_tool(client, "call", args, token, path="/mcp/")
         assert replay["replayed"] and replay["call_id"] == parent
+        assert "stored answer" in replay["hint"]
         done = await _call_tool(client, "task_status", {"call_id": parent}, token, path="/mcp/")
         assert done["state"] == "succeeded", done
         assert len(seen) == 3 + polls
@@ -159,10 +162,101 @@ async def test_pending_keeps_the_task_and_hold(clients, providers, clock, postho
     props = event["properties"]
     expected = {"arm": arm, "endpoint_id": FIND, "budget_s": 55 if arm == "treatment" else None,
                 "status_code": 202, "attempts": 2, "async_polls": polls, "budget_exhausted": arm == "treatment",
+                "served_by": "wiza.people.email.find", "final_async_polls": polls, "async_skipped_budget": 0,
+                "check_pending": False, "check_reason": None,
                 "route_outcome": "pending", "hit": None}
     assert {key: props[key] for key in expected} == expected
     assert isinstance(props["elapsed_ms"], int) and props["elapsed_ms"] >= 0
-    for private in (token, parent, child, BODY["full_name"], BODY["domain"], "task_id", "pending-once"):
+    for private in (token, parent, child, BODY["full_name"], BODY["domain"], "call_ref", "call_id", "task_id", "pending-once"):
+        assert private not in json.dumps(event)
+
+
+@pytest.mark.parametrize("kind", ["review", "feedback"])
+async def test_routed_pending_blocks_invites(clients, monkeypatch, posthog_events, kind):
+    headers = {"X-Treg-Call-Id": "parent", "X-Treg-Route-Outcome": "pending", "X-Treg-Hint": kind,
+               "X-Treg-Served-By": "wiza.people.email.find", "X-Treg-Async": json.dumps({"task_id": "child"})}
+    stub_mcp_calls(monkeypatch, lambda _: httpx.Response(202, json={}, headers=headers))
+    async with paired_mcp_session() as client:
+        out = await _call_tool(client, "call", ARGS, clients.headers["X-Treg-Token"], path="/mcp/")
+    assert out["hint"] == "Pending: do not treat empty output as a miss. " + out["async_task"]["hint"]
+    [event] = await posthog_events("mcp_hint_rendered")
+    assert event["properties"]["reason"] == "blocked_hint"
+
+
+@pytest.mark.parametrize("elapsed,answer,outcome", [
+    (55, MISS, "miss"),
+    (54.99, (200, {"data": {"email": "jane@other.example", "score": 90}}), "weak"),
+    (55, (429, {"error": "Too Many Requests"}, {"Retry-After": "7"}), None),
+])
+async def test_no_async_fallback_without_time_for_a_poll(
+    clients, providers, clock, posthog_events, monkeypatch, elapsed, answer, outcome,
+):
+    monkeypatch.setattr(get_settings(), "mcp_email_deadline_rate", 1)
+    seen = []
+    scripted = _relay_by_provider({"hunter": [answer], "wiza": [QUEUED]}, seen)
+
+    async def relay(*args, **kwargs):
+        response = await scripted(*args, **kwargs)
+        clock.now += elapsed
+        return response
+
+    monkeypatch.setattr(service, "relay", relay)
+    headers = {**ARGS["headers"], "X-Treg-Route-Domain-Match": "strict"}
+    async with paired_mcp_session() as client:
+        out = await _call_tool(client, "call", {**ARGS, "headers": headers},
+                               clients.headers["X-Treg-Token"], path="/mcp/")
+    assert [s[0] for s in seen] == ["hunter"]
+    clock.wait.assert_not_awaited()
+    if outcome is None:
+        meta = out["body"]["detail"]
+        assert out["status"] == 429 and meta["error"] == "provider_rate_limited"
+    else:
+        meta = out["body"]["_treg"]
+        assert out["status"] == 200 and meta["outcome"] == outcome
+    assert "stopped_at_max_hops" not in meta and "capped" not in meta
+    assert meta["tried"][-1] == {"endpoint_id": "wiza.people.email.find", "provider": "wiza", "outcome": "skipped",
+                                 "status": None, "charged_micro": 0, "detail": "async wait budget exhausted"}
+    [event] = await posthog_events(EVENT)
+    props = event["properties"]
+    assert props["budget_exhausted"] is True and props["async_skipped_budget"] == 1
+    assert props["attempts"] == 1 and props["served_by"] == meta.get("served_by")
+
+
+async def test_first_async_candidate_still_runs_when_budget_is_exhausted(clients, providers, clock, monkeypatch):
+    monkeypatch.setattr(get_settings(), "mcp_email_deadline_rate", 1)
+    monkeypatch.setattr(get_settings(), "platform_providers", "wiza")
+    run_routed = route.run_routed
+
+    async def delayed(*args, **kwargs):
+        clock.now += 55
+        return await run_routed(*args, **kwargs)
+
+    monkeypatch.setattr(route, "run_routed", delayed)
+    seen = []
+    monkeypatch.setattr(service, "relay", _relay_by_provider({"wiza": [QUEUED]}, seen))
+    async with paired_mcp_session() as client:
+        out = await _call_tool(client, "call", ARGS, clients.headers["X-Treg-Token"], path="/mcp/")
+    assert out["status"] == 202 and [s[:2] for s in seen] == [("wiza", "POST")]
+    assert clock.wait.await_args.kwargs["timeout_s"] == 0
+
+
+async def test_final_async_polls_exclude_earlier_providers(clients, providers, clock, posthog_events, monkeypatch):
+    monkeypatch.setattr(get_settings(), "mcp_email_deadline_rate", 1)
+    monkeypatch.setattr(get_settings(), "platform_providers", "enrow,wiza")
+    monkeypatch.setattr(get_settings(), "platform_key_enrow", "PLATFORM-ENROW")
+    seen = []
+    monkeypatch.setattr(service, "relay", _relay_by_provider({
+        "enrow": [(200, {"id": "first-task"}), (200, {"qualification": "invalid", "credits_used": 0})],
+        "wiza": [QUEUED, PROCESSING, FINISHED]}, seen))
+    args = {**ARGS, "headers": {"X-Treg-Route-Prefer": "enrow,wiza"}}
+    async with paired_mcp_session() as client:
+        out = await _call_tool(client, "call", args, clients.headers["X-Treg-Token"], path="/mcp/")
+    assert out["status"] == 200 and [s[0] for s in seen] == ["enrow"] * 2 + ["wiza"] * 3
+    [event] = await posthog_events(EVENT)
+    props = event["properties"]
+    assert props["served_by"] == "wiza.people.email.find"
+    assert props["async_polls"] == 3 and props["final_async_polls"] == 2
+    for private in ("first-task", "jane@example.com", out["call_id"], "task_id", "call_id", "call_ref"):
         assert private not in json.dumps(event)
 
 
@@ -239,7 +333,8 @@ async def test_attempts_exclude_skips_on_miss_and_failure(
 ):
     monkeypatch.setattr(get_settings(), "mcp_email_deadline_rate", 1)
     monkeypatch.setattr(service, "relay", _relay_by_provider({"hunter": [answer]}, []))
-    args = {**ARGS, "headers": {"X-Treg-Route-Prefer": "wiza,hunter"}, "max_cost_usd": 0.04}
+    headers = {"X-Treg-Route-Prefer": "wiza,hunter", "X-Treg-Route-Verify": "true"}
+    args = {**ARGS, "headers": headers, "max_cost_usd": 0.04}
     async with paired_mcp_session() as client:
         out = await _call_tool(client, "call", args, clients.headers["X-Treg-Token"], path="/mcp/")
     assert out["status"] == status, out
@@ -249,34 +344,54 @@ async def test_attempts_exclude_skips_on_miss_and_failure(
     [event] = await posthog_events(EVENT)
     props = event["properties"]
     assert props["route_outcome"] == route_outcome and props["hit"] is hit
+    assert props["check_reason"] == ("no_hit" if status == 200 else None)
     assert props["attempts"] == 1 and props["async_polls"] == 0 and not props["budget_exhausted"]
     assert "private-provider-message" not in json.dumps(event)
 
 
-async def test_nested_check_uses_the_root_start(clients, verifiers_on, clock, monkeypatch, posthog_events):
+@pytest.mark.parametrize("verify,find_s", [("strict", 55), ("true", 40)])
+async def test_nested_check_uses_the_root_start(clients, verifiers_on, clock, monkeypatch, posthog_events, verify, find_s):
     monkeypatch.setattr(get_settings(), "mcp_email_deadline_rate", 1)
-    hit = (200, {"data": {"email": "jane@example.com", "score": 99, "verification": {"status": "valid"}}})
+    hit = (200, {"data": {"email": "jane@example.com", "score": 90, "verification": {"status": "accept_all"}}})
     verifying = (200, {"id": "check-1", "status": "verifying", "try_again_at": 1})
     seen = []
-    monkeypatch.setattr(service, "relay", _relay({"tomba": [hit], "bounceban": [verifying]}, seen))
-    run_routed = route.run_routed
+    scripted = _relay({"tomba": [hit], "bounceban": [verifying]}, seen)
 
-    async def delayed(parent, *args, **kwargs):
-        if parent.routed_root is None:
-            clock.now += 56
-        return await run_routed(parent, *args, **kwargs)
+    async def relay(*args, **kwargs):
+        response = await scripted(*args, **kwargs)
+        clock.now += find_s if seen[-1] == "tomba" else 16
+        return response
 
-    monkeypatch.setattr(route, "run_routed", delayed)
+    monkeypatch.setattr(service, "relay", relay)
     async with paired_mcp_session() as client:
-        headers = {"X-Treg-Route-Prefer": "tomba", "X-Treg-Route-Verify": "true"}
+        headers = {"X-Treg-Route-Prefer": "tomba", "X-Treg-Route-Verify": verify}
         out = await _call_tool(client, "call", {**ARGS, "headers": headers},
                                clients.headers["X-Treg-Token"], path="/mcp/")
-    assert out["status"] == 200 and out["body"]["_treg"]["verification"]["pending"]
-    assert seen == ["tomba", "bounceban"] and clock.wait.await_args.kwargs["timeout_s"] == 0
+    assert out["status"] == 200 and out["body"]["output"]["email"] == "jane@example.com"
+    assert out["body"]["output"]["verified"] is False
+    meta = out["body"]["_treg"]
+    assert meta["advice"] == catalog_store.load().contracts["people.email.find"].advice_unverified
+    assert meta["charged_micro"] == TOMBA_FIND_PRICE
+    verification = meta["verification"]
+    pending = find_s < 55
+    if pending:
+        assert seen == ["tomba", "bounceban"] and clock.wait.await_args.kwargs["timeout_s"] == 0
+        assert verification["checked"] is True and verification["pending"] is True
+        assert verification["verdict"] == "unknown"
+    else:
+        assert seen == ["tomba"]
+        clock.wait.assert_not_awaited()
+        assert verification == {"checked": False, "verdict": "unknown", "served_by": None,
+                                "cost_micro": 0, "reason": "budget_exhausted"}
+        async with session_maker() as db:
+            assert not (await db.execute(select(Hold))).first()
+            assert not (await db.execute(select(LedgerEntry).where(LedgerEntry.call_id.like("%:v%")))).first()
     [event] = await posthog_events(EVENT)
     props = event["properties"]
     assert props["attempts"] == 1 and props["hit"] is True
     assert props["async_polls"] == 0 and props["budget_exhausted"] is True
+    assert props["check_pending"] is pending and props["check_reason"] == verification.get("reason")
+    assert "check-1" not in json.dumps(event)
 
 
 @pytest.mark.parametrize("wait_s,final_body,expected_pending", [
@@ -314,3 +429,4 @@ async def test_nested_check_polls_once_at_deadline_when_budget_is_within_interva
     [event] = await posthog_events(EVENT)
     props = event["properties"]
     assert props["async_polls"] == 1 and props["budget_exhausted"] is expected_pending
+    assert props["final_async_polls"] == 0 and props["check_pending"] is expected_pending

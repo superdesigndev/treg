@@ -26,6 +26,8 @@ sources:
   - src/treg/config.py
   - src/treg/routers/call.py
   - src/treg/application/call/invite.py
+  - src/treg/application/call/notice.py
+  - tests/test_team_notice.py
   - src/treg/application/review_targets.py
   - src/treg/infra/kv.py
   - src/treg/application/feedback.py
@@ -134,7 +136,7 @@ is no team read route.
 A review is one opinion per call, often given before the answer is used. A mark is evidence: what
 the caller found wrong, or confirmed right, after checking the answer. `POST /marks` takes
 `call_id`, `basis` (`bounced`, `cross_checked`, `user_said`, `impression`), `items` (each a
-`verdict` from `MARK_VERDICTS`, with an optional 0-based row `index` and `field`; no index means
+`verdict` from `MarkVerdict`, with an optional 0-based row `index` and `field`; no index means
 the whole answer), optional `checked`, `evidence_call_id`, a private `note` and `replaces`.
 
 - **Append-only.** A team may mark one call many times as it learns more. A correction or
@@ -168,9 +170,9 @@ the whole answer), optional `checked`, `evidence_call_id`, a private `note` and 
   `/reviews` with `client = "mcp-prior"` as a background task (`_PRIOR_TASKS`, given up after
   `PRIOR_TIMEOUT_S`), so it never fails or holds the call. `prior` accepts any value and is parsed
   inside the tool, so a malformed one (a string, a list, a bad field) is dropped instead of failing
-  the call's argument check. An
-  OAuth grant sees and sends it only with the `review` tool's scope (`treg:catalog`). `_PriorReviewGate` strips `prior` from `tools/list`
-  for every credential outside `mcp_prior_review_rate` (a deterministic share of bearer tokens,
+  the call's argument check. An OAuth grant sees and sends it only with the `review` tool's scope
+  (`treg:catalog`). `_CallSchemaGate` strips `prior` from `tools/list` for every credential
+  outside `mcp_prior_review_rate` (a deterministic share of bearer tokens,
   never an OpenAI client); a `prior` sent outside the share is ignored. The rate defaults to 0.
 - **Private.** Marks are never published, quoted or folded into verdicts. `GET /admin/marks` is
   superadmin-only and excluded from OpenAPI. The rate limit is per team per hour, separate from
@@ -204,6 +206,16 @@ be credited to) and adds `X-Treg-Hint-Text` for clients that sent `X-Treg-Hints`
 team MCP `call` renders it into its hint slot: `replay`, `overflow:*`, `upstream_failed`, and
 refusals (`>= 400`) suppress invitations, while a clean 2xx `X-Treg-Result-State: empty` keeps its
 no-match guidance ahead of the rendered invitation text.
+
+**User notices** (`application/call/notice.py`) are the `notice` kind: one line for the person
+behind one team, such as a refund. An operator leaves it with `PUT /admin/orgs/{org_id}/user-notice`
+([super-admin](super-admin.md)); it waits in the key-value store (`user-notice:<org_id>`, one slot, the
+newest wins) until a 2xx answer that is not empty, pending, replayed or a provider failure goes to a client
+that lists `notice` in `X-Treg-Hints`, never on an end user's behalf. That read removes it, so MCP and the
+CLI together show it once, and nothing checks that anyone read it. It is chosen before any
+invitation and sent as `X-Treg-Hint: notice` with `X-Treg-Hint-Audience: user`; the team MCP returns it as `user_notice` and the binary CLI prints
+`user_notice: ...` on stderr (`_treg.user_notice` under `--json`). `user_notice_sent` records the notice
+id, team, call and client.
 
 - **Review**: a direct catalog call on treg's platform key, or a routed parent (credited to the
   child that answered, as an uninvited routed review always was), 2xx, not replayed, not archive-served,

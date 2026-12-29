@@ -24,7 +24,6 @@ defaults:
 endpoints:
   - id: bravesearch.web.search
     capability: web.search
-    platform: web
     domain: search
     scope: any_account
     method: GET
@@ -57,7 +56,6 @@ endpoints:
 
   - id: bravesearch.web.search.news
     capability: web.search.news
-    platform: web
     domain: search
     scope: any_account
     method: GET
@@ -88,7 +86,6 @@ endpoints:
 
   - id: bravesearch.web.search.context
     capability: web.search.context
-    platform: web
     domain: search
     scope: any_account
     method: GET
@@ -117,7 +114,6 @@ endpoints:
 
   - id: bravesearch.web.search.images
     capability: web.search.images
-    platform: web
     domain: search
     scope: any_account
     method: GET
@@ -146,7 +142,6 @@ endpoints:
 
   - id: bravesearch.web.search.videos
     capability: web.search.videos
-    platform: web
     domain: search
     scope: any_account
     method: GET
@@ -175,7 +170,6 @@ endpoints:
 
   - id: bravesearch.places.search
     capability: web.places.search
-    platform: web
     domain: search
     scope: any_account
     method: GET
@@ -205,7 +199,6 @@ endpoints:
 
   - id: bravesearch.places.detail
     capability: web.places.detail
-    platform: web
     domain: search
     scope: any_account
     method: GET
@@ -230,7 +223,6 @@ endpoints:
 
   - id: bravesearch.places.description
     capability: web.places.description
-    platform: web
     domain: search
     scope: any_account
     method: GET

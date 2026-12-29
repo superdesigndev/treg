@@ -1,0 +1,121 @@
+{
+  "data": {
+    "meta": {
+      "blocked": [],
+      "elapsed_ms": 727,
+      "from_cache": false,
+      "llm_calls": 0,
+      "pages_fetched": 25,
+      "partial": false,
+      "warnings": [
+        "module: domain-email-security: github.com · 3 problems"
+      ]
+    },
+    "recipe": "domain-email-security",
+    "usage": {
+      "boxes": [
+        "gate",
+        "recipe"
+      ],
+      "cache": "miss",
+      "engine": "recipe",
+      "lines": [
+        {
+          "about": "the call",
+          "boxes": [
+            "gate"
+          ],
+          "cache": "miss",
+          "call": "recipes",
+          "engine": "gate",
+          "units": 1
+        },
+        {
+          "cache": "api",
+          "call": "scrape",
+          "engine": "api",
+          "units": 1,
+          "url": "https://dns.recipe-box.internal/…"
+        },
+        "… 24 more item(s) truncated"
+      ],
+      "units": 2
+    },
+    "version": 1
+  },
+  "request_id": "req_7dab507f62f2629a",
+  "rows": [
+    {
+      "domain": "github.com",
+      "domain_unicode": "github.com",
+      "accepts_mail": true,
+      "mx": [
+        {
+          "host": "github-com.mail.protection.outlook.com",
+          "priority": 0
+        }
+      ],
+      "spf_status": "valid",
+      "spf_records": [
+        "v=spf1 ip4:192.30.252.0/22 ip4:172.170.10.240/28 ip4:40.78.162.192/28 ip4:172.170.3.48/28 include:spf.protection.outlook.com include:_netblocks.google.com include:_netblocks2.google.com include:mail.zendesk.com include:_spf.salesforce.com include:servers.mcsv.net include:mktomail.com include:sendgrid.net ip4:62.253.227.114 ip4:166.78.69.169 ip4:166.78.69.170 ip4:166.78.71.131 ~all"
+      ],
+      "spf_policy": "softfail",
+      "spf_lookups": 10,
+      "spf_includes": [
+        "spf.protection.outlook.com",
+        "_netblocks.google.com",
+        "… 7 more item(s) truncated"
+      ],
+      "dmarc_status": "valid",
+      "dmarc_record": "v=DMARC1; p=quarantine; sp=reject; pct=100; rua=mailto:dmarc@github.com; ruf=mailto:dmarc@github.com; fo=1",
+      "dmarc_found_at": "github.com",
+      "dmarc_policy": "quarantine",
+      "dmarc_subdomain_policy": "reject",
+      "dmarc_percent": 100,
+      "dmarc_spf_alignment": "relaxed",
+      "dmarc_dkim_alignment": "relaxed",
+      "dmarc_aggregate_reports": [
+        "dmarc@github.com"
+      ],
+      "dmarc_failure_reports": [
+        "dmarc@github.com"
+      ],
+      "dkim": [
+        {
+          "host": null,
+          "key_bits": 2048,
+          "key_type": "rsa",
+          "selector": "google",
+          "status": "valid"
+        },
+        {
+          "host": "selector1-github-com._domainkey.microsoft.onmicrosoft.com",
+          "key_bits": 1024,
+          "key_type": "rsa",
+          "selector": "selector1",
+          "status": "valid"
+        },
+        "… 5 more item(s) truncated"
+      ],
+      "problems": [
+        {
+          "area": "spf",
+          "problem": "SPF needs 10 of the 10 allowed DNS lookups, so there is little room for another sender.",
+          "severity": "low"
+        },
+        {
+          "area": "dkim",
+          "problem": "The DKIM key 'selector1' has 1024 bits; 2048 is the advised size.",
+          "severity": "low"
+        },
+        "… 1 more item(s) truncated"
+      ],
+      "checked_at": "2026-12-24T10:42:46Z"
+    }
+  ],
+  "took_ms": 729,
+  "tool": "domain-email-security",
+  "usage": {
+    "credits": 0.45
+  }
+}

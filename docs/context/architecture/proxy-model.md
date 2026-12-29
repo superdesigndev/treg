@@ -167,7 +167,9 @@ Before `relay()`, on the platform tier only (`service`):
    `relay.shared_client_code`: `t_` + the first 24 hex characters of
    HMAC-SHA256(`TREG_CLIENT_ID_SECRET`, provider + team id), replacing a caller value under that
    name. The provider can split usage per customer on treg's account without learning the team, and
-   two providers' codes for one team differ. Unset secret or no declaration: nothing changes.
+   two providers' codes for one team differ. Unset secret or no declaration: nothing changes. A
+   request treg makes itself about a team's resource there (a ComputeSDK status read, the delete of
+   a create it could not record) is tagged the same way.
 9. `relay.tag_partner` sets the header the provider file names in `partner_header` to the
    deployment's partner name for the account the call uses, replacing a caller value under that
    name: the provider's entry in `TREG_PLATFORM_PARTNERS` on the primary account, the account's own
@@ -398,8 +400,10 @@ walks them, cuts every occurrence of the member out of each and keeps every othe
 separators, escapes, number spellings); an answer that is not one UTF-8 JSON document, a path
 selecting nothing or one ending in an index or a filter returns the bytes unchanged.
 
-The members a row's `provider_cost` names (`path` and `hide`) are removed on the same path always: neither the switch nor the
-header applies to it. A team's free read of its own task loses them too: it can repeat what the submission cost.
+The members a row's `provider_cost` names (`path` and `hide`) are removed regardless of the switch
+or header. Shared-key errors can carry the same account balance as successes, so
+`_without_private_error` removes them after settlement and before error evidence is captured.
+A team's free read of its own task loses them too because it can repeat what the submission cost.
 A row naming only `hide` describes treg's account in a free answer, so that answer is read whole and
 never streams (`MarketplaceCall.hides_account`).
 
@@ -662,7 +666,9 @@ contracts: [api](../interface/api.md).
 ([call events](call-events.md#failed-calls)). `domain.catalog.results.classify` shares hit/miss
 rules between telemetry and cache admission and inspects only already-buffered bodies
 ([archive result admission](archive.md#result-admission)). Overflow keeps both attempt rows under
-one call reference but emits one product event (`defer_analytics`).
+one call reference but emits one product event (`defer_analytics`). When overflow serves an answer,
+its status and body determine the event's hit and result fields. The capacity signal still
+describes the direct attempt.
 
 A failed attempt's `tool_called` also carries `failure_kind`: the `CallFailure` kind (its
 `log_kind` where it has one), a fixed name from `FAILURE_KINDS`, never detail. `refused_by` keeps
@@ -807,8 +813,8 @@ run), outright refusal of options whose charge or result arrives later at a
 caller's webhook, outside settlement's reads, and refusal of a credential the caller could send
 in a second place the provider reads (Apify's run rows take only their run options, through their
 `platform_check`, and its run polls only their declared query options, `platform_query: declared`;
-elsewhere a `headers.*` null pin). A Sixtyfour next page is its cursor alone, so
-the first page's required fields and pins do not bind it (`_next_page_only`). Own keys are
+elsewhere a `headers.*` null pin). A Sixtyfour or Crawl4AI next page may be its
+cursor alone, so the first page's required fields and pins do not bind it (`_next_page_only`). Own keys are
 unaffected: the provider, not treg, bears that account's exposure. A routed child refused for a
 header is skipped for that provider only ([catalog](catalog.md), routed endpoints).
 

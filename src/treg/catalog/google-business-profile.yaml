@@ -27,7 +27,6 @@ endpoints:
   - id: google-business-profile.accounts
     added: '2026-07-28'
     capability: google-business.accounts
-    platform: google-business
     scope: own_account
     method: GET
     path: /v1/accounts
@@ -49,7 +48,6 @@ endpoints:
   - id: google-business-profile.locations
     added: '2026-07-28'
     capability: google-business.locations
-    platform: google-business
     scope: own_account
     method: GET
     path: /v1/accounts/{account_id}/locations
@@ -74,7 +72,6 @@ endpoints:
   - id: google-business-profile.reviews
     added: '2026-07-28'
     capability: google-business.reviews
-    platform: google-business
     scope: own_account
     method: GET
     path: /v4/accounts/{account_id}/locations/{location_id}/reviews
@@ -100,7 +97,6 @@ endpoints:
     added: '2026-07-28'
     kind: action
     capability: google-business.review.reply
-    platform: google-business
     scope: own_account
     method: PUT
     path: /v4/accounts/{account_id}/locations/{location_id}/reviews/{review_id}/reply

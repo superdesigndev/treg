@@ -12,7 +12,6 @@ endpoints:
   - id: scrubby.people.email.verify
     domain: contacts
     capability: people.email.verify
-    platform: people
     scope: any_account
     method: POST
     path: /validate_email

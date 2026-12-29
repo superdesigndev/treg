@@ -148,8 +148,8 @@ Imports point inward only; import-linter enforces this above `infra/` in CI.
   exceptions: only money writes `org.balance_micro`, the daily-spend counter (`spent_today_*`) and
   the auto-top-up fields; the call runtime may persist an OAuth token refresh into `secret`; audit
   writes `callrecord`, domains only read it (`application/evidence_retention.py` also updates it,
-  blanking the two evidence columns past retention or on an erasure request, with the erased
-  call's archive pointers, params hash and the path part of its upstream URL).
+  blanking evidence past retention or on erasure). On PostgreSQL only
+  `application/call_record_partitions.py` writes its weekly partitions; never insert an id.
 - **Named only-writers.** `domain/referrals.py` (the referral affiliate flag and its events),
   `application/showcase.py` (the `Showcase*` tables), `application/images.py` (the avatar keys),
   `application/lifecycle_email.py` (`LifecycleEmail` and the opt-out mark) and

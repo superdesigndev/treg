@@ -56,6 +56,11 @@ out either way and `/tasks/` will not find it. Team deletion deletes the rows; n
 Both methods find the row by call id within the caller's team and pin (`pinned_tag_predicates`);
 anyone else gets 404 `task_not_found` with `X-Treg-Error: 1`, the answer an unknown id gets. A
 request with `X-Treg-End-User` finds only a task that an answer gave to that end user.
+For a restricted caller both methods also check current access to the poll before returning
+task details. Loss of access hides the task with the same 404. A routed pending task keeps
+the child's descriptor under the parent call ID. The catalog links its readers back to
+the starter and its routed tools, so a route grant can follow the job without granting a
+direct call to the starter.
 
 - **`POST /tasks/{call_id}`**, body the call's answer as received: no provider call. The body must
   hash to the recorded digest (409 `submission_mismatch`), so what is read is what treg relayed. It
@@ -117,6 +122,14 @@ with `retryable: false` and no retry header. Answers are `Cache-Control: no-stor
 and end-user checks. Static catalog poll receipts advertise it with the submission's call ID,
 including the parent ID for routed calls. A check counts against daily call limits and can
 settle the original hold. `poll_cost_usd` reports only a nonzero charge for the poll itself.
+With `wait_seconds` (0-30, default 0), the first check is immediate. The server repeats a
+pending check only when `TaskLook` confirms a free owned poll. A missing `poll_cost_usd`
+alone cannot prove that, since providers can bill a team's own key. Each repeat resolves
+the credential again and requires `MarketplaceCall.free_owned_poll` before relay, even if
+the team connected a key during the wait. Each look closes its sessions and response
+before sleeping. The wait budget includes lookup time and leaves in-flight polls to finish.
+Ending the wait leaves a pending submission's hold with the normal async worker.
+
 If an artifact exceeds the response budget, `result_omitted` and the hint describe recovery.
 A deferred task on treg's key stores its terminal answer under the owning call ID, which
 can be a routed child. An own-key task needs an artifact pointer or the full poll response.

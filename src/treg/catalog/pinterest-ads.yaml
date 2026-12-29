@@ -28,7 +28,6 @@ endpoints:
   - id: pinterest-ads.accounts
     added: '2026-07-28'
     capability: pinterest-ads.accounts
-    platform: pinterest-ads
     scope: own_account
     method: GET
     path: /ad_accounts
@@ -50,7 +49,6 @@ endpoints:
   - id: pinterest-ads.query
     added: '2026-07-28'
     capability: pinterest-ads.query
-    platform: pinterest-ads
     scope: own_account
     method: GET
     path: /ad_accounts/{ad_account_id}/analytics
@@ -79,7 +77,6 @@ endpoints:
   - id: pinterest-ads.campaigns
     added: '2026-07-28'
     capability: pinterest-ads.campaigns
-    platform: pinterest-ads
     scope: own_account
     method: GET
     path: /ad_accounts/{ad_account_id}/campaigns
@@ -101,7 +98,6 @@ endpoints:
   - id: pinterest-ads.campaign.analytics
     added: '2026-07-28'
     capability: pinterest-ads.campaign.analytics
-    platform: pinterest-ads
     scope: own_account
     method: GET
     path: /ad_accounts/{ad_account_id}/campaigns/analytics
@@ -125,7 +121,6 @@ endpoints:
   - id: pinterest-ads.adgroups
     added: '2026-07-28'
     capability: pinterest-ads.adgroups
-    platform: pinterest-ads
     scope: own_account
     method: GET
     path: /ad_accounts/{ad_account_id}/ad_groups
@@ -147,7 +142,6 @@ endpoints:
   - id: pinterest-ads.ads
     added: '2026-07-28'
     capability: pinterest-ads.ads
-    platform: pinterest-ads
     scope: own_account
     method: GET
     path: /ad_accounts/{ad_account_id}/ads

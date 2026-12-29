@@ -19,7 +19,6 @@ endpoints:
     added: '2026-12-21'
     example_response: examples/narev.ai-models.pricing.search.json
     capability: ai-models.pricing.search
-    platform: ai-models
     platform_auth: anonymous
     scope: any_account
     method: GET
@@ -45,7 +44,6 @@ endpoints:
     added: '2026-12-21'
     example_response: examples/narev.ai-models.model.list.json
     capability: ai-models.model.list
-    platform: ai-models
     platform_auth: anonymous
     scope: any_account
     method: GET
@@ -66,7 +64,6 @@ endpoints:
     added: '2026-12-21'
     example_response: examples/narev.ai-models.provider.list.json
     capability: ai-models.provider.list
-    platform: ai-models
     platform_auth: anonymous
     scope: any_account
     method: GET

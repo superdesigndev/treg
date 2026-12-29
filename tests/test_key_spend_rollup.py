@@ -201,7 +201,7 @@ def _whole_from(monkeypatch, day: datetime) -> None:
 
 async def test_the_recount_leaves_the_days_alone_whose_calls_are_gone(clients, monkeypatch):
     """Each day's charges were folded while their calls were there. Then `callrecord` begins later, as
-    after retention or the swap of alembic 0168: a recount would book them to no key, for good."""
+    after retention or the swap of alembic 0169: a recount would book them to no key, for good."""
     org_id, _ = await _orgs(clients)
     await _add(_record(org_id, "first", 1, datetime(2026, 10, 6, 22)))
     for day in (5, 6, 7, 8):

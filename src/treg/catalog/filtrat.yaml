@@ -16,7 +16,6 @@ endpoints:
     added: '2026-10-29'
     domain: contacts
     capability: people.email.verify
-    platform: people
     scope: any_account
     method: POST
     path: /verify/email
@@ -52,7 +51,6 @@ endpoints:
     added: '2026-10-29'
     domain: contacts
     capability: people.email.verify
-    platform: people
     scope: any_account
     method: POST
     path: /verify/email
@@ -104,7 +102,6 @@ endpoints:
     added: '2026-10-29'
     domain: people
     capability: people.email.find
-    platform: people
     scope: any_account
     method: POST
     path: /finder/search
@@ -147,7 +144,6 @@ endpoints:
     added: '2026-10-29'
     domain: people
     capability: people.email.find
-    platform: people
     scope: any_account
     method: POST
     path: /finder/search

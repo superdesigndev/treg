@@ -164,7 +164,7 @@ async def test_default_rotation_and_enable_require_a_person(clients, kind):
         if kind != "agent":
             rows = (await clients.get(keys, headers=headers)).json()
             row = next(row for row in rows if row["id"] == default["id"])
-            assert not row["can_rotate"] and not row["can_enable"]
+            assert not row["can_rotate"] and not row["can_rotate_disabled"] and not row["can_enable"]
             if kind == "additional" and action == "rotate":
                 extra = next(row for row in rows if row["kind"] == api_keys.ADDITIONAL_KIND)
                 assert extra["can_rotate"]
@@ -181,8 +181,9 @@ async def test_default_rotation_and_enable_require_a_person(clients, kind):
                 clients.cookies.clear()
                 if cookie:
                     clients.cookies.set(session.COOKIE, session.make_session(claims["uid"]))
-                response = await clients.post(f"{path}/{action}", headers=headers)
-                assert response.status_code == 403 and "set-cookie" not in response.headers
+                for operation in (("enable", "rotate") if action == "enable" else ("rotate",)):
+                    response = await clients.post(f"{path}/{operation}", headers=headers)
+                    assert response.status_code == 403 and "set-cookie" not in response.headers
             await api_keys.drain_last_used()
         assert not [s for s in statements if s.startswith(("update ", "insert ", "delete "))]
         async with session_maker() as db:
@@ -368,6 +369,44 @@ async def test_numeric_slug_is_never_a_team_id_in_a_signed_claim(clients):
                                    headers=_headers(numeric["token"]))
     assert deleted.status_code == 200
     await _assert_dead(clients, _variants(numeric["token"]), team["org"])
+
+
+@pytest.mark.parametrize("protocol", [None, "1"])
+async def test_cli_token_reports_disabled_destination_without_signing(clients, monkeypatch, protocol):
+    source = clients.headers["X-Treg-Token"]
+    claims = session.read_identity_claims(source)
+    dest = (await clients.post("/orgs", json={"name": "Destination"})).json()
+    keys = f"/orgs/{dest['org_id']}/api-keys"
+    default, = (await clients.get(keys, headers=_headers(dest["token"]))).json()
+    assert (await clients.post(f"{keys}/{default['id']}/disable", headers=_headers(dest["token"]))).status_code == 200
+
+    clients.cookies.set(session.COOKIE, session.make_session(claims["uid"]))
+    monkeypatch.setattr(get_settings(), "public_url", "https://registry.example/")
+    monkeypatch.setattr(session, "make_identity", lambda *a, **kw: pytest.fail("signed a disabled key"))
+    headers = {"X-Treg-Org": dest["org"]}
+    if protocol:
+        headers["X-Treg-Key-Protocol"] = protocol
+    legacy = _legacy_token(uid=claims["uid"], tv=claims["tv"])
+    for token in ("", legacy, source, dest["token"]):
+        headers["X-Treg-Token"] = token
+        response = await clients.get("/auth/cli-token", headers=headers)
+        assert response.headers["cache-control"] == "no-store"
+        assert response.headers["vary"] == "X-Treg-Key-Protocol"
+        data = response.json()
+        if token == dest["token"]:
+            assert response.status_code == 401 and data["detail"] == "disabled key"
+            continue
+        assert response.status_code == (409 if protocol else 200)
+        if protocol:
+            detail = data.pop("detail")
+            assert "Default key" in detail and "disabled" in detail and dest["org"] in detail
+            assert "https://registry.example/app#orgs/keys" in detail
+        assert data == {
+            "token": None, "email": default["identity"], "org": dest["org"],
+            "default_key_id": default["id"], "default_key_state": "disabled",
+        }
+    refused = await clients.get("/tools", headers=_headers(legacy, dest["org"]))
+    assert refused.status_code == 401 and refused.json()["detail"] == "disabled key"
 
 
 async def test_generation_zero_compatibility_and_suspension(clients):

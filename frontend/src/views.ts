@@ -80,6 +80,7 @@ export const dialogs = {
   ConnectTokenDialog: lazy(() => import('./dialogs/ConnectTokenDialog.vue')),
   TopUpDialog: lazy(() => import('./dialogs/TopUpDialog.vue')),
   AgentGuideDialog: lazy(() => import('./dialogs/AgentGuideDialog.vue')),
+  ConnectionAccountDialog: lazy(() => import('./dialogs/ConnectionAccountDialog.vue')),
   ConnectionMethodDialog: lazy(() => import('./dialogs/ConnectionMethodDialog.vue')),
   ResourcePickerDialog: lazy(() => import('./dialogs/ResourcePickerDialog.vue')),
   ExtraCredentialDialog: lazy(() => import('./dialogs/ExtraCredentialDialog.vue')),

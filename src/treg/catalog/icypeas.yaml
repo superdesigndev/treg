@@ -64,7 +64,6 @@ endpoints:
   - id: icypeas.people.email.find
     domain: contacts
     capability: people.email.find
-    platform: people
     scope: any_account
     method: POST
     path: /email-search
@@ -110,7 +109,6 @@ endpoints:
   - id: icypeas.people.email.verify
     domain: contacts
     capability: people.email.verify
-    platform: people
     scope: any_account
     method: POST
     path: /email-verification
@@ -141,7 +139,6 @@ endpoints:
   - id: icypeas.companies.emails.role
     domain: contacts
     capability: companies.emails.role
-    platform: companies
     scope: any_account
     method: POST
     path: /domain-search
@@ -174,7 +171,6 @@ endpoints:
   - id: icypeas.search.results.read
     domain: contacts
     capability: people.job.results
-    platform: people
     scope: any_account
     method: POST
     path: /bulk-single-searchs/read
@@ -205,7 +201,6 @@ endpoints:
   - id: icypeas.bulk.results.read
     domain: contacts
     capability: people.job.results
-    platform: people
     scope: any_account
     method: POST
     path: /bulk-single-searchs/read
@@ -237,7 +232,6 @@ endpoints:
   - id: icypeas.bulk.search
     domain: contacts
     capability: people.job.start
-    platform: people
     scope: any_account
     method: POST
     path: /bulk-search
@@ -283,7 +277,6 @@ endpoints:
   - id: icypeas.search.files.read
     domain: contacts
     capability: people.job.status
-    platform: people
     scope: any_account
     method: POST
     path: /search-files/read
@@ -309,7 +302,6 @@ endpoints:
   - id: icypeas.people.identity.resolve
     domain: contacts
     capability: people.identity.resolve
-    platform: people
     scope: any_account
     method: POST
     path: /reverse-email-lookup
@@ -336,7 +328,6 @@ endpoints:
   - id: icypeas.people.identity.resolve.bulk
     domain: contacts
     capability: people.identity.resolve
-    platform: people
     scope: any_account
     method: POST
     path: /reverse-email-lookups
@@ -367,7 +358,6 @@ endpoints:
       ignore_paths: ["pagination.token"]
     domain: contacts
     capability: people.search
-    platform: people
     scope: any_account
     method: POST
     path: /find-people
@@ -401,7 +391,6 @@ endpoints:
   - id: icypeas.people.search.count
     domain: contacts
     capability: people.search.count
-    platform: people
     scope: any_account
     method: POST
     path: /find-people/count
@@ -427,7 +416,6 @@ endpoints:
   - id: icypeas.companies.search
     domain: companies
     capability: companies.search
-    platform: companies
     scope: any_account
     method: POST
     path: /find-companies
@@ -461,7 +449,6 @@ endpoints:
   - id: icypeas.companies.search.count
     domain: companies
     capability: companies.search.count
-    platform: companies
     scope: any_account
     method: POST
     path: /find-companies/count
@@ -482,7 +469,6 @@ endpoints:
   - id: icypeas.people.profile.url
     domain: contacts
     capability: people.profile.url
-    platform: people
     scope: any_account
     method: POST
     path: /url-search/profile
@@ -510,7 +496,6 @@ endpoints:
   - id: icypeas.companies.profile.url
     domain: companies
     capability: companies.profile.url
-    platform: companies
     scope: any_account
     method: POST
     path: /url-search/company
@@ -535,7 +520,6 @@ endpoints:
   - id: icypeas.profile.url.bulk
     domain: contacts
     capability: people.profile.url
-    platform: people
     scope: any_account
     method: POST
     path: /url-search
@@ -565,7 +549,6 @@ endpoints:
   - id: icypeas.people.enrich
     domain: contacts
     capability: people.enrich
-    platform: people
     scope: any_account
     method: GET
     path: /scrape/profile
@@ -592,7 +575,6 @@ endpoints:
   - id: icypeas.companies.enrich
     domain: companies
     capability: companies.enrich
-    platform: companies
     scope: any_account
     method: GET
     path: /scrape/company
@@ -619,7 +601,6 @@ endpoints:
   - id: icypeas.scrape.bulk
     domain: contacts
     capability: people.enrich
-    platform: people
     scope: any_account
     method: POST
     path: /scrape
@@ -653,7 +634,6 @@ endpoints:
     verified: '2026-12-10'
     domain: contacts
     capability: people.phone.find
-    platform: people
     scope: any_account
     method: POST
     path: /sync/phone-search
@@ -703,7 +683,6 @@ endpoints:
     verified: '2026-12-10'
     domain: contacts
     capability: people.phone.find
-    platform: people
     scope: any_account
     method: POST
     path: /sync/bulk-search

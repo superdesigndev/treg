@@ -1,6 +1,6 @@
 """A sponsored call: one the deployment or a sponsor pays for, admitted and finished by the policy
 extension's sponsor points (`policy.on_sponsor`), on treg's own key, with no money moved and nothing
-recorded but its call event (docs/context/architecture/policy-extensions.md, "Sponsored calls")."""
+recorded but its call event and the team's first one (`first_free_call`) (docs/context/architecture/policy-extensions.md, "Sponsored calls")."""
 from __future__ import annotations
 
 import asyncio
@@ -13,11 +13,12 @@ from ...domain import money
 from ...domain.governance import access as access_policy
 from ...infra.db import session_maker
 from ...domain.catalog.store import Catalog, load as load_catalog, zero_price
+from . import first_free_call
 from .admission import _read_team_facts
 from .resolve import (END_USER_HEADER, MarketplaceCall, _catalog_endpoint_for, capability_pins, pinned_away,
                       sponsored_refusal)
 from .types import (AuthorizationFailed, CallContext, CallerSnapshot, GatewayFailed, ResolutionFailed,
-                    SponsoredCall)
+                    SponsoredCall, UpstreamResponse)
 
 # What the sponsored service routes on `/call/`.
 METHODS = ("GET", "POST")
@@ -106,6 +107,59 @@ def routed_children(ep: dict, pins: Iterable[tuple[str, str]] = (), *, source: s
                  and not pinned_away(by_id.get(child) or {"provider": ""}, pins))
 
 
+def pools_of(endpoint: dict, pins: Iterable[tuple[str, str]] = (), source: str = "") -> tuple[policy.SponsorPool, ...]:
+    """The pools that pay for a sponsored call of `endpoint` by a team whose source is `source` ('' for
+    none, or for a caller not known) and whose capability `pins` allow it: the one that pays for it
+    (`PolicyRegistry.sponsor_pool_for`), or for a routed row those of its sponsored children
+    (`routed_children`). Empty when none does."""
+    registry = policy.registry
+    if endpoint.get("kind") == "routed":
+        return tuple({pool.id: pool for child in routed_children(endpoint, pins, source=source)
+                      if (pool := registry.sponsor_pool_for(child, source=source, route=endpoint["id"]))
+                      is not None}.values())
+    if pinned_away(endpoint, pins):
+        return ()
+    pool = registry.sponsor_pool_for(endpoint.get("id") or "", source=source)
+    return (pool,) if pool is not None else ()
+
+
+def row_balance(pool: policy.SponsorPool, balance: policy.PoolBalance | None,
+                endpoint_id: str | None) -> policy.PoolBalance | None:
+    """`balance` as it counts on the row `endpoint_id`: with the pool's narrower balance for that
+    route, or its cap on each endpoint, when it has one."""
+    if balance is None or endpoint_id is None:
+        return balance
+    narrow = balance.routes.get(endpoint_id)
+    if narrow is None and balance.endpoint_limit is not None and endpoint_id in pool.endpoints:
+        used = balance.endpoint_used.get(endpoint_id, 0)
+        narrow = policy.PoolBalance(left=max(0, balance.endpoint_limit - used), limit=balance.endpoint_limit)
+    if narrow is None:
+        return balance
+    resets = (balance.unavailable_until, narrow.unavailable_until)
+    return policy.PoolBalance(left=min(balance.left, narrow.left), limit=min(balance.limit, narrow.limit),
+                              unavailable_until=max((t for t in resets if t is not None), default=None))
+
+
+def balance_context(caller: CallerSnapshot, facts: SponsoredCall) -> policy.SponsorBalanceContext:
+    return policy.SponsorBalanceContext(
+        org_id=caller.org_id,
+        user_id=caller.user.id,
+        caller_email=caller.user.email,
+        owner_email=facts.owner_email,
+        org_has_paid=facts.org_has_paid,
+        org_created_at=caller.org.created_at,
+        api_key_id=caller.api_key_id,
+    )
+
+
+async def has_calls_left(ep: dict, caller: CallerSnapshot, facts: SponsoredCall) -> bool:
+    """Whether a pool that pays for the routed `ep` still has calls for this team now, or its balance
+    is not known."""
+    balances = await policy.registry.sponsor_balance(balance_context(caller, facts))
+    found = [row_balance(pool, balances.get(pool.id), ep["id"]) for pool in pools_of(ep, facts.pins, facts.source)]
+    return any(b is None or (b.left > 0 and b.unavailable_until is None) for b in found)
+
+
 def sponsored_endpoint(rest: str, caller: CallerSnapshot, facts: SponsoredCall, *, tags: bool,
                        end_user: bool) -> dict:
     """The catalog row a sponsored call names, or the 400 that says why there is none to serve: an
@@ -152,11 +206,11 @@ async def admit(context: CallContext, mk: MarketplaceCall) -> None:
         raise ResolutionFailed("sponsored_not_offered", status_code=400, detail={
             "error": "sponsored_not_offered", "endpoint_id": mk.endpoint_id,
             "message": f"`{mk.endpoint_id}` has no free calls. {paid_call(mk.endpoint_id)}"})
+    named = facts.route or mk.endpoint_id
     if pool.call_max_micro is not None and mk.held_micro > pool.call_max_micro:
-        named = facts.route or mk.endpoint_id
         fewer = fewer_rows_fit(_catalog_endpoint_for(mk.endpoint_id) or {}, pool.call_max_micro)
         raise AuthorizationFailed("sponsored_over_cap", status_code=400, detail={
-            "error": "sponsored_over_cap", "endpoint_id": mk.endpoint_id,
+            "error": "sponsored_over_cap", "endpoint_id": named, "paid_retry": {"endpoint_id": named},
             "estimated_cost_usd": money.usd(mk.held_micro), "free_call_max_usd": money.usd(pool.call_max_micro),
             "message": f"This request can cost ${money.usd(mk.held_micro):g}; a free call covers up to "
                        f"${money.usd(pool.call_max_micro):g}. "
@@ -185,27 +239,54 @@ async def admit(context: CallContext, mk: MarketplaceCall) -> None:
         context.sponsorship = (ask, answer)
         return
     kind = "sponsored_unavailable" if answer.status == 503 else "sponsored_refused"
+    detail = {"error": kind, "endpoint_id": named, "message": answer.message}
+    if answer.scope is not None:
+        detail["limit_scope"] = answer.scope
+        if answer.scope in ("endpoint", "team"):
+            detail["paid_retry"] = {"endpoint_id": named}
     raise AuthorizationFailed(kind, status_code=answer.status, retry_after_s=answer.retry_after_s,
-                              sponsor_reason=answer.reason,
-                              detail={"error": kind, "endpoint_id": mk.endpoint_id, "message": answer.message})
+                              sponsor_reason=answer.reason, detail=detail)
 
 
-async def finish(context: CallContext) -> None:
+def _cancelling() -> bool:
+    task = asyncio.current_task()
+    return task is not None and task.cancelling() > 0
+
+
+async def finish(context: CallContext, response: UpstreamResponse | None = None) -> None:
     """Hand the grant back once: `SERVED` when the settle found a charge a paid call would have
     paid, else `FAILED`. A call cancelled before it returned (its deadline, a shutdown) is `FAILED`
     whatever the settle found: no caller gets its answer, while `cost_micro` still carries the raw
-    settled cost so the extension can reconcile its budget."""
+    settled cost so the extension can reconcile its budget. `response` is the call's answer, None
+    when it has none."""
     sponsorship, context.sponsorship = context.sponsorship, None
     if sponsorship is None:
+        _note_first(context, response, served=False)
         return
     mk = context.marketplace
-    task = asyncio.current_task()
     raw_cost = getattr(mk, "sponsored_cost_micro", None) if mk is not None else None
     if raw_cost is None and mk is not None and (mk.sponsored_charge_micro or 0) > 0:
         raw_cost = mk.sponsored_charge_micro
     cost = max(0, int(raw_cost or 0))
     served = (mk is not None and (mk.sponsored_charge_micro or 0) > 0 and cost > 0
-              and not (task is not None and task.cancelling()))
+              and not _cancelling())
+    _note_first(context, response, served=served)
     await policy.registry.sponsor_finish(
         *sponsorship, policy.SponsorOutcome.SERVED if served else policy.SponsorOutcome.FAILED,
         cost_micro=cost)
+
+
+def _note_first(context: CallContext, response: UpstreamResponse | None, *, served: bool) -> None:
+    """Note the team's first free call (`first_free_call`) when this one answered: a direct call by
+    its grant, a routed one by its own outcome, whichever child gave it. A provider may charge for a
+    refusal of its own, which spends the grant but answers nobody, and a cancelled call answers nobody
+    either."""
+    if response is None or not 200 <= response.status < 400 or _cancelling():
+        return
+    facts = context.input.sponsored
+    if facts is None or facts.route is not None:   # not a sponsored call, or a child of one
+        return
+    routed = next((value for name, value in response.raw_headers
+                   if name.lower() == b"x-treg-route-outcome"), None)
+    if served or routed in (b"hit", b"weak"):
+        first_free_call.note(context.input.caller)

@@ -296,11 +296,19 @@ async def test_a_provider_that_charges_nothing_is_not_counted_as_charging_for_a_
         assert said == len(paid), (e["id"], note)
 
 
-async def test_a_provider_accepts_lists_no_input_set_that_only_adds_to_another(clients: AsyncClient):
+async def test_a_routed_page_leaves_a_providers_inputs_and_rates_to_its_own_page(clients: AsyncClient, monkeypatch):
+    """The inputs were routing's shared words, which a direct call refuses, and the rates came from
+    whatever questions the order left each provider, so neither could be used from this table."""
+    async def get_many(ids):
+        return {i: {"ok_rate": 0.9, "hit_rate": 0.5, "p50_ms": 400, "samples": 100, "decided": 100} for i in ids}
+
+    monkeypatch.setattr(app.state.endpoint_observation_reader, "get_many", get_many)
     for e in _routed():
-        for row in decode((await _view(clients, f"/catalog/endpoints/{e['id']}?limit=100"))["text"])["routes"]:
-            sets = [set(s.split("+")) for s in row["accepts"].split(" | ")]
-            assert not any(a < b for a in sets for b in sets), row
+        env = await _view(clients, f"/catalog/endpoints/{e['id']}?limit=100")
+        page = decode(env["text"])
+        assert all(row.keys() <= {"id", "price", "skipped"} for row in page["routes"]), e["id"]
+        assert "get its own page first" in page["routes_note"], e["id"]
+        assert all(row["accepts"] and row["works"] == 0.9 for row in env["data"]["routing"]["plan"]), e["id"]
 
 
 async def test_limit_lists_the_providers_a_routed_page_leaves_out(clients: AsyncClient):
@@ -439,3 +447,24 @@ def test_balance_text_is_what_the_python_cli_prints(monkeypatch, capsys, body, a
     cli.cmd_balance(cli.build_parser().parse_args(["balance"]), {})
     printed = capsys.readouterr().out.replace(" — ", " - ")
     assert printed == account_views.balance(body, team="acme", autotopup=auto)
+
+
+async def test_both_halves_of_an_unknown_id_name_one_code_and_one_search(clients: AsyncClient):
+    env = await _view(clients, "/catalog/endpoints/no.such.tool", status=404)
+    page, detail = decode(env["text"]), env["data"]["detail"]
+    assert page["error"] == detail["code"] == "unknown_endpoint"
+    assert page["help"] == ["treg catalog search 'such tool'"] and page["help"][0] in detail["hint"]
+
+
+def test_a_brief_search_row_reads_as_the_same_price():
+    from treg.domain.catalog import store as catalog_store
+    from treg.routers.views import catalog as catalog_views
+    cat = catalog_store.load()
+    rows = [catalog_store.endpoint_view(ep, ep["provider"], cat) for ep in cat.by_id.values()]
+    brief = catalog_views.brief_search({"results": rows})["results"]
+    misread = [row["id"] for row, short in zip(rows, brief, strict=True)
+               if catalog_views.cost_usd(row.get("cost")) != catalog_views.cost_usd(short.get("cost"))]
+    assert misread == []
+    terms = {row["id"]: row.get("cost") for row in brief}
+    assert terms["finnhub.quote"]["trial_calls_per_team_day"]
+    assert terms["minimax.video-gen.h3.generate"]["display_unit"] == "second"

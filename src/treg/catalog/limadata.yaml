@@ -24,7 +24,6 @@ proposed_people_data:
 endpoints:
   - id: limadata.people.enrich
     capability: people.enrich
-    platform: people
     scope: any_account
     domain: contacts
     method: POST
@@ -62,7 +61,6 @@ endpoints:
 
   - id: limadata.companies.enrich
     capability: companies.enrich
-    platform: companies
     scope: any_account
     domain: companies
     method: POST
@@ -102,7 +100,6 @@ endpoints:
 
   - id: limadata.database.autocomplete
     capability: people.database.autocomplete
-    platform: people
     scope: any_account
     domain: contacts
     kind: utility
@@ -134,7 +131,6 @@ endpoints:
 
   - id: limadata.companies.count
     capability: companies.search.count
-    platform: companies
     scope: any_account
     domain: companies
     method: POST
@@ -166,7 +162,6 @@ endpoints:
 
   - id: limadata.people.count
     capability: people.search.count
-    platform: people
     scope: any_account
     domain: contacts
     method: POST
@@ -194,7 +189,6 @@ endpoints:
 
   - id: limadata.companies.search
     capability: companies.search
-    platform: companies
     scope: any_account
     domain: companies
     method: POST
@@ -232,7 +226,6 @@ endpoints:
 
   - id: limadata.people.search
     capability: people.search
-    platform: people
     scope: any_account
     domain: contacts
     method: POST
@@ -263,7 +256,6 @@ endpoints:
 
   - id: limadata.people.employees.search
     capability: people.employees.search
-    platform: people
     scope: any_account
     domain: contacts
     method: POST
@@ -302,7 +294,6 @@ endpoints:
 
   - id: limadata.people.audience.resolve
     capability: people.audience.resolve
-    platform: people
     scope: any_account
     domain: contacts
     method: POST
@@ -335,7 +326,6 @@ endpoints:
 
   - id: limadata.people.audience.email-hash
     capability: people.audience.email_hash
-    platform: people
     scope: any_account
     domain: contacts
     method: POST
@@ -367,7 +357,6 @@ endpoints:
 
   - id: limadata.people.email.find.personal
     capability: people.email.find.personal
-    platform: people
     scope: any_account
     domain: contacts
     method: POST
@@ -409,7 +398,6 @@ endpoints:
 
   - id: limadata.people.email.verify
     capability: people.email.verify
-    platform: people
     scope: any_account
     domain: contacts
     method: POST
@@ -444,7 +432,6 @@ endpoints:
 
   - id: limadata.people.email.find.name
     capability: people.email.find
-    platform: people
     scope: any_account
     domain: contacts
     method: POST
@@ -483,7 +470,6 @@ endpoints:
 
   - id: limadata.people.email.find.linkedin
     capability: people.email.find
-    platform: people
     scope: any_account
     domain: contacts
     method: POST
@@ -521,7 +507,6 @@ endpoints:
 
   - id: limadata.companies.linkedin.find
     capability: linkedin.company.from_domain
-    platform: linkedin
     scope: any_account
     domain: companies
     method: POST
@@ -551,7 +536,6 @@ endpoints:
 
   - id: limadata.people.phone.find
     capability: people.phone.find
-    platform: people
     scope: any_account
     domain: contacts
     method: POST
@@ -594,7 +578,6 @@ endpoints:
 
   - id: limadata.people.identity.resolve
     capability: people.identity.resolve
-    platform: people
     scope: any_account
     domain: contacts
     method: POST
@@ -630,7 +613,6 @@ endpoints:
 
   - id: limadata.people.identity.from-email
     capability: people.identity.from_email
-    platform: people
     scope: any_account
     domain: contacts
     method: POST
@@ -662,7 +644,6 @@ endpoints:
 
   - id: limadata.web.extract
     capability: web.extract
-    platform: web
     scope: any_account
     domain: web
     method: POST
@@ -700,7 +681,6 @@ endpoints:
 
   - id: limadata.web.research
     capability: web.research
-    platform: web
     scope: any_account
     domain: web
     method: POST
@@ -726,7 +706,6 @@ endpoints:
 
   - id: limadata.google.serp.organic
     capability: google.serp.organic
-    platform: google
     scope: any_account
     domain: seo
     method: POST

@@ -70,7 +70,7 @@ def test_diffbot_page_url_is_available_to_search_quality_check():
 def test_fetch_reads_nested_markdown_and_markdown_content_from_catalog_adapters():
     adapters = catalog_store.load().adapters
     examples = (
-        ("branddev.web.scrape", {"url": "https://example.com", "markdown": {
+        ("contextdev.web.scrape", {"url": "https://example.com", "markdown": {
             "requested": True, "success": True, "data": "# Example Domain"}}),
         ("olostep.web.scrape", {"result": {"markdown_content": "# Example Domain"}}),
         ("parallel.web.extract", {"results": [{"url": "https://example.com", "excerpts": ["Example"],
@@ -149,7 +149,7 @@ def test_waterfall_quality_joins_direct_call_totals_without_double_counting(monk
     traffic = {"search": {"exa": {"runs": 25, "hit_samples": 24, "time_samples": 22,
         "success_rate": 87.5, "average_provider_ms": 240, "median_provider_ms": 200}}}
     row = web_arena_publications.summarize_live(rows, catalog_store.load(), traffic)["task_results"]["search"][0]
-    assert row["runs"] == 25
+    assert (row["runs"], row["hit_samples"], row["time_samples"]) == (25, 24, 22)
     assert row["success_rate"] == 87.5
     assert row["average_provider_ms"] == 240
     assert row["metric_sample_count"] == 20
@@ -192,6 +192,27 @@ async def _saved_runs(*runs, published=None):
         if published is not None:
             db.add(WebArenaPublication(id="saved", kind="live", version="1", payload=published))
         await db.commit()
+
+
+@pytest.mark.parametrize("public_url", ["https://treg.to", "http://localhost:8000"])
+async def test_leaderboard_shows_bands_for_totals_saved_exactly(clients, monkeypatch, public_url):
+    await _saved_runs(("search", b'{"attempts": []}'), published={
+        "status": "live", "task_results": {"search": [
+            {"provider": "exa", "runs": 123_456, "hit_samples": 23_456, "time_samples": 7, "success_rate": 95.3},
+            {"provider": "serper", "runs": 23_456}]}})
+    monkeypatch.setenv("TREG_WEB_ARENA_ENABLED", "true")
+    monkeypatch.setenv("TREG_PUBLIC_URL", public_url)
+    get_settings.cache_clear()
+    try:
+        answer = await clients.get("/web-arena/api/leaderboard")
+        assert ("no-store" in answer.headers["cache-control"]) is get_settings().local_dev
+    finally:
+        monkeypatch.undo()
+        get_settings.cache_clear()
+    assert answer.status_code == 200, answer.text
+    assert answer.json()["task_results"]["search"] == [
+        {"provider": "exa", "runs": 100_000, "hit_samples": 10_000, "time_samples": 7, "success_rate": 95.3},
+        {"provider": "serper", "runs": 10_000}]
 
 
 async def test_local_leaderboard_uses_saved_totals_if_old_runs_cannot_decrypt(clients):
@@ -707,8 +728,8 @@ async def test_waterfall_stops_at_first_result_even_with_low_quality_score(clien
         return {"state": "checked", "estimated_match": 10}
     monkeypatch.setattr(web_arena_quality, "search", weak_match)
     seen = []
-    monkeypatch.setattr(service, "relay", _relay_by_provider({"linkup": [(200, {
-        "results": [{"url": "https://example.com/a", "name": "A", "content": "Example"}]})],
+    monkeypatch.setattr(service, "relay", _relay_by_provider({"firecrawl": [(200, {
+        "data": {"web": [{"url": "https://example.com/a", "title": "A"}]}, "creditsUsed": 1})],
         "*": []}, seen))
     try:
         response = await clients.post("/web-arena/api/quotes", json={
@@ -716,7 +737,7 @@ async def test_waterfall_stops_at_first_result_even_with_low_quality_score(clien
             "providers": ["firecrawl", "linkup"], "jev": True})
         assert response.status_code == 200, response.text
         quote = response.json()
-        assert [p["provider"] for p in quote["providers"]] == ["linkup", "firecrawl"]
+        assert [p["provider"] for p in quote["providers"]] == ["firecrawl", "linkup"]
         started = await clients.post(f"/web-arena/api/runs/{quote['id']}/start")
         assert started.status_code == 200, started.text
         worker = app._owners.get(quote["id"])
@@ -724,10 +745,10 @@ async def test_waterfall_stops_at_first_result_even_with_low_quality_score(clien
             await asyncio.wait_for(asyncio.shield(worker), 15)
         run = (await clients.get(f"/web-arena/api/runs/{quote['id']}")).json()
         first, second = run["attempts"]
-        assert first["provider"] == "linkup" and first["state"] == "hit"
+        assert first["provider"] == "firecrawl" and first["state"] == "hit"
         assert first["quality"]["estimated_match"] == 10
         assert second["state"] == "not_attempted" and second["charged_micro"] == 0
         assert run["stop_reason"] == "Stopped at the first useful result."
-        assert [s[0] for s in seen] == ["linkup"]
+        assert [s[0] for s in seen] == ["firecrawl"]
     finally:
         get_settings.cache_clear()

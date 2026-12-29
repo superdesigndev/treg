@@ -130,7 +130,7 @@ async def test_rotating_can_still_change_the_limits_when_asked(env):
     await _agent(env, tool_access=["a-tool"], daily_call_cap=5)
     widened = await _agent(env, tool_access=["a-tool", "g-tool", "shared", "hidden"],
                            daily_call_cap=-1)
-    assert widened["tool_access"] is None, "everything selected collapses to NULL, as elsewhere"
+    assert widened["tool_access"] == ["a-tool", "g-tool", "hidden", "shared"], "a list stays a list"
     assert widened["daily_call_cap"] == -1
     narrowed = await _agent(env, tool_access=["shared"])
     assert narrowed["tool_access"] == ["shared"]

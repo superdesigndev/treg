@@ -215,7 +215,7 @@ func TestCallDeclaresSupportedHints(t *testing.T) {
 		if len(*calls) != 1 {
 			t.Fatalf("%v made %d calls", argv, len(*calls))
 		}
-		if got := (*calls)[0].Values("X-Treg-Hints"); len(got) != 1 || got[0] != "review,mark,feedback" {
+		if got := (*calls)[0].Values("X-Treg-Hints"); len(got) != 1 || got[0] != "review,mark,feedback,notice" {
 			t.Errorf("%v declared %q", argv, got)
 		}
 	}

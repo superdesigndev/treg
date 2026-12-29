@@ -30,7 +30,6 @@ endpoints:
   - id: facebook.facebook.page.posts
     added: '2026-07-28'
     capability: facebook.page.posts
-    platform: facebook
     scope: own_account
     method: GET
     path: /{page_id}/posts
@@ -57,7 +56,6 @@ endpoints:
   - id: facebook.facebook.page.insights
     added: '2026-07-28'
     capability: facebook.page.insights
-    platform: facebook
     scope: own_account
     method: GET
     path: /{page_id}/insights
@@ -88,7 +86,6 @@ endpoints:
     added: '2026-07-28'
     kind: action
     capability: facebook.page.post.create
-    platform: facebook
     scope: own_account
     method: POST
     path: /{page_id}/feed
@@ -121,7 +118,6 @@ endpoints:
     # the only way to build a multi-photo post: upload each photo unpublished, then publish one
     # feed post carrying all their ids.
     capability: facebook.page.photo.create
-    platform: facebook
     scope: own_account
     method: POST
     path: /{page_id}/photos
@@ -149,7 +145,6 @@ endpoints:
     added: '2026-07-28'
     kind: action
     capability: facebook.page.video.create
-    platform: facebook
     scope: own_account
     method: POST
     path: /{page_id}/videos

@@ -16,7 +16,6 @@ pricing_url: https://www.adyntel.com/pricing
 endpoints:
   - id: adyntel.meta-ads.library.advertiser
     capability: meta-ads.library.advertiser
-    platform: meta-ads
     domain: advertising
     scope: any_account
     method: POST
@@ -46,7 +45,6 @@ endpoints:
 
   - id: adyntel.meta-ads.library.search
     capability: meta-ads.library.search
-    platform: meta-ads
     domain: advertising
     scope: any_account
     method: POST
@@ -72,7 +70,6 @@ endpoints:
 
   - id: adyntel.linkedin.search.ads.company
     capability: linkedin.search.ads
-    platform: linkedin
     domain: advertising
     scope: any_account
     method: POST
@@ -106,7 +103,6 @@ endpoints:
 
   - id: adyntel.linkedin.search.ads.keyword
     capability: linkedin.search.ads
-    platform: linkedin
     domain: advertising
     scope: any_account
     method: POST
@@ -138,7 +134,6 @@ endpoints:
 
   - id: adyntel.google.ads.transparency
     capability: google.ads.transparency
-    platform: google
     domain: advertising
     scope: any_account
     method: POST
@@ -175,7 +170,6 @@ endpoints:
   - id: adyntel.tiktok-ads.library.search.company
     people_data: false
     capability: tiktok-ads.library.search
-    platform: tiktok-ads
     domain: advertising
     scope: any_account
     method: POST
@@ -207,7 +201,6 @@ endpoints:
 
   - id: adyntel.google.domain.keywords.overview
     capability: google.domain.overview
-    platform: google
     domain: seo
     scope: any_account
     method: POST

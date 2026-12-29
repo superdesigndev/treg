@@ -9,7 +9,6 @@ limits: "Authenticated search and fetch share an organization-wide 10 requests/s
 endpoints:
   - id: keenable.web.search
     capability: web.search
-    platform: web
     domain: search
     scope: any_account
     method: POST
@@ -57,7 +56,6 @@ endpoints:
 
   - id: keenable.web.fetch
     capability: web.extract
-    platform: web
     domain: extract
     scope: any_account
     method: GET

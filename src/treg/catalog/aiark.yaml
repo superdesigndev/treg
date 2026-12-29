@@ -20,7 +20,6 @@ proposed_people_data:
 endpoints:
   - id: aiark.people.search
     capability: people.search
-    platform: people
     scope: any_account
     domain: contacts
     method: POST
@@ -61,7 +60,6 @@ endpoints:
 
   - id: aiark.people.preview
     capability: people.preview
-    platform: people
     scope: any_account
     domain: contacts
     method: POST
@@ -93,7 +91,6 @@ endpoints:
 
   - id: aiark.companies.search
     capability: companies.search
-    platform: companies
     scope: any_account
     domain: companies
     method: POST
@@ -135,7 +132,6 @@ endpoints:
 
   - id: aiark.people.email.find
     capability: people.email.find
-    platform: people
     scope: any_account
     domain: contacts
     method: POST
@@ -172,7 +168,6 @@ endpoints:
 
   - id: aiark.people.phone.find
     capability: people.phone.find
-    platform: people
     scope: any_account
     domain: contacts
     method: POST
@@ -210,7 +205,6 @@ endpoints:
 
   - id: aiark.people.enrich
     capability: people.enrich
-    platform: people
     scope: any_account
     domain: contacts
     method: POST
@@ -249,7 +243,6 @@ endpoints:
 
   - id: aiark.people.personality.analyze
     capability: people.personality.analyze
-    platform: people
     scope: any_account
     domain: contacts
     method: POST
@@ -280,7 +273,6 @@ endpoints:
 
   - id: aiark.lists.upsert
     capability: people.lists.upsert
-    platform: people
     scope: own_account
     domain: contacts
     method: POST

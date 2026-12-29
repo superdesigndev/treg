@@ -15,7 +15,6 @@ endpoints:
     added: '2026-10-27'
     domain: contacts
     capability: people.email.find
-    platform: people
     scope: any_account
     method: POST
     path: /v1/enrich/all
@@ -59,7 +58,6 @@ endpoints:
     added: '2026-10-27'
     domain: contacts
     capability: people.email.find
-    platform: people
     scope: any_account
     method: POST
     path: /v1/enrich/all
@@ -96,7 +94,6 @@ endpoints:
     added: '2026-10-27'
     domain: contacts
     capability: people.email.verify
-    platform: people
     scope: any_account
     method: POST
     path: /v1/enrich/all
@@ -135,7 +132,6 @@ endpoints:
     added: '2026-10-27'
     domain: contacts
     capability: people.enrich
-    platform: people
     scope: any_account
     method: POST
     path: /v1/enrich/all
@@ -173,7 +169,6 @@ endpoints:
     added: '2026-10-27'
     domain: contacts
     capability: people.enrich.bulk
-    platform: people
     scope: any_account
     method: POST
     path: /v1/enrich/all
@@ -211,7 +206,6 @@ endpoints:
     kind: utility
     domain: contacts
     capability: people.enrich.bulk
-    platform: people
     scope: any_account
     method: GET
     path: /v1/enrich/all/{request_id}
@@ -238,7 +232,6 @@ endpoints:
     kind: utility
     domain: account
     capability: account.webhook.manage
-    platform: account
     scope: own_account
     method: GET
     path: /v1/enrich/webhook
@@ -260,7 +253,6 @@ endpoints:
     kind: utility
     domain: account
     capability: account.webhook.manage
-    platform: account
     scope: own_account
     method: PUT
     path: /v1/enrich/webhook
@@ -286,7 +278,6 @@ endpoints:
     kind: utility
     domain: account
     capability: account.webhook.manage
-    platform: account
     scope: own_account
     method: DELETE
     path: /v1/enrich/webhook

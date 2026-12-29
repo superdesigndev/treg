@@ -15,7 +15,7 @@
 #
 # Direct grants request instagram_business_* scopes. The optional Page grant keeps the existing
 # instagram_* and pages_* scopes.
-# 2 entries need a scope beyond that and carry `scope_gap:`. Meta gates most of those behind
+# 2 entries need a scope beyond that. Meta gates most of those behind
 # App Review with a screencast per permission, so a scope gap here is a product decision, not
 # a config change.
 #
@@ -33,7 +33,6 @@ source:
 endpoints:
 - id: instagram.hashtag-search
   added: '2026-07-28'
-  authorization_method: facebook-page
   authorization_methods: [facebook-page]
   required_scopes: [instagram_basic, pages_read_engagement]
   required_resource: linked_instagram_professional_account
@@ -58,7 +57,6 @@ endpoints:
 - id: instagram.comment-delete
   people_data: false
   added: '2026-07-28'
-  authorization_method: instagram-login
   authorization_methods: [instagram-login, facebook-page]
   required_scopes: [instagram_business_basic, instagram_business_manage_comments]
   required_resource: instagram_professional_account
@@ -82,7 +80,6 @@ endpoints:
 - id: instagram.comment
   people_data: false
   added: '2026-07-28'
-  authorization_method: instagram-login
   authorization_methods: [instagram-login, facebook-page]
   required_scopes: [instagram_business_basic, instagram_business_manage_comments]
   required_resource: instagram_professional_account
@@ -107,7 +104,6 @@ endpoints:
 - id: instagram.comment-replies
   people_data: false
   added: '2026-07-28'
-  authorization_method: instagram-login
   authorization_methods: [instagram-login, facebook-page]
   required_scopes: [instagram_business_basic, instagram_business_manage_comments]
   required_resource: instagram_professional_account
@@ -133,7 +129,6 @@ endpoints:
 - id: instagram.comment-reply-create
   people_data: false
   added: '2026-07-28'
-  authorization_method: instagram-login
   authorization_methods: [instagram-login, facebook-page]
   required_scopes: [instagram_business_basic, instagram_business_manage_comments]
   required_resource: instagram_professional_account
@@ -159,7 +154,6 @@ endpoints:
 - id: instagram.comment-hide
   people_data: false
   added: '2026-07-28'
-  authorization_method: instagram-login
   authorization_methods: [instagram-login, facebook-page]
   required_scopes: [instagram_business_basic, instagram_business_manage_comments]
   required_resource: instagram_professional_account
@@ -184,7 +178,6 @@ endpoints:
   kind: action
 - id: instagram.hashtag
   added: '2026-07-28'
-  authorization_method: facebook-page
   authorization_methods: [facebook-page]
   required_scopes: [instagram_basic, pages_read_engagement]
   required_resource: linked_instagram_professional_account
@@ -208,7 +201,6 @@ endpoints:
   name: An Instagram hashtag's id and name
 - id: instagram.hashtag-recent-media
   added: '2026-07-28'
-  authorization_method: facebook-page
   authorization_methods: [facebook-page]
   required_scopes: [instagram_basic, pages_read_engagement]
   required_resource: linked_instagram_professional_account
@@ -234,7 +226,6 @@ endpoints:
   name: Recent public Instagram posts for a hashtag id
 - id: instagram.hashtag-top-media
   added: '2026-07-28'
-  authorization_method: facebook-page
   authorization_methods: [facebook-page]
   required_scopes: [instagram_basic, pages_read_engagement]
   required_resource: linked_instagram_professional_account
@@ -260,7 +251,6 @@ endpoints:
   name: Top public Instagram posts for a hashtag id
 - id: instagram.media
   added: '2026-07-28'
-  authorization_method: instagram-login
   authorization_methods: [instagram-login, facebook-page]
   required_scopes: [instagram_business_basic]
   required_resource: instagram_professional_account
@@ -284,7 +274,6 @@ endpoints:
   name: One of your Instagram posts — caption, media URL, counts
 - id: instagram.media-children
   added: '2026-07-28'
-  authorization_method: instagram-login
   authorization_methods: [instagram-login, facebook-page]
   required_scopes: [instagram_business_basic]
   required_resource: instagram_professional_account
@@ -310,7 +299,6 @@ endpoints:
 - id: instagram.media-comment-create
   people_data: false
   added: '2026-07-28'
-  authorization_method: instagram-login
   authorization_methods: [instagram-login, facebook-page]
   required_scopes: [instagram_business_basic, instagram_business_manage_comments]
   required_resource: instagram_professional_account
@@ -335,7 +323,6 @@ endpoints:
   kind: action
 - id: instagram.catalog-product-search
   added: '2026-07-28'
-  authorization_method: facebook-page
   authorization_methods: [facebook-page]
   required_scopes: [instagram_basic, instagram_shopping_tag_products, pages_read_engagement]
   required_resource: linked_instagram_professional_account
@@ -358,12 +345,10 @@ endpoints:
     unit: call
     note: no per-call charge; counted against the app's Graph API rate limit
   docs_url: https://developers.facebook.com/docs/instagram-platform/instagram-graph-api/reference
-  scope_gap: treg's OAuth app does not request this; needs instagram_shopping_tag_products
   name: Search your commerce catalog for products to tag
 - id: instagram.user-content-publishing-limit
   people_data: false
   added: '2026-07-28'
-  authorization_method: instagram-login
   authorization_methods: [instagram-login, facebook-page]
   required_scopes: [instagram_business_basic, instagram_business_content_publish]
   required_resource: instagram_professional_account
@@ -389,7 +374,6 @@ endpoints:
 - id: instagram.user-live-media
   people_data: false
   added: '2026-07-28'
-  authorization_method: instagram-login
   authorization_methods: [instagram-login, facebook-page]
   required_scopes: [instagram_business_basic]
   required_resource: instagram_professional_account
@@ -414,7 +398,6 @@ endpoints:
 - id: instagram.user-mentioned-comment
   people_data: false
   added: '2026-07-28'
-  authorization_method: facebook-page
   authorization_methods: [facebook-page]
   required_scopes: [instagram_basic, pages_read_engagement]
   required_resource: linked_instagram_professional_account
@@ -440,7 +423,6 @@ endpoints:
 - id: instagram.user-mentioned-media
   people_data: false
   added: '2026-07-28'
-  authorization_method: facebook-page
   authorization_methods: [facebook-page]
   required_scopes: [instagram_basic, pages_read_engagement]
   required_resource: linked_instagram_professional_account
@@ -465,7 +447,6 @@ endpoints:
   name: Posts whose caption @-mentions your Instagram account
 - id: instagram.user-product-appeal
   added: '2026-07-28'
-  authorization_method: facebook-page
   authorization_methods: [facebook-page]
   required_scopes: [instagram_basic, instagram_shopping_tag_products, pages_read_engagement]
   required_resource: linked_instagram_professional_account
@@ -486,11 +467,9 @@ endpoints:
     unit: call
     note: no per-call charge; counted against the app's Graph API rate limit
   docs_url: https://developers.facebook.com/docs/instagram-platform/instagram-graph-api/reference
-  scope_gap: treg's OAuth app does not request this; needs instagram_shopping_tag_products
   name: Status of appeals for rejected shopping products
 - id: instagram.user-recently-searched-hashtags
   added: '2026-07-28'
-  authorization_method: facebook-page
   authorization_methods: [facebook-page]
   required_scopes: [instagram_basic, pages_read_engagement]
   required_resource: linked_instagram_professional_account
@@ -513,7 +492,6 @@ endpoints:
 - id: instagram.user-stories
   people_data: false
   added: '2026-07-28'
-  authorization_method: instagram-login
   authorization_methods: [instagram-login, facebook-page]
   required_scopes: [instagram_business_basic]
   required_resource: instagram_professional_account
@@ -538,7 +516,6 @@ endpoints:
 - id: instagram.user-tags
   people_data: false
   added: '2026-07-28'
-  authorization_method: facebook-page
   authorization_methods: [facebook-page]
   required_scopes: [instagram_basic, pages_read_engagement]
   required_resource: linked_instagram_professional_account
@@ -564,7 +541,6 @@ endpoints:
 - id: instagram.user-business-discovery
   people_data: true
   added: '2026-07-28'
-  authorization_method: facebook-page
   authorization_methods: [facebook-page]
   required_scopes: [instagram_basic, pages_read_engagement]
   required_resource: linked_instagram_professional_account

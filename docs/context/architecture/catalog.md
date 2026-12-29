@@ -4,6 +4,7 @@ status: shipped
 sources:
   - src/treg/domain/catalog/__init__.py
   - src/treg/domain/catalog/store.py
+  - src/treg/domain/catalog/unknown_id.py
   - src/treg/domain/catalog/stats.py
   - src/treg/domain/catalog/results.py
   - src/treg/domain/catalog/rankings.py
@@ -21,6 +22,8 @@ sources:
   - src/treg/domain/catalog/routing/synthetic.py
   - src/treg/application/rankings.py
   - src/treg/application/catalog_stats.py
+  - src/treg/application/catalog_stats_clickhouse.py
+  - src/treg/application/catalog_refusals.py
   - src/treg/application/provider_resources.py
   - src/treg/domain/provider_resources.py
   - src/treg/routers/provider_resources.py
@@ -36,6 +39,7 @@ sources:
   - src/treg/alembic/versions/0038_endpoint_day_stats.py
   - src/treg/alembic/versions/0066_endpointdaystat_verdicts.py
   - src/treg/alembic/versions/0155_routed_cost_day.py
+  - src/treg/alembic/versions/0172_endpoint_refusals.py
   - src/treg/catalog/capabilities.yaml
   - src/treg/catalog/aliases.yaml
   - src/treg/catalog/id_aliases.yaml
@@ -138,7 +142,8 @@ reseller, OpenRouter, Replicate) share the per-model key and sit on one comparis
 
 ### capabilities.yaml
 
-- A capability id is dot-delimited, lowercase; the FIRST segment is its platform slug. Ids name the
+- A capability id is dot-delimited, lowercase; the FIRST segment is its platform slug, and a row with
+  a capability takes its platform from there and never writes one. Ids name the
   *job*, not the provider's operation.
 - Provider files may carry `proposed_capabilities:` for a job the taxonomy lacks. A proposal is live
   the moment it loads (first file by name wins the description), so the validator keeps it a
@@ -170,7 +175,6 @@ defaults:                              # optional: endpoint keys every row inher
 endpoints:
   - id: tikhub.tiktok.user.profile   # unique across the whole catalog; convention <provider>.<capability>; never ':'
     capability: tiktok.user.profile
-    platform: tiktok                 # must equal the capability's first segment
     domain: user                     # optional section; derived when absent (see "Domain sections")
     scope: any_account               # any_account (scrapers) | own_account (first-party OAuth)
     kind: data                       # optional; data (default) | action | account | utility
@@ -262,6 +266,13 @@ iterates each row once, so search and browse show ids only.
   same kind of map; a comparison with the caller's text, or a lookup in any other map keyed by id (a
   quota, a setting), misses an alias.
 - A team's own tool named like an alias still wins on `/call/`.
+- **A tool that repeats another is folded, not retired**: when both send the same request on the same
+  account at the same price, the row goes and its id becomes an alias of the one that stays. Its
+  callers keep the same answer, where `status: retired` would give them a 410. Its past calls count
+  in the remaining tool's numbers.
+- A rebrand can change the tool prefix while the provider key stays fixed for credentials.
+  Register that prefix in `store.PROVIDER_BY_PREFIX` before adding aliases so validation and spend
+  reports recognize both names as one provider.
 - **Ship an alias before the rename that needs it.** During a rolling deploy an instance without it
   answers 404 to the id another instance just showed.
 - **Rows already stored keep the id they were written with; the reader joins them.** Ask for
@@ -272,12 +283,11 @@ iterates each row once, so search and browse show ids only.
   saved Arena attempt, the quality file, an endpoint quota rule.
 - **A deployment setting that lists ids must name both before the rename** (`TREG_ARCHIVE_SERVE_ENDPOINTS`,
   `TREG_ARCHIVE_SERVE_MAX_AGE_S`, an extension's sponsor pools): they match the tool's id as text. The
-  startup check accepts a pool's alias, and the tool then is not free.
+  startup check accepts an alias alone for a direct listing, and the tool then is not free.
+  A routed pool may list a child's alias only alongside the current ID of that same child.
 - **A started job keeps the ids of the tools that poll and fetch it**, in its descriptor and in its
   `AsyncResourceRecord` / `EndUserJob` kinds (`poll:<id>`, `fetch:<id>`). The ownership checks read
   the descriptor through `Catalog.id_of` and look kinds up with `Catalog.kinds_recorded_as`.
-- The Arena insights collector (`application/arena_insights.py`) reads audit rows by today's id only,
-  so a renamed tool's earlier calls leave its window.
 
 Generated tools used to carry an `.x.` tier marker; every such id is now an alias here, and
 `catalog_validate.py` refuses the marker on a tool's id (a second segment `x` names the platform X).
@@ -302,7 +312,8 @@ segment cannot be filtered there; renaming it is a `capabilities.yaml` taxonomy 
 | `account` | the provider's own list/webhook/saved-search/credit CRUD | hidden |
 | `utility` | helpers with no data of their own (signers, enum listings, task polls) | hidden |
 
-The platform census (`GET /catalog/platforms`) counts data + action only. `GET
+The platform census (`GET /catalog/platforms`) counts data + action only; its `provider_counts` and
+`total_endpoints` instead count every row a `catalog:<provider>` or `catalog:all` grant opens now. `GET
 /catalog/platforms/<slug>` returns only the browse surface plus `hidden_count`; `?include_hidden=1`
 returns everything with `kind` on each row. `kind` is a reviewed judgement that `carry_verification`
 re-attaches by id, so re-ingesting must not reset it to `data`.
@@ -328,7 +339,8 @@ must read as a natural title.
 
 Generated; re-run `uv run python scripts/catalog_ingest.py <service>` instead of editing. Ids are
 `<service>.<path-slug>`; `tier` says a row is generated, the id does not. Required:
-`id`, `platform` (must exist in `capabilities.yaml`), `method`, `path`, `summary`. `capability`,
+`id`, `method`, `path`, `summary`, and `platform` (must exist in `capabilities.yaml`) on a row
+without a `capability`. `capability`,
 `cost`, `input` and `test_request` are optional; a reviewed `capability` in an extended file is held
 to the full core rules, and AIGC generation coverage forbids inferred mappings entirely.
 
@@ -346,8 +358,9 @@ to the full core rules, and AIGC generation coverage forbids inferred mappings e
   `OAuthProvider.catalog_targets` maps that exact hostname to a safe HTTPS base URL (and optional
   credential-profile override); `profile_for_catalog_host` rejects malformed, credential-, port-,
   query- or fragment-bearing targets before reserve. The catalog alone can never authorize a host.
-- `scope_gap: <one line>` says treg's OAuth app lacks a scope for this route. These stay listed on
-  purpose: the set of gaps answers "which scopes should the app request". Expect 403 until widened.
+- A route whose scope treg's OAuth app lacks stays listed on purpose; expect 403 until the grant is
+  widened. The ingest prints each missing scope with its route count, which answers "which scopes
+  should the app request".
 
 Query arrays: `input.queryArrayEncoding` sets one wire format for every list a caller passes as a
 query value on an endpoint, whatever the parameter's declared type. Under the default `repeated`, a
@@ -640,8 +653,8 @@ A deployment sets both for every endpoint of the providers named in `TREG_NO_CAC
 
 ## Authorization metadata and paths
 
-An endpoint may declare `authorization_method`, ordered `authorization_methods`,
-`authorization_paths`, `required_scopes`, `required_resource` and `token_type`. `_normalize` keeps
+An endpoint may declare ordered `authorization_methods` (the first is its default, served as
+`authorization_method`), `authorization_paths`, `required_scopes`, `required_resource` and `token_type`. `_normalize` keeps
 them and endpoint detail exposes them only when present; marketplace resolution uses them for
 preflight and grant selection ([instagram-oauth](instagram-oauth.md)).
 
@@ -666,10 +679,10 @@ remains unobserved.
 endpoint (including utilities and generated rows): these requests must reach the provider, never
 replay shared-account task ids or media from an identical prompt.
 
-An asynchronous submission may carry `async:`; a provider file may set a top-level default. An
-endpoint block **replaces it whole** (`effective_async_descriptor`): a descriptor is one protocol,
-and protocols that differ in one axis differ in poll target, status words and result location
-together. `async: false` opts an endpoint out of the default.
+An asynchronous submission may carry `async:`, or inherit it from the provider's
+`defaults:`. An endpoint block **replaces it whole**: a descriptor is one protocol, and protocols
+that differ in one axis differ in poll target, status words and result location together.
+`async: null` opts an endpoint out of the default.
 
 ```yaml
 async:
@@ -870,7 +883,7 @@ caller there.
   are the source class to prefer over HTML reference. Scopes are ALTERNATIVES (any one suffices), so
   coverage is an intersection. The My Business documents declare no scopes.
 - **Google Tag Manager** keeps risky administration outside the grant: methods needing container
-  deletion or account/user management carry `scope_gap`, and those scopes are never requested.
+  deletion or account/user management stay listed, and those scopes are never requested.
 - **Google Ads is a resource list, not a route list.** One endpoint (`googleAds:searchStream`)
   answers every read; entries share a path and differ in `input.note` and `docs_url`.
 - These routes need an id belonging to the connected business, so they carry no `test_request` and
@@ -892,8 +905,7 @@ back after every run and verified rows are skipped, so an interrupted run resume
 
 - **A missing price reads as free and silently disables `--budget`.** Where a provider states the
   charge in its response (DataForSEO), a row no rate card prices is priced at it when verified
-  (`price` with `provenance: {source: observed}`), which budgets the next run. `observed_time` is
-  measured wall-clock, never read from the body (a provider's `time` field may be a timestamp).
+  (`price` with `provenance: {source: observed}`), which budgets the next run.
 - **Spend accounting assumes per-success billing.** On a per-call provider compare the printed
   balance delta with the estimate before trusting a large run.
 - **Respect per-route rate limits**, not just the account-wide one: a same-route retry must wait
@@ -923,6 +935,10 @@ endpoint, on `/catalog/endpoints/{id}` for the endpoint **and every sibling**, b
 where the choice is made. Endpoint detail lists the routed sibling first, then siblings callable on
 treg's key with approved hub tools, then siblings that need another credential.
 
+Call counts leave the server only as bands (`stats.banded`), on every open answer and page: exact ones,
+summed over the catalog, are the registry's whole traffic. Rank and weight on the exact observation
+first; a client that orders by use reads `usage_rank`.
+
 `TREG_ROUTE_PROVIDER_SAMPLE_PCT` admits a shared-key provider into routed plans for a percentage of
 questions, hashed so a retry gets the same decision. It gates eligibility only; direct calls and a
 team's own key are unaffected.
@@ -938,9 +954,21 @@ team's own key are unaffected.
   It decodes one endpoint at a time: the window's samples held together take hundreds of megabytes,
   and glibc keeps what a pool thread frees in that thread's own heap.
 - **Late terminal evidence** marks its endpoint-day dirty in the same transaction as the audit
-  update, and the worker re-folds that day. An async endpoint publishes only when every day is
-  reconciled: one untrustworthy day suppresses its whole observation, because dropping the day
-  would bias the rate.
+  update, and the worker re-folds that day, slice by slice, replacing the published bucket only
+  when the whole day is counted (the docstring of `application/catalog_stats.py`). An async endpoint
+  publishes only when every day is reconciled: one untrustworthy day suppresses its whole
+  observation, because dropping the day would bias the rate.
+- **The days can be counted in ClickHouse instead** (`TREG_CATALOG_STATS_SOURCE`, off by default), from
+  the table [old calls](old-calls.md) are read from. A run counts whole days again and stores them
+  through `catalog_stats.replace_day`; readers still read only this database. The rules are not
+  repeated in SQL: ClickHouse groups calls that are alike in all that decides, and `Tally.count`
+  judges a group. Counting a day again makes it follow today's catalog rules and lose the calls of a
+  deleted team, and a late async result counts once the copy has it, up to about a day later. The
+  fold's cursor is kept and never passes a day that is not counted to its end, so the fold goes on from
+  there when the setting goes back. That needs a copy made in the order of the ids. A day with stored
+  calls and none in the copy is kept; the run fails if the position would pass it and `callrecord`
+  still has calls of it (without them their teams were deleted). `caught_up_at` is the time of the copy's newest call, so a copy that
+  stands still ages out as a stopped fold does; a registry with no call for `STALE_AFTER_S` looks the same.
 - **Merging days weights each day's latency sample by its calls**, or the window's p95 would be the
   quiet days'. `tests/test_catalog_stats_refresh.py` holds fold and SQL equal.
 - **Routed cost per hit** (`stats.routed_costs`) is a sample-based estimate (audit sheds rows under
@@ -972,6 +1000,15 @@ team's own key are unaffected.
   never the body's text, because a provider may echo the request. It counts against the endpoint; the same status without it stays the caller's, and a
   team's own key is never marked for a key refusal.
 - **A treg refusal is not evidence**: rows with `refused_by` never reached the provider.
+- **A provider's 429 on treg's own key is recorded, not published.** A tool that refuses calls under
+  its rate limit looks as reliable as one that answers them, because a 429 decides nothing. The fold
+  counts these answers (`stats.refused_by_provider`; never a team's own key, a treg refusal or a task
+  poll) in `EndpointDayStat.limited`, at most `REFUSAL_HOUR_CAP` per team and hour.
+  `stats.refusals` keeps only days with `MIN_REFUSED_TEAMS` teams and the last
+  `REFUSAL_WINDOW_DAYS`, so one team's burst does not count and a tool recovers after the refusals
+  stop. `stats.with_refusals` is the score with them. No reader uses it: search order, routing and
+  every page keep the published score. `treg-worker catalog refusals` prints both scores for the
+  tools and jobs that would move.
 - **Below `MIN_SAMPLES` decided calls only the count is published**: caller 4xxs cannot lift a rate
   into view, and on a quiet endpoint a rate could expose one team's outcome.
 - **Sample size is always visible**, so `100% (8)` cannot beat `99% (121)` by looking rounder.
@@ -981,7 +1018,10 @@ team's own key are unaffected.
   enforces it.
 - **Hit rate** is the adapter's verdict on a completed result. Older synchronous per-success rows
   read a 2xx that cost nothing as a miss; async endpoints use only the terminal verdict, since a
-  found async result can cost zero credits.
+  found async result can cost zero credits. A tool whose miss is an error status, with no verified
+  adapter and no reported charge, has a `hit` on its misses only, so `results.hit_source` rates it by
+  its own `outcome`, or not at all when the row cannot tell an empty 2xx and its price does not
+  count every 2xx as a find. To give such a tool a rate, declare `miss.ok_when`.
 - **`miss` and `not_found` ride on the endpoint row**: a miss status means "asked and answered: no
   result"; `not_found` means the target does not exist, so every other provider can only find the
   same nothing and a routed call ends. Annotate only what the wire has demonstrated; `route.py`
@@ -1051,8 +1091,9 @@ agent-facing contract is `src/treg/web/skill.md`, and each header's exact behavi
 - **The routed row** (`routing/synthetic.py`) is generated for every capability with at least two
   verified children, never hand-written. A contract with `single_provider: true` gets one from a
   single child: callers hold a stable id and row shape, and a second provider joins behind them. When any child bills an answer treg judges a miss, the row
-  discloses billed misses and quotes no single price: a $0 floor read as free to an agent that then paid for
-  hundreds of billed misses. When only some children do, the note names them, and the endpoint's own
+  discloses billed misses. If one bills it in full, the row quotes no single price: a $0 floor read as free to an
+  agent that then paid for hundreds of billed misses. A miss that costs only what the provider metered
+  (`bill.miss: metered`) keeps the quoted price. When only some children do, the note names them, and the endpoint's own
   detail returns them as `miss_billed_by` (`store._charging_on_miss`): the children the note counts,
   so one priced at $0 is left out.
 
@@ -1114,6 +1155,13 @@ agent-facing contract is `src/treg/web/skill.md`, and each header's exact behavi
   included. treg's own transient team-level
   refusals are skipped without spending the error allowance; balance and spend-cap refusals end the
   call, with the answer already paid for when there is one.
+- **Error allowance**: up to `MAX_ERROR_FALLBACKS` providers are asked after a failure, one fewer
+  once the walk has run `ERROR_WALK_S`: vendors that share an upstream fail together and fast, so
+  the last one is asked, while a walk of timeouts gets no longer. A request that
+  `MAX_ERROR_FALLBACKS` providers rejected with a 4xx goes no further. The arena keeps its own bound.
+- **A continued page (`cursor`) is asked again once** of the provider that issued the cursor, since
+  no other can read it, when that provider timed out or failed; never after a 429, a refusal of the
+  request or of the key, or an answer over the read bound, nor while its health verdict is failing.
 - **An answer already paid for is returned** (`kept` in `_run_routed`): when a refusal, a later
   child's `not_found` or the end of the plan stops the walk, the call returns the first answer kept
   as weak, unconfirmed, undecided, off-domain, another company's or emptied by filters. A list that
@@ -1291,9 +1339,11 @@ PII IS THE HARD RULE. This repo is public and every captured example ships in it
 
 1. **No named private individuals.** A contact-lookup route stays in the catalog but is marked
    `untestable:` with the reason and carries NO `test_request`, so a re-verify cannot re-capture it.
-   No captured person response is stored. A routing adapter may use a hand-sanitized structural
-   fixture only when its contact values use reserved fake domains/numbers, the verifier cannot
-   refresh it, and separate live evidence establishes the mapped fields.
+   No captured person response is stored. The exception is a made-up person the provider keeps on
+   its live API for tests: that lookup is verified and its answer stored like any other. A routing
+   adapter may use a hand-sanitized structural fixture only when its contact values use reserved
+   fake domains/numbers, the verifier cannot refresh it, and separate live evidence establishes the
+   mapped fields.
 2. **No third-party PII riding along.** Sweep every example for email- and phone-shaped strings
    inside unrelated payloads (descriptions, reviews) and mask anything that is not a business
    contact.

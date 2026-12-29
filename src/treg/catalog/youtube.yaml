@@ -34,7 +34,6 @@ defaults:
 endpoints:
   - id: youtube.youtube.channel.profile
     capability: youtube.channel.profile
-    platform: youtube
     scope: own_account
     method: GET
     path: /youtube/v3/channels
@@ -61,7 +60,6 @@ endpoints:
 
   - id: youtube.youtube.channel.videos
     capability: youtube.channel.videos
-    platform: youtube
     scope: own_account
     method: GET
     path: /youtube/v3/search
@@ -95,7 +93,6 @@ endpoints:
     # its public videos, and reading a playlist costs 1 unit against search.list's 100. Use this
     # unless you specifically need private/unlisted videos or a non-chronological order.
     capability: youtube.channel.videos
-    platform: youtube
     scope: any_account
     method: GET
     path: /youtube/v3/playlistItems
@@ -120,7 +117,6 @@ endpoints:
     # any_account: videos.list serves ANY public video id once you hold a token — the OAuth
     # credential authenticates the caller, it does not restrict which video can be read.
     capability: youtube.video.detail
-    platform: youtube
     scope: any_account
     method: GET
     path: /youtube/v3/videos
@@ -145,7 +141,6 @@ endpoints:
 
   - id: youtube.youtube.video.comments
     capability: youtube.video.comments
-    platform: youtube
     scope: any_account
     method: GET
     path: /youtube/v3/commentThreads
@@ -170,7 +165,6 @@ endpoints:
 
   - id: youtube.youtube.search.videos
     capability: youtube.search.videos
-    platform: youtube
     scope: any_account
     method: GET
     path: /youtube/v3/search
@@ -213,7 +207,6 @@ endpoints:
     added: '2026-07-28'
     kind: action
     capability: youtube.video.upload
-    platform: youtube
     scope: own_account
     method: POST
     path: /upload/youtube/v3/videos
@@ -241,7 +234,6 @@ endpoints:
     added: '2026-07-28'
     kind: action
     capability: youtube.video.thumbnail.set
-    platform: youtube
     scope: own_account
     method: POST
     path: /upload/youtube/v3/thumbnails/set

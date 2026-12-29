@@ -10,7 +10,6 @@ limits: "Search and Fetch allow 10 requests/second per organization. Research po
 endpoints:
   - id: linkup.web.search
     capability: web.search
-    platform: web
     domain: search
     scope: any_account
     method: POST
@@ -106,7 +105,6 @@ endpoints:
 
   - id: linkup.web.fetch
     capability: web.extract
-    platform: web
     domain: extract
     scope: any_account
     method: POST
@@ -158,7 +156,6 @@ endpoints:
 
   - id: linkup.web.fetch.structured
     capability: web.extract.structured
-    platform: web
     domain: extract
     scope: any_account
     method: POST
@@ -211,7 +208,6 @@ endpoints:
 
   - id: linkup.web.answer
     capability: web.answer
-    platform: web
     domain: answer
     scope: any_account
     method: POST
@@ -268,7 +264,6 @@ endpoints:
   - id: linkup.web.answer.status
     kind: utility
     capability: web.answer.status
-    platform: web
     domain: answer
     scope: any_account
     method: GET

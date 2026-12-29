@@ -48,7 +48,6 @@ endpoints:
       ignore_paths: ["data.verification.date", "data.sources[*].extracted_on", "data.sources[*].last_seen_on"]
     domain: people
     capability: people.email.find
-    platform: people
     scope: any_account
     method: GET
     path: /v1/email-finder
@@ -89,7 +88,6 @@ endpoints:
       ignore_paths: ["data.verification.date", "data.sources[*].extracted_on", "data.sources[*].last_seen_on"]
     domain: people
     capability: people.email.find
-    platform: people
     scope: any_account
     method: GET
     path: /v1/linkedin
@@ -124,7 +122,6 @@ endpoints:
   - id: tomba.people.email.find.author
     domain: people
     capability: people.email.find
-    platform: people
     scope: any_account
     method: GET
     path: /v1/author-finder
@@ -155,7 +152,6 @@ endpoints:
   - id: tomba.people.email.verify
     domain: people
     capability: people.email.verify
-    platform: people
     scope: any_account
     method: GET
     path: /v1/email-verifier
@@ -188,7 +184,6 @@ endpoints:
   - id: tomba.people.enrich
     domain: people
     capability: people.enrich
-    platform: people
     scope: any_account
     method: GET
     path: /v1/enrich
@@ -223,7 +218,6 @@ endpoints:
   - id: tomba.people.enrich.profile
     domain: people
     capability: people.enrich
-    platform: people
     scope: any_account
     method: GET
     path: /v1/people/find
@@ -260,7 +254,6 @@ endpoints:
     people_data: true
     domain: companies
     capability: companies.enrich
-    platform: companies
     scope: any_account
     method: GET
     path: /v1/companies/find
@@ -295,7 +288,6 @@ endpoints:
   - id: tomba.people.enrich.combined
     domain: people
     capability: people.enrich
-    platform: people
     scope: any_account
     method: GET
     path: /v1/combined/find
@@ -330,7 +322,6 @@ endpoints:
   - id: tomba.people.phone.find
     domain: people
     capability: people.phone.find
-    platform: people
     scope: any_account
     method: GET
     path: /v1/phone-finder
@@ -376,7 +367,6 @@ endpoints:
   - id: tomba.companies.phone.find
     domain: companies
     capability: companies.phone.find
-    platform: companies
     scope: any_account
     method: GET
     path: /v1/phone-finder
@@ -400,7 +390,6 @@ endpoints:
   - id: tomba.people.phone.verify
     domain: people
     capability: people.phone.verify
-    platform: people
     scope: any_account
     method: GET
     path: /v1/phone-validator
@@ -434,7 +423,6 @@ endpoints:
   - id: tomba.companies.emails.list
     domain: companies
     capability: companies.emails.list
-    platform: companies
     scope: any_account
     method: GET
     path: /v1/domain-search
@@ -478,7 +466,6 @@ endpoints:
   - id: tomba.companies.emails.count
     domain: companies
     capability: companies.emails.count
-    platform: companies
     scope: any_account
     method: GET
     path: /v1/email-count
@@ -508,7 +495,6 @@ endpoints:
   - id: tomba.companies.email_pattern
     domain: companies
     capability: companies.email_pattern
-    platform: companies
     scope: any_account
     method: GET
     path: /v1/email-format
@@ -540,7 +526,6 @@ endpoints:
   - id: tomba.companies.emails.locations
     domain: companies
     capability: companies.emails.locations
-    platform: companies
     scope: any_account
     method: GET
     path: /v1/location
@@ -570,7 +555,6 @@ endpoints:
   - id: tomba.people.email.sources
     domain: people
     capability: people.email.sources
-    platform: people
     scope: any_account
     method: GET
     path: /v1/email-sources
@@ -602,7 +586,6 @@ endpoints:
   - id: tomba.companies.tech_stack
     domain: companies
     capability: companies.tech_stack
-    platform: companies
     scope: any_account
     method: GET
     path: /v1/technology
@@ -627,7 +610,6 @@ endpoints:
   - id: tomba.companies.similar
     domain: companies
     capability: companies.similar
-    platform: companies
     scope: any_account
     method: GET
     path: /v1/similar
@@ -660,7 +642,6 @@ endpoints:
   - id: tomba.companies.search.suggestions
     domain: companies
     capability: companies.search
-    platform: companies
     scope: any_account
     method: GET
     path: /v1/domain-suggestions
@@ -685,7 +666,6 @@ endpoints:
   - id: tomba.companies.search.reveal
     domain: companies
     capability: companies.search
-    platform: companies
     scope: any_account
     method: POST
     path: /v1/reveal/search
@@ -725,7 +705,6 @@ endpoints:
   - id: tomba.web.domain.disposable
     domain: web
     capability: web.domain.disposable
-    platform: web
     scope: any_account
     method: GET
     path: /v1/domain-status
@@ -755,7 +734,6 @@ endpoints:
     kind: account
     domain: account
     capability: account.usage
-    platform: account
     scope: own_account
     method: GET
     path: /v1/usage
@@ -784,7 +762,6 @@ endpoints:
     kind: account
     domain: account
     capability: account.rate_limits
-    platform: account
     scope: own_account
     method: GET
     path: /v1/rate-limits
@@ -813,7 +790,6 @@ endpoints:
     kind: account
     domain: account
     capability: account.logs
-    platform: account
     scope: own_account
     method: GET
     path: /v1/logs

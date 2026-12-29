@@ -9,7 +9,6 @@ cache: forbidden
 endpoints:
   - id: leadocean.people.enrich
     capability: people.enrich
-    platform: people
     domain: contacts
     scope: any_account
     method: POST
@@ -51,7 +50,6 @@ endpoints:
     docs_url: https://leadocean.io/docs/enrich
   - id: leadocean.companies.enrich
     capability: companies.enrich
-    platform: companies
     domain: companies
     scope: any_account
     method: POST
@@ -90,7 +88,6 @@ endpoints:
     docs_url: https://leadocean.io/docs/company
   - id: leadocean.people.search
     capability: people.search
-    platform: people
     domain: search
     scope: any_account
     method: GET
@@ -132,7 +129,6 @@ endpoints:
     docs_url: https://leadocean.io/docs/search
   - id: leadocean.companies.search
     capability: companies.search
-    platform: companies
     domain: search
     scope: any_account
     method: GET
@@ -172,7 +168,6 @@ endpoints:
     docs_url: https://leadocean.io/docs/search
   - id: leadocean.people.search.count
     capability: people.search.count
-    platform: people
     domain: search
     scope: any_account
     method: GET
@@ -212,7 +207,6 @@ endpoints:
     docs_url: https://leadocean.io/docs/search
   - id: leadocean.companies.count
     capability: companies.search.count
-    platform: companies
     domain: search
     scope: any_account
     method: GET
@@ -244,7 +238,6 @@ endpoints:
     docs_url: https://leadocean.io/docs/search
   - id: leadocean.people.email.find.work
     capability: people.email.find
-    platform: people
     domain: contacts
     scope: any_account
     method: GET
@@ -282,7 +275,6 @@ endpoints:
     docs_url: https://leadocean.io/docs/contact
   - id: leadocean.people.email.find.personal
     capability: people.email.find.personal
-    platform: people
     domain: contacts
     scope: any_account
     method: GET
@@ -321,7 +313,6 @@ endpoints:
     docs_url: https://leadocean.io/docs/contact
   - id: leadocean.people.phone.find
     capability: people.phone.find
-    platform: people
     domain: contacts
     scope: any_account
     method: GET
@@ -358,7 +349,6 @@ endpoints:
     docs_url: https://leadocean.io/docs/contact
   - id: leadocean.people.reverse
     capability: people.enrich
-    platform: people
     domain: contacts
     scope: any_account
     method: GET
@@ -388,7 +378,6 @@ endpoints:
     docs_url: https://leadocean.io/docs/contact
   - id: leadocean.companies.people
     capability: people.search
-    platform: people
     domain: search
     scope: any_account
     method: GET

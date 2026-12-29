@@ -493,6 +493,7 @@ _UNRECORDED_SIGNATURE = {
     "diffbot", "exa", "fiber-ai", "finnhub", "justoneapi",
     "sumble",  # exhaustion not forced; no overflow route claimed
     "harvestapi",  # wallet exhaustion unobserved; no overflow route
+    "theswarm",  # plan credits with overage; no out-of-credit answer documented or observed
     "upspring",  # overage billed at month end; no out-of-credit answer documented or observed
     "quickenrich",  # subscription exhaustion not observed; do not spend the trial to force it
     "dropleads",  # free trial was not exhausted; no provider-specific 402 body recorded
@@ -537,6 +538,7 @@ _UNRECORDED_SIGNATURE = {
     "enrichlayer",  # PAYG auto top-up remains funded; the docs name 403 but not its response body
     "theirstack",  # funded API credits remain; the documented 402 body was not observed
     "forager",  # funded plan credits remain; the out-of-credits answer is undocumented and unobserved
+    "everyinfra",  # Empty-account response unobserved.
     "airscale",  # credits remain; the docs give one 403 for no credits and no access, its body unobserved
 
     "serpapi", "spyfu", "tiingo", "tikhub", "twelvedata",

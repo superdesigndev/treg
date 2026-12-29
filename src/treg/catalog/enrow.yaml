@@ -11,7 +11,6 @@ endpoints:
     added: '2026-10-28'
     domain: contacts
     capability: people.email.find
-    platform: people
     scope: any_account
     method: POST
     path: /email/find/single
@@ -39,7 +38,7 @@ endpoints:
       currency: credit
       per: 1
       unit: call
-      note: The terminal credits_used settles found and missed searches. A name-and-domain hit used one credit and a miss zero; a nonexistent LinkedIn profile also used zero. A miss costs a fraction of a credit while an account's success rate stays below 12% over at least 10,000 searches in 7 days, and credits_used reports it. One credit is the maximum for a single email find, including a LinkedIn lookup.
+      note: The terminal credits_used settles found and missed searches. A hit used one credit. A miss, from a name and company or from a LinkedIn profile, used zero or 0.125 credit. A miss costs a fraction of a credit while an account's success rate stays below 12% over at least 10,000 searches in 7 days, and credits_used reports it. One credit is the maximum for a single email find, including a LinkedIn lookup.
     provenance:
       source: observed
       source_url: https://docs.enrow.io/api-reference/email-finder/get-single-result
@@ -58,7 +57,6 @@ endpoints:
     kind: utility
     domain: contacts
     capability: people.email.find
-    platform: people
     scope: any_account
     method: GET
     path: /email/find/single
@@ -83,7 +81,6 @@ endpoints:
     added: '2026-10-28'
     domain: contacts
     capability: people.email.verify
-    platform: people
     scope: any_account
     method: POST
     path: /email/verify/single
@@ -127,7 +124,6 @@ endpoints:
     kind: utility
     domain: contacts
     capability: people.email.verify
-    platform: people
     scope: any_account
     method: GET
     path: /email/verify/single
@@ -152,7 +148,6 @@ endpoints:
     added: '2026-10-28'
     domain: contacts
     capability: people.phone.find
-    platform: people
     scope: any_account
     method: POST
     path: /phone/single
@@ -198,7 +193,6 @@ endpoints:
     kind: utility
     domain: contacts
     capability: people.phone.find
-    platform: people
     scope: any_account
     method: GET
     path: /phone/single

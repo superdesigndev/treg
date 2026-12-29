@@ -53,7 +53,6 @@ from ..phones import calling_code
 from .call import segment_lookup
 
 SCHEMA_VERSION = 1
-ANALYTICS_MODES = ("key", "value", "skip")
 
 # Every column, always present (None when unknown), so one Iceberg schema fits every event.
 COLUMNS = (

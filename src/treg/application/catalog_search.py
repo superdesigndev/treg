@@ -176,7 +176,7 @@ async def judged_request_matches(text: str, cat: catalog_store.Catalog, provider
     judge request on the search's budget, the page `serve` lays out, with no hub rows and no
     observed stats. Only for a text of REQUEST_JUDGE_WORDS words or more, only while the search
     judge runs (`v2_on`), and only within the caller's judged-search cap
-    (`_judge_cap` on `cap_key`, shared with search; its session is closed before the judge). The
+    (`judge_cap` on `cap_key`, shared with search; its session is closed before the judge). The
     judging is bounded by the embedding's and the judge's timeouts together. Empty when it did not
     run or gave no rows (capped, abstained, timed out, failed, kept nothing); the caller then runs
     the word search. Never raises."""
@@ -184,7 +184,7 @@ async def judged_request_matches(text: str, cat: catalog_store.Catalog, provider
         return []
     s = get_settings()
     try:
-        if not await _judge_cap(cap_key, atomic=True):
+        if not await judge_cap(cap_key, atomic=True):
             return []
         return await asyncio.wait_for(_judge_request(text, cat, provider_display, limit),
                                       float(s.typesafe_timeout_s) + float(s.find_embed_timeout_s))
@@ -378,11 +378,18 @@ def serve(found: find.Found, cat: catalog_store.Catalog, limit: int, *, hub: Row
     return None
 
 
-async def _judge_cap(key: str, *, atomic: bool = False) -> bool:
-    """One caller's judged searches this hour, within `search_judge_max_per_caller_hour`. Its own
-    session, closed here. `atomic` counts every concurrent check of the key (`rate_check`)."""
+def judge_cap_key(org_id: int | None, email: str | None, client_ip: str | None) -> str:
+    """Unresolved callers are capped by address when available and share a fallback bucket
+    otherwise. Rotating an unrecognized token does not give a caller a fresh cap."""
+    unresolved = f"ip:{client_ip}" if client_ip and client_ip != "?" else UNRESOLVED
+    return identity_key(org_id, email) or unresolved
+
+
+async def judge_cap(key: str, *, ns: str = RATE_NS, atomic: bool = False) -> bool:
+    """One caller's judged requests of kind `ns` this hour, within `search_judge_max_per_caller_hour`.
+    Its own session, closed here. `atomic` counts every concurrent check of the key (`rate_check`)."""
     async with session_maker() as db:
-        ok = await ratestore.rate_check(db, RATE_NS, [(key, int(get_settings().search_judge_max_per_caller_hour))],
+        ok = await ratestore.rate_check(db, ns, [(key, int(get_settings().search_judge_max_per_caller_hour))],
                                         RATE_WINDOW_S, atomic=atomic)
         await db.commit()
     return ok
@@ -425,8 +432,8 @@ def v2_on() -> bool:
 
 async def search(query: str, limit: int, *, cat: catalog_store.Catalog, source: str, caller: Caller,
                  observed: Observed, identify: Identify, provider_display=lambda s: s,
-                 client_ip: str | None = None) -> Page:
-    """The page this caller sees, recorded. The lexical page first; while v2 runs, the job-first
+                 client_ip: str | None = None, task: str | None = None) -> Page:
+    """The page this caller sees, recorded, with the caller's `task` when it gave one. The lexical page first; while v2 runs, the job-first
     answer over it - whatever that does, the result is a page. A served v2 answer files a miss when
     it is a gap, or when it fell back to an empty lexical page."""
     hub = await _hub_rows(query, cat, caller)
@@ -439,10 +446,7 @@ async def search(query: str, limit: int, *, cat: catalog_store.Catalog, source: 
 
     org_id, email = await identify()
     lexical_total = page.total
-    # Unresolved callers are capped by address when available and share a fallback bucket
-    # otherwise. Rotating an unrecognized token does not give a caller a fresh cap.
-    unresolved = f"ip:{client_ip}" if client_ip and client_ip != "?" else UNRESOLVED
-    if not await _judge_cap(identity_key(org_id, email) or unresolved):
+    if not await judge_cap(judge_cap_key(org_id, email, client_ip)):
         # past the cap no judge runs for this caller this hour: the lexical page, recorded as such
         # (a search is not metered; this is the bound on what one can spend)
         page.verdict, page.reason = find.KEYWORD, RATE_LIMITED
@@ -459,7 +463,7 @@ async def search(query: str, limit: int, *, cat: catalog_store.Catalog, source: 
         page.log = dict(baseline_total=lexical_total, **fields,
                         shown=find.shown_rows([ep for ep, _ in page.rows], find.row_owner(page.verdict or "")))
     audit.record_search(query=query.strip(), source=source, org_id=org_id, user_email=email,
-                        search_id=page.search_id, **page.log)
+                        search_id=page.search_id, task=task, **page.log)
     if page.verdict == find.NONE or (page.verdict == find.KEYWORD and page.lexical_empty):
         audit.record_search_miss(query=query.strip(), source=source, engine="v2",
                                  reason=find.miss_reason(page.verdict, page.reason))

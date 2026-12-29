@@ -14,7 +14,6 @@ endpoints:
   - id: twelvedata.quote
     domain: stocks
     capability: stocks.quote.live
-    platform: stocks
     scope: any_account
     method: GET
     path: /quote
@@ -40,7 +39,6 @@ endpoints:
   - id: twelvedata.time-series
     domain: stocks
     capability: stocks.eod.history
-    platform: stocks
     scope: any_account
     method: GET
     path: /time_series
@@ -69,7 +67,6 @@ endpoints:
   - id: twelvedata.price
     domain: stocks
     capability: stocks.quote.live
-    platform: stocks
     scope: any_account
     method: GET
     path: /price
@@ -94,7 +91,6 @@ endpoints:
   - id: twelvedata.symbol.search
     domain: stocks
     capability: stocks.tickers.search
-    platform: stocks
     scope: any_account
     method: GET
     path: /symbol_search

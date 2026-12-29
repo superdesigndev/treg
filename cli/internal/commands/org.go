@@ -38,11 +38,12 @@ func orgCreateCmd(env *Env) *cobra.Command {
 		if err != nil {
 			return err
 		}
-		r, err := env.createTeam(env.Client(), args[0], code)
+		save := os.Getenv("TREG_TOKEN") == ""
+		r, err := env.createTeam(env.Client(), args[0], code, save)
 		if err != nil {
 			return err
 		}
-		if r.Status == 200 && !env.JSON {
+		if r.Status == 200 && save && !env.JSON {
 			p := env.Colors()
 			fmt.Fprintf(os.Stderr, "  %sactive team is now%s %s   %s(switch back: treg org use <slug>)%s\n",
 				p.Muted, p.Reset, env.Cfg.ActiveOrg, p.Muted, p.Reset)
@@ -64,7 +65,15 @@ func orgLsCmd(env *Env) *cobra.Command {
 			return env.Out.Show(r)
 		}
 		active := env.EffectiveOrg()
-		for _, o := range responseList(r) {
+		rows := responseList(r)
+		for _, o := range rows {
+			row, _ := o.(*ojson.Object)
+			if row.Value("active") == true {
+				active = row.String("slug")
+				break
+			}
+		}
+		for _, o := range rows {
 			row, _ := o.(*ojson.Object)
 			slug := ojson.Text(row.Value("slug"))
 			mark, tail := " ", ""
@@ -78,65 +87,72 @@ func orgLsCmd(env *Env) *cobra.Command {
 	return cmd
 }
 
+// A previous slug is absent from /orgs. Accept a replacement only when
+// the registry returns a key pinned to one of the listed teams.
+func (key teamKey) matches(target string, slugs []string) bool {
+	if key.org == target {
+		return slugs == nil || slices.Contains(slugs, target)
+	}
+	return !slices.Contains(slugs, target) && slices.Contains(slugs, key.org) &&
+		tokenClaim(key.token, "scp") == "team" && tokenClaim(key.token, "org") == key.org
+}
+
 func orgUseCmd(env *Env) *cobra.Command {
 	cmd := leaf("use <slug>", "Switch the active team (used by later commands).", "treg org use superdesign")
 	cmd.Args = cobra.ExactArgs(1)
 	cmd.RunE = func(_ *cobra.Command, args []string) error {
+		if os.Getenv("TREG_TOKEN") != "" {
+			return output.Fail("TREG_TOKEN is set and overrides your saved login. Unset it before running `treg org use`.")
+		}
 		slug := args[0]
 		cfg := env.Cfg
-		// Validate before saving: a mistyped slug would otherwise be stored and fail every later
-		// command with the registry's bare "choose an org".
-		var slugs []string
-		verified := false
 		c := env.Client()
+		var slugs []string
 		r, err := c.Do(api.Request{Path: "/orgs"})
 		if err == nil && r.Status == 200 {
-			verified = true
+			slugs = []string{}
 			for _, o := range responseList(r) {
 				row, _ := o.(*ojson.Object)
-				if v, ok := row.Get("slug"); ok {
-					slugs = append(slugs, ojson.Text(v))
-				} else {
-					slugs = append(slugs, "")
-				}
+				slugs = append(slugs, row.String("slug"))
 			}
 			slices.Sort(slugs)
-		} else if err == nil {
-			if refusal := tokenRefused(r); refusal != nil {
-				return refusal.activeKeyError(" Active team unchanged.")
-			}
-		}
-		if verified {
-			if !slices.Contains(slugs, slug) {
-				teams := strings.Join(slugs, ", ")
-				if teams == "" {
-					teams = "(none)"
-				}
-				return output.Fail("you're not a member of %s - your teams: %s\nsee `treg org ls`; active org unchanged.", quote(slug), teams)
-			}
 		} else {
+			if err == nil {
+				if refusal := tokenRefused(r); refusal != nil {
+					return refusal.activeKeyError(" Active team unchanged.")
+				}
+			}
 			errln("warning: could not verify the team against the registry")
 		}
+		missing := slugs != nil && !slices.Contains(slugs, slug)
+		notMember := func() error {
+			teams := cmp.Or(strings.Join(slugs, ", "), "(none)")
+			return output.Fail("you're not a member of %s - your teams: %s\nsee `treg org ls`; active org unchanged.", quote(slug), teams)
+		}
 		if cfg.Identity {
-			// A team's Default key and another active team are an unusable pair, so the exchange
-			// must succeed before either local value changes.
-			token, failure := defaultTokenForOrg(c, slug, nil)
+			key, failure := defaultTokenForOrg(c, slug, nil)
 			if failure != nil {
 				if failure.status == 401 {
 					return failure.activeKeyError(" Active team unchanged.")
 				}
-				return output.Fail("could not switch to %s: %s. Active team unchanged.", quote(slug), failure.detail)
+				if missing && failure.status == 200 && failure.hint == "" {
+					return notMember()
+				}
+				return output.Fail("could not switch to %s: %s. Active team unchanged.%s", quote(slug), failure.detail, failure.advice())
 			}
-			cfg.Token, cfg.ActiveOrg = token, slug
+			if !key.matches(slug, slugs) {
+				return output.Fail("could not switch to %s: the registry returned a different team. Active team unchanged.", quote(slug))
+			}
+			cfg.Token, cfg.ActiveOrg = key.token, key.org
+		} else if missing {
+			return notMember()
 		} else if cfg.ActiveOrg != slug {
-			// An Additional or Agent key is fixed to its membership: it may confirm that team, never
-			// switch.
 			return output.Fail("this key cannot switch teams; run `treg login` as a human first. Active team unchanged.")
 		}
 		if err := env.Save(); err != nil {
 			return err
 		}
-		outln("active org: " + slug)
+		outln("active org: " + cfg.ActiveOrg)
 		return nil
 	}
 	return cmd
@@ -348,6 +364,9 @@ func promptToolAccess(names []string, line func(string) (string, error),
 // purpose, but its token is one membership, so /auth/me names the one team it could mean. With
 // strict, an invalid token is reported here rather than as a bare "no active org".
 func (e *Env) activeOrg(c *api.Client, strict bool) (*orgRow, error) {
+	if me := e.verified; me != nil && me.OrgID > 0 {
+		return &orgRow{OrgID: me.OrgID, Slug: me.Org, Role: me.Role}, nil
+	}
 	rows, err := e.orgRows(c, strict)
 	if err != nil {
 		return nil, err
@@ -361,7 +380,7 @@ func (e *Env) activeOrg(c *api.Client, strict bool) (*orgRow, error) {
 	}
 	var body map[string]any
 	_ = json.Unmarshal(me.Body, &body)
-	if me.Status == 200 {
+	if me.Status == 200 && (e.requestedOrg() == "" || str(body["org"]) == e.EffectiveOrg()) {
 		if id := orgIDOf(body["org_id"]); id != 0 {
 			return &orgRow{OrgID: id, Slug: str(body["org"]), Role: str(body["role"])}, nil
 		}
@@ -437,16 +456,16 @@ func responseList(r *api.Response) []any {
 	return nil
 }
 
-// createTeam creates a team the signed-in person owns and makes it active, saving its Default key.
+// createTeam saves the new Default key only for a persistent login.
 // The affiliate code is the one given, else the one `treg login --ref` saved, else TREG_REF.
-func (e *Env) createTeam(c *api.Client, name, ref string) (*api.Response, error) {
+func (e *Env) createTeam(c *api.Client, name, ref string, save bool) (*api.Response, error) {
 	code := cmp.Or(ref, pendingRef())
 	body := ojson.Ordered("name", name)
 	if code != "" {
 		body = ojson.Ordered("name", name, "ref", code)
 	}
 	r, err := e.do(c, api.Request{Method: "POST", Path: "/orgs", Body: ojson.Compact(body), Header: jsonHeader})
-	if err != nil || r.Status != 200 {
+	if err != nil || r.Status != 200 || !save {
 		return r, err
 	}
 	forgetRef()

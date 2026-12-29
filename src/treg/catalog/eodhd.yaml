@@ -16,7 +16,6 @@ endpoints:
   - id: eodhd.eod
     domain: stocks
     capability: stocks.eod.history
-    platform: stocks
     scope: any_account
     method: GET
     path: /eod/{symbol}
@@ -45,7 +44,6 @@ endpoints:
   - id: eodhd.real-time
     domain: stocks
     capability: stocks.quote.live
-    platform: stocks
     scope: any_account
     method: GET
     path: /real-time/{symbol}
@@ -71,7 +69,6 @@ endpoints:
   - id: eodhd.exchanges
     domain: stocks
     capability: stocks.exchanges.list
-    platform: stocks
     scope: any_account
     method: GET
     path: /exchanges-list/

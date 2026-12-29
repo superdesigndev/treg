@@ -91,12 +91,15 @@ agentIcon(icon){ if(icon.startsWith('/')) return icon;  // bundled under /logos 
     agentIconInv(icon){ if(icon.startsWith('/')) return icon;
       return 'https://unpkg.com/@lobehub/icons-static-png@latest/'+(this.theme==='dark'?'light':'dark')+'/'+icon+'.png'; },
 async copyStart(text, tag){
+      const live=this.ticket('startCopy');
       this.startCopyError=''; this.startCopied='';
       try {
         await navigator.clipboard.writeText(text);
+        if(!live()) return;
         this.startCopied=tag;
-        setTimeout(()=>{ if(this.startCopied===tag) this.startCopied=''; },1400);
+        setTimeout(()=>{ if(live()) this.startCopied=''; },1400);
       } catch(_) {
+        if(!live()) return;
         this.startCopyError='Could not copy. Select the text and copy it manually. For an API key, choose Show key first.';
       }
     },

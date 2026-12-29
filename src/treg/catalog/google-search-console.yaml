@@ -25,7 +25,6 @@ pricing_url: https://developers.google.com/webmaster-tools/limits  # Free; the c
 endpoints:
   - id: google-search-console.performance
     capability: search-console.performance
-    platform: search-console
     scope: own_account
     method: POST
     path: /webmasters/v3/sites/{siteUrl}/searchAnalytics/query
@@ -60,7 +59,6 @@ endpoints:
 
   - id: google-search-console.sites
     capability: search-console.sites
-    platform: search-console
     scope: own_account
     method: GET
     path: /webmasters/v3/sites
@@ -81,7 +79,6 @@ endpoints:
 
   - id: google-search-console.url_inspection
     capability: search-console.url_inspection
-    platform: search-console
     scope: own_account
     method: POST
     path: /v1/urlInspection/index:inspect
@@ -108,7 +105,6 @@ endpoints:
 
   - id: google-search-console.sitemaps
     capability: search-console.sitemaps
-    platform: search-console
     scope: own_account
     method: GET
     path: /webmasters/v3/sites/{siteUrl}/sitemaps

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import base64
 import gzip
+import io
 from urllib.parse import urlsplit
 
 from fastapi import Request
@@ -35,7 +36,7 @@ _REDIRECT_PATHS = {"/", "/login", "/terms", "/privacy", "/support", "/contact", 
 # The auth ENTRY points redirect unconditionally, and that is a correctness fix, not a marketing
 # one: each parks a host-scoped cookie and then continues on `public_url` — started on the legacy
 # host, the continuation never sees the cookie. /auth/github + /auth/google set the CSRF state
-# cookie the provider callback must find ("Bad state" otherwise); GET /oauth/authorize, signed out,
+# cookie the provider callback must find (`bad_state` otherwise); GET /oauth/authorize, signed out,
 # parks the whole authorization request in `treg_oauth_return` and sends the browser through `/` to
 # sign in. Exact paths only; the /callback routes (and POST /oauth/authorize, the consent approval)
 # must keep serving in place — the middleware only touches GET/HEAD.
@@ -92,15 +93,15 @@ _CSP_SOURCES = {
     "default-src": "'self'",
     "script-src": "'self' {analytics} https://*.posthog.com https://widget.intercom.io "
                   "https://js.intercomcdn.com https://challenges.cloudflare.com https://cdn.jsdelivr.net "
-                  "https://www.googletagmanager.com",
-    "style-src": "'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.jsdelivr.net",
+                  "https://www.googletagmanager.com https://accounts.google.com/gsi/client",
+    "style-src": "'self' 'unsafe-inline' https://accounts.google.com/gsi/style https://fonts.googleapis.com https://cdn.jsdelivr.net",
     "font-src": "'self' data: https://fonts.gstatic.com https://js.intercomcdn.com https://fonts.intercomcdn.com",
     "img-src": "'self' data: blob: https:",
     "media-src": "'self' blob: https:",
     "connect-src": "'self' {analytics} https://*.posthog.com https://*.intercom.io wss://*.intercom.io "
                    "https://*.intercomcdn.com https://*.google-analytics.com https://*.googletagmanager.com "
-                   "https://challenges.cloudflare.com https://cdn.jsdelivr.net",
-    "frame-src": "'self' https://challenges.cloudflare.com https://www.youtube.com https://www.youtube-nocookie.com "
+                   "https://challenges.cloudflare.com https://cdn.jsdelivr.net https://accounts.google.com/gsi/",
+    "frame-src": "'self' https://accounts.google.com/gsi/ https://challenges.cloudflare.com https://www.youtube.com https://www.youtube-nocookie.com "
                  "https://*.intercom.io https://intercom-sheets.com",
     "worker-src": "'self' blob:",
     "object-src": "'none'",
@@ -142,6 +143,10 @@ class _SecurityHeadersMiddleware:
                 headers.setdefault("X-Content-Type-Options", "nosniff")
                 headers.setdefault("X-Frame-Options", "DENY")
                 headers.setdefault("Referrer-Policy", "no-referrer")
+                # Credential refusals can precede the token handler.
+                if scope["path"] == "/auth/cli-token":
+                    headers["Cache-Control"] = "no-store"
+                    headers.add_vary_header("X-Treg-Key-Protocol")
                 # HSTS pins the browser to https so a spoofed X-Forwarded-Proto can't downgrade the
                 # session cookie onto cleartext (browsers ignore it over http, so dev is unaffected).
                 headers.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
@@ -223,19 +228,36 @@ class _DevTitleMiddleware:
 
 
 _BODY_ENC_HEADER = b"x-treg-body-encoding"
+_GUNZIPPED_BODY_MAX = 32 * 1024 * 1024
+
+
+class _BodyTooLarge(Exception):
+    pass
+
+
+def _gunzip(raw: bytes) -> bytes:
+    with gzip.GzipFile(fileobj=io.BytesIO(raw)) as f:
+        out = f.read(_GUNZIPPED_BODY_MAX + 1)
+    if len(out) > _GUNZIPPED_BODY_MAX:
+        raise _BodyTooLarge
+    return out
 
 
 def _decode_request_body(raw: bytes, enc: str) -> bytes:
     """Undo the transforms named in `enc` (left to right; `+`/`,`-separated). Supports `base64` and
     `gzip`, combinable (e.g. `base64+gzip` = base64-decode then gunzip). This lets a client smuggle a
     body whose plaintext (SQL, HTML) would otherwise trip an upstream WAF that inspects request bodies
-    -- the edge sees only opaque base64, the server restores the real bytes before any route reads them."""
+    -- the edge sees only opaque base64, the server restores the real bytes before any route reads them.
+    `gzip` may appear once, and its output is limited to `_GUNZIPPED_BODY_MAX`."""
     out = raw
-    for step in (s.strip().lower() for s in enc.replace(",", "+").split("+") if s.strip()):
+    steps = [s.strip().lower() for s in enc.replace(",", "+").split("+") if s.strip()]
+    if steps.count("gzip") > 1:
+        raise ValueError("gzip may be applied only once")
+    for step in steps:
         if step == "base64":
             out = base64.b64decode(out)
         elif step == "gzip":
-            out = gzip.decompress(out)
+            out = _gunzip(out)
         else:
             raise ValueError(f"unsupported body encoding: {step}")
     return out
@@ -281,6 +303,8 @@ class _BodyDecodeMiddleware:
         raw = b"".join(chunks)
         try:
             decoded = _decode_request_body(raw, enc)
+        except _BodyTooLarge:
+            return await JSONResponse({"detail": "request body too large"}, status_code=413)(scope, receive, send)
         except Exception:  # noqa: BLE001 -- a malformed encoded body is a client error, not a 500
             return await JSONResponse({"detail": "invalid X-Treg-Body-Encoding body"}, status_code=400)(scope, receive, send)
         # Strip the marker, drop content-encoding, and fix content-length to the decoded size.

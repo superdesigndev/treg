@@ -42,6 +42,7 @@ cliShowHtml(){
       ].join('\n');
       return this.tutHL(t,'cmd');
     },
+credentialScope(){ return [this.activeOrgId, this.activeSlugNow, this.activeOrg?.slug, this.sessionMode ? null : this.token]; },
 activeOrgId(){ return this.activeOrg ? this.activeOrg.org_id : null; },
 canAdmin(){ return ['admin','owner'].includes(this.activeRole); },
 canRegister(){ return this.activeRole!=='viewer'; },
@@ -54,6 +55,10 @@ canRegister(){ return this.activeRole!=='viewer'; },
       .filter(p=>this.pastedCredential(p))
       .sort((a,b)=>a.service.localeCompare(b.service)); },
     accessNames(){  // the grantable universe: tool names + recipe-only skill names (an integration
-      // skill is reachable through its tool's name; recipe-only bundles need their own entry)
-      return [...new Set([...this.tools.map(t=>t.name), ...this.recipes.map(r=>r.name)])].sort(); }
+      // skill is reachable through its tool's name; recipe-only bundles need their own entry).
+      // Names that collide with a catalog ID are governed as catalog grants, never as own tools.
+      return [...new Set([
+        ...this.tools.filter(t=>t.grantable!==false).map(t=>t.name),
+        ...this.recipes.filter(r=>r.grantable!==false).map(r=>r.name),
+      ])].sort(); }
 }

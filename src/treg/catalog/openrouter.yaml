@@ -42,7 +42,6 @@ endpoints:
   # base + path, so the request goes to https://openrouter.ai/api/alpha/decisions.
   - id: openrouter.ai-judge.decide
     capability: ai-judge.decide
-    platform: ai-judge
     scope: any_account
     method: POST
     path: /../alpha/decisions
@@ -78,7 +77,6 @@ endpoints:
   # Gemini Decision 1 (Google) on the same OpenRouter Decisions route as Jev.
   - id: openrouter.ai-judge.gemini-decision-1
     capability: ai-judge.decide
-    platform: ai-judge
     scope: any_account
     method: POST
     path: /../alpha/decisions
@@ -114,7 +112,6 @@ endpoints:
   # --- Images -------------------------------------------------------------------------------
   - id: openrouter.image-gen.muse-image-2
     capability: image-gen.muse-image-2.generate
-    platform: image-gen
     domain: models
     scope: any_account
     method: POST
@@ -168,7 +165,6 @@ endpoints:
     added: '2026-09-04'
     kind: utility
     capability: video-gen.models.list
-    platform: video-gen
     scope: any_account
     method: GET
     path: /videos/models
@@ -186,7 +182,6 @@ endpoints:
     added: '2026-09-04'
     kind: utility
     capability: video-gen.task.status
-    platform: video-gen
     scope: any_account
     method: GET
     path: /videos/{id}
@@ -208,7 +203,6 @@ endpoints:
     added: '2026-09-04'
     kind: utility
     capability: video-gen.result.retrieve
-    platform: video-gen
     scope: any_account
     method: GET
     path: /videos/{id}/content
@@ -232,7 +226,6 @@ endpoints:
 
   - id: openrouter.video-gen.wan-3-0.from_text
     capability: video-gen.wan-3-0.from_text
-    platform: video-gen
     domain: models
     scope: any_account
     method: POST
@@ -287,7 +280,6 @@ endpoints:
   - id: openrouter.video-gen.wan-3-0.from_image
     added: '2026-09-04'
     capability: video-gen.wan-3-0.from_image
-    platform: video-gen
     domain: models
     scope: any_account
     method: POST
@@ -346,7 +338,6 @@ endpoints:
 
   - id: openrouter.video-gen.seedance-2-5
     capability: video-gen.seedance-2-5.generate
-    platform: video-gen
     domain: models
     scope: any_account
     method: POST
@@ -405,7 +396,6 @@ endpoints:
 
   - id: openrouter.video-gen.seedance-2-6
     capability: video-gen.seedance-2-6.generate
-    platform: video-gen
     domain: models
     scope: any_account
     method: POST
@@ -493,7 +483,6 @@ endpoints:
 
   - id: openrouter.video-gen.muse-video-2
     capability: video-gen.muse-video-2.generate
-    platform: video-gen
     domain: models
     scope: any_account
     method: POST

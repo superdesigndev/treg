@@ -69,3 +69,36 @@ async def test_the_auto_topup_off_email_never_prints_the_stored_code(monkeypatch
     assert len(parts) == 2
     for part in parts:
         assert says in part and reason not in part
+
+
+async def _otp_sends(monkeypatch, *, retry: bool, accepted: bool = True, sender: str = "t <n@codes.test>"):
+    monkeypatch.setattr(email.get_settings(), "otp_retry_from", sender)
+    monkeypatch.setattr(email.get_settings(), "otp_retry_resend_api_key", "re_otp")
+    sends: list[tuple[str, str]] = []
+
+    async def capture(to, subject, html, text, *, sender="", api_key="", **kw):
+        assert "482913" in subject and "482913" in html and "482913" in text
+        sends.append((sender, api_key))
+        return accepted or not sender
+
+    monkeypatch.setattr(email, "_send", capture)
+    assert await email.send_otp("a@example.com", "482913", retry=retry)
+    return sends
+
+
+async def test_only_a_retried_sign_in_code_uses_the_retry_sender(monkeypatch):
+    assert await _otp_sends(monkeypatch, retry=False) == [("", "")]
+    assert await _otp_sends(monkeypatch, retry=True) == [("t <n@codes.test>", "re_otp")]
+    # A key without a From must not be paired with `email_from`: Resend refuses it for that domain.
+    assert await _otp_sends(monkeypatch, retry=True, sender="") == [("", "")]
+
+
+async def test_a_refused_retry_sender_falls_back_to_the_default_one(monkeypatch):
+    sends = await _otp_sends(monkeypatch, retry=True, accepted=False)
+    assert sends == [("t <n@codes.test>", "re_otp"), ("", "")]
+
+
+async def test_the_sign_in_code_email_links_to_no_domain(sent):
+    await email.send_otp("a@example.com", "482913")
+    (html,) = sent
+    assert not re.search(r"https?://|src=|href=", html)

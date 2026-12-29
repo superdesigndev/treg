@@ -346,7 +346,8 @@ async def test_a_dead_worker_makes_observations_unavailable_without_a_live_scan(
 async def test_an_empty_audit_table_caught_up_immediately(clients):
     result = await catalog_stats.refresh(session_maker, now=_now())
     assert result == {"rows": 0, "buckets": 0, "caught_up": True, "cursor": 0,
-                      "repaired": 0, "repair_failed": 0, "repair_pending": 0}
+                      "repaired": 0, "repair_failed": 0, "repair_pending": 0,
+                      "repair_stuck": 0, "repair_oldest_s": 0}
     folded = await PostgresEndpointObservationReader(session_maker).get_many([EP])
     assert folded[EP]["samples"] == 0 and folded[EP]["ok_rate"] is None
 
@@ -494,7 +495,7 @@ async def test_a_rows_own_outcome_decides_before_its_status_on_both_paths(client
     provider; `not_found` decides nothing. Rows without it keep the status rule, so the fold and
     the live query agree on a window that mixes both."""
     from treg.domain.catalog import store as catalog_store
-    strict, plain = "branddev.web.scrape", EP
+    strict, plain = "contextdev.web.scrape", EP
     assert catalog_store.empty_is_failure(strict) and not catalog_store.empty_is_failure(plain)
     old = timedelta(days=2)
     for _ in range(3):
@@ -544,6 +545,52 @@ async def test_a_failed_outcome_counts_against_the_endpoint_on_both_paths(client
     assert decided(400, None, "failed", False) == decided(403, None, "failed", True) == (False, True)
 
 
+async def test_a_tool_whose_misses_alone_get_a_hit_is_rated_by_its_own_outcome(clients):
+    """No adapter and an error status for a miss: the misses carry `hit=False`, the finds nothing.
+    The row's `outcome` decides both where it can tell an empty 2xx, a miss stored without one is
+    left out with the finds beside it, and a tool that cannot tell has no rate instead of 0%."""
+    from treg.domain.catalog.results import hit_source
+    judged, untold, adapted = "getxapi.x.post.detail", "lever.postings.get", EP2
+    assert [hit_source(e) for e in (judged, untold, adapted)] == ["outcome", "none", "adapter"]
+    old = timedelta(days=2)
+    for ep in (judged, untold, adapted):
+        for _ in range(18):
+            await _record(ep, 200, 100, ago=old, hit=True if ep == adapted else None, outcome="hit")
+        for _ in range(5):
+            await _record(ep, 404, 100, ago=old, hit=False, outcome="miss")
+        await _record(ep, 200, 100, ago=old, hit=False if ep == adapted else None, outcome="miss")
+        for _ in range(4):
+            await _record(ep, 404, 100, ago=old, hit=False)     # before the column
+        for _ in range(3):
+            await _record(ep, 200, 100, ago=old)                # a team's own key: nothing judged
+    assert (await catalog_stats.refresh(session_maker, now=_now()))["caught_up"]
+
+    live = await _live([judged, untold, adapted])
+    folded = await PostgresEndpointObservationReader(session_maker).get_many([judged, untold, adapted])
+    assert folded == live
+    assert (live[judged]["hit_rate"], live[judged]["hit_samples"]) == (0.75, 24)
+    assert (live[untold]["hit_rate"], live[untold]["hit_samples"]) == (None, 0)
+    assert (live[adapted]["hit_rate"], live[adapted]["hit_samples"]) == (round(18 / 28, 4), 28)
+    assert {live[e]["ok_rate"] for e in live} == {1.0}, "only the hit rate reads it"
+
+
+async def test_a_day_repair_reads_the_same_hit_source_as_the_fold(clients):
+    ep, at = "getxapi.x.post.detail", _now()
+    for outcome, hit in [("hit", None)] * 3 + [("miss", False)]:
+        await _record(ep, 200 if hit is None else 404, 100, ago=timedelta(days=2), hit=hit, outcome=outcome)
+    await catalog_stats.refresh(session_maker, now=at)
+    day = (at - timedelta(days=2)).strftime("%Y-%m-%d")
+    async with session_maker() as db:
+        bucket = await db.get(EndpointDayStat, (ep, day))
+        bucket.hits = bucket.hit_decided = 0
+        await mark_dirty(db, [(ep, day)], now=at)
+        await db.commit()
+    assert (await catalog_stats.refresh(session_maker, now=at))["repaired"] == 1
+    async with session_maker() as db:
+        bucket = await db.get(EndpointDayStat, (ep, day))
+        assert (bucket.hits, bucket.hit_decided) == (3, 4)
+
+
 def test_a_declared_failure_body_is_judged_failed_for_a_routed_child_only():
     from treg.domain.catalog.results import judged_outcome
     retry = b'{"detail":{"code":400,"message":"Request failed. Please retry. Check the docs below"}}'
@@ -562,7 +609,7 @@ def test_a_declaration_judges_only_what_it_decides():
     import json
 
     from treg.domain.catalog.results import judged_outcome
-    scrape = "branddev.web.scrape"
+    scrape = "contextdev.web.scrape"
 
     def answer(fmt: str, **part) -> bytes:
         empty = {"requested": False, "success": None, "data": None}

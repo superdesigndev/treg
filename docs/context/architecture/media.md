@@ -57,12 +57,19 @@ A generated-media cache ban alone prevents shared reuse, not private delivery.
 
 The existing `Media` row uses a distinct token prefix, a call name with an optional file index,
 and a 192-bit MAC derived from the shared session secret. The URL is a bearer credential.
+MCP numbers [embedded files](mcp-oauth.md#team-mcp-at-mcp) from 0 to 9 under the same call
+name. Erasing the call removes these files along with its whole answer.
 Stored copies mask echoed platform credentials before writing without altering the live relay;
 when masking changes the bytes, idempotent replay keeps a 410 receipt instead of serving
 modified bytes.
 `GET /m/{token}` supports single byte ranges and `HEAD` reads metadata only. Answer links use
 private no-store caching, no referrer and sandboxing. Only safe raster images, audio and video
 open inline. Other files download as attachments, with unknown or active types forced to binary.
+
+`answer_copy_served` counts bytes accepted by ASGI for a private copy. A complete range that
+covers the entire object counts as `full`. Shorter completed ranges, interrupted transfers and
+storage failures are separate outcomes. The event uses the stored call reference and file index
+(-1 for the whole answer) and a fetcher category. The bearer URL and raw User-Agent stay private.
 
 Up to four background copies per process hold a buffer or a reference to a spool. With the
 archive bucket configured, each writes a fresh random `hosted-media/call-v1/` object before

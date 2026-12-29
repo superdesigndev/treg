@@ -12,10 +12,9 @@ import pytest
 from sqlmodel import select
 
 from treg import worker
-from treg.application import provider_resources as provider_resources_app
 from treg.application import team_account_events, team_account_sweep
 from treg.application import team_accounts as team_accounts_app
-from treg.domain import provider_resources, team_accounts
+from treg.domain import team_accounts
 from treg.infra import agentline_accounts
 from treg.infra.db import session_maker
 from treg.models import TeamAccount, TeamAccountEvent
@@ -119,10 +118,10 @@ async def test_a_late_notice_owed_from_an_earlier_run_is_still_checked(
     monkeypatch.setattr(team_accounts_app.get_settings(), "resend_api_key", "re_test")
     await _account(await _org_id(clients))
     api = EventsApi([_listed("number.renewal_due", "evt_due", ago=timedelta(hours=20))])
-    number_state["reading"] = provider_resources.Reading(expires_at=NOW + timedelta(days=1))
+    number_state["number"] = {"status": "active", "renews_at": _iso(NOW + timedelta(days=1))}
     mail.ok = False
     assert (await team_account_events.catch_up("agentline", api, "MAIN", None, now=NOW))["failed"] == 1
-    number_state["reading"] = provider_resources.Reading(expires_at=NOW + timedelta(days=31))
+    number_state["number"] = {"status": "active", "renews_at": _iso(NOW + timedelta(days=31))}
     mail.ok = True
     await team_account_events.catch_up("agentline", api, "MAIN", None, now=NOW)
     assert len(mail) == 1, "renewed since the first try: not sent"
@@ -137,7 +136,7 @@ async def test_an_unexpected_error_in_one_event_does_not_stop_the_others(
     assert await team_account_events.catch_up("agentline", api, "MAIN", None, now=NOW) == {
         "applied": 1, "failed": 1}
     number_state["error"] = None
-    number_state["reading"] = provider_resources.Reading(expires_at=NOW + timedelta(days=1))
+    number_state["number"] = {"status": "active", "renews_at": _iso(NOW + timedelta(days=1))}
     assert await team_account_events.catch_up("agentline", api, "MAIN", None, now=NOW) == {
         "applied": 1, "failed": 0}, "the next run finishes it"
     assert sorted(m[2] for m in mail) == ["number.inbound_cap_exhausted", "number.renewal_due"]
@@ -162,33 +161,33 @@ async def test_an_event_that_cannot_be_applied_does_not_stop_the_others(clients,
 
 @pytest.fixture
 def number_state(monkeypatch):
-    """The live number reader the late renewal notice consults."""
-    state = {"reading": None, "error": None}
+    """The number as AgentLine answers it, behind the reader the late renewal notice consults."""
+    state = {"number": None, "error": None}
 
     async def key_for(org_id, provider, client, *, may_open):
         return "TEAM-KEY"
 
-    async def reader(client, key, number_id):
+    async def number(client, team_key, number_id):
         if state["error"] is not None:
             raise state["error"]
-        return state["reading"]
+        return state["number"]
 
     monkeypatch.setattr(team_accounts_app, "key_for", key_for)
-    monkeypatch.setattr(provider_resources_app, "status_reader", lambda provider, kind: reader)
+    monkeypatch.setattr(agentline_accounts, "number", number)
     return state
 
 
-@pytest.mark.parametrize("reading,error,emailed", [
-    (provider_resources.Reading(expires_at=NOW + timedelta(days=1)), None, True),
-    (provider_resources.Reading(expires_at=NOW + timedelta(days=31)), None, False),
-    (provider_resources.Reading(ended=True), None, False),
+@pytest.mark.parametrize("number,error,emailed", [
+    ({"status": "active", "renews_at": _iso(NOW + timedelta(days=1))}, None, True),
+    ({"status": "active", "renews_at": _iso(NOW + timedelta(days=31))}, None, False),
+    ({"status": "released", "released_at": _iso(NOW)}, None, False),
     (None, agentline_accounts.AccountApiError("number", 404, "gone"), False),
     (None, agentline_accounts.AccountApiError("number", 503, "down"), True),
 ], ids=["still-due", "renewed", "released", "number-gone", "unreadable"])
 async def test_a_late_renewal_notice_goes_only_to_a_number_still_due(
-        clients, events_on, mail, number_state, reading, error, emailed):
+        clients, events_on, mail, number_state, number, error, emailed):
     await _account(await _org_id(clients))
-    number_state["reading"], number_state["error"] = reading, error
+    number_state["number"], number_state["error"] = number, error
     api = EventsApi([_listed("number.renewal_due", "evt_due", ago=timedelta(hours=20))])
     assert (await team_account_events.catch_up("agentline", api, "MAIN", None, now=NOW))["applied"] == 1
     assert [m[2] for m in mail] == (["number.renewal_due"] if emailed else [])

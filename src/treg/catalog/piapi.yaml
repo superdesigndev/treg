@@ -25,7 +25,6 @@ endpoints:
   - id: piapi.task.get
     kind: utility
     capability: video-gen.task.status
-    platform: video-gen
     scope: any_account
     method: GET
     path: /api/v1/task/{task_id}
@@ -46,7 +45,6 @@ endpoints:
 
   - id: piapi.video-gen.seedance-2-5
     capability: video-gen.seedance-2-5.generate
-    platform: video-gen
     domain: models
     scope: any_account
     method: POST
@@ -100,7 +98,6 @@ endpoints:
 
   - id: piapi.video-gen.seedance-2-5.less-restriction
     capability: video-gen.seedance-2-5-unrestricted.generate
-    platform: video-gen
     domain: models
     scope: any_account
     method: POST
@@ -154,7 +151,6 @@ endpoints:
 
   - id: piapi.image-gen.gemini-3-pro-image
     capability: image-gen.gemini-3-pro-image.generate
-    platform: image-gen
     domain: models
     scope: any_account
     method: POST
@@ -214,7 +210,6 @@ endpoints:
 
   - id: piapi.image-gen.gpt-image-2-5
     capability: image-gen.gpt-image-2-5.generate
-    platform: image-gen
     domain: models
     scope: any_account
     method: POST
@@ -282,7 +277,6 @@ endpoints:
 
   - id: piapi.image-gen.gpt-image-2
     capability: image-gen.gpt-image-2.generate
-    platform: image-gen
     domain: models
     scope: any_account
     method: POST

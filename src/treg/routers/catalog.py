@@ -6,9 +6,11 @@ import hashlib
 import json
 import logging
 import time
+from collections import Counter
 from collections.abc import Callable
 from pathlib import Path
 from threading import Lock
+from urllib.parse import unquote
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import Response, StreamingResponse
@@ -23,6 +25,8 @@ from ..application import discovery_events
 from ..application import output_experiments
 from ..application import feedback as feedback_app
 from ..application import legacy_cli
+from ..application import public_skills
+from ..application import skill_suggestion
 from ..application import view_context
 from ..application.call import route_rules as route_rules_app
 from ..application.catalog_reader import CatalogReader
@@ -33,6 +37,7 @@ from ..domain.capacity.routes_view import view as overflow_routes_view
 from ..domain.catalog import pricing
 from ..domain.catalog import store as catalog_store
 from ..domain.catalog import stats as endpoint_stats
+from ..domain.catalog import unknown_id
 from ..domain.catalog.routing.contracts import Contract
 from . import view
 from .views import account as account_views
@@ -108,7 +113,19 @@ def _platforms_payload() -> dict:
     app's first render already has the shelves instead of fetching them after boot."""
     rows = _platform_rows()
     names = {s: _provider_display(s) for s in sorted({s for r in rows for s in r["providers"]})}
-    return {"platforms": rows, "providers": names, "generated_from": "catalog"}
+    counts = _provider_counts(catalog_store.load())
+    return {"platforms": rows, "providers": names, "provider_counts": counts,
+            "total_endpoints": sum(counts.values()), "generated_from": "catalog"}
+
+
+def _provider_counts(cat: catalog_store.Catalog) -> dict[str, int]:
+    """What each `catalog:<provider>` grant opens now: account and utility tools and treg's own
+    routed ones too, unlike the shelves above."""
+    paused = catalog_store.paused_providers()
+    counts = Counter(ep["provider"] for ep in cat.endpoints
+                     if not ep.get("status") and ep["provider"] not in paused
+                     and (ep["kind"] != "routed" or catalog_store.routed_live(ep, cat)))
+    return dict(sorted(counts.items()))
 
 
 def _endpoint_observation_reader(request: Request) -> endpoint_stats.EndpointObservationReader:
@@ -194,8 +211,9 @@ async def catalog_platform(request: Request, response: Response, slug: str, incl
     browse view is data + action. `?include_hidden=1` returns the whole surface (each endpoint still
     carries `kind`, so a client can file the plumbing behind an expander); `hidden_count` always
     reports how many were set aside so a caller can label that expander without a second request.
-    Each endpoint carries `observed`, what its served calls say, so the shelf can lead with what
-    agents actually use. A row the caller may call with `:free` carries `daily_free`, with the
+    Each endpoint carries `observed`, what its served calls say, its call counts as lower bounds
+    (`stats.CALL_BANDS`), and a called one `usage_rank`, its place by calls on this platform, so the
+    shelf can lead with what agents actually use. A row the caller may call with `:free` carries `daily_free`, with the
     paste-ready `:free` line while available; its numbers make the answer the reader's own,
     never kept by a shared cache, and without them it is the same for every reader."""
     from .sponsored import callers_of   # sponsored imports call, which imports this module
@@ -233,10 +251,13 @@ async def platform_answer(slug: str, include_hidden: int = 0,
     pairs: list[tuple[dict, dict]] = []
     verdicts = await _verdicts_or_empty()
     stats = await _observed_or_empty(observations, [ep["id"] for ep in eps]) if observations else {}
+    ranks = endpoint_stats.usage_ranks(stats)
     for ep in eps:
         view = _with_reviews(catalog_store.endpoint_view(ep, _provider_display(ep["provider"]), cat), verdicts)
         if ep["id"] in stats:
-            view["observed"] = stats[ep["id"]]
+            view["observed"] = endpoint_stats.banded(stats[ep["id"]])
+        if ep["id"] in ranks:
+            view["usage_rank"] = ranks[ep["id"]]
         pairs.append((ep, view))
         if ep["capability"]:
             grouped.setdefault(ep["capability"], []).append(view)
@@ -537,7 +558,8 @@ def _cli_search_event(request: Request, who_reads: CatalogReader, out: dict | No
             verdict=out.get("verdict") if out else None, sort=sort or None, added_within_days=added_within_days,
             free_only=free, daily_free_unsupported=bool((out or {}).get("daily_free_unsupported")),
             judge_ms=meta.get("judge_ms"), judge_error=meta.get("judge_error"),
-            baseline_empty=meta.get("baseline_empty"), found=meta.get("found"))
+            baseline_empty=meta.get("baseline_empty"), found=meta.get("found"),
+            suggested=meta.get("suggested"))
         asker = _cli_asker(request, who_reads, meta.get("team"))
         if outcome == "ok" and "routed_price_v2" in asker.arms:
             mode = request.headers.get("x-treg-catalog-output")
@@ -618,23 +640,37 @@ async def catalog_search(request: Request, response: Response, q: str = "", limi
     judged answer where it runs, the same records), in this route's row shape: the CLI's search.
     Absent, the route is the plain keyword search it always was.
 
+    The header `X-Treg-Task`, percent-encoded, may carry one sentence on the whole job, which an
+    agent's search uses to pick the skill it names (`skill_suggestion.suggest`). A header, because a
+    URL is written to access logs.
+
     `free` keeps only the tools a caller may try at no cost (`search_app.free_page`), with or
     without words. Whatever the page, a row the caller may call with `:free` carries `daily_free`
     (`daily_free.offers`)."""
     from .sponsored import callers_of   # sponsored imports call, which imports this module
 
     started, who_reads, meta = time.monotonic(), _reader(request), {}
+    task = unquote(request.headers.get("x-treg-task", ""))
     await _refuse_legacy_cli_search(request, who_reads)
     try:
-        out, private = await search_answer(who_reads, client_ip.of(request), q, limit, added_within_days, sort,
-                                           engine, free, observations, db, callers_of(request.app), meta=meta)
+        async with skill_suggestion.suggesting(
+                q, task, plain=engine == "agent" and not (free or sort or added_within_days),
+                by_task=_arms(request).get("skill_pick") == "task",
+                identify=lambda: _search_identity(who_reads), client_ip=client_ip.of(request)) as suggesting:
+            out, private = await search_answer(who_reads, client_ip.of(request), q, limit, added_within_days, sort,
+                                               engine, free, observations, db, callers_of(request.app), meta=meta,
+                                               task=task)
+            suggestion = await suggesting
     except HTTPException as exc:
         _cli_search_event(request, who_reads, None, meta, started=started, q=q, sort=sort,
                           added_within_days=added_within_days, free=free,
                           outcome="invalid_option" if exc.status_code == 400 else "error")
         raise
-    if private:
+    if private or task:
         _private(response)
+    meta["suggested"] = suggestion.properties()
+    if suggestion.skill is not None and _arms(request).get("public_skill") != "hidden":
+        out = {"skill": skill_card(suggestion.skill), **out}
     _cli_search_event(request, who_reads, out, meta, started=started, q=q, sort=sort,
                       added_within_days=added_within_days, free=free, outcome="ok" if out["results"] else "empty")
     token = request.headers.get("x-treg-token", "")
@@ -648,7 +684,7 @@ async def catalog_search(request: Request, response: Response, q: str = "", limi
 async def search_answer(who_reads: CatalogReader, client_ip: str, q: str, limit: int,
                         added_within_days: int | None, sort: str, engine: str, free: bool,
                         observations: endpoint_stats.EndpointObservationReader, db: AsyncSession,
-                        callers, *, meta: dict | None = None) -> tuple[dict, bool]:
+                        callers, *, meta: dict | None = None, task: str | None = None) -> tuple[dict, bool]:
     """`GET /catalog/search`'s answer for `who_reads` asking from `client_ip`, and whether it is
     that reader's own (`_private`). Raises the route's `HTTPException`. `meta`, when given, gets
     what the answer's event needs and the answer does not show (`_agent_search`)."""
@@ -677,7 +713,7 @@ async def search_answer(who_reads: CatalogReader, client_ip: str, q: str, limit:
             out = await _added_search(who_reads, q, limit, opts, cat, observations, db, only=None)
         elif engine == "agent" and q.strip():
             out = await _agent_search(who_reads, client_ip, q, limit, cat, observations,
-                                      {} if meta is None else meta)
+                                      {} if meta is None else meta, task)
         else:
             out = await _keyword_search(who_reads, q, limit, cat, observations, db)
         offered, private = await _offers(who_reads, db, [r["id"] for r in out["results"] if r.get("kind") != "hub"],
@@ -691,6 +727,32 @@ async def search_answer(who_reads: CatalogReader, client_ip: str, q: str, limit:
             if free and not daily_free.available_now(row["daily_free"]):
                 row.pop("call_template", None)
     return out, private
+
+
+def skill_card(skill: public_skills.Skill) -> dict:
+    """A public skill as a search and `get` name it."""
+    return {"id": skill.name, "title": skill.title, "summary": skill.summary,
+            **({"price": skill.price} if skill.price else {}), "page": skill.page}
+
+
+@app.get("/catalog/daily-free")
+async def catalog_daily_free(request: Request, response: Response) -> dict:
+    """The caller's team's calls left today over every pool (`daily_free.total`)."""
+    from .sponsored import callers_of, remembered   # sponsored imports call, which imports this module
+
+    _private(response)
+    who_reads = _reader(request)
+    return await daily_free.total(lambda: remembered(who_reads, callers_of(request.app)), who_reads)
+
+
+@app.get("/catalog/skills")
+async def catalog_skills() -> dict:
+    """Open: the public skills this deployment lists, in the order its skill site shows them, and
+    `page`, where that site shows them all. `prompt` is what a person pastes into their agent to run one."""
+    return {"page": public_skills.shelf_url(),
+            "skills": [skill_card(s) | {"price": s.price, "price_measured_on": s.price_measured_on,
+                                        "category": s.category, "cover": s.cover, "prompt": s.prompt}
+                       for s in public_skills.listed()]}
 
 
 def _mark_routes(rows: list[dict], cat) -> None:
@@ -752,10 +814,10 @@ async def _keyword_search(who_reads: CatalogReader, q: str, limit: int, cat,
     results = [
         # The evidence that decided the order, shown rather than merely applied: a caller comparing
         # two rows should be able to see WHY one is above the other.
-        (dict(ep) | {"score": None if led else score, "observed": stats.get(ep["id"])}) if ep.get("kind") == "hub" else
+        (dict(ep) | {"score": None if led else score, "observed": endpoint_stats.banded(stats.get(ep["id"]))}) if ep.get("kind") == "hub" else
         (catalog_store.endpoint_view(ep, _provider_display(ep["provider"]), cat)
          | catalog_store.endpoint_context(ep, cat)
-         | {"score": None if led else score, "observed": stats.get(ep["id"])}
+         | {"score": None if led else score, "observed": endpoint_stats.banded(stats.get(ep["id"]))}
          | _wallet(ep))
         for ep, score in ranked
     ]
@@ -807,8 +869,27 @@ async def _keyword_search(who_reads: CatalogReader, q: str, limit: int, cat,
     return out
 
 
+async def _search_identity(who_reads: CatalogReader, meta: dict | None = None) -> tuple[int | None, str | None]:
+    """`(org_id, email)` for a judged search's cap and record; its team's slug goes into `meta`."""
+    from ..domain.identity import access
+    from ..infra.db import session_maker
+
+    if not who_reads.credential:
+        return None, None
+    try:
+        async with session_maker() as s:
+            member = await access.require_member(None, x_treg_token=who_reads.credential, treg_session="", db=s,
+                                                 x_treg_org=who_reads.org)
+    except Exception:  # noqa: BLE001 - who is asking is attribution, never a reason to fail a search
+        return None, None
+    if meta is not None and member.org is not None:
+        meta["team"] = member.org.slug
+    return (member.org.id if member.org is not None else None), member.email
+
+
 async def _agent_search(who_reads: CatalogReader, client_ip: str, q: str, limit: int, cat,
-                        observations: endpoint_stats.EndpointObservationReader, meta: dict) -> dict:
+                        observations: endpoint_stats.EndpointObservationReader, meta: dict,
+                        task: str | None) -> dict:
     """`/catalog/search?engine=agent`: `application.catalog_search.search`, the use case behind an
     agent's `catalog_search`, shaped as this route's rows plus the answer's verdict and jobs.
 
@@ -817,41 +898,25 @@ async def _agent_search(who_reads: CatalogReader, client_ip: str, q: str, limit:
     of their own, closed at once, and the route's session is never touched. A caller who is not
     signed in (or whose token does not resolve) is capped by address, not in one shared bucket."""
     from ..application import catalog_search as search_app
-    from ..domain.identity import access
     from ..infra.db import session_maker
     from .hub_gate import reader_of
-
-    token = who_reads.credential
-
-    async def identify() -> tuple[int | None, str | None]:
-        if not token:
-            return None, None
-        try:
-            async with session_maker() as s:
-                member = await access.require_member(None, x_treg_token=token, treg_session="", db=s,
-                                                     x_treg_org=who_reads.org)
-        except Exception:  # noqa: BLE001 - who is asking is attribution, never a reason to fail a search
-            return None, None
-        if member.org is not None:
-            meta["team"] = member.org.slug
-        return (member.org.id if member.org is not None else None), member.email
 
     async with session_maker() as s:
         slug, email = await reader_of(who_reads, s)
     page = await search_app.search(
         q, limit, cat=cat, source="cli", caller=search_app.Caller(hub_slug=slug, hub_email=email),
-        observed=lambda ids: _observed_or_empty(observations, ids), identify=identify,
-        provider_display=_provider_display, client_ip=client_ip)
+        observed=lambda ids: _observed_or_empty(observations, ids), identify=lambda: _search_identity(who_reads, meta),
+        provider_display=_provider_display, client_ip=client_ip, task=task)
     meta.update(search_id=page.search_id, judge_ms=page.log.get("judge_ms"),
                 judge_error=page.log.get("judge_error"),
                 baseline_empty=page.lexical_empty if page.log else None,
                 found=page.found)
     led = catalog_store.led_by(q, cat)
     results = [
-        (dict(ep) | {"score": None, "observed": page.stats.get(ep["id"])}) if ep.get("kind") == "hub" else
+        (dict(ep) | {"score": None, "observed": endpoint_stats.banded(page.stats.get(ep["id"]))}) if ep.get("kind") == "hub" else
         (catalog_store.endpoint_view(ep, _provider_display(ep["provider"]), cat)
          | catalog_store.endpoint_context(ep, cat)
-         | {"score": None if page.judged or led else score, "observed": page.stats.get(ep["id"])})
+         | {"score": None if page.judged or led else score, "observed": endpoint_stats.banded(page.stats.get(ep["id"]))})
         for ep, score in page.rows
     ]
     results = catalog_store.group_routed(results, max_children=catalog_store.MAX_ROUTED_CHILDREN)[:limit]
@@ -880,10 +945,10 @@ async def _added_search(who_reads: CatalogReader, q: str, limit: int, opts: cata
         q, cat, limit, opts, caller=search_app.Caller(hub_slug=slug, hub_email=email),
         observed=lambda ids: _observed_or_empty(observations, ids), only=only)
     results = [
-        (dict(ep) | {"score": score, "observed": page.stats.get(ep["id"])}) if ep.get("kind") == "hub" else
+        (dict(ep) | {"score": score, "observed": endpoint_stats.banded(page.stats.get(ep["id"]))}) if ep.get("kind") == "hub" else
         (catalog_store.endpoint_view(ep, _provider_display(ep["provider"]), cat)
          | catalog_store.endpoint_context(ep, cat)
-         | {"score": score, "observed": page.stats.get(ep["id"])})
+         | {"score": score, "observed": endpoint_stats.banded(page.stats.get(ep["id"]))})
         for ep, score in page.rows
     ]
     window = f"in the last {opts.days} days" if opts.days else "yet"
@@ -911,7 +976,7 @@ async def _free_search(q: str, limit: int, cat, observations: endpoint_stats.End
     results = [
         catalog_store.endpoint_view(ep, _provider_display(ep["provider"]), cat)
         | catalog_store.endpoint_context(ep, cat)
-        | {"score": score if q.strip() else None, "observed": page.stats.get(ep["id"])}
+        | {"score": score if q.strip() else None, "observed": endpoint_stats.banded(page.stats.get(ep["id"]))}
         for ep, score in page.rows
     ]
     hints = ([f"treg catalog get {results[0]['id']}   # params, cost and an example response"] if results
@@ -992,6 +1057,11 @@ async def _your_values(who_reads: CatalogReader, db: AsyncSession, ep: dict) -> 
                                 "an alert email may only be yours."}
 
 
+def _ranked_siblings(siblings: list[dict], cat: catalog_store.Catalog) -> list[dict]:
+    return [row | {"observed": endpoint_stats.banded(row.get("observed"))}
+            for row in sorted(siblings, key=lambda row: _sibling_sort_key(row, cat))]
+
+
 def _sibling_sort_key(row: dict, cat: catalog_store.Catalog) -> tuple:
     observed = row.get("observed") or {}
     latency = observed.get("p50_ms")
@@ -1064,6 +1134,8 @@ async def endpoint_answer(endpoint_id: str, who_reads: CatalogReader,
         if variant == call_variant.SPONSORED and base in cat.by_id:
             endpoint_id = base
     ep = cat.by_id.get(endpoint_id)
+    if ep is None and (skill := public_skills.named(endpoint_id)):
+        return {"skill": skill_card(skill) | {"files": public_skills.file_urls(skill), "text": skill.text}}, private
     if ep is None:
         # A hub tool (a maker's tool made of tools) answers here too, so an agent that holds the
         # id reads its contract the same way it reads a catalog endpoint. Unlisted: never in
@@ -1076,6 +1148,7 @@ async def endpoint_answer(endpoint_id: str, who_reads: CatalogReader,
         # Name the near misses. An id that is one segment off is the common miss, and a bare 404
         # ends the search → get → call loop at its first step with nothing to try next.
         raise HTTPException(status_code=404, detail={
+            "code": unknown_id.CODE,
             "error": f"unknown endpoint {endpoint_id!r}",
             "hint": catalog_store.unknown_id_hint(endpoint_id, cat),
             "did_you_mean": catalog_store.near_ids(endpoint_id, cat)})
@@ -1109,7 +1182,7 @@ async def endpoint_answer(endpoint_id: str, who_reads: CatalogReader,
     # And what other teams' agents said after using each of them (`reviews`, where there are any):
     # the other half of the choice, attached here for the same reason as `observed`.
     verdicts = await _verdicts_or_empty()
-    view = _with_reviews(view | {"observed": stats.get(endpoint_id)} | overflow | _wallet(ep),
+    view = _with_reviews(view | {"observed": endpoint_stats.banded(stats.get(endpoint_id))} | overflow | _wallet(ep),
                          verdicts)
     siblings = [_with_reviews(s | {"observed": stats.get(s["id"])}, verdicts, quotes=False) for s in siblings]
     # Hub tools treg approved for this job sit beside its providers, with a seeded success rate while they are new. Shown for comparison only: they are
@@ -1118,7 +1191,7 @@ async def endpoint_answer(endpoint_id: str, who_reads: CatalogReader,
     from .hub_gate import reader_of
     slug, email = await reader_of(who_reads, db)
     siblings += await hub_app.capability_siblings(db, ep.get("capability") or "", org_slug=slug, email=email)
-    siblings.sort(key=lambda row: _sibling_sort_key(row, cat))
+    siblings = _ranked_siblings(siblings, cat)
 
     routing = None
     if ep.get("kind") == "routed":
@@ -1280,7 +1353,7 @@ async def _hub_endpoint_view(endpoint_id: str, db: AsyncSession,
         stats = await _observed_or_empty(observations, [s["id"] for s in siblings])
         siblings = [s | {"observed": stats.get(s["id"])} for s in siblings]
     siblings += await hub_app.capability_siblings(db, capability, exclude=row.tool_id, org_slug=org_slug, email=email)
-    siblings.sort(key=lambda row: _sibling_sort_key(row, cat))
+    siblings = _ranked_siblings(siblings, cat)
     mine = next(iter(await hub_app.capability_siblings(db, capability, org_slug=org_slug, email=email) if capability else []), None)
     mine = mine if mine and mine["id"] == row.tool_id else None
     return {
@@ -1313,7 +1386,7 @@ async def _hub_endpoint_view(endpoint_id: str, db: AsyncSession,
             "readme": row.readme,
             "capability": capability or None,
             "capability_description": cat.capabilities.get(capability, "") if capability else "",
-            **({"observed": mine["observed"]} if mine else {}),
+            **({"observed": endpoint_stats.banded(mine["observed"])} if mine else {}),
         },
         "provider": {"display_name": org.slug if org else "", "kind": "hub maker"},
         "siblings": siblings,
@@ -1355,7 +1428,7 @@ async def _platform_view(answer: view.Answer) -> str:
 
 
 @view.renders(catalog_search)
-async def _search_view(answer: view.Answer) -> str:
+async def _search_view(answer: view.Answer) -> str | view.Rendered:
     if answer.status != 200:
         return _refusal_text(answer)
     pending = getattr(answer.request.state, "price_search_event", None)
@@ -1371,6 +1444,9 @@ async def _search_view(answer: view.Answer) -> str:
         rendered = toon.printed(*catalog_views.search(
             body, query=params.get("q", ""), days=None if days is None else int(days),
             sort=params.get("sort") or "best", connected=lambda: held, shown=shown))
+        if answer.request.headers.get("x-treg-catalog-rows") == "brief":
+            data = json.dumps(catalog_views.brief_search(body), ensure_ascii=False, separators=(",", ":"))
+            return view.Rendered(rendered, data.encode(), answer.status)
         return rendered
     finally:
         if pending:
@@ -1392,6 +1468,8 @@ async def _endpoint_view(answer: view.Answer) -> str | view.Rendered:
         return job or catalog_views.failure_text(catalog_views.unknown_endpoint(endpoint_id, answer.object()))
     if answer.status != 200:
         return _refusal_text(answer)
+    if skill := answer.object().get("skill"):
+        return catalog_views.skill_text(skill)
     return await _endpoint_text(request, answer.object(), endpoint_id, _limit(request))
 
 

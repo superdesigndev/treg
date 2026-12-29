@@ -22,7 +22,7 @@ from sqlmodel import select
 import yaml
 
 from ..timeutil import utcnow_naive as _utcnow_naive
-from .. import adsconv, agent_pages, analytics, client_ip, oauth_providers
+from .. import adsconv, agent_pages, analytics, client_ip, oauth_providers, router_page
 from ..domain import referrals
 from ..domain.catalog import store as catalog_store
 from ..domain.identity import session as sess
@@ -94,7 +94,8 @@ app = catalog_pages_router
 # /catalog/endpoints/… and /catalog/examples/… keep matching first. Registration order alone is a
 # thin guarantee, so the reserved names are also refused explicitly below, and the comparison page's
 # convertor (`_ShelfSlug`) never matches them. Every `/catalog/<segment>` API prefix belongs here.
-_CATALOG_RESERVED = frozenset({"pricing", "platforms", "search", "find", "endpoints", "examples", "call", "providers"})
+_CATALOG_RESERVED = frozenset({"pricing", "platforms", "search", "find", "endpoints", "examples", "call", "providers",
+                               "daily-free"})
 
 _GH = "https://github.com/superdesigndev/treg"
 # The brand mark: same geometry as web/favicon.svg and the dashboard's BrandMark.vue, so it follows
@@ -226,6 +227,8 @@ def _page(title: str, description: str, path: str, body: str, ld: list[dict],
         compare_col = ('\n      <div class="foot-col"><div class="lab">Compare</div>\n        '
                        + "".join(f'<a href="/compare/{cp.page_slug(k)}">treg vs {_esc_html(cp.short(k))}</a>'
                                  for k in cp.FOOTER) + '<a href="/compare">All comparisons →</a></div>')
+    docs_url, docs_label = ("/tutorial", "Tutorial") if path == "/docs" else ("https://docs.treg.to", "Docs")
+
     def navlink(href: str, label: str, extra: str = "") -> str:
         cur = ' aria-current="page"' if href == nav_current else ""
         return f'<a href="{href}"{cur}{extra}>{label}</a>'
@@ -268,7 +271,7 @@ def _page(title: str, description: str, path: str, body: str, ld: list[dict],
   <a class="brand" href="/">{_GLYPH} treg</a>
   <div class="links">
     {navlink("/catalog", "Catalog")}
-    {navlink("/tutorial", "Tutorial")}
+    {navlink(docs_url, docs_label)}
     {navlink("/docs", "API")}
     <a class="hidem" href="{_GH}" target="_blank" rel="noopener">GitHub ↗</a>
     <a class="candy" href="/app?ref={ref}">{_esc_html(cta_label)}</a>
@@ -285,7 +288,7 @@ def _page(title: str, description: str, path: str, body: str, ld: list[dict],
       <div class="foot-col"><div class="lab">Explore</div>
         <a href="/catalog">Catalog</a>{hub_links}</div>
       <div class="foot-col"><div class="lab">Build</div>
-        <a href="/tutorial">Docs</a><a href="/docs">API</a><a href="/llms.txt">llms.txt</a
+        <a href="{docs_url}">Docs</a><a href="/docs">API</a><a href="/llms.txt">llms.txt</a
         ><a href="{_GH}" target="_blank" rel="noopener">GitHub ↗</a></div>
       <div class="foot-col"><div class="lab">Company</div>
         <a href="/resources">Resources</a><a href="/support">Support</a
@@ -1407,7 +1410,7 @@ async def use_case_job_page(request: Request, job: str,
                                "so compare on the unit you will actually be billed in."]
             if reliable:
                 md += ["", f"### {spec.get('q_reliable', 'Which is the most reliable?')}", ""]
-                md += [f"- {p['name']}: {pct(p['ok_rate'])} over {p['samples']} calls, {ms(p['p50'])} median"
+                md += [f"- {p['name']}: {pct(p['ok_rate'])} over {endpoint_stats.calls_label(p['samples'])} calls, {ms(p['p50'])} median"
                        for p in reliable[:6]]
                 md += ["", "Measured on treg.to traffic; not a controlled benchmark."]
             md += ["", f"### {spec.get('q_compare', 'How do they compare?')}", ""]
@@ -1486,7 +1489,7 @@ async def use_case_job_page(request: Request, job: str,
         return '<span style="color:var(--muted2)">no dollar rate published</span>'
 
     def rel_cell(p: dict) -> str:
-        return (f'{pct(p["ok_rate"])} <span style="color:var(--muted2)">({p["samples"]} calls)</span>'
+        return (f'{pct(p["ok_rate"])} <span style="color:var(--muted2)">({endpoint_stats.calls_label(p["samples"])} calls)</span>'
                 if p["samples"] else '<span style="color:var(--muted2)">not yet measured</span>')
 
     def prov_table(rows_: list[dict]) -> str:
@@ -1559,7 +1562,7 @@ async def use_case_job_page(request: Request, job: str,
         if reliable:
             rel_rows = "".join(
                 f'<tr><td><b>{_logo(p["domain"], p["name"])}{_esc_html(p["name"])}</b></td>'
-                f'<td>{pct(p["ok_rate"])}</td><td>{ms(p["p50"])}</td><td style="color:var(--muted2)">{p["samples"]} calls</td></tr>'
+                f'<td>{pct(p["ok_rate"])}</td><td>{ms(p["p50"])}</td><td style="color:var(--muted2)">{endpoint_stats.calls_label(p["samples"])} calls</td></tr>'
                 for p in reliable[:6])
             inner.append(f'<h3 id="reliable">{_esc_html(spec.get("q_reliable", "Which is the most reliable?"))}</h3>'
                          '<div class="tablewrap"><table><thead><tr><th>Provider</th><th>Success</th><th>Median</th>'
@@ -1946,7 +1949,7 @@ async def workflow_page(request: Request, slug: str,
                "| # | Step | What the agent asks | Provider used | Price | Success rate |", "|---|---|---|---|---|---|"]
         for i, s in enumerate(steps, 1):
             price = f"{money(s['usd'])} per {s['unit']}" if s["usd"] else "no dollar rate published"
-            rel = (f"{pct(s['ok_rate'])} over {s['samples']} calls, {ms(s['p50'])} median" if s["samples"]
+            rel = (f"{pct(s['ok_rate'])} over {endpoint_stats.calls_label(s['samples'])} calls, {ms(s['p50'])} median" if s["samples"]
                    else "a verdict on rows already fetched" if s["decision"] else "not yet measured")
             tool = f"call it as `{s['ep_id']}`" if s["decision"] else f"`{s['ep_id']}`"
             md.append(f"| {i} | {s['name']} | {s['asks']} | {s['provider_name']} ({tool}, {s['providers']} providers, "
@@ -2007,7 +2010,7 @@ async def workflow_page(request: Request, slug: str,
             return '<span style="color:var(--muted2)">a verdict on rows already fetched</span>'
         if not s["samples"]:
             return '<span style="color:var(--muted2)">not yet measured</span>'
-        return (f'{pct(s["ok_rate"])} <span style="color:var(--muted2)">({s["samples"]} calls'
+        return (f'{pct(s["ok_rate"])} <span style="color:var(--muted2)">({endpoint_stats.calls_label(s["samples"])} calls'
                 + (f', {ms(s["p50"])} median' if s["p50"] else "") + ')</span>')
 
     step_rows = "".join(
@@ -2682,7 +2685,7 @@ async def tools_provider(service: str, db: AsyncSession = Depends(get_session),
     o_p50 = o_p50s[len(o_p50s) // 2] if o_p50s else None
     measured = ""
     if o_samples:
-        measured = f"{o_samples:,} calls measured"
+        measured = f"{endpoint_stats.calls_label(o_samples)} calls measured"
         if o_ok_rate is not None:
             measured += f" · {round(o_ok_rate * 100)}% ok"
         if o_p50:
@@ -3489,7 +3492,12 @@ async def landing(request: Request, treg_session: str = Cookie(default=""),
             # so PostHog records the exposure (sitetrack.js).
             ab = json.dumps({k: v for k, v in bootstrap.items() if k != "assigned"}).replace("<", "\\u003c")
             html = html.replace("</head>", f"<script>window.__tregExperiment={ab}</script>\n</head>", 1)
-        resp = HTMLResponse(html, headers={"Cache-Control": "private, no-store", "Vary": "Cookie"})
+        headers = {"Cache-Control": "private, no-store", "Vary": "Cookie"}
+        settings = get_settings()
+        if settings.google_one_tap and settings.google_client_id and not signed_in:
+            html = html.replace("</body>", '<script src="/media/one-tap.js" defer></script>\n</body>', 1)
+            headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+        resp = HTMLResponse(html, headers=headers)
         if bootstrap and bootstrap.get("assigned"):
             resp.set_cookie(_HOME_COOKIE, arm, max_age=90 * 86400, path="/", samesite="lax",
                             secure=_is_https(request))
@@ -3508,7 +3516,7 @@ def _dashboard_asset(directory: Path, name: str) -> FileResponse:
               if p.is_file() and p.resolve().is_relative_to(root)}
     asset = assets.get(name)
     if asset is None:
-        raise HTTPException(404)
+        raise HTTPException(404, headers={"Cache-Control": "no-store"})
     return FileResponse(asset, headers={"Cache-Control": "public, max-age=31536000, immutable"})
 
 
@@ -4359,6 +4367,7 @@ async def treg_router_page(
     """Public Smart Router benchmarks with the homepage's session-aware navigation."""
     signed_in = bool(treg_session and await user_from_session(treg_session, db))
     response = _static_page("treg-router.html", request, {
+        **router_page.fill(get_settings().public_url.rstrip("/")),
         "{SIGN_IN_LINK}": "" if signed_in else '<a href="/app?ref=treg-router">Sign in</a>',
         "{START_HREF}": "/app" if signed_in else "/app?ref=treg-router",
         "{START_LABEL}": "Open dashboard" if signed_in else "Setup",

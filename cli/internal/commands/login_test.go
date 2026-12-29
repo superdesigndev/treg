@@ -65,6 +65,7 @@ func TestInteractiveLogin(t *testing.T) {
 			body, problem, wantToken string
 		}{
 			{"disabled", teams, 200, disabled, "disabled", ""},
+			{"disabled-conflict", teams, 409, `{"detail":"disabled by admin","default_key_state":"disabled"}`, "disabled by admin", ""},
 			{"first-login", teams, 200, disabled, "disabled", ""},
 			{"revoked", teams, 401, `{"detail":"revoked key"}`, "revoked key", ""},
 			{"disabled-401", teams, 401, `{"detail":"disabled key"}`, "disabled key", ""},
@@ -77,6 +78,7 @@ func TestInteractiveLogin(t *testing.T) {
 			{"no-teams", "[]", 0, "", "", "candidate"},
 			{"old-registry", teams, 404, "", "", "candidate"},
 			{"success", teams, 200, active, "", "acme-key"},
+			{"explicit", `[{"slug":"other","active":true},{"slug":"acme"}]`, 200, active, "", "acme-key"},
 		} {
 			t.Run(flow+"/"+tc.name, func(t *testing.T) {
 				fresh := tc.name == "first-login"
@@ -125,6 +127,9 @@ func TestInteractiveLogin(t *testing.T) {
 				}, fresh)
 				t.Setenv("TREG_TOKEN", "environment-key")
 				t.Setenv("TREG_ORG", "unrelated-team")
+				if tc.name == "explicit" {
+					e.OrgOverride = "acme"
+				}
 				writeFiles(t, filepath.Dir(config.Path()), map[string]string{"ad-link": "abc123", "ref": "partner", "stdin": "123456\n"})
 				input, err := os.Open(config.Sibling("stdin"))
 				if err != nil {

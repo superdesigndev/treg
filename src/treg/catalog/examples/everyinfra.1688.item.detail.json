@@ -1,0 +1,18 @@
+{
+  "platform": "alibaba1688",
+  "action": "product_detail",
+  "results": {
+    "id": "674035283676",
+    "url": "https://detail.1688.com/offer/674035283676.html",
+    "title": "跨境750ml大容量小口瓶304不锈钢保温杯户外运动车载便携磨砂水杯",
+    "price_min": 13.0,
+    "price_max": 23.0,
+    "currency": "CNY",
+    "min_order_quantity": 1,
+    "stock": 11971943,
+    "sold_count": 1156,
+    "unit": "个",
+    "supplier_name": "Example store",
+    "platform": "1688"
+  }
+}

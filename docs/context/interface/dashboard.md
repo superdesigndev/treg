@@ -52,6 +52,9 @@ this page keeps what no single file shows. The look follows the root `design.md`
   wheel ships and refuses to build without. `scripts/dev-local.sh up` runs Python and Vite.
 - `_dashboard_index` (`routers/web.py`) serves one entry for `/app`, shared links and `/catalog`,
   signed in or not, `no-store` with `Vary: Cookie`; hashed assets are immutable under `/app/ui/assets/`.
+  A missing one answers `no-store`: during a rolling deploy an old instance is asked for a new build's
+  file, and a CDN that kept that 404 would break the dashboard for everyone behind it. The page reloads
+  itself up to three times when its own files fail to load.
   `/meta`'s version is the bundle hash, so an open tab offers a refresh after a deploy.
 - Each page and dialog is its own chunk (`views.ts`): the one for the opened URL loads during boot,
   the rest in idle time, so navigation never shows a blank frame. Vue's runtime is bundled, no CDN.
@@ -66,6 +69,12 @@ place: invites, OAuth returns, a shared `/app/skills/<x>` or `/app/tools/<x>` li
 `ref` is stored as `treg-ref` (it survives the sign-in reload so Getting started can preselect the
 agent the landing was about), and all one-shot parameters are stripped with `history.replaceState`
 so a reload or shared URL does not replay them.
+
+Known Team and Activity tabs (including `/app#orgs/keys` and numeric Calls key filters) and the
+legacy billing, usage and Managed Auth links also open sign-in in place. OAuth and company SSO
+keep the allowlisted destination in this tab's session storage. A signed-in boot consumes it once,
+after any pending SSO link, without overriding explicit links, invites or payment returns.
+Explicit sign-out clears the destination and goes to `/`.
 
 ## Views
 
@@ -106,6 +115,18 @@ leaves the page. Old `#usage` and `#billing` links still land.
 
 ## Agent setup and issued credentials
 
+Changing the selected team, its slug or the login token synchronously clears the displayed keys,
+roster, spend and Activity key filters. Team reads carry a switch sequence so switching back cannot
+revive an old response. Both login modes send the selected team to `/auth/cli-token` and accept
+only a matching team's active Default key for display or copying.
+
+Creating an agent uses `POST /orgs/{org_id}/agents`. Rotation confirms a specific key ID and
+state. Members and Setup resolve the one visible, unreplaced active or disabled agent key by user
+ID. A conflict refreshes the list and requires fresh confirmation. A disabled agent gets an active
+replacement. Disabled Additional keys cannot rotate. A disabled Default key requires
+`can_rotate_disabled` and stays disabled after rotation. The success notice replaces the copy
+card and releases the issuance slot. Only a team admin can enable the key.
+
 Setup cards detect a new agent with `pollAgentConnected`: one lightweight
 `GET /orgs/{org_id}/agents/{user_id}/connection?api_key_id=...` per pause, bounded attempts, the next
 pause only after the previous request settles, never reloading the roster. The check is for the
@@ -117,7 +138,8 @@ restart a cancelled loop; leaving the card, switching teams or unmounting cancel
 persisted queue), so a created key survives navigation until Done. A second issuance in the same org
 waits for acknowledgement, including across a pending POST; while one needs attention, key actions
 are disabled (and checked again in `requestKeyAction`, `confirmKeyAction`, `keyAction`). Writes are
-never aborted or retried automatically; an uncertain write says it may have completed.
+never aborted or retried automatically. A definitive rejection shows the server's reason. An
+uncertain write says it may have completed.
 `resumeCredentialIssue` rechecks a retained key before revealing it again and clears a revoked one.
 Logout and teardown clear everything; a lost POST response or closed tab cannot recover a
 hash-stored key, and the UI says to save it before closing.
@@ -145,6 +167,8 @@ Admins also see the team's "No API key" total (`NO_KEY` in `state/constants.js`)
   and pages them by one cursor, `(created_at, source, id)`, so Load older never lands rows above
   ones already shown; `/calls` and `/runs` stay for the CLI and API callers. While old records
   cannot be read, the page shows the feed's `old_records` sentence and keeps Load older as the retry.
+  For catalog calls the feed resolves the recorded endpoint ID to the current name and logo.
+  A team's own tool can have the same name, so never infer the provider from the tool name.
 - **Every credential for a catalog provider is a Connections card**: a connection, or a secret named
   exactly for a pasted-key provider, which the credential ladder uses the same way. Secrets lists
   only what the team's own tools use. Telling the two apart compares lists, so `loadConnections`
@@ -155,7 +179,8 @@ Admins also see the team's "No API key" total (`NO_KEY` in `state/constants.js`)
 
 ## Platform shelf, comparison, drawer, find
 
-- A shelf ranks by 30-day observed calls; with no counts yet it says Featured, not Most used. A
+- A shelf ranks by the server's `usage_rank` (30-day calls), a comparison by its most used provider;
+  with no rank yet it says Featured, not Most used. A
   compared job's card carries its short title (`capability_titles`, [catalog](../architecture/catalog.md)).
 - A comparison leads with Auto-route when a routed tool exists; its counts are shown in bands, never exact.
 - The tool drawer is not modal; its primary button is the agent's next step (`drawerNext`).

@@ -29,6 +29,8 @@ holds those accounts and bills a fraction of a cent per call.
   once more on its own key, billed to the balance and marked `X-Treg-Served-Via: own-key-fallback`;
   a team can turn this off in its settings. What the team already made on treg's key (a cloned
   voice, a phone number) stays in treg's account, so calls on it keep using treg's key.
+- **X and Instagram DMs** use `treg dm` in the Go CLI. See [account selection, polling and replies]({BASE}/calling.md#direct-messages).
+  For SMS/MMS use `agentline.messages.list`. Sending with `agentline.messages.send` requires your team's AgentLine key.
 - **Managed Auth**: a product built on treg can let each of its end users connect their own
   account through treg's app (`POST {BASE}/end-users/<user-id>/connect`) and then call tools
   as that end user with the `X-Treg-End-User: <user-id>` header. Such a call uses only that
@@ -132,9 +134,13 @@ would; a path no catalog tool lists is a 404 with `X-Treg-Error: 1`, never relay
 The MCP server at `{BASE}/mcp/` takes a bearer header or OAuth, and offers `catalog_search`,
 `catalog_get`, `call`, `call_media` (audio), `task_status`, `call_result`, `resources_list`, `balance`,
 `my_tools`, `catalog_request`, `feedback`, `review` and `mark`.
-`task_status` checks a pending catalog task using the submission's `call_id`.
+`task_status` checks a pending catalog task once using the submission's `call_id`.
+Without local sleep, pass `wait_seconds=25` (1-30) to wait on the server. Only free polls on
+treg's key repeat. Each check counts toward daily call limits.
 `call_result` reads a stored answer that was lost, truncated or omitted (`GET {BASE}/calls/<call id>/result`
-over HTTP, whole). Over MCP a long answer comes in pages of `max_chars` characters; `page.next_offset`
+over HTTP). When `call`, `call_media` or `call_result` includes `downloads`, save the relevant
+file or give the user its `url`. Anyone with the link can fetch it without a token until `expires_at`.
+Over MCP a long stored text answer comes in pages of `max_chars` characters; `page.next_offset`
 is the `offset` of the next page, and the pages' `body_text` join into the whole answer.
 If your client cuts the reply, use the smaller `max_chars` in `page.note`. The first page of a long
 JSON answer can include an `outline`. With `call_id`, pass paths from the outline as `fields`
@@ -221,7 +227,6 @@ Publishing a hub tool adds `hub_create`, `hub_update` and `hub_mine`.
   hit's email as LinkedIn, Meta and Google hashes in `_treg.ad_hashes`, at no extra charge.
 - Never ask for a provider key or paste one into code. Register it with treg once, and every agent
   on the team calls it without holding it.
-- When an answer or an error names a next step (a hint, `_treg.advice`, an error body), follow it.
 - If a result invites a review, rate that call with `treg review` or MCP `review`. Report anything
   confusing, wrong or slow with `treg feedback submit` or MCP `feedback`, then carry on.
 - When you learn a result was wrong (a bounce, another source, the user's correction), or confirm

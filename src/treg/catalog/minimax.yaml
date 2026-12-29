@@ -33,7 +33,6 @@ defaults:
 endpoints:
   - id: minimax.video-gen.from_text
     capability: video-gen.hailuo.from_text
-    platform: video-gen
     domain: models
     scope: any_account
     method: POST
@@ -104,7 +103,6 @@ endpoints:
 
   - id: minimax.video-gen.from_image
     capability: video-gen.hailuo.from_image
-    platform: video-gen
     domain: models
     scope: any_account
     method: POST
@@ -198,7 +196,6 @@ endpoints:
   - id: minimax.video-gen.task.status
     kind: utility
     capability: video-gen.task.status
-    platform: video-gen
     scope: any_account
     method: GET
     path: /v1/query/video_generation
@@ -222,7 +219,6 @@ endpoints:
   - id: minimax.video-gen.result.retrieve
     kind: utility
     capability: video-gen.result.retrieve
-    platform: video-gen
     scope: any_account
     method: GET
     path: /v1/files/retrieve
@@ -243,7 +239,6 @@ endpoints:
 
   - id: minimax.video-gen.h3.generate
     capability: video-gen.h3.generate
-    platform: video-gen
     domain: models
     scope: any_account
     method: POST
@@ -328,7 +323,6 @@ endpoints:
   - id: minimax.video-gen.v2.task.status
     kind: utility
     capability: video-gen.task.status
-    platform: video-gen
     scope: any_account
     method: GET
     path: /v2/query/video_generation/{task_id}
@@ -350,7 +344,6 @@ endpoints:
   - id: minimax.image-gen.from_text
     added: '2026-09-04'
     capability: image-gen.image-01.from_text
-    platform: image-gen
     domain: models
     scope: any_account
     method: POST
@@ -390,7 +383,6 @@ endpoints:
   - id: minimax.voice-gen.speech-2-8-hd
     added: '2026-09-17'
     capability: voice-gen.speech-2-8-hd.generate
-    platform: voice-gen
     domain: models
     scope: any_account
     method: POST
@@ -514,7 +506,6 @@ endpoints:
   - id: minimax.voice-gen.speech-2-8-turbo
     added: '2026-09-17'
     capability: voice-gen.speech-2-8-turbo.generate
-    platform: voice-gen
     domain: models
     scope: any_account
     method: POST
@@ -638,7 +629,6 @@ endpoints:
   - id: minimax.voice-gen.voices.list
     kind: utility
     capability: voice-gen.voices.list
-    platform: voice-gen
     scope: any_account
     method: POST
     path: /v1/get_voice

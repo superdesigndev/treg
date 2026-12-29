@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import inspect
+from datetime import datetime
 
 import pytest
 from conftest import delete_account, verified_signup
@@ -14,6 +15,7 @@ from treg.config import get_settings
 from treg.domain.governance import teams
 from treg.infra.db import session_maker
 from treg.models import (
+    CallUsageDay,
     AdClickStash, ApiKey, CallRecord, CreditBlock, Invite, LifecycleEmail, Membership, OAuthGrant,
     OAuthRefresh, Org, Referral, SearchLog, ShowcaseApp, ShowcaseVote, SignupPromoClaim, User,
 )
@@ -124,6 +126,14 @@ async def test_the_account_goes_with_its_own_team_and_everything_of_theirs(c):
     assert (await c.get(f"/admin/users/{uid}/deletion-plan", headers=ADMIN)).status_code == 404
     again = await c.delete(f"/admin/users/{uid}", headers=ADMIN, params={"fingerprint": plan["fingerprint"]})
     assert again.status_code == 404
+
+
+async def test_the_last_call_of_a_team_that_left_the_call_records_is_still_shown(c):
+    user_id, _, org_id = await _person(c, "idle@example.test")
+    at = datetime(2026, 1, 2, 3)
+    await _add(CallUsageDay(org_id=org_id, day="2026-01-02", user_email="idle@example.test", kind="call",
+                            tool_name="t", client="", calls=1, last_at=at))
+    assert (await _plan(c, user_id))["teams"][0]["last_call_at"] == at.isoformat()
 
 
 async def test_nothing_goes_until_the_account_and_its_teams_are_suspended(c):

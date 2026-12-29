@@ -33,6 +33,11 @@ def _drop_present(connection) -> None:
 
 async def _drop_everything() -> None:
     async with db._engine.begin() as connection:
+        if connection.dialect.name == "postgresql":
+            # A background read an earlier test left behind stays open when that test's loop ends.
+            await connection.execute(text(
+                "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = current_database() "
+                "AND pid <> pg_backend_pid() AND state LIKE 'idle in transaction%'"))
         await connection.run_sync(_drop_present)
         await connection.execute(text("DROP TABLE IF EXISTS alembic_version"))
 

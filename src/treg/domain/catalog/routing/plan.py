@@ -12,7 +12,8 @@ from typing import Any
 from . import paths as P
 from .contracts import Adapter, Contract, adapter_accepts
 
-MAX_ERROR_FALLBACKS = 2
+MAX_ERROR_FALLBACKS = 3
+ERROR_WALK_S = 60.0  # past this, a routed walk has one error fallback fewer
 # P(hit|2xx) for a child below the `stats.MIN_HIT_SAMPLES` hit-rate publication floor.
 UNMEASURED_HIT_PRIOR = 0.5
 
@@ -42,15 +43,19 @@ def ignored_filters(adapter: Adapter, contract: Contract, identity: dict[str, An
 
     A key the adapter declares soft (`Adapter.soft`) reaches the provider only as a hint, so its rows
     need not match it: it counts as not applied, a scoping key the caller sent included. `soft=False`
-    leaves those keys out: what ranking reads, so a declaration discloses without reordering."""
+    leaves those keys out: what ranking reads, so a declaration discloses without reordering. It also
+    leaves out a filter sent with the contract's own default (`language: en`): the request is the one
+    that omitting it builds, so it ranks the same, while the answer and strict filters still name it."""
     # An `always` row filter is applied to the answer's rows, whatever the provider takes.
     used = used_keys(adapter) | {f.key for f in contract.row_filters if f.always}
     # A filter written into a stand-in's text (`q` "… in Germany") reaches the provider there.
     for k in _stand_in_sent(adapter, identity):
         used |= _carried(contract, k, identity)
+    ranking = not soft
     soft = set(getattr(adapter, "soft", None) or ()) if soft else set()
     keys = (*(contract.filters or ()), *(k for k in contract.scoping if k in soft))
     return tuple(k for k in dict.fromkeys(keys) if k != "limit"
+                 and not (ranking and identity.get(k) == (contract.filters.get(k) or {}).get("default"))
                  and identity.get(k) not in (None, "") and (given is None or k in given)
                  and (k not in used or k in soft or _unmappable(adapter, k, identity)))
 

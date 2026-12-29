@@ -55,6 +55,23 @@ async def test_platforms_lists_the_curated_shelves_busiest_first(clients: AsyncC
     assert body["providers"]["dataforseo"] == "DataForSEO" and "treg" not in body["providers"]
 
 
+async def test_platforms_count_what_each_provider_grant_opens(clients: AsyncClient, monkeypatch):
+    """The access picker says how many tools `catalog:<provider>` and `catalog:all` grant, so the
+    counts cover every live row, account tools and treg's routed ones included, and no other."""
+    body = (await clients.get("/catalog/platforms")).json()
+    counts, cat = body["provider_counts"], cs.load()
+    assert set(counts) == {ep["provider"] for ep in cat.endpoints}
+    assert counts["treg"] == sum(ep["kind"] == "routed" for ep in cat.endpoints) > 0
+    assert counts["tikhub"] == sum(ep["provider"] == "tikhub" for ep in cat.by_id.values() if not ep["status"])
+    assert body["total_endpoints"] == sum(counts.values()) == len(cat.endpoints)
+
+    monkeypatch.setattr(cs, "paused_providers", lambda: frozenset(counts.keys() - {"treg", "exa"}))
+    paused = (await clients.get("/catalog/platforms")).json()
+    assert paused["provider_counts"]["exa"] == counts["exa"]
+    assert set(paused["provider_counts"]) <= {"treg", "exa"}, "a paused provider is not offered"
+    assert paused["provider_counts"].get("treg", 0) < counts["treg"], "nor a route left with nobody to ask"
+
+
 async def test_platform_listing_hides_taxonomy_entries_nobody_implements(clients: AsyncClient):
     rows = (await clients.get("/catalog/platforms")).json()["platforms"]
     assert all(p["endpoints"] > 0 for p in rows)
@@ -653,6 +670,31 @@ def test_call_template_unflattens_dotted_body_keys_and_drops_parent_placeholder(
     }
 
 
+def test_call_template_and_params_carry_required_request_headers():
+    """A required request header is part of the shortest call that works: the paste-ready line
+    sends it with --header, and the params table lists declared headers beside path, query and body."""
+    from treg.routers.views import catalog as catalog_views
+
+    ep = {
+        "id": "demo.voice.speak", "method": "POST",
+        "input": {
+            "headers": {
+                "model": {"type": "string", "required": True, "enum": ["v1"], "example": "v1"},
+                "X-Trace": {"type": "string", "required": False},
+            },
+            "body": {"text": {"type": "string", "required": True, "example": "hello"}},
+        },
+        "test_request": {"headers": {"model": "v1"}, "body": {"text": "hello"}},
+    }
+    argv = shlex.split(cs.call_template(ep))
+    assert argv[argv.index("--header") + 1] == "model: v1"
+    assert "--header" not in shlex.split(cs.call_template({**ep, "input": {"body": ep["input"]["body"]},
+                                                           "test_request": {"body": {"text": "hello"}}}))
+    rows = catalog_views.params_view(ep["input"])["params"]
+    assert [(r["in"], r["name"], r["required"]) for r in rows if r["in"] == "header"] == [
+        ("header", "model", True), ("header", "X-Trace", False)]
+
+
 def test_call_template_falls_back_to_documented_examples(tmp_path):
     """No test_request (an unverified endpoint) still yields a usable line: required params only,
     valued by their documented example, or a typed placeholder when even that is missing."""
@@ -815,12 +857,13 @@ def test_async_defaults_apply_per_endpoint_and_an_endpoint_block_replaces_them_w
         "platforms: {video-gen: Video}\ncapabilities: {video-gen.from_text: Generate}\n")
     (tmp_path / "demo.yaml").write_text(
         "provider: demo\n"
-        "async:\n"
-        "  id_from: task_id\n"
-        "  poll: {endpoint: demo.video-gen.task.status, param: {in: pathParams, name: task_id}}\n"
-        "  status: {path: status, success: [done], failure: [failed]}\n"
-        "  result: {path: output.url, ttl_note: 1h}\n"
-        "  interval: 10\n"
+        "defaults:\n"
+        "  async:\n"
+        "    id_from: task_id\n"
+        "    poll: {endpoint: demo.video-gen.task.status, param: {in: pathParams, name: task_id}}\n"
+        "    status: {path: status, success: [done], failure: [failed]}\n"
+        "    result: {path: output.url, ttl_note: 1h}\n"
+        "    interval: 10\n"
         "endpoints:\n"
         "  - id: demo.video-gen.from-text\n"
         "    capability: video-gen.from_text\n    platform: video-gen\n"
@@ -837,7 +880,7 @@ def test_async_defaults_apply_per_endpoint_and_an_endpoint_block_replaces_them_w
         "  - id: demo.video-gen.task.status\n    platform: video-gen\n"
         "    method: GET\n    path: /tasks/{task_id}\n"
         "  - id: demo.video-gen.content\n    platform: video-gen\n"
-        "    method: GET\n    path: /content/{id}\n")
+        "    method: GET\n    path: /content/{id}\n    async: null\n")
 
     cat = cs.load(directory=tmp_path)
     first = cat.by_id["demo.video-gen.from-text"]
@@ -850,9 +893,23 @@ def test_async_defaults_apply_per_endpoint_and_an_endpoint_block_replaces_them_w
         "fetch": "demo.video-gen.content",
         "fetch_param": {"in": "pathParams", "name": "id", "value_from": "id"}}
     assert dynamic["status"] == {"path": "status", "success": ["succeeded"], "failure": ["failed"]}
-    assert cs.effective_async_descriptor({"id_from": "a"}, False) is None
-    assert cs.effective_async_descriptor({"id_from": "a"}, None) == {"id_from": "a"}
-    assert cs.effective_async_descriptor(None, {"id_from": "b"}) == {"id_from": "b"}
+    assert cat.by_id["demo.video-gen.content"]["async"] is None
+
+
+def test_a_row_takes_its_platform_from_its_capability_and_its_default_method_from_the_list(tmp_path):
+    (tmp_path / "capabilities.yaml").write_text(
+        "platforms: {web: Web, tiktok: TikTok}\ncapabilities: {tiktok.user.profile: Read a profile}\n")
+    (tmp_path / "demo.yaml").write_text(
+        "provider: demo\ndefaults: {platform: web}\nendpoints:\n"
+        "  - id: demo.tiktok.user.profile\n    capability: tiktok.user.profile\n"
+        "    method: GET\n    path: /profile\n    authorization_methods: [direct, page]\n"
+        "  - {id: demo.page, method: GET, path: /page}\n")
+
+    rows = cs.load(directory=tmp_path).by_id
+    assert rows["demo.tiktok.user.profile"]["platform"] == "tiktok"
+    assert rows["demo.tiktok.user.profile"]["authorization_method"] == "direct"
+    assert rows["demo.page"]["platform"] == "web"
+    assert rows["demo.page"]["authorization_method"] == ""
 
 
 def test_a_missing_catalog_directory_is_empty_and_a_malformed_file_fails_the_load(tmp_path):

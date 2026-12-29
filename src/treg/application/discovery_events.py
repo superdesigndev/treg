@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import secrets
 import time
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
@@ -63,8 +63,7 @@ class Asker:
     def properties(self) -> dict[str, Any]:
         arms = self.arms
         if self.source != "mcp":
-            arms = {name: arm for name, arm in arms.items()
-                    if name not in ("mcp_schema_titles", "mcp_get_siblings")}
+            arms = {name: arm for name, arm in arms.items() if not name.startswith("mcp_")}
         return {"source": self.source, "auth_kind": self.auth_kind, "team": self.team or None,
                 "mcp_caller": self.mcp_caller or None, "session": (self.session or "")[:64] or None,
                 "mcp_client": self.mcp_client, "mcp_user_agent": self.mcp_user_agent,
@@ -119,7 +118,7 @@ def search_properties(
     added_within_days: int | None = None, free_only: bool = False, access_status: str | None = None,
     connected_shown: int | None = None, daily_free_template_shown: int | None = None,
     daily_free_unsupported: bool = False, judge_ms: int | None = None, judge_error: str | None = None,
-    baseline_empty: bool | None = None, found: Found | None = None,
+    baseline_empty: bool | None = None, found: Found | None = None, suggested: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     """`catalog_search_called`'s properties for a page of `rows`, in the order shown."""
     jobs: list[str] = []
@@ -149,6 +148,8 @@ def search_properties(
         "daily_free_template_shown": daily_free_template_shown,
         "daily_free_unsupported": daily_free_unsupported,
         "access_status": access_status,
+        **(suggested or {}),
+        "skill_shown": ((body or {}).get("skill") or {}).get("id"),
         "top_endpoint_id": first.endpoint_id if first is not None and first.kind != "hub" else None,
         "judge_ms": judge_ms,
         "judge_error": judge_error,
@@ -163,6 +164,7 @@ def get_properties(
     *, outcome: str, status_code: int | None, body: Any, started: float, cat: catalog_store.Catalog,
     raw_ep: dict | None, variant: str | None, call_template_variant: str | None = None,
     requested_limit: int | None = None, routed_providers_truncated: bool | None = None,
+    siblings_eligible: bool | None = None,
 ) -> dict[str, Any]:
     """`catalog_get_called`'s properties for one answer: `body` is what the caller was shown."""
     endpoint_id = capability = provider = kind = None
@@ -172,6 +174,8 @@ def get_properties(
         capability = raw_ep.get("capability") or None
         provider = raw_ep.get("provider")
         kind = raw_ep.get("kind")
+    elif outcome == "ok" and isinstance(body, dict) and body.get("skill"):
+        kind, endpoint_id = "skill", body["skill"]["id"]
     elif outcome == "ok" and isinstance(body, dict):
         ep = body.get("endpoint") or {}
         if ep.get("kind") == "hub":
@@ -211,6 +215,7 @@ def get_properties(
         "hub_listed": hub_listed,
         "has_routed_alternative": has_routed_alternative,
         "siblings_count": len(answer.get("siblings") or []) if outcome == "ok" and body is not None else None,
+        "siblings_eligible": siblings_eligible,
         "routing_plan_count": len(plan) if isinstance(plan, list) else None,
         "routed_providers_truncated": routed_providers_truncated,
         "did_you_mean_count": len(answer.get("did_you_mean") or []) if outcome == "unknown" and body is not None else None,

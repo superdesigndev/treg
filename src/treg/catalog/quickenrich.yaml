@@ -17,7 +17,6 @@ endpoints:
   cache:
     ignore_paths: ["meta"]
   capability: people.email.find
-  platform: people
   scope: any_account
   domain: contacts
   method: GET
@@ -72,7 +71,6 @@ endpoints:
   cache:
     ignore_paths: ["meta"]
   capability: people.phone.find
-  platform: people
   scope: any_account
   domain: contacts
   method: GET
@@ -104,7 +102,6 @@ endpoints:
   example_response: examples/quickenrich.people.phone.find.json
 - id: quickenrich.people.enrich
   capability: people.enrich
-  platform: people
   scope: any_account
   domain: contacts
   method: GET
@@ -143,7 +140,6 @@ endpoints:
   example_response: examples/quickenrich.people.enrich.json
 - id: quickenrich.people.search.domain
   capability: people.search
-  platform: people
   scope: any_account
   domain: contacts
   method: GET
@@ -202,7 +198,6 @@ endpoints:
   example_response: examples/quickenrich.people.search.domain.json
 - id: quickenrich.people.search
   capability: people.search
-  platform: people
   scope: any_account
   domain: contacts
   method: POST
@@ -359,7 +354,6 @@ endpoints:
   example_response: examples/quickenrich.people.search.json
 - id: quickenrich.companies.search
   capability: companies.search
-  platform: companies
   scope: any_account
   domain: companies
   method: POST

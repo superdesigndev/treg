@@ -24,7 +24,6 @@ defaults:
 endpoints:
   - id: prospeo.people.email.find
     capability: people.email.find
-    platform: people
     scope: any_account
     domain: contacts
     method: POST
@@ -76,7 +75,6 @@ endpoints:
 
   - id: prospeo.people.phone.find
     capability: people.phone.find
-    platform: people
     scope: any_account
     domain: contacts
     method: POST
@@ -123,7 +121,6 @@ endpoints:
 
   - id: prospeo.people.enrich
     capability: people.enrich
-    platform: people
     scope: any_account
     domain: contacts
     method: POST
@@ -166,7 +163,6 @@ endpoints:
     example_response: examples/prospeo.people.enrich.json
   - id: prospeo.companies.enrich
     capability: companies.enrich
-    platform: companies
     scope: any_account
     domain: companies
     method: POST
@@ -205,7 +201,6 @@ endpoints:
     example_response: examples/prospeo.companies.enrich.json
   - id: prospeo.people.search
     capability: people.search
-    platform: people
     scope: any_account
     domain: contacts
     method: POST
@@ -249,7 +244,6 @@ endpoints:
 
   - id: prospeo.companies.search
     capability: companies.search
-    platform: companies
     scope: any_account
     domain: companies
     method: POST
@@ -293,7 +287,6 @@ endpoints:
 
   - id: prospeo.search.suggestions
     capability: people.search.suggestions
-    platform: people
     scope: any_account
     domain: contacts
     kind: utility

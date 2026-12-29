@@ -151,7 +151,8 @@ def _stats(endpoint_id: str, status: int, settle: dict | None, outcome: dict | N
         status_code=status, created_at=_FOLDED_AT, duration_ms=None,
         hit=(outcome or {}).get("hit"), cost_observed_micro=(settle or {}).get("observed_micro"),
         refused_by=None, verdict=(outcome or {}).get("verdict"),
-        empty_fails=catalog_store.empty_is_failure(endpoint_id), outcome=(outcome or {}).get("judged"))
+        empty_fails=catalog_store.empty_is_failure(endpoint_id), outcome=(outcome or {}).get("judged"),
+        hit_from=catalog_results.hit_source(endpoint_id))
     return {"counted": counted, "moved": [c for c in _COUNTERS if getattr(tally, c)]}
 
 

@@ -17,7 +17,7 @@ from ..domain.catalog import store as catalog_store
 from ..domain.governance.access import pinned_tag_predicates
 from ..domain.governance.usage import day_start_utc
 from ..domain.identity.access import Caller
-from ..ids import PG_INT32_MAX
+from ..ids import PG_INT64_MAX
 from ..infra.db import get_report_session
 from ..infra.object_store import ObjectStoreError
 from ..models import AsyncTaskRecord, CallRecord, CallTask, Media
@@ -170,9 +170,9 @@ async def result(db: AsyncSession, caller: Caller, call_id: str, *, offset: int 
                  keep_reported_charge: str | None = None) -> dict:
     """What one of the caller's team's calls asked and what came back, the archive's copy (see
     `GET /calls/{call_id}/result`). Raises `CallNotFound`."""
-    # Row ids are 32-bit ints; longer or larger all-digit strings still check call_ref (32-char hex).
-    row_id = int(call_id) if call_id.isascii() and call_id.isdigit() and len(call_id) <= 10 else None
-    if row_id is not None and row_id > PG_INT32_MAX:
+    # Row ids are 64-bit ints; longer or larger all-digit strings still check call_ref (32-char hex).
+    row_id = int(call_id) if call_id.isascii() and call_id.isdigit() and len(call_id) <= 19 else None
+    if row_id is not None and row_id > PG_INT64_MAX:
         row_id = None
     match = CallRecord.id == row_id if row_id is not None else CallRecord.call_ref == call_id
     line = old_calls.line()
@@ -439,6 +439,28 @@ _WITHHELD = {
     "unchecked": ("withheld: treg could not check this answer against its people opt-out list just "
                   "now; try again in a few seconds"),
 }
+
+
+def unavailable_reason(result: dict) -> str | None:
+    if result.get("stored"):
+        return None
+    note = result.get("note")
+    if not isinstance(note, str):
+        return "other"
+    for prefix, reason in (
+        ("expired:", "expired"),
+        ("hash-only:", "hash_only"),
+        ("withheld:", "withheld"),
+        ("not stored yet:", "pending"),
+        ("The routed call returned while the task was still pending", "pending"),
+        ("not stored: the routed call was a miss", "routed_miss"),
+        ("No provider answer was linked to this routed call", "not_linked"),
+        ("The served child's answer ", "unverified"),
+        ("not stored:", "not_stored"),
+    ):
+        if note.startswith(prefix):
+            return reason
+    return "other"
 
 
 def _page_result(out: dict, start: int, size: int) -> None:

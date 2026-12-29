@@ -175,7 +175,7 @@ def _catalog(tmp_path, monkeypatch, rows: str, taxonomy_extra: str = "", header:
 
 
 def _vrow(name: str, capability: str, extra: str = "", param: str = "email") -> str:
-    return (f"  - id: tikhub.{name}\n    capability: {capability}\n    platform: people\n    method: GET\n"
+    return (f"  - id: tikhub.{name}\n    capability: {capability}\n    method: GET\n"
             f"    path: /{name}\n    summary: Row {name}\n    added: '2026-12-01'\n{extra}"
             f"    input: {{queryParams: {{{param}: {{type: string, required: true}}}}}}\n{PRICE}")
 
@@ -239,15 +239,14 @@ def test_a_row_on_another_platform_without_a_personal_input_needs_no_decision():
 
 
 def test_a_linkedin_row_must_decide_whatever_its_inputs_are_called(tmp_path, monkeypatch, capsys):
-    _catalog(tmp_path, monkeypatch, _vrow("a", "linkedin.member.thing", param="url").replace(
-        "platform: people", "platform: linkedin"), header="proposed_capabilities: {linkedin.member.thing: A member thing}\n")
+    _catalog(tmp_path, monkeypatch, _vrow("a", "linkedin.member.thing", param="url"), header="proposed_capabilities: {linkedin.member.thing: A member thing}\n")
     assert validator.main(["tikhub"]) != 0
     assert ("tikhub.a: platform linkedin; set people_data: true or false on the row or its capability"
             in capsys.readouterr().out)
 
 
 def test_the_platform_rule_reads_the_platform_the_store_resolved(tmp_path, monkeypatch, capsys):
-    _catalog(tmp_path, monkeypatch, _vrow("a", "people.plain", param="query").replace("    platform: people\n", ""))
+    _catalog(tmp_path, monkeypatch, _vrow("a", "people.plain", param="query"))
     assert validator.main(["tikhub"]) != 0
     assert "tikhub.a: platform people" in capsys.readouterr().out
 

@@ -95,6 +95,27 @@ test("the team's daily spend limit saves, survives a reload and clears", async (
   }
 })
 
+test('a daily spend limit typed before a slow settings answer is the one saved', async ({ page }) => {
+  await signIn(page, 'team-slow-limit')
+  const settings = (url: URL) => /^\/orgs\/\d+\/settings$/.test(url.pathname)
+  await expect(page.getByRole('navigation', { name: 'Primary navigation' })).toBeVisible()
+  await page.waitForLoadState('networkidle')
+  const held: (() => void)[] = []
+  await page.route(settings, async route => {
+    if (route.request().method() === 'GET') await new Promise<void>(release => held.push(release))
+    await route.fallback()
+  })
+  await page.getByRole('navigation', { name: 'Primary navigation' }).getByRole('button', { name: 'Team', exact: true }).click()
+  await page.getByRole('button', { name: 'Team settings' }).click()
+  const limit = page.getByRole('spinbutton', { name: 'Team daily spend limit in USD' })
+  await limit.fill('5')
+  await expect.poll(() => held.length).toBeGreaterThan(0)
+  const applied = page.waitForResponse(response => response.url().endsWith('/tag-keys'))
+  held.splice(0).forEach(release => release())
+  await applied
+  await expect(limit).toHaveValue('5')
+})
+
 test('a member with no daily cap reads as no limit, a cap can be set and cleared, spend waits for the rollup, and tabs live in the address', async ({ page }) => {
   const historyFrom = new Date(Date.now() - 60 * 86_400_000).toISOString().slice(0, 10)
   await signIn(page, 'team-cap')
@@ -112,6 +133,8 @@ test('a member with no daily cap reads as no limit, a cap can be set and cleared
   await expect(cap).toHaveAttribute('placeholder', 'No limit')
   await page.getByRole('button', { name: '＋ Add agent' }).click()
   await expect(page.getByRole('spinbutton', { name: 'Daily call cap' })).toHaveValue('')
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
   for (const value of ['25', '']) {
     await expect.poll(() => held.length).toBeGreaterThan(0)
     await cap.fill(value)
@@ -297,4 +320,69 @@ test('a member with no daily cap reads as no limit, a cap can be set and cleared
   // And '#billing', the name 402 bodies and emails use, lands on Team's Billing tab and says so.
   await page.goto('/app#billing')
   await expect(page).toHaveURL(/#orgs\/billing$/)
+})
+
+test('switching teams removes the revealed key and copy source before the new team loads', async ({ page }) => {
+  await signIn(page, 'token-switch', 'First team')
+  const [first] = await (await page.request.get('/orgs')).json()
+  const second = await (await page.request.post('/orgs', { data: { name: 'Second team' } })).json()
+  await page.evaluate(() => localStorage.setItem('treg-agent', 'other'))
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText: async (s: string) => { (window as any).copiedText = s } } })
+  })
+  let release!: () => void
+  const gate = new Promise<void>(resolve => { release = resolve })
+  await page.route('**/auth/cli-token', async route => {
+    const org = route.request().headers()['x-treg-org']
+    if (org === second.org) await gate
+    await route.fulfill(json({ org, default_key_id: 7, default_key_state: 'active',
+      token: org === first.slug ? 'first-team-secret' : 'second-team-secret' }))
+  })
+  await page.reload()
+  await page.getByRole('button', { name: 'Show key' }).click()
+  await expect(page.locator('.rd-token-code pre')).toHaveText('first-team-secret')
+  const requested = page.waitForRequest(r => r.url().endsWith('/auth/cli-token') && r.headers()['x-treg-org'] === second.org)
+  await switchTo(page, 'Second team')
+  await requested
+  await expect(page.getByRole('button', { name: 'Teams' })).toContainText('Second team')
+  await expect(page.locator('.rd-token-code')).toHaveCount(0)
+  await expect(page.locator('body')).not.toContainText('first-team-secret')
+  await page.locator('.rd-setup-panel .lc-cp').first().click()
+  const copied = await page.evaluate(() => (window as any).copiedText)
+  expect(copied).toContain(second.org)
+  expect(copied).not.toContain('first-team-secret')
+  release()
+  await page.getByRole('button', { name: 'Show key' }).click()
+  await expect(page.locator('.rd-token-code pre')).toHaveText('second-team-secret')
+  await page.locator('.rd-token-code .lc-cp').click()
+  expect(await page.evaluate(() => (window as any).copiedText)).toBe('second-team-secret')
+})
+
+test('only a supported disabled Default rotates and success has no copy card', async ({ page }) => {
+  await signIn(page, 'rotate-disabled')
+  const [team] = await (await page.request.get('/orgs')).json()
+  const path = '/orgs/' + team.org_id + '/api-keys'
+  const key = { kind: 'default_human', name: 'Default key', id: 4, state: 'disabled', can_rotate: true,
+    assigned_type: 'human', identity: 'member@example.com' }
+  let supported = false
+  await page.route('**' + path, route => route.fulfill(json([
+    supported ? { ...key, can_rotate_disabled: true } : key,
+    { ...key, kind: 'additional_human', id: 5, name: 'Spare' },
+  ])))
+  await page.route('**/auth/cli-token', route => route.fulfill(json({
+    org: team.slug, token: null, default_key_id: 4, default_key_state: 'disabled',
+  })))
+  await page.route('**' + path + '/4/rotate', route => route.fulfill(json({ ...key, secret: null })))
+  await page.goto('/app#orgs/keys')
+  await expect(page.getByText('Spare', { exact: true })).toBeVisible()
+  const rotate = page.getByRole('button', { name: 'Rotate', exact: true })
+  await expect(rotate).toHaveCount(0)
+  supported = true
+  await page.reload()
+  await rotate.click()
+  await expect(page.getByRole('dialog')).toContainText('stay disabled')
+  await page.getByRole('button', { name: 'Confirm rotate' }).click()
+  await expect(page.getByText(/Default key was rotated and stays disabled/)).toBeVisible()
+  await expect(page.getByText(/copy the new key/i)).toHaveCount(0)
+  await expect(rotate).toBeEnabled()
 })

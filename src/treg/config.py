@@ -315,7 +315,6 @@ class Settings(BaseSettings):
     # The share of team-MCP credentials whose `call` tool shows `prior` (a review of the caller's
     # previous call, sent along with the next one). 0 = nobody, the tool as before.
     mcp_prior_review_rate: float = Field(default=0, ge=0, le=1)
-    mcp_call_projection_rate: float = Field(default=0, ge=0, le=1)
     mcp_email_deadline_rate: float = Field(default=0, ge=0, le=1)
     mcp_email_deadline_s: float = Field(default=55.0, ge=1.0, le=60.0)
     # The mark invitation: after a call on one of these capabilities (an endpoint id equal to one,
@@ -745,6 +744,7 @@ class Settings(BaseSettings):
     platform_key_trykitt: str = ""  # x-api-key; credits.jobCredits reports USD
     platform_key_contactout: str = ""  # raw API token; injected into the token header
     platform_key_millionverifier: str = ""  # raw key; injected as ?api=…
+    platform_key_everyinfra: str = ""  # Bearer, prepaid USD, including bonus credit
     platform_key_orbisearch: str = ""  # X-API-Key; prepaid validation and enrichment credits
     platform_key_airscale: str = ""  # Bearer; monthly plan credits, charged per found contact, free POST /credits
     platform_key_bounceban: str = ""  # raw key in Authorization; prepaid verification credits
@@ -856,6 +856,7 @@ class Settings(BaseSettings):
     platform_key_firecrawl: str = ""  # Bearer; Standard plan credits, priced at the public base-plan rate
     platform_key_scrapegraphai: str = ""  # SGAI-APIKEY; credit balance and bounded v2 web tools
     platform_key_spidercloud: str = ""   # Bearer; PAYG USD balance, only priced routes may use shared key
+    platform_key_theswarm: str = ""   # x-api-key; partner plan credits with overage at $0.10; network mapper needs partner permission
     platform_key_upspring: str = ""   # Bearer upk_…; credits with month-end overage, priced at the public Starter rate
     platform_key_perplexity: str = ""    # Bearer; prepaid USD credits, no documented balance API
     platform_key_cloro: str = ""      # Bearer key (sk_live_…); Hobby metered rate $0.0004/credit; settles from X-Credits-Charged
@@ -972,6 +973,10 @@ class Settings(BaseSettings):
     typesafe_url: str = "https://api.typesafe.ai/v1/systemone"
     # Past this the search answers from the baseline alone; the row records `judge_error=timeout`.
     typesafe_timeout_s: float = 2.5
+    # How long the shared store (`kv_url`) keeps one search judgement for every process (infra/judge.py).
+    # A new answer behind an unchanged model name shows only once the kept one expires. 0 turns the
+    # sharing off, leaving each process its own memory; so does no `kv_url`.
+    search_judge_shared_ttl_s: int = Field(default=86_400, ge=0, le=604_800)
     # Review judging (application.review_judge): reviews per Jev request, and how long one request may
     # take. It runs from a cron, so its wait is not a caller's.
     review_judge_batch: int = Field(default=25, ge=1, le=100)
@@ -1109,6 +1114,11 @@ class Settings(BaseSettings):
     # One `request_cpu` line per web worker and minute: the event loop's CPU by kind of request
     # (infra/request_cpu.py). It times every step of every task, so it is off until someone asks.
     request_cpu_log: bool = False
+    # Sample the stacks of one web worker of the fleet, to say which code uses its event loop's CPU
+    # (infra/stack_sample.py): a UTC start time such as 2030-01-31T15:00:00Z. Empty is off. Needs `kv_url`.
+    stack_sample_at: str = ""
+    stack_sample_s: int = 3600   # how long; more than an hour is cut to one hour
+    stack_sample_hz: int = 50    # samples per second of CPU; more than 100 is cut to 100
     # Call-time SSRF guard on the proxy: resolve the upstream host and refuse an internal target. On by
     # default; the test suite disables it (its upstream is an in-process ASGI transport, not real DNS).
     proxy_ssrf_check: bool = True
@@ -1150,6 +1160,13 @@ class Settings(BaseSettings):
 
     # Private answer links are off at zero. Set 86400 for one day.
     answer_copy_ttl_s: int = Field(default=0, ge=0)
+
+    # A 2xx retry answer (`IdempotentCall`) of this many bytes or more goes to the archive's bucket above,
+    # under `retry-answers/`, instead of the row; 0 keeps every answer in the row. Startup refuses it
+    # while that bucket is not configured. Set it only once every process runs a build that has it
+    # (Alembic 0175). Give the bucket a lifecycle rule that deletes
+    # `retry-answers/` after 2 days: nothing else deletes the object of an expired answer.
+    idempotency_object_min_bytes: int = Field(default=0, ge=0)
 
     # Where `treg host` bodies go (application/media.py): "db" keeps them in the media row; "r2"
     # writes new uploads to the archive's bucket above (archive_object_store_*), and startup refuses
@@ -1231,10 +1248,19 @@ class Settings(BaseSettings):
     old_calls_user: str = ""
     old_calls_password: str = ""
     old_calls_after_days: int = 0
+    # Where `treg-worker catalog stats` counts calls: this database, or the ClickHouse of
+    # `old_calls_url`. `compare` keeps counting here and prints how the other differs.
+    catalog_stats_source: Literal["postgres", "compare", "clickhouse"] = "postgres"
+    # Likewise where `treg-worker usage rollup` reads the calls it adds up.
+    usage_rollup_source: Literal["postgres", "clickhouse"] = "postgres"
 
     @model_validator(mode="after")
     def _old_calls_configuration(self):
         if not self.old_calls_url:
+            if self.catalog_stats_source != "postgres":
+                raise ValueError("catalog_stats_source needs old_calls_url")
+            if self.usage_rollup_source != "postgres":
+                raise ValueError("usage_rollup_source needs old_calls_url")
             if self.old_calls_after_days:
                 raise ValueError("old_calls_after_days needs old_calls_url")
             return self
@@ -1451,6 +1477,10 @@ class Settings(BaseSettings):
 
     mcp_skills_enabled: bool = False
 
+    # The index of a public skill site (`https://<host>/skills/index.json`). Set, `catalog search`
+    # may name one of its skills, `catalog get <skill>` reads it, and `/catalog/skills` lists them.
+    public_skills_url: str = ""
+
     # Browser-only OAuth/MCP test harness. It handles real grants and therefore belongs on local
     # and staging deployments, not on the public product surface. Explicitly enable it where an
     # engineer is testing the protocol end to end.
@@ -1523,6 +1553,10 @@ class Settings(BaseSettings):
     # its capability needs, so the two never share a consent screen.
     google_client_id: str = ""
     google_client_secret: str = ""
+    # Offer Google One Tap on the homepage to signed-out desktop visitors in the `test` arm of the
+    # PostHog flag `google-one-tap`. The client above must list <public_url> as an authorized
+    # JavaScript origin first; without it Google shows no prompt.
+    google_one_tap: bool = False
     # Product analytics (dashboard onboarding + Try-it). Empty key = OFF, so self-hosted treg instances
     # send nothing — only a deployment that sets TREG_POSTHOG_KEY reports. The key is a PUBLIC posthog
     # ingestion key (safe to expose to the browser); host defaults to EU cloud.
@@ -1573,10 +1607,10 @@ class Settings(BaseSettings):
     tool_called_sample_percent: float = Field(default=1.0, ge=0, le=100)
     # The share of routine review and feedback `hint_attached` and rendered `mcp_hint_rendered` events sent.
     hint_event_sample_percent: float = Field(default=1.0, ge=0, le=100)
-    # The share of `mcp_tools_list_served` events sent.
-    mcp_tools_list_event_sample_percent: float = Field(default=1.0, ge=0, le=100)
     # The share of successful `mcp_balance_called` events sent; refusals and errors stay in full.
     mcp_balance_event_sample_percent: float = Field(default=1.0, ge=0, le=100)
+    mcp_answer_rendered_sample_percent: float = Field(default=1.0, ge=0, le=100)
+    mcp_answer_rendered_large_sample_percent: float = Field(default=10.0, ge=0, le=100)
     # Call events (call_events.py, docs/context/architecture/call-events.md): one structured,
     # pseudonymous event per catalog call, POSTed in batches to an HTTP stream (a Cloudflare
     # Pipelines stream writing an Iceberg table). OFF unless the URL and the HMAC secret are both
@@ -1711,8 +1745,6 @@ class Settings(BaseSettings):
     linkedin_client_id: str = ""
     linkedin_client_secret: str = ""
 
-    slack_client_id: str = ""
-    slack_client_secret: str = ""
     x_client_id: str = ""
     x_client_secret: str = ""
     # TikTok issues a separate app (and separate key/secret) per sandbox, so a dev deployment
@@ -2038,6 +2070,11 @@ class Settings(BaseSettings):
     # be a Resend-verified domain.
     resend_api_key: str = ""
     email_from: str = "treg <no-reply@treg.to>"
+    # The From, on another domain, of a sign-in code asked for again while the last one is unused: a
+    # block on `email_from`'s domain then cannot stop sign-in. Empty = `email_from` every time. The
+    # key is read only with a From; empty = `resend_api_key`, which must be allowed that domain.
+    otp_retry_from: str = ""
+    otp_retry_resend_api_key: str = ""
     # The owner email of `treg-worker billing autotopup-blocked` (application/autotopup_notice.py):
     # its own From, Reply-To and Resend key. An empty From sends no such email. Resend refuses a key
     # for a domain it is not allowed to send from, so a From outside treg.to needs its own key; the
@@ -2053,7 +2090,12 @@ class Settings(BaseSettings):
     updates_resend_api_key: str = ""
     # `treg-worker lifecycle balance-refused` sends only while this is true as well; its dry run always counts.
     lifecycle_balance_refused_enabled: bool = False
-    # The dashboard banner for the same teams, apart from the email.
+    # `treg-worker lifecycle second-day` sends only while this is true as well. Percent of teams that get
+    # it, and percent in the comparison group, which never does. Neither may change during a test.
+    lifecycle_second_day_enabled: bool = False
+    lifecycle_second_day_email_percent: int = 50
+    lifecycle_second_day_comparison_percent: int = 50
+    # The dashboard banner for the same teams as `balance-refused`, apart from the email.
     balance_refused_banner_enabled: bool = False
 
 

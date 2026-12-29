@@ -8,6 +8,7 @@ import shlex
 from collections.abc import Callable, Mapping
 from typing import NamedTuple
 
+from ...domain.catalog import unknown_id
 from . import prices as price_arms
 from . import toon
 
@@ -16,7 +17,8 @@ ROUTED_NOTE = "lets treg select a provider and fall back automatically; its pric
 COMPARE_NOTE = ("answered = share of calls without an error; found = share that returned a result; "
                 "last_ok_days is measured, verified is the catalog's hand-run stamp")
 COMPARE_FIELDS = ("id", "price", "answered", "calls", "found", "typical_time", "last_ok_days", "verified")
-ROUTE_FIELDS = ("id", "price", "accepts", "answered", "found", "typical_time", "skipped")
+ROUTE_FIELDS = ("id", "price", "skipped")
+ROUTE_DIRECT_NOTE = "to call one of them directly, get its own page first: it takes its own parameters, not these"
 ROUTES_SHOWN = 3
 GENERAL_OPTIONS = frozenset(f"X-Treg-Route-{name}" for name in (
     "Waterfall", "Max-Cost", "Prefer", "Exclude", "Strict-Filters"))
@@ -47,6 +49,9 @@ GET_GROUPS = [
     ("routed", "pinned", "compare_total", "compare_note", "compare"),
     ("provider", "limits", "pricing", "docs", "verified", "added"),
 ]
+
+SKILL_HELP = "written steps for a whole job, tools included; read them if they could help with your task"
+SKILL_NOTE = "written steps, not a tool to call: use what fits the user's request"
 
 View = tuple[dict, list[str]]
 Failure = tuple[str, str, list[str] | None, dict]
@@ -164,6 +169,11 @@ def count(n) -> int | str | None:
     return (f"{v:.1f}".rstrip("0").rstrip(".") if v < 10 else str(round(v))) + unit
 
 
+def calls_label(n) -> int | str | None:
+    """The server's call counts from 20 up are lower bounds."""
+    return f"{count(n)}+" if isinstance(n, int) and n >= 20 else n
+
+
 def pct(rate) -> str | None:
     return None if rate is None else f"{round(rate * 100, 1):g}%"
 
@@ -223,8 +233,48 @@ def search_prices(rows: list[dict], arms: Mapping[str, str], costs: Mapping[str,
     return price_arms.prices(arms, page, costs, search=True)
 
 
+def skill_text(skill: dict) -> str:
+    """A public skill: what it is, then its SKILL.md as written."""
+    head = {"id": skill["id"], "kind": "skill", "title": skill["title"], "price": skill.get("price"),
+            "page": skill["page"], "files": skill["files"] or None, "note": SKILL_NOTE}
+    return f"{toon.printed(head)}\n{skill['text'].rstrip()}\n"
+
+
 def search(body: dict, *, query: str, days: int | None, sort: str, connected: Callable[[], set],
            shown: price_arms.Prices = price_arms.CONTROL) -> View:
+    """A search page. A public skill the query names comes before the tools."""
+    view, help_lines = _search_tools(body, query=query, days=days, sort=sort, connected=connected, shown=shown)
+    if not (skill := body.get("skill")):
+        return view, help_lines
+    first = {"id": skill["id"], "does": skill["summary"], "price": skill.get("price"),
+             "read": f"treg catalog get {skill['id']}"}
+    return ({"query": view.pop("query", None), "skill": {k: v for k, v in first.items() if v}, **view},
+            [f"treg catalog get {skill['id']}   # {SKILL_HELP}", *help_lines])
+
+
+BRIEF_FIELDS = ("id", "kind", "name", "capability", "added", "daily_free", "call_template")
+# Every field `cost_usd` reads a dollar price from, and the terms that change what a call costs.
+BRIEF_COST_FIELDS = ("type", "usd", "usd_min", "per", "unit", "varies", "rate_usd", "rate_usd_min", "rate_unit",
+                     "display_usd", "display_unit", "display_prefix", "display_suffix",
+                     "trial_calls_per_team_day", "call_fee", "bills_miss")
+NATIVE_COST_FIELDS = ("value", "currency", "table", "fallback")
+
+
+def brief_search(body: dict) -> dict:
+    """A search page whose rows keep what choosing and calling a tool needs, under the same names."""
+    def brief(row: dict) -> dict:
+        out = {k: row[k] for k in BRIEF_FIELDS if row.get(k) is not None}
+        if not out.get("name") and row.get("summary"):
+            out["name"] = row["summary"]
+        if isinstance(cost := row.get("cost"), dict):
+            kept = BRIEF_COST_FIELDS + (NATIVE_COST_FIELDS if cost.get("usd") is None else ())
+            out["cost"] = {k: cost[k] for k in kept if k in cost}
+        return out
+    return body | {"results": [brief(row) for row in body.get("results", [])]}
+
+
+def _search_tools(body: dict, *, query: str, days: int | None, sort: str, connected: Callable[[], set],
+                  shown: price_arms.Prices = price_arms.CONTROL) -> View:
     """`days` and `sort` are the options as the caller typed them. `connected()` names the
     providers the caller holds a credential for, asked only when there are results."""
     added = days is not None or sort == "newest"
@@ -312,10 +362,8 @@ def search_routes(rows: list[dict]) -> list[dict]:
 def unknown_endpoint(endpoint_id: str, body: dict) -> Failure:
     detail = body.get("detail")
     near = (detail.get("did_you_mean") or []) if isinstance(detail, dict) else []
-    # The whole id minus its provider, as words: the last segment alone matches half the catalog.
-    terms = " ".join(endpoint_id.split(".")[1:] or [endpoint_id]).replace("-", " ").replace("_", " ").strip()
-    return ("unknown_endpoint", f"no endpoint or job {endpoint_id!r} in the catalog",
-            [f"treg catalog get {near[0]}"] if near else [f"treg catalog search {terms}"],
+    return (unknown_id.CODE, f"no endpoint or job {endpoint_id!r} in the catalog",
+            [f"treg catalog get {near[0]}"] if near else [unknown_id.search_command(endpoint_id)],
             {"did_you_mean": near or None})
 
 
@@ -591,7 +639,8 @@ def params_view(inp: dict) -> dict:
                          "required": bool(spec.get("required")), "_prose": (spec.get("note") or "").strip(),
                          "_spec": spec})
 
-    for where, key in (("path", "pathParams"), ("query", "queryParams"), ("body", "body")):
+    for where, key in (("path", "pathParams"), ("query", "queryParams"), ("body", "body"),
+                       ("header", "headers")):
         if isinstance(inp.get(key), dict):
             walk(inp[key], where, "")
     rows.sort(key=lambda r: not r["required"])
@@ -769,9 +818,6 @@ def compare_view(e: dict, body: dict, limit: int | None, pinned: Callable[[str |
     routing = body.get("routing") or {}
     if routing.get("plan"):
         plan = [{"id": c["endpoint_id"], "price": plan_price(c, shown),
-                 "accepts": " | ".join("+".join(v) for v in minimal(c.get("accepts") or [])) or None,
-                 "answered": pct(c.get("works")), "found": pct(c.get("hit_rate")),
-                 "typical_time": duration(c.get("p50_ms")),
                  "skipped": c.get("skipped") or ("exhausted" if c.get("exhausted") else None)}
                 for c in routing["plan"]]
         also = [{"id": a["endpoint_id"], "price": plan_price(a, shown)}
@@ -779,7 +825,7 @@ def compare_view(e: dict, body: dict, limit: int | None, pinned: Callable[[str |
         shown_rows, not_routed = _routed_rows(plan, also, limit)
         lead = (f"first {len(shown_rows)} of the {len(plan)} it routes to" if len(shown_rows) < len(plan)
                 else f"the {len(plan)} it routes to")
-        notes = [f"{lead}, in base order; a route rule may reorder a call by its input"]
+        notes = [f"{lead}, in base order; a route rule may reorder a call by its input", ROUTE_DIRECT_NOTE]
         if any("~$" in (row["price"] or "") for row in shown_rows):
             notes.append("~$/call is one call at the default size")
         return {"routes_note": "; ".join(notes),
@@ -832,7 +878,7 @@ def compare_rows(endpoints: list[dict], shown: price_arms.Prices = price_arms.CO
     for x in endpoints:
         obs = x.get("observed") or {}
         rows.append({"id": x["id"], "price": shown.row_price(x["id"], cost_usd(x.get("cost"))),
-                     "answered": pct(obs.get("ok_rate")), "calls": count(obs.get("samples")),
+                     "answered": pct(obs.get("ok_rate")), "calls": calls_label(obs.get("samples")),
                      "found": pct(obs.get("hit_rate")), "typical_time": duration(obs.get("p50_ms")),
                      "last_ok_days": obs.get("last_ok_days"), "verified": x.get("verified")})
     return toon.table(rows, COMPARE_FIELDS)

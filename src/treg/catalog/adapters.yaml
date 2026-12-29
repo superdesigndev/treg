@@ -56,7 +56,6 @@ adapters:
     accepts: [[linkedin_url], [first_name, last_name, domain]]
     in: {linkedin_url: body.social_url, first_name: body.first_name, last_name: body.last_name,
          domain: body.company}
-    test_identity: {linkedin_url: "https://www.linkedin.com/in/jane-doe-example"}
     out: {email: "coalesce(matches[0].person.work_email, matches[0].person.emails[0].address)",
           first_name: "split_first(matches[0].person.full_name)", last_name: "split_last(matches[0].person.full_name)"}
   millionphones.people.email.find:
@@ -280,7 +279,6 @@ adapters:
     # Personal email lookup: a person without one is a free 404.
     accepts: [[linkedin_url], [email]]
     in: {linkedin_url: body.social_url, email: body.email}
-    test_identity: {linkedin_url: "https://www.linkedin.com/in/jane-doe-example"}
     out: {email: "matches[0].person.emails[0].address"}
   contactout.people.contact.personal:
     accepts: [[linkedin_url]]
@@ -506,7 +504,6 @@ adapters:
     accepts: [[linkedin_url], [email], [first_name, last_name, domain]]
     in: {linkedin_url: body.social_url, email: body.email, first_name: body.first_name,
          last_name: body.last_name, domain: body.company}
-    test_identity: {linkedin_url: "https://www.linkedin.com/in/jane-doe-example"}
     out: {phone: "coalesce(matches[0].person.mobile_phone, matches[0].person.phones[0].number)",
           line_type: "choose(coalesce(matches[0].person.mobile_phone, matches[0].person.phones[0].number), 'mobile', null)"}
   descovo.people.phone.find:
@@ -831,11 +828,10 @@ adapters:
     out: {full_name: profile.full_name, first_name: profile.first_name, last_name: profile.last_name,
           title: profile.title, company: company.summary.name, company_domain: company.link.domain,
           linkedin_url: link.linkedin, location: location.default}
-  datalegion.people.enrich:
+  datalegion.people.enrich.base-contact:
     accepts: [[email], [linkedin_url], [first_name, last_name, domain]]
     in: {email: body.email, linkedin_url: body.social_url, first_name: body.first_name,
          last_name: body.last_name, domain: body.company}
-    test_identity: {linkedin_url: "https://www.linkedin.com/in/jane-doe-example"}
     out: {full_name: "matches[0].person.full_name", first_name: "matches[0].person.first_name",
           last_name: "matches[0].person.last_name", title: "matches[0].person.job_title",
           company: "matches[0].person.company_name", company_domain: "matches[0].person.company_domain",
@@ -1094,7 +1090,7 @@ adapters:
     out: {companies: companies, count: total}
 
   # ---- people.search ------------------------------------------------------------------------
-  datalegion.people.search:
+  datalegion.people.search.base-contact:
     accepts: [[company_domain, title], [company_domain], [title]]
     in: {company_domain: body.filters.company_domain, title: body.filters.job_title}
     in_expr: {body.limit: limit, body.filters.country_code: "upper(country_code(country))"}
@@ -1105,7 +1101,7 @@ adapters:
           company_domain: person.company_domain,
           location: "place(person.city, person.state, person.country)",
           profile_url: person.linkedin_url, email: person.work_email,
-          summary: "person.headline.raw[0]"}
+          summary: "coalesce(person.headline.raw[0], person.headline.cleaned)"}
   dropleads.people.search:
     accepts: [[company_domain, title], [company_domain], [title]]
     in: {company_domain: body.filters.companyDomains, title: body.filters.jobTitles}
@@ -1479,7 +1475,7 @@ adapters:
           emails: "strings(data.emails)",
           address: data.address,
           technologies: "strings(data.tech)",
-          employees: data.people_count, location: "place(coalesce(data.address, data.city), data.country)",
+          location: "place(coalesce(data.address, data.city), data.country)",
           linkedin_url: "fmt('https://www.linkedin.com/company/{}', data.linkedin)",
           phone: "data.phones[0]",
           website: "fmt('https://{}', data.domain)",
@@ -1589,7 +1585,7 @@ adapters:
           revenue: "coalesce(fmt('{} {} {}', result.revenue.amount, lower(result.revenue.unit), result.revenue.currency), fmt('{} {} {} to {} {} {}', result.estimatedRevenuRange.estimatedMinRevenue.amount, lower(result.estimatedRevenuRange.estimatedMinRevenue.unit), result.estimatedRevenuRange.estimatedMinRevenue.currency, result.estimatedRevenuRange.estimatedMaxRevenue.amount, lower(result.estimatedRevenuRange.estimatedMaxRevenue.unit), result.estimatedRevenuRange.estimatedMaxRevenue.currency))",
           domain: "host(result.website)",
           country: "coalesce(country_alpha2(result.address.addressCountryCode), country_alpha2(result.address.addressCountry))"}
-  branddev.brand.retrieve:
+  contextdev.brand.retrieve:
     accepts: [[domain]]
     in:  {domain: queryParams.domain}
     out: {name: brand.title, domain: brand.domain, description: brand.description,
@@ -1602,7 +1598,7 @@ adapters:
           linkedin_url: "get(of_type(brand.socials, 'linkedin'), 'url')",
           website: "fmt('https://{}', brand.domain)",
           country: "coalesce(country_alpha2(brand.address.country_code), country_alpha2(brand.address.country))"}
-  branddev.brand.retrieve-by-name:
+  contextdev.brand.retrieve-by-name:
     accepts: [[name]]
     in:  {name: queryParams.name}
     out: {name: brand.title, domain: brand.domain, description: brand.description,
@@ -1615,7 +1611,7 @@ adapters:
           linkedin_url: "get(of_type(brand.socials, 'linkedin'), 'url')",
           website: "fmt('https://{}', brand.domain)",
           country: "coalesce(country_alpha2(brand.address.country_code), country_alpha2(brand.address.country))"}
-  branddev.brand.retrieve-by-email:
+  contextdev.brand.retrieve-by-email:
     accepts: [[email]]
     in:  {email: queryParams.email}
     out: {name: brand.title, domain: brand.domain, description: brand.description,
@@ -1628,12 +1624,13 @@ adapters:
           linkedin_url: "get(of_type(brand.socials, 'linkedin'), 'url')",
           website: "fmt('https://{}', brand.domain)",
           country: "coalesce(country_alpha2(brand.address.country_code), country_alpha2(brand.address.country))"}
-  datalegion.companies.enrich:
+  datalegion.companies.enrich.base:
     accepts: [[domain], [name], [linkedin_url]]
     in: {domain: body.domain, name: body.name, linkedin_url: body.social_url}
-    out: {name: "matches[0].company.name.display", domain: "matches[0].company.domain",
+    const: {body.titlecase: true}   # Company Base has no name.display, only a lowercase name without this
+    out: {name: "coalesce(matches[0].company.name.display, matches[0].company.name.cleaned)", domain: "matches[0].company.domain",
           website: "fmt('https://{}', matches[0].company.domain)",
-          description: "matches[0].company.description.raw[0]", industry: "matches[0].company.industry",
+          description: "coalesce(matches[0].company.description.raw[0], matches[0].company.description.cleaned)", industry: "matches[0].company.industry",
           employees: "coalesce(matches[0].company.legion_employee_count, matches[0].company.size)",
           founded: "matches[0].company.founded",
           location: "coalesce(place(get(flagged(matches[0].company.locations, 'primary'), 'city'), get(flagged(matches[0].company.locations, 'primary'), 'country')), place(matches[0].company.locations[0].city, matches[0].company.locations[0].country))",
@@ -1972,10 +1969,11 @@ adapters:
     accepts: [[domain]]
     in:  {domain: queryParams.query}
     out: {companies: data, count: count}
-  datalegion.companies.search:
+  datalegion.companies.search.base:
     accepts: [[industry], [domain]]
     in: {industry: body.filters.industry, domain: body.filters.domain}
     in_expr: {body.limit: limit}
+    const: {body.titlecase: true}
     max: {limit: 100}
     out: {companies: matches, count: total, next_cursor: next_cursor}
     paging: {cursor: body.cursor}
@@ -2125,6 +2123,12 @@ adapters:
     in_expr: {body.location_code: "dfs_location(country)", body.language_code: language, body.depth: limit}
     body_array: true
     out: {results: "tasks[0].result[0].items", count: "tasks[0].result[0].items_count"}
+  everyinfra.google.serp.news:
+    accepts: [[q]]
+    in: {q: body.keyword}
+    in_expr: {body.country: "lower(country)", body.language: "lower(language)"}
+    max: {limit: 20}
+    out: {results: results, count: count}
   litescrape.google.serp.news:
     accepts: [[q]]
     in: {q: queryParams.q}
@@ -2382,6 +2386,19 @@ adapters:
     const: {body.page: 0}
     max: {limit: 100}
     out: {jobs: data}
+  crawl4ai.jobs.search:
+    # Title searches only: it has no company filter. `country` picks only Indeed's site, so a
+    # country with no location also goes in as the place.
+    accepts: [[title]]
+    in: {title: body.query}
+    in_expr:
+      body.location: "coalesce(location, country_name(country))"
+      body.country: "lower(country)"
+      body.remote: "choose(remote == true, true, null)"
+      body.posted: "choose(posted_within_days == null, null, choose(at_most(posted_within_days, 1) == posted_within_days, 'day', choose(at_most(posted_within_days, 7) == posted_within_days, 'week', choose(at_most(posted_within_days, 30) == posted_within_days, 'month', 'any'))))"
+      body.limit: limit
+    max: {limit: 100}
+    out: {jobs: rows, count: "len(rows)"}
   crustdata.companies.jobs.search:
     # A name match is the company's whole posting history; newest first puts live roles on page one.
     accepts: [[name]]
@@ -2452,19 +2469,12 @@ adapters:
     in_expr: {queryParams.limit: limit}
     out: {articles: data}
 
-  justoneapi.tiktok-search-user-v1:
+  tikhub.tiktok-app-v3-fetch-user-search-result:
     accepts: [[q]]
     in:  {q: queryParams.keyword}
-    const: {queryParams.cursor: "0"}
+    const: {queryParams.offset: 0, queryParams.count: 5}
     out: {users: data.user_list, next_cursor: data.cursor, has_more: data.has_more}
-    paging: {cursor: queryParams.cursor}
-  # Out of routing: TikHub answers its generic 400 "Request failed" to every keyword on this row.
-  tikhub.tiktok-web-fetch-search-user:
-    route: false
-    accepts: [[q]]
-    in:  {q: queryParams.keyword}
-    out: {users: data.user_list, next_cursor: data.cursor, has_more: data.has_more}
-    paging: {cursor: queryParams.cursor}
+    paging: {cursor: queryParams.offset}
 
   justoneapi.tiktok.search.videos:
     accepts: [[q]]
@@ -2786,6 +2796,13 @@ adapters:
     in:  {q: queryParams.keyword}
     const: {queryParams.contentType: ALL, queryParams.videoType: ALL, queryParams.sortType: COMPREHENSIVE, queryParams.page: "1"}
     out: {videos: data.content_list, has_more: data.pagination.has_more}
+  everyinfra.douyin.search.videos:
+    accepts: [[q]]
+    in: {q: body.keyword}
+    const: {body.page_token: ""}
+    max: {limit: 10}
+    out: {videos: results, next_cursor: next_page_token, has_more: pagination.has_more}
+    paging: {cursor: body.page_token}
   tikhub.douyin-douplus-search-video:
     accepts: [[q]]
     in:  {q: body.keyword}
@@ -2947,6 +2964,11 @@ adapters:
   # companies/people.search.count (filter DSLs), crypto.price.history (coin naming differs per vendor): not routed.
 
   # ---- batch 10 (2026-08-28) --------------------------------------------------------------------
+  everyinfra.douyin.video.detail:
+    accepts: [[video_id], [url]]
+    in_expr: {body.url: "coalesce(fmt('https://www.douyin.com/video/{}', video_id), url)"}
+    test_identity: {video_id: "7411423755882253618"}
+    out: {video: results}
   justoneapi.douyin-get-video-detail-v2:
     accepts: [[video_id]]
     in:  {video_id: queryParams.videoId}
@@ -2980,6 +3002,13 @@ adapters:
     in:  {url: queryParams.share_url}
     out: {video: data.aweme_detail}
 
+  everyinfra.douyin.video.comments:
+    accepts: [[video_id]]
+    in_expr: {body.url: "fmt('https://www.douyin.com/video/{}', video_id)"}
+    test_identity: {video_id: "7411423755882253618"}
+    max: {limit: 20}
+    out: {comments: results, count: count, next_cursor: next_page_token, has_more: pagination.has_more}
+    paging: {cursor: body.page_token}
   justoneapi.douyin-get-video-comment-v1:
     accepts: [[video_id]]
     in:  {video_id: queryParams.awemeId}
@@ -3049,13 +3078,6 @@ adapters:
     in_expr: {queryParams.perPage: limit}
     const: {queryParams.page: "1"}
     out: {reactions: results, count: totalResults}
-  # Not a router candidate: the provider answers these requests with an error body.
-  justoneapi.linkedin-get-post-reactions-v1:
-    route: false
-    accepts: [[post_id]]
-    in:  {post_id: queryParams.postId}
-    const: {queryParams.page: "1", queryParams.type: all}
-    out: {reactions: data.data, count: data.total}
 
   aviato.linkedin.post.comments:
     accepts: [[post_urn]]
@@ -3063,11 +3085,6 @@ adapters:
     in_expr: {queryParams.perPage: limit}
     const: {queryParams.page: "1"}
     out: {comments: results, count: totalResults}
-  justoneapi.linkedin-get-post-comments-v1:
-    accepts: [[post_id]]
-    in:  {post_id: queryParams.postId}
-    const: {queryParams.page: "1", queryParams.sortOrder: relevance, queryParams.postType: activity}
-    out: {comments: data.data, count: data.total}
 
   dataforseo.web.anchors.list:
     accepts: [[target]]
@@ -3159,6 +3176,11 @@ adapters:
     in:  {aid: queryParams.av_id, bvid: queryParams.bv_id}
     out: {comments: data.data.replies}
 
+  everyinfra.bilibili.search.videos:
+    accepts: [[q]]
+    in: {q: body.keyword}
+    max: {limit: 20}
+    out: {videos: results, count: count}
   justoneapi.bilibili-search-video-v2:
     accepts: [[q]]
     in:  {q: queryParams.keyword}
@@ -3881,7 +3903,7 @@ adapters:
     in: {q: body.query}
     in_expr: {body.limit: limit}
     out: {results: data.web, count: "len(data.web)"}
-  branddev.web.search:
+  contextdev.web.search:
     accepts: [[q]]
     in: {q: body.query}
     const: {body.numResults: 10}
@@ -3985,7 +4007,7 @@ adapters:
     const: {body.formats: [markdown], body.parsers: []}
     out: {pages: "list(data)", count: "len(list(data))"}
     billed_miss: "http_error(data.metadata.statusCode)"
-  branddev.web.scrape:
+  contextdev.web.scrape:
     accepts: [[url]]
     in: {url: body.url}
     const: {body.formats: {markdown: true}}
@@ -4020,7 +4042,7 @@ adapters:
     in: {url: body.url, q: body.search}
     in_expr: {body.limit: limit}
     out: {results: links, count: "len(links)"}
-  branddev.web.map:
+  contextdev.web.map:
     accepts: [[url]]
     in_expr: {queryParams.domain: "host(url)"}
     test_identity: {url: "https://docs.context.dev"}
@@ -4364,7 +4386,7 @@ adapters:
     in_expr: {queryParams.num: "at_most(limit, 100)"}
     out: {reviews: reviews, count: "len(reviews)", next_cursor: pagination.next_page_token}
     paging: {cursor: queryParams.next_page_token}
-  branddev.g2.product.reviews:
+  contextdev.g2.product.reviews:
     accepts: [[product]]
     in: {product: body.url}
     in_expr: {body.url: "fmt('https://www.g2.com/products/{}/reviews', product)"}
@@ -4901,6 +4923,12 @@ adapters:
     in: {q: queryParams.q, country: queryParams.gl}
     const: {queryParams.deep: "0"}
     out: {answer: data.answer.text}
+  crawl4ai.google.serp.ai_mode.direct:
+    route: false
+    accepts: [[q]]
+    in: {q: body.question}
+    in_expr: {body.country: "lower(country)"}
+    out: {answer: "rows[0].answer", sources: "rows[0].sources"}
   serpapi.google-ai-mode:
     route: false
     accepts: [[q]]

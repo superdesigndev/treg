@@ -48,7 +48,6 @@ source:
 endpoints:
   - id: leadmagic.b2b-profile
     domain: contacts
-    platform: people
     method: POST
     path: /v1/people/b2b-profile
     name: "Reverse email lookup — the person's profile URL"
@@ -82,7 +81,6 @@ endpoints:
   - id: leadmagic.b2b-profile-email
     domain: contacts
     capability: people.email.find
-    platform: people
     method: POST
     path: /v1/people/b2b-profile-email
     name: "Find a work email from a profile URL"
@@ -112,7 +110,6 @@ endpoints:
 
   - id: leadmagic.personal-email-finder
     domain: contacts
-    platform: people
     method: POST
     path: /v1/people/personal-email-finder
     name: "Find a personal email from a profile URL"
@@ -144,7 +141,6 @@ endpoints:
   - id: leadmagic.role-finder
     domain: contacts
     capability: people.search
-    platform: people
     method: POST
     path: /v1/people/role-finder
     name: "Find one person at a company by job title"
@@ -178,7 +174,6 @@ endpoints:
   - id: leadmagic.employee-finder
     domain: contacts
     capability: people.search
-    platform: people
     method: POST
     path: /v1/people/employee-finder
     name: "List employees at a company by domain or name"
@@ -213,7 +208,6 @@ endpoints:
 
   - id: leadmagic.job-change-detector
     domain: contacts
-    platform: people
     method: POST
     path: /v1/people/job-change-detector
     name: "Detect a job change from a profile URL and last company"
@@ -345,7 +339,6 @@ endpoints:
   - id: leadmagic.companies-search-v3
     domain: companies
     capability: companies.search
-    platform: companies
     method: POST
     path: /v3/companies/search
     name: "Search companies by firmographics, tech stack or funding"
@@ -388,7 +381,6 @@ endpoints:
 
   - id: leadmagic.jobs-search-v3
     capability: companies.jobs.search
-    platform: companies
     domain: companies
     method: POST
     path: /v3/jobs/search

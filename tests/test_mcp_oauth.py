@@ -1152,7 +1152,10 @@ async def test_retired_connector_cannot_be_listed_moved_or_refreshed(clients, mo
             "grant_type": "refresh_token", "refresh_token": tokens["refresh_token"], "client_id": client_id})
         assert refreshed.status_code == 400
         assert refreshed.json() == {"error": "invalid_grant", "error_description": _RECONNECT}
-    assert all(sql.startswith("select") for sql in statements), statements
+    assert all(
+        sql.startswith(("select", "update user set id=user.id ", 'update "user" set id="user".id '))
+        for sql in statements
+    ), statements
     async with session_maker() as db:
         grant = await db.get(OAuthGrant, family)
         if missing_grant:
@@ -1401,6 +1404,36 @@ async def test_a_grant_dies_with_the_membership_it_was_consented_under(clients):
         "client_id": client_id})
     assert r.status_code == 400, "a grant must not outlive the membership it was granted under"
     assert "member" in r.json()["error_description"]
+
+
+async def test_removal_without_a_grant_row_uses_the_first_issuance(clients):
+    from sqlmodel import select
+
+    from treg.domain.governance import teams
+    from treg.infra.db import session_maker
+    from treg.models import Membership, OAuthGrant, OAuthRefresh
+
+    tokens, _, original = await _grant_full(clients, "legacy@example.test")
+    clients.headers.pop("X-Treg-Token")
+    destination = (await clients.post("/orgs", json={"name": "Destination"})).json()
+    family = (await clients.get("/oauth/grants")).json()[0]["grant"]
+    moved = await clients.post(f"/oauth/grants/{family}/team", json={"team": destination["org"]})
+    assert moved.status_code == 200
+    rotated = await clients.post("/oauth/token", data={
+        "grant_type": "refresh_token", "refresh_token": tokens["refresh_token"]})
+    assert rotated.status_code == 200
+    async with session_maker() as db:
+        await db.delete(await db.get(OAuthGrant, family))
+        await db.commit()
+        member = await db.scalar(select(Membership).where(Membership.org_id == original))
+        await teams.delete_membership(db, member)
+        await db.commit()
+        first, last = await db.scalars(select(OAuthRefresh).order_by(OAuthRefresh.id))
+        grant = await db.get(OAuthGrant, family)
+        assert (grant.current_org_id, grant.granted_at) == (original, first.created_at)
+        assert first.retired_reason == mcp_oauth.ROTATED_REASON
+        assert last.org_id == destination["org_id"]
+        assert last.retired_reason == mcp_oauth.MEMBERSHIP_ENDED_REASON
 
 
 async def test_a_rotation_started_before_a_move_cannot_drag_the_team_back(clients):
@@ -1707,8 +1740,8 @@ async def test_a_missing_scope_is_a_403_challenge_naming_it(clients):
 async def test_invitation_negotiation_respects_oauth_scopes(clients):
     call_only, _ = await _grant(clients, "call-only-hints@example.test", scope="treg:call")
     full, _ = await _grant(clients, "full-hints@example.test", scope="")
-    assert mcp._accepted_hints(call_only) == "custom"
-    assert mcp._accepted_hints(full) == "review,mark,feedback,custom"
+    assert mcp._accepted_hints(call_only) == "custom,notice"
+    assert mcp._accepted_hints(full) == "review,mark,feedback,custom,notice"
 
 
 async def test_a_call_only_grant_gets_no_prior_review(clients, monkeypatch):

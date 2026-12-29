@@ -124,8 +124,7 @@ os.environ["TREG_EMAIL_DEV_MODE"] = "true"  # tests need the returned OTP code (
 os.environ["TREG_RESEND_API_KEY"] = ""  # never fire a real Resend send from the test suite (send_otp/send_invite skip when empty)
 os.environ["TREG_PROXY_SSRF_CHECK"] = "false"
 for _k in ("ARCHIVE_BODY_EVENT_SAMPLE_PERCENT", "ARCHIVE_CHANGE_OBSERVATION_PERCENT", "CLI_CALL_EVENT_SAMPLE_PERCENT",
-           "TOOL_CALLED_SAMPLE_PERCENT", "HINT_EVENT_SAMPLE_PERCENT",
-           "MCP_TOOLS_LIST_EVENT_SAMPLE_PERCENT", "MCP_BALANCE_EVENT_SAMPLE_PERCENT"):
+           "TOOL_CALLED_SAMPLE_PERCENT", "HINT_EVENT_SAMPLE_PERCENT", "MCP_BALANCE_EVENT_SAMPLE_PERCENT"):
     os.environ[f"TREG_{_k}"] = "100"
 # Blank every registry credential so the suite NEVER inherits a developer's real .env. Settings
 # reads .env, and a real env var beats it — so without this, a machine with Google/X/LinkedIn
@@ -135,7 +134,7 @@ for _k in ("ARCHIVE_BODY_EVENT_SAMPLE_PERCENT", "ARCHIVE_CHANGE_OBSERVATION_PERC
 for _k in (
     "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "GOOGLE_ADS_DEVELOPER_TOKEN",
     "LINKEDIN_CLIENT_ID", "LINKEDIN_CLIENT_SECRET",
-    "X_CLIENT_ID", "X_CLIENT_SECRET", "SLACK_CLIENT_ID", "SLACK_CLIENT_SECRET",
+    "X_CLIENT_ID", "X_CLIENT_SECRET",
     "TIKTOK_CLIENT_KEY", "TIKTOK_CLIENT_SECRET",
     "META_CLIENT_ID", "META_CLIENT_SECRET",
     "POSTHOG_KEY", "ADS_CONV_REFRESH_TOKEN",
@@ -152,7 +151,7 @@ for _k in (
     "PLATFORM_KEY_FINANCIALDATASETS",
     "PLATFORM_KEY_ADYNTEL", "PLATFORM_EMAIL_ADYNTEL",
     "PLATFORM_KEY_KEENABLE", "PLATFORM_KEY_OLOSTEP",
-    "PLATFORM_KEY_SEARCH1API", "PLATFORM_KEY_BRAVESEARCH", "PLATFORM_KEY_UPSPRING",
+    "PLATFORM_KEY_SEARCH1API", "PLATFORM_KEY_BRAVESEARCH", "PLATFORM_KEY_UPSPRING", "PLATFORM_KEY_THESWARM",
 ):
     os.environ[f"TREG_{_k}"] = ""  # the test upstream is an in-process ASGI transport, not real DNS
 
@@ -161,10 +160,13 @@ from fastapi import FastAPI, Request  # noqa: E402
 from fastapi.responses import JSONResponse  # noqa: E402
 from httpx import ASGITransport, AsyncClient  # noqa: E402
 
+from treg.config import Settings, get_settings  # noqa: E402
+
+Settings.model_config["env_file"] = None
+
 from treg import audit  # noqa: E402
 from treg.api import app  # noqa: E402
 from treg import archive  # noqa: E402
-from treg.config import get_settings  # noqa: E402
 from treg.infra.db import reset_db  # noqa: E402
 from treg.domain.identity import api_keys as managed_keys  # noqa: E402
 from treg.application import callers, media as media_app  # noqa: E402
@@ -729,6 +731,10 @@ async def drain_background_writes():
     # throttle claim left over from one test would land on, or suppress, the next test's key.
     await managed_keys.drain_last_used()
     managed_keys._last_used_claims.clear()
+    # And a team's first free call: ids restart here too.
+    from treg.application.call import first_free_call
+    await first_free_call.drain()
+    first_free_call._asked.clear()
     # And `treg host`'s background object deleter.
     await media_app.drain()
     # And the caller cache's reads, which go on when the request that asked is cancelled.
@@ -920,6 +926,14 @@ def posthog_events(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _empty_prepared_tools_lists():
+    """`tools/list` answers are kept for the life of a process, where the registered tools never
+    change. A test that swaps them would otherwise leave its list to the next one."""
+    from treg import mcp
+    mcp._prepared_tools_list.ready.clear()
+
+
+@pytest.fixture(autouse=True)
 def _no_ambient_treg_identity(monkeypatch):
     """A dev machine may carry a per-agent identity in its environment (TREG_TOKEN et al — the
     'Scope this agent' setup persists them into the coding agent's global env, and the CLI lets
@@ -1011,7 +1025,7 @@ def stub_mcp_calls(monkeypatch, respond) -> list:
 
     seen = []
 
-    async def run(token, grant, request, *, client_name, invites=False, variant=None):
+    async def run(token, grant, request, *, client_name, invites=False, variant=None, audio_limit=0):
         seen.append(SimpleNamespace(request=request, slug=grant.team, variant=variant,
                                     client=mcp._client_info(token, client_name=client_name, invites=invites)))
         answer = respond(request)

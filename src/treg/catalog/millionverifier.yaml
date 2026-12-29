@@ -19,7 +19,6 @@ endpoints:
       ignore_paths: ["executiontime", "credits"]
     domain: contacts
     capability: people.email.verify
-    platform: people
     scope: any_account
     method: GET
     path: /api/v3/
@@ -54,7 +53,6 @@ endpoints:
   - id: millionverifier.account.usage
     kind: account
     capability: account.usage
-    platform: account
     scope: own_account
     method: GET
     path: /api/v3/credits

@@ -303,6 +303,14 @@ aliases:
   dataforseo.x.serp-youtube-video-comments-live-advanced: dataforseo.serp-youtube-video-comments-live-advanced
   dataforseo.x.serp-youtube-video-info-live-advanced: dataforseo.serp-youtube-video-info-live-advanced
   dataforseo.x.serp-youtube-video-subtitles-live-advanced: dataforseo.serp-youtube-video-subtitles-live-advanced
+  datalegion.companies.enrich: datalegion.companies.enrich.premium
+  datalegion.companies.search: datalegion.companies.search.premium
+  datalegion.companies.search.natural_language: datalegion.companies.search.natural_language.premium
+  datalegion.people.email.find: datalegion.people.enrich.premium-contact
+  datalegion.people.enrich: datalegion.people.enrich.premium-contact
+  datalegion.people.phone.find: datalegion.people.enrich.premium-contact
+  datalegion.people.search: datalegion.people.search.premium-contact
+  datalegion.people.search.natural_language: datalegion.people.search.natural_language.premium-contact
   diffbot.x.account: diffbot.account
   diffbot.x.bulk-create: diffbot.bulk-create
   diffbot.x.bulk-data: diffbot.bulk-data
@@ -2610,3 +2618,21 @@ aliases:
   youtube.x.youtube-watermarks-set: youtube.youtube-watermarks-set
   youtube.x.youtube-watermarks-unset: youtube.youtube-watermarks-unset
   youtube.x.youtube-youtube-v3-livechat-messages-stream: youtube.youtube-youtube-v3-livechat-messages-stream
+  branddev.brand.ai.products: contextdev.brand.ai.products
+  branddev.brand.ai.query: contextdev.brand.ai.query
+  branddev.brand.fonts: contextdev.brand.fonts
+  branddev.brand.naics: contextdev.brand.naics
+  branddev.brand.retrieve: contextdev.brand.retrieve
+  branddev.brand.retrieve-by-email: contextdev.brand.retrieve-by-email
+  branddev.brand.retrieve-by-isin: contextdev.brand.retrieve-by-isin
+  branddev.brand.retrieve-by-name: contextdev.brand.retrieve-by-name
+  branddev.brand.retrieve-by-ticker: contextdev.brand.retrieve-by-ticker
+  branddev.brand.retrieve-simplified: contextdev.brand.retrieve-simplified
+  branddev.brand.screenshot: contextdev.brand.screenshot
+  branddev.brand.styleguide: contextdev.brand.styleguide
+  branddev.brand.transaction-identifier: contextdev.brand.transaction-identifier
+  branddev.g2.product.reviews: contextdev.g2.product.reviews
+  branddev.web.crawl: contextdev.web.crawl
+  branddev.web.map: contextdev.web.map
+  branddev.web.scrape: contextdev.web.scrape
+  branddev.web.search: contextdev.web.search

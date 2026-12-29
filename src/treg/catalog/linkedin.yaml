@@ -29,7 +29,6 @@ endpoints:
   - id: linkedin.linkedin.user.profile
     added: '2026-07-28'
     capability: linkedin.user.profile
-    platform: linkedin
     scope: own_account
     method: GET
     path: /v2/userinfo
@@ -48,7 +47,6 @@ endpoints:
     added: '2026-07-28'
     kind: action
     capability: linkedin.user.post.create
-    platform: linkedin
     scope: own_account
     method: POST
     path: /rest/posts
@@ -89,7 +87,6 @@ endpoints:
     added: '2026-07-28'
     kind: utility
     capability: linkedin.image.upload
-    platform: linkedin
     scope: own_account
     method: POST
     path: /rest/images?action=initializeUpload
@@ -112,7 +109,6 @@ endpoints:
     added: '2026-07-28'
     kind: utility
     capability: linkedin.video.upload
-    platform: linkedin
     scope: own_account
     method: POST
     path: /rest/videos?action=initializeUpload
@@ -135,7 +131,6 @@ endpoints:
     added: '2026-07-28'
     kind: utility
     capability: linkedin.video.upload
-    platform: linkedin
     scope: own_account
     method: POST
     path: /rest/videos?action=finalizeUpload

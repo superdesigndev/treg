@@ -153,13 +153,13 @@ async def test_the_prose_pages_consult_the_shared_observation_reader(clients: As
 
     html = (await clients.get(USECASE)).text
     assert calls and calls[0], "the use-case page never consulted the observation reader"
-    assert "4321 calls" in html
+    assert "1k+ calls" in html and "4321" not in html
 
     calls.clear()
     r = await clients.get(WORKFLOW)
     assert r.status_code == 200, r.text[:300]
     assert calls, "the workflow page never consulted the observation reader"
-    assert "4321 calls" in r.text
+    assert "1k+ calls" in r.text and "4321" not in r.text
 
     calls.clear()
     assert (await clients.get("/workflows")).status_code == 200

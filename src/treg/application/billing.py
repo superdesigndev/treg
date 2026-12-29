@@ -596,13 +596,6 @@ def _arm_if_waiting_for_card(org: Org, *, card_proven: bool = False, paid: bool 
     return True
 
 
-async def _pm_of_payment_intent(pi_id: str) -> str | None:
-    """The PaymentMethod a succeeded PaymentIntent used — how a Checkout with
-    `setup_future_usage` hands us the card to reuse, without any Stripe.js on our side."""
-    pm_id, _ = await _pm_and_fingerprint(pi_id)
-    return pm_id
-
-
 async def _pm_and_fingerprint(pi_id: str) -> tuple[str | None, str | None]:
     """`(payment_method_id, card_fingerprint)` for a succeeded PaymentIntent, in ONE retrieve.
 
@@ -2412,7 +2405,8 @@ def _read_history_cursor(value: str) -> dict:
 
 
 async def get_payment_history(org_id: int, *, limit: int, kind: str = "all", cursor: str = "") -> dict:
-    """One newest-first timeline; cursors advance only the source rows actually displayed."""
+    """One newest-first timeline; cursors advance only the source rows actually displayed. The first
+    page also names the credits treg gave with a note for the team."""
     if kind not in {"all", "manual", "auto", "subscription"}:
         raise ValueError("invalid billing history filter")
     position = _read_history_cursor(cursor)
@@ -2451,6 +2445,7 @@ async def get_payment_history(org_id: int, *, limit: int, kind: str = "all", cur
                     break
                 scan_before = (batch[-1].created_at, batch[-1].id)
             refunded = await _refunded_by_block(db, [b.id for b in blocks[:page_size]])
+        credits = [] if cursor else await ledger.noted_credits_of(db, org_id)
 
     invoices: list[dict] = []
     invoices_ok = True
@@ -2490,6 +2485,8 @@ async def get_payment_history(org_id: int, *, limit: int, kind: str = "all", cur
         item.pop("_position", None)
     return {
         "items": shown,
+        "credits": [{"id": e.id, "amount_micro": e.amount_micro, "note": e.meta["customer_note"],
+                     "created_at": e.created_at.isoformat()} for e in credits],
         "stripe_ok": stripe_ok,
         "subscription_invoices_ok": invoices_ok,
         "next_cursor": _history_cursor(next_pos) if more else None,

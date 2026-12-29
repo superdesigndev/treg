@@ -42,7 +42,6 @@ endpoints:
   - id: influencersclub.creators.search
     domain: discovery
     capability: creators.search
-    platform: creators
     scope: any_account
     method: POST
     path: /public/v1/discovery/
@@ -86,7 +85,6 @@ endpoints:
   - id: influencersclub.creators.similar
     domain: discovery
     capability: creators.lookalike
-    platform: creators
     scope: any_account
     method: POST
     path: /public/v1/discovery/creators/similar/
@@ -128,7 +126,6 @@ endpoints:
   - id: influencersclub.creators.audience.overlap
     domain: discovery
     capability: creators.audience.overlap
-    platform: creators
     scope: any_account
     method: POST
     path: /public/v1/creators/audience/overlap/
@@ -162,7 +159,6 @@ endpoints:
     kind: utility
     domain: discovery
     capability: creators.filters.values
-    platform: creators
     scope: any_account
     method: GET
     path: /public/v1/discovery/classifier/locations/{platform}/
@@ -199,7 +195,6 @@ endpoints:
     kind: utility
     domain: discovery
     capability: creators.filters.values
-    platform: creators
     scope: any_account
     method: GET
     path: /public/v1/discovery/classifier/languages/
@@ -229,7 +224,6 @@ endpoints:
     kind: utility
     domain: discovery
     capability: creators.filters.values
-    platform: creators
     scope: any_account
     method: GET
     path: /public/v1/discovery/classifier/audience-interests/
@@ -262,7 +256,6 @@ endpoints:
       ignore_paths: ["credits_cost", "trial_searches_left"]
     domain: enrich
     capability: creators.profile
-    platform: creators
     scope: any_account
     method: POST
     path: /public/v1/creators/enrich/handle/raw/
@@ -302,7 +295,6 @@ endpoints:
       ignore_paths: ["credits_cost", "trial_searches_left"]
     domain: enrich
     capability: creators.profile
-    platform: creators
     scope: any_account
     method: POST
     path: /public/v1/creators/enrich/handle/profile/
@@ -343,7 +335,6 @@ endpoints:
       ignore_paths: ["credits_cost", "trial_searches_left"]
     domain: enrich
     capability: creators.analytics
-    platform: creators
     scope: any_account
     method: POST
     path: /public/v1/creators/enrich/handle/analytics/
@@ -384,7 +375,6 @@ endpoints:
       ignore_paths: ["credits_cost", "trial_searches_left"]
     domain: enrich
     capability: creators.profile
-    platform: creators
     scope: any_account
     method: POST
     path: /public/v1/creators/enrich/handle/full/
@@ -429,7 +419,6 @@ endpoints:
       ignore_paths: ["credits_cost", "result.picture"]
     domain: enrich
     capability: creators.enrich.by_email
-    platform: creators
     scope: any_account
     method: POST
     path: /public/v1/creators/enrich/email/
@@ -461,7 +450,6 @@ endpoints:
   - id: influencersclub.creators.socials
     domain: enrich
     capability: creators.socials.connected
-    platform: creators
     scope: any_account
     method: POST
     path: /public/v1/creators/socials/
@@ -494,7 +482,6 @@ endpoints:
   - id: influencersclub.creators.posts
     domain: content
     capability: creators.posts
-    platform: creators
     scope: any_account
     method: POST
     path: /public/v1/creators/content/posts/
@@ -528,7 +515,6 @@ endpoints:
   - id: influencersclub.creators.post.details
     domain: content
     capability: creators.post.details
-    platform: creators
     scope: any_account
     method: POST
     path: /public/v1/creators/content/details/
@@ -564,7 +550,6 @@ endpoints:
     kind: account
     domain: other
     capability: account.usage
-    platform: account
     scope: own_account
     method: GET
     path: /public/v1/accounts/credits/

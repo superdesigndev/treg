@@ -22,7 +22,6 @@ endpoints:
 - id: moltsets.people.search
   domain: contacts
   capability: people.search
-  platform: people
   scope: any_account
   method: POST
   path: /search_people
@@ -78,7 +77,6 @@ endpoints:
 - id: moltsets.companies.search
   domain: companies
   capability: companies.search
-  platform: companies
   scope: any_account
   method: POST
   path: /search_companies
@@ -126,7 +124,6 @@ endpoints:
 - id: moltsets.linkedin.profile.search
   domain: contacts
   capability: linkedin.profile.search
-  platform: linkedin
   scope: any_account
   method: POST
   path: /search_linkedin_profile
@@ -164,7 +161,6 @@ endpoints:
 - id: moltsets.people.email.find.name
   domain: contacts
   capability: people.email.find
-  platform: people
   scope: any_account
   method: POST
   path: /search_business_email_by_name
@@ -198,7 +194,6 @@ endpoints:
 - id: moltsets.people.enrich.name
   domain: contacts
   capability: people.enrich
-  platform: people
   scope: any_account
   method: POST
   path: /search_business_profile_by_name
@@ -231,7 +226,6 @@ endpoints:
 - id: moltsets.people.enrich.email
   domain: contacts
   capability: people.enrich
-  platform: people
   scope: any_account
   method: POST
   path: /reverse_email_lookup
@@ -261,7 +255,6 @@ endpoints:
 - id: moltsets.people.enrich.linkedin
   domain: contacts
   capability: people.enrich
-  platform: people
   scope: any_account
   method: POST
   path: /reverse_linkedin_lookup
@@ -291,7 +284,6 @@ endpoints:
 - id: moltsets.people.audiences.maid
   domain: contacts
   capability: people.audiences.maid
-  platform: people
   scope: any_account
   method: POST
   path: /email_to_maid
@@ -320,7 +312,6 @@ endpoints:
 - id: moltsets.people.audiences.sha256
   domain: contacts
   capability: people.audience.email_hash
-  platform: people
   scope: any_account
   method: POST
   path: /business_email_to_sha256
@@ -349,7 +340,6 @@ endpoints:
 - id: moltsets.people.audiences.hashes
   domain: contacts
   capability: people.audience.email_hash
-  platform: people
   scope: any_account
   method: POST
   path: /linkedin_to_sha256
@@ -379,7 +369,6 @@ endpoints:
 - id: moltsets.linkedin.profile.from-email
   domain: contacts
   capability: linkedin.profile.from_email
-  platform: linkedin
   scope: any_account
   method: POST
   path: /email_to_linkedin
@@ -408,7 +397,6 @@ endpoints:
 - id: moltsets.companies.identify.ip
   domain: companies
   capability: companies.identify.ip
-  platform: companies
   scope: any_account
   method: POST
   path: /ip_to_company

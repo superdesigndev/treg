@@ -19,6 +19,7 @@ AGGREGATORS = ("orthogonal", "monid")
 # imports as unknown/unknown and is flagged by the sweep - a policy row must be classified by a
 # person, never guessed by code.
 _KNOWN: dict[str, tuple[str, str, str]] = {
+    "everyinfra": ("cash", "unknown", "api"),
     "orbisearch": ("credits", "manual", "api"),
     "theirstack": ("credits", "manual", "api"),
     "jobspipe": ("monthly_quota", "quota_reset", "api"),
@@ -295,9 +296,9 @@ _ENDPOINT_RATE_LIMITS: dict[str, dict] = {
     # Data Legion allows searches and plain-English discovery 50 a minute per key, run at 90%.
     **{f"datalegion.{name}{tier}": {"limit": 45, "window_s": 60, "source": "docs"}
        for name in ("people.search", "people.search.natural_language")
-       for tier in ("", ".premium-no-contact", ".base-contact", ".base")},
+       for tier in (".premium-contact", ".premium-no-contact", ".base-contact", ".base")},
     **{f"datalegion.{name}{tier}": {"limit": 45, "window_s": 60, "source": "docs"}
-       for name in ("companies.search", "companies.search.natural_language") for tier in ("", ".base")},
+       for name in ("companies.search", "companies.search.natural_language") for tier in (".premium", ".base")},
     # Leewou's per-key buckets a second, below its 20 for all routes.
     **{f"leewou.{name}": {"limit": limit, "window_s": 1, "source": "docs"} for name, limit in (
         ("creators.search", 3), ("creators.lookalike", 3), ("creators.profile", 5),

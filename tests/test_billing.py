@@ -395,6 +395,20 @@ async def test_history_excludes_the_signup_promo(c: AsyncClient, monkeypatch):
     assert (await c.get("/billing/history", headers=_h(owner))).json()["items"] == []
 
 
+async def test_history_names_a_credit_only_when_it_has_a_note_for_the_team(c: AsyncClient, monkeypatch):
+    org_id, owner = await _org(c)
+    monkeypatch.setattr(get_settings(), "admin_token", "ENV-ADMIN-SECRET")
+    admin = {"X-Treg-Token": "ENV-ADMIN-SECRET"}
+    for body in ({"amount_usd": "5", "ref": "ops-1", "reason": "internal words"},
+                 {"amount_usd": "0.22", "ref": "ops-2", "reason": "internal words",
+                  "customer_note": "Lookups that found nothing were charged by mistake."}):
+        assert (await c.post(f"/admin/orgs/{org_id}/credit", headers=admin, json=body)).status_code == 200
+    page = await c.get("/billing/history", headers=_h(owner))
+    [credit] = page.json()["credits"]
+    assert (credit["amount_micro"], credit["note"]) == (220_000, "Lookups that found nothing were charged by mistake.")
+    assert page.json()["items"] == [] and "internal words" not in page.text
+
+
 async def test_history_survives_a_stripe_outage(c: AsyncClient, monkeypatch):
     """A Stripe hiccup should cost the payer their download button, not their payment history."""
     org_id, owner = await _org(c)

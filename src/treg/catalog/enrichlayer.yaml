@@ -9,7 +9,6 @@ limits: Paid APIs allow 300 requests/minute averaged over 5 minutes; free APIs o
 endpoints:
 - id: enrichlayer.school.profile
   capability: linkedin.school.profile
-  platform: linkedin
   domain: education
   scope: any_account
   method: GET
@@ -43,7 +42,6 @@ endpoints:
   docs_url: https://enrichlayer.com/docs
 - id: enrichlayer.company.profile
   capability: companies.enrich
-  platform: companies
   domain: companies
   scope: any_account
   method: GET
@@ -106,7 +104,6 @@ endpoints:
   docs_url: https://enrichlayer.com/docs
 - id: enrichlayer.person.profile
   capability: people.enrich
-  platform: people
   domain: contacts
   scope: any_account
   method: GET
@@ -181,7 +178,6 @@ endpoints:
   docs_url: https://enrichlayer.com/docs
 - id: enrichlayer.company.employees.list
   capability: companies.employees.list
-  platform: companies
   domain: contacts
   scope: any_account
   method: GET
@@ -247,7 +243,6 @@ endpoints:
   docs_url: https://enrichlayer.com/docs
 - id: enrichlayer.company.employees.count
   capability: companies.employees.count
-  platform: companies
   domain: companies
   scope: any_account
   method: GET
@@ -289,7 +284,6 @@ endpoints:
   docs_url: https://enrichlayer.com/docs
 - id: enrichlayer.person.profile-picture
   capability: linkedin.profile.picture
-  platform: linkedin
   domain: contacts
   scope: any_account
   method: GET
@@ -315,7 +309,6 @@ endpoints:
   docs_url: https://enrichlayer.com/docs
 - id: enrichlayer.company.profile-picture
   capability: linkedin.company.picture
-  platform: linkedin
   domain: companies
   scope: any_account
   method: GET
@@ -341,7 +334,6 @@ endpoints:
   docs_url: https://enrichlayer.com/docs
 - id: enrichlayer.person.lookup
   capability: people.profile.lookup
-  platform: people
   domain: contacts
   scope: any_account
   method: GET
@@ -386,7 +378,6 @@ endpoints:
   docs_url: https://enrichlayer.com/docs
 - id: enrichlayer.company.role.lookup
   capability: people.role.lookup
-  platform: people
   domain: contacts
   scope: any_account
   method: GET
@@ -419,7 +410,6 @@ endpoints:
   docs_url: https://enrichlayer.com/docs
 - id: enrichlayer.company.lookup
   capability: companies.enrich
-  platform: companies
   domain: companies
   scope: any_account
   method: GET
@@ -455,7 +445,6 @@ endpoints:
   docs_url: https://enrichlayer.com/docs
 - id: enrichlayer.company.lookup-id
   capability: companies.id.resolve
-  platform: companies
   domain: companies
   scope: any_account
   method: GET
@@ -481,7 +470,6 @@ endpoints:
   docs_url: https://enrichlayer.com/docs
 - id: enrichlayer.company.employees.search
   capability: companies.employees.search
-  platform: companies
   domain: contacts
   scope: any_account
   method: GET
@@ -533,7 +521,6 @@ endpoints:
     the request's total price is not reliably known. Connect your own key for this tool.
 - id: enrichlayer.person.reverse-email
   capability: linkedin.profile.from_email
-  platform: linkedin
   domain: contacts
   scope: any_account
   method: GET
@@ -566,7 +553,6 @@ endpoints:
   docs_url: https://enrichlayer.com/docs
 - id: enrichlayer.contacts.reverse-phone
   capability: people.profile.from_phone
-  platform: people
   domain: contacts
   scope: any_account
   method: GET
@@ -609,7 +595,6 @@ endpoints:
   docs_url: https://enrichlayer.com/docs/api/v2/contact-api/reverse-contact-number-lookup
 - id: enrichlayer.person.work-email
   capability: people.email.find
-  platform: people
   domain: contacts
   scope: any_account
   method: GET
@@ -646,7 +631,6 @@ endpoints:
     own key for this asynchronous lookup.
 - id: enrichlayer.jobs.profile
   capability: linkedin.job.profile
-  platform: linkedin
   domain: jobs
   scope: any_account
   method: GET
@@ -673,7 +657,6 @@ endpoints:
   docs_url: https://enrichlayer.com/docs
 - id: enrichlayer.jobs.search
   capability: linkedin.jobs.search
-  platform: linkedin
   domain: jobs
   scope: any_account
   method: GET
@@ -720,7 +703,6 @@ endpoints:
   docs_url: https://enrichlayer.com/docs
 - id: enrichlayer.companies.search
   capability: companies.search
-  platform: companies
   domain: companies
   scope: any_account
   method: GET
@@ -866,7 +848,6 @@ endpoints:
   docs_url: https://enrichlayer.com/docs
 - id: enrichlayer.people.search
   capability: people.search
-  platform: people
   domain: contacts
   scope: any_account
   method: GET
@@ -1096,7 +1077,6 @@ endpoints:
   docs_url: https://enrichlayer.com/docs/api/v2/search-api/person-search
 - id: enrichlayer.email.disposable-check
   capability: people.email.disposable
-  platform: people
   domain: contacts
   scope: any_account
   method: GET
@@ -1122,7 +1102,6 @@ endpoints:
   docs_url: https://enrichlayer.com/docs
 - id: enrichlayer.contacts.personal-phone
   capability: people.phone.find.personal
-  platform: people
   domain: contacts
   scope: any_account
   method: GET
@@ -1164,7 +1143,6 @@ endpoints:
   docs_url: https://enrichlayer.com/docs/api/v2/contact-api/personal-contact-number-lookup
 - id: enrichlayer.contacts.personal-email
   capability: people.email.find.personal
-  platform: people
   domain: contacts
   scope: any_account
   method: GET

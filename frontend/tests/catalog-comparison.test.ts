@@ -14,7 +14,7 @@ const verify = {
 const vm: any = {
   platData: { domains: [{ domain: 'contacts', rows: [verify] }] },
   platComparisonSort: { key: 'price', dir: 'asc' }, platAccepts: {}, platObserved: {},
-  clip: (t: string) => t, callsOf: () => 0, priceRange: () => '', costUsd: (c: any) => c.usd,
+  clip: (t: string) => t, usageRank: (e: any) => e.usage_rank || Infinity, priceRange: () => '', costUsd: (c: any) => c.usd,
   takesLabel: () => '', worksOf: () => null, usefulOf: () => null,
 }
 for (const k of ['platRowsAll', 'platComparisons', 'platToolIndex']) {
@@ -67,4 +67,16 @@ test('a shelf asked for another team, or before the session resolved, offers not
   const beforeSession = withRouted({ ...routed, daily_free: { left: null, limit: null, call_template: FREE } },
     { platDataTeam: null, activeSlugNow: 'acme' })
   expect(catalogComputed.platFree.call(beforeSession)).toBe(null)
+})
+
+test('the shelf leads with the most used item, a comparison placed by its most used provider', () => {
+  const tool = (id: string, usage_rank?: number) =>
+    ({ title: id, description: id, endpoints: [{ id, provider: id, kind: 'data', cost: {}, usage_rank }] })
+  const job = { ...verify, endpoints: verify.endpoints.map(e =>
+    ({ ...e, usage_rank: ({ 'treg.people.email.verify': 1, 'enrow.people.email.verify': 5, 'kitt.people.email.verify': 3 } as any)[e.id] })) }
+  const shelf: any = Object.create(vm, {
+    platData: { value: { domains: [{ domain: 'contacts', rows: [tool('unused'), tool('fourth', 4), job, tool('second', 2)] }] } },
+    platShelfIndex: { get() { return (catalogComputed as any).platShelfIndex.call(this) } },
+  })
+  expect(shelf.platShelfIndex.map((t: any) => t.title)).toEqual(['second', 'Verify an email address', 'fourth', 'unused'])
 })

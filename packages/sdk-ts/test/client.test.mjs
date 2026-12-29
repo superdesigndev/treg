@@ -219,6 +219,40 @@ test("catalog get preserves a paused offer without a template", async () => {
   assert.deepEqual(await new Treg({ token: "t", fetch }).catalog.get("acme.search:free"), body);
 });
 
+test("sponsored refusals expose limit_scope, paid_retry and Retry-After on TregError", async () => {
+  const cases = [
+    [
+      429,
+      "sponsored_refused",
+      { "x-treg-call-id": "sf1_c", "x-treg-error": "1", "x-treg-error-code": "sponsored_refused", "retry-after": "5" },
+      { detail: { error: "sponsored_refused", endpoint_id: "acme.search", limit_scope: "concurrency", message: "wait" } },
+    ],
+    [
+      429,
+      "sponsored_refused",
+      { "x-treg-call-id": "sf1_e", "x-treg-error": "1", "x-treg-error-code": "sponsored_refused", "retry-after": "900" },
+      { detail: { error: "sponsored_refused", endpoint_id: "acme.search", limit_scope: "endpoint", paid_retry: { endpoint_id: "acme.search" }, message: "limit" } },
+    ],
+    [
+      400,
+      "sponsored_over_cap",
+      { "x-treg-call-id": "sf1_cap", "x-treg-error": "1", "x-treg-error-code": "sponsored_over_cap" },
+      { detail: { error: "sponsored_over_cap", endpoint_id: "acme.search", paid_retry: { endpoint_id: "acme.search" }, message: "over cap" } },
+    ],
+  ];
+  for (const [status, code, headers, body] of cases) {
+    const { fetch } = fake({ status, body, headers });
+    await assert.rejects(new Treg({ token: "t", fetch }).call("acme.search:free"), (err) => {
+      assert.ok(err instanceof TregError);
+      assert.equal(err.status, status);
+      assert.equal(err.code, code);
+      assert.deepEqual(err.body, body);
+      assert.equal(err.headers.get("retry-after"), headers["retry-after"] ?? null);
+      return true;
+    });
+  }
+});
+
 test("an id of dots or no id is refused", () => {
   const treg = new Treg({ token: "t", fetch: fake().fetch });
   for (const id of [".", "..", "", undefined]) {

@@ -17,7 +17,6 @@ proposed_people_data:
 endpoints:
   - id: wiza.people.search
     capability: people.search
-    platform: people
     scope: any_account
     domain: contacts
     method: POST
@@ -68,7 +67,6 @@ endpoints:
 
   - id: wiza.companies.search
     capability: companies.search
-    platform: companies
     scope: any_account
     domain: companies
     method: POST
@@ -118,7 +116,6 @@ endpoints:
 
   - id: wiza.companies.enrich
     capability: companies.enrich
-    platform: companies
     scope: any_account
     domain: companies
     method: POST
@@ -161,7 +158,6 @@ endpoints:
 
   - id: wiza.meta.locations.search
     capability: companies.locations.suggest
-    platform: companies
     scope: any_account
     domain: companies
     kind: utility
@@ -193,7 +189,6 @@ endpoints:
 
   - id: wiza.meta.technologies.search
     capability: companies.technologies.suggest
-    platform: companies
     scope: any_account
     domain: companies
     kind: utility
@@ -225,7 +220,6 @@ endpoints:
 
   - id: wiza.people.email.find
     capability: people.email.find
-    platform: people
     scope: any_account
     domain: contacts
     method: POST
@@ -298,7 +292,6 @@ endpoints:
   - id: wiza.people.email.find.personal
     added: '2026-12-11'
     capability: people.email.find.personal
-    platform: people
     scope: any_account
     domain: contacts
     method: POST
@@ -354,7 +347,6 @@ endpoints:
 
   - id: wiza.people.phone.find
     capability: people.phone.find
-    platform: people
     scope: any_account
     domain: contacts
     method: POST
@@ -410,7 +402,6 @@ endpoints:
   - id: wiza.people.reveal.start
     added: '2026-09-16'
     capability: people.enrich
-    platform: people
     scope: any_account
     domain: contacts
     method: POST
@@ -455,7 +446,6 @@ endpoints:
     added: '2026-09-16'
     kind: utility
     capability: people.enrich
-    platform: people
     scope: any_account
     domain: contacts
     method: GET
@@ -486,7 +476,6 @@ endpoints:
   - id: wiza.lists.create
     added: '2026-09-16'
     capability: people.enrich.bulk
-    platform: people
     scope: any_account
     domain: contacts
     method: POST
@@ -522,7 +511,6 @@ endpoints:
   - id: wiza.lists.get
     added: '2026-09-16'
     capability: people.enrich.bulk
-    platform: people
     scope: any_account
     domain: contacts
     method: GET
@@ -552,7 +540,6 @@ endpoints:
   - id: wiza.lists.contacts
     added: '2026-09-16'
     capability: people.enrich.bulk
-    platform: people
     scope: any_account
     domain: contacts
     method: GET
@@ -585,7 +572,6 @@ endpoints:
   - id: wiza.prospect-lists.create
     added: '2026-09-16'
     capability: people.search
-    platform: people
     scope: any_account
     domain: contacts
     method: POST
@@ -621,7 +607,6 @@ endpoints:
   - id: wiza.prospect-lists.continue
     added: '2026-09-16'
     capability: people.search
-    platform: people
     scope: any_account
     domain: contacts
     method: POST

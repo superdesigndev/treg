@@ -12,7 +12,6 @@ proposed_capabilities:
 endpoints:
   - id: spidercloud.web.scrape
     capability: web.extract
-    platform: web
     domain: extract
     scope: any_account
     method: POST
@@ -52,7 +51,6 @@ endpoints:
 
   - id: spidercloud.web.crawl
     capability: web.crawl
-    platform: web
     domain: crawl
     scope: any_account
     method: POST
@@ -89,7 +87,6 @@ endpoints:
 
   - id: spidercloud.web.search
     capability: web.search
-    platform: web
     domain: search
     scope: any_account
     method: POST
@@ -127,7 +124,6 @@ endpoints:
 
   - id: spidercloud.web.links
     capability: web.map
-    platform: web
     domain: map
     scope: any_account
     method: POST
@@ -160,7 +156,6 @@ endpoints:
 
   - id: spidercloud.web.unblock
     capability: web.unblock
-    platform: web
     domain: extract
     scope: any_account
     method: POST
@@ -192,7 +187,6 @@ endpoints:
 
   - id: spidercloud.web.screenshot
     capability: web.screenshot
-    platform: web
     domain: extract
     scope: any_account
     method: POST

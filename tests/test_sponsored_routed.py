@@ -15,6 +15,7 @@ from treg.domain.catalog import store as catalog_store
 from treg.infra.db import session_maker
 from treg.models import CapabilityPin
 
+from test_call_events import _flushed, events_on  # noqa: F401
 from test_marketplace_call import _balance, platform_on  # noqa: F401
 from test_route_verify import _bb, _relay, verifiers_on  # noqa: F401
 from test_routing import _relay_by_provider
@@ -29,6 +30,15 @@ ADDRESS = {"email": "patrick@stripe.com"}
 
 def _word(status: str | None) -> tuple[int, dict]:
     return 200, {"data": {"email": {"status": status, "score": 50}, "status": status, "score": 50}}
+
+
+async def _parent_meta(events, response):
+    sent = await _flushed(events)
+    [parent] = [e for e in sent if e["call_ref"] == response.headers["X-Treg-Call-Id"]]
+    for child in sent:
+        if child is not parent:
+            assert not {"free_stop", "free_limit_scope"}.intersection(child["input_meta"] or {})
+    return parent["input_meta"]
 
 
 @pytest.mark.parametrize("sponsor", [[TOMBA]], indirect=True)
@@ -90,7 +100,7 @@ async def test_a_miss_goes_on_to_the_next_sponsored_child_and_each_counts(
 # Tomba's verification holds $0.0089 and Hunter's $0.01225 here, asked in that order.
 @pytest.mark.parametrize("sponsor", [{"endpoints": [TOMBA, HUNTER], "call_max_micro": 10_000}], indirect=True)
 async def test_it_stops_at_the_first_child_dearer_than_a_free_call_and_offers_the_paid_rest(
-        clients, free, verifiers_on, sponsor, monkeypatch):
+        clients, free, verifiers_on, sponsor, monkeypatch, events_on):
     seen = []
     monkeypatch.setattr(call_service, "relay", _relay(
         {"tomba-verify": [_word(None)], "hunter-verify": [_word("valid")]}, seen))
@@ -99,6 +109,7 @@ async def test_it_stops_at_the_first_child_dearer_than_a_free_call_and_offers_th
     assert seen == ["tomba-verify"], "Hunter is dearer than a free call covers: the walk stops there"
     meta = r.json()["_treg"]
     assert meta["outcome"] == "miss" and r.headers["X-Treg-Route-Stopped"] == "free_call_max"
+    assert (await _parent_meta(events_on, r))["free_stop"] == "free_call_max"
     assert meta["stopped_before"] == {"provider": "hunter", "estimated_cost_usd": 0.01225, "free_call_max_usd": 0.01}
     assert meta["paid_retry"] == {"endpoint_id": VERIFY, "headers": {"X-Treg-Route-Exclude": "tomba"}}
     assert meta["message"] == ("No free provider had an answer. The next one costs about $0.01225; a free call "
@@ -112,7 +123,7 @@ async def test_it_stops_at_the_first_child_dearer_than_a_free_call_and_offers_th
 
 @pytest.mark.parametrize("sponsor", [{"endpoints": [TOMBA, HUNTER], "call_max_micro": 5_000}], indirect=True)
 async def test_a_first_child_dearer_than_a_free_call_answers_the_paid_route(
-        clients, free, verifiers_on, sponsor, monkeypatch):
+        clients, free, verifiers_on, sponsor, monkeypatch, events_on):
     seen = []
     monkeypatch.setattr(call_service, "relay", _relay({}, seen))
     r = await free.post(f"/call/{VERIFY}", json=ADDRESS)
@@ -121,6 +132,7 @@ async def test_a_first_child_dearer_than_a_free_call_answers_the_paid_route(
     assert r.headers["X-Treg-Error-Code"] == detail["error"] == "sponsored_over_cap"
     assert detail["stopped_before"]["provider"] == "tomba"
     assert detail["paid_retry"] == {"endpoint_id": VERIFY}
+    assert (await _parent_meta(events_on, r))["free_stop"] == "sponsored_over_cap"
     assert detail["message"] == ("This request can cost $0.0089; a free call covers up to $0.005. "
                                  f"Paid call: `{VERIFY}` without `:free`.")
     assert seen == [] and sponsor["asked"] == [] and sponsor["finished"] == []
@@ -137,17 +149,94 @@ async def test_a_cheaper_child_after_the_dearer_one_is_not_asked(clients, free, 
     assert seen == [] and sponsor["asked"] == []
 
 
+@pytest.mark.parametrize("sponsor", [{"endpoints": [TOMBA, HUNTER], "call_max_micro": 10_000}], indirect=True)
+@pytest.mark.parametrize("status", [500, 422])
+async def test_a_later_cap_preserves_the_provider_error(free, verifiers_on, sponsor, monkeypatch, status):
+    # After a 422 the next provider must be free on failure to reach the cap check.
+    monkeypatch.setitem(catalog_store.load().by_id[HUNTER]["cost"], "type", "per_success")
+    monkeypatch.setattr(call_service, "relay", _relay({"tomba-verify": [(status, {"error": "failed"})]}, []))
+    r = await free.post(f"/call/{VERIFY}", json=ADDRESS, headers={"X-Treg-Route-Prefer": "tomba"})
+    assert r.status_code == 502, r.text
+    detail = r.json()["detail"]
+    assert detail["error"] == "route_failed" and "paid_retry" not in detail
+    assert [(t["outcome"], t["status"]) for t in detail["tried"]] == [("error", status), ("skipped", 400)]
+
+
 @pytest.mark.parametrize("sponsor", [[TOMBA, HUNTER]], indirect=True)
-async def test_with_no_sponsored_call_left_it_answers_the_refusal(clients, free, verifiers_on, sponsor, monkeypatch):
+@pytest.mark.parametrize(("status", "scope", "attempts"), [
+    (429, None, 2), (429, "concurrency", 2), (429, "endpoint", 2), (429, "team", 1), (503, "team", 2),
+])
+async def test_with_no_sponsored_call_left_it_answers_the_refusal(
+        clients, free, verifiers_on, sponsor, monkeypatch, events_on, status, scope, attempts):
     seen = []
     monkeypatch.setattr(call_service, "relay", _relay({}, seen))
-    sponsor["answer"] = policy.SponsorRefusal(status=429, reason="org_daily", message="Used up for today.",
-                                              retry_after_s=600)
+    sponsor["answer"] = policy.SponsorRefusal(status, "Try later.", 600, scope=scope)
     r = await free.post(f"/call/{VERIFY}", json=ADDRESS)
-    assert r.status_code == 429, r.text
-    assert r.headers["X-Treg-Error-Code"] == "sponsored_refused" and r.headers["Retry-After"] == "600"
+    assert r.status_code == status, r.text
+    kind = "sponsored_unavailable" if status == 503 else "sponsored_refused"
+    assert r.headers["X-Treg-Error-Code"] == kind and r.headers["Retry-After"] == "600"
+    detail = r.json()["detail"]
+    assert detail["endpoint_id"] == VERIFY
+    assert len(sponsor["asked"]) == attempts
+    if status == 429 and scope in ("endpoint", "team"):
+        assert detail["paid_retry"] == {"endpoint_id": VERIFY}
+    else:
+        assert "paid_retry" not in detail
+    meta = await _parent_meta(events_on, r)
+    assert meta["free_stop"] == kind
+    assert meta.get("free_limit_scope") == detail.get("limit_scope") == (scope if status == 429 else None)
     assert seen == [] and sponsor["finished"] == []
     await _nothing_recorded(await _org_id(clients))
+
+
+@pytest.mark.parametrize("sponsor", [[TOMBA, HUNTER]], indirect=True)
+@pytest.mark.parametrize(("first", "second", "chosen"), [
+    ("concurrency", "endpoint", "endpoint"), ("endpoint", "team", "team"),
+    ("endpoint", "concurrency", "endpoint"), ("concurrency", None, "concurrency"),
+])
+async def test_route_prefers_team_then_endpoint_then_first_refusal(
+        free, verifiers_on, sponsor, first, second, chosen):
+    sponsor["answer"] = [policy.SponsorRefusal(429, "First.", 10, scope=first),
+                         policy.SponsorRefusal(429, "Second.", 20, scope=second)]
+    r = await free.post(f"/call/{VERIFY}", json=ADDRESS)
+    assert r.status_code == 429, r.text
+    assert r.json()["detail"]["limit_scope"] == chosen
+    assert r.headers["Retry-After"] == ("10" if first == chosen else "20")
+
+
+@pytest.mark.parametrize("sponsor", [[TOMBA, HUNTER]], indirect=True)
+@pytest.mark.parametrize(("status", "scope", "paid"), [
+    (429, None, True), (429, "team", True), (429, "endpoint", True),
+    (429, "concurrency", False), (503, None, False), (403, None, False),
+])
+async def test_a_limit_met_after_a_miss_names_the_stop_and_safe_retry(
+        free, verifiers_on, sponsor, monkeypatch, events_on, status, scope, paid):
+    seen = []
+    wait = None if status == 403 else 60
+    sponsor["answer"] = [policy.SponsorGrant(), policy.SponsorRefusal(status, "Unavailable.", wait, scope=scope)]
+    monkeypatch.setattr(call_service, "relay", _relay({"tomba-verify": [_word(None)]}, seen))
+    r = await free.post(f"/call/{VERIFY}", json=ADDRESS)
+    assert r.status_code == 200, r.text
+    assert seen == ["tomba-verify"]
+    meta = r.json()["_treg"]
+    assert meta["outcome"] == "miss" and r.headers["X-Treg-Route-Stopped"] == "free_call_limit"
+    assert meta.get("retry_after_s") == wait and "Unavailable." in meta["message"]
+    if paid:
+        assert meta["paid_retry"] == {"endpoint_id": VERIFY, "headers": {"X-Treg-Route-Exclude": "tomba"}}
+    else:
+        assert "paid_retry" not in meta and "paid" not in meta["message"].lower()
+    parent = await _parent_meta(events_on, r)
+    assert parent["free_stop"] == "free_call_limit"
+    assert parent.get("free_limit_scope") == meta.get("limit_scope") == scope
+
+
+@pytest.mark.parametrize("sponsor", [[TOMBA, HUNTER]], indirect=True)
+async def test_a_miss_every_provider_gave_names_no_limit(clients, free, verifiers_on, sponsor, monkeypatch):
+    monkeypatch.setattr(call_service, "relay", _relay(
+        {"tomba-verify": [_word(None)], "hunter-verify": [_word(None)]}, []))
+    r = await free.post(f"/call/{VERIFY}", json=ADDRESS)
+    assert r.json()["_treg"]["outcome"] == "miss", r.text
+    assert "X-Treg-Route-Stopped" not in r.headers and "paid_retry" not in r.json()["_treg"]
 
 
 @pytest.mark.parametrize("sponsor", [["serpapi.google.serp.organic"]], indirect=True)
@@ -185,13 +274,14 @@ async def test_options_that_ask_outside_the_plan_are_refused(clients, free, veri
 
 
 @pytest.mark.parametrize("sponsor", [[TOMBA]], indirect=True)
-async def test_the_paid_route_is_unchanged(clients, verifiers_on, sponsor, monkeypatch):
+async def test_the_paid_route_is_unchanged(clients, verifiers_on, sponsor, monkeypatch, events_on):
     seen = []
     monkeypatch.setattr(call_service, "relay", _relay({"bounceban": [_bb("deliverable")]}, seen))
     r = await clients.post(f"/call/{VERIFY}", json=ADDRESS)
     assert r.status_code == 200, r.text
     assert seen == ["bounceban"] and int(r.headers["X-Treg-Cost-Micro"]) > 0
     assert sponsor["asked"] == []
+    assert not {"free_stop", "free_limit_scope"}.intersection(await _parent_meta(events_on, r) or {})
 
 
 @pytest.mark.parametrize("sponsor", [[TOMBA]], indirect=True)

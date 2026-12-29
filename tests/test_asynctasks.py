@@ -982,7 +982,7 @@ async def test_firecrawl_crawl_poll_settles_reported_credits_once(clients: Async
             "url": "https://example.com", "limit": 3, "scrapeOptions": {"parsers": []},
         })
         assert submitted.status_code == 200, submitted.text
-        assert (await clients.get(balance_url)).json()["balance_micro"] == before - 15000
+        assert (await clients.get(balance_url)).json()["balance_micro"] == before - 3000
 
         async def poll(*args, **kwargs):
             return _response(200, {"success": True, "status": "completed", "total": 3,
@@ -993,7 +993,7 @@ async def test_firecrawl_crawl_poll_settles_reported_credits_once(clients: Async
             response = await clients.get(f"/call/firecrawl.web.crawl.status?id={job_id}")
             assert response.status_code == 200, response.text
             assert response.json()["creditsUsed"] == 2
-            assert (await clients.get(balance_url)).json()["balance_micro"] == before - 10000
+            assert (await clients.get(balance_url)).json()["balance_micro"] == before - 2000
     finally:
         get_settings.cache_clear()
 

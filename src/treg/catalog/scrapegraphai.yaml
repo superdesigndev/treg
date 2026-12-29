@@ -27,7 +27,6 @@ defaults:
 endpoints:
   - id: scrapegraphai.web.scrape
     capability: web.extract
-    platform: web
     domain: extract
     scope: any_account
     method: POST
@@ -68,7 +67,6 @@ endpoints:
 
   - id: scrapegraphai.web.extract
     capability: web.extract
-    platform: web
     domain: extract
     scope: any_account
     method: POST
@@ -115,7 +113,6 @@ endpoints:
 
   - id: scrapegraphai.web.search
     capability: web.search
-    platform: web
     domain: search
     scope: any_account
     method: POST
@@ -159,7 +156,6 @@ endpoints:
 
   - id: scrapegraphai.web.search.extract
     capability: web.search
-    platform: web
     domain: search
     scope: any_account
     method: POST
@@ -212,7 +208,6 @@ endpoints:
 
   - id: scrapegraphai.web.crawl
     capability: web.crawl
-    platform: web
     domain: crawl
     scope: any_account
     method: POST
@@ -251,7 +246,6 @@ endpoints:
   - id: scrapegraphai.web.crawl.status
     kind: utility
     capability: web.crawl.status
-    platform: web
     scope: any_account
     method: GET
     path: /api/crawl/{id}
@@ -277,7 +271,6 @@ endpoints:
   - id: scrapegraphai.web.crawl.pages
     kind: utility
     capability: web.crawl.results
-    platform: web
     scope: any_account
     method: GET
     path: /api/crawl/{id}/pages
@@ -308,7 +301,6 @@ endpoints:
 
   - id: scrapegraphai.web.monitor.create
     capability: web.monitor.create
-    platform: web
     domain: monitor
     scope: own_account
     method: POST
@@ -347,7 +339,6 @@ endpoints:
 
   - id: scrapegraphai.web.monitor.list
     capability: web.monitor.list
-    platform: web
     domain: monitor
     scope: own_account
     method: GET
@@ -365,7 +356,6 @@ endpoints:
 
   - id: scrapegraphai.web.monitor.get
     capability: web.monitor.get
-    platform: web
     domain: monitor
     scope: own_account
     method: GET
@@ -385,7 +375,6 @@ endpoints:
 
   - id: scrapegraphai.web.monitor.update
     capability: web.monitor.update
-    platform: web
     domain: monitor
     scope: own_account
     method: PATCH
@@ -419,7 +408,6 @@ endpoints:
 
   - id: scrapegraphai.web.monitor.pause
     capability: web.monitor.pause
-    platform: web
     domain: monitor
     scope: own_account
     method: POST
@@ -439,7 +427,6 @@ endpoints:
 
   - id: scrapegraphai.web.monitor.resume
     capability: web.monitor.resume
-    platform: web
     domain: monitor
     scope: own_account
     method: POST
@@ -463,7 +450,6 @@ endpoints:
 
   - id: scrapegraphai.web.monitor.activity
     capability: web.monitor.activity
-    platform: web
     domain: monitor
     scope: own_account
     method: GET
@@ -485,7 +471,6 @@ endpoints:
 
   - id: scrapegraphai.web.monitor.delete
     capability: web.monitor.delete
-    platform: web
     domain: monitor
     scope: own_account
     method: DELETE

@@ -3,6 +3,10 @@ title: Multi-tenancy - orgs, memberships, invites, per-org scoping
 status: shipped
 sources:
   - src/treg/domain/governance/access.py
+  - src/treg/domain/catalog/grants.py
+  - src/treg/application/call/authorize.py
+  - src/treg/application/call/access.py
+  - tests/test_tool_access_catalog.py
   - src/treg/domain/tools/names.py
   - src/treg/alembic/versions/0042_pinned_read_scope.py
   - tests/test_pinned_read_scope.py
@@ -46,10 +50,13 @@ sources:
   - tests/test_token_revocation.py
   - src/treg/routers/auth.py
   - src/treg/infra/turnstile.py
+  - src/treg/infra/google_id_token.py
+  - src/treg/web/media/one-tap.js
   - src/treg/client_ip.py
   - tests/test_client_ip.py
   - src/treg/web/captcha.js
   - tests/test_turnstile.py
+  - tests/test_google_one_tap.py
   - frontend/tests/captcha.test.ts
   - src/treg/routers/orgs.py
   - src/treg/routers/resources.py
@@ -158,24 +165,39 @@ among them.
 - **Roles.** Admin and owner manage any resource in the org; a member only what it created
   (`resource.owner == caller.email`). Another org's resource is 404, a failed role gate 403. A viewer
   may call and list only (`require_can_register`). A tool name containing a dot is the shape of a
-  catalog or hub id, and an own tool of that name answers every call to the id in the team, so
-  choosing one needs admin or owner (`_require_admin_for_dotted_names`, on `POST /tools` and skill
+  catalog or hub id. Named calls try the team's own tool first, so choosing a dotted name
+  needs admin or owner (`_require_admin_for_dotted_names`, on `POST /tools` and skill
   registration); an OAuth connection name, like a rename, must pass `_valid_tool_name`. Any other
   name a team chooses for a tool, secret or skill is 1-128 characters with no control or invisible
-  characters, and a tool name has no `:`, which starts a call variant (`<name>:free`)
+  characters. Tool and skill names exclude `:`, reserved for variants and catalog grants
   (`domain/tools/names.py`); names stored before the rule are not rechecked.
 - **The roster is admin-only** (`list_members`); any member may read the team's human owners and
   admins (`list_admins`, email and role only) so a member out of credit knows whom to ask.
-- **Two ACL axes, ANDed** (`tool_usable` = `_tool_allowed` and `_project_allowed`). Both are
-  NULL-means-everything, and the owner is exempt from both. An all-selected list collapses back to
-  NULL so the member keeps getting new tools; a customized list is an explicit allow-list that does
-  not. `project_access` stores ids, not slugs, so the hot path is a set test and a rename cannot strand
-  it. `project_access=[X]` with `tool_access=NULL` means every tool in X, including later ones.
-  Deleting a project frees its tools to org-wide and removes its id from every member's scope, storing
-  an emptied list as `[]`, never NULL: NULL would grant every other project's tools.
+- **Team tools** require both the tool name and project scope. Owners always have full access.
+  `project_access` stores IDs so renaming a project preserves access. With `project_access=[X]`
+  and `tool_access=null` a member can use all tools in X, including future tools, and org-wide tools.
+  Deleting a project frees its tools to the whole team and removes the ID from each member's scope.
+  An emptied project list stays `[]`.
+- **Tool access** defaults to `null`, which includes current and future team and catalog tools.
+  An explicit list (up to 500 entries) stays restricted even when it names every team tool and skill.
+  An empty list grants nothing. Member edits and agent rotations preserve omitted settings.
+  Existing deleted or retired entries can be kept. New catalog entries must be live.
+- **Catalog entries** can name one endpoint (`exa.web.search`), all current and future tools
+  from a provider (`catalog:exa`), or the entire catalog (`catalog:all`). Former IDs still match
+  and are saved under the current ID. A catalog ID takes precedence over an identical team name
+  in a grant. Rename a colliding team tool or skill to grant it separately.
+- **Credentials** keep their normal priority. Catalog grants apply to treg's keys and anonymous
+  calls. A registered tool requires its own grant. Bare team credentials and end-user OAuth
+  connections require unrestricted tool access. A direct denial never triggers paid fallback.
+  A routed call skips withheld credentials and can use another authorized candidate.
+- **Routed tools** such as `treg.companies.search` authorize their own catalog children, including
+  checks, only inside that route. A grant for an individual child also lets a route use that child.
+  Arena legs need independent access. An async starter also grants its declared poll and result
+  readers, subject to the usual task ownership checks. See [tasks](tasks.md).
 - `_require_local_run` gates the local tier on `local_run_enabled`. Server-side CLI execution is
   disabled for every caller, owners included.
-- ACL refusals originate as `AccessPolicyError` and every HTTP surface translates them to the same 403.
+- Calls refused for tool access return 403 `tool_access_denied`. A restricted caller must still
+  have access to replay an idempotent response. Denial preserves the saved answer.
 
 ### Agents
 
@@ -249,6 +271,18 @@ name, so nothing gates on it. Scoping a detected agent means minting it a token.
   GitHub, the account age in days. `TREG_TURNSTILE_SOCIAL=false` skips the check on both social doors
   (a new address signs in at once with credit, its log line reads `captcha=-`) while the email door
   keeps its own.
+- **Google sign-in from X's in-app browser** starts with a handoff. X opens `accounts.google.com` in
+  the system browser, where the state cookie set in-app does not exist. So `/auth/google` first asks
+  Google with `prompt=none`, which returns at once, and the callback discards that answer (a `handoff.`
+  state never signs anyone in) and starts the real login in the browser it landed in. That state carries only the page to return
+  to, validated again on arrival. The state check is unchanged. Cookies kept in the in-app browser (referral, promotion, ad click) do not follow. A
+  `treg login` pairing skips the handoff.
+- **Google One Tap** (`TREG_GOOGLE_ONE_TAP`, off by default) is the Google door without the redirect:
+  `/media/one-tap.js` on the homepage posts Google's ID token to `/auth/google/one-tap/callback`,
+  which verifies it (`infra/google_id_token.py`) and then takes the same social check and credit rules.
+  The token's nonce must match the browser's `treg_one_tap` cookie, or a cross-site form could sign a
+  visitor in as someone else. Both arms of the `google-one-tap` flag are exposed when the prompt is
+  due, not on page load, so the arms compare visitors who would have seen it.
 - **GitHub account age on the device flow.** `treg login --github` passes no browser, so no
   Turnstile: a new address gets credit only when the GitHub account is at least
   `TREG_GITHUB_DEVICE_MIN_ACCOUNT_AGE_DAYS` old (default 30, 0 = any); younger or undated accounts
@@ -268,8 +302,10 @@ name, so nothing gates on it. Scoping a detected agent means minting it a token.
   last-owner guard blocks demoting or leaving as sole owner (transfer = promote, then step down). Owners
   cannot be removed. Deleting a sole owner's account promotes the most senior person left
   ([super-admin](super-admin.md), "Deleting an account").
-- **`delete_membership`** (remove, leave, revoke agent) deletes that caller's `DenyRule`s and
-  `IdempotentCall` rows; an account deletion sweeps every org's rules for the user. Org-wide rules are
+- **`delete_membership`** takes the user lock and rechecks the original membership before ending
+  [OAuth grants and codes](mcp-oauth.md#codes-and-refresh), revoking keys and deleting that caller's
+  `DenyRule`s and `IdempotentCall` rows. Directory and SSO batches remove one user at a time in
+  ascending user ID order. Account deletion sweeps every org's rules for the user. Org-wide rules are
   untouched. SQLite does not enforce FKs, so the suite alone cannot catch a dangling row here.
 - **`cascade_delete_org`** with `ORG_SCOPED_MODELS` (`domain/governance/teams.py`) is the only team
   deletion path: owner delete, admin force-delete, reapers and demo reset all use it, and
@@ -286,8 +322,9 @@ name, so nothing gates on it. Scoping a detected agent means minting it a token.
   team with no foreign key, [data-model](data-model.md)) once more: those deletes wait for every
   transaction that updated the team row or holds a guard (an audit batch, a fold), so the rows
   those committed while the walk ran are taken too.
-  While `callrecord_partitioned` (the table the backfill fills) or `callrecord_legacy` (the plain
-  table it replaces) exists, that last pass deletes the team's rows there too ([data-model](data-model.md), "preparing weekly partitions and a 64-bit id").
+  While `callrecord_partitioned` (the table the backfill fills) or `callrecord_legacy` (the table
+  `callrecord` replaced) exists, that last pass deletes the team's rows there too
+  ([data-model](data-model.md), "weekly partitions and a 64-bit id").
 - **Invites** are one-time and expire after `INVITE_TTL_DAYS` (410). Inviting an existing member is
   409; a new invite supersedes the prior pending one for that email. Every
   invite, a repeat to the same address included, counts against a daily limit per team and per
@@ -327,11 +364,11 @@ sessions and keys. Rules a change must keep:
 - A profile links by stable profile and IdP ids; later email changes need review, never silent
   reassignment. A new account needs an email on a verified organization domain; an existing global
   account needs a concurrent normal treg session for the same verified user before first linking.
-- After enforcement, non-owners need a signed SSO session for this team; an SSO session or derived
-  token reaches only that team. The owner keeps a regular-login recovery path. A regular session
-  cannot mint a Default key for an enforced team. Earlier non-owner bearer keys and pre-enforcement
-  OAuth grants stop authorizing the team. CLI pairing, OAuth issuance, exchange, refresh and use all
-  recheck SSO scope.
+- After enforcement, non-owners need SSO proof for this team. Human keys inherit the verified
+  sign-in scope even while enforcement is off. An owner's regular login can still mint keys, but
+  they carry no SSO proof and lose team access if the owner is demoted under enforcement.
+  Agent keys carry the team id when issued under enforcement. CLI pairing, OAuth issuance,
+  exchange, refresh and use all recheck SSO scope.
 - Directory Sync: once a directory is connected, sign-in requires a matching active roster user;
   inactive or deleted users lose membership and keys. Only directories in the `linked` state count,
   so a disconnected directory cannot authorize anyone. Groups never map to roles. WorkOS event ids

@@ -2,6 +2,7 @@ import { storageGet } from './storage.js'
 import { createElements } from './context'
 import { LS } from './constants.js'
 import { FIND_EMPTY } from './find.js'
+import { parseToolAccess, unchosenToolAccess } from '../toolAccess'
 export default function data(){
     let cfg={active:null,orgs:{}}; try{ cfg=JSON.parse(storageGet(LS))||cfg; }catch(e){}
     return {
@@ -21,20 +22,20 @@ export default function data(){
       // that needs a session (org switcher, vault, activity, team, try-it) is hidden on `authed`.
       publicCatalog:false, oauthSignin:false,
       cfg, tokenInput:'', busy:false, loginErr:'', addOrg:false, orgMenu:false, orgMenuStyle:null,
-      emailInput:'', codeInput:'', emailStage:false, devCode:'', pendingInvites:[], invitePrefill:'', inviteChoice:false, inviteBusy:false,
+      emailInput:'', codeInput:'', emailStage:false, devCode:'', resending:false, resendWait:0, resendTimer:0, resendNote:'', pendingInvites:[], invitePrefill:'', inviteChoice:false, inviteBusy:false,
       inviteSel:{}, inviteLinkOrg:null, inviteErr:'',  // multi-select accept: checked ids, the org_id the clicked email link was for, partial-failure note
       tut:{i:0, panel:null}, tutCopied:false, tourI:0, helpMode:null, xtut:{i:0},
       newOrg:false, newOrgName:'', orgBusy:false, orgErr:'', orgMsg:'', memberFunds:false, teamAdmins:null,
       orgMembers:[], orgMembersLoaded:false, orgInvites:[], inviteEmail:'', inviteRole:'member', lastInvite:null,
-      editAccess:null, accessDraft:{}, inviteCustomize:false, inviteLocalRun:true, inviteToolSel:{}, accessNote:'',
+      editAccess:null, accessMember:null, accessDraft:null, accessBusy:false, inviteAccess:parseToolAccess(null, []), inviteLocalRun:true, accessNote:'',
       // agents (machine identities), projects (sub-scope) and deny rules (policy)
       orgTab:'members', showInvite:false, showAddAgent:false,
-      apiKeys:[], apiKeySpend:null, keyName:'', keyNameInvalid:false, keyBusy:false, keyErr:'', keyMsg:null, editKey:null, editKeyName:'', keyMenu:null, keyConfirm:null, activityKey:'',
+      apiKeys:[], apiKeySpend:null, keyName:'', keyNameInvalid:false, keyBusy:false, keyErr:'', keyMsg:null, keyNotices:{}, editKey:null, editKeyName:'', keyMenu:null, keyConfirm:null, activityKey:'',
       agentSnip:'prompt',   // which paste-ready snippet the agent card shows (prompt = hand-to-agent, first)
       snipAgent:null,    // an EXISTING agent whose setup snippets are open (no token — placeholder)
-      agents:[], agentName:'', agentRole:'member', agentCap:-1, agentBusy:false, agentErr:'', agentProjSel:{}, agentAccessMode:null, agentToolSel:{},
+      agents:[], agentName:'', agentRole:'member', agentCap:-1, agentBusy:false, agentErr:'', agentProjSel:{}, agentAccess:unchosenToolAccess([]),
       observedAgents:[], promoteHint:'', promotePending:null,
-      credentialIssues:{}, confirmAgent:null, // unacknowledged key results, memory only and scoped by org
+      orgSequence:0, credentialIssues:{}, confirmAgent:null, // unacknowledged key results, memory only and scoped by org
       projects:[], projectName:'', projBusy:false, confirmProj:null, projDraft:{},
       editProj:null, projToolDraft:{}, projToolBusy:false,
       denyRules:[], denyForm:{host:'',path_prefix:'',method:'',user_id:null,project_id:null,note:''}, denyBusy:false, confirmDeny:null, cliDeny:[],
@@ -46,12 +47,12 @@ export default function data(){
       // false = this deployment sells no balance, so the whole block stays hidden.
       billing:null, signupCredit:'', billingNote:'', billingBusy:false, topupAmount:10, autoAmount:10, autoThreshold:5, autoPerHour:5, autoMonthlyCap:'', autoConsent:false, autoOpen:false, autoErr:'',
       topupOpen:false, topupPick:10, topupOther:null, topupAuto:true, topupErr:'',
-      capCfg:null, capUsd:0, capBusy:false, capErr:'',
+      capCfg:null, capOrgId:null, capUsd:0, capBusy:false, capErr:'',
       memberCapUsd:'', memberCapBusy:false, memberCapErr:'', memberCapOpen:false,
       archiveBusy:false, archiveErr:'',
       renameName:'', renameSlug:'', renameBusy:false, renameErr:'',
       budgets:[], budDims:[], budDim:'', budVal:'', budDaily:'', budBusy:false, budErr:'',
-      bhist:{items:[],loading:false,ok:true,invoicesOk:true,nextCursor:null,error:false},
+      bhist:{items:[],credits:[],loading:false,ok:true,invoicesOk:true,nextCursor:null,error:false},
       bhistFilter:'all', bhistPage:0, bhistCursors:[''], bhistOrgId:null,
       // Referral program. Seeded with the same SHAPE the API returns (terms/totals/cap present and
       // zeroed) so the template can read ref.terms.hold_days on the very first paint. `loaded` keeps
@@ -80,9 +81,10 @@ export default function data(){
       platLogoBad:{},  // platform slug (or `v:`+vendor) → no /logos/platforms/<slug>.svg (/logos/<vendor>.svg), so draw the initial tile
       // Endpoint catalog (GET /catalog/*): the platform axis of the catalog. Everything here is
       // optional — a server without the catalog routes just renders no platform shelf.
+      freeCalls:null,  // {left, limit, unavailable_until?} for the active team (loadFreeCalls)
       platDataTeam:null,  // the team platData's daily_free was asked for (see refreshPlatformOffers)
       platPrefetch:null,  // {slug, request}: see prefetchPlatform
-      plats:{list:[], providers:{}, loaded:false, loading:false, settled:false},  // settled: answered, even if it failed
+      plats:{list:[], providers:{}, providerCounts:{}, totalEndpoints:0, loaded:false, loading:false, settled:false},  // settled: answered, even if it failed
       // Find tools for a job (state/find.js): phase idle | recall | reading | done | error
       find:{...FIND_EMPTY}, findCopied:'', findSoon:false,
       platSlug:null, platData:null, platErr:'', platLoading:false,
@@ -100,6 +102,7 @@ export default function data(){
       platEx:{},           // endpoint id → {open, loading, err, text} for the lazily-fetched example
       platCopied:'',       // endpoint id whose `treg call` line was just copied
       capAsk:null,  // the access question, asked when a one-method provider has several scope levels
+      accountAsk:null,
       methodAsk:null,  // separate grants behind one provider: one selected method, then Continue
       tokenAsk:null,  // bring-your-own-bot setup (Slack): a form, not a redirect
       extraCred:{}, extraBusy:null,  // second credential a provider needs on top of OAuth (Google Ads' developer token)

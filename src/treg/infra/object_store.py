@@ -45,6 +45,7 @@ _RANGE_BYTES = 4 * 1024 * 1024
 class StreamedObjectStore(Protocol):
     """Named objects too large to buffer whole (`treg host` media): read as a stream, deleted by name."""
     async def put_named(self, name: str, body: bytes) -> None: ...
+    async def get_named(self, name: str) -> bytes | None: ...
     async def put_named_stream(self, name: str, chunks: AsyncIterator[bytes], size: int) -> None: ...
     async def open_named_range(self, name: str, start: int, end: int) -> tuple[int, AsyncIterator[bytes]] | None: ...
     async def open_named(self, name: str) -> tuple[int, AsyncIterator[bytes]] | None: ...
@@ -71,8 +72,9 @@ def _key(content_hash: str) -> str:
 
 class ObjectStoreError(ValueError):
     """A bounded, credential-free reason at the SDK boundary."""
-    def __init__(self, reason: str, *, exception_type: str | None = None):
+    def __init__(self, reason: str, *, exception_type: str | None = None, status: int | None = None):
         self.reason = reason
+        self.status = status
         self.exception_type = exception_type
         super().__init__(reason)
 
@@ -83,7 +85,7 @@ _FAILURE_REASONS = frozenset({"not_found", "timeout", "permission_denied", "hash
 # obstore 0.11 GenericError has no status attribute. Match only its transport prefix, never a
 # bare number or provider response body. The SDK exception text must not leave this boundary.
 _HTTP_STATUS = re.compile(
-    r"^Generic S3 error: Error performing (?:PUT|GET|HEAD) \S+ in [^\r\n]+?"
+    r"^Generic S3 error: Error performing (?:PUT|POST|GET|HEAD) \S+ in [^\r\n]+?"
     r" - Server returned non-2xx status code: ([0-9]{3})\b")
 
 
@@ -104,8 +106,9 @@ def exception_name(exc: Exception) -> str:
 
 
 class R2ObjectStore:
-    def __init__(self, client, max_body_bytes: int, *, auth_errors=(), status_errors=()):
+    def __init__(self, client, max_body_bytes: int, *, multipart_client=None, auth_errors=(), status_errors=()):
         self._client, self._max_bytes = client, max_body_bytes
+        self._multipart_client = multipart_client or client
         self._auth_errors = (PermissionError, *auth_errors)
         self._status_errors = status_errors
 
@@ -197,7 +200,7 @@ class R2ObjectStore:
             await self._put(key, b"".join([chunk async for chunk in checked()]))
             return
         try:
-            await self._client.put_async(
+            await self._multipart_client.put_async(
                 key, checked(), attributes={"Content-Type": "application/octet-stream"},
                 use_multipart=True, chunk_size=_PART_BYTES, max_concurrency=1)
         except Exception as exc:  # noqa: BLE001 - sanitize SDK errors
@@ -272,7 +275,7 @@ class R2ObjectStore:
             raise self._failure(exc) from None
 
     def _failure(self, exc):
-        reason = failure_reason(exc)
+        reason, status = failure_reason(exc), None
         if isinstance(exc, self._auth_errors):
             reason = "permission_denied"
         elif isinstance(exc, self._status_errors):
@@ -283,7 +286,7 @@ class R2ObjectStore:
                     reason = "rate_limited"
                 elif 500 <= status < 600:
                     reason = "upstream_error"
-        return ObjectStoreError(reason, exception_type=type(exc).__name__)
+        return ObjectStoreError(reason, exception_type=type(exc).__name__, status=status)
 
 
 def build_r2(settings, *, max_body_bytes: int, timeout_s: float) -> R2ObjectStore:
@@ -292,17 +295,21 @@ def build_r2(settings, *, max_body_bytes: int, timeout_s: float) -> R2ObjectStor
     from obstore.exceptions import GenericError, PermissionDeniedError, UnauthenticatedError
     from obstore.store import S3Store
 
-    client = S3Store(
-        settings.archive_object_store_bucket,
-        config={
-            "endpoint": settings.archive_object_store_endpoint, "region": "auto",
-            "access_key_id": settings.archive_object_store_access_key_id,
-            "secret_access_key": settings.archive_object_store_secret_access_key,
-            "checksum_algorithm": "SHA256",
-        },
-        client_options={"timeout": f"{timeout_s}s", "connect_timeout": f"{timeout_s}s"},
-        retry_config={"max_retries": 0})
-    return R2ObjectStore(client, max_body_bytes,
+    def client(**checksum):
+        return S3Store(
+            settings.archive_object_store_bucket,
+            config={
+                "endpoint": settings.archive_object_store_endpoint, "region": "auto",
+                "access_key_id": settings.archive_object_store_access_key_id,
+                "secret_access_key": settings.archive_object_store_secret_access_key,
+                **checksum,
+            },
+            client_options={"timeout": f"{timeout_s}s", "connect_timeout": f"{timeout_s}s"},
+            retry_config={"max_retries": 0})
+
+    # R2 answers 501 to UploadPart with x-amz-checksum-sha256. The signed x-amz-content-sha256
+    # still covers every part.
+    return R2ObjectStore(client(checksum_algorithm="SHA256"), max_body_bytes, multipart_client=client(),
                          auth_errors=(PermissionDeniedError, UnauthenticatedError), status_errors=(GenericError,))
 
 

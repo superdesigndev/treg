@@ -16,7 +16,7 @@ from .header import EndpointFile
 from .v2 import V2Row
 
 # Header keys that a `defaults:` entry would give a second home.
-HEADER_HOMES = ("cache", "async", "ceiling_param", "response_retention")
+HEADER_HOMES = ("cache", "ceiling_param", "response_retention")
 
 
 class CatalogSchemaError(ValueError):

@@ -45,7 +45,7 @@ async def test_the_background_pool_takes_its_own_url_and_the_rest_stay_direct(lo
     with caplog.at_level(logging.INFO, logger="treg"):
         module.log_connection_budget()
     assert "db pools per process: api 5+10, admin 3+0 = 18;" in caplog.text
-    assert "background 11+0 connects through TREG_BACKGROUND_DATABASE_URL, outside these totals" \
+    assert "background 13+0 connects through TREG_BACKGROUND_DATABASE_URL, outside these totals" \
         in caplog.text
 
 
@@ -62,7 +62,7 @@ async def test_the_api_pool_takes_its_own_url_and_session_work_stays_direct(load
     with caplog.at_level(logging.INFO, logger="treg"):
         module.log_connection_budget()
     assert "db pools per process: admin 3+0 = 3;" in caplog.text
-    assert ("api 5+10 connects through TREG_API_DATABASE_URL, background 11+0 connects through "
+    assert ("api 5+10 connects through TREG_API_DATABASE_URL, background 13+0 connects through "
             "TREG_BACKGROUND_DATABASE_URL, outside these totals") in caplog.text
     assert module.connection_budget(workers=2)["per_instance"] == 6
 
@@ -74,7 +74,7 @@ async def test_without_a_background_url_every_pool_is_direct_and_counted(load_db
 
     with caplog.at_level(logging.INFO, logger="treg"):
         module.log_connection_budget()
-    assert "db pools per process: api 5+10, admin 3+0, background 11+0 = 29;" in caplog.text
+    assert "db pools per process: api 5+10, admin 3+0, background 13+0 = 31;" in caplog.text
     assert "TREG_BACKGROUND_DATABASE_URL" not in caplog.text
 
 
@@ -286,6 +286,15 @@ async def test_a_job_run_lock_never_goes_through_the_api_pooler(load_db_module, 
     module = load_db_module(database_url=postgres_url, api_database_url=unreachable)
     async with module.only_one_run(0x706F6F6C) as alone:
         assert alone
+
+
+async def test_a_connection_with_settings_of_its_own_never_goes_through_a_pooler(load_db_module, postgres_url):
+    """PgBouncer refuses a startup parameter it does not know."""
+    unreachable = make_url(postgres_url).set(host="127.0.0.1", port=1).render_as_string(hide_password=False)
+    module = load_db_module(database_url=postgres_url, api_database_url=unreachable,
+                            background_database_url=unreachable)
+    async with module.own_connection(lock_timeout="3s") as connection:
+        assert (await connection.execute(text("SHOW lock_timeout"))).scalar_one() == "3s"
 
 
 async def test_the_observation_read_survives_a_cursor_type_change_behind_the_pooler():

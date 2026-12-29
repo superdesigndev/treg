@@ -3,9 +3,9 @@
 import asyncio
 import time
 from datetime import datetime, timedelta
-from typing import Annotated
+from typing import Annotated, Any
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator, model_validator
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, StringConstraints, field_validator, model_validator
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import select
 
@@ -26,9 +26,23 @@ RATE_WINDOW_S = 3600
 RATE_NAMESPACE = "feedback"
 
 
+def _clip_text(value: Any, limit: int) -> Any:
+    if not isinstance(value, str):
+        return value
+    text = value.strip()
+    if len(text) <= limit:
+        return value
+    for end in range(limit, limit // 2, -1):
+        if text[end].isspace():
+            return text[:end].rstrip()
+    return text[:limit].rstrip()
+
+
 CallReference = Annotated[str, StringConstraints(
     strip_whitespace=True, min_length=1, max_length=128, pattern=r"^[A-Za-z0-9_-]+$",
 )]
+ReviewReason = Annotated[str, StringConstraints(min_length=1), BeforeValidator(lambda v: _clip_text(v, 200))]
+MarkNote = Annotated[str, StringConstraints(min_length=1), BeforeValidator(lambda v: _clip_text(v, 500))]
 
 
 class FeedbackIn(BaseModel):
@@ -61,7 +75,7 @@ class ReviewIn(BaseModel):
 
     call_id: CallReference
     usefulness: ReviewUsefulness
-    reason: str | None = Field(default=None, min_length=1, max_length=200)
+    reason: ReviewReason | None = None
     # The rows the reviewer found wrong (or right), stored as a mark tied to this review. Its
     # basis defaults to the reviewer's impression: a review is a judgement after use, not a check.
     rows: list[MarkItem] = Field(default_factory=list, max_length=200)
@@ -76,7 +90,7 @@ class MarkIn(BaseModel):
     items: list[MarkItem] = Field(default_factory=list, max_length=200)
     checked: int | None = Field(default=None, ge=0, le=100_000)
     evidence_call_id: CallReference | None = None
-    note: str | None = Field(default=None, min_length=1, max_length=500)
+    note: MarkNote | None = None
     replaces: int | None = Field(default=None, ge=1)
 
     @model_validator(mode="after")

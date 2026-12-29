@@ -83,7 +83,8 @@ caller's work, for example a Stripe credit on a redelivered webhook):
   are per team even when no credit is granted; a conversion is not evidence of money.
 - `call/settle._record_first_call` -> `first_call`. `Org.first_call_at` is a conditional `UPDATE` on
   its own session, never derived from `CallRecord` (audit sheds rows under exactly the load that
-  matters) and never committed on the request's session, which may be mid-settlement.
+  matters) and never committed on the request's session, which may be mid-settlement. A free call
+  (`<id>:free`) sets `Org.first_free_call_at` instead and queues nothing.
 - `billing._credit` -> `paid`, first credited top-up, with `value_usd_micro`. Not atomic: the credit
   commits first, so a crash between the two commits loses the conversion for good. Accepted; the fix,
   if ever needed, is a read-only sweep for orgs with a credited payment and a click but no `paid` row.

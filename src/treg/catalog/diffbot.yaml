@@ -36,7 +36,6 @@ endpoints:
     people_data: true
     domain: companies
     capability: companies.enrich
-    platform: companies
     scope: any_account
     method: GET
     path: /enhance
@@ -82,7 +81,6 @@ endpoints:
   - id: diffbot.people.enrich
     domain: contacts
     capability: people.enrich
-    platform: people
     scope: any_account
     method: GET
     path: /enhance
@@ -125,7 +123,6 @@ endpoints:
   - id: diffbot.companies.search
     domain: companies
     capability: companies.search
-    platform: companies
     scope: any_account
     method: GET
     path: /dql
@@ -166,7 +163,6 @@ endpoints:
   - id: diffbot.people.search
     domain: contacts
     capability: people.search
-    platform: people
     scope: any_account
     method: GET
     path: /dql
@@ -206,7 +202,6 @@ endpoints:
     people_data: true
     domain: companies
     capability: companies.enrich
-    platform: companies
     scope: any_account
     method: POST
     path: /enhance/bulk
@@ -248,7 +243,6 @@ endpoints:
 
   - id: diffbot.web-search
     capability: web.search
-    platform: web
     host: llm.diffbot.com
     method: GET
     path: /api/v1/web_search/

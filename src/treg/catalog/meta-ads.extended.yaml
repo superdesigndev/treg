@@ -14,7 +14,7 @@
 # Bumping the Graph version is a base_url change in oauth_providers.py, not an edit here.
 # 
 # treg's app requests ads_read, business_management (+ ads_management for the `manage` capability).
-# 8 entries need a scope beyond that and carry `scope_gap:`. Meta gates most of those behind
+# 8 entries need a scope beyond that. Meta gates most of those behind
 # App Review with a screencast per permission, so a scope gap here is a product decision, not
 # a config change.
 # 
@@ -101,7 +101,6 @@ endpoints:
     unit: call
     note: no per-call charge; counted against the app's Graph API rate limit
   docs_url: https://developers.facebook.com/docs/marketing-api/reference
-  scope_gap: treg's OAuth app does not request this; needs ads_management
 - id: meta-ads.account-adimages
   added: '2026-07-28'
   platform: meta-ads
@@ -173,7 +172,6 @@ endpoints:
     unit: call
     note: no per-call charge; counted against the app's Graph API rate limit
   docs_url: https://developers.facebook.com/docs/marketing-api/reference
-  scope_gap: treg's OAuth app does not request this; needs ads_management
 - id: meta-ads.account-adsets
   added: '2026-07-28'
   platform: meta-ads
@@ -203,7 +201,6 @@ endpoints:
     unit: call
     note: no per-call charge; counted against the app's Graph API rate limit
   docs_url: https://developers.facebook.com/docs/marketing-api/reference
-  scope_gap: treg's OAuth app does not request this; needs ads_management
 - id: meta-ads.account-adspixels
   added: '2026-07-28'
   platform: meta-ads
@@ -247,7 +244,6 @@ endpoints:
     unit: call
     note: no per-call charge; counted against the app's Graph API rate limit
   docs_url: https://developers.facebook.com/docs/marketing-api/reference
-  scope_gap: treg's OAuth app does not request this; needs ads_management
 - id: meta-ads.account-customaudiences
   added: '2026-07-28'
   platform: meta-ads
@@ -380,7 +376,6 @@ endpoints:
     unit: call
     note: no per-call charge; counted against the app's Graph API rate limit
   docs_url: https://developers.facebook.com/docs/marketing-api/reference
-  scope_gap: treg's OAuth app does not request this; needs ads_management
 - id: meta-ads.ad-leads
   people_data: false
   added: '2026-07-28'
@@ -396,7 +391,6 @@ endpoints:
     unit: call
     note: no per-call charge; counted against the app's Graph API rate limit
   docs_url: https://developers.facebook.com/docs/marketing-api/reference
-  scope_gap: treg's OAuth app does not request this; needs leads_retrieval
 - id: meta-ads.ad-previews
   added: '2026-07-28'
   kind: utility
@@ -441,7 +435,6 @@ endpoints:
     unit: call
     note: no per-call charge; counted against the app's Graph API rate limit
   docs_url: https://developers.facebook.com/docs/marketing-api/reference
-  scope_gap: treg's OAuth app does not request this; needs ads_management
 - id: meta-ads.adset-ads
   added: '2026-07-28'
   platform: meta-ads
@@ -499,7 +492,6 @@ endpoints:
     unit: call
     note: no per-call charge; counted against the app's Graph API rate limit
   docs_url: https://developers.facebook.com/docs/marketing-api/reference
-  scope_gap: treg's OAuth app does not request this; needs ads_management
 - id: meta-ads.campaign-ads
   added: '2026-07-28'
   platform: meta-ads

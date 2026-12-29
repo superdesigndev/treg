@@ -1,4 +1,4 @@
-"""Account-wide OAuth revocation through consent, exchange and refresh."""
+"""Account and membership revocation through consent, exchange and refresh."""
 
 from __future__ import annotations
 
@@ -12,10 +12,11 @@ from test_mcp import _call_tool, mcp_session
 from test_mcp_oauth import _first_call_connected, _grant_full, _pkce, _register, _signed_in
 from test_table_oauth import REDIRECT as SHEETS_REDIRECT, sheets_on  # noqa: F401
 from treg import audit
-from treg.application import auth
+from treg.application import auth, callers
+from treg.domain.governance import teams
 from treg.domain.identity import api_keys, mcp_oauth, session
 from treg.infra.db import session_maker
-from treg.models import CallRecord, OAuthCode, OAuthGrant, OAuthRefresh, User
+from treg.models import CallRecord, EnterpriseSSO, Membership, OAuthCode, OAuthGrant, OAuthRefresh, Org, User
 
 
 def _approval(client_id, org_id, redirect_uri="https://client.test/cb"):
@@ -54,6 +55,146 @@ async def _reuse_events():
     async with session_maker() as db:
         return (await db.execute(select(CallRecord.org_id).where(
             CallRecord.tool_name == "oauth.refresh_reuse"))).scalars().all()
+
+
+async def _join(clients, org_id, email="member@example.test"):
+    invite = await clients.post(f"/orgs/{org_id}/invites", json={"email": email, "role": "member"})
+    assert invite.status_code == 200, invite.text
+    accepted = await clients.post("/invites/accept", headers={"X-Treg-Token": ""},
+                                  json={"code": invite.json()["code"]})
+    assert accepted.status_code == 200, accepted.text
+    return accepted.json()["token"]
+
+
+async def _two_teams(clients):
+    """Owner's Default key in the header, invited member's session in the cookie."""
+    org_id = (await clients.get("/auth/me")).json()["org_id"]
+    cookie, personal = await _signed_in(clients, "member@example.test")
+    await _join(clients, org_id)
+    return session.read_session_claims(cookie)["uid"], org_id, personal
+
+
+@pytest.mark.parametrize("leave", [False, True])
+async def test_rejoining_cannot_restore_old_refresh_or_pending_codes(clients, leave, m365_on):
+    uid, org_id, personal = await _two_teams(clients)
+    client_id = await _register(clients)
+    original = await _exchange(clients, await _pending(clients, client_id, org_id))
+    rotated = await _exchange(clients, _refresh(original))
+    claims = mcp_oauth.read_access_token_any(rotated["access_token"])
+    assert await callers.granted_team(claims)
+    pending = await _pending(clients, client_id, org_id)
+    microsoft = await _pending(clients, mcp_oauth.M365_CLIENT_ID, org_id, mcp_oauth.M365_REDIRECT_URI)
+    other_team = await _pending(clients, client_id, personal)
+    owner = session.read_identity_claims(clients.headers["X-Treg-Token"])
+    cookie = clients.cookies[session.COOKIE]
+    clients.cookies.set(session.COOKIE, session.make_session(owner["uid"], token_version=owner["tv"]))
+    other_user = await _pending(clients, client_id, org_id)
+    other_refresh = await _exchange(clients, await _pending(clients, client_id, org_id))
+    clients.cookies.set(session.COOKIE, cookie)
+
+    if leave:
+        response = await clients.post(f"/orgs/{org_id}/leave", headers={
+            "X-Treg-Token": "", "X-Treg-Org": str(org_id)})
+        assert response.json() == {"left_org": org_id}
+    else:
+        response = await clients.delete(f"/orgs/{org_id}/members/{uid}")
+        assert response.json() == {"removed": uid}
+    assert await callers.granted_team(claims) is None
+    await _join(clients, org_id)
+    async with session_maker() as db:
+        assert (await db.get(User, uid)).token_version == claims["tv"]
+        rows = (await db.scalars(select(OAuthRefresh).where(OAuthRefresh.user_id == uid)
+                                 .order_by(OAuthRefresh.id))).all()
+        assert [r.retired_reason for r in rows] == [mcp_oauth.ROTATED_REASON, mcp_oauth.MEMBERSHIP_ENDED_REASON]
+        assert all(r.retired_at is not None and r.retired_at.tzinfo is None for r in rows)
+    for form in (pending, {**microsoft, "client_secret": SECRET}, _refresh(rotated), _refresh(original)):
+        _invalid_grant(await clients.post("/oauth/token", data=form))
+    assert await _reuse_events() == []
+    for form in (other_team, other_user, _refresh(other_refresh), await _pending(clients, client_id, org_id)):
+        await _exchange(clients, form)
+
+
+async def test_removal_uses_current_grant_team_even_before_first_refresh(clients):
+    uid, org_id, personal = await _two_teams(clients)
+    client_id = await _register(clients)
+    outgoing = await _exchange(clients, await _pending(clients, client_id, org_id))
+    incoming = await _exchange(clients, await _pending(clients, client_id, personal))
+    async with session_maker() as db:
+        families = dict((await db.execute(select(OAuthRefresh.org_id, OAuthRefresh.family_id))).all())
+    for source, target in ((org_id, personal), (personal, org_id)):
+        await auth.move_oauth_grant(user_id=uid, family_id=families[source], team=str(target))
+    assert (await clients.delete(f"/orgs/{org_id}/members/{uid}")).status_code == 200
+    assert [g["grant"] for g in await auth.list_oauth_grants(uid)] == [families[org_id]]
+    await _join(clients, org_id)
+    _invalid_grant(await clients.post("/oauth/token", data=_refresh(incoming)))
+    refreshed = await _exchange(clients, _refresh(outgoing))
+    assert mcp_oauth.read_access_token_any(refreshed["access_token"])["org"] == personal
+
+
+async def test_failed_membership_cleanup_rolls_back_keys_grants_and_codes(clients, monkeypatch):
+    uid, org_id, _ = await _two_teams(clients)
+    client_id = await _register(clients)
+    tokens = await _exchange(clients, await _pending(clients, client_id, org_id))
+    pending = await _pending(clients, client_id, org_id)
+    key = (await clients.get("/auth/cli-token", headers={
+        "X-Treg-Token": "", "X-Treg-Org": str(org_id)})).json()["token"]
+    retire = mcp_oauth.retire_membership_grants
+
+    async def fail_after_retirement(db, user_id, org_id):
+        await retire(db, user_id, org_id)
+        await db.flush()
+        raise RuntimeError("cleanup failed")
+
+    monkeypatch.setattr(mcp_oauth, "retire_membership_grants", fail_after_retirement)
+    with pytest.raises(RuntimeError, match="cleanup failed"):
+        await clients.delete(f"/orgs/{org_id}/members/{uid}")
+    assert (await clients.get("/auth/me", headers={"X-Treg-Token": key})).status_code == 200
+    await _exchange(clients, _refresh(tokens))
+    await _exchange(clients, pending)
+
+
+@pytest.mark.parametrize("mode", ["move", "refresh", "scoped", "no_fallback"])
+async def test_sheets_only_moves_to_an_eligible_default(clients, sheets_on, mode):
+    cookie, org_id = await _signed_in(clients)
+    uid = session.read_session_claims(cookie)["uid"]
+    if mode == "scoped":
+        clients.cookies.set(session.COOKIE, session.make_session(uid, sso_org_id=org_id))
+    tokens = await _exchange(clients, await _pending(clients, mcp_oauth.SHEETS_CLIENT_ID, 0, SHEETS_REDIRECT))
+    async with session_maker() as db:
+        grant = (await db.execute(select(OAuthGrant))).scalar_one()
+        consent = grant.granted_at
+        for name in ("suspended", "restricted", "eligible", "later"):
+            if name == "eligible" and mode == "no_fallback":
+                break
+            org = Org(name=name, slug=name, suspended=name == "suspended")
+            db.add(org)
+            await db.flush()
+            db.add(Membership(user_id=uid, org_id=org.id, token_hash=""))
+            if name == "restricted":
+                db.add(EnterpriseSSO(org_id=org.id, enforced=True))
+            if name == "eligible":
+                eligible = org.id
+        member = await db.scalar(select(Membership).where(Membership.org_id == org_id))
+        if mode == "refresh":
+            await api_keys.revoke_membership_keys(db, member, actor_email="admin@example.test")
+            await db.delete(member)
+        else:
+            await teams.delete_membership(db, member)
+        await db.commit()
+        if mode == "move":
+            await db.refresh(grant)
+            assert grant.current_org_id == eligible
+    if mode in {"scoped", "no_fallback"}:
+        assert await auth.list_oauth_grants(uid) == []
+        _invalid_grant(await clients.post("/oauth/token", data=_refresh(tokens)))
+        return
+    fresh = await _exchange(clients, _refresh(tokens))
+    assert fresh["scope"] == tokens["scope"] == mcp_oauth.SHEETS_SCOPE
+    claims = mcp_oauth.read_access_token(fresh["access_token"], expected_audience=mcp_oauth.sheets_resource_url())
+    assert claims["org"] == eligible
+    async with session_maker() as db:
+        saved = await db.get(OAuthGrant, grant.family_id)
+        assert (saved.current_org_id, saved.granted_at) == (eligible, consent)
 
 
 async def test_revoke_ends_grants_and_pending_codes_only_for_this_user(clients, sheets_on, m365_on, caplog):

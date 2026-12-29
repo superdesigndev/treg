@@ -80,6 +80,7 @@ class Caller:
     org: Org
     api_key: ApiKey | None
     credential: Credential = Credential.INTERNAL
+    sso_org_id: int | None = None
 
     @property
     def is_person(self) -> bool:
@@ -171,6 +172,10 @@ async def resolve_org(ref: str, db: AsyncSession) -> Org | None:
     # int() of a huge all-digit ref would overflow SQLite's 64-bit INTEGER → 500 inside the auth
     # dependency; bound it so an out-of-range X-Treg-Org just falls through to the 400.
     return await db.get(Org, int(ref)) if (ref.isdigit() and int(ref) < 2**63) else None
+
+
+class TeamSSORequired(Exception):
+    """A valid credential lacks the SSO proof required by its team."""
 
 
 async def sso_team_allowed(db: AsyncSession, membership: Membership,
@@ -295,6 +300,9 @@ async def _account(
     treg_session: str = Cookie(default=""),
     db: AsyncSession = Depends(get_session),
 ) -> Identity:
+    # For a CLI exchange the header selects the destination, never the issuing key.
+    if request.url.path == "/auth/cli-token":
+        x_treg_org = ""
     identity = await identify(x_treg_token, x_treg_org, treg_session, db,
                               scope_allows=lambda org_id: _sso_scope_allows(request, org_id))
     request.state.sso_org_id = identity.sso_org_id
@@ -309,7 +317,7 @@ async def require_identity(
     db: AsyncSession = Depends(get_session),
 ) -> Identity:
     identity = await _account(request, x_treg_token, x_treg_org, treg_session, db)
-    managed_keys.touch(identity.api_key)
+    managed_keys.touch(managed_keys.last_used_snapshot(identity.api_key))
     return identity
 
 
@@ -319,7 +327,7 @@ _PERSON_REQUIRED = "sign in with `treg login` or the dashboard to act for your a
 async def require_person(identity: Identity = Depends(_account)) -> User:
     if not identity.is_person:
         raise HTTPException(403, _PERSON_REQUIRED)
-    managed_keys.touch(identity.api_key)
+    managed_keys.touch(managed_keys.last_used_snapshot(identity.api_key))
     return identity.user
 
 
@@ -381,8 +389,9 @@ async def require_member(
         caller.api_key = await managed_keys.register_membership_token(
             db, caller.membership, caller.user, x_treg_token, provision_default=False,
         )
+    usage = managed_keys.last_used_snapshot(caller.api_key)
     await db.commit()
-    managed_keys.touch(caller.api_key)
+    managed_keys.touch(usage)
     return caller
 
 
@@ -430,7 +439,7 @@ async def resolve_member(
                             else "sign in separately for this team")
     if not await sso_team_allowed(db, membership, identity.sso_org_id):
         raise HTTPException(403, "sign in through this team's SSO")
-    return Caller(membership, user, org, api_key, identity.credential)
+    return Caller(membership, user, org, api_key, identity.credential, sso_org_id=identity.sso_org_id)
 
 
 _STAFF_ACTOR = re.compile(r"[^@\s]{1,64}@[^@\s]{1,120}|[A-Za-z0-9][A-Za-z0-9._-]{0,63}")

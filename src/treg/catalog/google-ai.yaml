@@ -17,7 +17,6 @@ limits: "Synchronous: one generateContent call takes about 25-70 seconds and ans
 endpoints:
   - id: google-ai.image-gen.gemini-3-pro-image
     capability: image-gen.gemini-3-pro-image.generate
-    platform: image-gen
     domain: models
     scope: any_account
     method: POST
@@ -87,7 +86,6 @@ endpoints:
 
   - id: google-ai.image-gen.gemini-3-1-flash-image
     capability: image-gen.gemini-3-1-flash-image.generate
-    platform: image-gen
     domain: models
     scope: any_account
     method: POST
@@ -157,7 +155,6 @@ endpoints:
 
   - id: google-ai.image-gen.gemini-nano-banana-3
     capability: image-gen.gemini-nano-banana-3.generate
-    platform: image-gen
     domain: models
     scope: any_account
     method: POST
@@ -232,7 +229,6 @@ endpoints:
 
   - id: google-ai.image-gen.gemini-nano-banana-2-1
     capability: image-gen.gemini-nano-banana-2-1.generate
-    platform: image-gen
     domain: models
     scope: any_account
     method: POST
@@ -300,7 +296,6 @@ endpoints:
 
   - id: google-ai.image-gen.gemini-3-1-flash-lite-image
     capability: image-gen.gemini-3-1-flash-lite-image.generate
-    platform: image-gen
     domain: models
     scope: any_account
     method: POST
@@ -365,7 +360,6 @@ endpoints:
 
   - id: google-ai.voice-gen.gemini-3-8-flash-tts
     capability: voice-gen.gemini-3-8-flash-tts.generate
-    platform: voice-gen
     domain: models
     scope: any_account
     method: POST
@@ -423,7 +417,6 @@ endpoints:
 
   - id: google-ai.voice-gen.gemini-3-8-flash-lite-tts
     capability: voice-gen.gemini-3-8-flash-lite-tts.generate
-    platform: voice-gen
     domain: models
     scope: any_account
     method: POST
@@ -481,7 +474,6 @@ endpoints:
 
   - id: google-ai.music-gen.lyria-3-5
     capability: music-gen.lyria-3-5.generate
-    platform: music-gen
     domain: models
     scope: any_account
     method: POST
@@ -524,7 +516,6 @@ endpoints:
 
   - id: google-ai.music-gen.lyria-3-clip
     capability: music-gen.lyria-3-clip.generate
-    platform: music-gen
     domain: models
     scope: any_account
     method: POST
@@ -567,7 +558,6 @@ endpoints:
 
   - id: google-ai.video-understand.gemini-3-8-flash
     capability: video-understand.gemini-3-8-flash.generate
-    platform: video-understand
     domain: models
     scope: any_account
     method: POST

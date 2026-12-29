@@ -10,7 +10,6 @@ proposed_capabilities:
 endpoints:
   - id: you.web.search
     capability: web.search
-    platform: web
     domain: search
     scope: any_account
     method: POST
@@ -56,7 +55,6 @@ endpoints:
   - id: you.web.search.highlights
     added: '2026-09-29'
     capability: web.search
-    platform: web
     domain: search
     scope: any_account
     method: POST
@@ -100,7 +98,6 @@ endpoints:
   - id: you.web.search.full_page.cache
     added: '2026-09-29'
     capability: web.search
-    platform: web
     domain: search
     scope: any_account
     method: POST
@@ -147,7 +144,6 @@ endpoints:
   - id: you.web.search.full_page.live
     added: '2026-09-29'
     capability: web.search
-    platform: web
     domain: search
     scope: any_account
     method: POST
@@ -186,7 +182,6 @@ endpoints:
 
   - id: you.web.contents
     capability: web.extract
-    platform: web
     domain: extract
     scope: any_account
     method: POST
@@ -230,7 +225,6 @@ endpoints:
   - id: you.web.answer
     added: '2026-09-29'
     capability: web.answer
-    platform: web
     domain: answer
     scope: any_account
     method: POST
@@ -262,7 +256,6 @@ endpoints:
   - id: you.web.research
     added: '2026-09-29'
     capability: web.answer.research
-    platform: web
     domain: answer
     scope: any_account
     method: POST
@@ -296,7 +289,6 @@ endpoints:
   - id: you.web.research.background
     added: '2026-09-29'
     capability: web.answer.research
-    platform: web
     domain: answer
     scope: any_account
     method: POST
@@ -344,7 +336,6 @@ endpoints:
     added: '2026-09-29'
     kind: utility
     capability: web.answer.status
-    platform: web
     domain: answer
     scope: any_account
     method: GET
@@ -366,7 +357,6 @@ endpoints:
   - id: you.finance.research
     added: '2026-09-29'
     capability: stocks.research
-    platform: stocks
     domain: stocks
     scope: any_account
     method: POST
@@ -397,7 +387,6 @@ endpoints:
   - id: you.finance.research.exhaustive
     added: '2026-09-29'
     capability: stocks.research
-    platform: stocks
     domain: stocks
     scope: any_account
     method: POST

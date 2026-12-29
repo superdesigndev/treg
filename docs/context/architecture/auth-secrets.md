@@ -59,9 +59,10 @@ only as SHA-256 hashes plus a safe prefix. A signed identity key has no stored h
 
 - Authentication loads the key first and the live membership second, so disable and revoke take
   effect without touching role, access, cap or billing data. Revoke is permanent.
-- Rotation uses a conditional row update as its cross-process claim, then revokes the old row and
-  links it to one new row; a competing request gets 409 rather than a second replacement. Revoked
-  rows, key events and Activity snapshots stay for audit; none holds a complete secret.
+- Rotation claims the exact state read. A concurrent disable that wins the update makes rotation
+  return 409. Hash-backed rotation revokes the old row and links it to one replacement. Only an
+  active Additional key can rotate. Admins can rotate a disabled Agent key through either route,
+  which records `rotated` on the old key and `enabled` on the active replacement.
 - A signed Default key carries its membership's `default_generation` as `kg`. New rows start at
   a random positive 30-bit value, so each membership gets a fresh starting generation even if
   the team reuses a slug. Rotation increments it in place. Older keys without `kg` match only
@@ -71,13 +72,14 @@ only as SHA-256 hashes plus a safe prefix. A signed identity key has no stored h
   `live_default_key` compares generations. A disabled key returns 401 `disabled key` even
   for an older generation. A missing membership or row, a revoked key or a stale generation
   on an active key returns 401 `revoked key`. Neither refusal updates `last_used_at`.
-- Only a person can rotate their own active Default key. Enabling a disabled Default requires
-  a person with admin or owner access. Additional and Agent keys retain their team permissions.
-  A bootstrap or MCP OAuth bridge token cannot act for the account.
+- Only the assigned person can rotate a Default key. Rotation preserves disablement and signs
+  nothing while disabled. The previous generation stays invalid after an admin or owner signs
+  in as a person and enables the key. Bootstrap and MCP OAuth bridge tokens cannot act for the account.
 - `last_used_at` is approximate. Authentication commits its read before `api_keys.touch()` schedules
-  a best-effort, windowed background update, so requests sharing a key never serialize on a row
-  write. `GET /auth/me` records managed key use this way too. Browser sessions, bootstrap tokens
-  and MCP OAuth bridge tokens leave last use untouched.
+  a best-effort background update. Rotation clears it atomically with the generation change.
+  Both the throttle and the update use the key id and generation captured at authentication,
+  including when a key rotates itself. `GET /auth/me` also records managed key use. Browser
+  sessions, bootstrap tokens and MCP OAuth bridge tokens leave last use untouched.
 - Every response returning a complete caller credential uses `Cache-Control: no-store`. Owners and
   admins manage other humans' keys except rotation, which only the assigned human may do; admins
   manage agent keys.
@@ -166,7 +168,12 @@ passes in, and ends its read transaction before either.
 - A single-flight lock per secret id (bounded map) plus a re-check under the lock prevents an
   in-process stampede. The write-back is conditional on the prior ciphertext (`UPDATE ... WHERE
   value = old`), so across processes a second refresh cannot clobber a refresh token the first
-  already rotated.
+  already rotated. Renewal errors use the same conditional write. On X, a rejected worker gives
+  the winner a brief chance to commit before recording failure, without another provider request
+  or a database transaction during the wait. A worker backs off for up to
+  60 seconds after a stale token gets HTTP 400 or 401. The deadline belongs to the encrypted
+  credential version and only a new rejection can move it. An explicit `invalid_grant` calls for
+  reconnection. Other errors stay visible until a successful renewal or a new grant.
 - The adapter updates both `access_token` and `token` so either `secret_field` stays fresh, stamps a
   fallback `expires_at` when the provider omits `expires_in` (else every call refreshes), and treats
   a naive ISO `expiry` as UTC.
@@ -206,7 +213,7 @@ Meta reject `access_type`). PKCE where required; TikTok's hex challenge (`pkce_l
 only when `public_url` is localhost, because TikTok treats a localhost redirect as a desktop app.
 `long_lived_exchange` swaps Meta's short code-exchange token for its long-lived one, non-fatally.
 The callback performs token and identity requests after closing the database session; a required
-identity miss produces `setup_required` and no tool. A token endpoint whose address lookup times out
+identity miss on first connect produces `setup_required` and no tool. A token endpoint whose address lookup times out
 is refused before the code is sent, so that callback leaves the grant `pending` and answers a 502 that
 a reload retries within the grant's lifetime; any other exchange failure ends the grant.
 
@@ -215,6 +222,19 @@ will it keep working", which matters for a non-refreshable token that reads heal
 silently dies. `expiry_state` returns `fresh|expiring|expired|unknown`; a refreshable credential is
 always `fresh` (treg mints on demand), and only an unrenewable one earns a warning.
 `connection_view()` is the metadata-only shape with one actionable `needs_reconnect` flag.
+
+OAuth profiles with a sign-in identity and no resource picker set `match_account` automatically.
+For these team sign-ins, the callback locks the team after upstream I/O, then
+matches the provider, grant method and provider-issued account ID. A unique match keeps the tool
+and connection ID. Existing duplicates need a targeted reconnect. Never match on a handle or
+allow a resource selection to overwrite the sign-in identity. End-user links retain their own
+replacement rules.
+
+The dashboard and Go CLI send `X-Treg-Check-Connections: 1` on untargeted `POST /oauth/start`.
+If the profile cannot identify the login or a stored identity is missing, the server returns
+matching team and method choices in `existing_connections` before creating a pending grant.
+Resubmit with `connection_id` to renew or omit the header to allow a separate login.
+Never infer login identity from a selected site, Page or channel.
 
 ## Provider registry (`oauth_providers.py`)
 
@@ -228,8 +248,11 @@ Google Ads developer token, Meta App Review), which treg has already cleared. Ea
   plain-English scope labels, authorization methods, consent notice, metering), so the dashboard and
   CLI never map provider or method ids themselves.
   `test_every_requested_scope_has_a_plain_english_label` guards the labels.
-- **Scopes are per capability**, cumulative supersets; `default_capability` is the broadest, because
-  an agent product needs write eventually and one honest consent screen beats connecting twice.
+- **Scopes are per capability**, cumulative supersets; `default_capability` normally picks the broadest.
+  X keeps `write` as its default so reading and sending direct messages requires explicit consent.
+  A scope added to an existing capability takes that capability away from every connection granted
+  before it, in the dashboard and in the end-user API, until the account reconnects; its calls keep
+  working. One added to `read` leaves every older connection with no capability at all.
   Google Tag Manager deliberately omits `tagmanager.delete.containers`, `tagmanager.manage.users` and
   `tagmanager.manage.accounts`: agents can publish and roll back, never delete containers or
   administer access.

@@ -197,7 +197,7 @@ An endpoint file header may carry `defaults:`, any endpoint-level key its provid
 in at most one of the provider's two files. Per top-level key: a row's value wins whole, a row's
 `null` opts it out, an unmentioned key takes the default. `defaults` never holds `host`, `auth`,
 `credential`, `base_url`, `hosts` or `null`, and never repeats a header key
-(`cache`, `async`, `ceiling_param`, `response_retention`) in either of the provider's
+(`cache`, `ceiling_param`, `response_retention`) in either of the provider's
 files.
 
 `people_data: true | false` says a tool handles a real person's data. The label goes where people
@@ -264,7 +264,7 @@ A catalog that does not load fails the validator with these checks skipped.
 
 `provider_cost: {path: response.x}` (`RowBase`, usually in `defaults:`) names the
 member, in USD. It is never a price by itself: treg records it on the call as `cost_observed_micro` and bills
-by the row's own rules (a row may also settle from the same member through `settle.reported`), and `reconcile` flags the row only when it exceeds the price. A metered 2xx answer reaches the caller without it, whatever
+by the row's own rules (a row may also settle from the same member through `settle.reported`), and `reconcile` flags the row only when it exceeds the price. A metered answer, including an upstream error, reaches the caller without it, whatever
 `TREG_STRIP_REPORTED_CHARGE` and `X-Treg-Keep-Reported-Charge` say, and the team's call history
 serves `cost_observed_micro` as null ([proxy-model](proxy-model.md)). `hide: [response.y]` names
 other members to remove with it, such as one describing treg's account. A row whose answers state no

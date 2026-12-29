@@ -17,7 +17,6 @@ endpoints:
   - id: bounceban.people.email.verify
     domain: contacts
     capability: people.email.verify
-    platform: people
     scope: any_account
     method: GET
     path: /v1/verify/single
@@ -68,7 +67,6 @@ endpoints:
   - id: bounceban.people.email.verify.waterfall
     domain: contacts
     capability: people.email.verify
-    platform: people
     scope: any_account
     method: GET
     host: api-waterfall.bounceban.com
@@ -105,7 +103,6 @@ endpoints:
     kind: utility
     domain: contacts
     capability: people.email.verify.status
-    platform: people
     scope: any_account
     method: GET
     path: /v1/verify/single/status
@@ -127,7 +124,6 @@ endpoints:
     kind: account
     domain: account
     capability: account.usage
-    platform: account
     scope: own_account
     method: GET
     path: /v1/account

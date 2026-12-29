@@ -21,7 +21,6 @@ endpoints:
     verified: '2026-11-02'
     example_response: examples/dansugc.ugc.clips.search.json
     capability: ugc.clips.search
-    platform: ugc
     domain: clips
     scope: any_account
     method: GET
@@ -60,7 +59,6 @@ endpoints:
     verified: '2026-11-02'
     example_response: examples/dansugc.ugc.clips.filters.json
     capability: ugc.clips.filters
-    platform: ugc
     domain: clips
     scope: any_account
     kind: utility
@@ -83,7 +81,6 @@ endpoints:
     verified: '2026-11-02'
     example_response: examples/dansugc.ugc.clip.detail.json
     capability: ugc.clip.detail
-    platform: ugc
     domain: clips
     scope: any_account
     method: GET
@@ -108,7 +105,6 @@ endpoints:
     verified: '2026-11-04'
     example_response: examples/dansugc.ugc.clips.purchase.json
     capability: ugc.clips.purchase
-    platform: ugc
     domain: clips
     scope: own_account
     kind: action
@@ -145,7 +141,6 @@ endpoints:
     verified: '2026-11-02'
     example_response: examples/dansugc.ugc.purchases.list.json
     capability: ugc.purchases.list
-    platform: ugc
     domain: clips
     scope: own_account
     kind: account
