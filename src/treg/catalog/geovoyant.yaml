@@ -1,0 +1,75 @@
+provider: geovoyant
+source:
+  docs: https://docs.geovoyant.com/build-with-parcels
+  openapi: https://api.geovoyant.com/v1/openapi.json
+  curated: '2026-12-29'
+pricing_url: https://geovoyant.com/pricing
+limits: "Free accounts allow 120 requests per minute and 100,000 structured records per UTC day. See https://docs.geovoyant.com/authentication for other plans."
+# Provider request for this integration. Keep live answers out of the shared archive.
+cache: forbidden
+response_retention: forbidden
+proposed_capabilities:
+  places.parcel.lookup: "Find US parcels by address, parcel number or coordinates and check available zoning"
+  places.parcel.search: "Find US land parcels in a geographic bounding box"
+  places.parcel.coverage: "List US parcel data sources, jurisdiction coverage, rights and freshness"
+defaults:
+  provenance: {source: docs, source_url: 'https://docs.geovoyant.com/account/usage-rates', checked: '2026-12-29', confidence: documented}
+endpoints:
+  - id: geovoyant.places.parcel.lookup
+    added: '2026-12-29'
+    capability: places.parcel.lookup
+    scope: any_account
+    platform_blocked: "Connect your Geovoyant key until shared access terms are agreed."
+    method: GET
+    path: /v1/parcels/lookup
+    name: "Look up a US parcel and zoning"
+    summary: "Find up to five US parcels by street address, assessor parcel number or coordinates. Read acreage and zoning where available."
+    note: "Check outcome and match_method before selecting a lot. Missing zoning means unknown. Preserve source attribution and credit Geovoyant on Free."
+    input:
+      queryParams:
+        q: {type: string, required: false, note: "US street address, APN with county and state, or latitude and longitude. Omit when using lat and lon.", example: "APN 0787001, San Francisco County, CA"}
+        lat: {type: number, required: false, min: -90, max: 90, note: "WGS 84 latitude. Supply with lon instead of q.", example: 37.7793}
+        lon: {type: number, required: false, min: -180, max: 180, note: "WGS 84 longitude. Supply with lat.", example: -122.4192}
+        q_type: {type: string, required: false, enum: [any, address], example: any}
+        exact_only: {type: string, required: false, enum: ['true', 'false'], note: "Require a unique exact match.", example: 'true'}
+    test_request: {queryParams: {lat: 37.7793, lon: -122.4192}}
+    price: {value: '0', currency: USD, unit: call}
+    miss: {when: {path: response.data.parcels, op: empty}}
+    docs_url: https://docs.geovoyant.com/authentication
+
+  - id: geovoyant.places.parcel.search
+    added: '2026-12-29'
+    capability: places.parcel.search
+    scope: any_account
+    platform_blocked: "Connect your Geovoyant key until shared access terms are agreed."
+    method: POST
+    path: /v1/parcels/search
+    name: "Search US parcels by bounding box"
+    summary: "Find parcels inside a US map area and compare acreage and available zoning fields."
+    note: "Basic search only. Check remarks for coverage gaps. Preserve source attribution and credit Geovoyant on Free."
+    body_allowlist: true
+    input:
+      body:
+        bbox: {type: array, items: {type: number}, minItems: 4, maxItems: 4, required: true, note: "West, south, east, north in WGS 84 degrees.", example: [-122.42, 37.779, -122.419, 37.78]}
+        limit: {type: integer, min: 1, max: 100, required: false, default: 20, example: 1}
+    test_request: {body: {bbox: [-122.42, 37.779, -122.419, 37.78], limit: 1}}
+    price: {value: '0', currency: USD, unit: call}
+    miss: {when: {path: response.data.matches, op: empty}}
+    docs_url: https://docs.geovoyant.com/build-with-parcels
+
+  - id: geovoyant.places.parcel.coverage
+    added: '2026-12-29'
+    capability: places.parcel.coverage
+    scope: any_account
+    platform_blocked: "Connect your Geovoyant key until shared access terms are agreed."
+    method: GET
+    path: /v1/coverage/parcels
+    name: "Check US parcel coverage and source rights"
+    summary: "List county parcel coverage, source licenses, record counts and update dates before selecting a search area."
+    note: "Sources can overlap. The rights summary covers the whole snapshot even when filtered."
+    input:
+      queryParams:
+        rights: {type: string, required: false, note: "Comma-separated source rights labels.", example: cleared}
+    test_request: {queryParams: {rights: cleared}}
+    price: {value: '0', currency: USD, unit: call}
+    docs_url: https://docs.geovoyant.com/build-with-parcels
