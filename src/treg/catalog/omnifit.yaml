@@ -1,0 +1,175 @@
+provider: omnifit
+source:
+  docs: https://omnifit.io/docs/api
+  openapi: https://omnifit.io/v1/openapi.json
+  curated: 2026-12-29
+pricing_url: https://omnifit.io/docs/api/pricing
+limits: "Check capabilities with the connected key for file size, duration, resolutions and formats. Use the same account for upload, submission and polling."
+proposed_capabilities:
+  video-gen.reframe: "Reframe or expand an existing video to a different aspect ratio"
+  video-gen.asset.upload: "Upload a source video for processing"
+  video-gen.asset.detail: "Read a source video's measured duration and dimensions"
+  video-gen.reframe.quote: "Estimate the cost of reframing an uploaded video"
+  video-gen.reframe.pricing: "Get video reframing rates by output resolution"
+  video-gen.reframe.capabilities: "Check supported video formats, aspect ratios and upload limits"
+proposed_people_data:
+  video-gen.reframe: false
+  video-gen.asset.upload: false
+  video-gen.asset.detail: false
+  video-gen.reframe.quote: false
+  video-gen.reframe.pricing: false
+  video-gen.reframe.capabilities: false
+defaults:
+  provenance: {source: docs, source_url: 'https://omnifit.io/docs/api/pricing', checked: '2026-12-29', confidence: documented}
+endpoints:
+  - id: omnifit.video-gen.reframe
+    added: '2026-12-29'
+    capability: video-gen.reframe
+    scope: own_account
+    method: POST
+    path: /jobs
+    name: Reframe or expand a video
+    summary: "Resize and reframe a video to 9:16 vertical, 1:1 square or 16:9 widescreen. Expand the frame with AI outpainting for Reels, Shorts, TikTok and ads, then poll for a private download link."
+    note: "Send asset_id and target_ratio together, or send quote_id alone. Set Idempotency-Key (idempotency_key over MCP). Reuse the same key and body on retry. A skipped job already matches the target. Contact support before retrying a job in needs_review."
+    input:
+      headers:
+        Idempotency-Key: {type: string, required: true, maxLength: 128, example: "reframe-order-001", note: "Use a unique order ID containing letters, digits, dots, underscores, colons or hyphens."}
+      body:
+        asset_id: {type: string, required: false, note: "UUID from the upload response for a direct submission."}
+        target_ratio: {type: string, required: false, enum: ['9:16', '1:1', '16:9'], example: '9:16', note: "Required with asset_id."}
+        resolution: {type: string, required: false, enum: ['720', '1080', '2k', '4k'], example: '720', note: "Default 1080p where available. Select 720 for the base rate."}
+        quote_id: {type: string, required: false, note: "Use an unexpired quote UUID instead of the direct submission fields."}
+        max_credits: {type: integer, required: false, min: 0, max: 2147483647, example: 100, note: "Reject the job if the charge exceeds this cap."}
+    test_request:
+      headers: {Idempotency-Key: '$ORDER_ID'}
+      body: {asset_id: '$ASSET_ID', target_ratio: '9:16', resolution: '720', max_credits: 100}
+    price:
+      value: '1'
+      currency: credit
+      unit: credit
+      display: {unit: second, value: '20', variable: true}
+      note: >-
+        From $0.3333 per input second at 720p using the $40 pay-as-you-go pack for 2,400 credits.
+        Smaller packs cost more per credit. OmniFit bills 20 credits per input second at 720p, 25 at 1080p (default), 30 at 2K and 40 at 4K.
+        Use a quote for the exact charge. Skips are free. A failed job is refunded. The debit remains pending review for needs_review.
+    settle: {reported: {path: response.credits_charged, unit: credit}}
+    provenance: {source: rate_card_api, source_url: 'https://omnifit.io/v1/pricing', checked: '2026-12-29', confidence: documented}
+    async:
+      id_from: job_id
+      poll: {endpoint: omnifit.video-gen.task.status, param: {in: pathParams, name: job_id}}
+      status: {path: status, success: [succeeded, skipped], failure: [failed], billed_failure: [needs_review]}
+      result: {path: result.download_url, ttl_note: "Check result.expires_at and poll again for a fresh link."}
+      terminal_on_submission: true
+      interval: 5
+    docs_url: https://omnifit.io/docs/api
+
+  - id: omnifit.video-gen.asset.upload
+    added: '2026-12-29'
+    capability: video-gen.asset.upload
+    scope: own_account
+    method: POST
+    path: /assets
+    name: Upload a source video
+    summary: "Upload a video and get its asset ID, measured duration, dimensions and file size for quoting or reframing."
+    note: "Send the binary file as multipart form data with Content-Length. Check capabilities for account limits. Treg MCP also limits uploads to 30 MiB total."
+    input:
+      bodyType: multipart
+      body:
+        file: {type: string, required: true, note: "Binary file part, such as a local MP4."}
+    test_request:
+      bodyType: multipart
+      files:
+        file: {filename: example1-input.mp4, content_type: video/mp4, note: "Use a short landscape sample and reuse its returned asset_id."}
+    price: {value: '0', currency: USD, unit: call}
+    docs_url: https://omnifit.io/docs/api
+
+  - id: omnifit.video-gen.asset.detail
+    added: '2026-12-29'
+    capability: video-gen.asset.detail
+    kind: utility
+    scope: own_account
+    method: GET
+    path: /assets/{asset_id}
+    name: Read video metadata
+    summary: "Read an uploaded video's dimensions, duration in seconds, size in bytes and readiness."
+    input:
+      pathParams:
+        asset_id: {type: string, required: true, note: "UUID from the upload response."}
+    test_request: {pathParams: {asset_id: '$ASSET_ID'}}
+    price: {value: '0', currency: USD, unit: call}
+    docs_url: https://omnifit.io/docs/api
+
+  - id: omnifit.video-gen.reframe.quote
+    added: '2026-12-29'
+    capability: video-gen.reframe.quote
+    kind: utility
+    scope: own_account
+    method: POST
+    path: /quotes
+    name: Quote a video reframe
+    summary: "Estimate the exact credit charge for an uploaded video and check whether the account can cover it."
+    note: "Quotes expire after 15 minutes. A matching ratio returns skipped with zero credits."
+    input:
+      body:
+        asset_id: {type: string, required: true, note: "UUID from the upload response."}
+        target_ratio: {type: string, required: true, enum: ['9:16', '1:1', '16:9'], example: '9:16'}
+        resolution: {type: string, required: false, enum: ['720', '1080', '2k', '4k'], example: '720'}
+    test_request: {body: {asset_id: '$ASSET_ID', target_ratio: '9:16', resolution: '720'}}
+    price: {value: '0', currency: USD, unit: call}
+    docs_url: https://omnifit.io/docs/api
+
+  - id: omnifit.video-gen.task.status
+    added: '2026-12-29'
+    capability: video-gen.task.status
+    scope: own_account
+    kind: utility
+    method: GET
+    path: /jobs/{job_id}
+    name: Check reframe status
+    summary: "Check progress, charges and refunds for a reframe job and get a temporary download URL when it succeeds."
+    note: "Poll again to refresh an expired link. Keep the download URL private."
+    input:
+      pathParams:
+        job_id: {type: string, required: true, note: "UUID from the job submission response."}
+    test_request: {pathParams: {job_id: '$JOB_ID'}}
+    price: {value: '0', currency: USD, unit: call}
+    docs_url: https://omnifit.io/docs/api
+
+  - id: omnifit.video-gen.reframe.capabilities
+    added: '2026-12-29'
+    capability: video-gen.reframe.capabilities
+    scope: own_account
+    kind: utility
+    method: GET
+    path: /capabilities
+    name: Check video limits
+    summary: "Check supported video formats, aspect ratios, resolutions and the connected account's upload and duration limits."
+    test_request: {queryParams: {}}
+    price: {value: '0', currency: USD, unit: call}
+    docs_url: https://omnifit.io/docs/api
+
+  - id: omnifit.video-gen.reframe.pricing
+    added: '2026-12-29'
+    capability: video-gen.reframe.pricing
+    kind: utility
+    scope: any_account
+    method: GET
+    path: /pricing
+    name: Get video reframing prices
+    summary: "Get credits per input second, rounding rules and the default resolution. USD estimates use the $40 pack."
+    test_request: {queryParams: {}}
+    price: {value: '0', currency: USD, unit: call}
+    docs_url: https://omnifit.io/docs/api/pricing
+
+  - id: omnifit.account.usage
+    added: '2026-12-29'
+    capability: account.usage
+    scope: own_account
+    kind: account
+    method: GET
+    path: /balance
+    name: Check OmniFit credits
+    summary: "Check available credits and Auto Top-up status before placing an order."
+    test_request: {queryParams: {}}
+    price: {value: '0', currency: USD, unit: call}
+    docs_url: https://omnifit.io/docs/api

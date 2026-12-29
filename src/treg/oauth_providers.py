@@ -2255,6 +2255,30 @@ TYPESAFE = OAuthProvider(
     probe_path="/v1/models",
 )
 
+OMNIFIT = OAuthProvider(
+    service="omnifit",
+    display_name="OmniFit",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="your OmniFit API key",
+    token_header="Authorization",
+    token_format="Bearer {secret}",
+    setup_url="https://omnifit.io/dashboard/api",
+    setup_action_label="Create an OmniFit API key",
+    setup_steps=(
+        "Sign in to OmniFit and open API Keys in the dashboard.",
+        "Create a key and copy it before closing the dialog.",
+    ),
+    setup_note="Reframing uses your OmniFit credits. Checking a key is free.",
+    auth_uri="", token_uri="", scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="AI generation",
+    summary="Reframe and expand existing videos for vertical, square or widescreen delivery.",
+    base_url="https://omnifit.io/v1",
+    docs_url="https://omnifit.io/docs/api",
+    probe_path="/capabilities",
+)
+
 REPLICATE = OAuthProvider(
     service="replicate",
     display_name="Replicate",
@@ -5173,7 +5197,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         TRYKITT, CONTACTOUT, CONTACTOUT_HASHED, MILLIONVERIFIER, ORBISEARCH, BOUNCEBAN, CRUNCHBASE, MINIMAX, FISHAUDIO,
         OPENROUTER, NAREV,
         TYPESAFE,
-        REPLICATE,
+        OMNIFIT, REPLICATE,
         REAPI, PIAPI, GOOGLE_AI, TINYFISH,
         TIKHUB, GETXAPI, BRIGHTDATA, SEMRUSH, JUSTONEAPI, EVERYINFRA,
         SCRAPECREATORS, VIRLOAI,
