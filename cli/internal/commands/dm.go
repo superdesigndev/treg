@@ -22,10 +22,16 @@ type messageAccount struct {
 
 var messageID = regexp.MustCompile(`^[0-9]+$`)
 
-func messagesCmd(env *Env) *cobra.Command {
-	cmd := group("messages", "List direct messages or reply from one X or Instagram connection.")
-	list := leaf("list <connection-id>", "Read X events or Instagram conversations. Use the connection ID from treg connections ls.", "treg messages list 12")
-	reply := leaf("reply <connection-id>", "Send one text reply. Instagram requires an inbound conversation within Meta's messaging window.", "treg messages reply 12 --to 123456 --text 'Thanks for your message'")
+func dmCmd(env *Env) *cobra.Command {
+	cmd := group("dm", "Read and reply to X and Instagram direct messages. Find the sender's connection ID with treg connections ls.",
+		"treg connections ls",
+		"treg dm list 12 --inbound",
+		"treg dm reply 12 --to 123456 --text 'Thanks for your message'")
+	list := leaf("list <connection-id>", "Read X events or Instagram conversations. Use the connection ID from treg connections ls.",
+		"treg dm list 12 --inbound",
+		"treg dm list 12 --inbound --cursor NEXT_CURSOR")
+	reply := leaf("reply <connection-id>", "Send one direct message to sender_id from the inbox. Instagram requires an inbound conversation within Meta's messaging window.",
+		"treg dm reply 12 --to 123456 --text 'Thanks for your message'")
 	var cursor, to, text string
 	var inbound bool
 	list.Flags().BoolVar(&inbound, "inbound", false, "return incoming messages on this page in a common JSON format")
