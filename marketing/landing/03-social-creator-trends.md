@@ -188,6 +188,9 @@ nothing, which is not true of a subscription.
 
 ## Before you sign up
 
+**Is there one API for Instagram, TikTok, YouTube, X and Reddit data?**
+Yes. treg.to is one API and one MCP server for all five: profiles, posts, comments, search and trends on Instagram, TikTok, YouTube, X and Reddit, from several providers behind one key. You pay per call from one prepaid balance, and you need no developer account or approval at any platform.
+
 **Why not just call the providers directly?**
 On this vertical, usually because you cannot. TikTok's API is invite-only, Instagram's needs app review,
 LinkedIn's is partner-only, YouTube's is quota-capped, and X's is $200/mo. Getting approved on four

@@ -768,6 +768,19 @@ AGENTS["claude-code"] = {
          "No. treg.to makes the upstream request on its own key and relays the answer, so Claude Code "
          "never holds a provider credential. If your team already pays for a provider, register "
          "that key and those calls are never metered."),
+        ("How do I give Claude Code access to paid data APIs without signing up for each one?",
+         "Add treg.to once, as an MCP server or a CLI. Claude Code then calls search, SEO, social, "
+         "people and company data from many providers with one key and one prepaid balance: no "
+         "account, contract or key at any provider. It reads each call's price before it spends."),
+        ("Is there a Clay alternative I can run from Claude Code?",
+         "Yes. With treg.to, Claude Code searches for people, finds and verifies work emails and "
+         "enriches companies itself, and you pay for each call with no plan and no seats. Clay "
+         "fits a team that builds enrichment in tables. The two are compared at /compare/treg-vs-clay."),
+        ("How do I find work emails in Claude Code without a monthly plan?",
+         "Ask Claude Code for the person by name and company domain. It calls "
+         "treg.people.email.find, then treg.people.email.verify on the address it gets back, and "
+         "each call is billed from a prepaid balance at the provider's rate. There is no "
+         "subscription to start or cancel."),
         ("Can Claude Code run a waterfall for work emails?",
          "Yes, through the routed tools: treg.people.email.find tries its providers, your own keys "
          "first and then the cheapest per hit, and stops at the first one that finds the address. "
