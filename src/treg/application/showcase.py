@@ -686,7 +686,7 @@ async def _fold_batch(db: AsyncSession, source: Source, *, since: date, young: d
         through, read = call_id, read + 1
         # Refused calls never reached a provider, so they are not activity.
         if refused_by is None and at.date() >= since:
-            counted.append((at, provider, endpoint_id))
+            counted.append((at, provider, endpoint_id, 1))
     await _add_calls(db, source, counted, domains)
     cursor.through_id, cursor.updated_at = through, utcnow_naive()
     return read, waiting or len(rows) < limit
@@ -711,8 +711,7 @@ async def _add_history(session_factory: Callable, source: Source, *, since: date
     async with session_factory() as db:
         cursor = await _locked_cursor(db, source)
         if cursor.through_id < 0:   # else another run started it meanwhile
-            await _add_calls(db, source, ((day, provider, endpoint_id) for day, provider, endpoint_id, n in days
-                                          for _ in range(n)), domains)
+            await _add_calls(db, source, days, domains)
             cursor.through_id, cursor.updated_at = last, utcnow_naive()
         await db.commit()
     return True
