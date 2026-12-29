@@ -744,6 +744,7 @@ class Settings(BaseSettings):
     platform_key_trykitt: str = ""  # x-api-key; credits.jobCredits reports USD
     platform_key_contactout: str = ""  # raw API token; injected into the token header
     platform_key_millionverifier: str = ""  # raw key; injected as ?api=…
+    platform_key_everyinfra: str = ""  # Bearer, prepaid USD, including bonus credit
     platform_key_orbisearch: str = ""  # X-API-Key; prepaid validation and enrichment credits
     platform_key_airscale: str = ""  # Bearer; monthly plan credits, charged per found contact, free POST /credits
     platform_key_bounceban: str = ""  # raw key in Authorization; prepaid verification credits
@@ -1160,6 +1161,13 @@ class Settings(BaseSettings):
     # Private answer links are off at zero. Set 86400 for one day.
     answer_copy_ttl_s: int = Field(default=0, ge=0)
 
+    # A 2xx retry answer (`IdempotentCall`) of this many bytes or more goes to the archive's bucket above,
+    # under `retry-answers/`, instead of the row; 0 keeps every answer in the row. Startup refuses it
+    # while that bucket is not configured. Set it only once every process runs a build that has it
+    # (Alembic 0175). Give the bucket a lifecycle rule that deletes
+    # `retry-answers/` after 2 days: nothing else deletes the object of an expired answer.
+    idempotency_object_min_bytes: int = Field(default=0, ge=0)
+
     # Where `treg host` bodies go (application/media.py): "db" keeps them in the media row; "r2"
     # writes new uploads to the archive's bucket above (archive_object_store_*), and startup refuses
     # it while that bucket is not configured. Reads follow each row's own `object_key`, so a switch
@@ -1240,10 +1248,19 @@ class Settings(BaseSettings):
     old_calls_user: str = ""
     old_calls_password: str = ""
     old_calls_after_days: int = 0
+    # Where `treg-worker catalog stats` counts calls: this database, or the ClickHouse of
+    # `old_calls_url`. `compare` keeps counting here and prints how the other differs.
+    catalog_stats_source: Literal["postgres", "compare", "clickhouse"] = "postgres"
+    # Likewise where `treg-worker usage rollup` reads the calls it adds up.
+    usage_rollup_source: Literal["postgres", "clickhouse"] = "postgres"
 
     @model_validator(mode="after")
     def _old_calls_configuration(self):
         if not self.old_calls_url:
+            if self.catalog_stats_source != "postgres":
+                raise ValueError("catalog_stats_source needs old_calls_url")
+            if self.usage_rollup_source != "postgres":
+                raise ValueError("usage_rollup_source needs old_calls_url")
             if self.old_calls_after_days:
                 raise ValueError("old_calls_after_days needs old_calls_url")
             return self
@@ -1536,6 +1553,10 @@ class Settings(BaseSettings):
     # its capability needs, so the two never share a consent screen.
     google_client_id: str = ""
     google_client_secret: str = ""
+    # Offer Google One Tap on the homepage to signed-out desktop visitors in the `test` arm of the
+    # PostHog flag `google-one-tap`. The client above must list <public_url> as an authorized
+    # JavaScript origin first; without it Google shows no prompt.
+    google_one_tap: bool = False
     # Product analytics (dashboard onboarding + Try-it). Empty key = OFF, so self-hosted treg instances
     # send nothing — only a deployment that sets TREG_POSTHOG_KEY reports. The key is a PUBLIC posthog
     # ingestion key (safe to expose to the browser); host defaults to EU cloud.
@@ -1588,6 +1609,8 @@ class Settings(BaseSettings):
     hint_event_sample_percent: float = Field(default=1.0, ge=0, le=100)
     # The share of successful `mcp_balance_called` events sent; refusals and errors stay in full.
     mcp_balance_event_sample_percent: float = Field(default=1.0, ge=0, le=100)
+    mcp_answer_rendered_sample_percent: float = Field(default=1.0, ge=0, le=100)
+    mcp_answer_rendered_large_sample_percent: float = Field(default=10.0, ge=0, le=100)
     # Call events (call_events.py, docs/context/architecture/call-events.md): one structured,
     # pseudonymous event per catalog call, POSTed in batches to an HTTP stream (a Cloudflare
     # Pipelines stream writing an Iceberg table). OFF unless the URL and the HMAC secret are both
@@ -2067,7 +2090,12 @@ class Settings(BaseSettings):
     updates_resend_api_key: str = ""
     # `treg-worker lifecycle balance-refused` sends only while this is true as well; its dry run always counts.
     lifecycle_balance_refused_enabled: bool = False
-    # The dashboard banner for the same teams, apart from the email.
+    # `treg-worker lifecycle second-day` sends only while this is true as well. Percent of teams that get
+    # it, and percent in the comparison group, which never does. Neither may change during a test.
+    lifecycle_second_day_enabled: bool = False
+    lifecycle_second_day_email_percent: int = 50
+    lifecycle_second_day_comparison_percent: int = 50
+    # The dashboard banner for the same teams as `balance-refused`, apart from the email.
     balance_refused_banner_enabled: bool = False
 
 

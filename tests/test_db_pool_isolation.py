@@ -63,8 +63,7 @@ EXPECTED_MAKERS: dict[str, set[str]] = {
     "application/table.py": {API},
     # `/tasks/`: one primary-key read, closed before the look's poll goes on the call road.
     "application/tasks.py": {API},
-    # Snapshot read on the request path; the collector runs in the `treg-worker` process (see
-    # `worker.py` below), where the API pool is the only one in use.
+    # Snapshot read on the request path; its evidence readers run in the `treg-worker` process.
     "application/arena_insights.py": {API},
     "application/shadow.py": {API},
     "application/arena_verification_insights.py": {API},  # explicit aggregate publication, no worker
@@ -85,7 +84,7 @@ EXPECTED_MAKERS: dict[str, set[str]] = {
     "application/onboard/__init__.py": {API},
     # The first-run lookup: a short write per finished step, never across a GitHub, LLM or call wait.
     "application/onboard/first_run.py": {API},
-    "application/call/authorize.py": {API}, "application/call/idempotency.py": {API, "read_session_maker"},
+    "application/call/authorize.py": {API}, "application/call/idempotency.py": {API, BACKGROUND, "read_session_maker"},
     "application/call/intake.py": {API}, "application/call/overflow_budget.py": {API},
     "application/call/reserve.py": {API}, "application/call/resolve.py": {API},
     "application/call/route.py": {API}, "application/call/service.py": {API},
@@ -105,7 +104,8 @@ EXPECTED_MAKERS: dict[str, set[str]] = {
     # `archive retain --dry-run` only reads, so it reads the replica when one is configured.
     "worker.py": {API, "read_session_maker"},
     # Runs only inside `treg-worker catalog stats`; same reasoning as `worker.py`.
-    "application/catalog_stats.py": {API},
+    "application/catalog_stats.py": {API}, "application/catalog_stats_clickhouse.py": {API},
+    "application/call_usage_rollup_clickhouse.py": {API},
     # Runs only inside `treg-worker catalog refusals` and only reads: the replica when configured.
     "application/catalog_refusals.py": {"read_session_maker"},
     # Runs only inside `treg-worker billing autotopup-blocked` and only reads: the replica when configured.
@@ -224,10 +224,11 @@ def test_the_background_pool_fits_every_consumer_not_just_the_throttled_ones():
     trips — drew on the same slots. A guard that names a property it does not check is worse than
     no guard, so this walks `BACKGROUND_CONSUMERS` and the two semaphores must match their entries."""
     from treg import archive, audit
-    from treg.application.call import first_free_call
+    from treg.application.call import first_free_call, idempotency
 
     consumers = infra_db.BACKGROUND_CONSUMERS
     assert consumers["first_free_call._record"] == first_free_call.MAX_WRITES
+    assert consumers["idempotency._start_storing"] == idempotency.MAX_STORING_WRITES
     assert consumers["audit._flush"] == audit._MAX_CONCURRENT_WRITES
     assert consumers["archive._store/_touch"] == archive._MAX_CONCURRENT_WRITES
     assert infra_db.POOL_SPECS["background"]["pool_size"] >= sum(consumers.values())
@@ -273,6 +274,7 @@ BACKGROUND_SITES = {
     "application/allowance_sweep.py:worker": "allowance_sweep.worker",
     "application/affiliates.py:worker": "affiliates.worker",
     "application/call/first_free_call.py:_record": "first_free_call._record",
+    "application/call/idempotency.py:_store_idempotent._finish._write": "idempotency._start_storing",
 }
 
 

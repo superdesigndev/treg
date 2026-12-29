@@ -3,7 +3,6 @@ source:
   docs: https://docs.context.dev
   openapi: https://docs.context.dev/openapi.json
   curated: 2026-09-28
-# Context.dev retains the stable `branddev` provider id so existing connections and tool ids work.
 # Its brand tools turn a bare domain into
 # logos (CDN-hosted SVG/PNG, light/dark variants), a brand colour palette, the fonts a site loads,
 # a full design styleguide, the slogan and a one-paragraph description. The enrichment providers
@@ -31,7 +30,7 @@ source:
 limits: "60 API requests/minute on the entry paid tier (300 and 700/min on the higher tiers)"
 pricing_url: https://www.context.dev/pricing
 endpoints:
-  - id: branddev.brand.retrieve
+  - id: contextdev.brand.retrieve
     domain: companies
     capability: companies.enrich
     scope: any_account
@@ -69,7 +68,7 @@ endpoints:
     example_response: examples/branddev.brand.retrieve.json
     docs_url: https://docs.context.dev/api-reference/brand-intelligence/brand
 
-  - id: branddev.brand.retrieve-simplified
+  - id: contextdev.brand.retrieve-simplified
     domain: companies
     capability: companies.brand.assets
     scope: any_account
@@ -95,7 +94,7 @@ endpoints:
     example_response: examples/branddev.brand.retrieve-simplified.json
     docs_url: https://docs.context.dev/api-reference/brand-intelligence/brand
 
-  - id: branddev.brand.retrieve-by-name
+  - id: contextdev.brand.retrieve-by-name
     domain: companies
     capability: companies.enrich
     scope: any_account
@@ -133,7 +132,7 @@ endpoints:
     example_response: examples/branddev.brand.retrieve-by-name.json
     docs_url: https://docs.context.dev/api-reference/brand-intelligence/brand
 
-  - id: branddev.brand.retrieve-by-email
+  - id: contextdev.brand.retrieve-by-email
     people_data: true
     domain: companies
     capability: companies.enrich
@@ -166,7 +165,7 @@ endpoints:
     example_response: examples/branddev.brand.retrieve-by-email.json
     docs_url: https://docs.context.dev/api-reference/brand-intelligence/brand
 
-  - id: branddev.brand.retrieve-by-ticker
+  - id: contextdev.brand.retrieve-by-ticker
     domain: companies
     capability: companies.enrich
     scope: any_account
@@ -193,7 +192,7 @@ endpoints:
     example_response: examples/branddev.brand.retrieve-by-ticker.json
     docs_url: https://docs.context.dev/api-reference/brand-intelligence/brand
 
-  - id: branddev.brand.retrieve-by-isin
+  - id: contextdev.brand.retrieve-by-isin
     domain: companies
     capability: companies.enrich
     scope: any_account
@@ -220,7 +219,7 @@ endpoints:
     example_response: examples/branddev.brand.retrieve-by-isin.json
     docs_url: https://docs.context.dev/api-reference/brand-intelligence/brand
 
-  - id: branddev.brand.transaction-identifier
+  - id: contextdev.brand.transaction-identifier
     domain: companies
     capability: companies.transaction.identify
     scope: any_account
@@ -245,7 +244,7 @@ endpoints:
     example_response: examples/branddev.brand.transaction-identifier.json
     docs_url: https://docs.context.dev/guides/enrich-transaction-codes
 
-  - id: branddev.brand.naics
+  - id: contextdev.brand.naics
     domain: companies
     capability: companies.industry.resolve
     scope: any_account
@@ -270,7 +269,7 @@ endpoints:
     example_response: examples/branddev.brand.naics.json
     docs_url: https://docs.context.dev/guides/classification/NAICS
 
-  - id: branddev.brand.styleguide
+  - id: contextdev.brand.styleguide
     domain: companies
     capability: companies.brand.styleguide
     scope: any_account
@@ -296,7 +295,7 @@ endpoints:
     example_response: examples/branddev.brand.styleguide.json
     docs_url: https://docs.context.dev/api-reference/brand-intelligence/styleguide
 
-  - id: branddev.brand.fonts
+  - id: contextdev.brand.fonts
     domain: companies
     capability: companies.brand.fonts
     scope: any_account
@@ -327,7 +326,7 @@ endpoints:
     example_response: examples/branddev.brand.fonts.json
     docs_url: https://docs.context.dev/api-reference/brand-intelligence/fonts
 
-  - id: branddev.brand.screenshot
+  - id: contextdev.brand.screenshot
     domain: companies
     capability: companies.website.screenshot
     scope: any_account
@@ -360,7 +359,7 @@ endpoints:
     example_response: examples/branddev.brand.screenshot.json
     docs_url: https://docs.context.dev/guides/take-webpage-screenshot
 
-  - id: branddev.brand.ai.query
+  - id: contextdev.brand.ai.query
     domain: companies
     capability: companies.website.extract
     scope: any_account
@@ -396,7 +395,7 @@ endpoints:
     example_response: examples/branddev.brand.ai.query.json
     docs_url: https://docs.context.dev/api-reference/web-extraction/extract
 
-  - id: branddev.brand.ai.products
+  - id: contextdev.brand.ai.products
     domain: companies
     capability: companies.products
     scope: any_account
@@ -428,7 +427,7 @@ endpoints:
     example_response: examples/branddev.brand.ai.products.json
     docs_url: https://docs.context.dev/api-reference/web-extraction/products
 
-  - id: branddev.web.search
+  - id: contextdev.web.search
     capability: web.search
     domain: search
     scope: any_account
@@ -468,7 +467,7 @@ endpoints:
     example_response: examples/branddev.web.search.json
     docs_url: https://docs.context.dev/api-reference/web-scraping/search
 
-  - id: branddev.web.scrape
+  - id: contextdev.web.scrape
     capability: web.extract
     domain: extract
     scope: any_account
@@ -513,7 +512,7 @@ endpoints:
     example_response: examples/branddev.web.scrape.json
     docs_url: https://docs.context.dev/api-reference/web-scraping/scrape
 
-  - id: branddev.g2.product.reviews
+  - id: contextdev.g2.product.reviews
     capability: g2.product.reviews
     scope: any_account
     method: POST
@@ -554,7 +553,7 @@ endpoints:
     example_response: examples/branddev.g2.product.reviews.json
     docs_url: https://docs.context.dev/scrape/prebuilt-parsers/g2-reviews
 
-  - id: branddev.web.map
+  - id: contextdev.web.map
     capability: web.map
     domain: map
     scope: any_account
@@ -591,7 +590,7 @@ endpoints:
     example_response: examples/branddev.web.map.json
     docs_url: https://docs.context.dev/api-reference/web-scraping/map
 
-  - id: branddev.web.crawl
+  - id: contextdev.web.crawl
     capability: web.crawl
     domain: crawl
     scope: any_account
@@ -636,6 +635,442 @@ endpoints:
     example_response: examples/branddev.web.crawl.json
     docs_url: https://docs.context.dev/api-reference/web-scraping/crawl
 
+  - id: contextdev.news.search
+    capability: web.search.news
+    domain: search
+    people_data: false
+    scope: any_account
+    method: POST
+    path: /search
+    body_allowlist: true
+    platform_query: declared
+    name: Search news by topic or company
+    summary: Find news articles with publication dates, descriptions and source links.
+    input:
+      bodyType: json
+      body:
+        query: {type: string, required: true, minLength: 1, maxLength: 500, example: "solar energy"}
+        index: {type: object, required: true, enum: [{id: news}], example: {id: news}}
+        limit: {type: integer, required: false, min: 1, max: 100, default: 10}
+        cursor: {type: string, required: false, note: "Use next_cursor with the same query and index."}
+    test_request: {body: {query: "solar energy", index: {id: news}, limit: 10}}
+    price: {value: '1', currency: credit, per: 10, round: up, unit: result, note: "1 credit per 10 results, rounded up. Empty pages are free."}
+    provenance: &context_credits {source: observed, source_url: https://docs.context.dev/account/credits, checked: '2026-12-29', confidence: verified}
+    reserve: {rows: {param: body.limit, default: {value: 10, source: docs}, max: 100}}
+    settle: &context_meter {reported: {path: response.key_metadata.credits_consumed, unit: credit}}
+    miss: {when: {path: response.results, op: empty}}
+    verified: '2026-12-29'
+    example_response: examples/contextdev.news.search.json
+    added: '2026-12-29'
+    docs_url: https://docs.context.dev/news/overview
+
+  - id: contextdev.scholar.search
+    capability: web.search.publications
+    domain: search
+    people_data: false
+    scope: any_account
+    method: POST
+    path: /search
+    body_allowlist: true
+    platform_query: declared
+    name: Search scholarly papers and preprints
+    summary: Find relevant passages in research papers from arXiv and Europe PMC with links to the full text.
+    input:
+      bodyType: json
+      body:
+        query: {type: string, required: true, minLength: 1, maxLength: 500, example: "solid state batteries"}
+        index: {type: object, required: true, enum: [{id: scholar}], example: {id: scholar}}
+        limit: {type: integer, required: false, min: 1, max: 100, default: 10}
+        cursor: {type: string, required: false, note: "Use next_cursor with the same query and index."}
+    test_request: {body: {query: "solid state batteries", index: {id: scholar}, limit: 1}}
+    price: {value: '1', currency: credit, per: 10, round: up, unit: result, note: "1 credit per 10 results, rounded up. Empty pages are free."}
+    provenance: *context_credits
+    reserve: {rows: {param: body.limit, default: {value: 10, source: docs}, max: 100}}
+    settle: *context_meter
+    miss: {when: {path: response.results, op: empty}}
+    verified: '2026-12-29'
+    example_response: examples/contextdev.scholar.search.json
+    added: '2026-12-29'
+    docs_url: https://docs.context.dev/scholar/search
+
+  - id: contextdev.companies.search
+    capability: companies.search
+    domain: companies
+    people_data: true
+    scope: any_account
+    method: POST
+    path: /search
+    body_allowlist: true
+    platform_query: declared
+    name: Find companies by industry, location or size
+    summary: Find companies matching a description and return ranked profiles with source links.
+    input:
+      bodyType: json
+      body:
+        query: {type: string, required: true, minLength: 1, maxLength: 500, example: "Solar installers in California"}
+        index: {type: object, required: true, enum: [{id: companies, mode: fast}], example: {id: companies, mode: fast}}
+        limit: {type: integer, required: false, min: 1, max: 100, default: 10}
+        cursor: {type: string, required: false, note: "Use next_cursor with the same query and index."}
+    test_request: {body: {query: "Solar installers in California", index: {id: companies, mode: fast}, limit: 1}}
+    price: {value: '2', currency: credit, per: 10, round: up, unit: result, note: "2 credits per 10 results, rounded up. Empty pages are free."}
+    provenance: *context_credits
+    reserve: {rows: {param: body.limit, default: {value: 10, source: docs}, max: 100}}
+    settle: *context_meter
+    miss: {when: {path: response.results, op: empty}}
+    verified: '2026-12-29'
+    example_response: examples/contextdev.companies.search.json
+    added: '2026-12-29'
+    docs_url: https://docs.context.dev/companies/search
+
+  - id: contextdev.people.search
+    capability: people.search
+    domain: people
+    people_data: true
+    scope: any_account
+    method: POST
+    path: /search
+    body_allowlist: true
+    platform_query: declared
+    name: Find people by role, employer or location
+    summary: Find professional profiles matching a description of skills, experience or employment.
+    note: "Results are ranked by relevance and can include other employers or roles. Check the returned profile before using a match."
+    input:
+      bodyType: json
+      body:
+        query: {type: string, required: true, minLength: 1, maxLength: 500, example: "Robotics professors in Boston"}
+        index: {type: object, required: true, enum: [{id: people, mode: fast}], example: {id: people, mode: fast}}
+        limit: {type: integer, required: false, min: 1, max: 100, default: 10}
+        cursor: {type: string, required: false, note: "Use next_cursor with the same query and index."}
+    test_request: {body: {query: "CEO of Microsoft", index: {id: people, mode: fast}, limit: 1}}
+    price: {value: '10', currency: credit, per: 10, round: up, unit: result, note: "10 credits per 10 results, rounded up. Empty pages are free."}
+    provenance: *context_credits
+    reserve: {rows: {param: body.limit, default: {value: 10, source: docs}, max: 100}}
+    settle: *context_meter
+    miss: {when: {path: response.results, op: empty}}
+    verified: '2026-12-29'
+    example_response: examples/contextdev.people.search.json
+    added: '2026-12-29'
+    docs_url: https://docs.context.dev/people/search
+
+  - id: contextdev.web.answers
+    capability: web.answer
+    domain: answer
+    people_data: true
+    scope: any_account
+    method: POST
+    path: /web/answers
+    body_allowlist: true
+    platform_query: declared
+    name: Answer a question with cited sources
+    summary: Research a question on the web and return structured JSON with the source URLs.
+    input:
+      bodyType: json
+      body:
+        task: {type: string, required: true, minLength: 1, maxLength: 2000, example: "What does IANA do?", note: "Name domains or URLs in the task to focus the research."}
+        mode: {type: string, required: false, enum: [fast, ultra], default: ultra, note: "Choose fast for a quicker answer or ultra for deeper research."}
+        json_format: {type: object, required: false, example: {description: ""}, note: "Supply an example answer object. Unknown fields come back null."}
+        controls: {type: object, required: false, note: "Use sources to limit research to 20 URL prefixes or excludeSources to exclude up to 100."}
+    test_request: {body: {task: "What does IANA do?", mode: fast, json_format: {description: ""}}}
+    price:
+      table:
+        - {when: [{path: body.mode, op: equals, value: fast}], value: '10'}
+        - {when: [{path: body.mode, op: equals, value: ultra}], value: '100'}
+      fallback: {value: '100', note: "the ultra price"}
+      currency: credit
+      unit: call
+      note: "10 credits in fast mode, 100 in ultra (the default). Failed answers are free."
+    provenance: *context_credits
+    settle: *context_meter
+    miss: {when: {path: response.json_content, op: empty}}
+    verified: '2026-12-29'
+    example_response: examples/contextdev.web.answers.json
+    added: '2026-12-29'
+    docs_url: https://docs.context.dev/answers/overview
+
+  - id: contextdev.people.enrich
+    capability: people.enrich
+    domain: people
+    people_data: true
+    scope: any_account
+    method: POST
+    path: /people/enrich
+    body_allowlist: true
+    platform_query: declared
+    name: Find a professional profile by email or profile URL
+    summary: Match a person to their employment, education and skills with a confidence score.
+    note: "A candidate can have several current roles. Check experience as well as current_role."
+    input:
+      bodyType: json
+      body:
+        social_urls: {type: array, items: {type: string, format: url}, required: false, minItems: 1, maxItems: 20, example: ["https://www.linkedin.com/in/satyanadella/"], note: "A person-profile URL identifies the person without a name."}
+        email: {type: string, required: false, format: email, maxLength: 320, note: "A free or disposable mailbox answers 422."}
+        name: {type: object, required: false, note: "{first, last}; without an email or profile URL, send both with a company, education or location."}
+        company: {type: object, required: false, note: "{name} or {domain}"}
+        education: {type: array, items: {type: object}, required: false, minItems: 1, maxItems: 10, note: "[{institution: {name}, degree, field_of_study, graduation_year}]"}
+        location: {type: object, required: false, note: "{city, region, country}"}
+      note: "Send an email, a profile URL, or a first and last name with company, education or location."
+    test_request: {body: {social_urls: ["https://www.linkedin.com/in/satyanadella/"]}}
+    price: {value: '20', currency: credit, unit: call, note: "20 credits per match. No match is free."}
+    provenance: *context_credits
+    settle: *context_meter
+    miss: {when: {path: response.match.status, op: equals, value: not_found}}
+    verified: '2026-12-29'
+    example_response: examples/contextdev.people.enrich.json
+    added: '2026-12-29'
+    docs_url: https://docs.context.dev/people/enrich
+
+  - id: contextdev.brand.lookup
+    capability: companies.enrich
+    domain: companies
+    people_data: true
+    scope: any_account
+    method: POST
+    path: /brand
+    body_allowlist: true
+    platform_query: declared
+    name: Brand profile and website design system
+    summary: Get light and dark logos, company details, fonts, colors, spacing and component styles for a domain.
+    input:
+      bodyType: json
+      body:
+        type: {type: string, required: true, enum: [by_domain], example: by_domain}
+        domain: {type: string, required: true, minLength: 3, example: stripe.com}
+        maxSpeed: {type: boolean, required: false, note: "Prefer a cached result."}
+    test_request: {body: {type: by_domain, domain: stripe.com, maxSpeed: true}}
+    price: {value: '10', currency: credit, unit: call, note: "10 credits including website styles."}
+    provenance: *context_credits
+    settle: *context_meter
+    miss:
+      status: [400]
+      when: {path: response.error_code, op: equals, value: WEBSITE_NOT_FOUND}
+      ok_when: {path: response.brand, op: empty}
+      means: "No website was found for this domain."
+    verified: '2026-12-29'
+    example_response: examples/contextdev.brand.lookup.json
+    added: '2026-12-29'
+    docs_url: https://docs.context.dev/brand/overview
+
+  - id: contextdev.brand.search
+    capability: companies.autocomplete
+    domain: companies
+    people_data: false
+    scope: any_account
+    method: GET
+    path: /brand/search
+    strict_query: true
+    name: Autocomplete a brand name or domain
+    summary: Find matching companies from a partial name or domain.
+    input:
+      queryParams:
+        query: {type: string, required: true, minLength: 1, maxLength: 100, example: stri}
+    test_request: {queryParams: {query: stri}}
+    price: {value: '0', currency: USD, unit: call, note: "Free on treg. With your own Context key, entry plans use one credit and Pro, Growth and Scale are free."}
+    provenance: *context_credits
+    miss: {when: {path: response.results, op: empty}}
+    verified: '2026-12-29'
+    example_response: examples/contextdev.brand.search.json
+    added: '2026-12-29'
+    docs_url: https://docs.context.dev/brand/search
+
+  - id: contextdev.documents.parse
+    capability: web.document.parse
+    domain: extract
+    people_data: true
+    scope: any_account
+    method: POST
+    path: /parse
+    platform_query: declared
+    name: Convert a UTF-8 text document to Markdown
+    summary: Extract Markdown from HTML, plain text, CSV, JSON or Markdown files.
+    input:
+      queryParams:
+        extension: {type: string, required: true, enum: [html, txt, csv, json, md], example: html}
+        includeLinks: {type: boolean, required: false, default: true}
+        includeImages: {type: boolean, required: false, default: false}
+        useMainContentOnly: {type: boolean, required: false, default: false, note: "Keep only the main content of an HTML file."}
+      note: "Send uncompressed UTF-8 text without NUL bytes as the request body with Content-Type application/octet-stream. The opt-out scan limits uploads to 8 MiB by default, including calls with your own key."
+    test_request: {queryParams: {extension: json}, body: {title: "Catalog example"}}
+    price: {value: '1', currency: credit, unit: call, note: "One credit per text document."}
+    provenance: *context_credits
+    settle: *context_meter
+    miss: {when: {path: response.markdown, op: empty}}
+    verified: '2026-12-29'
+    example_response: examples/contextdev.documents.parse.json
+    added: '2026-12-29'
+    docs_url: https://docs.context.dev/parse/overview
+
+  - id: contextdev.web.parse.prebuilt
+    capability: web.extract.structured
+    domain: extract
+    people_data: true
+    scope: any_account
+    method: POST
+    path: /web/scrape
+    body_allowlist: true
+    platform_query: declared
+    name: Extract structured data with a prebuilt parser
+    summary: Read Google Maps, app stores, Instagram, TikTok, Reddit, G2, Yelp, Tripadvisor and shopping sites including Amazon and eBay, or extract links, emails and phone numbers.
+    input:
+      bodyType: json
+      body:
+        url: {type: string, required: true, format: url, example: "https://example.com"}
+        formats: {type: object, required: true, enum: [{parse: true}], example: {parse: true}}
+        parseParams:
+          type: object
+          required: true
+          example: {type: prebuilt, parser: links}
+          enum:
+            - {type: prebuilt, parser: google-maps}
+            - {type: prebuilt, parser: google-maps-reviews}
+            - {type: prebuilt, parser: google-play}
+            - {type: prebuilt, parser: google-play-reviews}
+            - {type: prebuilt, parser: app-store}
+            - {type: prebuilt, parser: app-store-reviews}
+            - {type: prebuilt, parser: g2-reviews}
+            - {type: prebuilt, parser: instagram-profile}
+            - {type: prebuilt, parser: instagram-post}
+            - {type: prebuilt, parser: instagram-feed}
+            - {type: prebuilt, parser: tiktok-profile}
+            - {type: prebuilt, parser: tiktok-video}
+            - {type: prebuilt, parser: tiktok-feed}
+            - {type: prebuilt, parser: tiktok-comments}
+            - {type: prebuilt, parser: tiktok-followers}
+            - {type: prebuilt, parser: tiktok-following}
+            - {type: prebuilt, parser: tiktok-user-search}
+            - {type: prebuilt, parser: reddit-post}
+            - {type: prebuilt, parser: reddit-search}
+            - {type: prebuilt, parser: reddit-subreddit}
+            - {type: prebuilt, parser: reddit-user}
+            - {type: prebuilt, parser: yelp-search}
+            - {type: prebuilt, parser: yelp-reviews}
+            - {type: prebuilt, parser: tripadvisor-reviews}
+            - {type: prebuilt, parser: amazon-search}
+            - {type: prebuilt, parser: amazon-product}
+            - {type: prebuilt, parser: amazon-pricing}
+            - {type: prebuilt, parser: amazon-bestsellers}
+            - {type: prebuilt, parser: amazon-seller}
+            - {type: prebuilt, parser: amazon-reviews}
+            - {type: prebuilt, parser: poshmark-listing}
+            - {type: prebuilt, parser: poshmark-search}
+            - {type: prebuilt, parser: shopgoodwill-item}
+            - {type: prebuilt, parser: shopgoodwill-search}
+            - {type: prebuilt, parser: goat-product}
+            - {type: prebuilt, parser: goat-search}
+            - {type: prebuilt, parser: stockx-product}
+            - {type: prebuilt, parser: stockx-search}
+            - {type: prebuilt, parser: farfetch-product}
+            - {type: prebuilt, parser: farfetch-search}
+            - {type: prebuilt, parser: ebay-listing}
+            - {type: prebuilt, parser: ebay-search}
+            - {type: prebuilt, parser: emails}
+            - {type: prebuilt, parser: phone-numbers}
+            - {type: prebuilt, parser: links}
+    test_request: {body: {url: "https://example.com", formats: {parse: true}, parseParams: {type: prebuilt, parser: links}}}
+    price: {value: '1', currency: credit, unit: call, note: "One credit for a successful parse or a page returning 404. Amazon searches without rendered ads are free."}
+    provenance: *context_credits
+    settle: *context_meter
+    miss: {when: {path: response.parsed.success, op: equals, value: false}}
+    not_found:
+      status: [200]
+      when: {path: response.parsed.error_code, op: in, value: [NOT_FOUND, WEBSITE_NOT_FOUND]}
+      means: "The page or its host could not be found."
+    verified: '2026-12-29'
+    example_response: examples/contextdev.web.parse.prebuilt.json
+    added: '2026-12-29'
+    docs_url: https://docs.context.dev/scrape/prebuilt-parsers
+
+  - id: contextdev.web.extract.json
+    capability: web.extract.structured
+    domain: extract
+    people_data: true
+    scope: any_account
+    method: POST
+    path: /web/scrape
+    body_allowlist: true
+    platform_query: declared
+    name: Extract JSON from a page using a schema
+    summary: Read fields from one web page into a caller-defined JSON Schema.
+    input:
+      bodyType: json
+      body:
+        url: {type: string, required: true, format: url, example: "https://example.com"}
+        formats: {type: object, required: true, enum: [{json: true}], example: {json: true}}
+        jsonParams: {type: object, required: true, example: {schema: {type: object, properties: {title: {type: string}}}}, note: "Supply an object schema up to 50 KB in schema and optional instructions."}
+    test_request: {body: {url: "https://example.com", formats: {json: true}, jsonParams: {schema: {type: object, properties: {title: {type: string}}}}}}
+    price: {value: '5', currency: credit, unit: call, note: "One base credit plus four for successful JSON extraction."}
+    provenance: *context_credits
+    settle: *context_meter
+    miss: {when: {path: response.json.success, op: equals, value: false}}
+    not_found:
+      status: [200]
+      when: {path: response.json.error_code, op: in, value: [NOT_FOUND, WEBSITE_NOT_FOUND]}
+      means: "The page or its host could not be found."
+    verified: '2026-12-29'
+    example_response: examples/contextdev.web.extract.json.json
+    added: '2026-12-29'
+    docs_url: https://docs.context.dev/scrape/json
+
+  - id: contextdev.web.product
+    capability: web.extract.structured
+    domain: extract
+    people_data: true
+    scope: any_account
+    method: POST
+    path: /web/scrape
+    body_allowlist: true
+    platform_query: declared
+    name: Extract a product from a shopping page
+    summary: Get product prices, availability, variants and images from a product URL.
+    input:
+      bodyType: json
+      body:
+        url: {type: string, required: true, format: url, example: "https://books.toscrape.com/catalogue/a-light-in-the-attic_1000/index.html"}
+        formats: {type: object, required: true, enum: [{product: true}], example: {product: true}}
+    test_request: {body: {url: "https://books.toscrape.com/catalogue/a-light-in-the-attic_1000/index.html", formats: {product: true}}}
+    price: {value: '2', currency: credit, unit: call, note: "Two credits for a product result, a non-product page or a page returning 404."}
+    provenance: *context_credits
+    settle: *context_meter
+    miss: {when: {any: [{path: response.product.success, op: equals, value: false}, {path: response.product.data.isProductPage, op: equals, value: false}]}}
+    not_found:
+      status: [200]
+      when: {path: response.product.error_code, op: in, value: [NOT_FOUND, WEBSITE_NOT_FOUND]}
+      means: "The page or its host could not be found."
+    verified: '2026-12-29'
+    example_response: examples/contextdev.web.product.json
+    added: '2026-12-29'
+    docs_url: https://docs.context.dev/scrape/product
+
+  - id: contextdev.web.network
+    capability: web.extract.structured
+    domain: extract
+    people_data: true
+    scope: any_account
+    method: POST
+    path: /web/scrape
+    body_allowlist: true
+    platform_query: declared
+    name: Read network responses from a page
+    summary: Capture responses matching URL patterns as a public page loads, including prices and inventory.
+    input:
+      bodyType: json
+      body:
+        url: {type: string, required: true, format: url, example: "https://quotes.toscrape.com/scroll"}
+        formats: {type: object, required: true, enum: [{network: true}], example: {network: true}}
+        networkParams: {type: object, required: true, example: {urls: ["https://quotes.toscrape.com/api/quotes*"]}, note: "Set urls to 1–10 full URL patterns. An asterisk matches any characters."}
+    test_request: {body: {url: "https://quotes.toscrape.com/scroll", formats: {network: true}, networkParams: {urls: ["https://quotes.toscrape.com/api/quotes*"]}}}
+    price: {value: '2', currency: credit, unit: call, note: "One base credit plus one for successful capture, including an empty list."}
+    provenance: *context_credits
+    settle: *context_meter
+    miss: {when: {path: response.network.data, op: empty}}
+    not_found:
+      status: [200]
+      when: {path: response.network.error_code, op: in, value: [NOT_FOUND, WEBSITE_NOT_FOUND]}
+      means: "The page or its host could not be found."
+    verified: '2026-12-29'
+    example_response: examples/contextdev.web.network.json
+    added: '2026-12-29'
+    docs_url: https://docs.context.dev/scrape/network
+
 proposed_capabilities:
   # Brand assets are a genuine gap: the enrichment platform has companies.enrich for firmographics,
   # but nothing for the visual identity an agent can actually render.
@@ -644,3 +1079,4 @@ proposed_capabilities:
   companies.website.screenshot: "Capture a screenshot of a company's website"
   companies.website.extract: "Extract named, caller-defined datapoints from a company's website"
   companies.transaction.identify: "Identify the company behind a card or bank transaction descriptor"
+  web.document.parse: "Convert text documents to Markdown"

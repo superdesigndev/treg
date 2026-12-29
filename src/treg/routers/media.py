@@ -1,10 +1,12 @@
 """`POST /media` hosts a reference file for a vendor to fetch; `GET /m/{token}[.ext]` serves it."""
 import hashlib
 import re
+from functools import partial
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import StreamingResponse
 
+from .. import analytics
 from ..application import media as media_app
 from ..config import get_settings
 from ..domain.identity.access import Caller, require_member
@@ -62,6 +64,71 @@ def _answer_type(ctype: str) -> tuple[str, str]:
     return "application/octet-stream", 'attachment; filename="result.bin"'
 
 
+def _fetcher(user_agent: str) -> str:
+    ua = user_agent.lower()
+    if any(word in ua for word in ("bot", "preview", "facebookexternalhit", "whatsapp", "slack-imgproxy",
+                                   "discord", "telegram", "skypeuripreview", "linkedin", "embedly")):
+        return "preview_bot"
+    if ua.startswith(("curl/", "wget/", "httpie/", "python-requests/", "python-httpx/", "go-http-client/")):
+        return "cli"
+    if ua.startswith(("mozilla/", "opera/")):
+        return "browser"
+    return "other"
+
+
+def _capture_copy(ref: tuple[str, int], fetcher: str, size: int, ctype: str,
+                  status: int, sent: int, delivery: str) -> None:
+    try:
+        analytics.capture(analytics.SERVER_DISTINCT_ID, "answer_copy_served", {
+            "call_ref": ref[0], "file_index": ref[1], "status": status, "size_bytes": size,
+            "bytes_sent": sent, "delivery": delivery, "fetcher": fetcher, "content_type": ctype,
+            "sample_weight": 1.0,
+        })
+    except Exception:  # noqa: BLE001
+        pass
+
+
+class _AnswerCopyResponse(Response):
+    def __init__(self, response: Response, capture, size: int, expected: int):
+        self.response = response
+        self.status_code = response.status_code
+        self.raw_headers = response.raw_headers
+        self.media_type = response.media_type
+        self.background = response.background
+        self.capture = capture
+        self.size = size
+        self.expected = expected
+
+    async def __call__(self, scope, receive, send) -> None:
+        sent = 0
+        sending = finished = False
+
+        async def counted(message):
+            nonlocal sent, sending, finished
+            sending = True
+            await send(message)
+            sending = False
+            if message["type"] == "http.response.body":
+                sent += len(message.get("body", b""))
+                finished = not message.get("more_body", False)
+
+        storage_error = False
+        try:
+            self.response.background = self.background
+            await self.response(scope, receive, counted)
+        except Exception:
+            storage_error = not sending
+            raise
+        finally:
+            if storage_error or (finished and sent != self.expected):
+                delivery = "storage_error"
+            elif sent != self.expected:
+                delivery = "interrupted"
+            else:
+                delivery = "full" if sent == self.size else "range"
+            self.capture(self.status_code, sent, delivery)
+
+
 @app.get("/m/{token}", include_in_schema=False)
 async def serve_media(token: str, request: Request) -> Response:
     """The URL is the capability. An optional extension never determines the served type."""
@@ -74,10 +141,13 @@ async def serve_media(token: str, request: Request) -> Response:
     headers = {"Cache-Control": "public, max-age=3600", "Accept-Ranges": "bytes", "ETag": f'"{etag}"',
                "X-Robots-Tag": "noindex", "Content-Disposition": "inline",
                "Content-Security-Policy": "sandbox", "X-Content-Type-Options": "nosniff"}
+    capture = None
     if media_app.is_answer_copy(row):
         ctype, disposition = _answer_type(ctype)
         headers.update({"Cache-Control": "private, no-store", "Referrer-Policy": "no-referrer",
                         "Content-Disposition": disposition})
+        if not head and (ref := media_app.answer_reference(row.token)):
+            capture = partial(_capture_copy, ref, _fetcher(request.headers.get("user-agent", "")), row.size, ctype)
     start, end, status = 0, row.size, 200
     ranges = request.headers.getlist("range")
     if ranges and not head and request.headers.get("if-range", headers["ETag"]) == headers["ETag"]:
@@ -90,13 +160,19 @@ async def serve_media(token: str, request: Request) -> Response:
         headers["Content-Range"] = f"bytes {start}-{end - 1}/{row.size}"
     headers["Content-Length"] = str(end - start)
     if head or row.object_key is None:
-        return Response(content=None if head else row.body[start:end], status_code=status,
-                        media_type=ctype, headers=headers)
-    try:
-        chunks = await media_app.open_body(row, start, end if status == 206 else None)
-    except media_app.MediaUnavailable:
-        raise HTTPException(status_code=503, detail="media storage is unavailable; try again",
-                            headers={"Retry-After": "5"}) from None
-    if chunks is None:
-        raise HTTPException(status_code=404, detail="no such media, or it expired")
-    return StreamingResponse(chunks, status_code=status, media_type=ctype, headers=headers)
+        response = Response(content=None if head else row.body[start:end], status_code=status,
+                            media_type=ctype, headers=headers)
+    else:
+        try:
+            chunks = await media_app.open_body(row, start, end if status == 206 else None)
+        except media_app.MediaUnavailable:
+            if capture:
+                capture(503, 0, "storage_error")
+            raise HTTPException(status_code=503, detail="media storage is unavailable; try again",
+                                headers={"Retry-After": "5"}) from None
+        if chunks is None:
+            if capture:
+                capture(404, 0, "storage_error")
+            raise HTTPException(status_code=404, detail="no such media, or it expired")
+        response = StreamingResponse(chunks, status_code=status, media_type=ctype, headers=headers)
+    return _AnswerCopyResponse(response, capture, row.size, end - start) if capture else response

@@ -367,17 +367,27 @@ def create_call_context(call_input: CallInput) -> CallContext:
     return CallContext(input=call_input, call_ref=call_ref, meta=meta)
 
 
-def _funding_meta(request: _ApplicationRequest, mk: MarketplaceCall | None) -> dict[str, str] | None:
-    """A sponsored call's `input_meta`: who paid, the pool that paid, the routed endpoint it served as
-    a child of, and which of treg's accounts served it."""
+def _funding_meta(request: _ApplicationRequest, mk: MarketplaceCall | None, *,
+                  failure: CallFailure | None = None) -> dict[str, str] | None:
+    """A sponsored call's funding and, on the root event, why it stopped."""
     sponsored = request.context.input.sponsored
     if sponsored is None:
         return None
     pool = (extension_policy.registry.sponsor_pool_for(mk.endpoint_id, source=sponsored.source, route=sponsored.route)
             if mk is not None else None)
-    return {"funding": "sponsored", **({"key_slot": mk.key_slot} if mk is not None and mk.key_slot else {}),
-            **({"sponsor_pool": pool.id} if pool is not None else {}),
-            **({"route_id": sponsored.route} if sponsored.route else {})}
+    meta = {"funding": "sponsored", **({"key_slot": mk.key_slot} if mk is not None and mk.key_slot else {}),
+            **({"sponsor_pool": pool.id} if pool is not None else {})}
+    if sponsored.route:
+        return {**meta, "route_id": sponsored.route}
+    if failure and (failure.kind in routed.SPONSOR_REFUSALS or failure.kind == "sponsored_over_cap"):
+        meta["free_stop"] = failure.kind
+        if scope := failure.detail.get("limit_scope"):
+            meta["free_limit_scope"] = scope
+    elif (summary := request.context.route_summary) and summary.get("free_stop"):
+        meta["free_stop"] = summary["free_stop"]
+        if scope := summary.get("free_limit_scope"):
+            meta["free_limit_scope"] = scope
+    return meta
 
 
 def _required_caller_org(caller) -> int:
@@ -804,6 +814,20 @@ def stored_answer_for_caller(provider: str | None, endpoint_id: str | None, body
     archive masked them), then `answer_for_caller` for a metered 2xx."""
     body = platform_answer_mask(provider).answer(body)
     return answer_for_caller(endpoint_id, body, keep_reported_charge) if metered else body
+
+
+def _without_private_error(
+    mk: MarketplaceCall, response: UpstreamResponse, body: bytes,
+) -> tuple[UpstreamResponse, bytes]:
+    """Drop private account fields before recording error evidence or relaying a shared-key error."""
+    endpoint = catalog_store.load().by_id.get(mk.endpoint_id or "")
+    if not endpoint or not endpoint.get("provider_cost"):
+        return response, body
+    identity = _decompress_for_scan(body, _response_header(response, "content-encoding") or "")
+    if identity is None:
+        return response, body
+    public = reported_charge.without_private(endpoint, identity)
+    return (response, body) if public is identity else (_with_body(response, public), public)
 
 
 def _without_reported_charge(
@@ -1435,7 +1459,7 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
             return read.body
     try:
         intake = await prepare_call_intake(
-            meta=meta,
+            meta=meta, call_input=request.context.input,
             # A sponsored call is never replayed: a retry is a second call, counted again.
             idempotency_header=None if sponsored is not None else options.idempotency_key,
             method=request.method,
@@ -1781,7 +1805,7 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                 "call", org_id=caller.org_id, endpoint_id=ep["id"], call_ref=call_ref,
                 client=_client_name(request), provider=ep.get("provider"),
                 status_code=mkexc.status_code, refused_by=refused,
-                input_meta=_funding_meta(request, None))
+                input_meta=_funding_meta(request, None, failure=mkexc))
             call_errors.emit(mkexc.status_code, org_id=caller.org_id, call_ref=call_ref,
                              road="catalog", endpoint_id=ep["id"], provider=ep.get("provider"),
                              refused_by=refused, failure=mkexc, answered=False)
@@ -1799,6 +1823,9 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
         request.context.tool_name = tool.name
         mk.deferred = request.context.deferred_settles
         mk.routed_allowance = bool(request.context.routed_allowance)
+    if options.free_owned_poll_only and (mk is None or not mk.free_owned_poll):
+        raise ResolutionFailed("poll_not_free", status_code=409,
+                               detail="Automatic polling stopped because this check is no longer free on treg's key.")
     try:
         slot_day = await _await_before_reserve(
             authorize_call(
@@ -1810,6 +1837,7 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                 headers=request.headers.raw,
                 query=request.query_params.items,
                 deny_rules=sponsored.deny_rules if sponsored is not None else None,
+                endpoint=ep, tier=mk.tier if mk is not None else "tool", route=request.context.input.route,
             ),
             request,
             call_ref,
@@ -1900,16 +1928,25 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                           {"archive_body_write": get_settings().archive_body_write},
                           groups={"team": audit_slug})
 
+    def _result_diagnostics(result: catalog_results.Result | None) -> None:
+        result_aware = catalog_results.has_result_rules(mk.endpoint_id)
+        state = result.state if result else "unknown"
+        cache_diagnostics.update(
+            result_state=state,
+            result_reason=result.reason if result else "async_submission",
+            cache_result_policy="hit_miss" if result_aware else "legacy",
+            cache_admission=("eligible" if state == "found" else state) if result_aware else "not_applicable")
+
     def _overflow_event(props: dict, outcome, charged: int) -> dict:
-        """What a caller rescued by overflow actually experienced: the child's answer at the
-        aggregator's price, tier platform-overflow. The direct attempt keeps its own DB row (the
-        child has one too, on the same call_ref); the dashboard sees ONE event per request, and
-        not a refusal for a request that was answered (2,012 of one night's 4,455 "refusals" were)."""
+        """Both attempts have audit rows, but the product event describes the answer served."""
         status = outcome.response.status
+        result = catalog_results.classify(mk.endpoint_id, status, outcome.body)
+        _result_diagnostics(result)
+        props.pop("failure_kind", None)
         # The root request log, too, reports the answer the caller got, not the direct attempt.
         request.context.credential_tier, request.context.refused_by = "platform-overflow", None
         return props | {"status_code": status, "outcome": _outcome(status, None, answered=True),
-                        "refused_by": None, "tier": "platform-overflow",
+                        "refused_by": None, "tier": "platform-overflow", "hit": result.hit,
                         "served_via": f"overflow:{outcome.aggregator}", "charged_micro": charged,
                         "observed_micro": outcome.observed_micro if outcome.observed_micro is not None else charged,
                         "response_bytes": len(outcome.body)}
@@ -2008,7 +2045,7 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                     cost_charged_micro=charged_micro, upstream_ms=upstream_ms,
                     duration_ms=duration_ms, served_by=mk.endpoint_id,
                     archive_key_hash=archive_key_hash, archive_content_hash=archive_content_hash,
-                    input_meta=_funding_meta(request, mk))
+                    input_meta=_funding_meta(request, mk, failure=failure))
             _log_failed_child(org_id=audit_org_id, call_ref=call_ref, mk=mk, status=status_code,
                               reached_provider=request.context.reached_provider and not never_left,
                               refused_by=refused_by, upstream_ms=upstream_ms,
@@ -2938,6 +2975,7 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
         # only place it exists: nothing downstream keeps the body.
         err_request = err_response = None
         if response.status >= 400 or account_out_2xx:
+            response, body = _without_private_error(mk, response, body)
             _renderings = _safe_secret_renderings(tool, secrets)
             if _renderings is None:
                 err_request = err_response = _ERROR_MASKING_FAILED
@@ -2951,7 +2989,7 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
         platform_failed = (response.status >= 400 or account_out_2xx) and mk.tier == "platform"
         may_overflow = platform_failed and not mk.sponsored
         from ...domain.catalog.results import FAILED as FAILED_OUTCOME
-        from ...domain.catalog.results import classify, has_result_rules, judged_outcome, verdict
+        from ...domain.catalog.results import classify, judged_outcome, verdict
         from ...domain.catalog.routing import health as health_rules
 
         # The submission is only a task ticket. Its contact verdict is learned from the
@@ -2966,14 +3004,7 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
         if (judged is None and mk.tier == "platform" and capacity_signal is None
                 and health_rules.key_refused(mk.provider, response.status, body)):
             judged = FAILED_OUTCOME
-        result_aware = has_result_rules(mk.endpoint_id)
-        result_state = result.state if result else "unknown"
-        cache_diagnostics.update(
-            result_state=result_state,
-            result_reason=result.reason if result else "async_submission",
-            cache_result_policy="hit_miss" if result_aware else "legacy",
-            cache_admission=("eligible" if result_state == "found" else result_state)
-            if result_aware else "not_applicable")
+        _result_diagnostics(result)
         if not deferred and spooled_bytes is None and not served_hit and 200 <= response.status < 300:
             provider_cost = reported_charge.provider_cost_micro(
                 catalog_store.load().by_id.get(mk.endpoint_id), body)
@@ -3149,6 +3180,8 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
     # still take the untouched streaming path.
     err_request = err_response = None
     if response.status >= 400:
+        if mk is not None and mk.free_owned_poll:
+            response, body = _without_private_error(mk, response, body)
         _renderings = _safe_secret_renderings(tool, secrets)
         if _renderings is None:
             err_request = err_response = _ERROR_MASKING_FAILED
@@ -3264,7 +3297,7 @@ def _routed_event(request: _ApplicationRequest, ep: dict, status: int, *,
         served_by=summary.get("served_by"), tried_count=summary.get("tried_count"),
         check_verdict=summary.get("check_verdict"), route_rule=summary.get("route_rule"),
         retained_extra=int(summary.get("size") or 0) + answer_size,
-        input_meta={**(_funding_meta(request, None) or {}), **_cost_skip_meta(summary)})
+        input_meta={**(_funding_meta(request, None, failure=failure) or {}), **_cost_skip_meta(summary)})
     call_errors.emit(status, org_id=request.caller.org_id, call_ref=request.context.call_ref,
                      road="routed", endpoint_id=ep["id"], provider="treg", tier="routed",
                      refused_by=refused_by, failure=failure, answered=failure is None)

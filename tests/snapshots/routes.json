@@ -95,6 +95,15 @@
       "GET",
       "HEAD"
     ],
+    "name": "catalog_daily_free",
+    "path": "/catalog/daily-free"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
     "name": "catalog_skills",
     "path": "/catalog/skills"
   },
@@ -622,6 +631,22 @@
     ],
     "name": "auth_google_callback",
     "path": "/auth/google/callback"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "POST"
+    ],
+    "name": "auth_google_one_tap_start",
+    "path": "/auth/google/one-tap/start"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "POST"
+    ],
+    "name": "auth_google_one_tap_callback",
+    "path": "/auth/google/one-tap/callback"
   },
   {
     "kind": "APIRoute",

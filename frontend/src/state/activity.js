@@ -64,7 +64,7 @@ async openCall(a){  // Activity row → the drawer; details load from /calls/{id
       this.callViewFull=false; this.callCopied='';
       // `task` rides along from the row: a generation's artifact (the provider's time-limited URL)
       // lives on the async task, not in the archived submission body, and the drawer shows it inline.
-      this.callView={id:a.id, tool:a.tool, endpoint_id:a.endpoint_id, call_ref:a.call_ref, created_at:a.created_at, status_code:a.status, credential_tier:a.tier, cached:a.cached, task:a.task||null, loading:true};
+      this.callView={id:a.id, catalogTool:a.catalogTool, tool:a.tool, endpoint_id:a.endpoint_id, call_ref:a.call_ref, created_at:a.created_at, status_code:a.status, credential_tier:a.tier, cached:a.cached, task:a.task||null, loading:true};
       try{ const d=await this.api('/calls/'+a.id+'/result'); this.callView={...this.callView, ...d, loading:false}; }
       catch(e){ this.callView={...this.callView, loading:false, error:'Could not load this call.'}; }
     },

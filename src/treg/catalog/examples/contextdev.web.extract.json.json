@@ -1,0 +1,13 @@
+{
+  "url": "https://example.com/",
+  "key_metadata": {
+    "credits_consumed": 5
+  },
+  "json": {
+    "requested": true,
+    "success": true,
+    "data": {
+      "title": "Example Domain"
+    }
+  }
+}

@@ -93,10 +93,10 @@ The parent's audit row names the child whose answer the caller received
 read with `archive.load_terminal_responses`; the polls' own rows carry no archive link), an
 upgrade's own served child `:u:r<m>`, under a merge the answer whose body is `raw` (not
 `served_by`, the first contributor). It names a child only when that child's body is the `raw`
-returned: a miss or failure names none, nor does an answer the router wrote itself (a declared-miss
-status, a failed async task, a non-JSON body: `raw` is `{}`), nor an answer over `SERVED_CHECK_MAX`
-(not checked, to keep the call path's cost bounded), nor an answer whose value the re-serialized
-`raw` changes (a float past 15 significant digits, a repeated key), nor a pending call's submission
+returned, including a provider's own miss body. A failure or miss without a body names none,
+nor does an answer the router wrote itself (a declared-miss status, a failed async task, a non-JSON
+body), nor an answer over `SERVED_CHECK_MAX`, nor one whose JSON value the router cannot verify
+after re-serialization (a rounded number, a repeated key), nor a pending call's submission
 ticket (the answer later filed under that ref is not what was delivered), nor an answer an overflow
 aggregator served (its row shares the child's ref with the direct attempt's). So NULL means no
 usable link was recorded, not that no answer was served; rows written before 0127 are NULL too.
@@ -159,7 +159,10 @@ from ...domain.catalog.routing.plan import (
 )
 from ... import oauth_providers
 from .. import asynctasks as async_task_app
+from ...domain.governance import access as access_policy
+from ...domain.connections import authorization as connection_authorization
 from . import admission, async_bridge, keyslots
+from .authorize import catalog_denial
 from . import sponsored as sponsored_call
 from . import allowance as allowance_runtime
 from . import idempotency
@@ -169,7 +172,7 @@ from . import route_rules as route_rules_app
 from . import cost as call_cost
 from .intake import _tag_telemetry
 from .resolve import (CAPACITY_RETRY_AFTER_S, CatalogCredentials, QueryValues, _anonymous_offer,
-                      _anonymous_refusal, _body_refusal, _host_of, _own_key_providers,
+                      _anonymous_refusal, _body_refusal, _host_of, _own_key_providers, catalog_own_target,
                       _parameter_refused, _query_refusal, param_check_refuses, would_refuse)
 from .settle import close_deferred
 from .types import (SUPPRESSION_REFUSALS, AuthorizationFailed, CallContext, CallFailure, GatewayFailed,
@@ -360,13 +363,17 @@ def _free_stop(ep: dict, over_cap: tuple[Candidate, CallFailure], tried: list[At
 
 
 def _free_limit_stop(ep: dict, refused: CallFailure, tried: list[Attempt]) -> dict:
-    """What a free routed call that found nothing tells its caller when a limit kept it from asking
-    every provider: the limit's own message, and the paid call that skips whom it already asked."""
-    return {"paid_retry": _paid_retry(ep, _providers_asked(tried)),
-            **({"retry_after_s": refused.retry_after_s} if refused.retry_after_s else {}),
-            "message": "The free providers asked had no answer, and a limit on free calls kept the rest from being "
-                       f"asked. {refused.detail['message']} A paid call with the headers in `paid_retry` skips "
-                       "providers already asked."}
+    """Keep the miss and explain why the route could not ask every provider."""
+    scope = refused.detail.get("limit_scope")
+    stop = {"message": f"Free routing stopped before every provider could be asked. {refused.detail['message']}"}
+    if scope:
+        stop["limit_scope"] = scope
+    if refused.retry_after_s:
+        stop["retry_after_s"] = refused.retry_after_s
+    if refused.status_code == 429 and scope != "concurrency":
+        stop["paid_retry"] = _paid_retry(ep, _providers_asked(tried))
+        stop["message"] += " A paid call with the headers in `paid_retry` skips providers already asked."
+    return stop
 
 
 def _providers_asked(tried: list[Attempt]) -> list[str]:
@@ -1276,12 +1283,15 @@ def quote_child(cat, ep: dict, adapter, variant, identity: dict | None = None) -
 async def build_plan(ep: dict, identity_given: dict, caller, options: RouteOptions, *,
                      probe: bool = False, credentials: CatalogCredentials | None = None,
                      sponsored: tuple[str, ...] | None = None,
-                     rule_decision: "RuleDecision | None" = None) -> Plan:
+                     rule_decision: "RuleDecision | None" = None, route: str | None = None,
+                     end_user: bool = False) -> Plan:
     """Candidates for this org: adapters that accept the identity, own keys first, exhausted
     providers dropped, ranked by expected cost per hit. Reads only; nothing reserved. `probe`: this
     plan will be run, so it may take a failing child's probe turn (`route_health.probe`); a
     preview never does. `sponsored`: a sponsored call's children (`sponsored.routed_children`), the
-    only candidates, each on treg's key."""
+    only candidates, each on treg's key. `route`: the routed tool the candidates are asked under, so
+    those the member's tool access refuses are left out; without one (an arena's plan) each is called
+    by itself later and refused there."""
     cat = catalog_store.load()
     contract = cat.contracts.get(ep["capability"])
     if contract is None:
@@ -1338,7 +1348,12 @@ async def build_plan(ep: dict, identity_given: dict, caller, options: RouteOptio
     own: set[str] = set()
     own_tools: set[str] = set()
     tool_hosts: set[str] = set()  # hosts the team registered a tool for (a row on another host is not covered)
-    if ids and caller.org_id is not None and sponsored is None:
+    restricted = route is not None and access_policy.restricted(caller)
+    if restricted and ids and sponsored is None:
+        if credentials is None:
+            async with session_maker() as db:
+                credentials = await CatalogCredentials.load(db, caller.org_id, plan_only=True)
+    elif ids and caller.org_id is not None and sponsored is None:
         from sqlalchemy import select as _select
         from ...models import Tool
         # Reuse preloaded credentials without checking out a DB session in batch previews.
@@ -1377,6 +1392,33 @@ async def build_plan(ep: dict, identity_given: dict, caller, options: RouteOptio
             "anonymous" if anonymous else
             "platform"
         )
+        if restricted:
+            provider = oauth_providers.get(e["provider"])
+            if end_user and provider is not None and provider.auth_kind == "oauth":
+                tier = "credential"
+            elif sponsored is None and provider is not None and provider.base_url:
+                methods = connection_authorization.select_endpoint_methods(e, "")
+                probe_query = None
+                try:
+                    mapped_query, _ = ad.to_upstream(identity, v)
+                    probe_query = QueryValues(tuple(mapped_query.items()))
+                except Exception:  # noqa: BLE001
+                    probe_query = None
+                try:
+                    tool, secret, _ = await catalog_own_target(
+                        e, provider, methods, caller, None, credentials, query=probe_query)
+                except ResolutionFailed as exc:
+                    if exc.kind != "tool_access_denied":
+                        raise
+                    dropped.append({"endpoint_id": e["id"], "access": True, "why": exc.detail})
+                    continue
+                if tool is not None:
+                    tier = "tool"
+                elif secret is not None:
+                    tier = "credential"
+            if tier != "tool" and (why := catalog_denial(caller, e, tier, route)):
+                dropped.append({"endpoint_id": e["id"], "access": True, "why": why})
+                continue
         if found := would.pop(e["id"], None):
             would_drop.append({"endpoint_id": e["id"], "parameter": found[0], "rule": found[1], "tier": tier})
         direct_exhausted = tier == "platform" and keyslots.all_exhausted(
@@ -1700,7 +1742,8 @@ def _child_input(parent, ep: dict, query: dict[str, str], body: dict,
     return CallInput(method=ep["method"], raw_rest=ep["id"], raw_headers=tuple(headers), query_items=items,
                      raw_query=urlencode(items), body=_Bytes(payload), caller=parent.input.caller,
                      origin=parent.input.origin, client=parent.input.client, options=options,
-                     catalog_only=parent.input.catalog_only, routed_child=True,
+                     catalog_only=True, routed_child=True,
+                     route=parent.input.route or parent.endpoint_id,
                      sponsored=(replace(parent.input.sponsored, route=parent.endpoint_id)
                                 if parent.input.sponsored is not None else None))
 
@@ -1708,10 +1751,9 @@ def _child_input(parent, ep: dict, query: dict[str, str], body: dict,
 # A routed call parses each child's answer, so it holds the whole of it, as settlement does: an
 # anonymous or own-key child would otherwise stream any size into memory.
 ROUTED_BODY_MAX = 8 * 1024 * 1024
-# The largest answer the router checks before linking it (`_delivered_as_received`). The check
-# parses the body again on the request path; past this size it would cost more than a millisecond
-# of event-loop time, so a larger answer is served exactly as before and simply not linked.
-SERVED_CHECK_MAX = 64 * 1024
+# The stdlib JSON parser holds the GIL, so a thread would still pause the event loop.
+# Keep this inline check well below archive_max_body_bytes. Larger answers go unlinked.
+SERVED_CHECK_MAX = 256 * 1024
 
 
 class _ChildTooLarge(Exception):
@@ -1953,11 +1995,13 @@ def _second_host(e: dict) -> bool:
     return bool(e.get("host") and prov is not None and prov.catalog_targets)
 
 
-def _no_candidate_refusal(ep: dict, plan, options: RouteOptions) -> ResolutionFailed:
+def _no_candidate_refusal(ep: dict, plan, options: RouteOptions) -> CallFailure:
     """The refusal for a routed call whose plan kept no candidate, with who it is on."""
-    # 503 only when capacity or keys took a candidate away; a strict-filter drop is the
-    # caller's own choice, and a provider that cannot send a key the caller gave never will,
-    # so both answer 422 (nothing was charged either way); so does one the caller excluded
+    if any(d.get("access") for d in plan.dropped):
+        return AuthorizationFailed("tool_access_denied", status_code=403, detail={
+            "error": "tool_access_denied", "endpoint_id": ep["id"], "dropped": plan.dropped, "charged_micro": 0,
+            "message": f"No provider for {ep['id']!r} is available with your tool access. "
+                       "Ask an admin to check the routed tool and the team's registered tools."})
     by_id, excluded = catalog_store.load().by_id, {p.lower() for p in options.exclude}
     capacity_drop = any(not d.get("strict")
                         and not str(d.get("why", "")).startswith(("needs ", "cannot scope by "))
@@ -2043,6 +2087,18 @@ def _variant_verify(decision: RuleDecision, options: RouteOptions) -> None:
     if verify:
         options.verify, options.verify_strict, options.verify_name = True, verify in ("strict", "name"), verify == "name"
         options.verify_accept = verify == "strict"
+
+
+def _async_wait_remaining_s(root: CallContext) -> float | None:
+    budget_s = root.input.options.routed_async_wait_budget_s
+    if budget_s is None or root.routed_async_wait_started is None:
+        return None
+    return max(0.0, budget_s - (time.monotonic() - root.routed_async_wait_started))
+
+
+def _async_budget_exhausted(root: CallContext) -> bool:
+    remaining = _async_wait_remaining_s(root)
+    return remaining is not None and remaining < async_bridge.MIN_POLL_INTERVAL_S
 
 
 async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_header, upstream_client: httpx.AsyncClient,
@@ -2180,13 +2236,16 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
     plan = await build_plan(ep, given, parent.input.caller, options, probe=True,
                             sponsored=(sponsored_call.routed_children(ep, sponsored.pins, source=sponsored.source)
                                        if sponsored else None),
-                            rule_decision=rule_decision)
+                            rule_decision=rule_decision, route=parent.input.route or ep["id"],
+                            end_user=parent.input.options.end_user is not None)
     for drop in plan.would_drop:
         would_refuse(drop["endpoint_id"], drop["parameter"], drop["rule"], drop["tier"], "routed_plan",
                      call_ref=parent.call_ref)
     if resume:
         plan.candidates = [c for c in plan.candidates if c.endpoint["id"] == resume[0]]
         if not plan.candidates:
+            if any(d.get("access") and d["endpoint_id"] == resume[0] for d in plan.dropped):
+                raise _no_candidate_refusal(ep, plan, options)
             raise ResolutionFailed("route_no_candidate", status_code=503, detail={
                 "error": "route_page_unavailable", "endpoint_id": ep["id"], "page_endpoint": resume[0],
                 "message": f"{resume[0]}, which served the earlier pages, cannot serve this one right now. Retry "
@@ -2327,6 +2386,7 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
             ordered_on = route_quality.variant_slice(plan.variant)
         except Exception:  # a bad number keeps the price order
             log.warning("route quality ordering failed", exc_info=True)
+    root = parent.routed_root or parent
     while queue:
         if options.verify_strict and len(checks) > MAX_WEAK_FALLBACKS:
             break   # the last check this call may make did not end it: what passed so far is the answer
@@ -2373,13 +2433,21 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
             if out_of_errors():
                 break
             continue
+        descriptor = cand.endpoint.get("async")
+        if descriptor and _async_budget_exhausted(root) and any(t.outcome != "skipped" for t in tried):
+            root.routed_budget_exhausted = True
+            root.routed_async_skipped_budget += 1
+            tried.append(Attempt(cand.endpoint["id"], cand.endpoint["provider"], "skipped", None, 0,
+                                 "async wait budget exhausted"))
+            not_sent.add(id(tried[-1]))
+            continue
         # A filter the caller sent that this adapter never mentions is silently NOT applied - say so
         # on the attempt. Computed at planning time, where it also ranks the candidate down.
         ignored = cand.ignored
         remaining = max(0, options.max_cost_micro - spent - checks_held) if options.max_cost_micro is not None else None
         child = CallContext(input=_child_input(parent, cand.endpoint, query, body, remaining), call_ref=f"{parent.call_ref}:r{n}",
                             meta=parent.meta, deferred_settles=None if sponsored else pending,
-                            routed_allowance=parent.routed_allowance, routed_root=parent.routed_root or parent,
+                            routed_allowance=parent.routed_allowance, routed_root=root,
                             quota_admissions=parent.quota_admissions,
                             quota_pending=parent.quota_pending)
         asked.append((cand.endpoint["provider"], _attempt(child, cand.tier)))
@@ -2450,9 +2518,14 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
                 break
             if exc.kind in SPONSOR_REFUSALS:
                 tried.append(Attempt(cand.endpoint["id"], cand.endpoint["provider"], "skipped",
-                                     exc.status_code, 0, "no daily free call left here"))
+                                     exc.status_code, 0, "sponsored call refused"))
                 _unsent(not_sent, child, tried[-1])
                 sponsor_refusals.append(exc)
+                if exc.detail.get("limit_scope") == "team":
+                    # Zero-price children still use the lazy balance check above.
+                    queue = [item for item in queue if catalog_store.zero_price(item[1].endpoint)]
+                    if not queue:
+                        break
                 continue
             if (header := _platform_header_refusal(exc)) is not None:
                 # A header the parent carries that this provider refuses on treg's key (a key it
@@ -2546,7 +2619,8 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
         _note_health(cand, child, failed=failed, team=failed_team,
                      slow=bound_s is not None and loop.time() - started >= bound_s / 2)
         charged = int(_header(response, "X-Treg-Cost-Micro") or 0)
-        descriptor = cand.endpoint.get("async")
+        if descriptor and parent.routed_root is None:
+            root.routed_final_async_polls = 0
         async_outcome = ""
         if (descriptor and 200 <= response.status < 300
                 and not _finished_on_submission(descriptor, raw)):
@@ -2554,12 +2628,13 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
             reserved = charged
             poll_rule = descriptor.get("poll") or {}
             poll_ep = catalog_store.load().by_id.get(poll_rule.get("endpoint"))
-            root = parent.routed_root or parent
 
             # The bridge awaits every poll in this iteration; the defaults pin this iteration's values.
             async def poll_task(task_id: str, poll_number: int, *, poll_ep=poll_ep, poll_rule=poll_rule,
-                                remaining=remaining, child=child, root=root):
+                                remaining=remaining, child=child):
                 root.routed_async_polls += 1
+                if parent.routed_root is None:
+                    root.routed_final_async_polls = poll_number
                 if poll_ep is None:
                     raise RuntimeError(f"async poll endpoint {poll_rule.get('endpoint')!r} is not catalogued")
                 query, document = asynctasks_rules.poll_inputs(poll_rule.get("param") or {"name": "id"}, task_id)
@@ -2574,13 +2649,11 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
                 return poll_response, await _read(poll_response)
 
             wait_timeout_s = ROUTED_ASYNC_WAIT_SECONDS
-            budget_s = root.input.options.routed_async_wait_budget_s
-            if budget_s is not None and root.routed_async_wait_started is not None:
-                remaining_s = max(0.0, budget_s - (time.monotonic() - root.routed_async_wait_started))
+            if (remaining_s := _async_wait_remaining_s(root)) is not None:
                 wait_timeout_s = min(ROUTED_ASYNC_WAIT_SECONDS, remaining_s)
             waited = await async_bridge.await_terminal(
                 descriptor, kickoff_raw, poll_task, timeout_s=wait_timeout_s)
-            if budget_s is not None and wait_timeout_s < ROUTED_ASYNC_WAIT_SECONDS and waited.outcome == "pending":
+            if wait_timeout_s < ROUTED_ASYNC_WAIT_SECONDS and waited.outcome == "pending":
                 root.routed_budget_exhausted = True
             # Once submission produced a task id, only a declared terminal provider status can
             # permit waterfall fallback.  A bridge error with an id is still an uncertain live
@@ -2985,11 +3058,13 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
                 "tried": [t.view() for t in tried], "charged_micro": 0,
                 "message": f"every provider asked for {ep['id']} answered with its rate limit; nothing "
                            f"was charged, try again in {wait} s"}, retry_after_s=wait)
-        if sponsor_refusals and all(t.outcome == "skipped" for t in tried):
+        refusal = min(sponsor_refusals, default=None,
+                      key=lambda exc: {"team": 0, "endpoint": 1}.get(exc.detail.get("limit_scope"), 2))
+        if refusal and all(t.outcome == "skipped" for t in tried):
             _summarize(parent, tried_count=len(tried))
-            raise sponsor_refusals[0]
+            raise refusal
         stop = _free_stop(ep, over_cap, tried) if over_cap is not None else {}
-        if stop and not any(t.outcome == "miss" and t.answered for t in tried):
+        if stop and all(t.outcome == "skipped" for t in tried):
             _summarize(parent, tried_count=len(tried))
             raise AuthorizationFailed("sponsored_over_cap", status_code=400, detail={
                 "error": "sponsored_over_cap", "endpoint_id": ep["id"], "tried": [t.view() for t in tried], **stop})
@@ -3039,14 +3114,19 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
         if incomplete:
             spent = _refund_errors(errored, pending, spent)
         if outcome == "miss":
-            free_stop = "free_call_max" if stop else "free_call_limit" if sponsor_refusals else ""
+            free_stop = "free_call_max" if stop else "free_call_limit" if refusal else ""
             if free_stop == "free_call_limit":
-                stop = _free_limit_stop(ep, sponsor_refusals[0], tried)
+                stop = _free_limit_stop(ep, refusal, tried)
+            if free_stop:
+                _summarize(parent, free_stop=free_stop, free_limit_scope=stop.get("limit_scope"))
+            verification = None
+            if options.verify:
+                verification = failed_checks[-1] if failed_checks else _unchecked("no_hit")
+                _note_verification(parent, verification)
             body_out = {"output": _empty_output(plan.contract), "raw": None,
                         "_treg": {"served_by": None, "outcome": "miss", "tried": [t.view() for t in tried], "charged_micro": spent,
                                   **({"incomplete": True} if incomplete else {}),
-                                  **({"verification": failed_checks[-1] if failed_checks else _unchecked("no_hit")}
-                                     if options.verify else {}),
+                                  **({"verification": verification} if verification is not None else {}),
                                   **({"capped": True} if cost_capped else {}),
                                   **stop,
                                   **hop_note,
@@ -3106,7 +3186,7 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
             better, upgrade = None, {**upgrade, "upgraded": False, "reason": "check_rejected", "verification": checks[key]}
         if better is not None:
             output, doc, served, served_ref, served_hash = better
-            provider = served.split(".")[0]
+            provider = catalog_store.provider_for_id(served)
     merged_from: list[str] = []
     if options.merge and len(answers) > 1:
         # A LIST answer is the only shape a union makes sense for, and the caller has already been
@@ -3158,17 +3238,17 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
                                                         upstream_client, len(checks) + 1, person,
                                                         own_key=cand.tier == "credential")
             spent += check_cost
-        if verification["checked"]:
+        if verification["checked"] and not verification.get("pending"):
             advice = ""   # the verdict answers what the advice suggests
-            if (check.disagree_advice and output.get("verified") is True and not verification.get("pending")
-                    and verification["verdict"] != "valid"):
+            if check.disagree_advice and output.get("verified") is True and verification["verdict"] != "valid":
                 advice = check.disagree_advice   # the check wins; say so where the claim is read
                 advice_locked = True
-        elif check.skip_advice and verification["reason"] == check.skip_reason:
+        elif check.skip_advice and verification.get("reason") == check.skip_reason:
             advice = check.skip_advice   # the caller asked; say why this hit was not checked
             advice_locked = True
     elif options.verify:
         verification = _unchecked("no_hit")   # a miss is never checked; say why
+    _note_verification(parent, verification)
     marked = marks(output, winner_outcome)
     domain_match = marked.get("domain_match")
     if (domain_match is False and plan.contract.advice_domain_mismatch and not advice_locked):
@@ -3292,6 +3372,12 @@ def _unchecked(reason: str) -> dict:
     return {"verdict": "unknown", "checked": False, "served_by": None, "cost_micro": 0, "reason": reason}
 
 
+def _note_verification(parent: CallContext, verification: dict | None) -> None:
+    if parent.routed_root is None and verification is not None:
+        parent.routed_check_pending = bool(verification.get("pending"))
+        parent.routed_check_reason = verification.get("reason")
+
+
 def _check_key(check, output: dict) -> str:
     """One spelling per checked value, so two ways of writing a number are one check."""
     value = output.get(check.field)
@@ -3321,6 +3407,10 @@ async def _run_check(parent: CallContext, check, output: dict, remaining: int | 
     first, its limits and access rules apply, and a failure costs the find nothing: no check ran.
     In enforce mode a check refused for the opt-out list ends the find (`_ended_by_opt_out`);
     `own_key` says the find ran on the team's own key."""
+    root = parent.routed_root or parent
+    if _async_budget_exhausted(root):
+        root.routed_budget_exhausted = True
+        return _unchecked("budget_exhausted"), 0
     cat = catalog_store.load()
     ep = cat.by_id.get(check.endpoint)
     value = output.get(check.field)
@@ -3338,7 +3428,8 @@ async def _run_check(parent: CallContext, check, output: dict, remaining: int | 
         name_cost = 0
         if not person.get("full_name") and "name_lookup" not in person:
             budget = remaining
-            access = await _check_access(ep, parent.input.caller)   # a name is no use without the check it is for
+            access = await _check_access(ep, parent.input.caller,   # a name is no use without the check it is for
+                                         parent.input.route or parent.endpoint_id)
             if access["tier"] in ("none", "restricted"):
                 return _unchecked("no_checker" if access["tier"] == "none" else "not_allowed"), 0
             if remaining is not None and access.get("metered"):
@@ -3373,7 +3464,7 @@ async def _run_check(parent: CallContext, check, output: dict, remaining: int | 
                                  call_ref=f"{parent.call_ref}:v{nth if nth > 1 else ''}", meta=parent.meta,
                                  deferred_settles=pending,
                                  routed_allowance=parent.routed_allowance,
-                                 routed_root=parent.routed_root or parent,
+                                 routed_root=root,
                                  quota_admissions=parent.quota_admissions,
                                  quota_pending=parent.quota_pending))
     before = len(pending)
@@ -3450,13 +3541,14 @@ def _check_price(cat, ep: dict) -> int:
     return with_margin(cost_at(cat.cost_view(ep.get("cost"), ep["provider"]), {}, cat.adapters.get(ep["id"])) or 0)
 
 
-async def _check_access(ep: dict, caller) -> dict:
+async def _check_access(ep: dict, caller, route: str | None) -> dict:
     """Which credential the check itself would run on, as catalog access answers it for this endpoint.
     A team tool on the provider's host counts only where it covers the endpoint's path."""
     from .access import catalog_endpoint_access   # it imports this module
     try:
         async with session_maker() as db:
-            return await catalog_endpoint_access(endpoint_id=ep["id"], authorization_method="", caller=caller, db=db)
+            return await catalog_endpoint_access(endpoint_id=ep["id"], authorization_method="", caller=caller, db=db,
+                                                 route=route)
     except CallFailure as exc:
         return {"tier": "restricted" if exc.kind in _CANDIDATE_LOCAL_FAILURES else "none"}
 
@@ -3606,29 +3698,57 @@ def _note_call(parent: CallContext, plan: Plan, cand: Candidate, child: CallCont
     _summarize(parent, route_rule=route)
 
 
-class _DuplicateKey(ValueError):
+class _Inexact(ValueError):
     pass
 
 
 def _unique_keys(pairs: list) -> dict:
-    keys = [k for k, _ in pairs]
-    if len(set(keys)) != len(keys):
-        raise _DuplicateKey(keys)
-    return dict(pairs)
+    out = dict(pairs)
+    if len(out) != len(pairs):
+        raise _Inexact("duplicate key")
+    return out
+
+
+def _exact_float(text: str) -> float:
+    value = float(text)
+    if not math.isfinite(value):
+        raise _Inexact("non-finite number")
+    spelling = repr(value)
+    if spelling != text and Decimal(spelling) != Decimal(text):
+        raise _Inexact("rounded number")
+    return value
+
+
+def _no_constant(text: str):
+    raise _Inexact(text)
+
+
+def _same_json(received, doc) -> bool:
+    """Python equality alone treats true as 1 and false as 0, even inside containers."""
+    kind = type(received)
+    if kind is not type(doc):
+        return False
+    if kind is dict:
+        if len(received) != len(doc):
+            return False
+        for key, value in received.items():
+            if key not in doc or not _same_json(value, doc[key]):
+                return False
+        return True
+    if kind is list:
+        return len(received) == len(doc) and all(map(_same_json, received, doc))
+    return received == doc
 
 
 def _delivered_as_received(raw: bytes, doc) -> bool:
-    """Whether the `raw` this call delivers (`doc` serialized again by `_json`) has the same value
-    as the provider's bytes, read exactly: numbers as Decimal, any encoding `json.loads` accepts,
-    and no repeated key (parsing keeps only the last). A float past 15 significant digits
-    (`9007199254740993.0` comes back `...992.0`), an overflow (`1e400` as `Infinity`) or a dropped
-    duplicate fails it. Only then does an archived copy of these bytes stand for what the caller
-    received (`CallRecord.served_content_hash`). Never raises: anything it cannot decide is False,
-    which costs the link, never the call."""
+    """Only link a child whose JSON survives delivery as `raw`. `child_outcome` supplies a
+    json.loads tree and `_json` writes floats with repr, so check that spelling as we parse."""
     try:
-        received = json.loads(raw, parse_float=Decimal, object_pairs_hook=_unique_keys)
-        delivered = json.loads(jsontext.dumps_bytes(doc, separators=(",", ":")), parse_float=Decimal)
-        return bool(received == delivered)
+        # json.loads(bytes) uses surrogatepass. Invalid literal surrogates can merge when escaped.
+        text = raw.decode(json.detect_encoding(raw))
+        received = json.loads(text, parse_float=_exact_float, parse_constant=_no_constant,
+                              object_pairs_hook=_unique_keys)
+        return _same_json(received, doc)
     except Exception:  # noqa: BLE001 - an undecidable body only loses its link
         return False
 

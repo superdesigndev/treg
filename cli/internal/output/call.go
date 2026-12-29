@@ -92,8 +92,18 @@ func envelope(r *api.Response, ctype string) callEnvelope {
 	m.Set("http_status", r.Status)
 	if saturated(r) {
 		m.Set("treg_saturated", true)
-		if wait, err := strconv.Atoi(h.Get("Retry-After")); err == nil && isDigits(h.Get("Retry-After")) {
+	}
+	if r.Status == 429 || r.Status == 503 {
+		if wait := retrySeconds(h.Get("Retry-After")); wait > 0 {
 			m.Set("retry_after_seconds", wait)
+		}
+	}
+	if stop := h.Get("X-Treg-Route-Stopped"); stop != "" {
+		m.Set("route_stopped", stop)
+		if r.Status == 200 {
+			if _, wait := routeStop(r.Body); wait > 0 {
+				m.Set("retry_after_seconds", wait)
+			}
 		}
 	}
 	if id := h.Get("X-Treg-Call-Id"); id != "" {
@@ -143,16 +153,33 @@ func envelope(r *api.Response, ctype string) callEnvelope {
 	return callEnvelope{Result: result, Treg: m}
 }
 
-func isDigits(s string) bool {
+func retrySeconds(s string) int {
 	if s == "" {
-		return false
+		return 0
 	}
-	for _, c := range s {
-		if c < '0' || c > '9' {
-			return false
+	for i := 0; i < len(s); i++ {
+		if s[i] < '0' || s[i] > '9' {
+			return 0
 		}
 	}
-	return true
+	n, err := strconv.Atoi(s)
+	if err != nil {
+		return 0
+	}
+	return n
+}
+
+func routeStop(body []byte) (string, int) {
+	var doc struct {
+		Meta struct {
+			Message string         `json:"message"`
+			Retry   jsontext.Value `json:"retry_after_s"`
+		} `json:"_treg"`
+	}
+	if json.Unmarshal(bytes.TrimPrefix(body, []byte("\xef\xbb\xbf")), &doc) != nil {
+		return "", 0
+	}
+	return doc.Meta.Message, retrySeconds(string(doc.Meta.Retry))
 }
 
 func text(body []byte) string {
@@ -226,6 +253,15 @@ func IsHold(h http.Header) bool {
 }
 
 func (p *Printer) callGuidance(r *api.Response) {
+	if stop := r.Header.Get("X-Treg-Route-Stopped"); r.Status == 200 && (stop == "free_call_max" || stop == "free_call_limit") {
+		message, _ := routeStop(r.Body)
+		message = strings.Join(strings.Fields(message), " ")
+		if message == "" {
+			message = "Free routing stopped early (" + stop + ")."
+		}
+		fmt.Fprintln(p.Err, "treg: "+message)
+		return
+	}
 	empty := r.Header.Get("X-Treg-Result-State") == "empty"
 	if empty {
 		fmt.Fprintln(p.Err, "treg: the provider returned no match.")
@@ -336,8 +372,14 @@ func (p *Printer) failureDiagnostics(r *api.Response) {
 	if notice == "" {
 		line += " - " + whose
 	}
-	if id := h.Get("X-Treg-Call-Id"); id != "" {
-		line += "; call id " + id + " (quote it to support; `treg calls` shows the record)"
+	id := h.Get("X-Treg-Call-Id")
+	sponsored := strings.HasPrefix(id, "sf1_")
+	if id != "" {
+		line += "; call id " + id + " (quote it to support"
+		if !sponsored {
+			line += "; `treg calls` shows the record"
+		}
+		line += ")"
 	}
 	if cost := h.Get("X-Treg-Cost-Micro"); cost != "" && notice == "" {
 		if micro, err := strconv.ParseInt(strings.TrimSpace(cost), 10, 64); err == nil {
@@ -355,7 +397,10 @@ func (p *Printer) failureDiagnostics(r *api.Response) {
 	}
 	// A request treg could not read as a call: the agent may lack the skill or hold an old copy. Any
 	// other refusal says what to do in its own body.
-	if r.IsCall() && !relayed && (r.Status == 400 || r.Status == 404 || r.Status == 422) {
+	code := h.Get("X-Treg-Error-Code")
+	offerRefusal := sponsored && r.Status == 400 &&
+		(code == "sponsored_over_cap" || code == "sponsored_not_offered" || code == "sponsored_unsupported")
+	if r.IsCall() && !relayed && !offerRefusal && (r.Status == 400 || r.Status == 404 || r.Status == 422) {
 		fmt.Fprintln(p.Err, "treg: `treg --skill` prints the current guide to finding and calling tools")
 	}
 	p.callGuidance(r)

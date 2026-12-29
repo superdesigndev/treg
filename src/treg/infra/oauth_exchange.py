@@ -47,6 +47,8 @@ class HTTPXOAuthExchangePort:
             "token_uri": pending.token_uri,
             "expires_at": time.time() + float(token.get("expires_in") or 3600),
         }
+        if isinstance(token.get("scope"), str):
+            blob["reported_scope"] = token["scope"]
         if client_id_param != "client_id":
             blob["client_id_param"] = client_id_param
         if (pending.token_endpoint_auth_method

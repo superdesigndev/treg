@@ -36,7 +36,7 @@ _REDIRECT_PATHS = {"/", "/login", "/terms", "/privacy", "/support", "/contact", 
 # The auth ENTRY points redirect unconditionally, and that is a correctness fix, not a marketing
 # one: each parks a host-scoped cookie and then continues on `public_url` — started on the legacy
 # host, the continuation never sees the cookie. /auth/github + /auth/google set the CSRF state
-# cookie the provider callback must find ("Bad state" otherwise); GET /oauth/authorize, signed out,
+# cookie the provider callback must find (`bad_state` otherwise); GET /oauth/authorize, signed out,
 # parks the whole authorization request in `treg_oauth_return` and sends the browser through `/` to
 # sign in. Exact paths only; the /callback routes (and POST /oauth/authorize, the consent approval)
 # must keep serving in place — the middleware only touches GET/HEAD.
@@ -93,15 +93,15 @@ _CSP_SOURCES = {
     "default-src": "'self'",
     "script-src": "'self' {analytics} https://*.posthog.com https://widget.intercom.io "
                   "https://js.intercomcdn.com https://challenges.cloudflare.com https://cdn.jsdelivr.net "
-                  "https://www.googletagmanager.com",
-    "style-src": "'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.jsdelivr.net",
+                  "https://www.googletagmanager.com https://accounts.google.com/gsi/client",
+    "style-src": "'self' 'unsafe-inline' https://accounts.google.com/gsi/style https://fonts.googleapis.com https://cdn.jsdelivr.net",
     "font-src": "'self' data: https://fonts.gstatic.com https://js.intercomcdn.com https://fonts.intercomcdn.com",
     "img-src": "'self' data: blob: https:",
     "media-src": "'self' blob: https:",
     "connect-src": "'self' {analytics} https://*.posthog.com https://*.intercom.io wss://*.intercom.io "
                    "https://*.intercomcdn.com https://*.google-analytics.com https://*.googletagmanager.com "
-                   "https://challenges.cloudflare.com https://cdn.jsdelivr.net",
-    "frame-src": "'self' https://challenges.cloudflare.com https://www.youtube.com https://www.youtube-nocookie.com "
+                   "https://challenges.cloudflare.com https://cdn.jsdelivr.net https://accounts.google.com/gsi/",
+    "frame-src": "'self' https://accounts.google.com/gsi/ https://challenges.cloudflare.com https://www.youtube.com https://www.youtube-nocookie.com "
                  "https://*.intercom.io https://intercom-sheets.com",
     "worker-src": "'self' blob:",
     "object-src": "'none'",

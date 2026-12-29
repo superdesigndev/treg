@@ -1,0 +1,22 @@
+{
+  "results": [
+    {
+      "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC13407814",
+      "title": "Low-Temperature All-Solid-State Batteries",
+      "description": "120. X. Huang, S. Huang, T. Wang, L. Zhong, D. Han et al., Polyether-b-amide based solid electrolytes with well-adhered interface and fast kinetics for ultralow temperature solid-state lithium metal batteries. Adv. Funct. Mater. 33(27), 2300683 (2023). 10.1002/adfm.202300683 121. J. Xiang, Y. Zhang, B. Zhang, L. Yuan, X. Liu et al., A flame-retardant polymer electrolyte for high performance lithium metal batteries with an expanded operation temperature. Energy Environ. Sci. 14(6), 3510–3521 (202… [2831 chars total]",
+      "published_at": "2026-07-27T00:00:00.000Z",
+      "entities": [
+        {
+          "type": "paper",
+          "title": "Low-Temperature All-Solid-State Batteries",
+          "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC13407814",
+          "full_text_url": "https://www.ebi.ac.uk/europepmc/webservices/rest/PMC13407814/fullTextXML",
+          "snippet": "120. X. Huang, S. Huang, T. Wang, L. Zhong, D. Han et al., Polyether-b-amide based solid electrolytes with well-adhered interface and fast kinetics for ultralow temperature solid-state lithium metal batteries. Adv. Funct. Mater. 33(27), 2300683 (2023). 10.1002/adfm.202300683 121. J. Xiang, Y. Zhang, B. Zhang, L. Yuan, X. Liu et al., A flame-retardant polymer electrolyte for high performance lithium metal batteries with an expanded operation temperature. Energy Environ. Sci. 14(6), 3510–3521 (202… [2831 chars total]"
+        }
+      ]
+    }
+  ],
+  "key_metadata": {
+    "credits_consumed": 1
+  }
+}

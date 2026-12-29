@@ -6,6 +6,7 @@ that a later page fills in above rows already shown.
 """
 
 from datetime import datetime
+from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import literal_column, or_, text
@@ -16,12 +17,14 @@ from sqlmodel import select
 from ..application import asynctasks as async_task_app
 from ..application import old_calls
 from ..application.call_history import call_row, stored_answer_refs
+from ..domain.catalog import store as catalog_store
 from ..domain.governance.access import pinned_tag_predicates
 from ..domain.identity.access import Caller, require_member
 from ..infra.db import get_session
 from ..models import CallRecord, RunRecord
 
 app = APIRouter()
+_LOGOS = {p.stem for p in (Path(__file__).resolve().parents[1] / "web" / "logos").glob("*.svg")}
 
 # Audit kinds that are not a call of their own: owned free polling of an async task, and a local
 # run, which is audited as its GRANT and shown as a run.
@@ -164,6 +167,13 @@ async def activity_feed(
                 has_stored_answer=bool(r.call_ref and r.call_ref in stored))) if s == "c"
             else ({"source": "run"} | (local_run_row(r) if s == "l" else server_run_row(r)))
             for _, s, _, r in page]
+    catalog = catalog_store.load()
+    for row in rows:
+        if row.get("endpoint_id") and (ep := catalog.by_id.get(row["endpoint_id"])):
+            service = ep["provider"]
+            row["catalog_tool"] = {"id": ep["id"], "name": ep.get("name") or ep["id"],
+                                   "provider": catalog_store.provider_label(service),
+                                   "logo": service if service in _LOGOS else None}
     if unavailable:   # every row from the line on is shown, so the next page starts below it
         return {"rows": rows, "next": before if past_line else f"{line.isoformat()}~s~0",
                 "old_records": old_calls.UNAVAILABLE}

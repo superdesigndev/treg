@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import ctypes
+import gc
 import json
 import os
 import threading
@@ -116,10 +117,66 @@ async def test_a_running_loop_logs_nothing(out):
     assert not events()
 
 
+async def test_lag_and_full_collections_are_reported_once_per_window(out):
+    out_fd, events = out
+    callbacks = gc.callbacks.copy()
+    watch = LoopStallWatch(report_s=0.15, out_fd=out_fd).start()
+    try:
+        await asyncio.sleep(0)
+        gc.collect(0)
+        gc.collect()
+        _hold_the_loop(0.18)
+        seen = await _until(events, lambda lines: len(lines) >= 2)
+    finally:
+        await loop_stall.stop_loop_stall_watch(watch)
+    assert gc.callbacks == callbacks
+    first, second = seen[:2]
+    assert first["event"] == second["event"] == "loop_lag"
+    assert first["worker_pid"] == os.getpid()
+    assert first["max_lag_ms"] >= 130
+    assert first["over_100ms"] >= 1
+    assert first["full_gc_count"] == 1
+    assert first["max_gc_ms"] > 0
+    assert second["full_gc_count"] == second["max_gc_ms"] == 0
+    assert second["over_100ms"] == 0
+
+
+async def test_cancelling_before_the_first_beat_removes_the_gc_callback(out):
+    out_fd, _ = out
+    callbacks = gc.callbacks.copy()
+    watch = LoopStallWatch(out_fd=out_fd).start()
+    try:
+        assert len(gc.callbacks) == len(callbacks) + 1
+        watch._task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await watch._task
+        assert gc.callbacks == callbacks
+    finally:
+        await watch.stop()
+
+
+async def test_overlapping_lifespans_share_one_watch():
+    callbacks = gc.callbacks.copy()
+    outer = loop_stall.start_loop_stall_watch()
+    try:
+        inner = loop_stall.start_loop_stall_watch()
+        try:
+            assert outer is inner
+            assert len(gc.callbacks) == len(callbacks) + 1
+        finally:
+            await loop_stall.stop_loop_stall_watch(inner)
+        assert len(gc.callbacks) == len(callbacks) + 1
+    finally:
+        await loop_stall.stop_loop_stall_watch(outer)
+    assert gc.callbacks == callbacks
+
+
 async def test_a_watch_that_cannot_start_leaves_no_heartbeat_behind(monkeypatch):
     def refuse(self):
         raise RuntimeError("can't start new thread")
 
     monkeypatch.setattr(threading.Thread, "start", refuse)
+    callbacks = gc.callbacks.copy()
     assert loop_stall.start_loop_stall_watch() is None
+    assert gc.callbacks == callbacks
     assert not [t for t in asyncio.all_tasks() if t.get_name() == "treg-loop-stall-heartbeat"]

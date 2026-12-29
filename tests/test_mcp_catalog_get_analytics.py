@@ -116,6 +116,7 @@ async def test_direct_catalog_get(clients, posthog_events, path, limit, endpoint
             "daily_free_used_up": None, "call_template_variant": None,
             "kind": ep["kind"], "hub_listed": None, "has_routed_alternative": alternative,
             "siblings_count": len(legacy["siblings"]), "routing_plan_count": None,
+            "siblings_eligible": len(legacy["siblings"]) > 10,
             "requested_limit": limit, "routed_providers_truncated": None,
             "did_you_mean_count": None, "response_bytes": len(
                 json.dumps(legacy, separators=(",", ":"), ensure_ascii=False, default=str).encode("utf-8")

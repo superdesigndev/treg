@@ -168,6 +168,8 @@ async def list_for_caller(
                 caller=caller,
                 db=db,
             )
+        if access.get("tier") == "restricted":
+            raise ResourceListFailed(403, access["detail"])
         if access.get("tier") in ("tool", "credential"):
             resources = await _fish_account_voices(
                 caller,

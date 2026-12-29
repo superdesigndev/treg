@@ -400,8 +400,10 @@ walks them, cuts every occurrence of the member out of each and keeps every othe
 separators, escapes, number spellings); an answer that is not one UTF-8 JSON document, a path
 selecting nothing or one ending in an index or a filter returns the bytes unchanged.
 
-The members a row's `provider_cost` names (`path` and `hide`) are removed on the same path always: neither the switch nor the
-header applies to it. A team's free read of its own task loses them too: it can repeat what the submission cost.
+The members a row's `provider_cost` names (`path` and `hide`) are removed regardless of the switch
+or header. Shared-key errors can carry the same account balance as successes, so
+`_without_private_error` removes them after settlement and before error evidence is captured.
+A team's free read of its own task loses them too because it can repeat what the submission cost.
 A row naming only `hide` describes treg's account in a free answer, so that answer is read whole and
 never streams (`MarketplaceCall.hides_account`).
 
@@ -664,7 +666,9 @@ contracts: [api](../interface/api.md).
 ([call events](call-events.md#failed-calls)). `domain.catalog.results.classify` shares hit/miss
 rules between telemetry and cache admission and inspects only already-buffered bodies
 ([archive result admission](archive.md#result-admission)). Overflow keeps both attempt rows under
-one call reference but emits one product event (`defer_analytics`).
+one call reference but emits one product event (`defer_analytics`). When overflow serves an answer,
+its status and body determine the event's hit and result fields. The capacity signal still
+describes the direct attempt.
 
 A failed attempt's `tool_called` also carries `failure_kind`: the `CallFailure` kind (its
 `log_kind` where it has one), a fixed name from `FAILURE_KINDS`, never detail. `refused_by` keeps

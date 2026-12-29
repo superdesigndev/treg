@@ -703,6 +703,7 @@ contracts:
     idempotent: true
 
   google.serp.news:
+    ask_last: [everyinfra]
     summary: "Google News results for a keyword — provider-native result rows in `results`"
     identity:
       - {q: string}
@@ -1396,6 +1397,7 @@ contracts:
     idempotent: true
 
   douyin.search.videos:
+    ask_last: [everyinfra]
     summary: "Search Douyin videos by keyword — provider-native rows in `videos`"
     identity:
       - {q: string}
@@ -1510,7 +1512,8 @@ contracts:
 
   # ---- batch 10 (2026-08-28) --------------------------------------------------------------------
   douyin.video.detail:
-    summary: "One Douyin video by aweme id or share URL — the provider's own `aweme_detail` in `video`"
+    ask_last: [everyinfra]
+    summary: "One Douyin video by aweme id or share URL — provider-native object in `video`"
     identity:
       - {video_id: string}
       - {url: {type: string, format: url}}
@@ -1521,6 +1524,7 @@ contracts:
     idempotent: true
 
   douyin.video.comments:
+    ask_last: [everyinfra]
     summary: "Comments on a Douyin video by aweme id — provider-native rows in `comments`"
     identity:
       - {video_id: string}
@@ -1663,6 +1667,7 @@ contracts:
     idempotent: true
 
   bilibili.search.videos:
+    ask_last: [everyinfra]
     summary: "Search Bilibili videos by keyword — provider-native rows in `videos`"
     identity:
       - {q: string}

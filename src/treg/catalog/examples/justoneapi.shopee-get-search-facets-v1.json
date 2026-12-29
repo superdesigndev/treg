@@ -1,0 +1,136 @@
+{
+  "code": 0,
+  "data": {
+    "site": "TW",
+    "market": "Taiwan",
+    "data": {
+      "bff_meta": null,
+      "error": null,
+      "error_msg": null,
+      "facets": [
+        {
+          "category": {
+            "parentids": [
+              11041546
+            ],
+            "display_name": "iPhone保護殼",
+            "is_default_subcat": null,
+            "parent_category_detail": {
+              "category": {
+                "parentids": null,
+                "display_name": "手機平板與周邊",
+                "is_default_subcat": null,
+                "parent_category_detail": null,
+                "name": "Mobile & Gadgets"
+              },
+              "catid": 11041546,
+              "count": 591974,
+              "show_parent_category": null
+            },
+            "name": "iPhone Cases&Covers"
+          },
+          "catid": 11041605,
+          "count": 412632,
+          "show_parent_category": null
+        },
+        {
+          "category": {
+            "parentids": [
+              11041546
+            ],
+            "display_name": "Android保護殼",
+            "is_default_subcat": null,
+            "parent_category_detail": {
+              "category": {
+                "parentids": null,
+                "display_name": "手機平板與周邊",
+                "is_default_subcat": null,
+                "parent_category_detail": null,
+                "name": "Mobile & Gadgets"
+              },
+              "catid": 11041546,
+              "count": 591974,
+              "show_parent_category": null
+            },
+            "name": "Android Phone Cases&Covers"
+          },
+          "catid": 11041547,
+          "count": 57522,
+          "show_parent_category": null
+        },
+        "… 10 more item(s) truncated"
+      ],
+      "locations": [
+        {
+          "name": "台灣",
+          "level": "-1",
+          "sub_location": null,
+          "display_name": "台灣",
+          "translations": [],
+          "tag_ids": [
+            822059780857868
+          ]
+        },
+        {
+          "name": "海外",
+          "level": "-2",
+          "sub_location": null,
+          "display_name": "海外",
+          "translations": [],
+          "tag_ids": [
+            822059780859404
+          ]
+        }
+      ],
+      "brands": [
+        {
+          "brandid": 1189223,
+          "name": "Apple"
+        },
+        {
+          "brandid": 1105002,
+          "name": "RHINOSHIELD 犀牛盾"
+        },
+        "… 12 more item(s) truncated"
+      ],
+      "shippings": [
+        {
+          "positionid": 1,
+          "name": "蝦皮店到店",
+          "channelids": "30015",
+          "display_name": "蝦皮店到店",
+          "item_tag_ids": [
+            840902217782303
+          ]
+        },
+        {
+          "positionid": 2,
+          "name": "店到家宅配",
+          "channelids": "30017;30030",
+          "display_name": "店到家宅配",
+          "item_tag_ids": [
+            1400285049,
+            298888387
+          ]
+        },
+        "… 18 more item(s) truncated"
+      ],
+      "price_ranges": [],
+      "shop_types": [
+        1,
+        0
+      ],
+      "disabled_filters": null,
+      "version": null,
+      "video_filter": 1,
+      "colorful_block": [],
+      "dynamic_filter": null,
+      "filter_algorithm": "",
+      "sub_errs": [
+        36801207
+      ]
+    }
+  },
+  "message": null,
+  "recordTime": "2026-12-28T23:18:44.727900604"
+}

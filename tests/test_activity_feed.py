@@ -136,3 +136,17 @@ async def test_a_cursor_the_feed_did_not_return_is_refused(clients):
     for before in ["nonsense", "2026-09-30T12:00:00~x~1", "2026-09-30T12:00:00+00:00~c~1", "2026-09-30T12:00:00~c~z"]:
         r = await clients.get("/activity", params={"before": before})
         assert r.status_code == 400, before
+
+
+async def test_activity_labels_a_former_catalog_id_but_not_a_team_tool_with_that_name(clients):
+    org = await _org_id(clients)
+    former = "branddev.web.scrape"
+    async with session_maker() as db:
+        db.add_all([_call(org, 2, tool_name=former, endpoint_id=former, provider="branddev"),
+                    _call(org, 1, tool_name=former)])
+        await db.commit()
+    catalog, own = (await clients.get("/activity")).json()["rows"]
+    assert catalog["endpoint_id"] == former
+    assert catalog["catalog_tool"] == {"id": "contextdev.web.scrape", "provider": "Context",
+                                       "name": "Scrape a web page", "logo": "branddev"}
+    assert "catalog_tool" not in own and own["tool_name"] == former

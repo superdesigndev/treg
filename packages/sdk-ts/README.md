@@ -104,8 +104,13 @@ const { url, headers } = treg.forEndUser("cust_42").mcpConfig();
 ## Errors
 
 Any non-2xx answer throws `TregError` with `status`, `code` (treg's error kind, for example
-`end_user_not_connected` or `route_max_cost`; `null` for the provider's own error), `body` and
-`callId`.
+`end_user_not_connected` or `route_max_cost`; `null` for the provider's own error), `body`,
+`headers` and `callId`.
+
+On a `:free` refusal (`sponsored_refused` 429 or `sponsored_over_cap` 400), check
+`err.body.detail.limit_scope` and `err.headers.get("retry-after")`: `"concurrency"` means wait
+`Retry-After` seconds and send free calls serially, while `"endpoint"` or `"team"` (and
+`sponsored_over_cap`) carry `err.body.detail.paid_retry` for a paid retry without `:free`.
 
 ## Call options
 

@@ -168,7 +168,12 @@ passes in, and ends its read transaction before either.
 - A single-flight lock per secret id (bounded map) plus a re-check under the lock prevents an
   in-process stampede. The write-back is conditional on the prior ciphertext (`UPDATE ... WHERE
   value = old`), so across processes a second refresh cannot clobber a refresh token the first
-  already rotated.
+  already rotated. Renewal errors use the same conditional write. On X, a rejected worker gives
+  the winner a brief chance to commit before recording failure, without another provider request
+  or a database transaction during the wait. A worker backs off for up to
+  60 seconds after a stale token gets HTTP 400 or 401. The deadline belongs to the encrypted
+  credential version and only a new rejection can move it. An explicit `invalid_grant` calls for
+  reconnection. Other errors stay visible until a successful renewal or a new grant.
 - The adapter updates both `access_token` and `token` so either `secret_field` stays fresh, stamps a
   fallback `expires_at` when the provider omits `expires_in` (else every call refreshes), and treats
   a naive ISO `expiry` as UTC.
@@ -208,7 +213,7 @@ Meta reject `access_type`). PKCE where required; TikTok's hex challenge (`pkce_l
 only when `public_url` is localhost, because TikTok treats a localhost redirect as a desktop app.
 `long_lived_exchange` swaps Meta's short code-exchange token for its long-lived one, non-fatally.
 The callback performs token and identity requests after closing the database session; a required
-identity miss produces `setup_required` and no tool. A token endpoint whose address lookup times out
+identity miss on first connect produces `setup_required` and no tool. A token endpoint whose address lookup times out
 is refused before the code is sent, so that callback leaves the grant `pending` and answers a 502 that
 a reload retries within the grant's lifetime; any other exchange failure ends the grant.
 
@@ -217,6 +222,19 @@ will it keep working", which matters for a non-refreshable token that reads heal
 silently dies. `expiry_state` returns `fresh|expiring|expired|unknown`; a refreshable credential is
 always `fresh` (treg mints on demand), and only an unrenewable one earns a warning.
 `connection_view()` is the metadata-only shape with one actionable `needs_reconnect` flag.
+
+OAuth profiles with a sign-in identity and no resource picker set `match_account` automatically.
+For these team sign-ins, the callback locks the team after upstream I/O, then
+matches the provider, grant method and provider-issued account ID. A unique match keeps the tool
+and connection ID. Existing duplicates need a targeted reconnect. Never match on a handle or
+allow a resource selection to overwrite the sign-in identity. End-user links retain their own
+replacement rules.
+
+The dashboard and Go CLI send `X-Treg-Check-Connections: 1` on untargeted `POST /oauth/start`.
+If the profile cannot identify the login or a stored identity is missing, the server returns
+matching team and method choices in `existing_connections` before creating a pending grant.
+Resubmit with `connection_id` to renew or omit the header to allow a separate login.
+Never infer login identity from a selected site, Page or channel.
 
 ## Provider registry (`oauth_providers.py`)
 
@@ -230,8 +248,8 @@ Google Ads developer token, Meta App Review), which treg has already cleared. Ea
   plain-English scope labels, authorization methods, consent notice, metering), so the dashboard and
   CLI never map provider or method ids themselves.
   `test_every_requested_scope_has_a_plain_english_label` guards the labels.
-- **Scopes are per capability**, cumulative supersets; `default_capability` is the broadest, because
-  an agent product needs write eventually and one honest consent screen beats connecting twice.
+- **Scopes are per capability**, cumulative supersets; `default_capability` normally picks the broadest.
+  X keeps `write` as its default so reading and sending direct messages requires explicit consent.
   A scope added to an existing capability takes that capability away from every connection granted
   before it, in the dashboard and in the end-user API, until the account reconnects; its calls keep
   working. One added to `read` leaves every older connection with no capability at all.

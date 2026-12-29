@@ -351,7 +351,8 @@ seen in progress or not (`infra/loop_stall.py`). A stack with `stack_reliable: f
 after the GIL came back and does not name the holder.
 
 To learn which code uses a web worker's CPU, set `TREG_STACK_SAMPLE_AT` to a UTC start time and
-release before it; one worker then writes `stack_sample` lines for up to an hour
+release before it. The main and sponsored services each select one worker to write `stack_sample`
+lines for up to an hour when configured
 ([composition](../architecture/composition.md#lifespan)).
 
 ### Dashboard reports
@@ -1063,6 +1064,23 @@ Unlike active commands, `treg-worker compare collect` remains a compatibility no
   open correction. Writers older than the summary schema must be retired
   before a historical correction, or their unmarked changes need another one. `repair_pending > 0`
   on active buckets is normal.
+- **`catalog stats` from ClickHouse.** The copy must be made in the order of the ids. Give the job `TREG_OLD_CALLS_*` and set `TREG_CATALOG_STATS_SOURCE`
+  on it alone to `compare`: it folds as before and adds `compare` to its output, one entry per day that
+  is over, with only what differs. Yesterday comes once an hour, the last seven days once after 10:00
+  UTC. Days counted before a rule of the catalog changed, or that lost a deleted team, differ for that reason.
+  With `clickhouse` it only counts there; the options above do nothing. A failed run changes nothing of the
+  day it failed on. Two hours after the newest call that a run found there the catalog shows reliability as
+  unmeasured, whether the job, ClickHouse or the copy stopped. `refused` in the output names days that
+  the copy no longer has; they keep their counts. Going back to `postgres` continues at once, as long as
+  `callrecord` holds every call since the last good run; `--max-rows` bounds how fast. A late result
+  that the copy did not have yet is then not looked for again, and `limited` of that day misses refusals. Go back after a run that
+  ended well: after one that stopped between two days, calls written around that midnight can be missed or counted twice.
+- **`usage rollup` from ClickHouse.** The copy must be made in the order of the ids. Give the job `TREG_OLD_CALLS_*` and set
+  `TREG_USAGE_ROLLUP_SOURCE` on it alone to `clickhouse`. It adds the same calls to the same rows with the same cursor, so
+  switching either way continues where the other stopped, with nothing to rebuild. Reports read the calls after the
+  cursor from `callrecord` as before, so a slow or stopped copy makes them slower, not wrong; `callrecord` must keep
+  every call after the cursor. A run fails when ClickHouse does not answer or when calls have waited for the copy for more
+  than an hour; what it added before stays, and the next run goes on. The first build always reads this database.
 - **`catalog refusals`** is run by hand, not scheduled. It compares the published reliability score
   with one that counts provider 429s on treg's key: a JSON line per tool and per job that would move,
   then a summary. It reads `endpointdaystat` once, from the replica when one is configured, and
@@ -1112,6 +1130,10 @@ Unlike active commands, `treg-worker compare collect` remains a compatibility no
   card and auto top-up off (same document); run it hourly with the same settings and
   `TREG_LIFECYCLE_BALANCE_REFUSED_ENABLED=true`. `--dry-run` prints the counts and sends nothing.
   `TREG_BALANCE_REFUSED_BANNER_ENABLED=true` on the web service shows the matching dashboard banner.
+- **`lifecycle second-day`** emails the owners of new teams that called on one day and stopped (same
+  document); run it every five minutes at `2-57/5 * * * *` with the same settings and
+  `TREG_LIFECYCLE_SECOND_DAY_ENABLED=true`. `--dry-run` counts a day's teams per group and sends nothing;
+  `lifecycle second-day-results` compares the groups after a week.
 - **`db long-queries`** prints one JSON line: `longest_s` and the client statements running longer
   than `--min-seconds`, and `oldest_xact_s` and the client transactions open longer than that,
   idle ones included (each 0 when none). Run it every minute against the primary and alert on both:
@@ -1120,7 +1142,7 @@ Unlike active commands, `treg-worker compare collect` remains a compatibility no
   logged, yet holds back vacuum on every table, the hottest included. It skips `verify_db()`, so it
   also runs mid-release. Its role must see other roles' sessions (superuser or
   `pg_read_all_stats`), or it misses them.
-- **`arena insights`** needs the archive object-store settings when R2 reads are on.
+- **`web-arena collect`** is needed only where Web Arena is on, or its totals were seeded.
 - **`showcase activity`** is needed only where the showcase leaderboard is served.
 - **`media sweep`** deletes unreferenced public pictures (only `img/`, older than a day). Pictures are
   off until `TREG_MEDIA_STORE_ENDPOINT`, its keys, `TREG_MEDIA_STAGING_BUCKET` and

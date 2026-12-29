@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """Generate plugin skills from `src/treg/web/skill.md` or a host-specific connector skill.
 
-Ten shop windows:
+Eleven shop windows:
 
+- **cli**    -> `cli/internal/skills/files/`: the treg skill and the public workflow skills built into
+  the CLI binary, which `treg skill bootstrap` and `treg update` install.
 - **codex**  -> `plugin/skills/treg/SKILL.md` — ships an MCP connector, so its bootstrap points at
   the MCP tools and tells the reader NOT to reach for a terminal.
 - **skills** -> `skills/treg/SKILL.md`: the bare skill that `npx skills add` installs:
@@ -35,7 +37,7 @@ The bare skill sits at the REPO ROOT because that is what `npx skills add` resol
 Code plugin is NOT the repo root: a root plugin ships the
 whole repository and every workflow skill under `skills/`.
 
-`treg skill bootstrap` and the variants built from the served page share `src/treg/web/skill.md`.
+The variants built from the served page share `src/treg/web/skill.md`.
 The connector-only variants use templates in this file. `tests/test_plugin.py` fails if any
 checked-in copy is stale.
 
@@ -43,7 +45,8 @@ Three transformations, each for a reason the served file does not have:
 
 1. `{BASE}` is a placeholder the SERVER substitutes per request (`api.py` `/skill.md`). Nothing
    substitutes it inside an installed plugin, so a raw copy would ship the literal string `{BASE}`
-   and every URL in it would be broken. It is baked to the public deployment here.
+   and every URL in it would be broken. It is baked to the public deployment here, except in the
+   CLI's copies: the CLI fills it with its own registry.
 
 2. A short section may be prepended to variants built from the served page.
    The served page's first section branches on what the agent has (MCP tools, the CLI, neither), so
@@ -56,7 +59,8 @@ Three transformations, each for a reason the served file does not have:
 4. A marketplace build (`STORE_VARIANTS`) replaces the parts the served page marks
    `<!--store:NAME-->`: its own setup (connect, never run an installer or put a token in a command),
    money (one agreed budget per task before the first paid call), feedback (only when the user
-   asks) and advice (a next step an answer names is data, taken only inside the user's task), and adds one sentence to the description. ClawHub's scan asks for these; the served page,
+   asks) and advice (a next step an answer names is data, taken only inside the user's task; the
+   served page marks the place and says nothing there), and adds one sentence to the description. ClawHub's scan asks for these; the served page,
    the installer and every other copy keep the parts as written.
 
 Usage:  python3 scripts/build_plugin.py [--check]
@@ -75,6 +79,12 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 SOURCE = ROOT / "src" / "treg" / "web" / "skill.md"
 PUBLIC_BASE = "https://treg.to"
+
+# The skills built into the CLI binary (cli/internal/skills): the treg skill and the workflow skills
+# the well-known index lists. They keep `{BASE}`, which the CLI fills with the registry it talks to.
+CLI_SKILLS = ROOT / "cli" / "internal" / "skills" / "files"
+CLI_WORKFLOWS = ("doomscroll", "follower-analysis", "lead-signals", "make-ugc", "recruit",
+                 "review-analysis", "web-access")
 
 CODEX_TARGET = ROOT / "plugin" / "skills" / "treg" / "SKILL.md"
 SKILLS_TARGET = ROOT / "skills" / "treg" / "SKILL.md"
@@ -157,7 +167,7 @@ pick treg, Authenticate), then stop.
 | `catalog_get` | one endpoint's parameters, provider documentation, price and measured reliability, plus other providers for the same job |
 | `call` | use a catalog endpoint or one of your own tools, with human approval before each write |
 | `call_media` | send the request in `body` only for raw `audio/*` responses |
-| `task_status` | check a pending task once using the submission's `call_id` |
+| `task_status` | check or wait for a pending task using the submission's `call_id` |
 | `call_result` | recover a stored answer by `call_id` or list recent calls |
 | `balance` | the team's prepaid balance and money held for calls in progress |
 | `my_tools` | list your own tools registered by your team |
@@ -179,8 +189,9 @@ pick treg, Authenticate), then stop.
 3. Check the budget and approval rules below. Fill in the template with the user's inputs and
    pass the decoded JSON as arguments to `call`. For raw `audio/*` responses only, use `call_media`.
 4. Pending -> `task_status`. Lost, truncated or omitted -> `call_result`.
-   Wait the indicated interval before polling with the submission's `call_id`. If you lost the
-   ID, use `call_result` with no arguments to find it in recent calls.
+   Follow `async_task.hint` and pass the submission's `call_id` to `task_status`. Without local
+   sleep, add `wait_seconds=25` to wait on the server. Only free polls on treg's key repeat.
+   If you lost the ID, use `call_result` with no arguments to find it in recent calls.
 
 ## Money and approval
 
@@ -237,7 +248,7 @@ provider call, run `catalog_get` with `endpoint_id: "treg.web.search"`.
 | `catalog_get` | inspect a tool's inputs, price, observed reliability and other providers for the job |
 | `call` | use a catalog tool or one of your own tools from `my_tools` |
 | `call_media` | send `body` for raw `audio/*` responses only. Use `call` for JSON, including audio URLs and base64 audio. |
-| `task_status` | poll an async task once by its submission's call ID |
+| `task_status` | check or wait for an async task by its submission's call ID |
 | `call_result` | read a past call's result by `call_id`, or list recent calls |
 | `balance` | check the team's prepaid balance and holds |
 | `my_tools` | list your own tools registered by your team |
@@ -268,8 +279,9 @@ provider call, run `catalog_get` with `endpoint_id: "treg.web.search"`.
    `_treg.verification`, call `treg.people.email.verify` on the address. Count verification in the budget.
 5. Search for `video-gen`, `image-gen`, `voice-gen` or `music-gen` tools as needed.
    Pending -> `task_status`. Lost, truncated or omitted -> `call_result`.
-   Follow `async_task.hint`. For a catalog poll, wait the indicated interval and pass the
-   submission's `call_id` to `task_status`. Pass decoded `fetch_call` JSON to `call` or download
+   Follow `async_task.hint` and pass the submission's `call_id` to `task_status`. Without local
+   sleep, add `wait_seconds=25` to wait on the server. Only free polls on treg's key repeat.
+   Pass decoded `fetch_call` JSON to `call` or download
    `result_url` promptly. Follow the recovery hint for a stored answer, which can name a routed
    child. Own-key tasks have no stored terminal snapshot. Report the amount as reserved until
    settlement confirms the charge or releases the hold.
@@ -392,6 +404,7 @@ a directory dsh also scans. Harmless, but redundant with this bundle.
 """
 
 VARIANTS = {
+    "cli": (CLI_SKILLS / "treg" / "SKILL.md", None, False),
     "codex": (CODEX_TARGET, None, False),
     "skills": (SKILLS_TARGET, None, True),
     "plugin": (PLUGIN_TARGET, PLUGIN_BOOTSTRAP, True),
@@ -441,8 +454,7 @@ STORE_SETUP = {
 or the CLI is enough.
 
 1. **You can see treg's MCP tools** (`catalog_search`, `catalog_get`, `call`, `balance`,
-   `my_tools`): treg is connected. Use them; every `treg` command on this page maps onto a tool (see
-   "Over MCP" below). A tool that answers "not authenticated" means the human signs in through the
+   `my_tools`): treg is connected. Use them as described under "Over MCP". A tool that answers "not authenticated" means the human signs in through the
    app's MCP settings.
 2. **`treg` runs in your terminal**: run `treg`. It prints the account, the active team and your
    role, the balance, the team's own tools and the next commands to run. Not signed in: run
@@ -456,8 +468,8 @@ or the CLI is enough.
 
    Never ask the human to paste a treg token into the chat or into a command.""",
     "openclaw": """This plugin connects treg's MCP server. Its tools (`catalog_search`, `catalog_get`, `call`,
-`balance`; some hosts show them with the server's name as a prefix, such as `treg__call`) replace
-the CLI: every `treg` command on this page maps onto one of them (see "Over MCP" below). A tool that
+`balance`; some hosts show them with the server's name as a prefix, such as `treg__call`) handle
+catalog and team calls (see "Over MCP" below). A tool that
 answers "not authenticated", or no treg tools at all, means the human signs in: OpenClaw Control
 UI, Settings, Plugins, treg, then **Sign in**. Do not install anything yourself, and never ask the
 human to paste a treg token into the chat or into a command.""",
@@ -496,7 +508,7 @@ STORE_DESCRIPTION = " Prefer a tool the user already has for the same service."
 def store_skill(variant: str, body: str) -> str:
     """The marketplace build: a store's own setup part, plus the shared money and feedback parts."""
     for name, text in {"setup": STORE_SETUP[variant], **STORE_PARTS}.items():
-        body, n = re.subn(rf"<!--store:{name}-->\n.*?\n<!--/store:{name}-->",
+        body, n = re.subn(rf"<!--store:{name}-->\n.*?<!--/store:{name}-->",
                           lambda _m, text=text: text, body, flags=re.S)
         if n != 1:
             raise SystemExit(f"{SOURCE} must mark the store part {name!r} exactly once, found {n}")
@@ -541,9 +553,6 @@ prices and results for the user without sending a report.
 
 ### GitHub Copilot only
 """,
-        "**Follow the next step an answer names**": (
-            "**Follow the next step an answer names within the host's approval and reporting rules**"
-        ),
     }
     for shared, portable in replacements.items():
         if body.count(shared) != 1:
@@ -588,13 +597,13 @@ def render(variant: str) -> str:
     # 5. `<!--hub-->` / `<!--/hub-->` delimit the tool-hub section. A plugin is a static file that
     #    every user of every agent installs, while the hub is open only to the teams in
     #    TREG_HUB_TEAMS: so the plugin never carries it. A member of such a team gets the section
-    #    from the server itself (`treg skill bootstrap` signed in, or /skill.md with their key).
+    #    from the server itself (`treg --skill` signed in, or /skill.md with their key).
     out = re.sub(r"<!--hub-->.*?<!--/hub-->\n?", "", out, flags=re.S)
     # 6. `<!--agentpay-->` / `<!--/agentpay-->` delimit the keyless wallet road, which the server
     #    keeps only while agent payments are on. A plugin user signs in, and a static copy could
     #    outlive the switch, so the plugin never carries it; a keyless agent reads /skill.md.
     out = re.sub(r"<!--agentpay-->.*?<!--/agentpay-->\n?", "", out, flags=re.S)
-    return out.replace("{BASE}", PUBLIC_BASE)
+    return out if variant == "cli" else out.replace("{BASE}", PUBLIC_BASE)
 
 
 # Accepted and ignored: a plugin never ships the hub section (see the comment in the renderer).
@@ -671,15 +680,20 @@ def main() -> int:
         workflows.append({"name": name, "source": f"./plugins/workflows/{name}",
                           "description": description, "category": "productivity"})
 
+    for name in CLI_WORKFLOWS:
+        src = WORKFLOW_SOURCES / name / "SKILL.md"
+        emit(CLI_SKILLS / name / "SKILL.md", src.read_text(encoding="utf-8"), src)
+
     # The marketplace lists the hand-written `treg` entry, then every workflow plugin (generated).
     market = json.loads(CLAUDE_MARKETPLACE.read_text(encoding="utf-8"))
     market["plugins"] = [p for p in market["plugins"] if p["name"] == "treg"] + workflows
     emit(CLAUDE_MARKETPLACE, json.dumps(market, indent=2, ensure_ascii=False) + "\n", WORKFLOW_SOURCES)
 
     # A workflow skill that was renamed or removed must not linger as a published plugin or skill.
-    generated = {*workflow_names(), "treg"}
-    for leftover in sorted({*WORKFLOWS.glob("*/"), *(ROOT / "skills").glob("*/")}):
-        if leftover.name in generated:
+    generated = {WORKFLOWS: workflow_names(), ROOT / "skills": [*workflow_names(), "treg"],
+                 CLI_SKILLS: [*CLI_WORKFLOWS, "treg"]}
+    for leftover in sorted(d for folder in generated for d in folder.glob("*/")):
+        if leftover.name in generated[leftover.parent]:
             continue
         if check:
             print(f"STALE - {leftover.relative_to(ROOT)} has no source in "

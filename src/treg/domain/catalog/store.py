@@ -40,6 +40,15 @@ CONTRACTS_FILE = "contracts.yaml"   # capability contracts (routing)
 ADAPTERS_FILE = "adapters.yaml"     # per-endpoint adapters (routing)
 ID_ALIASES_FILE = "id_aliases.yaml"  # another id a tool answers to -> its id
 
+PROVIDER_BY_PREFIX = {"contextdev": "branddev"}
+PROVIDER_SEARCH_NAMES = {"branddev": ("context.dev",)}
+
+
+def provider_for_id(endpoint_id: str) -> str:
+    prefix = endpoint_id.partition(".")[0]
+    return PROVIDER_BY_PREFIX.get(prefix, prefix)
+
+
 # What an endpoint IS, so the marketplace can browse the useful surface and tuck the plumbing away:
 #   data    — fetch/scrape/enrich a resource (the DEFAULT when `kind:` is absent).
 #   action  — a meaningful WRITE on the connected user's own account (post, reply, update a budget).
@@ -161,6 +170,7 @@ class Catalog:
     _retention_forbidden: frozenset | None = field(default=None, init=False, repr=False, compare=False)  # see retention_forbidden()
     _async_references: dict | None = field(default=None, init=False, repr=False, compare=False)  # see async_references()
     _capability_rows: dict | None = field(default=None, init=False, repr=False, compare=False)  # see for_capability()
+    _grants: object | None = field(default=None, init=False, repr=False, compare=False)  # see grants._index()
     by_id: dict[str, dict] = field(default_factory=dict)
     provider_meta: dict[str, dict] = field(default_factory=dict)  # service -> {limits, pricing_url, docs}
     # service -> {in, name, unit}: a caller ceiling forwarded as an upstream query param.
@@ -1322,7 +1332,7 @@ def _id_shape(endpoint_id: str) -> tuple[str, list[str]]:
     head, _, rest = endpoint_id.strip().lower().partition(".")
     if head != "treg" and rest.startswith("x."):
         rest = rest[2:]
-    return head, [t for t in _SPLIT.split(rest) if t]
+    return provider_for_id(head), [t for t in _SPLIT.split(rest) if t]
 
 
 def _provider_spelling(provider: str) -> str:
@@ -1674,8 +1684,8 @@ def configure_provider_labels(label: Callable[[str], str]) -> None:
 
 def provider_phrases(cat: Catalog) -> list[tuple[tuple[str, ...], str]]:
     """Every way a query names a provider, as search tokens, longest first: its id ("pdl",
-    "brightdata") and its display name whole ("people data labs", "you com" for You.com, "context
-    dev" for Context.dev: the domain is part of the name, and "you" or "context" alone is a word). A
+    "brightdata") and its display name whole ("people data labs"). Where the name is an ordinary
+    word, use its domain ("context dev") in task queries. A
     phrase that is a platform's name ("tiktok", "google ads") names the platform instead; one made
     only of short or function words ("x", "you") names nothing."""
     cached = cat._provider_phrases
@@ -1685,7 +1695,7 @@ def provider_phrases(cat: Catalog) -> list[tuple[tuple[str, ...], str]]:
                       for w in (slug.replace("-", " "), p.get("label", ""))}
     by_phrase: dict[tuple[str, ...], str] = {}
     for prov in sorted({ep["provider"] for ep in cat.endpoints} - {"treg"}):
-        for name in (prov, _provider_label(prov)):
+        for name in (prov, *PROVIDER_SEARCH_NAMES.get(prov, (_provider_label(prov),))):
             phrase = tuple(_tokens(name))
             if (phrase and phrase not in platform_words
                     and any(t not in _STOPWORDS and len(t) >= 3 for t in phrase)):

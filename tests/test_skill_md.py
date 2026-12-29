@@ -33,6 +33,9 @@ async def test_skill_md_explains_priced_mcp_templates_and_budget(clients):
                    "Choose tools independently of `daily_free`"):
         assert phrase.lower() in body.lower()
     assert "agree on the expected total" in body
+    assert "Even under $0.01, ask before switching from `:free` to paid unless the user already allowed paid calls" in body
+    assert "`:free` has a lower concurrency limit" in body
+    assert "short `Retry-After`, wait that long, then send one call at a time" in body
 
 
 @pytest.mark.parametrize("path", ["/llms.txt", "/skill.md", "/routing.md"])
@@ -143,6 +146,14 @@ async def test_opt_in_skills_are_served_but_not_indexed(clients):
         assert yaml.safe_load(r.text.split("---\n", 2)[1])["name"] == name
         assert "{BASE}" not in r.text, name
         assert name not in indexed
+
+
+async def test_the_cli_carries_every_indexed_skill(clients):
+    """The binary installs the skills built into it, so a skill added to the index alone would never
+    reach the people who install with the CLI."""
+    indexed = [s["name"] for s in (await clients.get("/.well-known/skills/index.json")).json()["skills"]]
+    carried = Path(__file__).resolve().parents[1] / "cli" / "internal" / "skills" / "files"
+    assert sorted(indexed) == sorted(p.name for p in carried.iterdir())
 
 
 async def test_jev_memory_skill_points_at_the_mod_in_the_repo(clients):

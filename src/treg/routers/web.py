@@ -22,7 +22,7 @@ from sqlmodel import select
 import yaml
 
 from ..timeutil import utcnow_naive as _utcnow_naive
-from .. import adsconv, agent_pages, analytics, client_ip, oauth_providers
+from .. import adsconv, agent_pages, analytics, client_ip, oauth_providers, router_page
 from ..domain import referrals
 from ..domain.catalog import store as catalog_store
 from ..domain.identity import session as sess
@@ -94,7 +94,8 @@ app = catalog_pages_router
 # /catalog/endpoints/… and /catalog/examples/… keep matching first. Registration order alone is a
 # thin guarantee, so the reserved names are also refused explicitly below, and the comparison page's
 # convertor (`_ShelfSlug`) never matches them. Every `/catalog/<segment>` API prefix belongs here.
-_CATALOG_RESERVED = frozenset({"pricing", "platforms", "search", "find", "endpoints", "examples", "call", "providers"})
+_CATALOG_RESERVED = frozenset({"pricing", "platforms", "search", "find", "endpoints", "examples", "call", "providers",
+                               "daily-free"})
 
 _GH = "https://github.com/superdesigndev/treg"
 # The brand mark: same geometry as web/favicon.svg and the dashboard's BrandMark.vue, so it follows
@@ -3491,7 +3492,12 @@ async def landing(request: Request, treg_session: str = Cookie(default=""),
             # so PostHog records the exposure (sitetrack.js).
             ab = json.dumps({k: v for k, v in bootstrap.items() if k != "assigned"}).replace("<", "\\u003c")
             html = html.replace("</head>", f"<script>window.__tregExperiment={ab}</script>\n</head>", 1)
-        resp = HTMLResponse(html, headers={"Cache-Control": "private, no-store", "Vary": "Cookie"})
+        headers = {"Cache-Control": "private, no-store", "Vary": "Cookie"}
+        settings = get_settings()
+        if settings.google_one_tap and settings.google_client_id and not signed_in:
+            html = html.replace("</body>", '<script src="/media/one-tap.js" defer></script>\n</body>', 1)
+            headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+        resp = HTMLResponse(html, headers=headers)
         if bootstrap and bootstrap.get("assigned"):
             resp.set_cookie(_HOME_COOKIE, arm, max_age=90 * 86400, path="/", samesite="lax",
                             secure=_is_https(request))
@@ -3510,7 +3516,7 @@ def _dashboard_asset(directory: Path, name: str) -> FileResponse:
               if p.is_file() and p.resolve().is_relative_to(root)}
     asset = assets.get(name)
     if asset is None:
-        raise HTTPException(404)
+        raise HTTPException(404, headers={"Cache-Control": "no-store"})
     return FileResponse(asset, headers={"Cache-Control": "public, max-age=31536000, immutable"})
 
 
@@ -4361,6 +4367,7 @@ async def treg_router_page(
     """Public Smart Router benchmarks with the homepage's session-aware navigation."""
     signed_in = bool(treg_session and await user_from_session(treg_session, db))
     response = _static_page("treg-router.html", request, {
+        **router_page.fill(get_settings().public_url.rstrip("/")),
         "{SIGN_IN_LINK}": "" if signed_in else '<a href="/app?ref=treg-router">Sign in</a>',
         "{START_HREF}": "/app" if signed_in else "/app?ref=treg-router",
         "{START_LABEL}": "Open dashboard" if signed_in else "Setup",

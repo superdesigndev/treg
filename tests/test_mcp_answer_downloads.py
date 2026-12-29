@@ -66,10 +66,181 @@ async def _check_file(clients, item, raw, mime):
     assert hashlib.sha256(response.content).digest() == hashlib.sha256(raw).digest()
 
 
+@pytest.mark.parametrize("arm", ["control", "lift"])
+@pytest.mark.parametrize("encoding", ["gzip", "identity"])
+async def test_rendered_bytes_are_the_uncompressed_rpc_answer(clients, platform_on, streamed, monkeypatch,
+                                                           posthog_events, arm, encoding):
+    raw = json.dumps({"image": _b64(IMAGE), "note": "雪" * 500}, ensure_ascii=False).encode()
+    _paid_upstream(monkeypatch, body=raw, spooled=False)
+    lift = 100 if arm == "lift" else 0
+    monkeypatch.setattr(get_settings(), "output_experiments", json.dumps({
+        "mcp_media_lift": {"arms": {"control": 100 - lift, "lift": lift}, "salt": "media"}}))
+    monkeypatch.setattr(get_settings(), "mcp_answer_rendered_sample_percent", 0)
+    token = clients.headers["X-Treg-Token"]
+    async with paired_mcp_session() as session:
+        r = await _rpc(session, "tools/call", {"name": "call", "arguments": ARGS}, token,
+                       {"User-Agent": "Cursor", "Accept-Encoding": encoding})
+    out = r.json()["result"]["structuredContent"]
+    assert r.headers.get("content-encoding", "identity") == encoding
+    if encoding == "gzip":
+        assert int(r.headers["content-length"]) < len(r.content)
+    event, = await posthog_events("mcp_answer_rendered")
+    p = event["properties"]
+    assert p["team"] == (await clients.get("/orgs")).json()[0]["slug"]
+    assert (p["call_ref"], p["endpoint_id"]) == (out["call_id"], EP)
+    assert p["exp_mcp_media_lift"] == arm and p["lift_eligible"] is True
+    assert p["body_bytes"] == len(raw) and p["payload_bytes"] == len(r.content)
+    assert p["files"] == len(out.get("downloads", [])) == int(arm == "lift")
+    assert p["delivery_mode"] == ("lifted" if lift else "inline")
+    assert p["sample_weight"] == 1.0 and p["$process_person_profile"] is False
+    assert "$groups" not in p and p["$geoip_disable"] is True
+    assert token not in str(event) and "雪" not in str(event) and "/m/" not in str(event)
+    assert "payload_bytes" not in r.text
+
+
+async def test_render_sampling_uses_pre_lift_size_and_base_call_ref(clients, monkeypatch, posthog_events):
+    threshold = 224 * 1024
+    ref = "a" * 32
+    headers = {"X-Treg-Call-Id": ref + ":r2"}
+    draws = []
+
+    def draw(percent, key):
+        draws.append((percent, key))
+        return None if percent == 1 else 100 / percent
+
+    monkeypatch.setattr(mcp.analytics, "sample_weight", draw)
+    monkeypatch.setattr(get_settings(), "mcp_answer_rendered_sample_percent", 1)
+    monkeypatch.setattr(get_settings(), "mcp_answer_rendered_large_sample_percent", 10)
+    for size in (threshold - 1, threshold):
+        stub_mcp_calls(monkeypatch, lambda _, n=size: httpx.Response(200, text="x" * n, headers=headers))
+        await _invoke(clients)
+    monkeypatch.setattr(get_settings(), "mcp_answer_rendered_sample_percent", 20)
+    stub_mcp_calls(monkeypatch, lambda _: httpx.Response(200, json={"value": 1}, headers=headers))
+    await _invoke(clients)
+    stub_mcp_calls(monkeypatch, lambda _: httpx.Response(200, text="x" * threshold, headers=headers))
+    await _invoke(clients)
+    monkeypatch.setitem(store.load().by_id[EP], "platform", "image-gen")
+    await _invoke(clients)
+    assert draws == [(1, ref), (10, ref), (20, ref), (20, ref)]
+    large, sampled, large_floored, generated = [e["properties"] for e in await posthog_events("mcp_answer_rendered")]
+    assert large["body_bytes"] == threshold and large["sample_weight"] == 10.0
+    assert sampled["sample_weight"] == 5.0 and sampled["lift_eligible"] is False
+    assert large_floored["body_bytes"] == threshold and large_floored["sample_weight"] == 5.0
+    assert generated["sample_weight"] == 1.0
+
+
+async def test_render_sampling_samples_routine_call_errors_but_keeps_upstream_failures(
+        clients, monkeypatch, posthog_events):
+    ref = "b" * 32
+    headers = {"X-Treg-Call-Id": ref + ":r1"}
+    draws = []
+
+    def draw(percent, key):
+        draws.append((percent, key))
+        return None if percent <= 0 else 100 / percent
+
+    monkeypatch.setattr(mcp.analytics, "sample_weight", draw)
+    monkeypatch.setattr(get_settings(), "mcp_answer_rendered_sample_percent", 0)
+    monkeypatch.setattr(get_settings(), "mcp_answer_rendered_large_sample_percent", 0)
+    stub_mcp_calls(monkeypatch, lambda _: httpx.Response(404, json={"detail": "missing"}, headers=headers))
+    await _invoke(clients)
+    monkeypatch.setattr(get_settings(), "mcp_answer_rendered_sample_percent", 20)
+    stub_mcp_calls(monkeypatch, lambda _: httpx.Response(429, json={"detail": "rate limited"}, headers=headers))
+    await _invoke(clients)
+
+    monkeypatch.setattr(get_settings(), "mcp_answer_rendered_sample_percent", 0)
+    stub_mcp_calls(monkeypatch, lambda _: httpx.Response(
+        200, json={"error": "bad"}, headers={**headers, "X-Treg-Upstream-Failed": "expect_failed"}))
+    await _invoke(clients)
+
+    stub_mcp_calls(monkeypatch, lambda _: (
+        httpx.Response(503, json={"detail": "busy", "treg_saturated": True}, headers=headers),
+        {"local_saturated": True},
+    ))
+    await _invoke(clients)
+
+    assert draws == [(0, ref), (20, ref)]
+    sampled_err, upstream_err, saturated_err = [e["properties"] for e in await posthog_events("mcp_answer_rendered")]
+    assert sampled_err["delivery_mode"] == "error" and sampled_err["sample_weight"] == 5.0
+    assert upstream_err["delivery_mode"] == "inline" and upstream_err["sample_weight"] == 1.0
+    assert saturated_err["delivery_mode"] == "error" and saturated_err["sample_weight"] == 1.0
+
+
+@pytest.mark.parametrize("mode", ["failed", "timeout"])
+async def test_render_sampling_keeps_large_json_copy_failure_when_sampling_is_off(
+        clients, platform_on, monkeypatch, streamed, posthog_events, mode):
+    keep, resume = media.keep_answer, asyncio.Event()
+
+    async def upload(**kwargs):
+        if mode == "failed":
+            raise media.MediaUnavailable()
+        await resume.wait()
+        return await keep(**kwargs)
+
+    monkeypatch.setattr(media, "keep_answer", upload)
+    monkeypatch.setattr(mcp_files, "COPY_WAIT_S", .01)
+    monkeypatch.setattr(get_settings(), "mcp_answer_rendered_sample_percent", 0)
+    monkeypatch.setattr(get_settings(), "mcp_answer_rendered_large_sample_percent", 0)
+    _paid_upstream(monkeypatch, spooled=False, body=json.dumps({"value": "a" * (2 * MB)}).encode())
+    try:
+        await _invoke(clients)
+    finally:
+        resume.set()
+        await media.drain()
+    event, = await posthog_events("mcp_answer_rendered")
+    p = event["properties"]
+    assert p["delivery_mode"] == "error" and p["sample_weight"] == 1.0 and p["files"] == 0
+
+
+@pytest.mark.parametrize("status,mime,mode", [(200, "audio/mpeg", "inline"), (502, "text/plain", "error")])
+async def test_call_media_rendered_even_when_routine_sampling_is_off(clients, monkeypatch, posthog_events,
+                                                                   status, mime, mode):
+    raw = b"a" * 8192
+    monkeypatch.setattr(get_settings(), "mcp_answer_rendered_sample_percent", 0)
+    stub_mcp_calls(monkeypatch, lambda _: httpx.Response(
+        status, content=raw, headers={"Content-Type": mime, "X-Treg-Call-Id": "media-answer"}))
+    async with paired_mcp_session() as session:
+        r = await _rpc(session, "tools/call", {"name": "call_media", "arguments": AUDIO},
+                       clients.headers["X-Treg-Token"])
+    event, = await posthog_events("mcp_answer_rendered")
+    p = event["properties"]
+    assert p["payload_bytes"] == len(r.content) and p["body_bytes"] == len(raw)
+    assert p["delivery_mode"] == mode and p["files"] == 0 and p["sample_weight"] == 1.0
+    assert p["call_ref"] == "media-answer" and not p["lift_eligible"]
+
+
+async def test_render_telemetry_failure_keeps_answer(clients, monkeypatch, posthog_events):
+    stub_mcp_calls(monkeypatch, lambda _: httpx.Response(200, json={"value": 1}))
+    monkeypatch.setattr(get_settings(), "mcp_answer_rendered_sample_percent", 100)
+
+    def fail(*args, **kwargs):
+        raise RuntimeError("telemetry failed")
+
+    monkeypatch.setattr(mcp, "_capture_mcp_event", fail)
+    out, _ = await _invoke(clients)
+    assert out["body"] == {"value": 1}
+
+
+async def test_result_download_metadata_uses_authorized_reference_only(clients, monkeypatch, posthog_events):
+    ref = "d" * 32
+    token = media.answer_token(ref, 3)
+
+    async def history(*args, **kwargs):
+        return 200, {"call_id": ref, "stored": True, "content_type": "image/png", "size_bytes": len(IMAGE),
+                     "download_url": f"/m/{token}.png", "expires_at": "unused"}
+
+    monkeypatch.setattr(mcp, "_call_history", history)
+    await _invoke(clients, "call_result", {"call_id": "lookup-string"})
+    event, = await posthog_events("mcp_call_result_called")
+    p = event["properties"]
+    assert p["call_ref"] == p["call_id"] == ref and p["file_indexes"] == [3]
+    assert p["file_classes"] == ["image"] and token not in str(event) and "lookup-string" not in str(event)
+
+
 @pytest.mark.parametrize("mime", ["audio/mpeg", "video/mp4", "image/png", "application/pdf",
                                   "application/octet-stream", "application/unknown", "application/zip", "application/gzip"])
 @pytest.mark.parametrize("path", ["/mcp/", "/mcp/v2/"])
-async def test_binary_call_and_history(clients, platform_on, streamed, monkeypatch, mime, path):
+async def test_binary_call_and_history(clients, platform_on, streamed, monkeypatch, posthog_events, mime, path):
     raw = b"\xff\xfe\x00" * 8192
     _paid_upstream(monkeypatch, spooled=False, body=raw, mime=mime)
     out, result = await _invoke(clients, path=path)
@@ -81,6 +252,16 @@ async def test_binary_call_and_history(clients, platform_on, streamed, monkeypat
     await archive.drain()
     saved, _ = await _invoke(clients, "call_result", {"call_id": out["call_id"]}, path=path)
     assert saved["downloads"] == out["downloads"] and "downloads" in saved["hint"]
+    rendered, = await posthog_events("mcp_answer_rendered")
+    p = rendered["properties"]
+    assert (p["body_bytes"], p["files"], p["delivery_mode"]) == (len(raw), 1, "file")
+    read, = await posthog_events("mcp_call_result_called")
+    p = read["properties"]
+    assert p["call_ref"] == p["call_id"] == out["call_id"]
+    assert p["has_download"] is True and p["files"] == 1 and p["file_indexes"] == [-1]
+    assert p["file_classes"] == [{"image/png": "image", "audio/mpeg": "audio", "video/mp4": "video",
+                                  "application/pdf": "pdf"}.get(mime, "other")]
+    assert saved["downloads"][0]["url"] not in str(read)
 
 
 @pytest.mark.parametrize("mode", ["whole", "untyped", "too_large", "too_large_disabled", "short"])
@@ -273,7 +454,8 @@ async def test_lift_changes_only_the_live_mcp_answer(clients, platform_on, monke
     assert len(streamed.puts) == 2
 
 
-async def test_lift_keeps_original_base64_when_storage_fails(clients, platform_on, monkeypatch, streamed):
+async def test_lift_keeps_original_base64_when_storage_fails(
+        clients, platform_on, monkeypatch, streamed, posthog_events):
     body = {"image": _b64(IMAGE)}
     _paid_upstream(monkeypatch, body=json.dumps(body).encode(), spooled=False)
     _enable(monkeypatch, mcp_media_lift="lift")
@@ -282,8 +464,13 @@ async def test_lift_keeps_original_base64_when_storage_fails(clients, platform_o
         raise media.MediaUnavailable()
 
     monkeypatch.setattr(media, "keep_answer", failed)
+    monkeypatch.setattr(get_settings(), "mcp_answer_rendered_sample_percent", 0)
     out, _ = await _invoke(clients)
     assert out["body"] == body and "downloads" not in out
+    event, = await posthog_events("mcp_answer_rendered")
+    p = event["properties"]
+    assert p["lift_eligible"] is True and p["sample_weight"] == 1.0
+    assert p["files"] == 0 and p["delivery_mode"] == "inline"
 
 
 async def test_opt_out_skips_real_mcp_file_writes(clients, platform_on, monkeypatch, streamed):
@@ -344,7 +531,8 @@ async def test_large_plain_text_suggests_paging_instead_of_json_fields(clients, 
     assert out["body"] == message and "page.next_offset" in out["hint"] and "fields=" not in out["hint"]
 
 
-async def test_large_json_copy_stays_whole_and_history_returns_the_link(clients, platform_on, streamed, monkeypatch):
+async def test_large_json_copy_stays_whole_and_history_returns_the_link(
+        clients, platform_on, streamed, monkeypatch, posthog_events):
     raw = json.dumps({"value": "a" * (2 * MB)}).encode()
     _paid_upstream(monkeypatch, spooled=False, body=raw)
     out, result = await _invoke(clients)
@@ -355,6 +543,10 @@ async def test_large_json_copy_stays_whole_and_history_returns_the_link(clients,
     await archive.drain()
     history, _ = await _invoke(clients, "call_result", {"call_id": out["call_id"]})
     assert history["downloads"] == out["downloads"] and history["result"]["response"] is None
+    rendered, = await posthog_events("mcp_answer_rendered")
+    assert rendered["properties"]["delivery_mode"] == "stored"
+    read, = await posthog_events("mcp_call_result_called")
+    assert read["properties"]["file_classes"] == ["json"] and read["properties"]["file_indexes"] == [-1]
 
 
 async def test_kept_json_keeps_outline_paging_and_projection(clients, platform_on, streamed, monkeypatch):

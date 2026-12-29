@@ -86,19 +86,19 @@ def keep_from(today: date) -> date:
 
 
 def fold_calls(calls, category_of) -> dict[date, dict]:
-    """New calls, as `(created_at, provider, endpoint_id)`, added up per UTC week into the parts a
+    """New calls, as `(created_at or day, provider, endpoint_id, how many)`, added up per UTC week into the parts a
     week row stores. Every part adds: counts sum, active-day bits OR, provider sets union."""
     weeks: dict[date, dict] = {}
-    for at, provider, endpoint_id in calls:
+    for at, provider, endpoint_id, n in calls:
         day = at.date() if isinstance(at, datetime) else at
         w = weeks.setdefault(week_start(day), {"calls": 0, "active_days": 0, "providers": set(), "categories": {}})
-        w["calls"] += 1
+        w["calls"] += n
         w["active_days"] |= 1 << day.weekday()
         if provider:
             w["providers"].add(provider)
         if endpoint_id:
             k = category_of(endpoint_id)
-            w["categories"][k] = w["categories"].get(k, 0) + 1
+            w["categories"][k] = w["categories"].get(k, 0) + n
     return weeks
 
 

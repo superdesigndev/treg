@@ -36,6 +36,7 @@ from datetime import datetime, timedelta
 from sqlalchemy import case, column, delete, func, select, table, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ..domain.money.tag_rollup import live_orgs
 from ..infra import team_guard
 from ..infra.db import read_session_maker, session_maker
 from ..models import CallRecord, CallUsageCursor, CallUsageDay, Membership, Org, User
@@ -93,6 +94,15 @@ async def _lock_cursor(db: AsyncSession) -> CallUsageCursor | None:
         .execution_options(synchronize_session=False))).scalar_one_or_none()
 
 
+async def _hold_teams(db: AsyncSession, orgs: set[int]) -> set[int] | None:
+    """The teams of `orgs` that exist, none of which can be deleted until this transaction ends; None when
+    one is being deleted right now. The deletion takes this guard before its walk, so it neither misses a day
+    row written here nor waits for one while this transaction waits for it."""
+    if await team_guard.try_share(db, orgs, guard=team_guard.AUDIT_GUARD) != orgs:
+        return None
+    return await live_orgs(db, orgs)
+
+
 async def refresh(session_factory=session_maker, *, max_rows: int = 500_000,
                   batch_rows: int = BATCH_ROWS, now: datetime | None = None) -> dict:
     """One scheduled pass: fold up to `max_rows` new audit rows. Returns
@@ -125,7 +135,8 @@ async def refresh(session_factory=session_maker, *, max_rows: int = 500_000,
                 await db.execute(delete(CallUsageDay).where(CallUsageDay.day >= state.history_from))
             buckets: dict[Bucket, list] = {}
             last: tuple[int, datetime] | None = None
-            deferred = False
+            deferred, before = False, consumed
+            cursor_id = state.cursor_id
             for row_id, org_id, created_at, email, kind, tool, client in rows:
                 if created_at >= young:
                     deferred = True     # still inside the commit lag: this row and everything after it wait
@@ -138,6 +149,11 @@ async def refresh(session_factory=session_maker, *, max_rows: int = 500_000,
                     (int(org_id), _day(created_at), email, kind, tool, client or ""), [0, created_at])
                 bucket[0] += 1
                 bucket[1] = max(bucket[1], created_at)
+            live = await _hold_teams(db, {bucket[0] for bucket in buckets})
+            if live is None:
+                consumed = before   # nothing of this batch is stored: the next run folds it
+                break
+            buckets = {bucket: count for bucket, count in buckets.items() if bucket[0] in live}
             if buckets:
                 await _upsert(db, buckets, at)
             touched |= set(buckets)

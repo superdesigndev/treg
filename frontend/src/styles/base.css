@@ -1009,7 +1009,7 @@ main.flush,.redesign main.flush{padding:0;max-width:none}
 .cn-card{gap:10px;padding:16px 18px}
 .cn-top{display:flex;align-items:center;gap:12px;min-width:0}
 .cn-id{display:flex;flex-direction:column;gap:3px;flex:1;min-width:0}
-.cn-id b{font-size:14.5px;font-weight:500;line-height:1.35}
+.cn-id b{overflow-wrap:anywhere;font-size:14.5px;font-weight:500;line-height:1.35}
 .cn-id .pl-meta{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 /* A status is a soft pill, the one place colour is spent: green works, amber needs a person soon,
    red is broken now. The card around it stays plain; its primary button is the call to act. */
@@ -1020,6 +1020,9 @@ main.flush,.redesign main.flush{padding:0;max-width:none}
 .cn-bad .cn-st{--cn-tone:var(--red)}
 .cn-quiet .cn-st{--cn-tone:var(--muted)}
 .cn-what{margin:0;font-size:12.5px;line-height:1.5;color:var(--muted)}
+.cn-card details{overflow-wrap:anywhere}
+.cn-card summary{cursor:pointer;color:var(--ink)}
+.cn-card details p{margin:6px 0 0}
 .cn-review{color:var(--amber)}
 .cn-fix p{margin:0 0 8px;font-size:12.5px;line-height:1.5;color:var(--ink)}
 .cn-fix-r{display:flex;gap:8px}
@@ -1090,6 +1093,7 @@ main.flush,.redesign main.flush{padding:0;max-width:none}
 .act-feed .act-static:hover .ui-td{background:none}
 .act-who{display:block;white-space:nowrap}
 .act-dim{color:var(--muted2)}
+.act-catalog{display:flex;align-items:center;gap:9px;overflow-wrap:anywhere}
 .act-tool{font-weight:500}
 .act-kind{margin-left:8px;font-size:11.5px;color:var(--muted2)}
 .act-extra{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:7px}

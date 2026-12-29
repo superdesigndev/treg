@@ -1,4 +1,4 @@
-"""Which code uses a web worker's event-loop CPU: one worker of the fleet, one hour at most.
+"""Which code uses a web worker's event-loop CPU: one worker per service, one hour at most.
 
 Loaded only when `stack_sample_at` is set. A timer on the process's CPU clock raises SIGPROF, and
 Python runs the handler on the loop's thread between two steps of the running code. The handler only
@@ -346,8 +346,8 @@ def _start_time(text: str) -> float | None:
         return None
 
 
-async def run(at: str, run_s: int, hz: int, *, out_fd: int = 2) -> None:
-    """Wait for the start time, ask the shared store to be the one worker, then sample until the
+async def run(at: str, run_s: int, hz: int, *, scope: str = "", out_fd: int = 2) -> None:
+    """Wait for the start time, claim one worker per scope in the shared store, then sample until the
     window ends, a limit is reached or the server stops."""
     if (start_at := _start_time(at)) is None:
         return emit({"part": "not_started", "why": "bad_time"}, out_fd)
@@ -360,7 +360,8 @@ async def run(at: str, run_s: int, hz: int, *, out_fd: int = 2) -> None:
     left = ends_at - time.time()
     if left <= 0:
         return
-    claims = await kv.store().use(_CLAIM_KEY, math.ceil(left) + _CLAIM_MARGIN_S)
+    claim_key = f"{_CLAIM_KEY}:{scope}" if scope else _CLAIM_KEY
+    claims = await kv.store().use(claim_key, math.ceil(left) + _CLAIM_MARGIN_S)
     if claims is None:
         return emit({"part": "not_started", "why": "store_unavailable"}, out_fd)
     if claims != 1:

@@ -18,6 +18,20 @@
   };
   // boot.js attaches its own handlers; these only keep an unused promise from logging a rejection.
   window.__tregBoot.meta.catch(function(){}); window.__tregBoot.me.catch(function(){});
+  // While servers are being replaced, a page from a new one can ask an old one for a build file it
+  // does not have. main.ts removes this once the app's own files have loaded.
+  window.__tregRetry=function(e){
+    var url=e.target&&(e.target.src||e.target.href);
+    if(!url||url.indexOf('/app/ui/')<0) return;
+    removeEventListener('error',window.__tregRetry,true); window.__tregRetry=null;
+    try{
+      var tries=+sessionStorage.getItem('treg-load-retry')||0, wait=[2000,5000,10000][tries];
+      if(!wait) return;
+      sessionStorage.setItem('treg-load-retry',tries+1);
+      setTimeout(function(){ location.reload(); },wait);
+    }catch(_){}
+  };
+  addEventListener('error',window.__tregRetry,true);
   try{ document.documentElement.dataset.theme=localStorage.getItem('treg-theme')||'light'; }catch(e){}
 })();
 </script>

@@ -1,6 +1,6 @@
 """Tool, project, and upstream deny policy shared by call, run, and resource surfaces."""
 
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 import re
 from urllib.parse import unquote, urlsplit
@@ -30,18 +30,36 @@ class AccessPolicyError(Exception):
         self.detail = detail
 
 
-def _tool_allowed(caller: Caller, tool_name: str) -> bool:
-    """Per-member tool ACL: allowed if the member's `tool_access` is unset (NULL = ALL tools) or names
-    this tool. The OWNER is never restricted (the org's authority); admins/members can be."""
-    if caller.role == "owner":
-        return True
-    access = caller.membership.tool_access
-    return access is None or tool_name in access
+_catalog_id: Callable[[str], bool] | None = None
+
+
+def configure_catalog_ids(is_catalog_id: Callable[[str], bool]) -> None:
+    global _catalog_id
+    _catalog_id = is_catalog_id
+
+
+def restricted(caller: Caller) -> bool:
+    return caller.role != "owner" and caller.membership.tool_access is not None
+
+
+def credential_denial(endpoint_id: str) -> str:
+    return (f"you don't have access to the tool {endpoint_id!r} on a saved credential or an end user's "
+            "connection. Ask an admin to register a team tool and grant its name, or use an unrestricted "
+            "caller for an end user's connection.")
+
+
+def is_team_entry(name: str) -> bool:
+    """Catalog IDs and wildcards cannot grant a same-named team tool or skill."""
+    return not name.startswith("catalog:") and ("." not in name or (_catalog_id is not None and not _catalog_id(name)))
+
+
+def team_name_allowed(caller: Caller, name: str) -> bool:
+    return not restricted(caller) or (name in caller.membership.tool_access and is_team_entry(name))
 
 
 def require_tool_access(caller: Caller, tool_name: str) -> None:
     """Gate any use of a tool (proxy call + both run tiers) on the member's tool ACL."""
-    if not _tool_allowed(caller, tool_name):
+    if not team_name_allowed(caller, tool_name):
         raise AccessPolicyError(
             f"you don't have access to the tool {tool_name!r} in this team — an admin can grant it "
             "(dashboard → Team, or `treg org access <you> --tools …`)")
@@ -60,7 +78,7 @@ def _project_allowed(caller: Caller, tool: Tool) -> bool:
 
     NULL `project_access` = the whole org (the default, so nothing changed when projects landed), and a
     tool with NULL `project_id` is ORG-WIDE and always in scope — which is every tool that existed
-    before projects. Owner is never restricted, matching `_tool_allowed`. Pure: `project_access` holds
+    before projects. Owner is never restricted, matching `team_name_allowed`. Pure: `project_access` holds
     project IDs, so this is a set test with no query, even on the proxy's hot path."""
     if caller.role == "owner":
         return True
@@ -83,7 +101,7 @@ def tool_usable(caller: Caller, tool: Tool) -> bool:
     """The two ACL axes compose as AND: the project scope AND the per-tool list must both allow it.
     `project_access=[X]` with `tool_access=NULL` therefore means "every tool in project X, including
     ones added later" — the composition that makes the coarse dial useful on its own."""
-    return _tool_allowed(caller, tool.name) and _project_allowed(caller, tool)
+    return team_name_allowed(caller, tool.name) and _project_allowed(caller, tool)
 
 
 def require_tool_use(caller: Caller, tool: Tool) -> None:

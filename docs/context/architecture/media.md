@@ -66,6 +66,11 @@ modified bytes.
 private no-store caching, no referrer and sandboxing. Only safe raster images, audio and video
 open inline. Other files download as attachments, with unknown or active types forced to binary.
 
+`answer_copy_served` counts bytes accepted by ASGI for a private copy. A complete range that
+covers the entire object counts as `full`. Shorter completed ranges, interrupted transfers and
+storage failures are separate outcomes. The event uses the stored call reference and file index
+(-1 for the whole answer) and a fetcher category. The bearer URL and raw User-Agent stay private.
+
 Up to four background copies per process hold a buffer or a reference to a spool. With the
 archive bucket configured, each writes a fresh random `hosted-media/call-v1/` object before
 publishing the row. Uploads above 8 MiB use multipart PUT. Reads fetch at most 4 MiB per GET.

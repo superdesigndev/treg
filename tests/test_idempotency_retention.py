@@ -1,4 +1,5 @@
 """Global retention without breaking live paid-response replay."""
+from collections import deque
 from contextlib import asynccontextmanager
 
 import pytest
@@ -718,7 +719,7 @@ async def test_an_erasure_while_the_trim_runs_is_never_undone(clients, platform_
     async def erase_then_lock(db, hashes):
         async with session_maker() as other:
             row = await other.get(IdempotentCall, row_id)
-            assert await idempotency.erase_replays(other, row.org_id, [row.call_ref]) == 1
+            assert await idempotency.erase_replays(other, row.org_id, [row.call_ref]) == (1, deque())
             await other.commit()
         return await real(db, hashes)
     monkeypatch.setattr(archive, "lock_keys_for_share", erase_then_lock)
