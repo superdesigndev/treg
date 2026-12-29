@@ -245,6 +245,7 @@ async def meta(response: Response) -> dict:
             # them nothing when they would only answer 404. Per-team access is still probed.
             "hub": bool(s.hub_enabled),
             "daily_free": daily_free.offered_to_everyone(),
+            "promo_grant_micro": s.promo_grant_micro,
             # Providers this deployment paused (TREG_PAUSED_PROVIDERS), with the message to show.
             "paused_providers": oauth_providers.paused_listing(),
             # Config only, no database: lets the top-bar referral entry name the reward on every page

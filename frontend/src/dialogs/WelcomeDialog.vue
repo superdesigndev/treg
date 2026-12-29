@@ -15,10 +15,10 @@ export default { components: { BrandMark, PeelSticker, TregAgentPicker, TregSetu
             <div v-if="welcome.campaignMicro" class="welcome-campaign">{{money(welcome.campaignMicro)}} free credit from your link was added to your team.</div>
             <div v-else-if="signupCredit==='withheld'" class="welcome-campaign held">No signup credit was added to this account. Add credit on the team's Billing tab to make calls, or write to dev@treg.to if you think this is a mistake.</div>
             <peel-sticker v-if="dailyFree" class="welcome-free" label="See how free calls work" @peeled="track('onboarding_free_peeled')">
-              <p>{{billing && billing.balance_micro>0 ? money(billing.balance_micro)+' + free calls, on us' : 'Free calls, on us'}}</p>
+              <p>{{welcomeCreditMicro>0 ? money(welcomeCreditMicro)+' + free calls, on us' : 'Free calls, on us'}}</p>
               <span>Peel to see how it works.</span>
               <template #under>
-                <template v-if="billing && billing.balance_micro>0"><p>{{money(billing.balance_micro)}} is for paid calls</p><span>Free calls refill every day at midnight UTC.</span></template>
+                <template v-if="welcomeCreditMicro>0"><p>{{money(welcomeCreditMicro)}} is for paid calls</p><span>Free calls refill every day at midnight UTC.</span></template>
                 <template v-else><p>Refills at midnight UTC</p><span>Each team gets a daily batch of free calls.</span></template>
               </template>
             </peel-sticker>

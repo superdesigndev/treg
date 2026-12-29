@@ -1,6 +1,7 @@
 import * as TregAgentSetup from '../agent-setup/data'
 
 export default {
+welcomeCreditMicro(){ return Math.min(this.billing?.balance_micro||0, this.welcome.campaignMicro||this.meta.promo_grant_micro||0); },
 // Getting started: the agent picker and the per-agent setup line
     welcomeAgents(){ return TregAgentSetup.agents; },
 welcomeMoreAgents(){ return TregAgentSetup.moreAgents; },
