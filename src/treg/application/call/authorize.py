@@ -268,6 +268,7 @@ async def check_saved_access(caller: Caller, db, rest: str, *, catalog_only: boo
     denied = AuthorizationFailed("tool_access_denied", status_code=403,
                                  detail="You no longer have access to this tool. Ask a team admin for access.")
     try:
+        own_checked = False
         if not catalog_only:
             try:
                 target = await _resolve_call(rest, caller, db)
@@ -276,7 +277,9 @@ async def check_saved_access(caller: Caller, db, rest: str, *, catalog_only: boo
                     raise
             else:
                 check_tool_use(caller, target.tool)
-                return
+                if not replay_metered:
+                    return
+                own_checked = True
         ep = _catalog_endpoint_for(rest)
         if ep is None and not catalog_only:
             found = vendor_path_endpoint(rest, method, QueryValues(query))
@@ -286,6 +289,8 @@ async def check_saved_access(caller: Caller, db, rest: str, *, catalog_only: boo
         if ep is None:
             if (not catalog_only and _allow_hub
                     and await _check_hub_saved_access(caller, db, rest, end_user=end_user, replay=replay)):
+                return
+            if own_checked:
                 return
             raise denied
         route = None

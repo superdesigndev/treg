@@ -642,6 +642,24 @@ async def test_hub_replay_reauthorizes_executed_steps_only_not_skipped_dependenc
     assert revoked.status_code == 403 and revoked.headers.get("x-treg-error-code") == "tool_access_denied"
 
 
+async def test_vendor_path_platform_replay_requires_catalog_grant_after_late_own_tool(env):
+    await _set(env, [EP])
+    headers = {"Idempotency-Key": "vendor-path-late-tool-1"}
+    first = await env.member.get("/call/hunter/email-finder", params=NAME, headers=headers)
+    assert first.status_code == 200, first.text
+
+    # Register an own tool named "hunter" afterward and swap the caller's grant from EP to only "hunter".
+    await _register(env, name="hunter", base="https://api.hunter.io/v2")
+    await _set(env, ["hunter"])
+    revoked = await env.member.get("/call/hunter/email-finder", params=NAME, headers=headers)
+    assert revoked.status_code == 403 and revoked.headers.get("x-treg-error-code") == "tool_access_denied"
+
+    # Holding both the own tool and the catalog grant still replays the saved platform answer.
+    await _set(env, ["hunter", EP])
+    allowed = await env.member.get("/call/hunter/email-finder", params=NAME, headers=headers)
+    assert allowed.status_code == 200 and allowed.json() == first.json()
+
+
 async def test_routed_pending_kept_replay_rechecks_kept_contributor(env):
     headers = {"Idempotency-Key": "pending-kept-1"}
     await _set(env, [EP, OTHER])
