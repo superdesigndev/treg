@@ -4,9 +4,9 @@
 #
 # Billing: credit plans; one call costs the credits on the portal's rate card, charged when the job
 # completes with an answer. A sold-out stay and a flight search with no flights are answers and are
-# charged, and so is a hotel the site does not list: it ends `completed` with outcome no_data and
-# error_category not_matched. A listed hotel the site will not sell (not_bookable) ends the same way
-# but is free: hence bill.free_when. A job that ends `failed` is free.
+# charged, and so is a hotel the site does not list (error_category not_matched) or lists but will
+# not sell (not_bookable): both end `completed` with outcome no_data. A job that ends `failed` is
+# free.
 #
 # Auth: X-API-Key header. A self-serve key (gsk_…) authenticates every surface; GET
 # /scraper/usage/ is free, never counted, and answers 401 to an invalid key.
@@ -18,10 +18,9 @@ source:
 limits: "Free plan 5 calls a minute; Hobby 10/min; Standard 30/min; Growth 60/min. The flight API's per-minute window is counted separately from the hotel API's. Polling is free and uncounted."
 pricing_url: https://scrapeguys.com/pricing
 defaults:
-  provenance: {source: docs, source_url: 'https://api.scrapeguys.com/portal/rates', checked: '2026-12-27', confidence: documented}
+  provenance: {source: docs, source_url: 'https://api.scrapeguys.com/portal/rates', checked: '2026-12-29', confidence: documented}
   bill:
     miss: charged
-    free_when: {path: response.error_category, op: equals, value: not_bookable}
 proposed_capabilities:
   google.flights.search: "Search live flight fares for a route and date, with per-segment detail"
   web.hotel.rates: "Get one hotel's live room rates on one booking site for a stay"
@@ -115,7 +114,7 @@ endpoints:
       note: "The job answer carries origin_hotel_name, the OTA's own name for the property it priced; read it to confirm the match. A hotel the OTA does not list ends completed with error_category not_matched and no rooms, and is billed."
     test_request:
       body: {ota: "agoda", hotel_name: "The Taj Mahal Palace", city: "Mumbai", check_in: "2027-03-15", check_out: "2027-03-16", adults: 2, rooms: 1}
-    price: {value: '4', currency: credit, per: 1, unit: call, note: "A sold-out stay and a hotel that is not found (not_matched) are answers and are billed; a hotel the site will not sell (not_bookable) and a failed job are free."}
+    price: {value: '4', currency: credit, per: 1, unit: call, note: "A sold-out stay, a hotel that is not found (not_matched) and a hotel the site lists but will not sell (not_bookable) are answers and are billed; a failed job is free."}
     miss:
       when:
         any:
@@ -181,7 +180,7 @@ endpoints:
       note: "The same job as the rates tool with a smaller answer: cheapest_room.price is one room, one night, taxes and fees included; multiply by rooms and nights for the stay."
     test_request:
       body: {ota: "agoda", hotel_name: "The Taj Mahal Palace", city: "Mumbai", check_in: "2027-03-15", check_out: "2027-03-16", adults: 2}
-    price: {value: '3', currency: credit, per: 1, unit: call, note: "Billed like the rates tool: a sold-out stay and a hotel that is not found (not_matched) are billed; a hotel the site will not sell (not_bookable) and a failed job are free."}
+    price: {value: '3', currency: credit, per: 1, unit: call, note: "Billed like the rates tool: a sold-out stay, a hotel that is not found (not_matched) and a hotel the site lists but will not sell (not_bookable) are billed; a failed job is free."}
     miss:
       when:
         any:
