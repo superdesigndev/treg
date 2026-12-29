@@ -36,7 +36,9 @@ FACTORS: dict[str, tuple[str, ...]] = {
     "price_units": ("control", "per_1k"),
     "mcp_get_siblings": ("control", "cap_10"),
     "mcp_media_lift": ("control", "lift"),
+    "mcp_routed_list_template": ("control", "output_only"),
     "public_skill": ("control", "hidden"),
+    "skill_pick": ("phrases", "task"),
 }
 
 

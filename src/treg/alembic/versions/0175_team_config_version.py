@@ -1,8 +1,8 @@
 """teamconfigversion: a number that moves with a team's setup
 
-Revision ID: 0174
-Revises: 0172
-Create Date: 2026-12-28
+Revision ID: 0175
+Revises: 0174
+Create Date: 2026-12-29
 
 One small row per team whose tools, credentials, capability pins or deny rules ever changed, and row
 0 for a change that names no single team (docs/context/architecture/multi-tenancy.md, "The team
@@ -19,8 +19,8 @@ from collections.abc import Sequence
 import sqlalchemy as sa
 from alembic import op
 
-revision: str = "0174"
-down_revision: str | Sequence[str] | None = "0172"
+revision: str = "0175"
+down_revision: str | Sequence[str] | None = "0174"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

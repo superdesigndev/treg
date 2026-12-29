@@ -212,9 +212,11 @@ number) stays in treg's account, so calls on it keep using rung 4 after you conn
 rates a catalog call after you have used the result. Invitations go to direct catalog calls served
 on treg's own platform key and to routed calls; sampled calls print an invitation on stderr.
 Own-key catalog calls can still be reviewed uninvited. When the result was partly or not useful,
-`--rows 2/email:wrong,5:missing` names the 0-based rows you found wrong (binary CLI). `not_sure` is fine when you cannot tell. The optional reason is
-1-200 characters after trimming. Omit private data and raw payloads. Use `feedback` for anything confusing or wrong, then keep going
-with the task. The receipt contains `review_id` and `status` (`received` or `already_reviewed`).
+`--rows 2/email:wrong,5:missing` names the 0-based rows you found wrong (binary CLI). `not_sure` is
+fine when you cannot tell. For the optional reason, the registry trims whitespace, rejects blank
+text and keeps up to 200 characters. Omit private data and raw payloads. Use `feedback` for anything
+confusing or wrong, then keep going with the task. The receipt contains `review_id` and `status`
+(`received` or `already_reviewed`).
 If the call record is not written yet, retry shortly with the same call ID.
 
 ## Mark a result you checked
@@ -225,8 +227,9 @@ you found wrong, or confirmed right, in a call's result once you know. Each item
 verdict of `correct`, `wrong`, `stale`, `wrong_entity`, `missing`, `irrelevant`, `duplicate` or
 `other`: `treg mark CALL_ID 2/email:wrong --basis bounced --checked 10`.
 `--checked N` says how many rows you looked at, `--evidence ID` names the call that showed it (a
-verify call), `--note` adds a private note and `--replaces MARK_ID` corrects an earlier mark (no
-items withdraws it). Marks are private and never change charges. The receipt contains `mark_id`
+verify call), `--note` adds a private note (the registry keeps up to 500 characters) and
+`--replaces MARK_ID` corrects an earlier mark. Omit all items to withdraw it. Marks are private
+and never change charges. The receipt contains `mark_id`
 and `status` (`received` or `already_received`). The binary CLI has this command; with the
 Python CLI, POST the same fields to `/marks` (see `/feedback.md`).
 

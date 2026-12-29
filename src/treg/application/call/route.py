@@ -93,10 +93,10 @@ The parent's audit row names the child whose answer the caller received
 read with `archive.load_terminal_responses`; the polls' own rows carry no archive link), an
 upgrade's own served child `:u:r<m>`, under a merge the answer whose body is `raw` (not
 `served_by`, the first contributor). It names a child only when that child's body is the `raw`
-returned: a miss or failure names none, nor does an answer the router wrote itself (a declared-miss
-status, a failed async task, a non-JSON body: `raw` is `{}`), nor an answer over `SERVED_CHECK_MAX`
-(not checked, to keep the call path's cost bounded), nor an answer whose value the re-serialized
-`raw` changes (a float past 15 significant digits, a repeated key), nor a pending call's submission
+returned, including a provider's own miss body. A failure or miss without a body names none,
+nor does an answer the router wrote itself (a declared-miss status, a failed async task, a non-JSON
+body), nor an answer over `SERVED_CHECK_MAX`, nor one whose JSON value the router cannot verify
+after re-serialization (a rounded number, a repeated key), nor a pending call's submission
 ticket (the answer later filed under that ref is not what was delivered), nor an answer an overflow
 aggregator served (its row shares the child's ref with the direct attempt's). So NULL means no
 usable link was recorded, not that no answer was served; rows written before 0127 are NULL too.
@@ -1709,10 +1709,9 @@ def _child_input(parent, ep: dict, query: dict[str, str], body: dict,
 # A routed call parses each child's answer, so it holds the whole of it, as settlement does: an
 # anonymous or own-key child would otherwise stream any size into memory.
 ROUTED_BODY_MAX = 8 * 1024 * 1024
-# The largest answer the router checks before linking it (`_delivered_as_received`). The check
-# parses the body again on the request path; past this size it would cost more than a millisecond
-# of event-loop time, so a larger answer is served exactly as before and simply not linked.
-SERVED_CHECK_MAX = 64 * 1024
+# The stdlib JSON parser holds the GIL, so a thread would still pause the event loop.
+# Keep this inline check well below archive_max_body_bytes. Larger answers go unlinked.
+SERVED_CHECK_MAX = 256 * 1024
 
 
 class _ChildTooLarge(Exception):
@@ -2046,6 +2045,18 @@ def _variant_verify(decision: RuleDecision, options: RouteOptions) -> None:
         options.verify_accept = verify == "strict"
 
 
+def _async_wait_remaining_s(root: CallContext) -> float | None:
+    budget_s = root.input.options.routed_async_wait_budget_s
+    if budget_s is None or root.routed_async_wait_started is None:
+        return None
+    return max(0.0, budget_s - (time.monotonic() - root.routed_async_wait_started))
+
+
+def _async_budget_exhausted(root: CallContext) -> bool:
+    remaining = _async_wait_remaining_s(root)
+    return remaining is not None and remaining < async_bridge.MIN_POLL_INTERVAL_S
+
+
 async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_header, upstream_client: httpx.AsyncClient,
                       execute_child, pending: list, *, tried: list[Attempt]) -> tuple[UpstreamResponse, int]:
     try:
@@ -2330,6 +2341,7 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
             ordered_on = route_quality.variant_slice(plan.variant)
         except Exception:  # a bad number keeps the price order
             log.warning("route quality ordering failed", exc_info=True)
+    root = parent.routed_root or parent
     while queue:
         if options.verify_strict and len(checks) > MAX_WEAK_FALLBACKS:
             break   # the last check this call may make did not end it: what passed so far is the answer
@@ -2376,13 +2388,21 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
             if out_of_errors():
                 break
             continue
+        descriptor = cand.endpoint.get("async")
+        if descriptor and _async_budget_exhausted(root) and any(t.outcome != "skipped" for t in tried):
+            root.routed_budget_exhausted = True
+            root.routed_async_skipped_budget += 1
+            tried.append(Attempt(cand.endpoint["id"], cand.endpoint["provider"], "skipped", None, 0,
+                                 "async wait budget exhausted"))
+            not_sent.add(id(tried[-1]))
+            continue
         # A filter the caller sent that this adapter never mentions is silently NOT applied - say so
         # on the attempt. Computed at planning time, where it also ranks the candidate down.
         ignored = cand.ignored
         remaining = max(0, options.max_cost_micro - spent - checks_held) if options.max_cost_micro is not None else None
         child = CallContext(input=_child_input(parent, cand.endpoint, query, body, remaining), call_ref=f"{parent.call_ref}:r{n}",
                             meta=parent.meta, deferred_settles=None if sponsored else pending,
-                            routed_allowance=parent.routed_allowance, routed_root=parent.routed_root or parent,
+                            routed_allowance=parent.routed_allowance, routed_root=root,
                             quota_admissions=parent.quota_admissions,
                             quota_pending=parent.quota_pending)
         asked.append((cand.endpoint["provider"], _attempt(child, cand.tier)))
@@ -2549,7 +2569,8 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
         _note_health(cand, child, failed=failed, team=failed_team,
                      slow=bound_s is not None and loop.time() - started >= bound_s / 2)
         charged = int(_header(response, "X-Treg-Cost-Micro") or 0)
-        descriptor = cand.endpoint.get("async")
+        if descriptor and parent.routed_root is None:
+            root.routed_final_async_polls = 0
         async_outcome = ""
         if (descriptor and 200 <= response.status < 300
                 and not _finished_on_submission(descriptor, raw)):
@@ -2557,12 +2578,13 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
             reserved = charged
             poll_rule = descriptor.get("poll") or {}
             poll_ep = catalog_store.load().by_id.get(poll_rule.get("endpoint"))
-            root = parent.routed_root or parent
 
             # The bridge awaits every poll in this iteration; the defaults pin this iteration's values.
             async def poll_task(task_id: str, poll_number: int, *, poll_ep=poll_ep, poll_rule=poll_rule,
-                                remaining=remaining, child=child, root=root):
+                                remaining=remaining, child=child):
                 root.routed_async_polls += 1
+                if parent.routed_root is None:
+                    root.routed_final_async_polls = poll_number
                 if poll_ep is None:
                     raise RuntimeError(f"async poll endpoint {poll_rule.get('endpoint')!r} is not catalogued")
                 query, document = asynctasks_rules.poll_inputs(poll_rule.get("param") or {"name": "id"}, task_id)
@@ -2577,13 +2599,11 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
                 return poll_response, await _read(poll_response)
 
             wait_timeout_s = ROUTED_ASYNC_WAIT_SECONDS
-            budget_s = root.input.options.routed_async_wait_budget_s
-            if budget_s is not None and root.routed_async_wait_started is not None:
-                remaining_s = max(0.0, budget_s - (time.monotonic() - root.routed_async_wait_started))
+            if (remaining_s := _async_wait_remaining_s(root)) is not None:
                 wait_timeout_s = min(ROUTED_ASYNC_WAIT_SECONDS, remaining_s)
             waited = await async_bridge.await_terminal(
                 descriptor, kickoff_raw, poll_task, timeout_s=wait_timeout_s)
-            if budget_s is not None and wait_timeout_s < ROUTED_ASYNC_WAIT_SECONDS and waited.outcome == "pending":
+            if wait_timeout_s < ROUTED_ASYNC_WAIT_SECONDS and waited.outcome == "pending":
                 root.routed_budget_exhausted = True
             # Once submission produced a task id, only a declared terminal provider status can
             # permit waterfall fallback.  A bridge error with an id is still an uncertain live
@@ -3045,11 +3065,14 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
             free_stop = "free_call_max" if stop else "free_call_limit" if sponsor_refusals else ""
             if free_stop == "free_call_limit":
                 stop = _free_limit_stop(ep, sponsor_refusals[0], tried)
+            verification = None
+            if options.verify:
+                verification = failed_checks[-1] if failed_checks else _unchecked("no_hit")
+                _note_verification(parent, verification)
             body_out = {"output": _empty_output(plan.contract), "raw": None,
                         "_treg": {"served_by": None, "outcome": "miss", "tried": [t.view() for t in tried], "charged_micro": spent,
                                   **({"incomplete": True} if incomplete else {}),
-                                  **({"verification": failed_checks[-1] if failed_checks else _unchecked("no_hit")}
-                                     if options.verify else {}),
+                                  **({"verification": verification} if verification is not None else {}),
                                   **({"capped": True} if cost_capped else {}),
                                   **stop,
                                   **hop_note,
@@ -3161,17 +3184,17 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
                                                         upstream_client, len(checks) + 1, person,
                                                         own_key=cand.tier == "credential")
             spent += check_cost
-        if verification["checked"]:
+        if verification["checked"] and not verification.get("pending"):
             advice = ""   # the verdict answers what the advice suggests
-            if (check.disagree_advice and output.get("verified") is True and not verification.get("pending")
-                    and verification["verdict"] != "valid"):
+            if check.disagree_advice and output.get("verified") is True and verification["verdict"] != "valid":
                 advice = check.disagree_advice   # the check wins; say so where the claim is read
                 advice_locked = True
-        elif check.skip_advice and verification["reason"] == check.skip_reason:
+        elif check.skip_advice and verification.get("reason") == check.skip_reason:
             advice = check.skip_advice   # the caller asked; say why this hit was not checked
             advice_locked = True
     elif options.verify:
         verification = _unchecked("no_hit")   # a miss is never checked; say why
+    _note_verification(parent, verification)
     marked = marks(output, winner_outcome)
     domain_match = marked.get("domain_match")
     if (domain_match is False and plan.contract.advice_domain_mismatch and not advice_locked):
@@ -3295,6 +3318,12 @@ def _unchecked(reason: str) -> dict:
     return {"verdict": "unknown", "checked": False, "served_by": None, "cost_micro": 0, "reason": reason}
 
 
+def _note_verification(parent: CallContext, verification: dict | None) -> None:
+    if parent.routed_root is None and verification is not None:
+        parent.routed_check_pending = bool(verification.get("pending"))
+        parent.routed_check_reason = verification.get("reason")
+
+
 def _check_key(check, output: dict) -> str:
     """One spelling per checked value, so two ways of writing a number are one check."""
     value = output.get(check.field)
@@ -3324,6 +3353,10 @@ async def _run_check(parent: CallContext, check, output: dict, remaining: int | 
     first, its limits and access rules apply, and a failure costs the find nothing: no check ran.
     In enforce mode a check refused for the opt-out list ends the find (`_ended_by_opt_out`);
     `own_key` says the find ran on the team's own key."""
+    root = parent.routed_root or parent
+    if _async_budget_exhausted(root):
+        root.routed_budget_exhausted = True
+        return _unchecked("budget_exhausted"), 0
     cat = catalog_store.load()
     ep = cat.by_id.get(check.endpoint)
     value = output.get(check.field)
@@ -3376,7 +3409,7 @@ async def _run_check(parent: CallContext, check, output: dict, remaining: int | 
                                  call_ref=f"{parent.call_ref}:v{nth if nth > 1 else ''}", meta=parent.meta,
                                  deferred_settles=pending,
                                  routed_allowance=parent.routed_allowance,
-                                 routed_root=parent.routed_root or parent,
+                                 routed_root=root,
                                  quota_admissions=parent.quota_admissions,
                                  quota_pending=parent.quota_pending))
     before = len(pending)
@@ -3609,29 +3642,57 @@ def _note_call(parent: CallContext, plan: Plan, cand: Candidate, child: CallCont
     _summarize(parent, route_rule=route)
 
 
-class _DuplicateKey(ValueError):
+class _Inexact(ValueError):
     pass
 
 
 def _unique_keys(pairs: list) -> dict:
-    keys = [k for k, _ in pairs]
-    if len(set(keys)) != len(keys):
-        raise _DuplicateKey(keys)
-    return dict(pairs)
+    out = dict(pairs)
+    if len(out) != len(pairs):
+        raise _Inexact("duplicate key")
+    return out
+
+
+def _exact_float(text: str) -> float:
+    value = float(text)
+    if not math.isfinite(value):
+        raise _Inexact("non-finite number")
+    spelling = repr(value)
+    if spelling != text and Decimal(spelling) != Decimal(text):
+        raise _Inexact("rounded number")
+    return value
+
+
+def _no_constant(text: str):
+    raise _Inexact(text)
+
+
+def _same_json(received, doc) -> bool:
+    """Python equality alone treats true as 1 and false as 0, even inside containers."""
+    kind = type(received)
+    if kind is not type(doc):
+        return False
+    if kind is dict:
+        if len(received) != len(doc):
+            return False
+        for key, value in received.items():
+            if key not in doc or not _same_json(value, doc[key]):
+                return False
+        return True
+    if kind is list:
+        return len(received) == len(doc) and all(map(_same_json, received, doc))
+    return received == doc
 
 
 def _delivered_as_received(raw: bytes, doc) -> bool:
-    """Whether the `raw` this call delivers (`doc` serialized again by `_json`) has the same value
-    as the provider's bytes, read exactly: numbers as Decimal, any encoding `json.loads` accepts,
-    and no repeated key (parsing keeps only the last). A float past 15 significant digits
-    (`9007199254740993.0` comes back `...992.0`), an overflow (`1e400` as `Infinity`) or a dropped
-    duplicate fails it. Only then does an archived copy of these bytes stand for what the caller
-    received (`CallRecord.served_content_hash`). Never raises: anything it cannot decide is False,
-    which costs the link, never the call."""
+    """Only link a child whose JSON survives delivery as `raw`. `child_outcome` supplies a
+    json.loads tree and `_json` writes floats with repr, so check that spelling as we parse."""
     try:
-        received = json.loads(raw, parse_float=Decimal, object_pairs_hook=_unique_keys)
-        delivered = json.loads(jsontext.dumps_bytes(doc, separators=(",", ":")), parse_float=Decimal)
-        return bool(received == delivered)
+        # json.loads(bytes) uses surrogatepass. Invalid literal surrogates can merge when escaped.
+        text = raw.decode(json.detect_encoding(raw))
+        received = json.loads(text, parse_float=_exact_float, parse_constant=_no_constant,
+                              object_pairs_hook=_unique_keys)
+        return _same_json(received, doc)
     except Exception:  # noqa: BLE001 - an undecidable body only loses its link
         return False
 

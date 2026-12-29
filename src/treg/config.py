@@ -580,7 +580,7 @@ class Settings(BaseSettings):
 
     # Keep each team's tools, credential metadata, pins and deny rules in memory, checked against the
     # team's version row on every call (multi-tenancy.md, "The team snapshot"). Turn it on only once
-    # every running process, workers and scheduled jobs included, moves the version (alembic 0174 or
+    # every running process, workers and scheduled jobs included, moves the version (alembic 0175 or
     # later), and off before one that does not runs again: deploy.md, "The team snapshot".
     team_config_cache: bool = False
 
@@ -1246,10 +1246,19 @@ class Settings(BaseSettings):
     old_calls_user: str = ""
     old_calls_password: str = ""
     old_calls_after_days: int = 0
+    # Where `treg-worker catalog stats` counts calls: this database, or the ClickHouse of
+    # `old_calls_url`. `compare` keeps counting here and prints how the other differs.
+    catalog_stats_source: Literal["postgres", "compare", "clickhouse"] = "postgres"
+    # Likewise where `treg-worker usage rollup` reads the calls it adds up.
+    usage_rollup_source: Literal["postgres", "clickhouse"] = "postgres"
 
     @model_validator(mode="after")
     def _old_calls_configuration(self):
         if not self.old_calls_url:
+            if self.catalog_stats_source != "postgres":
+                raise ValueError("catalog_stats_source needs old_calls_url")
+            if self.usage_rollup_source != "postgres":
+                raise ValueError("usage_rollup_source needs old_calls_url")
             if self.old_calls_after_days:
                 raise ValueError("old_calls_after_days needs old_calls_url")
             return self
@@ -1542,6 +1551,10 @@ class Settings(BaseSettings):
     # its capability needs, so the two never share a consent screen.
     google_client_id: str = ""
     google_client_secret: str = ""
+    # Offer Google One Tap on the homepage to signed-out desktop visitors in the `test` arm of the
+    # PostHog flag `google-one-tap`. The client above must list <public_url> as an authorized
+    # JavaScript origin first; without it Google shows no prompt.
+    google_one_tap: bool = False
     # Product analytics (dashboard onboarding + Try-it). Empty key = OFF, so self-hosted treg instances
     # send nothing — only a deployment that sets TREG_POSTHOG_KEY reports. The key is a PUBLIC posthog
     # ingestion key (safe to expose to the browser); host defaults to EU cloud.
@@ -1594,6 +1607,7 @@ class Settings(BaseSettings):
     hint_event_sample_percent: float = Field(default=1.0, ge=0, le=100)
     # The share of successful `mcp_balance_called` events sent; refusals and errors stay in full.
     mcp_balance_event_sample_percent: float = Field(default=1.0, ge=0, le=100)
+    mcp_answer_rendered_sample_percent: float = Field(default=1.0, ge=0, le=100)
     # Call events (call_events.py, docs/context/architecture/call-events.md): one structured,
     # pseudonymous event per catalog call, POSTed in batches to an HTTP stream (a Cloudflare
     # Pipelines stream writing an Iceberg table). OFF unless the URL and the HMAC secret are both

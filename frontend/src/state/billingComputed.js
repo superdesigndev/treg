@@ -1,4 +1,5 @@
 export default {
+dailyFree(){ return !!this.meta.daily_free && this.signupCredit!=='withheld'; },
 // The account got no signup credit and the team in view has nothing to spend. Read from the balance
 // the page already loads, so a top-up or a funded team ends it; unknown (no balance read) is false.
 signupCreditHeld(){ return this.signupCredit==='withheld' && !!this.billing && this.billing.org_id===this.activeOrgId && !(this.billing.balance_micro>0); },

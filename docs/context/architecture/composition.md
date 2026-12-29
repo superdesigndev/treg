@@ -83,8 +83,13 @@ operator serving the raw ASGI app must run the upgrade command on every release.
 - `infra.money_trace_runner` runs on every role regardless of analytics settings; it stops after
   money-producing background work drains. Its records are defined in
   [data-model](data-model.md#product-analytics-writer-analyticspy).
-- `infra.loop_stall` runs in every web worker's lifespan. The loop only stamps a heartbeat and,
-  when a beat comes `STALL_SECONDS` after the last, queues that gap: every such gap is one
+- Each web worker collects and freezes the startup heap just before serving, so full collections
+  skip long-lived startup objects. Only the lifespan that froze it unfreezes it on exit.
+  Freezing again while serving would also pin objects created by requests.
+- `infra.loop_stall` starts after that collection. Once a minute per worker, `loop_lag` reports the
+  longest delay beyond the heartbeat interval (`max_lag_ms`), the number of delays over 100 ms
+  (`over_100ms`), and the count and longest duration of generation-2 collections (`full_gc_count`,
+  `max_gc_ms`). The loop also queues each gap of at least `STALL_SECONDS` between beats as one
   `loop_stall_end`, measured on the loop's own clock (the stall plus at most one heartbeat), even
   when nothing saw it in progress. A daemon thread writes `loop_stall` with the loop thread's stack
   once the stamp is `STALL_SECONDS` old. Lines go straight to the stderr descriptor, not through
@@ -92,20 +97,24 @@ operator serving the raw ASGI app must run the upgrade command on every release.
   interpreter shutdown need. It does not use the process-wide faulthandler timer. A watcher that
   woke late (C code held the GIL) marks its stack `stack_reliable: false`. It never raises into
   startup or shutdown.
-- `infra.process_memory` writes one `process_memory` line per web worker and minute, on Linux only.
+- The main and sponsored services both meter [CPU by kind of request](org-traffic.md#cpu-by-kind-of-request)
+  when `TREG_REQUEST_CPU_LOG` is on. Both need `RequestCpuMiddleware` to attribute work to requests.
+- On Linux, `infra.process_memory` writes one `process_memory` line per minute for each worker of
+  both services.
   `rss_mb` rising with `malloc_used_mb` or `python_blocks` means the process still holds the memory;
   rising with `malloc_free_mb` means it was freed and glibc kept it. Python's small objects have
   their own allocator, so they show in `python_blocks`, not in the `malloc_*` fields.
-- `infra.stack_sample` says which code uses the event loop's CPU, on one web worker of the fleet, for
+- `infra.stack_sample` says which code uses the event loop's CPU, on one worker per service, for
   at most `MAX_RUN_S`. It is off, and not even imported, while `TREG_STACK_SAMPLE_AT` (a UTC start
   time) is empty; `TREG_STACK_SAMPLE_S` and `TREG_STACK_SAMPLE_HZ` can only shorten the run or lower
   `MAX_HZ`. It never starts on the control role or without `TREG_KV_URL`.
-  - One run at a time: at the start time, or when it starts inside the window, each worker asks the
-    shared store once, and only the first use of `_CLAIM_KEY` samples. A store that does not answer
+  - At the start time, or when it starts inside the window, each worker asks the shared store once.
+    Only the first worker to use each key samples. The main service uses `_CLAIM_KEY` and the sponsored
+    service appends `:sponsored` so the two can sample independently. A store that does not answer
     starts nobody. The claim lasts until the window ends and is not given back: if the sampling worker
     is replaced, no other takes over, and a run with another start time must begin after the window.
     A worker that does not sample says why in one `not_started` line (`already_claimed` for the rest
-    of the fleet).
+    of that service).
   - It ends at the window's end, when its own CPU passes `COST_LIMIT` of the time it has run, or at
     shutdown. The loop and the sampler's thread both check the limits. To end it early, replace the
     worker; clearing the setting only matters to workers that start later. Stopping clears the timer,

@@ -77,7 +77,7 @@ sources:
   - src/treg/alembic/versions/0169_call_record_swap.py
   - src/treg/alembic/versions/0171_org_first_free_call_at.py
   - src/treg/alembic/versions/0172_endpoint_refusals.py
-  - src/treg/alembic/versions/0174_team_config_version.py
+  - src/treg/alembic/versions/0175_team_config_version.py
   - src/treg/infra/team_config_version.py
   - src/treg/application/call_record_partitions.py
   - src/treg/domain/governance/call_removals.py
@@ -100,8 +100,10 @@ sources:
   - src/treg/alembic/versions/0090_ledgerentry_topup_index.py
   - src/treg/alembic/versions/0095_ledgerentry_grant_index.py
   - src/treg/application/call_usage_rollup.py
+  - src/treg/application/call_usage_rollup_clickhouse.py
   - src/treg/application/call_usage.py
   - tests/test_call_usage_rollup.py
+  - tests/test_call_usage_rollup_clickhouse.py
   - src/treg/timeutil.py
   - src/treg/infra/db.py
   - src/treg/infra/money_timing.py
@@ -121,6 +123,8 @@ sources:
   - tests/test_call_event_quota.py
   - src/treg/mcp.py
   - tests/test_mcp_refusal_and_read_analytics.py
+  - src/treg/application/call_history.py
+  - tests/test_call_history.py
   - src/treg/application/discovery_events.py
   - src/treg/application/output_experiments.py
   - tests/test_output_experiments.py
@@ -158,9 +162,9 @@ Single writers (AGENTS.md lists the money, audit and showcase ones):
 
 | Table(s) | Only writer |
 |---|---|
-| `EndpointDayStat`, `EndpointRefusalHour`, `EndpointStatCursor`, `RoutedCostDay` | `application/catalog_stats.py` (dirty markers: `infra/catalog_stat_dirty.py`) |
+| `EndpointDayStat`, `EndpointRefusalHour`, `EndpointStatCursor`, `RoutedCostDay` | `application/catalog_stats.py`; the cursor also `application/catalog_stats_clickhouse.py` (dirty markers: `infra/catalog_stat_dirty.py`) |
 | `ApiKeySpendDay`, `ApiKeySpendCursor` | `application/key_spend_rollup.py` (`treg-worker spend rollup`) |
-| `CallUsageDay`, `CallUsageCursor` | `application/call_usage_rollup.py` (`treg-worker usage rollup`) |
+| `CallUsageDay`, `CallUsageCursor` | `application/call_usage_rollup.py`, and `application/call_usage_rollup_clickhouse.py` with the calls read from ClickHouse (`treg-worker usage rollup`) |
 | `TagSpendDay`, `TagSpendRollupCursor` | `domain/money/tag_rollup.py`, run by `treg-worker tagspend rollup` ([money](money.md)) |
 | `PeopleSuppression` | `application/suppression.py`, through the staff routes |
 | `TrialUsage` | `domain/governance/trial_usage.py`, driven by the call runtime's trial places ([money](money.md), "Trial pools") |
@@ -169,7 +173,7 @@ Single writers (AGENTS.md lists the money, audit and showcase ones):
 | `OverflowSpend` | `application/call/overflow_budget.py`, the claim and the correction of an overflow attempt; not a balance |
 | `ProviderResource` | `domain/provider_resources.py`, driven by the call runtime; BYOK objects are never written here |
 | `TeamAccount`, `TeamAccountEvent` | `domain/team_accounts.py`, driven by `application/team_accounts.py`, `application/team_account_events.py` and `application/team_account_sweep.py`; rows outlive their team ([team accounts](team-accounts.md)) |
-| `ArenaObservation`, `ArenaObservationDay`, `ArenaInsightState` | `application.arena_insights` |
+| `ArenaInsightState` | nobody: the last published Arena statistics, read by `application.arena_insights` |
 | `ArenaVerificationSnapshot` | `application.arena_verification_insights.publish_snapshot` |
 | `RankingsSnapshot` | `application.rankings.refresh`, replacing the row whole |
 | `AdClickStash` | `application.signup.stash_ad_click` |
@@ -403,7 +407,8 @@ by primary key or a `(created_at, id)` watermark and move counts and cursor in o
 cursor lock is a no-op UPDATE, because SQLite ignores `SELECT ... FOR UPDATE`. A new cursor deletes
 old day rows in the transaction that creates it, so a rebuild never adds to a previous history;
 `CallUsageDay` keeps the rows of days before the new history, which no count reads: they still say who was active then.
-`EndpointDayStat` is the exception, merged into instead, so delete its rows with its cursor. Call usage has no
+`EndpointDayStat` is the exception, merged into instead, so delete its rows with its cursor; counted in
+ClickHouse, its days are replaced whole ([catalog](catalog.md), "Observations"). Call usage has no
 recount: audit is lossy by design. A report reads folded rows and the rows after the cursor in one
 statement, so both halves share a snapshot. With no cursor row (the worker never ran, as on a small
 self-hosted registry) reports aggregate `callrecord` live; with a cursor still catching up they say
@@ -456,13 +461,12 @@ active" can once `callrecord` lets the old rows go. Run it before those rows are
   not `served_by`). It names a child only when that child's body is the `raw` returned, including
   a provider's own miss body. NULL on a miss with no provider body, on a failure, when the
   router wrote `raw` itself (a declared-miss status, a failed async
-  task, a non-JSON body), when re-serializing `raw` changes its value or that cannot be told
-  (`route._delivered_as_received`: the provider's bytes read exactly, numbers as Decimal, in any
-  encoding `json.loads` accepts and with no repeated key, against the delivered `raw` read back; a
-  float past 15 significant digits or a dropped duplicate key fails it, and so does a body the check
-  cannot read, which costs the link, never the call), on an answer over `route.SERVED_CHECK_MAX` (64
-  KiB: the check parses the body again on the request path, so a larger one is served as before and
-  not linked), on a pending 202 (the caller got the submission ticket, not the answer later filed
+  task, a non-JSON body), when `route._delivered_as_received` cannot verify that `raw` preserves
+  the JSON value, or when the answer exceeds `route.SERVED_CHECK_MAX` (256 KiB). The check parses
+  the provider's bytes once more and compares the result with the routed document, including
+  value types. It rejects repeated keys, non-finite numbers and floats whose decimal value would
+  change when written back. An unreadable or oversized body costs only the link.
+  The link is also NULL on a pending 202 (the caller got the submission ticket, not the answer later filed
   under its ref), on an answer an overflow aggregator served (that row shares the child's ref with
   the direct attempt's, so a ref could not name one), on every non-routed row and on rows written
   before 0127, successful ones included: NULL means no usable link was recorded, never that no
@@ -579,8 +583,7 @@ already), as does a PostgreSQL database built from the models, and the code belo
   concurrently on each partition, then attached to an index created `ON ONLY callrecord`.
 - Columns that store a call record id are `bigint`: the rollup cursors (`callusagecursor`,
   `endpointstatcursor`, `shadowcursor`, `webarenacallcursor`, `arenainsightstate` (both cursors),
-  `webarenaseedprogress`, `showcasecursor`) and `shadowpair.call_id`. `arenaobservation.id` is
-  still `integer`; it must be widened before call record ids pass the 32-bit range.
+  `webarenaseedprogress`, `showcasecursor`) and `shadowpair.call_id`.
 
 **Partition upkeep** (`application/call_record_partitions.py`, the only writer of partitions). A
 row whose week has no partition is refused, and the audit writer then drops it and logs an error,
@@ -620,8 +623,8 @@ transaction that writes, after it read the calls: asked before, the table could 
   they really cover, and `/admin/archive` its `hits_since`.
 
 "Connected" and the last call before an account deletion fall back to `CallUsageDay`. Some readers
-only see less for a while: an Arena or Web Arena cursor that starts over (30 days) and the weeks of
-a newly approved Showcase app (4) are short until that many days have passed. A new reader of a long
+only see less for a while: a Web Arena cursor that starts over (30 days) and the weeks of
+a newly approved Showcase app (4; not where its job reads old calls, [showcase](showcase.md)) are short until that many days have passed. A new reader of a long
 window belongs on a rollup.
 
 **The swap** from the plain table. The history is copied first and the tables trade names last,
@@ -925,8 +928,7 @@ A single autocommit statement gets the same with `set_config('synchronous_commit
 It is for transactions whose every row may be lost: the audit batch (`CallRecord`,
 `SearchLog`, `SearchMiss` and its `EndpointStatDirty` markers), the archive's cache recordings
 (`ArchiveKey`, `ArchiveSnapshot`, the zeroed `ArchiveEndpointStat` row), its body prune, demand
-touches and running-total flushes, and the arena observations (`ArenaObservation`,
-`ArenaObservationDay`, `ArenaInsightState`). Each
+touches and running-total flushes. Each
 is already best-effort or recomputed, and a lost one costs a statistic or a cache entry a later
 call makes again.
 
@@ -1053,9 +1055,9 @@ answered (v2 did not run, the caller was rate limited, the judge timed out or fa
 The flags `free_only` and `daily_free_unsupported` describe the request. `daily_free_shown`,
 `daily_free_used_up_shown`, `daily_free_routed_shown` and `daily_free_template_shown` count marked
 rows, exhausted rows, marked routed rows and templates actually using `:free` on the returned page.
-Token-hashed MCP events set `$process_person_profile: false` and `$geoip_disable: true` even when
-grouped, because an OAuth token's digest changes on every refresh and each digest would become a
-person; they therefore carry no team group.
+Token-hashed MCP events set `$process_person_profile: false` and `$geoip_disable: true`. An OAuth
+token's digest changes on every refresh. These events use a plain `team` property when the slug
+is available because PostHog drops group associations on personless events.
 
 **Episode join.** A search, the gets after it and the call it led to join at analysis time: the same
 caller within a time window, where the call's `endpoint_id` or its capability is in the search's
@@ -1098,17 +1100,26 @@ and passes the arms to the view and to `catalog_search_called` / `catalog_get_ca
 one flat `exp_<factor>` property per applicable factor.
 
 Team MCP always strips string `title` annotations from the schemas in `tools/list` and exposes
-`call.response_fields` and its `projection` receipt. The MCP-only output factors are
-`mcp_get_siblings` and `mcp_media_lift`.
+`call.response_fields` and its `projection` receipt. Factors prefixed with `mcp_` apply only to team MCP.
 With `mcp_get_siblings=cap_10`, `catalog_get` reports the full count in `siblings_total` when the
 sibling limit applies, and `catalog_get_called.siblings_count` counts the rows shown.
+`siblings_eligible` says whether the cap would remove any rows, including in control.
 With `mcp_media_lift=lift`, interactive clients can receive [download links](mcp-oauth.md#team-mcp-at-mcp)
 in place of embedded media in a JSON answer.
+With `mcp_routed_list_template=output_only`, [catalog templates](mcp-oauth.md#catalog-requests)
+for routed lists ask `call` for `output` only.
 Team discovery events and `_capture_mcp_event` carry the bearer's assignments when enabled,
-including controls. CLI discovery events omit both MCP-only factors.
+including controls. CLI discovery events omit all MCP-only factors.
 Team `call`, `catalog_search` and `catalog_get` always encode dictionary replies as compact JSON
 text. Discovery events measure `response_bytes` as the compact UTF-8 size of the answer before
 `structuredContent` padding and MCP framing.
+
+`mcp_answer_rendered` measures the complete serialized MCP response before gzip in `payload_bytes`.
+`body_bytes` measures the original answer before lifting files or projecting fields. Both arms check
+`lift_eligible` by client, copy policy, embedded file signature and size before the arm decides delivery.
+Answers of at least 224 KiB, eligible answers, downloads, binary or generated media and errors
+stay in full. Other answers use `TREG_MCP_ANSWER_RENDERED_SAMPLE_PERCENT` (default 1, 100 keeps all),
+keyed by the base call reference. Sum `sample_weight` to estimate counts.
 
 The price factors in `routers/views/prices.py` apply to the CLI and team MCP.
 `routed_price_v2` replaces `routed_price`; enabling both invalidates the configuration. Control
@@ -1130,12 +1141,16 @@ request for the view alone cannot establish exposure: even JSON clients request 
 
 Events that identify a call use `call_ref`.
 
-`mcp_routed_deadline` measures non-replayed team `call` replies for the unqualified
-`treg.people.email.find` ID in the two `mcp_email_deadline_rate` groups (off at zero).
+`mcp_routed_deadline` measures non-replayed team `call` replies for the default order of
+`treg.people.email.find` in the two `mcp_email_deadline_rate` groups (off at zero).
 It records `arm`, `endpoint_id`, `budget_s` (null in control), `elapsed_ms`, `status_code`,
-non-skipped `attempts`, `async_polls`, `route_outcome` and the router's nullable `hit`.
-`budget_exhausted` means a shortened wait returned pending, including a wait that began
-with no time left. The event omits call and task IDs, inputs and answers.
+non-skipped `attempts`, `served_by` (the serving endpoint or null), `route_outcome` and the
+router's nullable `hit`. `async_polls` counts all polls including nested checks.
+`final_async_polls` counts only the last async attempt on the root route.
+`async_skipped_budget` counts async candidates skipped for lack of time.
+`check_pending` and `check_reason` describe the returned verification (false and null
+when absent). `budget_exhausted` means a shortened wait returned pending or the budget
+prevented a new async attempt or check. The event omits call and task IDs, inputs and answers.
 
 `mcp_call_refused` counts preflight and forward refusals by fixed `failure_kind` and recognized
 `variant`. A malformed `call.response_fields` selection has `failure_kind="invalid_projection"`.
@@ -1176,9 +1191,18 @@ in the tool result, with a fixed drop reason when it did not. Rendered `review` 
 events are sampled at `TREG_HINT_EVENT_SAMPLE_PERCENT` (default 1) with `sample_weight`; `mark`,
 `custom` and suppressed (`rendered=false`) events stay in full (`sample_weight = 1.0`).
 
-`mcp_call_result_called` records call history and result reads, including paging. A successful
-read records the authorized result's `call_ref` as `call_id`, even for a lookup by row number.
-Lists, invalid requests, misses and errors record null. The caller's lookup string stays private.
+`mcp_review_submitted` distinguishes `review` from `prior`. Only a new review counts as
+`inserted`. A duplicate is `refused` with `already_reviewed`, and a timeout is an error with
+unknown persistence. The event carries the rating, reason presence and row count without free text.
+
+`mcp_call_result_called` records call history and result reads, including paging, download presence,
+file count, indexes and media classes. Only a successful read records `stored`, `routed` and the
+authorized result's reference as both `call_ref` and `call_id`, even for a lookup by row number.
+When `stored` is false, `call_history.unavailable_reason` maps the note to a fixed category.
+The note and the caller's lookup string stay private. Lists, misses and errors leave these fields
+null. `failure_kind` classifies team, membership and history failures, cancellations and exceptions.
+`http_status` records member refusals, history errors other than a missing call and the two typed
+503 responses. Both fields are null for `not_found`.
 `mcp_alternatives_suggested` records the failed
 catalog `endpoint_id`, its `capability` and `status_code`, plus `suggested_count` and ordered
 `suggested_ids`. Outcomes and reasons use fixed values. These events omit caller argument text,

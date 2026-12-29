@@ -263,6 +263,15 @@ def is_answer_copy(row: Media) -> bool:
     return row.token.startswith(_ANSWER_PREFIX) or (row.object_key or "").startswith(ANSWER_KEY_PREFIX)
 
 
+def answer_reference(token: str) -> tuple[str, int] | None:
+    """Read a stored copy's call reference and file number without its bearer suffix."""
+    match = re.match(r"^a~([0-9a-f]{32})(?:-r([0-9]+))?~~(?:-f([0-9]))?_", token)
+    if not match:
+        return None
+    ref, attempt, index = match.groups()
+    return (f"{ref}:r{attempt}" if attempt else ref, int(index) if index else -1)
+
+
 def answer_url(row: Media) -> str:
     return f"{get_settings().public_url.rstrip('/')}/m/{row.token}{extension_for(row.content_type)}"
 
@@ -396,7 +405,8 @@ def start_answer_copy(*, org_id: int, call_id: str, content_type: str, size: int
             return await keep_answer(org_id=org_id, call_id=call_id, content_type=content_type,
                                      size=upload_size, body=upload_body, ttl_s=ttl_s, index=index)
         except Exception as exc:  # noqa: BLE001 - best effort, never fail the paid call
-            log.warning("answer copy failed reason=%s", object_store.failure_reason(exc))
+            log.warning("answer copy failed reason=%s status=%s size=%s", object_store.failure_reason(exc),
+                        getattr(exc, "status", None), size)
             return None
         finally:
             if extra_release:

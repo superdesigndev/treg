@@ -231,8 +231,9 @@ async def _arena_migrated_record():
     return raw
 
 
-async def test_arena_reads_pruned_migrated_body_without_holding_cursor_connection(clients, r2, monkeypatch):
+async def test_evidence_reads_a_migrated_body_without_holding_a_connection(clients, r2, monkeypatch):
     from treg.application import arena_insights
+    from treg.models import CallRecord
     monkeypatch.setattr(get_settings(), 'archive_body_read_result', 'r2-first')
     raw = await _arena_migrated_record()
     await audit.drain()
@@ -240,36 +241,10 @@ async def test_arena_reads_pruned_migrated_body_without_holding_cursor_connectio
     def no_connections():
         assert all(getattr(e.sync_engine.pool, 'checkedout', lambda: 0)() == 0 for e in db._engines)
     r2.check_io = no_connections
-    assert not await arena_insights.collect_batch()
-    snapshot = await arena_insights.public_snapshot()
-    assert snapshot['rows'][0]['hits'] == 1 and r2.get_calls == 1
-
-
-async def test_arena_discards_evidence_when_another_worker_publishes(clients, r2, monkeypatch):
-    from treg.application import arena_insights
-    monkeypatch.setattr(get_settings(), 'archive_body_read_result', 'r2-first')
-    raw = await _arena_migrated_record()
-    r2.objects[archive.content_hash(raw)] = raw
-    entered, release = asyncio.Event(), asyncio.Event()
-    original = r2.get
-    first = True
-    async def blocked_get(key):
-        nonlocal first
-        if first:
-            first = False
-            entered.set()
-            await release.wait()
-        return await original(key)
-    monkeypatch.setattr(r2, 'get', blocked_get)
-    task = asyncio.create_task(arena_insights.collect_batch())
-    try:
-        await asyncio.wait_for(entered.wait(), 2)
-        assert not await arena_insights.collect_batch()
-        saved = await arena_insights.public_snapshot()
-    finally:
-        release.set()
-    assert await task is True
-    assert await arena_insights.public_snapshot() == saved
+    async with db.session_maker() as s:
+        row = (await s.execute(select(CallRecord))).scalar_one()
+    evidence = await arena_insights._evidence([row])
+    assert evidence[row.id][2] == {'data': {'email': 'found@example.test'}} and r2.get_calls == 1
 
 
 async def test_legacy_initialization_reads_r2_before_write_lock(clients, r2, monkeypatch):
@@ -332,14 +307,18 @@ async def test_legacy_initialization_keeps_db_baseline_when_r2_precompare_times_
         assert (key.ttl_s, key.stable_seen, key.change_seen) == before
 
 
-async def test_arena_worker_owns_object_store_and_flushes_read_events(r2, monkeypatch):
+@pytest.mark.parametrize('failure', [None, 'missing_credentials', 'factory_error', 'sdk_init_error'])
+async def test_asynctasks_worker_archives_and_drains_even_without_r2(r2, monkeypatch, caplog, failure):
     from contextlib import asynccontextmanager
     from types import SimpleNamespace
-    from treg import analytics, worker
-    from treg.application import arena_insights
+    from treg import call_events, worker
+    from treg.application import asynctasks
     from treg.infra import object_store
+
     await db.reset_db()
+    bootstrap.configure_archive_object_store(None)
     steps = []
+
     @asynccontextmanager
     async def opened(settings):
         steps.append('open')
@@ -347,21 +326,50 @@ async def test_arena_worker_owns_object_store_and_flushes_read_events(r2, monkey
             yield r2
         finally:
             steps.append('close')
+
+    def broken():
+        raise RuntimeError('cannot open store')
+
     async def verified():
-        assert archive_bodies._store is r2
-    async def run(**kwargs):
-        assert archive_bodies._store is r2
-        steps.append('run')
-        return {'failed': False}
-    async def flushed():
-        steps.append('flush')
-    monkeypatch.setattr(object_store, 'open_r2', opened)
+        steps.append('verify')
+
+    async def settle(*, limit):
+        assert limit == 7
+        await archive.store_terminal_response('terminal-test', 'tikhub', EP, 200, RAW)
+        steps.append('settle')
+        return asynctasks.TickResult(settled=1)
+
+    async def drained():
+        assert archive_bodies._store is (None if failure else r2)
+        steps.append('drain')
+
+    if failure != 'sdk_init_error':
+        monkeypatch.setattr(object_store, 'open_r2', opened)
     monkeypatch.setattr(db, 'verify_db', verified)
-    monkeypatch.setattr(arena_insights, 'drain', run)
-    monkeypatch.setattr(analytics, 'drain', flushed)
-    assert await worker._arena_insights(SimpleNamespace(max_seconds=1)) == 0
-    assert steps == ['open', 'run', 'flush', 'close']
+    monkeypatch.setattr(asynctasks, 'settle_due', settle)
+    monkeypatch.setattr(call_events, 'drain', drained)
+    if failure == 'missing_credentials':
+        monkeypatch.setattr(get_settings(), 'archive_object_store_secret_access_key', '')
+    elif failure == 'factory_error':
+        monkeypatch.setattr(bootstrap, 'archive_object_store', broken)
+    elif failure == 'sdk_init_error':
+        monkeypatch.setenv('AWS_CHECKSUM_ALGORITHM', 'CRC32')
+
+    assert await worker._asynctasks_settle(SimpleNamespace(limit=7)) == 0
     assert archive_bodies._store is None
+    snapshot, = await snapshots()
+    warnings = [r.getMessage() for r in caplog.records if r.name == 'treg.asynctasks' and r.levelname == 'WARNING']
+    if failure:
+        assert steps == ['verify', 'settle', 'drain']
+        assert snapshot.body_storage == 'db' and snapshot.body == RAW
+        if failure == 'sdk_init_error':
+            assert warnings == ['archive object store unavailable: GenericError']
+        else:
+            assert len(warnings) == 1 and warnings[0].startswith('archive object store unavailable: ')
+    else:
+        assert steps == ['open', 'verify', 'settle', 'drain', 'close']
+        assert snapshot.body_storage == 'both' and r2.objects[snapshot.content_hash] == RAW
+        assert not warnings
 
 
 async def test_a_routine_store_is_sampled_and_carries_its_weight(clients, r2, monkeypatch):
@@ -988,14 +996,14 @@ async def test_obstore_factory_configuration_and_missing_objects(monkeypatch, wr
     from obstore.store import S3Store
     import obstore.store
     from treg.config import Settings
-    captured = {}
+    opened = []
     class Missing(MemoryObstoreSDK):
         async def head_async(self, path):
             raise FileNotFoundError('absent')
         async def get_async(self, path, **kwargs):
             raise FileNotFoundError('absent')
     def factory(bucket, **kwargs):
-        captured.update(kwargs)
+        opened.append(kwargs)
         # Parse config with the real wheel, but perform no network I/O.
         S3Store(bucket, **kwargs)
         return Missing()
@@ -1008,11 +1016,12 @@ async def test_obstore_factory_configuration_and_missing_objects(monkeypatch, wr
     async with open_r2(settings) as store:
         assert await store.head('0' * 64) is None
         assert await store.get('0' * 64) is None
-    assert captured['config']['checksum_algorithm'] == 'SHA256'
-    assert captured['config']['region'] == 'auto'
-    assert captured['retry_config'] == {'max_retries': 0}
     transport_timeout = f'{max(write_timeout, read_timeout)}s'
-    assert captured['client_options'] == {'timeout': transport_timeout, 'connect_timeout': transport_timeout}
+    assert 'SHA256' in [kwargs['config'].get('checksum_algorithm') for kwargs in opened]
+    for kwargs in opened:
+        assert kwargs['config']['region'] == 'auto'
+        assert kwargs['retry_config'] == {'max_retries': 0}
+        assert kwargs['client_options'] == {'timeout': transport_timeout, 'connect_timeout': transport_timeout}
 
 
 @pytest.mark.parametrize('reason,level', [('not_found', 'WARNING'), ('timeout', 'WARNING'),

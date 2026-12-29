@@ -8,6 +8,7 @@ minute per credential, and each refusal a few seconds; a slow read is a 503.
 from __future__ import annotations
 
 import asyncio
+import gc
 import json
 import re
 
@@ -23,7 +24,7 @@ from treg.application.call import service as call_service
 from treg.bootstrap_sponsored import create_sponsored_app
 from treg.config import get_settings
 from treg.infra import db as infra_db
-from treg.infra import kv, org_flow_control
+from treg.infra import kv, org_flow_control, process_memory, request_cpu, stack_sample
 from treg.infra.db import session_maker
 from treg.domain.identity import api_keys
 from treg.models import ApiKey, CallRecord, Membership, Org, User
@@ -96,11 +97,48 @@ async def test_its_lifespan_starts_and_stops(clients, forwarding, monkeypatch, c
         trimming.set()
     monkeypatch.setattr(bootstrap_sponsored, "trim_idle_connections", trim)
     app = create_sponsored_app()
+    before = gc.get_freeze_count()
     async with app.router.lifespan_context(app):
+        assert gc.get_freeze_count() > before
         assert not app.state.http.is_closed
         await asyncio.wait_for(trimming.wait(), 1)
         assert "event=process_started role=" in capsys.readouterr().err
+    assert gc.get_freeze_count() == 0
     assert app.state.http.is_closed
+
+
+@pytest.mark.parametrize("enabled", [False, True])
+async def test_sponsored_worker_diagnostics_follow_the_lifespan(free, monkeypatch, enabled):
+    settings = get_settings()
+    monkeypatch.setattr(settings, "request_cpu_log", enabled)
+    monkeypatch.setattr(settings, "stack_sample_at", "start" if enabled else "")
+    monkeypatch.setattr(settings, "stack_sample_s", 17)
+    monkeypatch.setattr(settings, "stack_sample_hz", 23)
+    workers = {}
+
+    async def report():
+        workers["memory"] = asyncio.current_task()
+        await asyncio.Event().wait()
+
+    async def sample(at, run_s, hz, *, scope):
+        workers[at, run_s, hz, scope] = asyncio.current_task()
+        await asyncio.Event().wait()
+
+    monkeypatch.setattr(process_memory, "report", report)
+    monkeypatch.setattr(stack_sample, "run", sample)
+    loop = asyncio.get_running_loop()
+    before = loop.get_task_factory()
+    async with free.app.router.lifespan_context(free.app):
+        await asyncio.sleep(0)
+        assert set(workers) == ({"memory", ("start", 17, 23, "sponsored")} if enabled else {"memory"})
+        assert all(not task.done() for task in workers.values())
+        if enabled:
+            await asyncio.create_task(free.get("/healthz"))
+            assert request_cpu._meter.snapshot()["kinds"]["GET /healthz"][0] == 1
+        else:
+            assert loop.get_task_factory() is before
+    assert all(task.cancelled() for task in workers.values())
+    assert loop.get_task_factory() is before
 
 
 @pytest.mark.parametrize(("method", "path", "status"), [

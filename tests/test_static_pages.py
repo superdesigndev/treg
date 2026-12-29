@@ -228,6 +228,41 @@ async def test_smart_router_landing(clients: AsyncClient):
     assert cached.status_code == 304
 
 
+async def test_smart_router_figures_are_in_the_html(clients: AsyncClient):
+    """A reader that runs no script still gets the figures, and they are the snapshot's own."""
+    page = (await clients.get("/smart-router")).text
+    assert not re.search(r"\{ROUTER_[A-Z]+\}", page)
+    base = get_settings().public_url.rstrip("/")
+    snapshot = json.loads((WEB / "media/treg-router/benchmarks.json").read_text())
+    # Nothing is added above the page's last section: the first screens keep their design.
+    assert page.index('id="pricing"') < page.index('id="faq"') < page.index('id="results"')
+    results = page.split('id="results"', 1)[1].split("</details>", 1)[0]
+    assert results.count("<tr><th") == len(snapshot["comparison"])
+    assert ('<tr><th scope="row">Phone number</th><td>LinkedIn</td><td><b>82.0</b> · $0.0612</td>'
+            "<td><b>62.5</b> · $0.0257</td><td><b>58.0</b> · $0.91</td>"
+            "<td>Firecrawl <b>73.5</b> · $1.273</td></tr>") in results
+    assert "<td>n/a</td>" in results and "<b>63.3</b> · $0</td>" in results
+    leaders = page.split('id="leaders"', 1)[1].split("</details>", 1)[0]
+    assert leaders.count("</tr>") - 1 == sum(len(job["boards"]) for job in snapshot["jobs"])
+    assert ('<td>Name + company domain</td><td>27</td><td><a href="/tools/anymailfinder">Anymail Finder</a></td>'
+            "<td><b>55.7</b></td><td>$0.0086 <small>per right answer</small></td><td>1,330</td>") in leaders
+    data = json.loads(re.search(r'<script type="application/ld\+json">(.*?)</script>', page, re.S).group(1))
+    kinds = {node["@type"]: node for node in data["@graph"]}
+    assert set(kinds) == {"WebPage", "BreadcrumbList", "Dataset", "FAQPage"}
+    assert kinds["WebPage"]["url"] == f"{base}/smart-router"
+    assert kinds["Dataset"]["distribution"][0]["contentUrl"] == f"{base}/media/treg-router/benchmarks.json"
+    assert kinds["Dataset"]["temporalCoverage"] == "2026-12"
+    # The structured FAQ is the visible one, word for word.
+    faq = page.split('id="faq"', 1)[1].split("</section>", 1)[0]
+    questions = kinds["FAQPage"]["mainEntity"]
+    assert len(questions) == faq.count("<h3>") == 5
+    for question in questions:
+        assert f"<h3>{question['name']}</h3>" in faq
+        assert "{" not in question["acceptedAnswer"]["text"]
+    assert "on 8 of 9 task and input pairs and tied on 1" in questions[4]["acceptedAnswer"]["text"]
+    assert "charges nothing and can be sent again" in questions[1]["acceptedAnswer"]["text"]
+
+
 async def test_smart_router_header_follows_session(clients: AsyncClient, monkeypatch):
     from treg.routers import web
 

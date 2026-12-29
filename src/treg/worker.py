@@ -8,7 +8,7 @@
     treg-worker asynctasks settle [--limit 50]       # complete deferred metered-call holds
     treg-worker agentpay reconcile [--limit 50]      # resolve agent payments whose settlement went unanswered
     treg-worker agentpay stripe-address --network tempo|base   # one-time setup for settlement `stripe`
-    treg-worker arena insights [--max-seconds 110]   # fold new audit rows into the Arena aggregate
+    treg-worker web-arena collect                    # fold new calls into the Web Arena provider totals
     treg-worker catalog stats [--max-rows 500000]    # fold new audit rows into per-day endpoint stats
     treg-worker catalog refusals                     # what counting provider 429s would change in reliability (read-only)
     treg-worker billing autotopup-blocked [--min-refusals 20]   # paying teams their own auto top-up refuses (hourly)
@@ -284,18 +284,27 @@ async def _deliver_owed_freezes() -> None:
 
 
 async def _asynctasks_settle(args) -> int:
+    import logging
+    from contextlib import AsyncExitStack
+
+    from . import call_events
     from .infra.db import verify_db
     from .application.asynctasks import settle_due
     from .application.call import keyslots
+    from .bootstrap import archive_object_store
 
     keyslots.check_accounts()  # polls use treg's accounts: an unusable one refuses to start
-    from . import call_events
-
-    await verify_db()
-    try:
-        result = await settle_due(limit=args.limit)
-    finally:
-        await call_events.drain()  # the terminal events this tick observed
+    async with AsyncExitStack() as stack:
+        try:
+            await stack.enter_async_context(archive_object_store())
+        except Exception as exc:  # noqa: BLE001 - settlement must proceed if object storage fails to open
+            detail = str(exc) if isinstance(exc, RuntimeError) else type(exc).__name__
+            logging.getLogger("treg.asynctasks").warning("archive object store unavailable: %s", detail)
+        await verify_db()
+        try:
+            result = await settle_due(limit=args.limit)
+        finally:
+            await call_events.drain()  # the terminal events this tick observed
     print(json.dumps(result.__dict__, sort_keys=True))
     return 0
 
@@ -378,25 +387,6 @@ async def _hub_check(args) -> int:
                   + (f"  {o['error']}" if o["error"] else ""))
         print(f"{len(out)} tool(s) checked")
     return 0 if all(o["check"] == "passed" for o in out) else 1
-async def _arena_insights(args) -> int:
-    from .infra.db import verify_db
-    from .application.arena_insights import drain
-    from .bootstrap import archive_object_store
-    from . import analytics
-    from .application import web_arena, web_arena_calls, web_arena_publications
-
-    async with archive_object_store():
-        await verify_db()
-        analytics.capture_service_started("arena-worker")
-        try:
-            result = await drain(max_seconds=args.max_seconds)
-        finally:
-            await analytics.drain()
-    if not result["failed"] and (web_arena.enabled() or await web_arena_calls.seeded()):
-        result["web_arena_calls"] = await web_arena_calls.collect()
-        result["web_arena"] = await web_arena_publications.refresh_live_if_due()
-    print(json.dumps(result, sort_keys=True))
-    return 1 if result["failed"] else 0
 
 
 async def _shadow_collect(args) -> int:
@@ -482,6 +472,18 @@ async def _web_arena_totals(args) -> int:
     return 0
 
 
+async def _web_arena_collect(args) -> int:
+    from .infra.db import verify_db
+    from .application import web_arena, web_arena_calls, web_arena_publications
+    await verify_db()
+    result = {}
+    if web_arena.enabled() or await web_arena_calls.seeded():
+        result = {"web_arena_calls": await web_arena_calls.collect(),
+                  "web_arena": await web_arena_publications.refresh_live_if_due()}
+    print(json.dumps(result, sort_keys=True))
+    return 0
+
+
 async def _web_arena_seed(args) -> int:
     from .infra.db import verify_db
     from .application.web_arena_publications import seed_recent
@@ -492,12 +494,12 @@ async def _web_arena_seed(args) -> int:
 
 async def _catalog_stats(args) -> int:
     from .infra.db import verify_db
-    from .application.catalog_stats import refresh
+    from .application.catalog_stats_clickhouse import run
 
     await verify_db()
-    result = await refresh(max_rows=args.max_rows, max_dirty_buckets=args.max_dirty_buckets,
-                           max_repair_seconds=args.max_repair_seconds,
-                           bucket_timeout_s=args.bucket_timeout_seconds)
+    result = await run(max_rows=args.max_rows, max_dirty_buckets=args.max_dirty_buckets,
+                       max_repair_seconds=args.max_repair_seconds,
+                       bucket_timeout_s=args.bucket_timeout_seconds)
     print(json.dumps(result, sort_keys=True))
     return 0
 
@@ -643,7 +645,7 @@ async def _lifecycle_balance_refused(args) -> int:
 async def _usage_rollup(args) -> int:
     from .infra.db import verify_db
     from .application import call_record_partitions
-    from .application.call_usage_rollup import refresh
+    from .application.call_usage_rollup_clickhouse import run
 
     await verify_db()
     # This cron reads `callrecord` every few minutes, so it also keeps the table's coming week
@@ -656,7 +658,7 @@ async def _usage_rollup(args) -> int:
         import logging
         upkeep_failed = True
         logging.getLogger("treg.worker").error("callrecord partition upkeep failed", exc_info=True)
-    print(json.dumps(await refresh(max_rows=args.max_rows), sort_keys=True))
+    print(json.dumps(await run(max_rows=args.max_rows), sort_keys=True))
     return 1 if upkeep_failed else 0
 
 
@@ -1185,12 +1187,6 @@ def main(argv: list[str] | None = None) -> int:
     chk.add_argument("--only", help="one tool id (default: every live tool, newest version)")
     chk.add_argument("--json", action="store_true")
     chk.set_defaults(fn=_hub_check)
-    arena = sub.add_parser("arena", help="Enrich Arena database-backed statistics")
-    arenasub = arena.add_subparsers(dest="cmd", required=True)
-    insights = arenasub.add_parser("insights", help="fold new audit rows into the rolling Arena aggregate")
-    insights.add_argument("--max-seconds", type=float, default=110.0,
-                          help="stop after this long even with backlog left; the next run resumes")
-    insights.set_defaults(fn=_arena_insights)
     sh = sub.add_parser("shadow", help="the shadow provider run (off unless shadow_provider is set)")
     shsub = sh.add_subparsers(dest="cmd", required=True)
     shc = shsub.add_parser("collect", help="pair new served calls with the shadow provider's answers")
@@ -1234,6 +1230,8 @@ def main(argv: list[str] | None = None) -> int:
     websub = web_arena.add_subparsers(dest="cmd", required=True)
     totals = websub.add_parser("totals", help="publish content-free Web provider totals")
     totals.set_defaults(fn=_web_arena_totals)
+    collect = websub.add_parser("collect", help="fold new calls into the Web provider totals, and publish them when due")
+    collect.set_defaults(fn=_web_arena_collect)
     seed = websub.add_parser("seed", help="resume a bounded ten-day Web observation seed")
     seed.set_defaults(fn=_web_arena_seed)
     catalog = sub.add_parser("catalog", help="catalog read models derived from the audit table")

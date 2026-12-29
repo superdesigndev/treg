@@ -29,7 +29,7 @@ sources:
   - tests/test_identity_changes.py
   - src/treg/application/call/team_config.py
   - src/treg/infra/team_config_version.py
-  - src/treg/alembic/versions/0174_team_config_version.py
+  - src/treg/alembic/versions/0175_team_config_version.py
   - tests/test_team_config.py
   - tests/test_team_config_version.py
   - tests/team_config_guard.py
@@ -52,10 +52,13 @@ sources:
   - tests/test_token_revocation.py
   - src/treg/routers/auth.py
   - src/treg/infra/turnstile.py
+  - src/treg/infra/google_id_token.py
+  - src/treg/web/media/one-tap.js
   - src/treg/client_ip.py
   - tests/test_client_ip.py
   - src/treg/web/captcha.js
   - tests/test_turnstile.py
+  - tests/test_google_one_tap.py
   - frontend/tests/captcha.test.ts
   - src/treg/routers/orgs.py
   - src/treg/routers/resources.py
@@ -200,7 +203,7 @@ again after `KEEP_S` (60 s) whatever its number says, which bounds a write nobod
 `MAX_TEAM_BYTES` is not kept: its calls read the tables as before and it is tried again after
 `KEEP_S`. A failed version read fails the call as a failed table read did.
 
-**Turning it on, and back.** A build before alembic 0174 changes the rows without moving the version,
+**Turning it on, and back.** A build before alembic 0175 changes the rows without moving the version,
 so the order matters: [deploy](../ops/deploy.md#the-team-snapshot). Who the caller is has no part in
 this: suspensions, removed members and revoked keys keep the caller cache's own 60 s (above).
 
@@ -300,6 +303,18 @@ name, so nothing gates on it. Scoping a detected agent means minting it a token.
   GitHub, the account age in days. `TREG_TURNSTILE_SOCIAL=false` skips the check on both social doors
   (a new address signs in at once with credit, its log line reads `captcha=-`) while the email door
   keeps its own.
+- **Google sign-in from X's in-app browser** starts with a handoff. X opens `accounts.google.com` in
+  the system browser, where the state cookie set in-app does not exist. So `/auth/google` first asks
+  Google with `prompt=none`, which returns at once, and the callback discards that answer (a `handoff.`
+  state never signs anyone in) and starts the real login in the browser it landed in. That state carries only the page to return
+  to, validated again on arrival. The state check is unchanged. Cookies kept in the in-app browser (referral, promotion, ad click) do not follow. A
+  `treg login` pairing skips the handoff.
+- **Google One Tap** (`TREG_GOOGLE_ONE_TAP`, off by default) is the Google door without the redirect:
+  `/media/one-tap.js` on the homepage posts Google's ID token to `/auth/google/one-tap/callback`,
+  which verifies it (`infra/google_id_token.py`) and then takes the same social check and credit rules.
+  The token's nonce must match the browser's `treg_one_tap` cookie, or a cross-site form could sign a
+  visitor in as someone else. Both arms of the `google-one-tap` flag are exposed when the prompt is
+  due, not on page load, so the arms compare visitors who would have seen it.
 - **GitHub account age on the device flow.** `treg login --github` passes no browser, so no
   Turnstile: a new address gets credit only when the GitHub account is at least
   `TREG_GITHUB_DEVICE_MIN_ACCOUNT_AGE_DAYS` old (default 30, 0 = any); younger or undated accounts

@@ -1,0 +1,9 @@
+{
+  "name": "treg-follower-analysis",
+  "version": "0.2.2",
+  "openclaw": {
+    "template": "CLAW.md"
+  },
+  "description": "Use treg to sample a public follower audience, summarize its roles and seniority, and show which groups have evidence of customer fit.",
+  "homepage": "https://treg.to/follower-analysis"
+}

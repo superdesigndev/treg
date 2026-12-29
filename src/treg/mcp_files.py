@@ -47,7 +47,7 @@ def _mime(head: bytes, audio: bool) -> str | None:
     return next((mime for magic, mime in _MAGIC.items() if head.startswith(magic)), None)
 
 
-def _decode(value: str, audio: bool) -> tuple[str, bytes] | None:
+def _signature(value: str, audio: bool) -> tuple[str, int] | None:
     if len(value) < _MIN_BYTES * 4 // 3:
         return None
     uri = re.match(r"data:([\w.+-]+/[\w.+-]+);base64,", value, re.I)
@@ -61,6 +61,17 @@ def _decode(value: str, audio: bool) -> tuple[str, bytes] | None:
             if {"image/jpg": "image/jpeg", "audio/mp3": "audio/mpeg",
                     "audio/x-wav": "audio/wav"}.get(declared, declared) != mime:
                 return None
+        return mime, start
+    except (ValueError, binascii.Error):
+        return None
+
+
+def _decode(value: str, audio: bool) -> tuple[str, bytes] | None:
+    candidate = _signature(value, audio)
+    if candidate is None:
+        return None
+    mime, start = candidate
+    try:
         raw = base64.b64decode(value[start:], validate=True)
     except (ValueError, binascii.Error):
         return None
@@ -84,6 +95,20 @@ def _strings(node, path="", depth=0):
             yield node, key, child, audio
         else:
             yield from _strings(value, child, depth + 1)
+
+
+def lift_eligible(body, body_bytes: int) -> bool:
+    """Recognize a candidate by signature and encoded size, without decoding a whole file."""
+    if body_bytes < _MIN_BYTES * 4 // 3:
+        return False
+    for parent, key, _, audio in _strings(body):
+        value = parent[key]
+        if candidate := _signature(value, audio):
+            length = len(value) - candidate[1]
+            padding = int(value.endswith("=")) + int(value.endswith("=="))
+            if length % 4 == 0 and _MIN_BYTES <= length // 4 * 3 - padding <= media_app.ANSWER_MAX_BYTES:
+                return True
+    return False
 
 
 async def lift(body, *, org_id: int, call_id: str, provider: str) -> list[DownloadOut]:

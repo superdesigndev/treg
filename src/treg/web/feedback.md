@@ -66,7 +66,8 @@ server, but not for every client. Without either, use the HTTP form below.
   No index means the whole result. Rows you did not mark carry no conclusion.
 - `checked`: optional, how many rows you looked at.
 - `evidence_call_id`: optional, the call that showed it, such as an email verify call.
-- `note`: optional, 1-500 characters, private. Omit private information.
+- `note`: optional and private. The registry trims whitespace, rejects blank notes and keeps up to
+  500 characters. Omit private information.
 - `replaces`: optional, an earlier `mark_id` of the same call that this one corrects; with no items
   it withdraws that mark.
 
@@ -101,7 +102,7 @@ quotes a few reasons, without naming the team, so write the reason about the end
 
 - `call_id`: required, the call's opaque reference (letters, digits, `_` or `-`, at most 128 characters).
 - `usefulness`: required, `useful`, `partly`, `not_useful`, or `not_sure`. Uncertainty is fine.
-- `reason`: optional, 1-200 characters after trimming whitespace.
+- `reason`: optional. The registry trims whitespace, rejects blank reasons and keeps up to 200 characters.
 - `rows`: optional, up to 200 items, the rows you found wrong (or right), same items as a
   [mark](#mark): `{"index": 2, "field": "email", "verdict": "wrong"}`, `index` 0-based and
   omitted for the whole result. Add them when the call was `partly` or `not_useful`; only rows

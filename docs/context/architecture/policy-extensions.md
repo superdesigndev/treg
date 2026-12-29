@@ -53,9 +53,12 @@ extension every point takes its public default, which is the behavior the rest o
 - One handler per point; a second registration is an error.
 - A slow, raising or out-of-range handler falls back to the point's public default. On a restricting
   point an extension failure is the operator's bug, not something a caller can provoke, so it must
-  cost users nothing beyond treg's default; on a sponsor point the default refuses. It is reported (`event=policy_failed`, fault component `policy`) with the
-  exception type only, never the message, which might name a private rule. An extension that wants to
-  be strict when its own state is missing decides that itself and answers normally.
+  cost users nothing beyond treg's default. On a sponsor point the default refuses. The
+  `event=policy_failed` warning gives the handler's `elapsed_ms` and timeout `budget_ms`.
+  Faults roll up by `policy.<point>.<error>`, using the exception type or the label `BadOutcome`
+  or `Slow`. Neither report includes the exception message, which might name a private rule.
+  An extension that wants to be strict when its own state is missing decides that itself and
+  answers normally.
 - The budget cancels a handler at its next `await`; a handler that blocks the event loop is not
   interrupted, so handlers must not block.
 - Refusals show and log only the point's public outcome, never which rule fired.
@@ -438,7 +441,8 @@ with no colon or `%3` takes the paid path with no other work.
 it picks a tool. The dashboard's comparison page shows a job's auto-route row from that answer: the
 starting price struck through for Free, the calls left today, the `:free` line to copy, and a note
 that a provider called directly is billed at its price. Nothing else shows the numbers (no call
-response, home page or balance). A routed row is marked like one when a
+response, home page or balance): `/meta`'s `daily_free` says only that some pool serves every team,
+and the dashboard then names free calls beside the balance and in the welcome dialog. A routed row is marked like one when a
 sponsored child the caller may call sits under it (`daily_free.pools_of`), so an agent that picks the
 routed row, as it usually does, finds `:free` there; its numbers are its children's pools' summed
 (`daily_free.terms`, a pool's narrower route balance counting on its route's row, and its `endpoint_limit`

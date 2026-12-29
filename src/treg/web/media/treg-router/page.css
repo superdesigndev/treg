@@ -2738,3 +2738,71 @@ button.copied .ico {
   #board .tr > :last-child { display: flex; justify-content: flex-end; }
   #board [data-sort] { font-size: 10px; min-height: 48px; gap: 2px; }
 }
+
+/* Text and tables written on the server, readable without scripts. */
+.facts td a, #faq a {
+  color: var(--ice);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+#faq code { font: .92em "Geist Mono", monospace; color: #f4f8ff; }
+details.facts { border-top: 1px solid var(--line); }
+.faq-list + details.facts { margin-top: clamp(30px, 4vw, 52px); }
+details.facts summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: fit-content;
+  padding: 15px 0;
+  cursor: pointer;
+  color: var(--mut);
+  font: 480 13px/1.5 Inter, sans-serif;
+}
+details.facts summary:hover { color: var(--ice); }
+details.facts summary::-webkit-details-marker { display: none; }
+details.facts[open] summary .ico { transform: rotate(180deg); }
+details.facts .evidence { margin-bottom: 18px; }
+.facts-scroll { overflow-x: auto; }
+.facts table {
+  width: 100%;
+  min-width: 780px;
+  border-collapse: collapse;
+  font: 14px/1.45 Geist, Inter, sans-serif;
+}
+.facts caption {
+  caption-side: top;
+  text-align: left;
+  padding-bottom: 12px;
+  color: var(--mut);
+  font: 12px/1.6 "Geist Mono", monospace;
+}
+.facts th, .facts td {
+  padding: 11px 16px 11px 0;
+  border-top: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+  font-weight: 400;
+  color: #bac6d7;
+}
+.facts thead th { border-top: 0; color: var(--mut); font-size: 12.5px; font-weight: 500; }
+.facts tbody th { color: #f4f8ff; font-weight: 500; }
+.facts th small {
+  display: block;
+  max-width: 28ch;
+  margin-top: 3px;
+  color: var(--mut);
+  font-size: 12px;
+  font-weight: 400;
+}
+.facts td small { color: var(--mut); }
+.facts b { color: #f4f8ff; font-weight: 550; }
+.faq-list {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 30px 52px;
+}
+.faq-list h3 { font: 550 17px/1.35 Geist, Inter, sans-serif; color: #f3f8ff; }
+.faq-list p { margin-top: 8px; color: #bac6d7; font: 15px/1.65 Geist, Inter, sans-serif; }
+@media (max-width: 760px) {
+  .faq-list { grid-template-columns: 1fr; }
+}

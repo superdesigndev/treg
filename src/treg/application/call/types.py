@@ -40,6 +40,7 @@ FAILURE_KINDS: dict[str, tuple[Blame, str]] = {
     "catalog_retired": ("caller", "treg_policy"),
     "catalog_parameter_invalid": ("caller", "caller_input"),
     "async_resource_not_owned": ("caller", "treg_policy"),
+    "poll_not_free": ("treg", "treg_policy"),
     "provider_resource_not_owned": ("caller", "treg_policy"),
     "provider_resource_state_failed": ("treg", "treg_error"),
     "capability_pinned": ("caller", "treg_policy"),
@@ -451,6 +452,7 @@ class CallOptions:
     max_age: str | None = None
     keep_reported_charge: str | None = None
     routed_async_wait_budget_s: float | None = None
+    free_owned_poll_only: bool = False
 
     def route_option(self, name: str) -> str | None:
         wanted = name.lower()
@@ -564,7 +566,11 @@ class CallContext:
     routed_async_wait_started: float | None = None
     routed_attempts: int = 0
     routed_async_polls: int = 0
+    routed_final_async_polls: int = 0
+    routed_async_skipped_budget: int = 0
     routed_budget_exhausted: bool = False
+    routed_check_pending: bool = False
+    routed_check_reason: str | None = None
     # A routed parent's served child (`CallRecord.served_call_ref`): set by the router before it
     # writes the parent row; a routed `:u` upgrade's own value is read back by its parent.
     served_call_ref: str | None = None

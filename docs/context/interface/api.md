@@ -533,7 +533,8 @@ Unknown and other teams' ids are 404 `task_not_found` with
 `X-Treg-Error: 1`. Mechanism and fields: [tasks](../architecture/tasks.md).
 
 Team MCP `call` and `call_media` expose pending submissions as `async_task`. For a catalog poll,
-wait the indicated interval and pass the submission's `call_id` to `task_status` for one poll.
+pass the submission's `call_id` to `task_status` for one immediate check. Set `wait_seconds`
+to 1-30 to let the server repeat free owned checks while the task is pending.
 For stored answers, use `call_result` with the owning submission or routed child ID. See
 [MCP](../architecture/mcp-oauth.md).
 

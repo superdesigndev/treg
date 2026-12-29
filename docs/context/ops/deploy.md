@@ -158,8 +158,8 @@ cannot split them while both use one role.
   code with a forward commit that keeps the revision file, never by deleting it.
 - **Numbers only go up.** A new revision's number must be higher than every one already shipped, a
   gap in the numbers included: renumber a waiting revision, not only its `down_revision`. A build
-  whose head is `0174` takes a database stamped `0173` that it does not know for a wrong stamp, not
-  for a newer schema, and refuses to start.
+  takes a stamp it does not know, and that is lower than its own head, for a wrong stamp, not for a
+  newer schema, and refuses to start.
 - **Revision-only schema.** An autogenerate drift guard requires Alembic head and
   `SQLModel.metadata` to match exactly. `reset_db()` uses `create_all` only to build a missing test
   schema and stamps it at head.
@@ -258,7 +258,7 @@ before it times out.
 
 `TREG_TEAM_CONFIG_CACHE` trusts every process to move a team's version in the commit that changes its
 setup ([multi-tenancy](../architecture/multi-tenancy.md#the-team-snapshot)). A build before alembic
-`0174` does not, and its changes would reach calls only when a snapshot is read again
+`0175` does not, and its changes would reach calls only when a snapshot is read again
 (`team_config.KEEP_S`). So the release and the switch are two steps.
 
 **Turning it on:**
@@ -270,7 +270,7 @@ setup ([multi-tenancy](../architecture/multi-tenancy.md#the-team-snapshot)). A b
    one line to stderr when it starts (`infra.db.announce_process`), which an older build does not:
    `event=process_started role=<role> build=<commit> schema=<this build's head> team_config_cache=off`.
    Search the log of each service, and of the last run of each scheduled job, for it: `schema` must be
-   `0174` or later in all of them, and no process that started before the release may still run (an
+   `0175` or later in all of them, and no process that started before the release may still run (an
    old web process draining, a long worker run).
    Do not skip this step. While an older process still changes setups, a call can for up to 60 seconds
    go through that a new deny rule should stop, or be charged on the platform's key although the
@@ -390,7 +390,8 @@ seen in progress or not (`infra/loop_stall.py`). A stack with `stack_reliable: f
 after the GIL came back and does not name the holder.
 
 To learn which code uses a web worker's CPU, set `TREG_STACK_SAMPLE_AT` to a UTC start time and
-release before it; one worker then writes `stack_sample` lines for up to an hour
+release before it. The main and sponsored services each select one worker to write `stack_sample`
+lines for up to an hour when configured
 ([composition](../architecture/composition.md#lifespan)).
 
 ### Dashboard reports
@@ -1104,6 +1105,23 @@ Unlike active commands, `treg-worker compare collect` remains a compatibility no
   open correction. Writers older than the summary schema must be retired
   before a historical correction, or their unmarked changes need another one. `repair_pending > 0`
   on active buckets is normal.
+- **`catalog stats` from ClickHouse.** The copy must be made in the order of the ids. Give the job `TREG_OLD_CALLS_*` and set `TREG_CATALOG_STATS_SOURCE`
+  on it alone to `compare`: it folds as before and adds `compare` to its output, one entry per day that
+  is over, with only what differs. Yesterday comes once an hour, the last seven days once after 10:00
+  UTC. Days counted before a rule of the catalog changed, or that lost a deleted team, differ for that reason.
+  With `clickhouse` it only counts there; the options above do nothing. A failed run changes nothing of the
+  day it failed on. Two hours after the newest call that a run found there the catalog shows reliability as
+  unmeasured, whether the job, ClickHouse or the copy stopped. `refused` in the output names days that
+  the copy no longer has; they keep their counts. Going back to `postgres` continues at once, as long as
+  `callrecord` holds every call since the last good run; `--max-rows` bounds how fast. A late result
+  that the copy did not have yet is then not looked for again, and `limited` of that day misses refusals. Go back after a run that
+  ended well: after one that stopped between two days, calls written around that midnight can be missed or counted twice.
+- **`usage rollup` from ClickHouse.** The copy must be made in the order of the ids. Give the job `TREG_OLD_CALLS_*` and set
+  `TREG_USAGE_ROLLUP_SOURCE` on it alone to `clickhouse`. It adds the same calls to the same rows with the same cursor, so
+  switching either way continues where the other stopped, with nothing to rebuild. Reports read the calls after the
+  cursor from `callrecord` as before, so a slow or stopped copy makes them slower, not wrong; `callrecord` must keep
+  every call after the cursor. A run fails when ClickHouse does not answer or when calls have waited for the copy for more
+  than an hour; what it added before stays, and the next run goes on. The first build always reads this database.
 - **`catalog refusals`** is run by hand, not scheduled. It compares the published reliability score
   with one that counts provider 429s on treg's key: a JSON line per tool and per job that would move,
   then a summary. It reads `endpointdaystat` once, from the replica when one is configured, and
@@ -1161,7 +1179,7 @@ Unlike active commands, `treg-worker compare collect` remains a compatibility no
   logged, yet holds back vacuum on every table, the hottest included. It skips `verify_db()`, so it
   also runs mid-release. Its role must see other roles' sessions (superuser or
   `pg_read_all_stats`), or it misses them.
-- **`arena insights`** needs the archive object-store settings when R2 reads are on.
+- **`web-arena collect`** is needed only where Web Arena is on, or its totals were seeded.
 - **`showcase activity`** is needed only where the showcase leaderboard is served.
 - **`media sweep`** deletes unreferenced public pictures (only `img/`, older than a day). Pictures are
   off until `TREG_MEDIA_STORE_ENDPOINT`, its keys, `TREG_MEDIA_STAGING_BUCKET` and

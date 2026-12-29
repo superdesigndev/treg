@@ -99,6 +99,10 @@ async def test_pool_timeout_on_first_db_access(clients, monkeypatch, posthog_eve
             tool, 503, "db_pool", call_id)
         [intake] = await posthog_events("call_intake_failed")
         assert intake["properties"]["failure_kind"] == "db_pool"
+        [rendered] = await posthog_events("mcp_answer_rendered")
+        p = rendered["properties"]
+        assert p["delivery_mode"] == "error" and p["sample_weight"] == 1.0
+        assert p["call_ref"] == call_id and p["payload_bytes"] == len(response.content)
     else:
         assert not traffic and not unstarted
 

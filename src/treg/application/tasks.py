@@ -62,6 +62,11 @@ class TaskLook:
     refusal_retry_after_s: int | None = None
     refused: CallRefused | None = None
 
+    @property
+    def free_owned_poll(self) -> bool:
+        """Only an owned poll on treg's key has a stored reference. Own-key costs are unknown."""
+        return self.stored_ref is not None and (self.view.get("response") or {}).get("cost_micro") == 0
+
 
 def is_cap_refusal(kind: str | None) -> bool:
     return (FAILURE_KINDS.get(kind or "", (None, None))[1] == "caller_balance_or_cap"

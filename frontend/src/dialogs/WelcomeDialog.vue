@@ -1,8 +1,9 @@
 <script>
 import { useDashboard } from '../state/context'
 import BrandMark from '../components/BrandMark.vue'
+import PeelSticker from '../components/PeelSticker.vue'
 import { AgentPicker as TregAgentPicker, SetupInstructions as TregSetupInstructions, TryItOut as TregTryItOut } from '../agent-setup'
-export default { components: { BrandMark, TregAgentPicker, TregSetupInstructions, TregTryItOut }, setup: useDashboard }
+export default { components: { BrandMark, PeelSticker, TregAgentPicker, TregSetupInstructions, TregTryItOut }, setup: useDashboard }
 </script>
 
 <template>
@@ -13,6 +14,14 @@ export default { components: { BrandMark, TregAgentPicker, TregSetupInstructions
             <div class="brand" style="color:var(--accent);font-size:15px;letter-spacing:.5px;margin-bottom:12px"><BrandMark/>treg</div>
             <div v-if="welcome.campaignMicro" class="welcome-campaign">{{money(welcome.campaignMicro)}} free credit from your link was added to your team.</div>
             <div v-else-if="signupCredit==='withheld'" class="welcome-campaign held">No signup credit was added to this account. Add credit on the team's Billing tab to make calls, or write to dev@treg.to if you think this is a mistake.</div>
+            <peel-sticker v-if="dailyFree" class="welcome-free" label="See how free calls work" @peeled="track('onboarding_free_peeled')">
+              <p>{{welcomeCreditMicro>0 ? money(welcomeCreditMicro)+' + free calls, on us' : 'Free calls, on us'}}</p>
+              <span>Peel to see how it works.</span>
+              <template #under>
+                <template v-if="welcomeCreditMicro>0"><p>{{money(welcomeCreditMicro)}} is for paid calls</p><span>Free calls refill every day at midnight UTC.</span></template>
+                <template v-else><p>Refills at midnight UTC</p><span>Each team gets a daily batch of free calls.</span></template>
+              </template>
+            </peel-sticker>
             <h2 style="margin:0 0 8px;font-size:20px">Which agent are you using?</h2>
             <p class="sub" style="margin:0 0 18px">Choose your agent for the best setup instructions.</p>
             <treg-agent-picker v-model="welcome.agent" :icon="agentIcon"></treg-agent-picker>

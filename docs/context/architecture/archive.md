@@ -155,7 +155,7 @@ bytes. For an omitted body:
 - a hit answers as for any other key;
 - `resolve_result` returns `request.body_text: null` with `request.body_omitted: {sha256,
   size_bytes}`, so the absence is never read as a request without a body;
-- arena and shadow evidence (`application/arena_insights._evidence`) leaves the call out, as it
+- shadow evidence (`application/arena_insights._evidence`) leaves the call out, as it
   does a call whose key is gone.
 
 Rows written before the limit keep their bytes and read as before.
@@ -678,8 +678,10 @@ DB path and does not promise bytes were retained. R2-only snapshots have no `bod
 | `ARCHIVE_BODY_WRITE` | `db`, `both`, `r2` | `db` |
 | `ARCHIVE_BODY_READ_LOOKUP` / `_RESULT` / `_TERMINAL` | `db`, `r2-first` | `db` |
 
-Startup refuses `r2` writes unless all three reads are `r2-first`, and refuses any R2 switch
+Server startup refuses `r2` writes unless all three reads are `r2-first`, and refuses any R2 switch
 without the four `ARCHIVE_OBJECT_STORE_*` settings, before opening DB connections.
+When R2 writes are enabled, `treg-worker asynctasks settle` opens the store for terminal answers.
+If credentials are missing, it warns, continues settling holds and saves terminal answers in the database.
 `scripts/smoke_archive_r2.py` runs a real PUT/HEAD/GET outside CI against the dev bucket only.
 
 Invariants:

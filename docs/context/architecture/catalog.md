@@ -22,6 +22,7 @@ sources:
   - src/treg/domain/catalog/routing/synthetic.py
   - src/treg/application/rankings.py
   - src/treg/application/catalog_stats.py
+  - src/treg/application/catalog_stats_clickhouse.py
   - src/treg/application/catalog_refusals.py
   - src/treg/application/provider_resources.py
   - src/treg/domain/provider_resources.py
@@ -283,8 +284,6 @@ iterates each row once, so search and browse show ids only.
 - **A started job keeps the ids of the tools that poll and fetch it**, in its descriptor and in its
   `AsyncResourceRecord` / `EndUserJob` kinds (`poll:<id>`, `fetch:<id>`). The ownership checks read
   the descriptor through `Catalog.id_of` and look kinds up with `Catalog.kinds_recorded_as`.
-- The Arena insights collector (`application/arena_insights.py`) reads audit rows by today's id only,
-  so a renamed tool's earlier calls leave its window.
 
 Generated tools used to carry an `.x.` tier marker; every such id is now an alias here, and
 `catalog_validate.py` refuses the marker on a tool's id (a second segment `x` names the platform X).
@@ -954,6 +953,17 @@ team's own key are unaffected.
   when the whole day is counted (the docstring of `application/catalog_stats.py`). An async endpoint
   publishes only when every day is reconciled: one untrustworthy day suppresses its whole
   observation, because dropping the day would bias the rate.
+- **The days can be counted in ClickHouse instead** (`TREG_CATALOG_STATS_SOURCE`, off by default), from
+  the table [old calls](old-calls.md) are read from. A run counts whole days again and stores them
+  through `catalog_stats.replace_day`; readers still read only this database. The rules are not
+  repeated in SQL: ClickHouse groups calls that are alike in all that decides, and `Tally.count`
+  judges a group. Counting a day again makes it follow today's catalog rules and lose the calls of a
+  deleted team, and a late async result counts once the copy has it, up to about a day later. The
+  fold's cursor is kept and never passes a day that is not counted to its end, so the fold goes on from
+  there when the setting goes back. That needs a copy made in the order of the ids. A day with stored
+  calls and none in the copy is kept; the run fails if the position would pass it and `callrecord`
+  still has calls of it (without them their teams were deleted). `caught_up_at` is the time of the copy's newest call, so a copy that
+  stands still ages out as a stopped fold does; a registry with no call for `STALE_AFTER_S` looks the same.
 - **Merging days weights each day's latency sample by its calls**, or the window's p95 would be the
   quiet days'. `tests/test_catalog_stats_refresh.py` holds fold and SQL equal.
 - **Routed cost per hit** (`stats.routed_costs`) is a sample-based estimate (audit sheds rows under
@@ -1076,8 +1086,9 @@ agent-facing contract is `src/treg/web/skill.md`, and each header's exact behavi
 - **The routed row** (`routing/synthetic.py`) is generated for every capability with at least two
   verified children, never hand-written. A contract with `single_provider: true` gets one from a
   single child: callers hold a stable id and row shape, and a second provider joins behind them. When any child bills an answer treg judges a miss, the row
-  discloses billed misses and quotes no single price: a $0 floor read as free to an agent that then paid for
-  hundreds of billed misses. When only some children do, the note names them, and the endpoint's own
+  discloses billed misses. If one bills it in full, the row quotes no single price: a $0 floor read as free to an
+  agent that then paid for hundreds of billed misses. A miss that costs only what the provider metered
+  (`bill.miss: metered`) keeps the quoted price. When only some children do, the note names them, and the endpoint's own
   detail returns them as `miss_billed_by` (`store._charging_on_miss`): the children the note counts,
   so one priced at $0 is left out.
 

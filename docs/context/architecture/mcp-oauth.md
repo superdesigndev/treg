@@ -77,6 +77,13 @@ MCP replaces the CLI call lines and their notes with `call_template` and route h
 The `limit` argument lists more providers as `--limit` does.
 Multipart templates put fields in `form` and name the files to supply in `uploads`.
 Hub tools keep the example in `endpoint.call_template`.
+
+With `mcp_routed_list_template=output_only`, team `catalog_search` and `catalog_get` add
+`"response_fields":["output"]` to `call` templates for routed tools whose contract requires an
+array in `output`. This includes `:free` templates. A projected reply keeps `_treg` alongside the
+rows. Omit `response_fields` to include `raw`, or use `call_result` to read the served provider's
+answer when stored. The default, `call_media` and error recovery templates stay unchanged.
+
 Direct endpoint siblings carry the advertised USD price where known, the compact price quote
 including any trial limit, all available observations and the team count and shares when reviews
 are present. With `mcp_get_siblings=cap_10`, `catalog_get` keeps the first 10 ranked siblings
@@ -242,10 +249,13 @@ responses on all four paths and checks that retired calls never reach a provider
   defaults to zero. A stable caller hash assigns that share to treatment and the next equal
   share, up to the remaining callers, to control. Only treatment limits each async wait to
   the time left in the routed parent's `TREG_MCP_EMAIL_DEADLINE_S` budget (55 seconds by
-  default). Earlier attempts count toward it.
-  The walk keeps its candidates and synchronous timeouts. Submissions and polls already under
-  way finish normally. At zero time left, an accepted task goes straight to the usual pending
-  receipt. Both groups queue [`mcp_routed_deadline`](data-model.md#product-analytics-writer-analyticspy)
+  default). Earlier attempts count toward it. With less than one minimum poll interval
+  left, the walk skips further async candidates once a non-skipped attempt exists. It can
+  still try synchronous candidates with their usual timeouts. A check that cannot start
+  for lack of time leaves the hit intact with `checked: false` and `reason: budget_exhausted`.
+  A pending check preserves the advice on an unverified hit. Submissions and polls already
+  under way finish normally. An accepted task with no time left to poll goes straight to the
+  pending receipt. Both groups queue [`mcp_routed_deadline`](data-model.md#product-analytics-writer-analyticspy)
   on fresh calls.
 - On `/mcp/`, metered deferred async submissions and routed pending (`202`) calls carry
   `X-Treg-Reserved-Micro` from `/call/` and surface that hold as `reserved_usd` on `call` and
@@ -253,13 +263,19 @@ responses on all four paths and checks that retired calls never reach a provider
   stay in `cost_usd`). Direct deferred calls still send `X-Treg-Cost-Micro` for HTTP/CLI callers.
 - Team `call` and the JSON branch of `call_media` expose a pending `async_task` from the async
   descriptor and submission. Native audio and submissions that already finished omit it.
+  A routed 202 also repeats the task guidance in the top-level `hint` when that field is
+  free, so an empty output is understood as pending. This takes priority over review and
+  feedback invitations.
 - Team `call` and `call_media` lift `X-Treg-Opted-Out-Rows` into `opted_out_rows`: the rows the
   people opt-out took out of the answer ([suppression](suppression.md#enforce-mode)).
-  For a static catalog poll, the receipt directs the agent to wait `retry_after_s` when present
-  and pass the submission's `call_id` to `task_status`. Routed submissions use the parent ID.
+  For a static catalog poll, the receipt suggests `task_status` with the submission's `call_id`
+  and `wait_seconds=25` when `retry_after_s` fits below that wait, or a client-side wait before a
+  single check otherwise. Routed submissions use the parent ID.
   The receipt also carries `poll_call` JSON as a fallback. A dynamic poll URL has its own
   guidance because it requires a matching team tool.
-- `task_status` requires `treg:call` and polls once via `application.tasks.look`. Each check
+- `task_status` requires `treg:call` and checks immediately via `application.tasks.look`.
+  By default it checks once. With `wait_seconds` (clamped to 0-30), the server repeats
+  only [free owned polls](tasks.md#team-mcp) while the task is pending. Each check
   counts against daily call limits. Checking an owned catalog task costs no treg credit and
   can settle or release the original hold. Providers bill polls on the team's own key.
   `poll_cost_usd` reports only a nonzero charge for the poll itself.
@@ -275,8 +291,9 @@ responses on all four paths and checks that retired calls never reach a provider
   `call_result` suggests `task_status` for a visible, pollable task. A routed 202 keeps the
   parent ID for checking progress and never returns a later terminal answer under that ID.
 - The best-effort `mcp_task_status_called` event records the outcome, endpoint ID, submission
-  (`call_ref`) and poll (`poll_call_id`) call IDs, retryability, whether the reply omitted the result or has a URL or fetch call,
-  whether the poll charged, and duration.
+  (`call_ref`) and last poll (`poll_call_id`) call IDs, retryability, whether the reply omitted
+  the result or has a URL or fetch call, whether the poll charged, the requested wait after
+  clamping (`wait_seconds`), check count (`polls`) and duration. It fires once per tool call.
 - `call_media` sends an empty `X-Treg-Hints` to opt out of invitations. `call` accepts
   `review`, `mark` and `feedback` invitations with `treg:catalog`. The `custom` kind asks for no
   tool and is available on every scope. See [feedback](feedback.md).
@@ -410,7 +427,7 @@ provider, never set the caller, its address or its attribution. Both call tools 
 with `call_variant.split` before building the URL. `_route_headers` turns route variants into
 `X-Treg-Route`. A sponsored variant reaches `mcp_calls.call` as `variant` and uses the same
 forward as `/call/` (`sponsored_forward.forward`). `task_status` calls
-`application.tasks.look` directly, sharing the task lookup and single `run_call` poll with
+`application.tasks.look` directly, sharing each lookup and `run_call` poll with
 `GET /tasks/{call_id}`. It passes the member, network `Origin`, `ClientInfo` and `CallOptions`
 from the MCP connection, including metadata and end user. The account, feedback and history tools
 (`balance`, `my_tools`, `resources_list`, `call_result`, `review`, `mark`, `feedback`,
@@ -451,8 +468,14 @@ showed the invitation and why it was dropped if suppressed (rendered `review` an
 events are sampled at `TREG_HINT_EVENT_SAMPLE_PERCENT` with `sample_weight`; `mark`, `custom` and
 suppressed events stay in full).
 Explicit `call_result` calls queue `mcp_call_result_called` with mode, outcome, projection use,
-field count, array limit and outline presence. Only a successful read includes the team's
-stored `call_ref` as `call_id`. When a call suggests alternative providers, `mcp_alternatives_suggested` records
+field count, array limit, outline presence and download metadata. A successful read includes
+the team's reference as `call_ref` and `call_id`, plus `stored`, `routed` and an `unavailable_reason`
+when the answer is unavailable. A read can succeed with `stored=false`.
+`_call_result_impl` classifies failures for `failure_kind` and `http_status` before its event
+runs in `finally`. The outer `_db_tool` returns a typed 503 for unavailable old calls or a busy
+database pool. It reports pool faults as `db_pool` and unexpected exceptions as `mcp_tool` before
+re-raising the latter. Cancellation propagates without a fault.
+When a call suggests alternative providers, `mcp_alternatives_suggested` records
 `endpoint_id`, `capability`, `status_code`, `suggested_count` and the ordered `suggested_ids`.
 `balance`, `my_tools`, `resources_list` and `feedback` each
 queue one `mcp_<tool>_called` event per attempt, including authentication, scope and validation
