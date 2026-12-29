@@ -3515,7 +3515,7 @@ def _dashboard_asset(directory: Path, name: str) -> FileResponse:
               if p.is_file() and p.resolve().is_relative_to(root)}
     asset = assets.get(name)
     if asset is None:
-        raise HTTPException(404)
+        raise HTTPException(404, headers={"Cache-Control": "no-store"})
     return FileResponse(asset, headers={"Cache-Control": "public, max-age=31536000, immutable"})
 
 

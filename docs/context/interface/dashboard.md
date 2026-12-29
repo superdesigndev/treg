@@ -52,6 +52,9 @@ this page keeps what no single file shows. The look follows the root `design.md`
   wheel ships and refuses to build without. `scripts/dev-local.sh up` runs Python and Vite.
 - `_dashboard_index` (`routers/web.py`) serves one entry for `/app`, shared links and `/catalog`,
   signed in or not, `no-store` with `Vary: Cookie`; hashed assets are immutable under `/app/ui/assets/`.
+  A missing one answers `no-store`: during a rolling deploy an old instance is asked for a new build's
+  file, and a CDN that kept that 404 would break the dashboard for everyone behind it. The page reloads
+  itself up to three times when its own files fail to load.
   `/meta`'s version is the bundle hash, so an open tab offers a refresh after a deploy.
 - Each page and dialog is its own chunk (`views.ts`): the one for the opened URL loads during boot,
   the rest in idle time, so navigation never shows a blank frame. Vue's runtime is bundled, no CDN.
