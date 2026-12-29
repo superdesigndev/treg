@@ -276,6 +276,12 @@ treg oauth connect gsc --client-secret client_secret.json \
   --scopes https://www.googleapis.com/auth/webmasters.readonly
 ```
 
+Use **Reconnect** to keep a tool’s name and existing automations. When a provider identifies
+the account at sign-in, treg reuses its connection automatically. For other providers, the
+dashboard and Go CLI ask you to choose an existing tool or add a separate login.
+For X and Instagram, the Go CLI can
+[list incoming messages and reply from a selected account](USAGE.md#x-and-instagram-messages-go-cli).
+
 Full options for every command: [`USAGE.md`](USAGE.md).
 
 The CLI and its installer send anonymous usage to PostHog when using treg.to (which command ran and

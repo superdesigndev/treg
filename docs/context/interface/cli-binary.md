@@ -28,6 +28,7 @@ sources:
   - cli/internal/commands/call.go
   - cli/internal/commands/catalog.go
   - cli/internal/commands/connections.go
+  - cli/internal/commands/messages.go
   - cli/internal/commands/env.go
   - cli/internal/commands/feedback.go
   - cli/internal/commands/ref.go
@@ -116,6 +117,10 @@ then removes the Python package (`update/legacy.go`). A run over the binary inst
 again, on the channel its config names, and never falls back to the Python CLI.
 
 ## Compatibility with the Python CLI
+
+- **Connections.** The Go CLI adds `connections connect --connection-id`, `--add-account` and
+  `messages list|reply`. Messaging resolves the selected connection to its named tool. The
+  optional `--inbound` view is local to the CLI. The proxy continues to relay the provider response.
 
 - **Config.** `config.Load` / `Save` read and write `config.json` in the Python layout (atomic
   write, `0600`, empty as `null`, a corrupt file reads as fresh, the legacy multi-org format

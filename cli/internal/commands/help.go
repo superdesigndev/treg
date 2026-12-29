@@ -27,6 +27,7 @@ var helpGroups = []struct {
 		{"skill", "Install treg's skill and your team's skills into your coding agents."},
 		{"secret", "Manage stored credentials (encrypted server-side, never returned)."},
 		{"connections", "Your connected accounts: connect providers, health, expiry."},
+		{"messages", "List direct messages or reply from one X or Instagram connection."},
 		{"mcp", "Register treg's MCP server with your coding agents."},
 	}},
 	{"BULK UPLOAD", [][2]string{

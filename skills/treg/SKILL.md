@@ -278,6 +278,8 @@ needs `X-Treg-Org: <team-slug>`.
 **Connect a key for catalog calls** with `treg connections connect --provider <provider>`: a consent
 screen for OAuth, a hidden prompt (or `--key-stdin`) for a key.
 
+X and Instagram DMs (Go CLI): `treg messages --help`.
+
 **Managed Auth: acting for your end users.** A product built on treg can let each of its end users
 connect their own account (Instagram, Search Console, ...) through treg's app, then call catalog
 tools as that end user with `X-Treg-End-User: <your-user-id>`, never on the team's account. Read
