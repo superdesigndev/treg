@@ -1373,3 +1373,44 @@ async def test_reconnect_clears_the_previous_grants_failed_probe(clients, treg_g
     connection, = (await clients.get("/connections")).json()
     assert connection["health"] == "unknown"
     assert not connection["health_detail"] and not connection["last_error"]
+
+
+async def test_microsoft_reconnect_checks_api_access_separately_from_consent_scopes(clients, monkeypatch):
+    from treg import oauth_providers
+
+    monkeypatch.setattr(oauth_providers, "credentials", lambda *args: ("app", "secret"))
+    permission = "https://ads.microsoft.com/msads.manage"
+    reported = permission
+
+    async def exchange(*args):
+        return {"client_id": "app", "client_secret": "secret", "access_token": "access",
+                "refresh_token": "renew", "reported_scope": reported}
+
+    monkeypatch.setattr(connect_use_cases.HTTPXOAuthExchangePort, "exchange_code", exchange)
+    first = await _connect_byo(clients, provider="microsoft-ads", name="ads")
+    row, = (await clients.get("/connections")).json()
+    assert "manage" in row["capabilities"]
+    again = await _connect_byo(clients, provider="microsoft-ads", connection_id=first["secret_id"])
+    assert again["secret_id"] == first["secret_id"]
+    reported = "openid"
+    start = (await clients.post("/oauth/start", json={
+        "provider": "microsoft-ads", "connection_id": first["secret_id"],
+    })).json()
+    refused = await clients.get(f"/oauth/callback?code=AUTHCODE&state={start['state']}")
+    assert refused.status_code == 409
+
+
+async def test_replacing_revoked_oauth_secret_clears_renewal_error(clients):
+    first = await _connect_byo(clients)
+    sid = first["secret_id"]
+    async with session_maker() as db:
+        secret = await db.get(Secret, sid)
+        secret.last_error = "token endpoint answered 400: invalid_grant"
+        secret.health_status = "invalid"
+        secret.expires_at = connect_use_cases._utcnow_naive()
+        await db.commit()
+    response = await clients.patch(f"/secrets/{sid}", json={"value": json.dumps({"access_token": "replacement"})})
+    assert response.status_code == 200, response.text
+    row, = (await clients.get("/connections")).json()
+    assert row["health"] == "unknown" and not row["needs_reconnect"]
+    assert not row["last_error"] and row["expires_at"] is None

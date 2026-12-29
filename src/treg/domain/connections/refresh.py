@@ -121,6 +121,16 @@ def refreshable_flag(kind: str, plaintext: str) -> bool | None:
         return False
 
 
+def uploaded_expiry(kind: str, plaintext: str) -> datetime | None:
+    if kind != "oauth":
+        return None
+    try:
+        blob = json.loads(plaintext)
+        return expiry_of(blob) if isinstance(blob, dict) else None
+    except (ValueError, TypeError, OverflowError, OSError):
+        return None
+
+
 def secret_is_refreshable(secret: Secret) -> bool:
     """Whether treg can renew this credential unattended. A non-oauth secret never is."""
     if secret.kind != "oauth":

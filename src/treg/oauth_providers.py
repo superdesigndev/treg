@@ -180,6 +180,7 @@ class OAuthProvider:
     # PendingOAuth so the callback and every later refresh speak the same dialect as the consent URL.
     client_id_param: str = "client_id"  # TikTok: "client_key"
     scope_separator: str = " "  # TikTok: ","
+    consent_only_scopes: tuple[str, ...] = ()
     # Meta hands back a ~1-2 HOUR user token from the authorization-code exchange and never issues
     # a refresh_token. Left alone, every Meta connection would be dead before the user finished
     # reading the success page. A second call — grant_type=fb_exchange_token — swaps it for a
@@ -4838,6 +4839,8 @@ MICROSOFT_ADS = OAuthProvider(
     token_uri="https://login.microsoftonline.com/common/oauth2/v2.0/token",
     # One combined read+write scope; offline_access buys a refresh token, openid the identity.
     scopes={"manage": ["https://ads.microsoft.com/msads.manage", "offline_access", "openid"]},
+    # Microsoft reports access-token scopes separately from the ID and refresh token requests.
+    consent_only_scopes=("openid", "offline_access"),
     client_id_setting="microsoft_ads_client_id",
     client_secret_setting="microsoft_ads_client_secret",
     category="Advertising",

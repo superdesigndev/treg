@@ -772,6 +772,7 @@ async def complete_oauth_connection(
             requested = pending.scopes.split(pending.scope_separator or " ")
             if protect_existing and reported_scope is not None:
                 granted = set(reported_scope.replace(",", " ").split())
+                granted.update(profile.consent_only_scopes)
                 requested = [scope for scope in requested if scope in granted]
             scopes = " ".join(filter(None, requested))
             secret = None
