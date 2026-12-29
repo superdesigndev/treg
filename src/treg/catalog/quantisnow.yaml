@@ -1,0 +1,190 @@
+provider: quantisnow
+source:
+  docs: https://www.quantisnow.com/developers
+  openapi: null
+  curated: 2026-12-29
+limits: "Core allows 2 requests a second, Plus 5, Premium 20"
+pricing_url: https://www.quantisnow.com/pricing
+defaults:
+  provenance: {source: docs, source_url: 'https://www.quantisnow.com/pricing', checked: '2026-12-29', confidence: documented}
+  # Every request that passes the key and quota checks counts as a call, whatever it returns.
+  bill: {miss: charged, error: charged}
+proposed_capabilities:
+  stocks.filings.search: Search SEC filings
+  stocks.insider-trades.list: List insider trades
+  stocks.institutional-holdings.list: List institutional holdings
+  stocks.financials.all: Get standardized company financial statements
+  stocks.filings.events: 'Search 8-K company events by item'
+  stocks.ownership.stakes: 'Search 13D and 13G ownership stakes'
+  stocks.congress-trades.list: 'List stock trades reported by members of Congress'
+endpoints:
+  - id: quantisnow.stocks.filings.search
+    added: '2026-12-29'
+    capability: stocks.filings.search
+    scope: any_account
+    people_data: false
+    method: POST
+    path: /filings
+    name: 'Search SEC filings'
+    summary: 'Search SEC EDGAR filings of every form type by ticker, company, form and date, newest first'
+    input:
+      body:
+        query: {type: string, required: true, note: 'Lucene-style: field:value with AND, OR, NOT; ranges field:[a TO b]. Fields include ticker, cik, companyName, formType, filedAt, marketCap, sector', example: 'ticker:NVDA AND filedAt:[2026-09-01 TO 2026-11-30]'}
+        size: {type: integer, required: false, default: 10, min: 1, max: 50, note: 'records to return', example: 1}
+        from: {type: integer, required: false, default: 0, min: 0, note: 'offset; from plus size reaches 10,000 at most', example: 0}
+        sort: {type: string, required: false, default: 'filedAt:desc', note: 'field:asc or field:desc', example: 'filedAt:desc'}
+    test_request:
+      body: {query: 'ticker:NVDA AND filedAt:[2026-09-01 TO 2026-11-30]', size: 1}
+    price: {value: '0.00999', currency: USD, per: 1, unit: call, note: 'one call whatever the size; Core plan rate'}
+    miss: {when: {path: response.data, op: empty}}
+    docs_url: https://www.quantisnow.com/developers/filings-search
+
+  - id: quantisnow.stocks.filings.events
+    added: '2026-12-29'
+    capability: stocks.filings.events
+    scope: any_account
+    people_data: false
+    method: POST
+    path: /8-k/events
+    name: 'Search 8-K events by item'
+    summary: 'Search 8-K current reports by item number, ticker and date: earnings, executive changes, cyber incidents, delistings'
+    input:
+      body:
+        query: {type: string, required: true, note: 'Lucene-style: field:value with AND, OR, NOT; ranges field:[a TO b]. Fields include items.item, ticker, filedAt, marketCap, sector', example: 'items.item:"5.02" AND ticker:NKE'}
+        size: {type: integer, required: false, default: 10, min: 1, max: 50, note: 'records to return', example: 1}
+        from: {type: integer, required: false, default: 0, min: 0, note: 'offset; from plus size reaches 10,000 at most', example: 0}
+        sort: {type: string, required: false, default: 'filedAt:desc', note: 'field:asc or field:desc', example: 'filedAt:desc'}
+    test_request:
+      body: {query: 'items.item:"5.02" AND ticker:NKE', size: 1}
+    price: {value: '0.00999', currency: USD, per: 1, unit: call, note: 'one call whatever the size; Core plan rate'}
+    miss: {when: {path: response.data, op: empty}}
+    docs_url: https://www.quantisnow.com/developers/8-k-events
+
+  - id: quantisnow.stocks.insider-trades.list
+    added: '2026-12-29'
+    capability: stocks.insider-trades.list
+    scope: any_account
+    people_data: false
+    method: POST
+    path: /insider-trades
+    name: 'Search insider trades'
+    summary: 'Search Form 3, 4, 5 and 144 insider trades by company, insider, transaction code and dollar value'
+    note: 'Related owners file the same trade separately and amendments repeat earlier trades: add `jointDuplicate:false AND restatesEarlier:false` before summing.'
+    input:
+      body:
+        query: {type: string, required: true, note: 'Lucene-style: field:value with AND, OR, NOT; ranges field:[a TO b]. Fields include issuer.ticker, reportingOwner.name, transactionCodes, sold.valueUsd, purchased.valueUsd, filedAt, issuer.marketCap', example: 'issuer.ticker:NVDA AND transactionCodes:S'}
+        size: {type: integer, required: false, default: 10, min: 1, max: 50, note: 'records to return', example: 1}
+        from: {type: integer, required: false, default: 0, min: 0, note: 'offset; from plus size reaches 10,000 at most', example: 0}
+        sort: {type: string, required: false, default: 'filedAt:desc', note: 'field:asc or field:desc', example: 'filedAt:desc'}
+    test_request:
+      body: {query: 'issuer.ticker:NVDA AND transactionCodes:S', size: 1}
+    price: {value: '0.00999', currency: USD, per: 1, unit: call, note: 'one call whatever the size; Core plan rate'}
+    miss: {when: {path: response.data, op: empty}}
+    docs_url: https://www.quantisnow.com/developers/insider-trading
+
+  - id: quantisnow.stocks.ownership.stakes
+    added: '2026-12-29'
+    capability: stocks.ownership.stakes
+    scope: any_account
+    people_data: false
+    method: POST
+    path: /ownership
+    name: 'Search 13D and 13G stakes'
+    summary: 'Search beneficial ownership reports of 5% and larger stakes by company, holder and date'
+    input:
+      body:
+        query: {type: string, required: true, note: 'Lucene-style: field:value with AND, OR, NOT; ranges field:[a TO b]. Fields include subject.ticker, subject.name, filedAt', example: 'subject.ticker:NKE'}
+        size: {type: integer, required: false, default: 10, min: 1, max: 50, note: 'records to return', example: 1}
+        from: {type: integer, required: false, default: 0, min: 0, note: 'offset; from plus size reaches 10,000 at most', example: 0}
+        sort: {type: string, required: false, default: 'filedAt:desc', note: 'field:asc or field:desc', example: 'filedAt:desc'}
+    test_request:
+      body: {query: 'subject.ticker:NKE', size: 1}
+    price: {value: '0.00999', currency: USD, per: 1, unit: call, note: 'one call whatever the size; Core plan rate'}
+    miss: {when: {path: response.data, op: empty}}
+    docs_url: https://www.quantisnow.com/developers/beneficial-ownership
+
+  - id: quantisnow.stocks.institutional-holdings.list
+    added: '2026-12-29'
+    capability: stocks.institutional-holdings.list
+    scope: any_account
+    people_data: false
+    method: POST
+    path: /13f/holdings
+    name: 'Search 13F holdings'
+    summary: 'Search institutional 13F positions by stock or manager, with shares, value and change from the prior quarter'
+    input:
+      body:
+        query: {type: string, required: true, note: 'Lucene-style: field:value with AND, OR, NOT; ranges field:[a TO b]. Fields include issuer.ticker, period, filedOn, valueUsd', example: 'issuer.ticker:NVDA'}
+        size: {type: integer, required: false, default: 10, min: 1, max: 50, note: 'records to return', example: 1}
+        from: {type: integer, required: false, default: 0, min: 0, note: 'offset; from plus size reaches 10,000 at most', example: 0}
+        sort: {type: string, required: false, default: 'valueUsd:desc', note: 'field:asc or field:desc', example: 'valueUsd:desc'}
+    test_request:
+      body: {query: 'issuer.ticker:NVDA', size: 1}
+    price: {value: '0.00999', currency: USD, per: 1, unit: call, note: 'one call whatever the size; Core plan rate'}
+    miss: {when: {path: response.data, op: empty}}
+    docs_url: https://www.quantisnow.com/developers/13f-holdings
+
+  - id: quantisnow.stocks.financials.all
+    added: '2026-12-29'
+    capability: stocks.financials.all
+    scope: any_account
+    people_data: false
+    method: POST
+    path: /financials
+    name: 'Search company financial statements'
+    summary: 'Get income statement, balance sheet and cash flow by fiscal period from XBRL filings'
+    note: 'Q4 is worked out from the annual report; those rows carry `derived: true`.'
+    input:
+      body:
+        query: {type: string, required: true, note: 'Lucene-style: field:value with AND, OR, NOT; ranges field:[a TO b]. Fields include ticker, cik, fiscalYear, fiscalPeriod, periodEnd', example: 'ticker:AAPL'}
+        size: {type: integer, required: false, default: 10, min: 1, max: 50, note: 'records to return', example: 1}
+        from: {type: integer, required: false, default: 0, min: 0, note: 'offset; from plus size reaches 10,000 at most', example: 0}
+        sort: {type: string, required: false, default: 'periodEnd:desc', note: 'field:asc or field:desc', example: 'periodEnd:desc'}
+    test_request:
+      body: {query: 'ticker:AAPL', size: 1}
+    price: {value: '0.00999', currency: USD, per: 1, unit: call, note: 'one call whatever the size; Core plan rate'}
+    miss: {when: {path: response.data, op: empty}}
+    docs_url: https://www.quantisnow.com/developers/financial-statements
+
+  - id: quantisnow.stocks.congress-trades.list
+    added: '2026-12-29'
+    capability: stocks.congress-trades.list
+    scope: any_account
+    people_data: false
+    method: POST
+    path: /congress/trades
+    name: 'Search House members'' stock trades'
+    summary: 'Search stock trades disclosed by US House members, by member, party, state and ticker'
+    note: 'Covers the House of Representatives; Senate reports are absent.'
+    input:
+      body:
+        query: {type: string, required: true, note: 'Lucene-style: field:value with AND, OR, NOT; ranges field:[a TO b]. Fields include ticker, member.name, member.party, member.state, filedOn', example: 'ticker:NVDA'}
+        size: {type: integer, required: false, default: 10, min: 1, max: 50, note: 'records to return', example: 1}
+        from: {type: integer, required: false, default: 0, min: 0, note: 'offset; from plus size reaches 10,000 at most', example: 0}
+        sort: {type: string, required: false, default: 'filedOn:desc', note: 'field:asc or field:desc', example: 'filedOn:desc'}
+    test_request:
+      body: {query: 'ticker:NVDA', size: 1}
+    price: {value: '0.00999', currency: USD, per: 1, unit: call, note: 'one call whatever the size; Core plan rate'}
+    miss: {when: {path: response.data, op: empty}}
+    docs_url: https://www.quantisnow.com/developers/congress-trades
+
+  - id: quantisnow.stocks.filings.search.fulltext
+    added: '2026-12-29'
+    capability: stocks.filings.search
+    scope: any_account
+    people_data: false
+    method: POST
+    path: /full-text
+    name: 'Search inside SEC filing text'
+    summary: 'Search words and quoted phrases inside SEC filings and their exhibits, with matching excerpts'
+    note: 'Text search covers roughly the last year of filings; the answer''s `coverage` gives the exact window. Use the filings search for older ones.'
+    input:
+      body:
+        query: {type: string, required: true, note: 'Lucene-style: field:value with AND, OR, NOT; ranges field:[a TO b]. Fields include words, "quoted phrases", ticker, formType, filedAt', example: '"material weakness" AND ticker:SMCI'}
+        size: {type: integer, required: false, default: 10, min: 1, max: 50, note: 'records to return', example: 1}
+        from: {type: integer, required: false, default: 0, min: 0, note: 'offset; from plus size reaches 10,000 at most', example: 0}
+    test_request:
+      body: {query: '"material weakness" AND ticker:SMCI', size: 1}
+    price: {value: '0.00999', currency: USD, per: 1, unit: call, note: 'one call whatever the size; Core plan rate'}
+    miss: {when: {path: response.data, op: empty}}
+    docs_url: https://www.quantisnow.com/developers/full-text-search
