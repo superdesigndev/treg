@@ -597,6 +597,51 @@ async def test_hub_replay_reauthorizes_recorded_version_not_latest(env):
     assert still_allowed.status_code == 200 and still_allowed.json()["run_id"] == first.json()["run_id"]
 
 
+async def test_hub_replay_reauthorizes_executed_steps_only_not_skipped_dependencies(env):
+    manifest = {
+        "name": "conditional-email",
+        "summary": "Find email, optionally run fallback when secondary input is given.",
+        "inputs": {
+            "full_name": {"type": "string", "example": "Patrick Collison"},
+            "domain": {"type": "string", "example": "stripe.com"},
+            "backup_domain": {"type": "string", "default": ""},
+        },
+        "uses": [EP, OTHER],
+        "steps": [
+            {"name": "primary", "call": EP,
+             "input": {"full_name": "$input.full_name", "domain": "$input.domain"}},
+            {"name": "backup", "call": OTHER, "skip_if_empty": "$input.backup_domain",
+             "input": {"full_name": "$input.full_name", "domain": "$input.backup_domain"}},
+        ],
+        "output": {"email": "$primary.data.email"},
+        "price_usd": 0.01,
+    }
+    r = await env.owner.post("/hub/tools", json={"manifest": manifest, "readme": "x",
+                                                 "check": {"inputs": NAME, "fields": ["email"]}})
+    assert r.status_code in (200, 201), r.text
+    tool_id = r.json()["tool_id"]
+    from treg.models import HubTool
+    async with session_maker() as db:
+        await db.execute(update(HubTool).where(HubTool.tool_id == tool_id).values(status="live"))
+        await db.commit()
+
+    # Member holds only EP (not OTHER); the backup step is skipped, so both initial call and replay succeed.
+    await _set(env, [EP])
+    headers = {"Idempotency-Key": "hub-conditional-1"}
+    first = await env.member.post(f"/call/{tool_id}", json=NAME, headers=headers)
+    assert first.status_code == 200, first.text
+    steps_after_first = sum(1 for c in env.calls if c.entry.value == "hub_step")
+
+    replay = await env.member.post(f"/call/{tool_id}", json=NAME, headers=headers)
+    assert replay.status_code == 200 and replay.json()["run_id"] == first.json()["run_id"]
+    assert sum(1 for c in env.calls if c.entry.value == "hub_step") == steps_after_first
+
+    # Revoking the executed step EP still blocks replay.
+    await _set(env, [])
+    revoked = await env.member.post(f"/call/{tool_id}", json=NAME, headers=headers)
+    assert revoked.status_code == 403 and revoked.headers.get("x-treg-error-code") == "tool_access_denied"
+
+
 async def test_routed_pending_kept_replay_rechecks_kept_contributor(env):
     headers = {"Idempotency-Key": "pending-kept-1"}
     await _set(env, [EP, OTHER])

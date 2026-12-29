@@ -6,6 +6,8 @@ from collections.abc import Iterable
 from datetime import date
 from urllib.parse import urlsplit
 
+from sqlmodel import select
+
 from ... import oauth_providers
 from ...config import get_settings
 from ...domain.catalog import grants, store as catalog_store
@@ -17,7 +19,7 @@ from ...domain.connections import end_users as end_user_rules
 from ...domain.governance import access as access_policy
 from ...domain.governance import usage as usage_policy
 from ...domain.identity.access import Caller
-from ...models import Tool
+from ...models import HubRun, Tool
 from ...timeutil import seconds_to_midnight, utcnow_naive
 from . import controls
 from .controls import Control, Entry
@@ -179,18 +181,60 @@ def _routed_contributors(meta: dict) -> list[str]:
     return seen
 
 
+async def _hub_executed_targets(db, hub_row, caller: Caller, doc: dict) -> list[str] | None:
+    """Step calls actually executed in a saved hub run, or None to fall back to `manifest.uses`."""
+    detail = doc.get("detail") if isinstance(doc.get("detail"), dict) else {}
+    run_id = doc.get("run_id") or detail.get("run_id")
+    if isinstance(run_id, str) and run_id:
+        run_trace = (await db.execute(
+            select(HubRun.trace).where(
+                HubRun.run_id == run_id,
+                HubRun.caller_org_id == caller.org_id,
+                HubRun.tool_id == hub_row.tool_id,
+                HubRun.version == hub_row.version,
+            )
+        )).scalar_one_or_none()
+        if isinstance(run_trace, list):
+            return list(dict.fromkeys(
+                entry["call"] for entry in run_trace
+                if isinstance(entry, dict)
+                and entry.get("outcome") not in ("skipped", "charged")
+                and isinstance(entry.get("call"), str) and entry["call"]
+            ))
+    public_trace = doc.get("trace") if isinstance(doc.get("trace"), list) else detail.get("trace")
+    steps = (hub_row.manifest or {}).get("steps")
+    if isinstance(public_trace, list) and isinstance(steps, list):
+        by_name = {
+            s["name"]: s["call"] for s in steps
+            if isinstance(s, dict) and isinstance(s.get("name"), str) and isinstance(s.get("call"), str)
+        }
+        executed: list[str] = []
+        for entry in public_trace:
+            if not isinstance(entry, dict) or entry.get("outcome") in ("skipped", "charged"):
+                continue
+            call = by_name.get(entry.get("name"))
+            if not call:
+                return None
+            if call not in executed:
+                executed.append(call)
+        return executed
+    return None
+
+
 async def _check_hub_saved_access(caller: Caller, db, rest: str, *, end_user: bool,
                                   replay: bytes = b"") -> bool:
     """Recheck the hub version that produced a saved replay; False if `rest` is not a hub tool."""
     from .. import hub as hub_app
 
     target = rest
+    doc: dict | None = None
     if replay:
         try:
-            doc = json.loads(replay)
+            parsed = json.loads(replay)
         except (ValueError, UnicodeDecodeError):
-            doc = {}
-        if isinstance(doc, dict):
+            parsed = None
+        if isinstance(parsed, dict):
+            doc = parsed
             detail = doc.get("detail")
             recipe = doc.get("recipe") or (detail.get("recipe") if isinstance(detail, dict) else None)
             if isinstance(recipe, str) and "@" in recipe:
@@ -205,11 +249,13 @@ async def _check_hub_saved_access(caller: Caller, db, rest: str, *, end_user: bo
         return False
     uses = list((hub_row.manifest or {}).get("uses") or ())
     own_tools = {u for u in uses if "." not in u}
-    for step_target in uses:
+    executed = await _hub_executed_targets(db, hub_row, caller, doc) if doc is not None else None
+    for step_call in (uses if executed is None else executed):
+        step_target = step_call.split("/", 1)[0]
         if step_target in own_tools and hub_row.org_id != caller.org_id:
             continue
         await check_saved_access(
-            caller, db, step_target, catalog_only=False, end_user=end_user, _allow_hub=False)
+            caller, db, step_call, catalog_only=False, end_user=end_user, _allow_hub=False)
     return True
 
 
