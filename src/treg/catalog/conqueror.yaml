@@ -1,0 +1,222 @@
+provider: conqueror
+source:
+  docs: https://docs.conquerorapp.com/docs/api
+  openapi: null
+  curated: 2026-12-29
+pricing_url: https://conquerorapp.com/pricing/
+defaults:
+  provenance: {source: observed, source_url: 'https://docs.conquerorapp.com/docs/api#usage-and-cost', checked: '2026-12-29', confidence: verified}
+  # Every paid answer states its own charge in USD in this header; a free answer carries none.
+  settle: {reported: {header: x-conqueror-cost-usd, unit: usd, missing: 0}}
+  # A lookup that finds nothing is charged like one that finds something.
+  bill: {miss: charged}
+proposed_capabilities:
+  account.projects.list: "List the projects in your account"
+endpoints:
+  - id: conqueror.account.usage
+    added: '2026-12-29'
+    kind: account
+    capability: account.usage
+    scope: own_account
+    method: GET
+    path: /me
+    name: "Account and usage balance"
+    summary: "Check which user and workspace the key acts as, and the usage balance left in USD"
+    test_request: {queryParams: {}}
+    price: {value: '0', currency: USD, unit: call}
+    settle: null
+    bill: null
+    docs_url: https://docs.conquerorapp.com/docs/api#account-and-projects
+
+  - id: conqueror.account.projects.list
+    added: '2026-12-29'
+    kind: account
+    capability: account.projects.list
+    scope: own_account
+    method: GET
+    path: /projects
+    name: "List projects"
+    summary: "List the workspace's projects with each project's id and default market (location and language)"
+    note: "Every data endpoint takes one of these ids as `projectId` in its path."
+    test_request: {queryParams: {}}
+    price: {value: '0', currency: USD, unit: call}
+    settle: null
+    bill: null
+    docs_url: https://docs.conquerorapp.com/docs/api#account-and-projects
+
+  - id: conqueror.google.keywords.ideas
+    added: '2026-12-29'
+    capability: google.keywords.ideas
+    scope: any_account
+    method: POST
+    path: /projects/{projectId}/keywords/research
+    name: "Related keyword ideas"
+    summary: "Find related keyword ideas for 1 to 5 seed keywords, with search volume, difficulty, CPC, competition and intent"
+    input:
+      pathParams:
+        projectId: {type: string, required: true, note: "a project id from GET /projects; its market is the default location and language", example: "6f9005b6-d490-4518-b993-397fbc0e3b27"}
+      body:
+        seeds:
+          type: array
+          required: true
+          items: {type: object}
+          note: "1 to 5 objects `{seed, locationCode?, languageCode?}`; `locationCode` is a DataForSEO location code (2840 is the United States), `languageCode` a code such as en"
+          example: [{seed: "snowboard"}]
+        resultLimit: {type: integer, required: false, enum: [150, 300, 500], default: 150, note: "keywords returned per seed", example: 150}
+        includeClickstreamData: {type: boolean, required: false, default: false, note: "refines volumes with clickstream data and doubles the charge of each seed", example: false}
+    test_request:
+      pathParams: {projectId: "6f9005b6-d490-4518-b993-397fbc0e3b27"}
+      body: {seeds: [{seed: "snowboard"}]}
+    note: "One seed takes 30 to 120 seconds. A seed that fails answers 200 with `ok: false` and an `error` in its own entry."
+    price: {value: '0.054', currency: USD, per: 1, unit: keyword, note: "per seed keyword at the default resultLimit: $0.045 with ideas found, $0.054 with none; the X-Conqueror-Cost-Usd header states the charge"}
+    reserve: {entities: {from: body.seeds, max: 5}}
+    miss: {when: {path: response.results.0.rowCount, op: equals, value: 0}}
+    error: {when: {path: response.results.0.ok, op: equals, value: false}}
+    docs_url: https://docs.conquerorapp.com/docs/api#keywords
+
+  - id: conqueror.google.keywords.volume
+    added: '2026-12-29'
+    capability: google.keywords.volume
+    scope: any_account
+    method: POST
+    path: /projects/{projectId}/keywords/metrics
+    name: "Keyword metrics"
+    summary: "Get search volume, difficulty, intent, CPC and monthly trends for up to 700 keywords"
+    input:
+      pathParams:
+        projectId: {type: string, required: true, note: "a project id from GET /projects; its market is the default location and language", example: "6f9005b6-d490-4518-b993-397fbc0e3b27"}
+      body:
+        keywords: {type: array, items: {type: string}, required: true, note: "1 to 700 keywords, each up to 80 characters", example: ["seo platform"]}
+        locationCode: {type: integer, required: false, note: "DataForSEO location code; 2840 is the United States", example: 2840}
+        languageCode: {type: string, required: false, note: "language code such as en, es, de", example: "en"}
+        includeMonthlyTrends: {type: boolean, required: false, default: true, note: "monthly search-volume rows", example: false}
+        includeClickstreamData: {type: boolean, required: false, default: false, note: "refines volumes with clickstream data and doubles the charge", example: false}
+        sortBy: {type: string, required: false, note: "sort order of the rows, default search_volume", example: "search_volume"}
+    test_request:
+      pathParams: {projectId: "6f9005b6-d490-4518-b993-397fbc0e3b27"}
+      body: {keywords: ["seo platform"], includeMonthlyTrends: false}
+    price: {value: '0.019', currency: USD, per: 1, unit: call, note: "the price of 1 keyword; the X-Conqueror-Cost-Usd header states the charge of a longer list"}
+    miss: {when: {path: response.keywords, op: empty}}
+    docs_url: https://docs.conquerorapp.com/docs/api#keywords
+
+  - id: conqueror.google.serp.organic
+    added: '2026-12-29'
+    capability: google.serp.organic
+    scope: any_account
+    method: POST
+    path: /projects/{projectId}/serp
+    name: "Live Google results"
+    summary: "Get live Google organic results for 1 to 10 keywords, with rank, title, URL, domain and description"
+    input:
+      pathParams:
+        projectId: {type: string, required: true, note: "a project id from GET /projects; its market is the default location and language", example: "6f9005b6-d490-4518-b993-397fbc0e3b27"}
+      body:
+        queries:
+          type: array
+          required: true
+          items: {type: object}
+          note: "1 to 10 objects `{keyword, locationCode?, languageCode?}`; `locationCode` is a DataForSEO location code (2840 is the United States), `languageCode` a code such as en"
+          example: [{keyword: "seo platform"}]
+    test_request:
+      pathParams: {projectId: "6f9005b6-d490-4518-b993-397fbc0e3b27"}
+      body: {queries: [{keyword: "seo platform"}]}
+    note: "A keyword that fails answers 200 with `ok: false` and an `error` in its own entry, at no charge."
+    price: {value: '0.009', currency: USD, per: 1, unit: keyword, note: "the X-Conqueror-Cost-Usd header states the charge"}
+    reserve: {entities: {from: body.queries, max: 10}}
+    error: {when: {path: response.results.0.ok, op: equals, value: false}}
+    docs_url: https://docs.conquerorapp.com/docs/api#serp-domains-and-backlinks
+
+  - id: conqueror.google.domain.overview
+    added: '2026-12-29'
+    capability: google.domain.overview
+    scope: any_account
+    method: POST
+    path: /projects/{projectId}/domain/overview
+    name: "Domain overview"
+    summary: "Get a domain's estimated organic traffic, organic keyword count, backlinks and referring domains"
+    input:
+      pathParams:
+        projectId: {type: string, required: true, note: "a project id from GET /projects; its market is the default location and language", example: "6f9005b6-d490-4518-b993-397fbc0e3b27"}
+      body:
+        domain: {type: string, required: true, note: "a bare domain", example: "moz.com"}
+        includeSubdomains: {type: boolean, required: false, default: false, example: false}
+        locationCode: {type: integer, required: false, note: "DataForSEO location code; 2840 is the United States", example: 2840}
+        languageCode: {type: string, required: false, note: "language code such as en, es, de", example: "en"}
+    test_request:
+      pathParams: {projectId: "6f9005b6-d490-4518-b993-397fbc0e3b27"}
+      body: {domain: "moz.com"}
+    price: {value: '0.019', currency: USD, per: 1, unit: call}
+    miss: {when: {path: response.hasData, op: equals, value: false}}
+    docs_url: https://docs.conquerorapp.com/docs/api#serp-domains-and-backlinks
+
+  - id: conqueror.google.domain.ranked_keywords
+    added: '2026-12-29'
+    capability: google.domain.ranked_keywords
+    scope: any_account
+    method: POST
+    path: /projects/{projectId}/domain/ranked-keywords
+    name: "Ranked keywords of a domain or page"
+    summary: "List the keywords a domain or page ranks for in Google, with rank, search volume and estimated traffic"
+    input:
+      pathParams:
+        projectId: {type: string, required: true, note: "a project id from GET /projects; its market is the default location and language", example: "6f9005b6-d490-4518-b993-397fbc0e3b27"}
+      body:
+        target: {type: string, required: true, note: "a domain without protocol or www, or an absolute page URL", example: "moz.com"}
+        limit: {type: integer, required: false, min: 1, max: 100, default: 50, note: "rows to return", example: 1}
+        offset: {type: integer, required: false, min: 0, max: 1000, note: "rows to skip", example: 0}
+        minSearchVolume: {type: integer, required: false, min: 0, example: 100}
+        maxRank: {type: integer, required: false, min: 1, max: 100, note: "only keywords ranking at this position or better", example: 10}
+        sortBy: {type: string, required: false, enum: [rank, search_volume, traffic_estimate, cpc], default: search_volume, example: "search_volume"}
+        includeSubdomains: {type: boolean, required: false, note: "default true for a domain, false for a page URL", example: true}
+        locationCode: {type: integer, required: false, note: "DataForSEO location code; 2840 is the United States", example: 2840}
+        languageCode: {type: string, required: false, note: "language code such as en, es, de", example: "en"}
+    test_request:
+      pathParams: {projectId: "6f9005b6-d490-4518-b993-397fbc0e3b27"}
+      body: {target: "moz.com", limit: 1}
+    price: {value: '0.019', currency: USD, per: 1, unit: call, note: "the price at limit 1; the X-Conqueror-Cost-Usd header states the charge of a longer page"}
+    miss: {when: {path: response.keywords, op: empty}}
+    docs_url: https://docs.conquerorapp.com/docs/api#serp-domains-and-backlinks
+
+  - id: conqueror.web.backlinks.summary
+    added: '2026-12-29'
+    capability: web.backlinks.summary
+    scope: any_account
+    method: POST
+    path: /projects/{projectId}/backlinks/overview
+    name: "Backlinks overview"
+    summary: "Summarize a domain's or page's backlink profile: total backlinks, referring domains and the top referring domains"
+    input:
+      pathParams:
+        projectId: {type: string, required: true, note: "a project id from GET /projects", example: "6f9005b6-d490-4518-b993-397fbc0e3b27"}
+      body:
+        target: {type: string, required: true, note: "a domain or a full URL", example: "moz.com"}
+        scope: {type: string, required: false, enum: [domain, page], default: domain, example: "domain"}
+        hideSpam: {type: boolean, required: false, default: true, note: "leaves out spammy referring domains", example: true}
+    test_request:
+      pathParams: {projectId: "6f9005b6-d490-4518-b993-397fbc0e3b27"}
+      body: {target: "moz.com"}
+    price: {value: '0.116', currency: USD, per: 1, unit: call}
+    miss: {when: {path: response.overview.overview.summary.backlinks, op: empty}}
+    docs_url: https://docs.conquerorapp.com/docs/api#serp-domains-and-backlinks
+
+  - id: conqueror.ai-search.mentions.summary
+    added: '2026-12-29'
+    capability: ai-search.mentions.summary
+    scope: any_account
+    method: POST
+    path: /projects/{projectId}/ai-search/visibility
+    name: "AI search visibility"
+    summary: "Count a brand's or domain's mentions in ChatGPT and Google AI Overviews, with share of voice against up to 5 competitors"
+    input:
+      pathParams:
+        projectId: {type: string, required: true, note: "a project id from GET /projects", example: "6f9005b6-d490-4518-b993-397fbc0e3b27"}
+      body:
+        query: {type: string, required: true, note: "a brand name or a domain", example: "moz.com"}
+        competitors: {type: array, items: {type: string}, required: false, note: "up to 5 brands or domains; each one adds a paid lookup per platform", example: ["ahrefs.com"]}
+    test_request:
+      pathParams: {projectId: "6f9005b6-d490-4518-b993-397fbc0e3b27"}
+      body: {query: "moz.com"}
+    note: "One call takes about 90 seconds."
+    price: {value: '1.208', currency: USD, per: 1, unit: call, note: "the price without competitors; each competitor adds paid lookups and the X-Conqueror-Cost-Usd header states the charge"}
+    miss: {when: {path: response.hasData, op: equals, value: false}}
+    docs_url: https://docs.conquerorapp.com/docs/api#ai-search
