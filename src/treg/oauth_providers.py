@@ -2575,6 +2575,30 @@ SCRAPECREATORS = OAuthProvider(
     token_verify_field="creditCount",
 )
 
+VEXQO = OAuthProvider(
+    service="vexqo",
+    display_name="Vexqo",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="your Vexqo API key",
+    token_header="X-API-Key",
+    token_format="{secret}",
+    setup_url="https://dashboard.vexqo.dev/sign-up/",
+    setup_action_label="Get your Vexqo API key",
+    setup_steps=(
+        "Sign up or sign in to the Vexqo dashboard.",
+        "Create an API key in the dashboard and copy it when shown.",
+    ),
+    setup_note="The account check is free. Successful data requests spend credits; failures cost zero.",
+    auth_uri="", token_uri="", scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Advertising",
+    summary="Search public Meta ads and Hacker News stories, read Instagram posts, and extract Shopify products.",
+    base_url="https://api.vexqo.dev",
+    docs_url="https://docs.vexqo.dev/api-overview",
+    probe_path="/account",
+)
+
 
 VIRLOAI = OAuthProvider(
     service="virloai",
@@ -5136,7 +5160,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         REPLICATE,
         REAPI, PIAPI, GOOGLE_AI, TINYFISH,
         TIKHUB, GETXAPI, BRIGHTDATA, SEMRUSH, JUSTONEAPI,
-        SCRAPECREATORS, VIRLOAI,
+        SCRAPECREATORS, VEXQO, VIRLOAI,
         # SEO API-key providers
         DATAFORSEO, SERANKING, MOZ, MAJESTIC, SERPSTAT, EXA, SEARCH1API, TAVILY, OCTEN, LINKUP, PARALLEL, YOU, VALYU, KEENABLE, OLOSTEP, FIRECRAWL, CRAWL4AI, SPIDERCLOUD, PERPLEXITY,
         SCRAPEGRAPHAI, SERPER, SEARCHAPI, BRAVESEARCH, TASTELABS, LITESCRAPE, CLORO, LOCALFALCON,
