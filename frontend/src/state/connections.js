@@ -27,14 +27,25 @@ authorizationMethodLabel(providerName, methodName){
       const method=this.authorizationMethodSpec(providerName,methodName);
       return (method&&method.display_name)||methodName;
     },
-async connectProvider(p, capability, conn){
+async chooseAccount(conn){
+      const {provider,capability}=this.accountAsk;
+      this.accountAsk=null;
+      return this.connectProvider(provider, capability, conn, !conn);
+    },
+async connectProvider(p, capability, conn, separate=false){
       // Consent happens in a popup so the dashboard keeps its state; we poll for the result
       // rather than depending on the popup being able to talk back to us.
       this.connErr=''; this.connBusy=true;
       try{
-        const d=await this.api('/oauth/start',{method:'POST',headers:{'content-type':'application/json'},
-          // connection_id present = reconnect/widen THAT account; absent = attach another one.
+        const headers={'content-type':'application/json'};
+        if(!conn && !separate) headers['X-Treg-Check-Connections']='1';
+        const d=await this.api('/oauth/start',{method:'POST',headers,
           body:JSON.stringify({provider:p.service, capability, connection_id:conn?conn.id:null})});
+        if(d.existing_connections?.length){
+          this.accountAsk={provider:p,capability:d.capability,choices:d.existing_connections};
+          this.connBusy=false;
+          return;
+        }
         const w=window.open(d.consent_url,'treg-connect','width=560,height=720');
         if(!w){ this.connErr='Popup blocked — allow popups, or open: '+d.consent_url; this.connBusy=false; return; }
         for(let i=0;i<150;i++){
@@ -62,7 +73,7 @@ async enableCapability(c, cap){
       // downstream is rewired — the user just sees the new capability appear.
       const p=this.providers.find(x=>x.service===c.provider);
       if(!p){ this.connErr='Unknown provider for this connection: '+c.provider; return; }
-      await this.connectProvider(p, cap);
+      await this.connectProvider(p, cap, c);
     },
 async reconnect(c){
       // Re-run consent for the same provider. The callback rebinds the existing tool to the new
@@ -105,7 +116,7 @@ capMethod(ask, cap){
       if(ask&&ask.conn) return (ask.provider.authorization_methods||[]).find(m=>m.name===ask.conn.authorization_method);
       return (ask&&ask.provider.authorization_methods||[]).find(m=>(m.capabilities||[]).includes(cap));
     },
-capLabel(cap, ask){ const m=this.capMethod(ask,cap), custom=m&&m.capability_labels&&m.capability_labels[cap]; return custom || {read:'Read only', draft:'Read and draft', post:'Read and publish', write:'Read and write', manage:'Full access'}[cap] || cap; },
+capLabel(cap, ask){ const m=this.capMethod(ask,cap), custom=m&&m.capability_labels&&m.capability_labels[cap]; return custom || {read:'Read only', draft:'Read and draft', post:'Read and publish', write:'Read and write', messages:'Read, write and message', manage:'Full access'}[cap] || cap; },
 capHelp(cap, ask){ const m=this.capMethod(ask,cap), custom=m&&m.capability_help&&m.capability_help[cap]; return custom || {
       read:'Your agent can view data. It can never change anything.',
       // TikTok's `draft` is a genuinely weaker grant, not a softer word for post: video.upload can
@@ -116,6 +127,7 @@ capHelp(cap, ask){ const m=this.capMethod(ask,cap), custom=m&&m.capability_help&
       // one are separate Google scopes, so publish-without-touching-the-back-catalogue is a real
       // choice rather than a hedge.
       post:'Your agent can view data and publish new content. It cannot edit or delete anything already there.',
+      messages:'Your agent can publish posts and read, send and manage direct messages.',
       write:'Your agent can view data and also create, update or publish.',
       manage:'Your agent can view and manage everything in the account.',
     }[cap] || 'Requests the '+cap+' scopes.'; },
@@ -172,6 +184,7 @@ connProvider(c){ return this.providerIndex.get(c.provider)||null; },
 // The one thing a connection needs from a person, if anything: the card's status and its action.
     connState(c){
       if(c.paused) return {key:'paused', tone:'quiet', label:'Paused', title:c.paused_message};
+      if(c.last_error && c.kind==='oauth') return {key:'failing', tone:'bad', label:c.needs_reconnect?'Reconnect needed':'Renewal failed', title:c.needs_reconnect?'Sign in again to renew this account.':'The last token renewal failed. Check this connection before running automations.'};
       if(c.expiry_state==='expired') return {key:'reconnect', tone:'bad', label:'Expired', title:'This credential has expired. Reconnect to keep calling.'};
       if(c.needs_reconnect) return {key:'reconnect', tone:'warn', label:'Expires soon', title:'treg cannot renew this one. Reconnect before '+(c.expires_at||'it expires')+'.'};
       if(c.needs_extra_credential) return {key:'second', tone:'warn', label:'Needs a second credential', title:c.extra_credential_note};

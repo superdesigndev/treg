@@ -512,6 +512,10 @@ def test_command(fake, tmp_path, go_bin, name):
         lookup = go_seen.pop()
         assert (lookup.method, lookup.path, lookup.headers["x-treg-org"]) == ("GET", "/auth/cli-token", "nope")
     expected = _requests(py_seen)
+    if name.startswith("connect_oauth"):
+        method, path, headers, body = expected[1]
+        assert (method, path) == ("POST", "/oauth/start")
+        headers["x-treg-check-connections"] = "1"
     if name in GO_AGENT_BODIES:
         method, path, headers, body = expected[-1]
         assert (method, path) == ("POST", "/orgs/7/agents")

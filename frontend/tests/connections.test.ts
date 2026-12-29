@@ -46,3 +46,52 @@ test('reconnecting one sign-in method stays within its levels', async () => {
 
   expect(await reconnectAsksFor(provider, { authorization_method: 'login', scopes: ['basic', 'publish'], capabilities: ['read'] })).toBe('manage')
 })
+
+test('a failed OAuth renewal overrides the last successful probe', () => {
+  const row = { kind: 'oauth', health: 'ok', expiry_state: 'fresh', last_error: 'token endpoint answered 400' }
+  expect(connections.connState(row).label).toBe('Renewal failed')
+  expect(connections.connState({ ...row, needs_reconnect: true }).label).toBe('Reconnect needed')
+  expect(connections.connState({ ...row, last_error: '' }).label).toBe('Working')
+})
+
+test('handle labels group only matching IDs on the same sign-in method', async () => {
+  const { default: computed } = await import('../src/state/connectionsComputed.js')
+  const account = { provider: 'instagram', resource_ref: '123', account_handle: 'one', authorization_method: 'instagram-login' }
+  const rows = computed.connAccounts.call({
+    ...connections, namedKeys: [], providerIndex: new Map([['instagram', { display_name: 'Instagram' }]]),
+    connections: [
+      { ...account, id: 1, name: 'original' },
+      { ...account, id: 2, name: 'copy', account_handle: 'renamed' },
+      { ...account, id: 3, name: 'page', authorization_method: 'facebook-page' },
+      { ...account, id: 4, name: 'other', resource_ref: '456' },
+      { ...account, id: 5, name: 'unknown', resource_ref: '', account_handle: '' },
+    ],
+  })
+  expect(rows.map((row: any) => [row.handle, row.duplicates])).toEqual([
+    ['@one', ['copy']], ['@renamed', ['original']], ['@one', []], ['@one', []], ['', []],
+  ])
+})
+
+test('enabling access targets the original connection', async () => {
+  const provider = { service: 'google-search-console' }
+  const conn = { provider: provider.service, id: 5 }
+  const vm = { providers: [provider], connectProvider: vi.fn() }
+  await connections.enableCapability.call(vm, conn, 'write')
+  expect(vm.connectProvider).toHaveBeenCalledWith(provider, 'write', conn)
+})
+
+test('display names never become handles or determine which accounts match', async () => {
+  const { default: computed } = await import('../src/state/connectionsComputed.js')
+  const account = { provider: 'linkedin', account_identity: true, resource_name: 'Sam', resource_ref: 'urn:li:person:1' }
+  const rows = computed.connAccounts.call({
+    ...connections, namedKeys: [], providerIndex: new Map([['linkedin', { display_name: 'LinkedIn' }]]),
+    connections: [
+      { ...account, id: 1, name: 'first' },
+      { ...account, id: 2, name: 'copy', resource_name: 'Samuel' },
+      { ...account, id: 3, name: 'other', resource_ref: 'urn:li:person:2' },
+    ],
+  })
+  expect(rows.map((row: any) => [row.handle, row.duplicates])).toEqual([
+    ['', ['copy']], ['', ['first']], ['', []],
+  ])
+})
