@@ -169,6 +169,7 @@ class Catalog:
     _retention_forbidden: frozenset | None = field(default=None, init=False, repr=False, compare=False)  # see retention_forbidden()
     _async_references: dict | None = field(default=None, init=False, repr=False, compare=False)  # see async_references()
     _capability_rows: dict | None = field(default=None, init=False, repr=False, compare=False)  # see for_capability()
+    _grants: object | None = field(default=None, init=False, repr=False, compare=False)  # see grants._index()
     by_id: dict[str, dict] = field(default_factory=dict)
     provider_meta: dict[str, dict] = field(default_factory=dict)  # service -> {limits, pricing_url, docs}
     # service -> {in, name, unit}: a caller ceiling forwarded as an upstream query param.

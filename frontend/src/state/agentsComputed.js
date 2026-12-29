@@ -92,5 +92,6 @@ currentAgentKeys(){
     },
 agentConnectionTarget(){ return this.newAgent || (this.newApiKey?.assigned_type==='agent' ? this.newApiKey : null); },
 agentConnected(){ return !!this.agentConnectionTarget?.connected; },
+accessDialogOpen(){ return this.editAccess!=null || this.showAddAgent || this.showInvite; },
 isOwner(){ return this.activeRole==='owner'; }
 }

@@ -59,7 +59,7 @@ for (const action of ['create', 'rotate', 'keyAction'] as const) {
       await route.fulfill({ response })
     })
     const received = page.waitForResponse(r => new URL(r.url()).pathname === path && r.request().method() === 'POST')
-    if (action === 'create') await page.getByRole('button', { name: 'Create', exact: true }).click()
+    if (action === 'create') await page.getByRole('button', { name: 'Create agent', exact: true }).click()
     else if (action === 'rotate') {
       await page.getByRole('row').filter({ hasText: 'retained-bot' }).getByRole('button', { name: 'More actions for retained-bot' }).click()
       await page.getByRole('menuitem', { name: 'Rotate token' }).click()
@@ -69,6 +69,7 @@ for (const action of ['create', 'rotate', 'keyAction'] as const) {
       await page.getByRole('button', { name: 'Confirm rotate', exact: true }).click()
     }
     await wrote
+    if (action === 'create') await page.keyboard.press('Escape')  // the dialog closes while its request runs
     if (old) expect((await page.request.post('/agents/checkin', { headers: { 'X-Treg-Token': old.token } })).status()).toBe(401)
     await switchTeam(page, 'Other team')
     release(); await received

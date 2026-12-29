@@ -2,6 +2,7 @@ import { recoveryTarget } from './navigation.js'
 import { storageSet, storageRemove, sessionSet, sessionRemove } from './storage.js'
 import { requestJson, withReportRetry } from '../api'
 import { LS } from './constants.js'
+import { parseToolAccess, unchosenToolAccess } from '../toolAccess'
 
 export default {
 servedOn(tier){ return ({anonymous:'public provider route (no key)',platform:'treg key',credential:'your key',tool:'your registered tool','platform-overflow':'treg overflow'})[tier]||tier; },
@@ -82,7 +83,8 @@ resetOrgCredentials(previous){
       }
       this.snipAgent=null; this.confirmAgent=null; this.agentBusy=false; this.agentErr='';
       this.agents=[]; this.observedAgents=[]; this.orgMembers=[]; this.orgMembersLoaded=false;
-      this.editAccess=null; this.promotePending=null; this.promoteHint=''; this.showAddAgent=false;
+      this.editAccess=null; this.accessMember=null; this.accessBusy=false; this.promotePending=null; this.promoteHint=''; this.showAddAgent=false; this.showInvite=false;
+      this.accessDraft=null; this.agentAccess=unchosenToolAccess([]); this.inviteAccess=parseToolAccess(null, []);  // drafts name the previous team's tools
       this.resetActivity();
     },
 switchOrg(o){ this.orgMenu=false;

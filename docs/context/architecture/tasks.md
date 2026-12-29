@@ -56,6 +56,11 @@ out either way and `/tasks/` will not find it. Team deletion deletes the rows; n
 Both methods find the row by call id within the caller's team and pin (`pinned_tag_predicates`);
 anyone else gets 404 `task_not_found` with `X-Treg-Error: 1`, the answer an unknown id gets. A
 request with `X-Treg-End-User` finds only a task that an answer gave to that end user.
+For a restricted caller both methods also check current access to the poll before returning
+task details. Loss of access hides the task with the same 404. A routed pending task keeps
+the child's descriptor under the parent call ID. The catalog links its readers back to
+the starter and its routed tools, so a route grant can follow the job without granting a
+direct call to the starter.
 
 - **`POST /tasks/{call_id}`**, body the call's answer as received: no provider call. The body must
   hash to the recorded digest (409 `submission_mismatch`), so what is read is what treg relayed. It

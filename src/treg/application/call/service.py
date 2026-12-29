@@ -1435,7 +1435,7 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
             return read.body
     try:
         intake = await prepare_call_intake(
-            meta=meta,
+            meta=meta, call_input=request.context.input,
             # A sponsored call is never replayed: a retry is a second call, counted again.
             idempotency_header=None if sponsored is not None else options.idempotency_key,
             method=request.method,
@@ -1813,6 +1813,7 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                 headers=request.headers.raw,
                 query=request.query_params.items,
                 deny_rules=sponsored.deny_rules if sponsored is not None else None,
+                endpoint=ep, tier=mk.tier if mk is not None else "tool", route=request.context.input.route,
             ),
             request,
             call_ref,
