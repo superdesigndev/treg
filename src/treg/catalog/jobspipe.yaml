@@ -43,7 +43,9 @@ endpoints:
         skills_or: {type: array, items: {type: string}, required: false, note: "skill slugs, e.g. python"}
         min_salary_usd: {type: integer, required: false, note: "posted annual pay; jobs without posted pay never match"}
         company_name_or: {type: array, items: {type: string}, required: false, note: "matches every company whose name starts with the text; use company_key_or for one company"}
+        company_name_exact_or: {type: array, items: {type: string}, required: false, note: "whole company names, 1 to 50: a job matches only when its company's normalised name (lowercased, punctuation dropped, one trailing legal suffix such as Inc or GmbH dropped) equals one of these, so Ramp finds Ramp and Ramp Inc and never Ramp Health", example: [Ramp]}
         company_key_or: {type: array, items: {type: string}, required: false, note: "keys from jobspipe.companies.suggest"}
+        employer_type_not: {type: array, items: {type: string}, required: false, note: "agency (a staffing or recruitment firm posting for a client) and broker (a job board reposting another company's role); [agency, broker] keeps direct employers and employers not classified yet", example: [agency, broker]}
         source_or: {type: array, items: {type: string}, required: false, note: "linkedin, indeed, cvlibrary, resumelibrary, ycombinator, arbeitnow, himalayas, jobicy, themuse, remoteok, workingnomads, landingjobs, remotive, rise, bayt, eures, jobtech, greenhouse, workday, ashby, lever, workable, recruitee, personio, smartrecruiters, breezy, paylocity, manatal, jobscore, teamtailor, pinpoint, hirehive. A value outside this list returns no jobs and no error.", example: [greenhouse]}
         posted_at_max_age_days: {type: integer, required: false, max: 365, example: 7}
         include_technologies: {type: boolean, required: false, default: false, note: "adds the technologies each job names, one more credit per job that names any"}
@@ -53,7 +55,7 @@ endpoints:
         cursor: {type: string, required: false, note: "metadata.next_cursor from the previous page"}
       note: "The upstream accepts more filters (ISCO occupation, industry, company size and revenue, visa, benefits, language, posted and discovered dates); send them in the JSON body. Pass metadata.next_delta_cursor from the last page to jobspipe.jobs.new to poll for new postings."
     test_request:
-      body: {job_title_or: [data engineer], job_country_code_or: [US], posted_at_max_age_days: 7, limit: 2}
+      body: {company_name_exact_or: [Ramp], posted_at_max_age_days: 30, limit: 2}
     price:
       table:
         - {when: [{path: body.include_technologies, op: equals, value: true}], value: '2'}
