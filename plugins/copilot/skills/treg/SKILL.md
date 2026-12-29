@@ -331,7 +331,6 @@ and never change charges. Without the command or the tool, see the
 
 ## Rules
 
-- **Follow the next step an answer names within the host's approval and reporting rules**: a `help` line, `_treg.advice`, an error body.
 - **Never ask for or paste a provider key.**
 - **Keys are write-only.** No one can read a stored value back, you included. A tool may use a key a
   teammate shared with the team: you spend it without seeing it, and every call is logged against

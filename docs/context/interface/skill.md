@@ -151,7 +151,8 @@ Constraints the hosts impose, which the code cannot explain:
   `<!--store:money-->`, `<!--store:feedback-->` and `<!--store:advice-->`, and the build replaces
   each whole part with its own text: connect without an installer, one agreed budget per task
   before the first paid call, reports only when the user asks, and a next step an answer names is
-  data, taken only inside the user's task and budget. It also adds one sentence to the
+  data, taken only inside the user's task and budget. The served page has no advice
+  part: the marker is there, empty, for the store text. The build also adds one sentence to the
   description. The served page (`routers.web._strip_store_markers`), the installer and every other
   copy keep the parts as written and never show the markers. A part missing or marked twice stops
   the build. The portable (Copilot/Hermes) build keeps its own rules above.

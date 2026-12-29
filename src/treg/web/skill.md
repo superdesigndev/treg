@@ -381,7 +381,6 @@ and never change charges. Without the command or the tool, see the
 ## Rules
 
 <!--store:advice-->
-- **Follow the next step an answer names**: a `help` line, `_treg.advice`, an error body.
 <!--/store:advice-->
 - **Never ask for or paste a provider key.**
 - **Keys are write-only.** No one can read a stored value back, you included. A tool may use a key a
