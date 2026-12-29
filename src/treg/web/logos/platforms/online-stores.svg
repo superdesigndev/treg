@@ -1,0 +1,8 @@
+<svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="More stores and marketplaces">
+  <!-- Not a brand: a shop front, for stores without a page of their own. -->
+  <g fill="none" stroke="#C0662F" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M4.6 4.8h14.8l1.4 4.6a2.4 2.4 0 0 1-4.4 1 2.4 2.4 0 0 1-4.4 0 2.4 2.4 0 0 1-4.4 0 2.4 2.4 0 0 1-4.4-1z"/>
+    <path d="M5.4 12v7.4h13.2V12"/>
+    <path d="M10 19.4v-4h4v4"/>
+  </g>
+</svg>

@@ -152,6 +152,22 @@ platforms:
   etsy: {label: "Etsy", category: "E-commerce", summary: "Products and shops from Etsy search."}
   shopify: {label: "Shopify stores", category: "E-commerce", summary: "The product catalog of any Shopify store."}
   steam: {label: "Steam", category: "E-commerce", summary: "Games, prices and reviews from the Steam store."}
+  aliexpress: {label: "AliExpress", category: "E-commerce", summary: "Products, reviews, stores and search results from AliExpress."}
+  alibaba: {label: "Alibaba.com", category: "E-commerce", summary: "Wholesale products, suppliers and search results from Alibaba.com."}
+  temu: {label: "Temu", category: "E-commerce", summary: "Products and search results from Temu."}
+  shein: {label: "Shein", category: "E-commerce", summary: "Products and search results from Shein."}
+  target: {label: "Target", category: "E-commerce", summary: "Products, reviews and search results from Target."}
+  bestbuy: {label: "Best Buy", category: "E-commerce", summary: "Products and search results from Best Buy."}
+  costco: {label: "Costco", category: "E-commerce", summary: "Product reviews and search results from Costco."}
+  coupang: {label: "Coupang", category: "E-commerce", summary: "Products and search results from Coupang, South Korea's online store."}
+  flipkart: {label: "Flipkart", category: "E-commerce", summary: "Products and search results from Flipkart, India's marketplace."}
+  rakuten: {label: "Rakuten", category: "E-commerce", summary: "Products and search results from Rakuten Ichiba, Japan's marketplace."}
+  vinted: {label: "Vinted", category: "E-commerce", summary: "Second-hand listings and sellers from Vinted."}
+  online-stores: {label: "More stores & marketplaces", category: "E-commerce", summary: "Products and listings from stores and marketplaces without a page of their own, such as Mercado Libre, Craigslist and idealo."}
+  cars: {label: "Car listings", category: "E-commerce", summary: "New and used cars from Autotrader, AutoTrader UK, AutoScout24, CarGurus and mobile.de."}
+  real-estate: {label: "Homes for sale & rent", category: "E-commerce", summary: "Home listings from Redfin and Realtor.com."}
+  entertainment: {label: "Music, film, books & events", category: "Reviews & Apps", summary: "Songs, videos, films, books and live events from sites such as Shazam, Letterboxd, Goodreads and Ticketmaster."}
+  kaggle: {label: "Kaggle", category: "Research & public data", summary: "Public datasets and notebooks from Kaggle."}
   crunchbase: {label: "Crunchbase", category: "Enrichment", summary: "Company profiles from Crunchbase."}
   indeed: {label: "Indeed", category: "Community", summary: "Job search results from Indeed."}
   remoteok: {label: "Remote OK", category: "Community", summary: "Remote job listings from Remote OK."}

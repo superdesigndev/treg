@@ -42,7 +42,7 @@ def _deep() -> str:
     the page groups them."""
     cat = store.load()
     rows, _ = store.search(QUERY, cat, 200)
-    return next(ep["id"] for ep, _ in rows[100:]
+    return next(ep["id"] for ep, _ in rows[60:]
                 if sponsored_scope.in_scope(ep) and sponsored_call.unservable(ep) is None
                 and ep["provider"] not in cat.trial_pools
                 and ep["provider"] == "serpapi")  # `SEARCH` names serpapi, so it finds DEEP too

@@ -1,5 +1,5 @@
 # SearchApi: one GET /search on https://www.searchapi.io/api/v1 for every engine, chosen by the
-# `engine` query parameter.
+# `engine` query parameter, and GET /scrape for any other public web page.
 provider: searchapi
 source:
   docs: https://www.searchapi.io/docs/google
@@ -1382,3 +1382,107 @@ endpoints:
   docs_url: https://www.searchapi.io/docs/instagram-profile-api
   example_response: examples/searchapi.instagram.user.profile.json
   verified: '2026-12-14'
+- id: searchapi.web.extract
+  added: '2026-12-29'
+  capability: web.extract
+  domain: extract
+  scope: any_account
+  method: GET
+  path: /scrape
+  name: Scrape a web page to HTML or Markdown
+  summary: Get a public web page as HTML or Markdown from its URL, with the site's status code, final URL, headers and cookies
+  input:
+    queryParams:
+      url:
+        type: string
+        required: true
+        maxLength: 8192
+        note: the page to scrape, as a full https:// URL
+        example: https://example.com
+      mode:
+        type: string
+        required: false
+        enum:
+        - auto
+        - http
+        - browser
+        default: auto
+        note: http runs no JavaScript and costs 1 credit; browser runs it and costs 5; auto starts without a browser, moves to one when the page needs it and costs what the load that answered costs
+      formats:
+        type: string
+        required: false
+        default: html
+        note: html, markdown or both as html,markdown; Markdown costs nothing extra
+        example: markdown
+      country:
+        type: string
+        required: false
+        note: two-letter lowercase code of the country the request is sent from, e.g. de
+      wait_until:
+        type: string
+        required: false
+        enum:
+        - load
+        - domcontentloaded
+        - network_idle
+        note: when the page counts as loaded; loads it in a browser, so not with mode=http
+      wait_for:
+        type: string
+        required: false
+        maxLength: 1000
+        note: a CSS selector to wait for, e.g. .price; loads the page in a browser, so not with mode=http
+      wait_ms:
+        type: integer
+        required: false
+        min: 1
+        max: 15000
+        note: milliseconds to wait before the page is read; loads it in a browser, so not with mode=http
+      session_id:
+        type: string
+        required: false
+        maxLength: 255
+        note: calls with the same value are sent from the same IP address for up to 10 minutes
+      cookies:
+        type: string
+        required: false
+        note: cookies sent to the site, e.g. currency=EUR
+      zero_retention:
+        type: boolean
+        required: false
+        note: true keeps no copy of the scrape or its answer on SearchApi's side; Enterprise plans only
+  note: "The page is in `outputs`. A page the site answered with 404 arrives as a 200 here and is charged: read `target.status`. SearchApi turns this endpoint on per account; one without it answers 403 `not_enabled`."
+  test_request:
+    queryParams:
+      url: https://example.com
+      formats: markdown
+  price:
+    table:
+    - when:
+      - path: query.mode
+        op: equals
+        value: http
+      value: '1'
+    fallback:
+      value: '5'
+      note: when the page loads in a browser
+    currency: credit
+    unit: call
+    note: 1 credit, or 5 when the page loads in a browser. The charge is the answer's `scrape_metadata.credits`; a failed scrape is free.
+  provenance:
+    source: observed
+    source_url: https://www.searchapi.io/docs/scrape-api
+    checked: '2026-12-29'
+    confidence: verified
+  settle:
+    reported:
+      path: response.scrape_metadata.credits
+      unit: credit
+  miss:
+    when:
+      path: response.target.status
+      op: in
+      value:
+      - 404
+      - 410
+    means: the site has no page at this URL; the scrape is billed
+  docs_url: https://www.searchapi.io/docs/scrape-api

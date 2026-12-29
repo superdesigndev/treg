@@ -1,0 +1,8 @@
+<svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Homes for sale and rent">
+  <!-- Not a brand: a house, for home listings from any site. -->
+  <g fill="none" stroke="#8A5A44" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M3.4 11.4 12 4.2l8.6 7.2"/>
+    <path d="M5.8 9.6v10h12.4v-10"/>
+    <path d="M10 19.6v-5.2h4v5.2"/>
+  </g>
+</svg>
