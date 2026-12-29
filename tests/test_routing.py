@@ -3541,6 +3541,27 @@ async def test_the_geo_aware_child_wins_a_filtered_search_and_the_answer_says_wh
     assert d2["_treg"]["tried"][-1]["ignored_filters"] == ["country"], "same set in all three places"
 
 
+async def test_a_parameter_the_contract_does_not_know_is_reported_in_ignored_filters(
+    clients: AsyncClient, enrichment_on, monkeypatch
+):
+    """A caller who sends a parameter that is not in the contract at all (neither identity nor
+    filter) must learn that it was ignored, so they don't trust results filtered by what treg
+    silently dropped. This is different from an adapter-ignored filter, which is IN the contract
+    but the serving provider can't express — here the parameter is unknown to the contract entirely.
+
+    GitHub issue #3260: `company_name` on `people.search` was dropped without any notice."""
+    seen = []
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider(
+        {"*": [(200, {"results": [{"name": "Ada L", "url": "https://linkedin.com/in/al"}]})] * 12}, seen))
+    r = await clients.post("/call/treg.people.search",
+                           json={"full_name": "Satya Nadella", "company_name": "Microsoft", "limit": 5})
+    assert r.status_code == 200, r.text
+    d = r.json()
+    assert "company_name" in d["_treg"].get("unknown_inputs", []), \
+        "a parameter the contract does not know is reported in unknown_inputs"
+    assert "X-Treg-Unknown-Inputs" in r.headers and "company_name" in r.headers["X-Treg-Unknown-Inputs"]
+
+
 async def test_routed_discovery_is_a_runtime_switch(clients: AsyncClient, enrichment_on, monkeypatch):
     """`TREG_ROUTED_DISCOVERY=off` stops search LEADING with `treg.<capability>` — nothing else.
     The endpoints stay callable, priced and reachable by id; only the steering goes away, so a
