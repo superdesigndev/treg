@@ -4,13 +4,20 @@ source:
   openapi: https://api.everyinfra.com/openapi.json
   curated: 2026-12-14
 pricing_url: https://everyinfra.com/en/pricing
+limits: "On treg's key, each request returns one synchronous result or page. Use page_token or page where listed. Multi-page limits and async jobs require your own key."
 defaults:
-  # Every answer states its own charge, so treg settles what the API metered.
+  platform_query: declared
+  platform_check: {plugin: everyinfra.single_page}
+  provider_cost:
+    path: response.billing.charged_usd
+    hide: [response.billing, response.quota, response.refund, response.async_hint]
   settle: {reported: {path: response.billing.charged_usd, unit: usd}}
   miss: {when: {path: response.results, op: empty}}
-  provenance: {source: observed, source_url: 'https://everyinfra.com/en/pricing', checked: '2026-12-14', confidence: verified}
+  provenance: {source: observed, source_url: 'https://everyinfra.com/en/pricing', checked: '2026-12-29', confidence: verified}
 endpoints:
   - id: everyinfra.douyin.search.videos
+    verified: 2026-12-29
+    example_response: examples/everyinfra.douyin.search.videos.json
     added: '2026-12-29'
     capability: douyin.search.videos
     scope: any_account
@@ -18,7 +25,7 @@ endpoints:
     path: /api/v1/social/douyin/search
     name: "Search Douyin videos"
     summary: "Search Douyin videos by keyword, with play links, engagement counts and author details"
-    note: "One call returns one page, about 10 videos. Without `page_token` the answer has no next page."
+    note: "One call returns one page of videos. Without `page_token` the answer has no next page."
     input:
       body:
         keyword: {type: string, required: true, example: "咖啡"}
@@ -26,11 +33,13 @@ endpoints:
         publish_time: {type: string, required: false, enum: [unlimited, one_day, one_week, half_year], default: unlimited}
         page_token: {type: string, required: false, note: "send an empty string to start paging, then `next_page_token` from the previous answer; a token lasts about 1 hour"}
     test_request:
-      body: {keyword: "咖啡"}
+      body: {keyword: "咖啡", page_token: ""}
     price: {value: '0.008333', currency: USD, per: 1, unit: call}
     docs_url: https://everyinfra.com/en/douyin-api/search
 
   - id: everyinfra.douyin.video.detail
+    verified: 2026-12-29
+    example_response: examples/everyinfra.douyin.video.detail.json
     added: '2026-12-29'
     capability: douyin.video.detail
     scope: any_account
@@ -47,6 +56,8 @@ endpoints:
     docs_url: https://everyinfra.com/en/douyin-api/video
 
   - id: everyinfra.douyin.user.profile
+    verified: 2026-12-29
+    example_response: examples/everyinfra.douyin.user.profile.json
     added: '2026-12-29'
     capability: douyin.user.profile
     scope: any_account
@@ -63,6 +74,8 @@ endpoints:
     docs_url: https://everyinfra.com/en/douyin-api/profile
 
   - id: everyinfra.douyin.video.comments
+    verified: 2026-12-29
+    example_response: examples/everyinfra.douyin.video.comments.json
     added: '2026-12-29'
     capability: douyin.video.comments
     scope: any_account
@@ -78,11 +91,13 @@ endpoints:
     test_request:
       body: {url: "https://www.douyin.com/video/7411423755882253618"}
     price: {value: '0.000556', currency: USD, per: 1, unit: call}
-    # A video with no comments answers 200 with no rows and is charged as one call.
+    # no_comments is billed, while post_unavailable reports zero.
     bill: {miss: charged}
     docs_url: https://everyinfra.com/en/douyin-api/comments
 
   - id: everyinfra.xiaohongshu.search.notes
+    verified: 2026-12-29
+    example_response: examples/everyinfra.xiaohongshu.search.notes.json
     added: '2026-12-29'
     capability: xiaohongshu.search.notes
     scope: any_account
@@ -102,6 +117,8 @@ endpoints:
     docs_url: https://everyinfra.com/en/xiaohongshu-api/search
 
   - id: everyinfra.xiaohongshu.note.detail
+    verified: 2026-12-29
+    example_response: examples/everyinfra.xiaohongshu.note.detail.json
     added: '2026-12-29'
     capability: xiaohongshu.note.detail
     scope: any_account
@@ -121,6 +138,8 @@ endpoints:
     docs_url: https://everyinfra.com/en/xiaohongshu-api/note
 
   - id: everyinfra.taobao.search.items
+    verified: 2026-12-29
+    example_response: examples/everyinfra.taobao.search.items.json
     added: '2026-12-29'
     capability: taobao.search.items
     scope: any_account
@@ -143,6 +162,8 @@ endpoints:
     docs_url: https://everyinfra.com/en/taobao-api/search
 
   - id: everyinfra.taobao.item.detail
+    verified: 2026-12-29
+    example_response: examples/everyinfra.taobao.item.detail.json
     added: '2026-12-29'
     capability: taobao.item.detail
     scope: any_account
@@ -159,6 +180,8 @@ endpoints:
     docs_url: https://everyinfra.com/en/taobao-api/product_detail
 
   - id: everyinfra.jd.search.items
+    verified: 2026-12-29
+    example_response: examples/everyinfra.jd.search.items.json
     added: '2026-12-29'
     capability: jd.search.items
     scope: any_account
@@ -177,6 +200,8 @@ endpoints:
     docs_url: https://everyinfra.com/en/jd-api/search
 
   - id: everyinfra.jd.item.detail
+    verified: 2026-12-29
+    example_response: examples/everyinfra.jd.item.detail.json
     added: '2026-12-29'
     capability: jd.item.detail
     scope: any_account
@@ -186,13 +211,15 @@ endpoints:
     summary: "Get a JD.com product by item id: title, price, stock state, brand, model, variants, images and shop"
     input:
       body:
-        item_id: {type: string, required: true, note: "digits from the product URL", example: "100255090464"}
+        item_id: {type: string, required: true, note: "digits from the product URL", example: "100465869088"}
     test_request:
-      body: {item_id: "100255090464"}
+      body: {item_id: "100465869088"}
     price: {value: '0.002444', currency: USD, per: 1, unit: call}
     docs_url: https://everyinfra.com/en/jd-api/product_detail
 
   - id: everyinfra.1688.search.items
+    verified: 2026-12-29
+    example_response: examples/everyinfra.1688.search.items.json
     added: '2026-12-29'
     capability: 1688.search.items
     scope: any_account
@@ -215,6 +242,8 @@ endpoints:
     docs_url: https://everyinfra.com/en/alibaba1688-api/search
 
   - id: everyinfra.1688.item.detail
+    verified: 2026-12-29
+    example_response: examples/everyinfra.1688.item.detail.json
     added: '2026-12-29'
     capability: 1688.item.detail
     scope: any_account
@@ -232,6 +261,8 @@ endpoints:
     docs_url: https://everyinfra.com/en/alibaba1688-api/product_detail
 
   - id: everyinfra.xianyu.search.items
+    verified: 2026-12-29
+    example_response: examples/everyinfra.xianyu.search.items.json
     added: '2026-12-29'
     capability: xianyu.search.items
     scope: any_account
@@ -249,6 +280,8 @@ endpoints:
     docs_url: https://everyinfra.com/en/xianyu-api/search
 
   - id: everyinfra.weibo.search.posts
+    verified: 2026-12-29
+    example_response: examples/everyinfra.weibo.search.posts.json
     added: '2026-12-29'
     capability: weibo.search.posts
     scope: any_account
@@ -269,6 +302,8 @@ endpoints:
     docs_url: https://everyinfra.com/en/weibo-api/search
 
   - id: everyinfra.bilibili.search.videos
+    verified: 2026-12-29
+    example_response: examples/everyinfra.bilibili.search.videos.json
     added: '2026-12-29'
     capability: bilibili.search.videos
     scope: any_account

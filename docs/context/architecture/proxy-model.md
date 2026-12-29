@@ -400,8 +400,10 @@ walks them, cuts every occurrence of the member out of each and keeps every othe
 separators, escapes, number spellings); an answer that is not one UTF-8 JSON document, a path
 selecting nothing or one ending in an index or a filter returns the bytes unchanged.
 
-The members a row's `provider_cost` names (`path` and `hide`) are removed on the same path always: neither the switch nor the
-header applies to it. A team's free read of its own task loses them too: it can repeat what the submission cost.
+The members a row's `provider_cost` names (`path` and `hide`) are removed regardless of the switch
+or header. Shared-key errors can carry the same account balance as successes, so
+`_without_private_error` removes them after settlement and before error evidence is captured.
+A team's free read of its own task loses them too because it can repeat what the submission cost.
 A row naming only `hide` describes treg's account in a free answer, so that answer is read whole and
 never streams (`MarketplaceCall.hides_account`).
 
