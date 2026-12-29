@@ -373,6 +373,7 @@ class OAuthProvider:
     identity_ref_format: str = "{id}"  # e.g. "urn:li:person:{id}"
     # A successful token exchange is not a usable connection when this lookup returns no account.
     identity_required: bool = False
+    identity_is_handle: bool = False
     # Keep a required-identity failure beside the identity protocol. The shared callback must not
     # need provider names to explain why a completed consent did not yield a callable account.
     identity_missing_detail: str = ""
@@ -393,6 +394,10 @@ class OAuthProvider:
     @property
     def has_identity(self) -> bool:
         return bool(self.identity_path and self.identity_id_path)
+
+    @property
+    def match_account(self) -> bool:
+        return self.auth_kind == "oauth" and self.has_identity and not self.supports_discovery
 
     @property
     def capabilities(self) -> list[str]:
@@ -906,10 +911,13 @@ X = OAuthProvider(
     token_uri="https://api.x.com/2/oauth2/token",
     # offline.access is what makes the credential auto-refreshable; without it every connection
     # becomes a manual-reconnect chore in ~2 hours.
+    default_capability_name="write",
     scopes={
         "read": ["tweet.read", "users.read", "offline.access"],
         "write": ["tweet.read", "tweet.write", "media.write", "bookmark.read", "bookmark.write",
                   "users.read", "offline.access"],
+        "messages": ["tweet.read", "tweet.write", "media.write", "bookmark.read", "bookmark.write",
+                     "users.read", "offline.access", "dm.read", "dm.write"],
     },
     client_id_setting="x_client_id",
     client_secret_setting="x_client_secret",
@@ -926,6 +934,7 @@ X = OAuthProvider(
     # Same path as the identity lookup and the Try-panel sample: cheap, authenticated, and it
     # returns the handle rather than an opaque id.
     probe_path="/2/users/me",
+    identity_is_handle=True,
     identity_path="/2/users/me",
     identity_id_path="data.id",
     identity_label_path="data.username",
@@ -1237,7 +1246,7 @@ INSTAGRAM = OAuthProvider(
                 ("scope_separator", " "), ("long_lived_exchange", True),
                 ("long_lived_exchange_style", ""),
                 ("identity_path", ""), ("identity_id_path", ""),
-                ("identity_label_path", ""), ("identity_required", False),
+                ("identity_label_path", ""), ("identity_required", False), ("identity_is_handle", False),
                 ("discover_path", "/me/accounts?fields=instagram_business_account{id,username}"),
                 ("discover_key", "data"),
                 ("discover_paging", "graph"), ("discover_page_size", 100),
@@ -1267,6 +1276,7 @@ INSTAGRAM = OAuthProvider(
     ),
     resource_label="account",
     resource_label_plural="accounts",
+    identity_is_handle=True,
     identity_path="/me?fields=user_id,username",
     identity_id_path="user_id",
     identity_label_path="username",
@@ -5349,6 +5359,8 @@ SCOPE_LABELS: dict[str, str] = {
     "email": "See your email address",
     "w_member_social": "Post, comment and react as you",
     # X
+    "dm.read": "Read your direct messages",
+    "dm.write": "Send and manage direct messages",
     "tweet.read": "Read posts and timelines",
     "users.read": "See profiles, including your own",
     "offline.access": "Stay connected without asking you to sign in again",
