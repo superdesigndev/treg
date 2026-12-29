@@ -27,7 +27,7 @@ export default function data(){
       tut:{i:0, panel:null}, tutCopied:false, tourI:0, helpMode:null, xtut:{i:0},
       newOrg:false, newOrgName:'', orgBusy:false, orgErr:'', orgMsg:'', memberFunds:false, teamAdmins:null,
       orgMembers:[], orgMembersLoaded:false, orgInvites:[], inviteEmail:'', inviteRole:'member', lastInvite:null,
-      editAccess:null, accessDraft:null, inviteAccess:parseToolAccess(null, []), inviteLocalRun:true, accessNote:'',
+      editAccess:null, accessMember:null, accessDraft:null, accessBusy:false, inviteAccess:parseToolAccess(null, []), inviteLocalRun:true, accessNote:'',
       // agents (machine identities), projects (sub-scope) and deny rules (policy)
       orgTab:'members', showInvite:false, showAddAgent:false,
       apiKeys:[], apiKeySpend:null, keyName:'', keyNameInvalid:false, keyBusy:false, keyErr:'', keyMsg:null, keyNotices:{}, editKey:null, editKeyName:'', keyMenu:null, keyConfirm:null, activityKey:'',
@@ -83,7 +83,7 @@ export default function data(){
       // optional — a server without the catalog routes just renders no platform shelf.
       platDataTeam:null,  // the team platData's daily_free was asked for (see refreshPlatformOffers)
       platPrefetch:null,  // {slug, request}: see prefetchPlatform
-      plats:{list:[], providers:{}, loaded:false, loading:false, settled:false},  // settled: answered, even if it failed
+      plats:{list:[], providers:{}, providerCounts:{}, totalEndpoints:0, loaded:false, loading:false, settled:false},  // settled: answered, even if it failed
       // Find tools for a job (state/find.js): phase idle | recall | reading | done | error
       find:{...FIND_EMPTY}, findCopied:'', findSoon:false,
       platSlug:null, platData:null, platErr:'', platLoading:false,

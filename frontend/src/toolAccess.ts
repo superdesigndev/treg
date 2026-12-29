@@ -82,6 +82,11 @@ export function removeCatalogItem(draft: ToolAccessDraft, item: string): ToolAcc
   return { ...draft, catalogItems: without(draft.catalogItems, item) }
 }
 
+/** The switch over the whole catalog. The entries picked before stay in the draft either way. */
+export function setWholeCatalog(draft: ToolAccessDraft, on: boolean): ToolAccessDraft {
+  return { ...draft, catalogMode: on ? 'all' : draft.catalogItems.length ? 'custom' : 'none' }
+}
+
 /** Typed text as a catalog entry (an exact id or a provider grant), or null when it is neither. */
 export function typedCatalogItem(text: string): string | null {
   const typed = text.trim()
@@ -93,6 +98,46 @@ export function typedCatalogItem(text: string): string | null {
 }
 
 export const providerGrant = (provider: string) => GRANT + provider
+
+export const itemProvider = (item: string) => item.startsWith(GRANT) ? item.slice(GRANT.length) : item.split('.')[0]
+
+export interface CatalogGroup {
+  provider: string
+  /** Every tool of the provider is granted, so `items` holds that one grant and not the ids it covers. */
+  whole: boolean
+  items: string[]
+}
+
+export function groupCatalogItems(items: string[]): CatalogGroup[] {
+  const granted = new Set(items)
+  return sorted(items.map(itemProvider)).map(provider => {
+    const whole = granted.has(providerGrant(provider))
+    return { provider, whole, items: whole ? [providerGrant(provider)] : sorted(items.filter(i => itemProvider(i) === provider)) }
+  })
+}
+
+/** treg's own provider holds the routed tools, which are not one vendor's. */
+export const ROUTED_PROVIDER = 'treg'
+const POPULAR = [ROUTED_PROVIDER, 'exa', 'firecrawl', 'harvestapi', 'hunter', 'dataforseo']
+
+/** The providers offered whole for a search text: the best known ones before anything is typed, then
+ * the ones it names, a name that starts with it first. */
+export function matchProviders(text: string, slugs: string[], name: (slug: string) => string): string[] {
+  const q = text.trim().toLowerCase().replace(/^catalog:/, '')
+  if (!q) return POPULAR.filter(slug => slugs.includes(slug))
+  const names = (slug: string) => [slug, name(slug).toLowerCase(), ...(slug === ROUTED_PROVIDER ? ['routed'] : [])]
+  const at = (slug: string) => names(slug).some(n => n.startsWith(q)) ? 0 : 1
+  return slugs.filter(slug => names(slug).some(n => n.includes(q))).sort((a, b) => at(a) - at(b) || a.localeCompare(b)).slice(0, 4)
+}
+
+/** A catalog provider the team holds its own credential for, and the own tools that use it. */
+export interface TeamKey { provider: string, tools: string[] }
+
+/** The providers whose direct calls this list refuses: a team's own credential always serves them, and
+ * a limited caller reaches that credential only through one of the team's own tools. */
+export function withheldTeamKeys(keys: TeamKey[], draft: ToolAccessDraft): string[] {
+  return keys.filter(k => !k.tools.some(name => draft.own[name])).map(k => k.provider)
+}
 
 export function catalogItemLabel(item: string): string {
   if (item === CATALOG_ALL) return 'All catalog tools'
@@ -115,6 +160,26 @@ export function toolAccessSummary(access: ToolAccess | undefined, ownNames: stri
       all ? 'Catalog: all tools' : items.length ? 'Catalog: ' + listed(items.map(catalogItemLabel)) : '',
     ].filter(Boolean).join('\n'),
   }
+}
+
+/** What the draft allows, as the sentence beside the dialog's buttons. */
+export function toolAccessFooterSummary(draft: ToolAccessDraft): string {
+  const spends = ' Catalog calls spend team balance.'
+  if (!draft.mode) return 'Choose which tools this agent can use.'
+  if (draft.mode === 'all') return 'Every tool, now and later.' + spends
+  const count = (n: number, what: string) => n ? n + ' ' + what + (n === 1 ? '' : 's') : ''
+  const groups = draft.catalogMode === 'custom' ? groupCatalogItems(draft.catalogItems) : []
+  const whole = draft.catalogMode === 'all'
+  const parts = [
+    count(Object.values(draft.own).filter(Boolean).length + draft.staleOwn.length, 'own tool'),
+    whole ? 'the whole catalog' : '',
+    count(groups.filter(g => g.whole).length, 'full provider'),
+    count(groups.filter(g => !g.whole).reduce((n, g) => n + g.items.length, 0), 'catalog tool'),
+  ].filter(Boolean)
+  if (!parts.length) return 'No tools selected, so every call will be refused.'
+  const last = parts.pop()!
+  const text = parts.length ? parts.join(', ') + ' and ' + last : last
+  return text[0].toUpperCase() + text.slice(1) + '.' + (whole || groups.length ? spends : '')
 }
 
 function listed(names: string[], most = 10): string {

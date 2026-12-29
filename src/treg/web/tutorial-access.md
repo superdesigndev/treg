@@ -102,7 +102,7 @@ Give access to all 10 tools? [Y/n]: n
 ```
 
 **Notice:** `--all-tools` skips the prompt and grants everything. The checklist is the same idea as the
-dashboard's "Only these" picker (Part 4).
+dashboard's "Choose tools" picker (Part 4).
 
 ## Step 3 — Sam accepts
 
@@ -286,10 +286,10 @@ Everything above is also point-and-click at `https://treg.to/` → **Team**.
 
 - **The members table** gains two cells per person:
   - **Tools** — shows `All`, `None`, or the allowed own/catalog counts. Click it to choose between
-    `All tools` and `Only these` (your own tools plus catalog tools, providers, or `catalog:all`).
+    `All tools` and `Choose tools` (your own tools plus catalog tools, whole providers, or the whole catalog).
   - **Local run** — an on/off toggle. Turning it off is the same as `--local-run off`.
   The **owner's** row shows `All` and its controls are disabled (an owner is never restricted).
-- **The invite box** offers **All tools** / **Only these** and a **Local runs allowed** switch. "Only these"
+- **Add member** offers **All tools** / **Choose tools** and a **Local runs allowed** switch. "Choose tools"
   reveals the same tool and catalog picker. This is the click version of Step 1.
 - **A reminder toast.** When you register a **new** tool and at least one member has a *customized* list, a
   toast reminds you: *"N member(s) have a customized selection and won't see it until you add it."* — because

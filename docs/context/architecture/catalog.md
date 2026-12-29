@@ -310,7 +310,8 @@ segment cannot be filtered there; renaming it is a `capabilities.yaml` taxonomy 
 | `account` | the provider's own list/webhook/saved-search/credit CRUD | hidden |
 | `utility` | helpers with no data of their own (signers, enum listings, task polls) | hidden |
 
-The platform census (`GET /catalog/platforms`) counts data + action only. `GET
+The platform census (`GET /catalog/platforms`) counts data + action only; its `provider_counts` and
+`total_endpoints` instead count every row a `catalog:<provider>` or `catalog:all` grant opens now. `GET
 /catalog/platforms/<slug>` returns only the browse surface plus `hidden_count`; `?include_hidden=1`
 returns everything with `kind` on each row. `kind` is a reviewed judgement that `carry_verification`
 re-attaches by id, so re-ingesting must not reset it to `data`.

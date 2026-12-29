@@ -112,6 +112,8 @@ test('a member with no daily cap reads as no limit, a cap can be set and cleared
   await expect(cap).toHaveAttribute('placeholder', 'No limit')
   await page.getByRole('button', { name: '＋ Add agent' }).click()
   await expect(page.getByRole('spinbutton', { name: 'Daily call cap' })).toHaveValue('')
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
   for (const value of ['25', '']) {
     await expect.poll(() => held.length).toBeGreaterThan(0)
     await cap.fill(value)

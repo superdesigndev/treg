@@ -83,7 +83,7 @@ resetOrgCredentials(previous){
       }
       this.snipAgent=null; this.confirmAgent=null; this.agentBusy=false; this.agentErr='';
       this.agents=[]; this.observedAgents=[]; this.orgMembers=[]; this.orgMembersLoaded=false;
-      this.editAccess=null; this.promotePending=null; this.promoteHint=''; this.showAddAgent=false; this.showInvite=false;
+      this.editAccess=null; this.accessMember=null; this.accessBusy=false; this.promotePending=null; this.promoteHint=''; this.showAddAgent=false; this.showInvite=false;
       this.accessDraft=null; this.agentAccess=unchosenToolAccess([]); this.inviteAccess=parseToolAccess(null, []);  // drafts name the previous team's tools
       this.resetActivity();
     },

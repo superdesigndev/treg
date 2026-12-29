@@ -3,11 +3,14 @@ import { createSSRApp } from 'vue'
 import { renderToString } from 'vue/server-renderer'
 import ToolAccessPicker from '../src/components/ToolAccessPicker.vue'
 import agents from '../src/state/agents.js'
+import catalog from '../src/state/catalog.js'
+import connectionsComputed from '../src/state/connectionsComputed.js'
 import sessionComputed from '../src/state/sessionComputed.js'
 import team from '../src/state/team.js'
 import {
-  addCatalogItem, catalogItemLabel, createCatalogSearch, parseToolAccess, removeCatalogItem, removeStaleOwn,
-  serializeToolAccess, setOwnTools, toolAccessSummary, typedCatalogItem, unchosenToolAccess,
+  addCatalogItem, catalogItemLabel, createCatalogSearch, groupCatalogItems, matchProviders, parseToolAccess,
+  removeCatalogItem, removeStaleOwn, serializeToolAccess, setOwnTools, setWholeCatalog, toolAccessFooterSummary,
+  toolAccessSummary, typedCatalogItem, unchosenToolAccess, withheldTeamKeys,
   type CatalogRow, type CatalogSearchState, type ToolAccess, type ToolAccessDraft,
 } from '../src/toolAccess'
 
@@ -95,6 +98,24 @@ describe('edits', () => {
     expect(addCatalogItem(parseToolAccess([], OWN), 'catalog:all').catalogMode).toBe('all')
   })
 
+  test('switching the whole catalog on and off again keeps the picks', () => {
+    const picked = parseToolAccess(['catalog:exa', 'crm', 'treg.companies.search'], OWN)
+    const on = setWholeCatalog(picked, true)
+    expect(serializeToolAccess(on)).toEqual(['catalog:all', 'catalog:exa', 'crm', 'treg.companies.search'])
+    expect(setWholeCatalog(on, false)).toEqual(picked)
+    expect(setWholeCatalog(parseToolAccess(['catalog:all'], OWN), false).catalogMode).toBe('none')
+  })
+
+  test('groups picks by provider, and a whole provider hides the ids it covers without dropping them', () => {
+    const items = ['hunter.people.email.find', 'exa.web.search', 'catalog:exa', 'exa.people.search']
+    expect(groupCatalogItems(items)).toEqual([
+      { provider: 'exa', whole: true, items: ['catalog:exa'] },
+      { provider: 'hunter', whole: false, items: ['hunter.people.email.find'] },
+    ])
+    const draft = parseToolAccess(items, OWN)
+    expect(groupCatalogItems(removeCatalogItem(draft, 'catalog:exa').catalogItems)[0].items).toEqual(['exa.people.search', 'exa.web.search'])
+  })
+
   test.each([
     [' exa.web.search ', 'exa.web.search'], ['treg.companies.search', 'treg.companies.search'],
     ['Catalog:Exa', 'catalog:exa'], ['catalog:all', 'catalog:all'],
@@ -117,6 +138,77 @@ test('the hover text names what is granted and stays short', () => {
   expect(toolAccessSummary(['crm', 'catalog:exa'], OWN).title).toBe('Your own tools: crm\nCatalog: All exa tools')
   const many = Array.from({ length: 12 }, (_, i) => 'tool-' + String(i).padStart(2, '0'))
   expect(toolAccessSummary(many, many).title).toMatch(/tool-09 and 2 more$/)
+})
+
+test.each<[string, ToolAccessDraft, string]>([
+  ['nothing chosen', unchosenToolAccess(OWN), 'Choose which tools this agent can use.'],
+  ['everything', parseToolAccess(null, OWN), 'Every tool, now and later. Catalog calls spend team balance.'],
+  ['an empty list', parseToolAccess([], OWN), 'No tools selected, so every call will be refused.'],
+  ['own tools only', parseToolAccess(['crm'], OWN), '1 own tool.'],
+  ['a mix', parseToolAccess(['crm', 'mailer', 'catalog:harvestapi', 'exa.web.search'], OWN),
+    '2 own tools, 1 full provider and 1 catalog tool. Catalog calls spend team balance.'],
+  ['the whole catalog', parseToolAccess(['crm', 'catalog:all', 'exa.web.search'], OWN), '1 own tool and the whole catalog. Catalog calls spend team balance.'],
+  ['ids a provider covers', parseToolAccess(['catalog:exa', 'exa.web.search'], OWN), '1 full provider. Catalog calls spend team balance.'],
+  ['picks behind a catalog that is off', { ...parseToolAccess(['exa.web.search'], OWN), catalogMode: 'none' }, 'No tools selected, so every call will be refused.'],
+])('the footer describes %s', (_, draft, text) => { expect(toolAccessFooterSummary(draft)).toBe(text) })
+
+describe('whole providers offered for a search', () => {
+  const slugs = ['apollo', 'dataforseo', 'exa', 'fiber-ai', 'firecrawl', 'harvestapi', 'hunter', 'treg']
+  const name = (slug: string) => ({ harvestapi: 'HarvestAPI', 'fiber-ai': 'Fiber AI' })[slug] || slug
+  test.each([
+    ['', ['treg', 'exa', 'firecrawl', 'harvestapi', 'hunter', 'dataforseo']],
+    ['Harvest', ['harvestapi']], ['fiber a', ['fiber-ai']], ['routed', ['treg']], ['catalog:exa', ['exa']],
+    ['e', ['exa', 'dataforseo', 'fiber-ai', 'firecrawl']],   // what starts with it first, and at most four
+    ['nobody', []],
+  ])('%j offers %j', (text, offered) => { expect(matchProviders(text, slugs, name)).toEqual(offered) })
+
+  test('offers only providers the catalog has', () => { expect(matchProviders('', ['exa', 'apollo'], name)).toEqual(['exa']) })
+})
+
+describe('team keys a limited caller cannot use', () => {
+  const held = (extra: Record<string, unknown>) => connectionsComputed.teamKeys.call({
+    plats: { providerCounts: { apollo: 3, exa: 19, hunter: 35, opendata: 2, treg: 100 } },
+    providerIndex: new Map([
+      ['hunter', { base_url: 'https://api.hunter.io/v2', auth_kind: 'key' }], ['apollo', { base_url: 'https://api.apollo.io', auth_kind: 'key' }],
+      ['opendata', { base_url: 'https://open.example', auth_kind: 'public' }],
+    ]),
+    connections: [], secrets: [], tools: [], ...extra,
+  } as any)
+
+  test('finds a bare key, a connection and an own tool at the provider’s address', () => {
+    expect(held({ secrets: [{ id: 1, name: 'hunter' }, { id: 2, name: 'my-key' }] })).toEqual([{ provider: 'hunter', tools: [] }])
+    expect(held({ connections: [{ id: 5, provider: 'exa' }], tools: [{ name: 'exa-main', base_url: 'https://api.exa.ai', bindings: [{ secret_id: 5 }] }] }))
+      .toEqual([{ provider: 'exa', tools: ['exa-main'] }])
+    expect(held({ tools: [{ name: 'leads', base_url: 'https://api.hunter.io' }, { name: 'near', base_url: 'https://api.hunter.io/v20' }] }))
+      .toEqual([{ provider: 'hunter', tools: ['leads'] }])
+  })
+
+  test('a public provider ignores a key that shares its name, and routed tools hold none', () => {
+    expect(held({ secrets: [{ id: 1, name: 'opendata' }, { id: 2, name: 'treg' }] })).toEqual([])
+  })
+
+  test('checking one of the tools that use the key lifts the refusal', () => {
+    const keys = [{ provider: 'hunter', tools: ['crm'] }, { provider: 'apollo', tools: [] }]
+    expect(withheldTeamKeys(keys, parseToolAccess(['mailer'], OWN))).toEqual(['hunter', 'apollo'])
+    expect(withheldTeamKeys(keys, parseToolAccess(['crm'], OWN))).toEqual(['apollo'])
+  })
+})
+
+test('the platform list brings the counts the picker shows, from the page or the server', async () => {
+  const body = { platforms: [{ slug: 'web' }], providers: { exa: 'Exa' }, provider_counts: { exa: 19, treg: 100 }, total_endpoints: 119 }
+  const page = (inline: string | null, api = vi.fn(async () => body)) => {
+    vi.stubGlobal('document', { getElementById: () => inline && { textContent: inline, remove() {} } })
+    return { ...catalog, api, plats: { list: [], providers: {}, providerCounts: {}, totalEndpoints: 0, loaded: false, loading: false } } as any
+  }
+  try {
+    for (const vm of [page(JSON.stringify(body)), page(null)]) {
+      await vm.loadPlatforms()
+      expect(vm.plats).toMatchObject({ providers: { exa: 'Exa' }, providerCounts: { exa: 19, treg: 100 }, totalEndpoints: 119, loaded: true, settled: true })
+    }
+    const older = page(null, vi.fn(async () => ({ platforms: [], providers: {} }) as any))
+    await older.loadPlatforms()
+    expect(older.plats).toMatchObject({ providerCounts: {}, totalEndpoints: 0, loaded: true })
+  } finally { vi.unstubAllGlobals() }
 })
 
 describe('catalog search', () => {
@@ -173,7 +265,7 @@ describe('what the Team page sends', () => {
       agentName: 'bot', agentRole: 'member', agentCap: -1, inviteEmail: 'a@example.com', inviteRole: 'member', inviteLocalRun: true,
       ticket: () => () => true, beginCredentialIssue: () => ({ org_id: 4 }),
       finishCredentialIssue: async () => {}, failCredentialIssue: async () => {},
-      loadOrgAdmin: async () => { vm.orgErr = '' },
+      loadOrgAdmin: async () => { vm.orgErr = '' }, loadPlatforms: vi.fn(),
       api: async (path: string, options: any) => { if (options?.body) sent.push({ path, body: JSON.parse(options.body) }); return {} },
       ...extra,
     }
@@ -185,8 +277,21 @@ describe('what the Team page sends', () => {
     const { vm, sent } = page()
     const m = member(['catalog:exa', 'crm', 'mailer', 'old-tool'])
     vm.openAccess(m)
+    expect(vm.accessMember).toBe(m)
     await vm.saveAccess(m)
     expect(sent[0].body.tool_access).toEqual(m.tool_access)
+    expect(vm.editAccess).toBeNull()
+  })
+
+  test('one dialog is open at a time, each asks for the catalog, and an owner has none', () => {
+    const { vm } = page()
+    const open = () => [vm.editAccess != null, vm.showAddAgent, vm.showInvite]
+    vm.openAccess(member(null)); expect(open()).toEqual([true, false, false])
+    vm.openAddAgent(); expect(open()).toEqual([false, true, false])
+    vm.openInvite(); expect(open()).toEqual([false, false, true])
+    expect(vm.loadPlatforms).toHaveBeenCalledTimes(3)
+    vm.closeAccessDialogs(); expect(open()).toEqual([false, false, false])
+    vm.openAccess({ ...member(null), role: 'owner' }); expect(open()).toEqual([false, false, false])
   })
 
   test('a refused save says why after the roster reloads', async () => {
@@ -195,6 +300,7 @@ describe('what the Team page sends', () => {
     vm.openAccess(m)
     await vm.saveAccess(m)
     expect(vm.orgErr).toBe('Set access failed: unknown tool')
+    expect(vm.editAccess).toBe(9)   // the dialog stays open with the draft
   })
 
   test('the local-run switch sends the stored tool access and never names projects', async () => {
@@ -208,11 +314,12 @@ describe('what the Team page sends', () => {
     vm.openAddAgent()
     await vm.createAgent()
     expect(sent).toEqual([])
-    expect(vm.agentErr).toContain('Only these')
+    expect(vm.agentErr).toContain('Choose which tools')
     vm.agentAccess = setOwnTools({ ...vm.agentAccess, mode: 'custom' }, OWN, true)
     await vm.createAgent()
     expect(sent[0].body.tool_access).toEqual(OWN)
     expect(vm.agentAccess).toEqual(unchosenToolAccess(OWN))
+    expect(vm.showAddAgent).toBe(false)
   })
 
   test('scoping a detected agent drops the choices of an earlier form', () => {
@@ -220,12 +327,22 @@ describe('what the Team page sends', () => {
     vm.agentAccess = parseToolAccess(['catalog:all', 'crm'], OWN)
     vm.promoteObserved({ member: 'a@example.com', client: 'codex' })
     expect(vm.agentAccess).toEqual(unchosenToolAccess(OWN))
+    expect(vm.promotePending).toEqual({ member: 'a@example.com', client: 'codex' })
+  })
+
+  test('an agent added after a cancelled scoping is not linked to that runtime', () => {
+    const { vm } = page({ projects: [{ id: 3 }, { id: 4 }], agentProjSel: { 3: false } })
+    vm.promoteObserved({ member: 'a@example.com', client: 'codex' })
+    vm.closeAccessDialogs()
+    vm.openAddAgent()
+    expect(vm).toMatchObject({ promotePending: null, promoteHint: '', agentName: '', agentProjSel: { 3: true, 4: true } })
   })
 
   test('an invite is all tools by default and a list once narrowed', async () => {
     const { vm, sent } = page()
     vm.openInvite()
     await vm.sendInvite()
+    expect(vm.showInvite).toBe(false)
     vm.inviteEmail = 'b@example.com'
     vm.inviteAccess = { ...vm.inviteAccess, mode: 'custom', catalogMode: 'none' }
     await vm.sendInvite()
@@ -245,24 +362,45 @@ describe('the picker', () => {
   const render = (modelValue: ToolAccessDraft, props = {}) => renderToString(createSSRApp(ToolAccessPicker, {
     modelValue, ownNames: OWN, search: async () => [], ...props,
   }))
+  const catalogProps = { providerCounts: { exa: 1, harvestapi: 25, treg: 100 }, totalEndpoints: 4321, providerName: (s: string) => s === 'harvestapi' ? 'HarvestAPI' : s }
 
-  test('asks for a choice only where one is required', async () => {
-    expect(await render(unchosenToolAccess(OWN), { requireChoice: true })).toContain('Choose access before creating.')
-    expect(await render(parseToolAccess(null, OWN), { requireChoice: true })).not.toContain('Choose access before creating.')
+  test('shows neither list until a choice is made, and says where one is required', async () => {
+    const html = await render(unchosenToolAccess(OWN), { requireChoice: true })
+    expect(html).toContain('aria-required="true"')
+    expect(html).not.toMatch(/ checked|Your own tools<|Allow the whole catalog/)
+    expect(await render(parseToolAccess(null, OWN))).not.toContain('aria-required')
   })
 
-  test('shows stored entries, with the raw grant in a provider chip’s hover text', async () => {
-    const html = await render(parseToolAccess(['old-tool', 'catalog:harvestapi', 'treg.companies.search'], OWN))
-    expect(html).toContain('All harvestapi tools')
-    expect(html).toContain('title="catalog:harvestapi"')
-    expect(html).toContain('Remove old-tool')
-    expect(html).toContain('Remove treg.companies.search')
-    expect(html).toContain('Catalog tools never use an account your team connected.')
+  test('groups what is granted by provider, with the raw grant in a whole provider’s hover text', async () => {
+    const html = await render(parseToolAccess(['old-tool', 'catalog:harvestapi', 'harvestapi.linkedin.profile', 'treg.companies.search'], OWN), catalogProps)
+    expect(html).toContain('<b>HarvestAPI</b>')
+    expect(html).toContain('title="catalog:harvestapi">All 25 tools, including ones added later')
+    expect(html).not.toContain('harvestapi.linkedin.profile')
+    expect(html).toContain('<b>Routed tools</b>')
+    expect(html).toContain('aria-label="Remove old-tool"')
+    expect(html).toContain('aria-label="Remove treg.companies.search"')
+    expect(html).toContain('4,321 tools, including ones added later')
   })
 
-  test('warns about an empty list, not about a team with no own tools', async () => {
-    const warning = 'no tool can be used'
-    expect(await render(parseToolAccess(['catalog:exa'], []), { ownNames: [] })).not.toContain(warning)
-    expect(await render(parseToolAccess([], []), { ownNames: [] })).toContain(warning)
+  test('says what is granted in words while the counts are missing', async () => {
+    const html = await render(parseToolAccess(['catalog:exa', 'catalog:treg'], OWN))
+    expect(html).toContain('Every catalog tool, including ones added later')
+    expect(html).toContain('All exa tools, including ones added later')
+    expect(html).toContain('All routed tools, including ones added later')
+  })
+
+  test('names empty sections', async () => {
+    const html = await render(parseToolAccess([], []), { ownNames: [] })
+    expect(html).toContain('No own tools registered yet.')
+    expect(html).toContain('No catalog tools yet.')
+  })
+
+  test('warns only for a granted provider whose team key is withheld', async () => {
+    const refusal = 'Direct calls are refused because your team connected its own exa key.'
+    const withheld = { withheldTeamKeys: ['exa'] }
+    expect(await render(parseToolAccess(['exa.web.search'], OWN), withheld)).toContain(refusal)
+    expect(await render(parseToolAccess(['catalog:all'], OWN), withheld)).toContain(refusal)
+    expect(await render(parseToolAccess(['treg.companies.search'], OWN), withheld)).not.toContain(refusal)
+    expect(await render(parseToolAccess(null, OWN), withheld)).not.toContain(refusal)
   })
 })

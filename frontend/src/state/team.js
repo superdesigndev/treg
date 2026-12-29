@@ -26,6 +26,7 @@ async loadOrgAdmin(){ this.orgMembers=[]; this.orgMembersLoaded=false; this.orgI
       const keys=this.loadApiKeys(); this.loadApiKeySpend();
       if(!this.canAdmin){ await keys; return; }
       this.agentErr=''; this.confirmAgent=null;
+      this.loadPlatforms();  // the access dialogs count and list the catalog's providers
       const get=path=>this.api('/orgs/'+id+path);
       // The roster's requests do not depend on each other, so they run together; agents live in
       // the same roster (an agent IS a membership). The optional ones fall back to empty.
@@ -74,24 +75,29 @@ async setSpendCap(m, val){ const t=String(val??'').trim().toLowerCase();
       this.orgBusy=true; this.orgErr='';
       const tool_access=serializeToolAccess(this.inviteAccess);
       try{ this.lastInvite=await this.api('/orgs/'+this.activeOrgId+'/invites',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({email,role:this.inviteRole,tool_access,local_run_enabled:this.inviteLocalRun})});
-        this.inviteEmail=''; this.inviteAccess=parseToolAccess(null, this.accessNames); this.orgInvites=await this.api('/orgs/'+this.activeOrgId+'/invites'); }
+        this.inviteEmail=''; this.inviteAccess=parseToolAccess(null, this.accessNames); this.showInvite=false;
+        this.orgInvites=await this.api('/orgs/'+this.activeOrgId+'/invites').catch(()=>this.orgInvites); }
       catch(e){ this.orgErr='Invite failed: '+(e.detail||e.status); } finally{ this.orgBusy=false; } },
-openInvite(){ this.showInvite=!this.showInvite; if(this.showInvite){ this.showAddAgent=false; this.inviteAccess=parseToolAccess(null, this.accessNames); } },
+// Inviting, adding an agent and changing someone's access each open a dialog; one is open at a time.
+openInvite(){ this.closeAccessDialogs(); this.loadPlatforms(); this.inviteAccess=parseToolAccess(null, this.accessNames); this.showInvite=true; },
+closeAccessDialogs(){ this.showInvite=false; this.showAddAgent=false; this.editAccess=null; this.accessMember=null; this.orgErr=''; this.agentErr=''; },
 // What the access picker searches. Hub tools are not catalog tools, so a list cannot grant them.
 async searchCatalogTools(q, signal){
       const r=await this.api('/catalog/search?limit=20&q='+encodeURIComponent(q), {signal});
       return (r.results||[]).filter(t=>t.id && t.provider && t.kind!=='hub'); },
 accessSummary(m){ return toolAccessSummary(m.tool_access, this.accessNames); },
 openAccess(m){ if(m.role==='owner') return;
-      if(this.editAccess===m.user_id){ this.editAccess=null; return; }
-      this.editAccess=m.user_id; this.accessDraft=parseToolAccess(m.tool_access, this.accessNames);
+      this.closeAccessDialogs(); this.loadPlatforms();
+      this.editAccess=m.user_id; this.accessMember=m; this.accessDraft=parseToolAccess(m.tool_access, this.accessNames);
       const pd={}; this.projects.forEach(p=>{ pd[p.id]=(m.project_access===null || m.project_access.includes(p.id)); }); this.projDraft=pd; },
-async saveAccess(m){ const tool_access=serializeToolAccess(this.accessDraft); let err='';
+async saveAccess(m){ if(this.accessBusy) return; const tool_access=serializeToolAccess(this.accessDraft); let err='';
+      this.accessBusy=true;
       const picked=this.projects.filter(p=>this.projDraft[p.id]).map(p=>p.id);
       const project_access = (!this.projects.length || picked.length===this.projects.length) ? null : picked;  // all checked → 'all'
-      try{ await this.api('/orgs/'+this.activeOrgId+'/members/'+m.user_id+'/access',{method:'PATCH',headers:{'content-type':'application/json'},body:JSON.stringify({tool_access, project_access, local_run_enabled:m.local_run_enabled})}); this.editAccess=null;
+      try{ await this.api('/orgs/'+this.activeOrgId+'/members/'+m.user_id+'/access',{method:'PATCH',headers:{'content-type':'application/json'},body:JSON.stringify({tool_access, project_access, local_run_enabled:m.local_run_enabled})}); if(this.editAccess===m.user_id) this.editAccess=null;
         if(m.is_agent) this.orgMsg=m.name+' access updated. Its key is unchanged, and the new tool and project permissions apply immediately.'; }
       catch(e){ err='Set access failed: '+(e.detail||e.status); }
+      finally{ this.accessBusy=false; }
       await this.loadOrgAdmin();
       if(err) this.orgErr=err; },  // after the reload, which clears orgErr
 async setLocalRun(m, val){

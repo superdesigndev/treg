@@ -37,7 +37,7 @@ function dashboard() {
     projects: [], accessNames: [], agentProjSel: {},
     api: vi.fn().mockResolvedValue({ connected: false }),
     loadOrgAdmin: vi.fn().mockResolvedValue(undefined), loadApiKeys: vi.fn().mockResolvedValue(undefined),
-    loadAll: vi.fn(), intercomUpdate: vi.fn(), resetRenameForm: vi.fn(), connected: () => true,
+    loadAll: vi.fn(), loadPlatforms: vi.fn(), intercomUpdate: vi.fn(), resetRenameForm: vi.fn(), connected: () => true,
     get activeSlugNow() { return this.activeSlug },
     get activeOrg() { return { slug: this.activeSlug, org_id: this.activeSlug === 'team' ? 1 : 2 } },
     get activeOrgId() { return this.activeOrg.org_id },
