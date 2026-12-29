@@ -10,11 +10,9 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"github.com/spf13/cobra"
 
@@ -25,6 +23,7 @@ import (
 	"github.com/superdesigndev/treg/cli/internal/ojson"
 	"github.com/superdesigndev/treg/cli/internal/output"
 	"github.com/superdesigndev/treg/cli/internal/prompt"
+	"github.com/superdesigndev/treg/cli/internal/skills"
 )
 
 // missingSubcommand: a command group alone is a usage error, as in the Python CLI.
@@ -213,24 +212,15 @@ func (e *Env) skillInstall(name string, f installFlags) error {
 	return nil
 }
 
-// installPublicSkill: a name that is not one of the team's skills but is one of the registry's
-// public skills installs from the registry's skill index, so `treg skill install lead-signals`
-// works as `treg skill bootstrap --skills lead-signals` does, into the dirs `skill install` targets.
+// installPublicSkill: a name that is not one of the team's skills but is one of treg's workflow
+// skills installs from this binary, so `treg skill install lead-signals` works as
+// `treg skill bootstrap --skills lead-signals` does, into the dirs `skill install` targets.
 func (e *Env) installPublicSkill(name string, bases []string, force bool) error {
-	base := strings.TrimRight(e.Registry(), "/")
-	notFound := output.Fail("no skill named %s in this org (see `treg skill ls`)", quote(name))
-	optional := optionalSkills(base)
-	listed := false
-	for _, o := range optional {
-		listed = listed || o.name == name
+	skill, ok := skills.Named(name)
+	if !ok || name == "treg" {
+		return output.Fail("no skill named %s in this org (see `treg skill ls`)", quote(name))
 	}
-	if !listed {
-		return notFound
-	}
-	text, ok := publicSkillText(base, name)
-	if !ok {
-		return output.Fail("could not download the %s skill from %s; rerun the same command to retry", name, base)
-	}
+	text := skill.Text(strings.TrimRight(e.Registry(), "/"))
 	ledger := loadSkillLedger()
 	var wroteTo []string
 	for _, b := range bases {
@@ -247,7 +237,7 @@ func (e *Env) installPublicSkill(name string, bases []string, force bool) error 
 	saveSkillLedger(ledger)
 	n := 0
 	if len(wroteTo) > 0 {
-		outf("  ✓ %-28s → %s  (a public skill of this registry)\n", name, strings.Join(wroteTo, ", "))
+		outf("  ✓ %-28s → %s  (one of treg's workflow skills)\n", name, strings.Join(wroteTo, ", "))
 		n = 1
 	} else {
 		outf("  · %-28s already on disk - kept your copy\n", name)
@@ -293,7 +283,7 @@ func skillBootstrapCmd(env *Env) *cobra.Command {
 	var o syncOptions
 	cmd := &cobra.Command{
 		Use:   "bootstrap",
-		Short: "Install or refresh the official treg skill in every detected agent (used by the installer).",
+		Short: "Install or update the official treg skill in every detected agent (used by the installer).",
 		Example: "  treg skill bootstrap\n" +
 			"  treg skill bootstrap --skills lead-signals,recruit\n" +
 			"  treg skill bootstrap --skills all\n" +
@@ -301,8 +291,11 @@ func skillBootstrapCmd(env *Env) *cobra.Command {
 		Args: cobra.NoArgs,
 		RunE: func(*cobra.Command, []string) error {
 			o.trigger = triggerInstall
-			if t := os.Getenv(triggerEnv); t == triggerUpdate || t == triggerDaily {
-				o.trigger = t
+			switch os.Getenv(triggerEnv) {
+			case triggerDaily:
+				return nil
+			case triggerUpdate:
+				o.trigger = triggerUpdate
 			}
 			return env.bootstrapSkills(o)
 		},
@@ -310,7 +303,7 @@ func skillBootstrapCmd(env *Env) *cobra.Command {
 	fl := cmd.Flags()
 	fl.BoolVar(&o.allAgents, "all-agents", false, "every known agent's dir, not just the ones detected on this machine")
 	fl.BoolVar(&o.project, "project", false, "write into project dirs instead of the per-user global dirs")
-	fl.StringVar(&o.skills, "skills", "", "also install the registry's other skills: comma-separated names, or `all`")
+	fl.StringVar(&o.skills, "skills", "", "also install treg's workflow skills: comma-separated names, or `all`")
 	fl.BoolVar(&o.force, "force", false, "replace your own copy of a skill named in --skills; it is saved first")
 	return cmd
 }
@@ -334,83 +327,6 @@ func fetchRegistryPage(rawURL string, header [][2]string) (int, []byte, error) {
 	defer resp.Body.Close()
 	body, err := io.ReadAll(resp.Body)
 	return resp.StatusCode, body, err
-}
-
-type optionalSkill struct {
-	name, summary string
-}
-
-var skillSlug = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,63}$`)
-
-// optionalSkills is the registry's other public skills from the well-known index `npx skills add`
-// reads, or nil when the index cannot be read.
-func optionalSkills(base string) []optionalSkill {
-	_, body, err := fetchRegistryPage(base+"/.well-known/skills/index.json", nil)
-	if err != nil {
-		return nil
-	}
-	v, err := ojson.Decode(body)
-	if err != nil {
-		return nil
-	}
-	idx, ok := v.(*ojson.Object)
-	if !ok {
-		return nil
-	}
-	out := []optionalSkill{}
-	skillsV, _ := idx.Get("skills")
-	for _, item := range ojson.List(skillsV) {
-		entry, ok := item.(*ojson.Object)
-		if !ok {
-			continue
-		}
-		nameV, _ := entry.Get("name")
-		name := ojson.Text(nameV)
-		if name == "treg" || !skillSlug.MatchString(name) {
-			continue
-		}
-		var blurb string
-		if sv, _ := entry.Get("summary"); ojson.Truthy(sv) {
-			blurb = ojson.Text(sv)
-		} else {
-			description := ""
-			if dv, ok := entry.Get("description"); ok {
-				description = ojson.Text(dv)
-			}
-			blurb = shortenSummary(description, 100)
-		}
-		out = append(out, optionalSkill{name, strings.Join(strings.Fields(blurb), " ")})
-	}
-	return out
-}
-
-// shortenSummary is textwrap.shortenSummary(text, width, placeholder="…").
-func shortenSummary(text string, width int) string {
-	words := strings.Fields(text)
-	joined := strings.Join(words, " ")
-	if utf8.RuneCountInString(joined) <= width {
-		return joined
-	}
-	line := ""
-	for _, w := range words {
-		next := w
-		if line != "" {
-			next = line + " " + w
-		}
-		if utf8.RuneCountInString(next)+1 > width {
-			break
-		}
-		line = next
-	}
-	return line + "…"
-}
-
-func publicSkillText(base, name string) (string, bool) {
-	status, body, err := fetchRegistryPage(base+"/.well-known/skills/"+name+"/SKILL.md", nil)
-	if err != nil || status != 200 || !strings.HasPrefix(string(body), "---") {
-		return "", false
-	}
-	return string(body), true
 }
 
 func skillLedgerPath() string { return config.Sibling("skills.json") }

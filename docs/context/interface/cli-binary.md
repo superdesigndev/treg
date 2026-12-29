@@ -120,7 +120,7 @@ again, on the channel its config names, and never falls back to the Python CLI.
 - **Config.** `config.Load` / `Save` read and write `config.json` in the Python layout (atomic
   write, `0600`, empty as `null`, a corrupt file reads as fresh, the legacy multi-org format
   migrates). Fields this version does not know are kept in their order, so a newer writer's
-  additions survive; `channel` and `auto_update` are the binary's own. `admin_token`, the retired
+  additions survive; `channel`, `auto_update` and `skill_notice` are the binary's own. `admin_token`, the retired
   admin command's secret, is removed on save. `ad-link` beside it is the Python CLI's file too.
 - **Sign-in (binary only).** The frozen Python CLI saves before its best-effort team lookup.
   The binary verifies `--token` with `/auth/me` and uses only the fresh credential or session
@@ -235,8 +235,8 @@ again, on the channel its config names, and never falls back to the Python CLI.
   (`_treg.user_notice`), and uses built-in review and feedback lines otherwise.
   The frozen Python CLI sends no declaration and prints its own review and feedback lines.
 - **`treg --skill` (binary only)** prints the registry's current `/skill.md` and writes nothing, for an
-  agent with no copy or an old one: an installed copy is refreshed only by the installer, `treg update`
-  or `skill bootstrap`. It sends the key and team as `bootstrap` does, and under `--json` prints
+  agent with no copy or an old one: an installed copy changes only through the installer, `treg update`
+  or `skill bootstrap`. It sends the key and team, so the page has the sections that team sees, and under `--json` prints
   `{"skill": <text>}`. The binary itself prints the lines that name it, never the registry, whose text
   also reaches CLIs without the flag: bare `treg`, `--help`, every usage error, and a call treg refused
   as a 400, 404 or 422. Other refusals say what to do in their body, and a provider's error is not
@@ -270,8 +270,8 @@ whose `claude` records its arguments, and compares every file left in HOME, mode
   (honouring `CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `XDG_CONFIG_HOME`) and the MCP writers. Every path
   is under the home directory, which is `%USERPROFILE%` on Windows.
 - **Skill bootstrap differs on purpose** from the frozen Python CLI, so `test_skill_sync.py` runs the
-  binary alone: the Python one stops at the first folder it cannot write and exits 0 for a skill it
-  could not find or download.
+  binary alone: it installs the skills it carries, where the Python one downloads them, stops at the
+  first folder it cannot write and exits 0 for a skill it could not find.
 - **MCP.** The server written is `<registry>/mcp/`, the registry this CLI talks to (`TREG_URL`
   included, where the Python CLI wrote the configured base URL), never the binary's path. Files
   holding a token are replaced atomically and are `0600` from the first byte. Codex's table is cut
@@ -293,8 +293,8 @@ whose `claude` records its arguments, and compares every file left in HOME, mode
   ancestors name no agent. So `X-Treg-Client` is `copilot-cli` or `copilot-vscode`, and the session
   label follows: the `copilot` process, or VS Code's mark when no nearer agent is on the tree. The
   frozen Python CLI sends `cli` for both; `test_only_the_binary_names_copilot` holds the difference.
-- **`skill install <name>`** also installs one of the registry's public skills (its well-known
-  index, what `skill bootstrap --skills` installs) when the team has no skill of that name; the
+- **`skill install <name>`** also installs one of the workflow skills the binary carries (what
+  `skill bootstrap --skills` installs) when the team has no skill of that name; the
   Python CLI refused it as "no skill named ... in this org", which was most `skill install`
   failures, agents asking for `lead-signals` and the like.
 - **Provider catalog.** `internal/providers/catalog.json` is the Python CLI's `providers.CATALOG`
@@ -363,8 +363,9 @@ running file to `.old`; the next run removes it). The signed `SHA256SUMS` names 
 version and platform, so no answer can pass off an older release or another platform's. When the
 first source fails to download (each file has five minutes) or verify, it does the same from the
 answer's mirror, if any. `treg
-update [--channel stable|beta]` does it in the foreground; a Homebrew or npm install is told its
-package manager's command. Switching channels installs that channel's release even when it is
+update [--channel stable|beta]` does it in the foreground, then installs the skills the new binary
+carries ([skill](skill.md), "Updating installed copies"); a Homebrew or npm install is told its
+package manager's command and gets the skills of the binary it has. Switching channels installs that channel's release even when it is
 older, so leaving the beta returns to stable. A channel with no release yet (stable, during the
 beta) is not a failure: the switch is kept, the binary stays as it is, and it takes the channel's
 first release newer than itself.
@@ -376,10 +377,10 @@ package once, and only when the `treg` on PATH is this binary: their uninstaller
 binary run from anywhere else (an archive unpacked in Downloads) would leave no `treg` at all.
 Until that removal has run, a command starts the process once a minute rather than once a day, so
 a burst of commands right after an install starts one. It
-then installs a newer release, if there is one, refreshes the agents' skill copies either way
-([skill](skill.md), "Workflow skills"), leaves its outcome in `update-state.json` and records it as
+then installs a newer release, if there is one, never touches an agent's skill, leaves its outcome in `update-state.json` and records it as
 `cli_update_completed` (below). `TREG_NO_AUTO_UPDATE` or
-`"auto_update": false` turn the background update off.
+`"auto_update": false` turn the background update off. `"skill_notice": false` turns off the notice
+that a newer skill is ready.
 
 ## Usage events
 
@@ -405,9 +406,10 @@ Each background update records `cli_update_completed`: its `outcome` (`updated`,
 command.
 
 Each pass over the agents' skill folders records `cli_skills_synced`: what started it (`trigger`:
-`install`, `update` or `daily`), its `outcome` (`ok`, `partial`, `failed`) and first failure's
+`install` or `update`; `daily` from CLIs that still refreshed skills in the background), its `outcome` (`ok`, `partial`, `failed`) and first failure's
 `reason`, the public names of the skills present (`skills`) and how many copies were `installed`,
-`updated`, `current`, `kept`, `backed_up` and `failed`. No path is sent.
+`updated`, `current`, `kept`, `backed_up` and `failed`. No path is sent. A command that printed the
+newer-skill notice carries `skill_notice: shown`.
 
 At the end of a command the event is appended to `telemetry-queue.jsonl` beside the config; a later
 command sends the queue to its registry's `/cli/events` on a goroutine while it works, through the

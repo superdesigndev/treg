@@ -94,6 +94,7 @@ _VOCABULARY: dict[str, dict[str, Any]] = {
         "cli_version": _cli_version,
         "error": _text(r"[A-Za-z0-9_.:-]{1,64}"),
         "status_class": _text(r"[1-5]xx"),
+        "skill_notice": _text(r"shown"),
         "tool": lambda v: v if isinstance(v, str) and len(v) <= 128 and _ENDPOINT_ID.fullmatch(v) else None,
         "options": _options,
     },
