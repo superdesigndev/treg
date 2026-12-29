@@ -50,14 +50,18 @@ class Stream(httpx.AsyncByteStream):
     (200, [{"id": "video"}], 0.008333, 8333, False),
     (200, [{"id": "video"}], 0.00625, 6250, False),
     (200, [], 0, 0, False),
+    (200, None, None, 0, False),
     (503, [], 0, 0, False),
     (503, [], 0, 0, True),
 ])
 async def test_private_meter_and_one_hold(clients, monkeypatch, status, results, reported, cost, compressed):
     before = await balance(clients)
-    public = {"results": results} if status == 200 else {"error": {"code": "timeout"}}
+    public = {"results": results} if status == 200 and results is not None else {"error": {"code": "timeout"}}
     answer = public | {"billing": {"charged_usd": reported, "balance_after_usd": 123.45},
                        "quota": {"remaining": 99}, "refund": {"credits": 12}, "async_hint": "async"}
+
+    if reported is None:
+        del answer["billing"]
 
     def serve(request):
         assert request.headers["authorization"] == "Bearer test-platform"

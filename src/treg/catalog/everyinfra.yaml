@@ -12,6 +12,7 @@ defaults:
     path: response.billing.charged_usd
     hide: [response.billing, response.quota, response.refund, response.async_hint]
   settle: {reported: {path: response.billing.charged_usd, unit: usd}}
+  error: {when: {path: response.error.code, op: present}}
   miss: {when: {path: response.results, op: empty}}
   provenance: {source: observed, source_url: 'https://everyinfra.com/en/pricing', checked: '2026-12-29', confidence: verified}
 endpoints:
