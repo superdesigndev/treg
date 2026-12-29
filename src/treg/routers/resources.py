@@ -169,17 +169,17 @@ async def update_secret(
             except (ValueError, TypeError):
                 # from None: a JSONDecodeError keeps the whole document, here the decrypted secret
                 raise HTTPException(status_code=422, detail=f"kind {fields['kind']!r} needs a JSON value") from None
-        secret.health_status, secret.health_detail, secret.health_checked_at = "unknown", "", None
-    if "kind" in fields or "value" in fields:
+    if "value" in fields or fields.get("kind", secret.kind) != secret.kind:
         kind = fields.get("kind", secret.kind)
         plaintext = (fields["value"] if "value" in fields else
                      await credential_cipher.unseal(secret.value, org_id=secret.org_id)
                      if kind == "oauth" else "")
         secret.refreshable = connection_refresh.refreshable_flag(kind, plaintext)
+        secret.health_status, secret.health_detail, secret.health_checked_at = "unknown", "", None
+        secret.last_error, secret.last_refresh_at = "", None
+        secret.expires_at = connection_refresh.uploaded_expiry(kind, plaintext)
     if "value" in fields:
         fields["value"] = await credential_cipher.seal(fields["value"], org_id=secret.org_id)
-        # The value is exactly what health measures — a rotation invalidates the prior verdict.
-        secret.health_status, secret.health_detail, secret.health_checked_at = "unknown", "", None
     for k, v in fields.items():
         setattr(secret, k, v)
     await db.commit()

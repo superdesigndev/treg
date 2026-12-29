@@ -27,11 +27,21 @@ providerIndex(){ return new Map(this.providers.map(p=>[p.service,p])); },
       // A grant with no catalog provider (an own-app OAuth connect) has no provider page to manage it
       // from: it stays among the team's own secrets.
       // A paused provider is out of the listing, but its connections are kept: they show paused.
+      const accounts=new Map();
+      for(const c of this.connections){
+        if(!c.resource_ref || !(c.account_identity || c.account_handle!=null || c.supports_discovery)) continue;
+        const key=JSON.stringify([c.provider,c.authorization_method,c.resource_ref]);
+        if(!accounts.has(key)) accounts.set(key,[]);
+        accounts.get(key).push(c);
+      }
       const conns=this.connections.flatMap(c=>{
         if(c.paused) return [{id:'c'+c.id, service:c.provider, c, p:null, pasted:false,
                               name:c.provider_display_name||c.provider, st:this.connState(c)}];
         const p=this.providerIndex.get(c.provider);
-        return p ? [{id:'c'+c.id, service:c.provider, c, p, pasted:this.pastedCredential(p),
+        const group=accounts.get(JSON.stringify([c.provider,c.authorization_method,c.resource_ref])) || [];
+        const duplicates=group.filter(other=>other.id!==c.id).map(other=>other.name);
+        const handle=c.account_handle ? '@'+c.account_handle : '';
+        return p ? [{handle, duplicates, id:'c'+c.id, service:c.provider, c, p, pasted:this.pastedCredential(p),
                      name:p.display_name, st:this.connState(c)}] : []; });
       const named=this.namedKeys.map(({s, p, shadowed})=>({id:'s'+s.id, service:p.service, s, p, pasted:true,
         name:p.display_name, st:shadowed

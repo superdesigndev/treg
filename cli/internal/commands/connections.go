@@ -105,6 +105,8 @@ func providersCmd(env *Env, cmd *cobra.Command) *cobra.Command {
 }
 
 type connectFlags struct {
+	connectionID                       int
+	addAccount                         bool
 	provider, capability, clientSecret string
 	scopes                             []string
 	keyStdin                           bool
@@ -114,6 +116,8 @@ type connectFlags struct {
 func connectCmd(env *Env, prefix string, cmd *cobra.Command) *cobra.Command {
 	var f connectFlags
 	fl := cmd.Flags()
+	fl.BoolVar(&f.addAccount, "add-account", false, "add a separate login when the provider cannot identify the account")
+	fl.IntVar(&f.connectionID, "connection-id", 0, "renew this existing OAuth connection with --provider and --capability")
 	fl.StringVar(&f.provider, "provider", "", "a registry service id - see `"+prefix+" providers`")
 	fl.StringVar(&f.capability, "capability", "", "scope set to request (default: provider-specific)")
 	fl.StringVar(&f.clientSecret, "client-secret", "", "path to your own OAuth client-secret JSON (bring-your-own-app)")
@@ -135,6 +139,12 @@ func connectCmd(env *Env, prefix string, cmd *cobra.Command) *cobra.Command {
 		}
 		if len(args) == 1 {
 			f.name = args[0]
+		}
+		if cmd.Flags().Changed("connection-id") && (f.connectionID <= 0 || f.provider == "" || f.capability == "" || f.name != "" || f.keyStdin || f.clientSecret != "") {
+			return output.Fail("--connection-id needs a positive ID, --provider and --capability, without a new name or credentials")
+		}
+		if f.addAccount && (f.provider == "" || f.connectionID != 0 || f.keyStdin || f.clientSecret != "") {
+			return output.Fail("--add-account needs an OAuth --provider without --connection-id or credentials")
 		}
 		return env.connect(f)
 	}
@@ -195,6 +205,9 @@ func (e *Env) connect(f connectFlags) error {
 	switch {
 	case f.provider != "":
 		if pasted := e.pastedKeyProvider(f.provider); pasted != nil {
+			if f.connectionID != 0 || f.addAccount {
+				return output.Fail("--connection-id and --add-account require an OAuth provider")
+			}
 			return e.connectPastedKey(f, pasted)
 		}
 		if f.keyStdin {
@@ -202,6 +215,9 @@ func (e *Env) connect(f connectFlags) error {
 				"isn't one here (see `treg connections providers`)", f.provider)
 		}
 		b = ojson.Ordered("provider", f.provider)
+		if f.connectionID != 0 {
+			b.Set("connection_id", f.connectionID)
+		}
 		if f.name != "" {
 			b.Set("name", f.name)
 		}
@@ -218,7 +234,11 @@ func (e *Env) connect(f connectFlags) error {
 			"or --client-secret <file> to bring your own")
 	}
 	c := e.Client()
-	r, err := e.do(c, api.Request{Method: "POST", Path: "/oauth/start", Body: ojson.Compact(b), Header: jsonHeader})
+	headers := jsonHeader
+	if f.provider != "" && f.connectionID == 0 && !f.addAccount {
+		headers = append(headers, [2]string{"X-Treg-Check-Connections", "1"})
+	}
+	r, err := e.do(c, api.Request{Method: "POST", Path: "/oauth/start", Body: ojson.Compact(b), Header: headers})
 	if err != nil {
 		return err
 	}
@@ -226,6 +246,19 @@ func (e *Env) connect(f connectFlags) error {
 		return e.Out.Show(r)
 	}
 	d := responseObject(r)
+	if rows, ok := d.Value("existing_connections").([]any); ok && len(rows) > 0 {
+		var choices []string
+		for _, row := range rows {
+			if entry, ok := row.(*ojson.Object); ok {
+				label := fmt.Sprintf("%s (ID %s)", entry.String("name"), ojson.Text(entry.Value("id")))
+				if entry.Value("keeps_access") == false {
+					label += " needs broader access"
+				}
+				choices = append(choices, label)
+			}
+		}
+		return output.Fail("Already connected: %s. Sign in with the original login using --connection-id ID --capability %s, or use --add-account for a separate login.", strings.Join(choices, ", "), d.String("capability"))
+	}
 	if guidance := d.Value("connect_guidance"); ojson.Truthy(guidance) {
 		outln("\n" + ojson.Text(guidance))
 	}

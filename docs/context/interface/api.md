@@ -331,8 +331,11 @@ sponsored call may name (a routed one over a sponsored provider included) the an
 `pasted_secret_provider`, naming `POST /connections/token`) and stashes every per-provider auth
 quirk on the `PendingOAuth` so the callback exchanges the code exactly as the consent URL was built.
 `redirect_uri` is pinned to treg's own callback (consent-phishing guard). `connection_id` targets
-one existing connection to reconnect or widen instead of adding an account. The callback
-auto-provisions the provider tool; its `examples` stamp only verified core endpoints, because an
+one existing connection to reconnect or widen. Without an ID, a verified sign-in can still
+reuse a team connection. Clients that send `X-Treg-Check-Connections: 1` must handle
+`existing_connections` in place of a consent URL when the login needs a choice
+([matching rules](../architecture/auth-secrets.md)). A conflicting callback returns 409 and
+records the reason for the status poll. The callback auto-provisions the provider tool; its `examples` stamp only verified core endpoints, because an
 example promises the call works. `TREG_OAUTH_REVIEW_PENDING` and Instagram's strategies are in
 [instagram-oauth](../architecture/instagram-oauth.md); an unmet grant fails before relay with a
 typed 428 naming the required method, scopes and the CLI/dashboard action.

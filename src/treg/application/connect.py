@@ -9,7 +9,7 @@ import logging
 import re
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
-from sqlalchemy import func, or_
+from sqlalchemy import func, or_, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import select
@@ -275,7 +275,7 @@ async def _record_connected_identity(provider, blob: dict, client) -> tuple[str,
             return None
         data = resp.json()
         ident = _dig(data, provider.identity_id_path)
-        if not ident:
+        if type(ident) not in (str, int) or not str(ident).strip():
             return None
         resource_ref = provider.identity_ref_format.format(id=ident)
         label = _dig(data, provider.identity_label_path) if provider.identity_label_path else None
@@ -435,7 +435,7 @@ async def start_oauth_connection(
     capability: str | None, connection_id: int | None, client_id: str,
     client_secret: str, auth_uri: str, token_uri: str, scopes: list[str],
     redirect_uri: str | None, end_user_external_id: str = "", return_url: str = "",
-    end_user_label: str | None = None, host: str = "",
+    end_user_label: str | None = None, host: str = "", check_existing: bool = False,
 ) -> dict:
     if end_user_external_id:
         async with session_maker() as db:
@@ -538,6 +538,23 @@ async def start_oauth_connection(
         # Reconnecting targets ONE connection. Scoped to the caller's org so a guessed id can't aim a
         # consent at another org's credential, and matched to the provider so a Slack consent can't be
         # made to overwrite a Google one.
+        if check_existing and provider_name and connection_id is None and not end_user_external_id:
+            candidates = await db.execute(select_team_secrets(
+                Secret.id, Secret.name, Secret.resource_name, Secret.resource_ref,
+                Secret.granted_scopes, Secret.authorization_method,
+            ).where(
+                Secret.org_id == org_id, Secret.provider == provider_name, Secret.kind == "oauth",
+            ).order_by(Secret.id))
+            choices = [
+                {"id": row.id, "name": row.name, "resource_name": row.resource_name,
+                 "keeps_access": set(row.granted_scopes.split()).issubset(scopes)}
+                for row in candidates
+                if provider.authorization_method_name(row.authorization_method) == authorization_method
+                and (not profile.match_account or not row.resource_ref)
+            ]
+            if choices:
+                return {"existing_connections": choices, "capability": chosen_capability}
+
         replaces_id = None
         if connection_id is not None:
             target = (await db.execute(select_team_secrets().where(
@@ -546,7 +563,7 @@ async def start_oauth_connection(
             if target is None:
                 raise ConnectError("unknown_connection", "unknown connection")
             _refuse_paused(target.provider)
-            if provider_name and target.provider != provider_name:
+            if target.provider != (provider_name or ""):
                 raise ConnectError(
                     "invalid_provider",
                     f"connection {connection_id} is {target.provider or 'not a provider connection'}, not {provider_name}",
@@ -628,6 +645,40 @@ async def _end_user_off(pending: PendingOAuth, db: AsyncSession) -> str:
         pending.provider or "", allowed, get_settings().end_user_paused_set, team_off)
 
 
+async def _match_team_account(
+    db: AsyncSession, pending: PendingOAuth, identity: tuple[str, str] | None,
+) -> Secret | None:
+    await db.execute(select(Org.id).where(Org.id == pending.org_id).with_for_update())
+    query = select_team_secrets().where(
+        Secret.org_id == pending.org_id, Secret.provider == pending.provider,
+        Secret.authorization_method == pending.authorization_method, Secret.kind == "oauth",
+    )
+    if pending.replaces_secret_id is not None:
+        target = (await db.execute(query.where(
+            Secret.id == pending.replaces_secret_id,
+        ).with_for_update())).scalar_one_or_none()
+        if target is None:
+            raise ConnectError("account_conflict", "This connection was removed. Start again.")
+        if not identity or (target.resource_ref and target.resource_ref != identity[0]):
+            raise ConnectError("account_conflict", "Could not verify the same account. Sign in with the original account.")
+        if not target.resource_ref and (await db.execute(query.where(
+            Secret.resource_ref == identity[0],
+        ).limit(1))).first():
+            raise ConnectError("account_conflict", "This account already has a connection. Reconnect that tool instead.")
+    else:
+        if not identity:
+            if (await db.execute(query.limit(1))).first():
+                raise ConnectError("account_conflict", "Could not verify the account. Try connecting again.")
+            return None
+        matches = (await db.execute(query.where(
+            Secret.resource_ref == identity[0],
+        ).limit(2).with_for_update())).scalars().all()
+        if len(matches) > 1:
+            raise ConnectError("account_conflict", "Several connections use this account. Choose Reconnect on the one to keep.")
+        target = matches[0] if matches else None
+    return target
+
+
 async def complete_oauth_connection(
     *, state: str, code: str, error: str, client_factory,
 ) -> OAuthCallbackOutcome:
@@ -691,13 +742,23 @@ async def complete_oauth_connection(
         return _outcome("exchange_failed", pending)
 
     reselect: tuple[int, str, str] | None = None
+    reported_scope = blob.pop("reported_scope", None)
     sealed_blob = await credential_cipher.seal(json.dumps(blob), org_id=pending.org_id)
     # Phase 2 stores the result and provisions local rows. Re-read the pending row so two callback
     # deliveries cannot create two credentials after both complete their provider requests.
     current = select(PendingOAuth).where(PendingOAuth.state == state)
-    if pending.end_user_id is not None:
+    match_account = profile and profile.match_account and pending.end_user_id is None
+    protect_existing = match_account or (
+        profile and pending.replaces_secret_id is not None and pending.end_user_id is None
+    )
+    if pending.end_user_id is not None or protect_existing:
         current = current.with_for_update()  # a disconnect cancels this link or removes what it saves
     async with session_maker() as db:
+        if protect_existing and db.get_bind().dialect.name == "sqlite":
+            # SQLite ignores FOR UPDATE. Acquire its writer lock before reading account identities.
+            await db.execute(update(PendingOAuth).where(
+                PendingOAuth.state == state, PendingOAuth.status == "pending",
+            ).values(status="pending"))
         pending = (await db.execute(current)).scalar_one_or_none()
         if pending is None:
             return OAuthCallbackOutcome("invalid")
@@ -708,8 +769,12 @@ async def complete_oauth_connection(
             await db.commit()
             return _outcome("turned_off", pending)
         try:
-            # A consent either REPLACES one named connection or ADDS another. `replaces_secret_id` says
-            # which, decided back at /oauth/start where the user's intent was known.
+            requested = pending.scopes.split(pending.scope_separator or " ")
+            if protect_existing and reported_scope is not None:
+                granted = set(reported_scope.replace(",", " ").split())
+                granted.update(profile.consent_only_scopes)
+                requested = [scope for scope in requested if scope in granted]
+            scopes = " ".join(filter(None, requested))
             secret = None
             if pending.end_user_id is not None:
                 # One connection per end user per provider grant, found now rather than when the
@@ -722,11 +787,26 @@ async def complete_oauth_connection(
                 secret = slot[0] if slot else None
                 for extra in slot[1:]:
                     await db.delete(extra)
+            elif match_account:
+                secret = await _match_team_account(db, pending, identity)
             elif pending.replaces_secret_id is not None:
                 secret = (await db.execute(select_team_secrets().where(
                     Secret.id == pending.replaces_secret_id, Secret.org_id == pending.org_id,
-                ))).scalars().first()
-                # Deleted between consent and callback: fall through and add it back rather than 500.
+                ).with_for_update())).scalars().first()
+                if secret is None:
+                    raise ConnectError("account_conflict", "This connection was removed. Start again.")
+            if protect_existing and secret is not None:
+                if not set(secret.granted_scopes.split()).issubset(scopes.split()):
+                    raise ConnectError(
+                        "account_conflict",
+                        "This would remove existing permissions. Reconnect with at least the current access.",
+                    )
+                if (connection_refresh.secret_is_refreshable(secret)
+                        and not connection_refresh.is_refreshable(blob)):
+                    raise ConnectError(
+                        "account_conflict",
+                        "The provider did not grant automatic renewal. The existing connection is unchanged.",
+                    )
             if secret is None:
                 secret = Secret(
                     org_id=pending.org_id,
@@ -741,6 +821,10 @@ async def complete_oauth_connection(
                 secret.value = sealed_blob
                 secret.refreshable = connection_refresh.is_refreshable(blob)
                 secret.last_error = ""
+                secret.last_refresh_at = None
+                secret.health_status = "unknown"
+                secret.health_detail = ""
+                secret.health_checked_at = None
                 # The new blob has no derived resource token. Unselect the resource so the tool
                 # binds the root token again, then derive the token anew once this commits.
                 if profile and profile.resource_token_path and secret.resource_ref:
@@ -752,8 +836,9 @@ async def complete_oauth_connection(
             # readers (satisfied_capabilities, the health payload) can keep using a plain .split().
             # TikTok comma-joins its consent scopes; without this normalisation a whole grant would
             # come back as one bogus scope string and every capability would read as unsatisfied.
-            separator = pending.scope_separator or " "
-            secret.granted_scopes = " ".join(s for s in pending.scopes.split(separator) if s)
+            secret.granted_scopes = scopes
+            if match_account:
+                pending.name = secret.name
             secret.expires_at = connection_refresh.expiry_of(blob)
             await db.flush()
             # A connect that yields no callable tool is a dead end — the user consented and got
@@ -780,8 +865,18 @@ async def complete_oauth_connection(
                     secret.health_checked_at = _utcnow_naive()
             pending.status, pending.secret_id, pending.detail = "done", secret.id, "connected"
             await db.commit()
+        except ConnectError as exc:
+            pending.status, pending.detail = "error", exc.detail
+            await db.commit()
+            return _outcome("account_conflict", pending)
         except Exception as exc:  # noqa: BLE001
-            print(f"[oauth] connection storage failed for state {state}: {exc}")
+            await db.rollback()
+            pending = (await db.execute(current)).scalar_one_or_none()
+            if pending is None:
+                return OAuthCallbackOutcome("invalid")
+            if pending.status != "pending":
+                return await _replayed(pending, db)
+            logging.getLogger(__name__).error("OAuth connection storage failed (%s)", type(exc).__name__)
             pending.status, pending.detail = "error", "connection storage failed"
             await db.commit()
             return _outcome("exchange_failed", pending)
@@ -1149,6 +1244,12 @@ async def list_connections(*, org_id: int) -> list[dict]:
                 # Providers don't backfill scopes onto an issued grant, so a capability the user never
                 # consented to can only be added by re-consenting. Naming the gap here is what turns an
                 # opaque upstream 403 into "reconnect to enable write".
+                if profile.match_account:
+                    view["account_identity"] = True
+                if provider.identity_is_handle and s.resource_ref:
+                    view["account_handle"] = (
+                        s.resource_name.lstrip("@") if s.resource_name != s.resource_ref else ""
+                    )
                 view["authorization_method"] = method_name or "default"
                 method = next(
                     (m for m in provider.authorization_methods if m.name == method_name), None
@@ -1455,6 +1556,8 @@ async def select_connection_resource(
         provider = provider.profile_for_authorization(
             provider.authorization_method_name(secret.authorization_method)
         )
+    if provider and provider.match_account:
+        raise ConnectError("invalid_resource", "The provider sets this account at sign-in.")
     if provider and provider.resource_token_path:
         source_value = secret.value
         granted_scopes = secret.granted_scopes

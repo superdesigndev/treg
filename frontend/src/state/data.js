@@ -100,6 +100,7 @@ export default function data(){
       platEx:{},           // endpoint id → {open, loading, err, text} for the lazily-fetched example
       platCopied:'',       // endpoint id whose `treg call` line was just copied
       capAsk:null,  // the access question, asked when a one-method provider has several scope levels
+      accountAsk:null,
       methodAsk:null,  // separate grants behind one provider: one selected method, then Continue
       tokenAsk:null,  // bring-your-own-bot setup (Slack): a form, not a redirect
       extraCred:{}, extraBusy:null,  // second credential a provider needs on top of OAuth (Google Ads' developer token)

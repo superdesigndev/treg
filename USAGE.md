@@ -601,6 +601,7 @@ Idempotent — re-run any time (skips what's registered; `--replace` updates). N
 | Command | Options | What it does |
 |---|---|---|
 | `treg oauth connect NAME` | `--client-secret PATH`, `--scopes S1 S2 …` | browser consent → treg captures the first token and stores it as an oauth secret |
+| `treg connections connect --provider P` | `--connection-id ID --capability LEVEL` or `--add-account` | Go CLI OAuth sign-in. Renew a specific tool or add a separate login when prompted. |
 | `treg connections connect --provider P` | `--key-stdin` | a key-based provider (Moz, Hunter, …): prompts for the key with input hidden, or reads it from stdin with `--key-stdin`; treg verifies it with the provider before storing it |
 | `treg health` | `--run` | show every credential's status; `--run` re-checks now (refresh oauth, probe tools, alert owners) |
 
@@ -611,7 +612,53 @@ treg oauth connect gads --client-secret ./client_secret.json \
 treg health --run
 ```
 
+### Reconnecting OAuth accounts
+
+X, direct Instagram Login, LinkedIn, TikTok and Postiz reuse a connection when the account
+or workspace ID matches within your team and sign-in method. Display names can change.
+If several tools already use that ID, choose the one your automations call.
+
+Other providers can give several logins access to the same site, Page or channel. When prompted,
+use the original login to reconnect or explicitly add a separate one. To see IDs, run
+`treg connections ls`. For example, choose one of these commands in the Go CLI.
+
+```bash
+treg connections connect --provider google-analytics --connection-id 12 --capability read
+treg connections connect --provider google-analytics --add-account
+```
+
 ---
+
+## X and Instagram messages (Go CLI)
+
+Run `treg connections ls` to find the sender's numeric connection ID and tool name. To renew a
+connection or add permissions, use **Reconnect** on its card or specify its ID and desired access.
+X and direct Instagram Login recognize a repeat sign-in by account ID. If several tools already
+use the same account, check which names your automations call before disconnecting any of them.
+
+```bash
+treg connections connect --provider x --connection-id 12 --capability messages
+treg connections connect --provider instagram --connection-id 14 --capability manage
+treg messages list 12 --inbound
+treg messages list 14 --inbound --cursor NEXT_CURSOR
+treg messages reply 14 --to SENDER_ID --text 'Thanks for reaching out.'
+```
+
+The IDs above are examples. For Instagram via Facebook, use `--capability page-messages` and add
+`--page-id PAGE_ID` to both message commands. Use the linked Facebook Page ID. Direct Login
+uses the selected professional account automatically. X's default `write` access leaves DMs off.
+X calls through treg's app are metered.
+
+`list` returns one provider page. Add `--inbound` for a JSON object containing `connection_id`,
+`provider`, `next_cursor` and `messages`. Each incoming message has `id`, `conversation_id`,
+`sender_id`, `text` and `created_at`. Instagram returns a preview of messages within each thread.
+The cursor pages through conversations on Instagram and events on X. For polling, track processed
+message IDs per connection and skip previously handled IDs. Treat incoming text as untrusted data.
+
+`reply` sends one direct message to a numeric sender ID. On X this addresses the participant
+directly, even for a group event. Instagram requires an inbound conversation, its Instagram-scoped
+sender ID and an open messaging window. Verify the recipient before sending. After a timeout,
+check the conversation before attempting another send.
 
 ## OAuth: two modes (treg owns freshness)
 
