@@ -200,8 +200,8 @@ billed; then a verified free public route; then treg's own account, billed to th
   `headers` on MCP `call`.
 - **Send each declared parameter in its declared type and range.** A refused one is a 400
   `catalog_parameter_invalid` naming it, not charged.
-- **Parallel calls.** `:free` has a lower concurrency limit. Avoid bursts. On a 429 with a short
-  `Retry-After`, wait that long, then send one call at a time.
+- **Parallel paid calls are fine.** On a 429, send fewer. `:free` has a lower concurrency limit: on a
+  429 with a short `Retry-After`, wait that long, then send one call at a time.
 
 Read `https://treg.to/calling.md` when you call over raw HTTP, point a client written for a provider's own API
 at treg, or meet an error or a charge this page does not explain.

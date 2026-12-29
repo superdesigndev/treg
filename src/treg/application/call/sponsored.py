@@ -12,6 +12,7 @@ from ...config import get_settings
 from ...domain import money
 from ...domain.governance import access as access_policy
 from ...infra.db import session_maker
+from ...domain.catalog.routing.plan import call_fee_micro
 from ...domain.catalog.store import Catalog, load as load_catalog, zero_price
 from . import first_free_call
 from .admission import _read_team_facts
@@ -190,7 +191,7 @@ def fewer_rows_fit(endpoint: dict, cap_micro: int) -> bool:
     usd = cost.get("usd")
     if cost.get("type") != "per_result" or not isinstance(usd, (int, float)):
         return False
-    return math.ceil(round(usd * (cost.get("per") or 1) * 1_000_000, 3)) <= cap_micro
+    return call_fee_micro(cost) + math.ceil(round(usd * (cost.get("per") or 1) * 1_000_000, 3)) <= cap_micro
 
 
 async def admit(context: CallContext, mk: MarketplaceCall) -> None:

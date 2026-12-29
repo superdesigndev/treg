@@ -3114,6 +3114,8 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
         if incomplete:
             spent = _refund_errors(errored, pending, spent)
         if outcome == "miss":
+            if refusal and refusal.detail.get("limit_scope") == "concurrency":
+                stop = {}   # a free provider was only busy: waiting may answer for free, so do not offer the paid call
             free_stop = "free_call_max" if stop else "free_call_limit" if refusal else ""
             if free_stop == "free_call_limit":
                 stop = _free_limit_stop(ep, refusal, tried)

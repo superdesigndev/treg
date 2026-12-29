@@ -369,3 +369,23 @@ async def test_the_stop_suggests_fewer_rows_only_when_one_row_fits(clients, free
     detail = r.json()["detail"]
     assert detail["error"] == "sponsored_over_cap" and seen == []
     assert ("Asking for fewer results may keep it free." in detail["message"]) is fewer
+
+
+BUSY = "zerobounce.people.email.verify"
+
+
+@pytest.mark.parametrize("sponsor", [{"endpoints": [TOMBA, HUNTER, BUSY], "call_max_micro": 13_000}], indirect=True)
+@pytest.mark.parametrize(("scope", "stopped"), [
+    ("concurrency", "free_call_limit"), ("endpoint", "free_call_max"), (None, "free_call_max")])
+async def test_a_busy_provider_before_the_cap_says_to_wait_not_to_pay(
+        free, verifiers_on, sponsor, monkeypatch, scope, stopped):
+    monkeypatch.setenv("TREG_PLATFORM_KEY_ZEROBOUNCE", "K")
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", get_settings().platform_providers + ",zerobounce")
+    get_settings.cache_clear()
+    sponsor["answer"] = [policy.SponsorGrant(), policy.SponsorRefusal(429, "Wait 5 seconds.", 5, scope=scope)]
+    monkeypatch.setattr(call_service, "relay", _relay({"tomba-verify": [_word(None)]}, []))
+    r = await free.post(f"/call/{VERIFY}", json=ADDRESS, headers={"X-Treg-Route-Prefer": "tomba,hunter,zerobounce"})
+    meta = r.json()["_treg"]
+    assert [t["outcome"] for t in meta["tried"]] == ["miss", "skipped", "skipped"], meta["tried"]
+    assert r.headers["X-Treg-Route-Stopped"] == stopped
+    assert ("paid_retry" in meta) is (scope != "concurrency")

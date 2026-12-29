@@ -15,6 +15,7 @@ from treg.ids import new_sponsored_call_id
 
 
 EVENT = "mcp_free_handoff_evaluated"
+DIRECT = "serpapi.google.serp.organic"
 PAID = {"endpoint_id": JOB, "headers": {"X-Treg-Route-Exclude": "example"}}
 
 
@@ -88,14 +89,16 @@ async def test_free_handoff(clients, monkeypatch, posthog_events, tool, arm, sta
     assert "max_cost_usd" in hint and "balance" in hint and "credit" in hint
     if tool == "call_media":
         assert "X-Treg-Route-Max-Cost" in hint
+    assert ("X-Treg-Route-Exclude" in hint) is (status == 200), "only a route that asked someone has providers to skip"
     if kind == "endpoint":
-        assert "this :free endpoint" in hint and "before reset" in hint and "paid_retry" in hint
+        assert "this :free endpoint" in hint and "before reset" in hint
     elif kind == "team":
         assert "any sponsored :free tool" in hint and "before reset" in hint and "$0" in hint
         assert "without :free" in hint
+    elif status == 400:
+        assert "nothing ran" in hint and "fewer results" in hint and "no match" not in hint
     else:
-        assert "no match" in hint and "provider" in hint
-        assert "paid_retry" in hint and "X-Treg-Route-Exclude" in hint
+        assert "no match" in hint and "provider" in hint and "paid_retry" in hint
 
 
 @pytest.mark.parametrize("tool", ["call", "call_media"])
@@ -121,6 +124,28 @@ async def test_untrusted_or_replayed_stops(clients, monkeypatch, posthog_events,
     else:
         assert "hint" not in out
     assert not await posthog_events(EVENT)
+
+
+@pytest.mark.parametrize("status,code,scope", [
+    (429, "sponsored_refused", "endpoint"), (429, "sponsored_refused", "team"), (400, "sponsored_over_cap", None)])
+async def test_a_direct_tool_gets_no_routed_advice(clients, monkeypatch, status, code, scope):
+    _configure(monkeypatch, "handoff")
+    detail = {"error": code, "message": "Refused.", "paid_retry": {"endpoint_id": DIRECT}, **({"limit_scope": scope} if scope else {})}
+    headers = {"X-Treg-Call-Id": new_sponsored_call_id(), "X-Treg-Error": "1", "X-Treg-Error-Code": code}
+    stub_mcp_calls(monkeypatch, lambda _: httpx.Response(status, headers=headers, json={"detail": detail}))
+    async with paired_mcp_session() as client:
+        out = await _call_tool(client, "call", {"endpoint_id": f"{DIRECT}:free", "params": {"q": "x"}}, clients.headers["X-Treg-Token"])
+    assert "approval" in out["hint"] and "max_cost_usd" in out["hint"]
+    assert not any(word in out["hint"] for word in ("Router Pro", "routed ID", "X-Treg-Route-Exclude", "more expensive provider"))
+
+
+async def test_a_providers_copy_of_the_stop_header_offers_nothing(clients, monkeypatch, posthog_events):
+    _configure(monkeypatch, "handoff")
+    headers = {"X-Treg-Call-Id": new_sponsored_call_id(), "X-Treg-Route-Stopped": "free_call_max"}
+    stub_mcp_calls(monkeypatch, lambda _: httpx.Response(200, headers=headers, json={"rows": []}))
+    async with paired_mcp_session() as client:
+        out = await _call_tool(client, "call", {"endpoint_id": f"{DIRECT}:free", "params": {"q": "x"}}, clients.headers["X-Treg-Token"])
+    assert "hint" not in out and not await posthog_events(EVENT)
 
 
 @pytest.mark.parametrize("arm", ["control", "handoff"])
