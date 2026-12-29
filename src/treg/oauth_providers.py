@@ -3530,6 +3530,35 @@ SCRAPEGRAPHAI = OAuthProvider(
     probe_path="/api/credits",
 )
 
+HONEYB = OAuthProvider(
+    service="honeyb",
+    display_name="Honeyb",
+    auth_kind="key",
+    token_label="Platform API key",
+    token_placeholder="hb_live_…",
+    token_header="Authorization",
+    token_format="Bearer {secret}",
+    setup_url="https://platform.honeyb.ai/platform/keys",
+    setup_action_label="Get your Honeyb API key",
+    setup_steps=(
+        "Sign up or sign in to the Honeyb developer platform and open API keys.",
+        "Create a key and copy it.",
+    ),
+    setup_note=(
+        "Each delivered AI answer spends prepaid credit; answers that fail are free. Connecting "
+        "reads the free task list. Workspace API keys are refused: use a platform key."
+    ),
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="SEO",
+    summary="Ask ChatGPT, Gemini, Copilot, Claude, Perplexity and Grok what buyers ask, and see "
+            "which brands and pages they recommend.",
+    base_url="https://app.honeyb.ai/api/platform/v1",
+    docs_url="https://app.honeyb.ai/docs/platform-api",
+    probe_path="/tasks?pageSize=1",  # free; an invalid key gets a 401 here
+)
+
 CLORO = OAuthProvider(
     service="cloro",
     display_name="cloro",
@@ -5139,7 +5168,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         SCRAPECREATORS, VIRLOAI,
         # SEO API-key providers
         DATAFORSEO, SERANKING, MOZ, MAJESTIC, SERPSTAT, EXA, SEARCH1API, TAVILY, OCTEN, LINKUP, PARALLEL, YOU, VALYU, KEENABLE, OLOSTEP, FIRECRAWL, CRAWL4AI, SPIDERCLOUD, PERPLEXITY,
-        SCRAPEGRAPHAI, SERPER, SEARCHAPI, BRAVESEARCH, TASTELABS, LITESCRAPE, CLORO, LOCALFALCON,
+        SCRAPEGRAPHAI, SERPER, SEARCHAPI, BRAVESEARCH, TASTELABS, LITESCRAPE, CLORO, HONEYB, LOCALFALCON,
         # more Enrichment API-key providers
         LUSHA, CORESIGNAL, DIFFBOT, THECOMPANIESAPI, LEADMAGIC, ENRICHLAYER, FIBER_AI, CRUSTDATA, THEIRSTACK, JOBSPIPE, AVIATO,
         COMPANYENRICH, FUNDABLE, CORPOAPI, OCEANIO, ADYNTEL, TOMBA, TRESTLEIQ, HLRLOOKUP, FORAGER, PREDICTLEADS, FINDYMAIL, MILLIONPHONES, DESCOVO, DATALEGION, UPCELL, SURFE, ANYMAILFINDER, ENROW, FILTRAT, FILTRAT_FINDER, DROPCONTACT, BRANDDEV, ICYPEAS, LEADSFORGE, MAPSDATA, FIRMABLE,
