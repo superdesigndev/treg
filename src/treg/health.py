@@ -20,6 +20,7 @@ from .infra import credential_cipher
 from .config import get_settings
 from .infra.upstream import injectors, pathsegment
 from .infra.upstream.ssrf import AddressLookupTimedOut as AddressLookupTimedOut, host_is_public as host_is_public, host_is_public_async as host_is_public_async, pinned_transport as pinned_transport, safe_webhook_url, url_host_is_public
+from .domain.connections.refresh import connection_detail, connection_health, grant_revoked
 from .domain.connections.team_secrets import select_team_secrets
 from .models import Invite, Membership, PendingOAuth, Secret, Tool, User
 from .timeutil import utcnow_naive
@@ -46,8 +47,8 @@ def _view(s: Secret) -> dict:
         "name": s.name,
         "owner": s.owner,
         "kind": s.kind,
-        "status": s.health_status,
-        "detail": s.health_detail,
+        "status": connection_health(s),
+        "detail": connection_detail(s),
         "checked_at": s.health_checked_at.isoformat() if s.health_checked_at else None,
         "provider": s.provider,
         "refreshable": refreshable,
@@ -63,7 +64,7 @@ def needs_reconnect(s: Secret) -> bool:
     Nothing in the probe path catches it — the token is valid until it abruptly isn't."""
     if s.kind != "oauth":
         return False
-    return oauth.expiry_state(s.expires_at, oauth.secret_is_refreshable(s)) in ("expiring", "expired")
+    return grant_revoked(s) or oauth.expiry_state(s.expires_at, oauth.secret_is_refreshable(s)) in ("expiring", "expired")
 
 
 async def _probe(tool: Tool, smap: dict[int, Secret], client: httpx.AsyncClient) -> tuple[str, str]:

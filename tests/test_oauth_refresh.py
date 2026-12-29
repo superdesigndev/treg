@@ -294,3 +294,40 @@ async def test_an_instagram_login_renews_weeks_early_and_a_failed_try_keeps_it(c
         assert await _use(20) == ("NEW", "") and len(asked) == 2
         assert (await _use(40))[0] == (await _use(20, "refresh_token"))[0] == "OLD" and len(asked) == 2
     refresh._early_retry_at.clear()
+
+
+async def test_rejected_renewal_recovers_under_continuous_traffic(clients: AsyncClient, monkeypatch):
+    from treg.api import app
+    from treg.domain.connections import refresh
+
+    blob = json.loads(_oauth_blob("OLD", expires_at=0))
+    blob["token_endpoint_auth_method"] = "client_secret_basic"
+    await _register_oauth_tool(clients, "renewal", json.dumps(blob))
+    clock = 0
+    monkeypatch.setattr(refresh, "monotonic", lambda: clock)
+    attempts = []
+    original = app.state.http.post
+
+    async def reject_once(url, **kwargs):
+        attempts.append(clock)
+        if len(attempts) == 1:
+            return httpx.Response(400, request=httpx.Request("POST", url), json={
+                "error": "invalid_grant", "error_description": "private provider data",
+            })
+        return await original(url, **kwargs)
+
+    monkeypatch.setattr(app.state.http, "post", reject_once)
+    for moment in (0, 20, 40, 59):
+        clock = moment
+        failed = await clients.get("/call/renewal/echo")
+        assert failed.status_code == 502
+        assert "private provider data" not in failed.text
+    row, = (await clients.get("/connections")).json()
+    assert row["health"] == "invalid" and row["needs_reconnect"]
+    assert row["last_error"] == "token endpoint answered 400: invalid_grant"
+    clock = 60
+    recovered = await clients.get("/call/renewal/echo")
+    assert recovered.json()["auth"] == "Bearer REFRESHED"
+    assert attempts == [0, 60]
+    row, = (await clients.get("/connections")).json()
+    assert not row["last_error"] and not row["needs_reconnect"]
