@@ -9,8 +9,10 @@ import logging
 import math
 import re
 import time
+import uuid
+from collections import deque
 from contextlib import asynccontextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta, timezone
 from typing import TYPE_CHECKING
 
@@ -23,6 +25,7 @@ from ... import archive
 from ...config import get_settings
 from ...domain.catalog import store as catalog_store
 from ...infra import kv
+from ...infra.object_store import ObjectStoreError, failure_reason
 from ...infra.db import is_connection_lost, is_db_busy, is_recovery_conflict, read_session_maker, session_maker
 from ...domain.identity.access import Caller
 from ...models import AsyncTaskRecord, CallCharge, CallRecord, Hold, IdempotentCall, LedgerEntry
@@ -51,6 +54,16 @@ IN_FLIGHT_MARK_MS = 2 * IDEMPOTENCY_LEASE_RENEW_S * 1000
 _POOL_RETRY_PAUSE_S = 0.5  # the settle retry's pause (settle.py); one retry, fresh session
 
 _IDEM_MAX_KEY = 200
+
+# A large answer is kept in object storage, one object per claim: no other row can name it, so an
+# erasure deletes it without looking for other users. `<prefix>/<random>/<sha256 of the body>`.
+ANSWER_OBJECT_PREFIX = "retry-answers"
+_OBJECT_PUT_TIMEOUT_S = 5.0
+_OBJECT_READ_TIMEOUT_S = 5.0
+_OBJECT_READ_ATTEMPTS = 2
+_STORING_MAX_BYTES = 64 * 1024 * 1024  # answers waiting for their upload; past it they go to the row
+_storing: set[asyncio.Task] = set()
+_storing_bytes = 0
 
 
 def _idempotency_key(raw_header: str | None) -> str:
@@ -267,12 +280,15 @@ async def _replay_idempotent(key: str, fingerprint: str, caller: Caller,
         # Still in flight. The first call is talking to the provider right now; telling the caller to
         # retry is honest and cheap, and it is what stops the second one duplicating the spend.
         raise _in_progress(key, row.call_ref)
-    # A trimmed row names its archive entry instead of carrying bytes. Not read here: this runs
+    # A trimmed row names its archive entry, and a large answer its object, instead of carrying
+    # bytes. Not read here: this runs
     # inside the request's session, and the read can go to object storage.
     trimmed = row.response_body is None and bool(row.archive_content_hash)
+    elsewhere = trimmed or bool(row.response_object)
     return IdempotentReplay(
         body=row.response_body or b"",
-        answer_copy=row.response_body is None and not trimmed and 200 <= row.response_status < 300,
+        answer_copy=row.response_body is None and not elsewhere and 200 <= row.response_status < 300,
+        object_name=row.response_object,
         archive=(row.archive_key_hash or "", row.archive_content_hash or "") if trimmed else None,
         status_code=row.response_status,
         media_type=row.response_media_type or "application/json",
@@ -493,11 +509,50 @@ async def clear_in_flight(call_ref: str) -> None:
     await kv.store().clear_call_in_flight(call_ref)
 
 
+async def _read_answer_object(name: str) -> bytes | None:
+    """The bytes of one stored answer; None when the object is gone or is not the answer its name
+    hashes. Raises `ObjectStoreError` when the store did not say."""
+    store = media.store()
+    if store is None:
+        raise ObjectStoreError("store_unavailable")
+    for attempt in range(_OBJECT_READ_ATTEMPTS):
+        try:
+            async with asyncio.timeout(_OBJECT_READ_TIMEOUT_S):
+                body = await store.get_named(name)
+            break
+        except (ObjectStoreError, TimeoutError) as exc:
+            if attempt + 1 == _OBJECT_READ_ATTEMPTS:
+                raise ObjectStoreError(failure_reason(exc)) from None
+    if body is None or hashlib.sha256(body).hexdigest() != name.rpartition("/")[2]:
+        return None
+    return body
+
+
+async def _replay_from_object(replay: IdempotentReplay, key: str) -> IdempotentReplay:
+    try:
+        body = await _read_answer_object(replay.object_name)
+    except ObjectStoreError as exc:
+        # The answer is still there, so this is not the 410 below, which tells the caller to pay
+        # for the work again under a new key.
+        logging.getLogger("treg.idempotency").warning("stored answer unreadable: %s", exc.reason)
+        raise IdempotencyFailed(
+            "idempotency_response_unavailable", status_code=503, retry_after_s=_IN_PROGRESS_RETRY_S,
+            detail={"error": "idempotency_response_unavailable", "call_id": replay.call_ref,
+                    "charged_micro": replay.charged_micro,
+                    "message": (f"the call with Idempotency-Key {_idem_display(key)!r} completed, but its "
+                                "stored response cannot be read right now. Retry with the same key "
+                                "shortly to receive it without a second charge.")}) from None
+    return lost_replay(replay, key) if body is None else replace(replay, body=body, object_name=None)
+
+
 async def resolve_archived_replay(replay: IdempotentReplay, key: str) -> IdempotentReplay:
-    """A trimmed row's answer, read back from the archive (hash-checked there). Call it with NO
-    session held: `archive.answer_bytes` takes its own short session, then reads object storage.
-    When the bytes are gone the answer is the same 410 as an answer never kept; the key is not run
-    again, which would be a second charge. Never raises."""
+    """An answer its row does not carry, read back from its own object or from the archive (both
+    hash-checked). Call it with NO session held: `archive.answer_bytes` takes its own short
+    session, then reads object storage. When the bytes are gone the answer is the same 410 as an
+    answer never kept; the key is not run again, which would be a second charge. Raises only the
+    503 of an object the store could not serve just now."""
+    if replay.object_name is not None:
+        return await _replay_from_object(replay, key)
     if replay.archive is None:
         return replay
     try:
@@ -638,6 +693,11 @@ async def _store_idempotent(key: str, caller: Caller, *, status_code: int, body:
     Anything else drops the claim, which frees the label immediately rather than making the caller
     wait out the window before they can try again.
 
+    An answer of `idempotency_object_min_bytes` or more goes to object storage and the row names it.
+    That upload runs after this returns: until the row is finished the claim stays pending, so a
+    retry meanwhile gets the 409 and never a second run. A process that dies first leaves a stale
+    claim, closed as any other (`_resolve_stale_claim`). When the upload fails the row carries the bytes.
+
     Never raises: the caller already has their answer, and a bookkeeping failure must not turn a
     served call into a 500. Its own session, because the request's may be mid-rollback. Fenced on
     `call_ref`: a claim another call took over is left alone.
@@ -654,22 +714,78 @@ async def _store_idempotent(key: str, caller: Caller, *, status_code: int, body:
     elif keep and len(body) > get_settings().archive_max_body_bytes:
         body, status_code, media_type = _too_large_note(key, call_ref, charged_micro, len(body))
 
-    async def _write() -> None:
-        async with session_maker() as db:
-            if not keep:
-                await db.execute(delete(IdempotentCall).where(*owned))
-            else:
-                await db.execute(update(IdempotentCall).where(*owned).values(
-                    status="done", response_status=status_code, response_body=body,
-                    response_media_type=media_type or "application/json",
-                    charged_micro=charged_micro, route_variant=route_variant))
-            await db.commit()
+    async def _finish(object_name: str | None = None) -> None:
+        async def _write() -> None:
+            async with session_maker() as db:
+                if not keep:
+                    await db.execute(delete(IdempotentCall).where(*owned))
+                else:
+                    await db.execute(update(IdempotentCall).where(*owned).values(
+                        status="done", response_status=status_code,
+                        response_body=None if object_name else body, response_object=object_name,
+                        response_media_type=media_type or "application/json",
+                        charged_micro=charged_micro, route_variant=route_variant))
+                await db.commit()
 
+        try:
+            await _with_pool_retry(_write)
+        except Exception as exc:
+            logging.getLogger("treg.idempotency").error(
+                "could not record idempotency key %s: %s", key, exc, exc_info=True)
+
+    if keep and body and _goes_to_object_storage(len(body)):
+        _start_storing(body, _finish)
+    else:
+        await _finish()
+
+
+def validate_configuration() -> None:
+    """Startup check, as `media.validate_configuration`."""
+    if get_settings().idempotency_object_min_bytes and media.store() is None:
+        raise RuntimeError("idempotency_object_min_bytes is set but the archive object store is not configured")
+
+
+def _goes_to_object_storage(size: int) -> bool:
+    least = get_settings().idempotency_object_min_bytes
+    return 0 < least <= size and _storing_bytes + size <= _STORING_MAX_BYTES and media.store() is not None
+
+
+def _start_storing(body: bytes, finish) -> None:
+    """Upload `body` off the request path, then `finish(object name)`, or `finish()` when the upload
+    failed. `drain` waits for it at shutdown."""
+    global _storing_bytes
+    _storing_bytes += len(body)
+
+    async def run() -> None:
+        await finish(await _put_answer_object(body))
+
+    def done(task: asyncio.Task) -> None:
+        global _storing_bytes
+        _storing.discard(task)
+        _storing_bytes -= len(body)
+
+    task = asyncio.get_running_loop().create_task(run())
+    _storing.add(task)
+    task.add_done_callback(done)
+
+
+async def _put_answer_object(body: bytes) -> str | None:
+    """The name of the new object holding `body`, or None when the store did not take it."""
+    name = f"{ANSWER_OBJECT_PREFIX}/{uuid.uuid4().hex}/{hashlib.sha256(body).hexdigest()}"
     try:
-        await _with_pool_retry(_write)
-    except Exception as exc:
-        logging.getLogger("treg.idempotency").error(
-            "could not record idempotency key %s: %s", key, exc, exc_info=True)
+        async with asyncio.timeout(_OBJECT_PUT_TIMEOUT_S):
+            await media.store().put_named(name, body)
+        return name
+    except Exception as exc:  # noqa: BLE001 - the row carries the answer instead
+        logging.getLogger("treg.idempotency").warning(
+            "answer upload failed, kept in the row: %s", failure_reason(exc))
+        return None
+
+
+async def drain() -> None:
+    """Wait for the answers still being stored."""
+    while _storing:
+        await asyncio.gather(*list(_storing), return_exceptions=True)
 
 
 @dataclass(frozen=True)
@@ -1078,19 +1194,21 @@ async def replaying_from(db: AsyncSession, org_id: int, key_hashes: list[str],
     return sorted(set(refs) - set(besides))
 
 
-async def erase_replays(db: AsyncSession, org_id: int, call_refs: list[str]) -> int:
-    """An erasure request (application/call_data_erasure.py), in `db` (no commit) -> rows changed.
+async def erase_replays(db: AsyncSession, org_id: int, call_refs: list[str]) -> tuple[int, deque[str]]:
+    """An erasure request (application/call_data_erasure.py), in `db` (no commit) -> rows changed,
+    and the answers' objects for the caller to delete once it has committed.
 
     A finished claim of the team's on one of `call_refs` keeps its money and its key, but its
     stored answer and archive pointer go and a retry gets a 410 saying so, the shape an abandoned
     claim gets: never an empty success, and never the archived answer the erasure removed."""
     if not call_refs:
-        return 0
+        return 0, deque()
     body = json.dumps({"detail": ERASED_REPLAY_DETAIL}, separators=(",", ":")).encode()
-    result = await db.execute(update(IdempotentCall).where(
-        IdempotentCall.org_id == org_id, IdempotentCall.call_ref.in_(call_refs),
-        IdempotentCall.status == "done",
-    ).values(response_status=410, response_body=body, response_media_type="application/json",
-             archive_key_hash=None, archive_content_hash=None
+    finished = (IdempotentCall.org_id == org_id, IdempotentCall.call_ref.in_(call_refs),
+                IdempotentCall.status == "done")
+    objects = deque((await db.execute(select(IdempotentCall.response_object).where(
+        *finished, IdempotentCall.response_object.is_not(None)).with_for_update())).scalars())
+    result = await db.execute(update(IdempotentCall).where(*finished).values(response_status=410, response_body=body, response_media_type="application/json",
+             archive_key_hash=None, archive_content_hash=None, response_object=None
     ).execution_options(synchronize_session=False))
-    return int(result.rowcount or 0)
+    return int(result.rowcount or 0), objects

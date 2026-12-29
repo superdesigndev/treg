@@ -27,6 +27,7 @@ from starlette.routing import BaseRoute, Mount
 from . import adsconv, analytics, archive, audit, call_events
 from .application.call import route as routed_call
 from .application import arena, find_index, images, media
+from .application.call import idempotency
 from .application.old_calls import OldCallsUnavailable
 from . import bootstrap_handlers, page_media, policy
 from .bootstrap_http import (
@@ -953,6 +954,7 @@ def _lifespan(role: AppRole):
         async with (request_cpu.metering(get_settings().request_cpu_log),
                     archive_object_store(getattr(app.state, "archive_object_store", None))):
             media.validate_configuration()
+            idempotency.validate_configuration()
             await verify_db()
             log_connection_budget()
             if kv.configured() and not await kv.store().ping():
@@ -1071,6 +1073,7 @@ def _lifespan(role: AppRole):
                     # drop during their drain is the one most worth hearing about.
                     await audit.drain()
                     await media.drain()
+                    await idempotency.drain()
                     await archive.drain()
                     await call_events.drain()
                     if gauge_task is not None:

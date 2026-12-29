@@ -34,6 +34,7 @@ sources:
   - src/treg/alembic/versions/0099_idempotentcall_archive_link.py
   - src/treg/alembic/versions/0100_idempotentcall_archive_live_index.py
   - src/treg/alembic/versions/0156_idempotentcall_route_variant.py
+  - src/treg/alembic/versions/0175_idempotentcall_response_object.py
   - src/treg/alembic/versions/0122_archive_retention_cursor.py
   - src/treg/alembic/versions/0054_callrecord_org_id_id.py
   - src/treg/alembic/versions/0061_remove_redundant_unique_indexes.py
@@ -798,6 +799,18 @@ explicitly and the FK cascades as a backstop, so token revocation never 500s on 
   [answer copy](media.md#private-answer-copies) by `call_ref`. A real empty body is stored as
   zero bytes. Missing copies return 410. A charged spool without a copy keeps a 410 receipt,
   as does an answer over `archive_max_body_bytes` with no copy.
+- An answer of `TREG_IDEMPOTENCY_OBJECT_MIN_BYTES` or more (0, the default, turns it off) goes to
+  the archive's bucket as `retry-answers/<random>/<sha256>`, and `response_object` (Alembic 0175)
+  names it with `response_body` NULL: a few large answers are most of the bytes this table writes.
+  The upload runs after the response is sent (`idempotency._start_storing`, drained at shutdown).
+  Until the row is finished the claim stays `pending`, so a retry meanwhile gets the 409, and a
+  process killed first leaves a stale claim, closed with the 410 above. A failed upload, or more
+  than `_STORING_MAX_BYTES` waiting, keeps the answer in the row.
+- A replay reads that object after its session closes and checks its hash: a missing or altered one
+  answers 410 `idempotency_response_lost`; a store that does not answer, 503
+  `idempotency_response_unavailable`, since a retry with the same key can still succeed. Each object
+  belongs to one row, so a call erasure deletes it at once. **Expired rows and deleted teams leave
+  theirs to the bucket's lifecycle rule: give it one that deletes `retry-answers/` after 2 days.**
 - The per-call expired-label sweep deletes at most `IDEMPOTENCY_SWEEP_BATCH` rows with
   `FOR UPDATE SKIP LOCKED`, so a member's concurrent calls never queue on each other.
 - `treg-worker idempotency prune` (hourly) deletes expired completed rows for every team, leaving a row
