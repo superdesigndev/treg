@@ -2355,6 +2355,30 @@ PIAPI = OAuthProvider(
     probe_path="/account/info",  # free; a bad key answers 401 {"message":"Failed to verify api key"}
 )
 
+HOTAPI = OAuthProvider(
+    service="hotapi",
+    display_name="HotAPI",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="hk_live_…",
+    token_header="Authorization",
+    token_format="Bearer {secret}",
+    setup_url="https://hotapi.ai",
+    setup_action_label="Get your HotAPI API key",
+    setup_steps=(
+        "Sign in to HotAPI and open the API Keys dashboard.",
+        "Create a server-side API key (hk_live_...) and copy it.",
+    ),
+    setup_note="Pay-as-you-go from $10 (1,000 credits = $1 USD); failed tasks auto-refund 100%. The balance probe is free.",
+    auth_uri="", token_uri="", scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="AI generation",
+    summary="Uncensored / relaxed-moderation multimodal AI API for Seedream 5.5, Wan 3.0, Seedance 2.6, FlashVSR 4K, and chat.",
+    base_url="https://api.hotapi.ai/v1",
+    docs_url="https://hotapi.ai/en/docs/getting-started",
+    probe_path="/balance",  # free; a bad key answers 401 {"error":{"code":"invalid_api_key"}}
+)
+
 TINYFISH = OAuthProvider(
     service="tinyfish",
     display_name="TinyFish",
@@ -5174,7 +5198,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         OPENROUTER, NAREV,
         TYPESAFE,
         REPLICATE,
-        REAPI, PIAPI, GOOGLE_AI, TINYFISH,
+        REAPI, PIAPI, HOTAPI, GOOGLE_AI, TINYFISH,
         TIKHUB, GETXAPI, BRIGHTDATA, SEMRUSH, JUSTONEAPI, EVERYINFRA,
         SCRAPECREATORS, VIRLOAI,
         # SEO API-key providers
