@@ -2740,22 +2740,28 @@ button.copied .ico {
 }
 
 /* Text and tables written on the server, readable without scripts. */
-#summary {
-  max-width: 800px;
-  margin: clamp(30px, 4vw, 58px) auto 0;
-  text-align: center;
-  text-wrap: pretty;
-  color: #bac6d7;
-  font: 16px/1.65 Geist, Inter, sans-serif;
-}
-#summary p + p { margin-top: 12px; }
-#summary strong { color: #f4f8ff; font-weight: 550; }
-#summary a, .facts td a, #faq a {
+.facts td a, #faq a {
   color: var(--ice);
   text-decoration: underline;
   text-underline-offset: 3px;
 }
-#summary code, #faq code { font: .92em "Geist Mono", monospace; color: #f4f8ff; }
+#faq code { font: .92em "Geist Mono", monospace; color: #f4f8ff; }
+details.facts { border-top: 1px solid var(--line); }
+.faq-list + details.facts { margin-top: clamp(30px, 4vw, 52px); }
+details.facts summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: fit-content;
+  padding: 15px 0;
+  cursor: pointer;
+  color: var(--mut);
+  font: 480 13px/1.5 Inter, sans-serif;
+}
+details.facts summary:hover { color: var(--ice); }
+details.facts summary::-webkit-details-marker { display: none; }
+details.facts[open] summary .ico { transform: rotate(180deg); }
+details.facts .evidence { margin-bottom: 18px; }
 .facts-scroll { overflow-x: auto; }
 .facts table {
   width: 100%;
@@ -2798,6 +2804,5 @@ button.copied .ico {
 .faq-list h3 { font: 550 17px/1.35 Geist, Inter, sans-serif; color: #f3f8ff; }
 .faq-list p { margin-top: 8px; color: #bac6d7; font: 15px/1.65 Geist, Inter, sans-serif; }
 @media (max-width: 760px) {
-  #summary { font-size: 15px; text-align: left; }
   .faq-list { grid-template-columns: 1fr; }
 }
