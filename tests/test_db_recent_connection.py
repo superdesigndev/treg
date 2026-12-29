@@ -48,14 +48,15 @@ def pings(monkeypatch):
 
 
 def _end_sessions(name: str = NAME) -> None:
-    """End every idle session of `name` on the server while this process's event loop stands still,
+    """End every idle session of `name` on this test process's database while this process's event loop stands still,
     so the loop has not heard of it when the next line runs."""
     async def end() -> None:
         connection = await asyncpg.connect(
             make_url(infra_db._db_url).set(drivername="postgresql").render_as_string(hide_password=False))
         try:
             await connection.execute(
-                "SELECT pg_terminate_backend(pid, 5000) FROM pg_stat_activity WHERE application_name LIKE $1",
+                "SELECT pg_terminate_backend(pid, 5000) FROM pg_stat_activity "
+                "WHERE datname = current_database() AND application_name LIKE $1",
                 f"{name}:%")
         finally:
             await connection.close()
