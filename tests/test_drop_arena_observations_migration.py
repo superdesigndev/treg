@@ -56,4 +56,5 @@ async def test_the_publication_survives_both_ways_and_a_downgraded_collector_sta
     async with db.session_maker() as s:
         state = await s.get(ArenaInsightState, "v")
     assert state.payload == {"rows": [1]}
-    assert (state.cursor, state.resume_cursor, state.updated_at, state.rolled_until) == (0, 0, None, None)
+    assert (state.cursor, state.resume_cursor, state.updated_at, state.rolled_until) == (
+        0, 0, datetime(2000, 1, 1), None)

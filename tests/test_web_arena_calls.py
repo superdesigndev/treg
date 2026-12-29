@@ -199,5 +199,6 @@ async def test_the_collect_command_runs_where_web_arena_is_on_or_seeded(clients,
     printed = json.loads(capsys.readouterr().out)
     async with session_maker() as db:
         stored = (await db.execute(select(WebArenaCallDayStat))).scalars().all()
-    assert len(stored) == int(runs)
+        published = (await db.execute(select(WebArenaPublication))).scalars().all()
+    assert len(stored) == len(published) == int(runs)
     assert set(printed) == ({"web_arena_calls", "web_arena"} if runs else set())

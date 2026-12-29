@@ -15,6 +15,7 @@ downgrade creates the tables empty and sends the collector back to the start of 
 rebuilds before it publishes over the kept publication.
 """
 from collections.abc import Sequence
+from datetime import datetime
 
 import sqlalchemy as sa
 from alembic import op
@@ -55,6 +56,9 @@ def downgrade() -> None:
         sa.Column("first_at", sa.DateTime(), nullable=False),
         sa.Column("last_at", sa.DateTime(), nullable=False),
     )
-    state = sa.table("arenainsightstate", sa.column("cursor"), sa.column("resume_cursor"),
-                     sa.column("updated_at"), sa.column("rolled_until"))
-    op.execute(state.update().values(cursor=0, resume_cursor=0, updated_at=None, rolled_until=None))
+    state = sa.table("arenainsightstate", sa.column("cursor", sa.BigInteger()),
+                     sa.column("resume_cursor", sa.BigInteger()), sa.column("updated_at", sa.DateTime()),
+                     sa.column("rolled_until", sa.DateTime()))
+    # A due `updated_at`, not NULL: NULL means a cycle is under way and would keep its old cutoff.
+    op.execute(state.update().values(cursor=0, resume_cursor=0, updated_at=datetime(2000, 1, 1),
+                                     rolled_until=None))
