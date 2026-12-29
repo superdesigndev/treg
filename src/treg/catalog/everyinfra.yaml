@@ -11,7 +11,7 @@ defaults:
   provenance: {source: observed, source_url: 'https://everyinfra.com/en/pricing', checked: '2026-12-14', confidence: verified}
 endpoints:
   - id: everyinfra.douyin.search.videos
-    added: '2026-12-14'
+    added: '2026-12-29'
     capability: douyin.search.videos
     platform: douyin
     scope: any_account
@@ -32,7 +32,7 @@ endpoints:
     docs_url: https://everyinfra.com/en/douyin-api/search
 
   - id: everyinfra.douyin.video.detail
-    added: '2026-12-14'
+    added: '2026-12-29'
     capability: douyin.video.detail
     platform: douyin
     scope: any_account
@@ -49,7 +49,7 @@ endpoints:
     docs_url: https://everyinfra.com/en/douyin-api/video
 
   - id: everyinfra.douyin.user.profile
-    added: '2026-12-14'
+    added: '2026-12-29'
     capability: douyin.user.profile
     platform: douyin
     scope: any_account
@@ -66,7 +66,7 @@ endpoints:
     docs_url: https://everyinfra.com/en/douyin-api/profile
 
   - id: everyinfra.douyin.video.comments
-    added: '2026-12-14'
+    added: '2026-12-29'
     capability: douyin.video.comments
     platform: douyin
     scope: any_account
@@ -87,7 +87,7 @@ endpoints:
     docs_url: https://everyinfra.com/en/douyin-api/comments
 
   - id: everyinfra.xiaohongshu.search.notes
-    added: '2026-12-14'
+    added: '2026-12-29'
     capability: xiaohongshu.search.notes
     platform: xiaohongshu
     scope: any_account
@@ -107,7 +107,7 @@ endpoints:
     docs_url: https://everyinfra.com/en/xiaohongshu-api/search
 
   - id: everyinfra.xiaohongshu.note.detail
-    added: '2026-12-14'
+    added: '2026-12-29'
     capability: xiaohongshu.note.detail
     platform: xiaohongshu
     scope: any_account
@@ -127,7 +127,7 @@ endpoints:
     docs_url: https://everyinfra.com/en/xiaohongshu-api/note
 
   - id: everyinfra.taobao.search.items
-    added: '2026-12-14'
+    added: '2026-12-29'
     capability: taobao.search.items
     platform: taobao
     scope: any_account
@@ -150,7 +150,7 @@ endpoints:
     docs_url: https://everyinfra.com/en/taobao-api/search
 
   - id: everyinfra.taobao.item.detail
-    added: '2026-12-14'
+    added: '2026-12-29'
     capability: taobao.item.detail
     platform: taobao
     scope: any_account
@@ -167,7 +167,7 @@ endpoints:
     docs_url: https://everyinfra.com/en/taobao-api/product_detail
 
   - id: everyinfra.jd.search.items
-    added: '2026-12-14'
+    added: '2026-12-29'
     capability: jd.search.items
     platform: jd
     scope: any_account
@@ -186,7 +186,7 @@ endpoints:
     docs_url: https://everyinfra.com/en/jd-api/search
 
   - id: everyinfra.jd.item.detail
-    added: '2026-12-14'
+    added: '2026-12-29'
     capability: jd.item.detail
     platform: jd
     scope: any_account
@@ -203,7 +203,7 @@ endpoints:
     docs_url: https://everyinfra.com/en/jd-api/product_detail
 
   - id: everyinfra.1688.search.items
-    added: '2026-12-14'
+    added: '2026-12-29'
     capability: 1688.search.items
     platform: '1688'
     scope: any_account
@@ -226,7 +226,7 @@ endpoints:
     docs_url: https://everyinfra.com/en/alibaba1688-api/search
 
   - id: everyinfra.1688.item.detail
-    added: '2026-12-14'
+    added: '2026-12-29'
     capability: 1688.item.detail
     platform: '1688'
     scope: any_account
@@ -244,7 +244,7 @@ endpoints:
     docs_url: https://everyinfra.com/en/alibaba1688-api/product_detail
 
   - id: everyinfra.xianyu.search.items
-    added: '2026-12-14'
+    added: '2026-12-29'
     capability: xianyu.search.items
     platform: xianyu
     scope: any_account
@@ -262,7 +262,7 @@ endpoints:
     docs_url: https://everyinfra.com/en/xianyu-api/search
 
   - id: everyinfra.weibo.search.posts
-    added: '2026-12-14'
+    added: '2026-12-29'
     capability: weibo.search.posts
     platform: weibo
     scope: any_account
@@ -283,7 +283,7 @@ endpoints:
     docs_url: https://everyinfra.com/en/weibo-api/search
 
   - id: everyinfra.bilibili.search.videos
-    added: '2026-12-14'
+    added: '2026-12-29'
     capability: bilibili.search.videos
     platform: bilibili
     scope: any_account
