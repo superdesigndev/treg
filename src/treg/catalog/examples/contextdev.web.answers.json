@@ -1,0 +1,11 @@
+{
+  "json_content": {
+    "description": "The Internet Assigned Numbers Authority (IANA) coordinates the Internet’s globally unique identifiers. Its three main functions are:\n1. Coordinating Internet number resources – allocating pools of IP address space and Autonomous System Numbers to the Regional Internet Registries (RIRs) and maintaining authoritative registries of these resources.\n2. Coordinating the DNS root zone – managing information about top‑level domains, publishing delegation data, and overseeing administrative aspects of t… [923 chars total]"
+  },
+  "sources": [
+    "https://larus.foundation/post/what-is-iana"
+  ],
+  "key_metadata": {
+    "credits_consumed": 10
+  }
+}
