@@ -95,6 +95,7 @@ _CONTROL_ROUTE_KEYS: frozenset[RouteKey] = frozenset({
     ('/catalog/platforms', ('GET',), 'catalog_platforms'),
     ('/catalog/platforms/{slug}', ('GET',), 'catalog_platform'),
     ('/catalog/search', ('GET',), 'catalog_search'),
+    ('/catalog/daily-free', ('GET',), 'catalog_daily_free'),
     ('/catalog/skills', ('GET',), 'catalog_skills'),
     ('/catalog/find', ('GET',), 'catalog_find'),
     ('/catalog/providers/{service}', ('GET',), 'catalog_provider'),

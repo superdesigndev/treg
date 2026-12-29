@@ -46,7 +46,7 @@ export default function data(){
       // false = this deployment sells no balance, so the whole block stays hidden.
       billing:null, signupCredit:'', billingNote:'', billingBusy:false, topupAmount:10, autoAmount:10, autoThreshold:5, autoPerHour:5, autoMonthlyCap:'', autoConsent:false, autoOpen:false, autoErr:'',
       topupOpen:false, topupPick:10, topupOther:null, topupAuto:true, topupErr:'',
-      capCfg:null, capUsd:0, capBusy:false, capErr:'',
+      capCfg:null, capOrgId:null, capUsd:0, capBusy:false, capErr:'',
       memberCapUsd:'', memberCapBusy:false, memberCapErr:'', memberCapOpen:false,
       archiveBusy:false, archiveErr:'',
       renameName:'', renameSlug:'', renameBusy:false, renameErr:'',
@@ -80,6 +80,7 @@ export default function data(){
       platLogoBad:{},  // platform slug (or `v:`+vendor) → no /logos/platforms/<slug>.svg (/logos/<vendor>.svg), so draw the initial tile
       // Endpoint catalog (GET /catalog/*): the platform axis of the catalog. Everything here is
       // optional — a server without the catalog routes just renders no platform shelf.
+      freeCalls:null,  // {left, limit, unavailable_until?} for the active team (loadFreeCalls)
       platDataTeam:null,  // the team platData's daily_free was asked for (see refreshPlatformOffers)
       platPrefetch:null,  // {slug, request}: see prefetchPlatform
       plats:{list:[], providers:{}, loaded:false, loading:false, settled:false},  // settled: answered, even if it failed

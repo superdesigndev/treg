@@ -89,7 +89,7 @@ switchOrg(o){ this.orgMenu=false;
       if(!this.connected(o.slug)){ this.addOrg=true; return; }
       // The previous team's balance and auto top-up settings must not be shown, or paid against,
       // while the new team's load: they arrive with loadBilling.
-      this.billing=null; this.billingNote=''; this.topupOpen=false;
+      this.billing=null; this.freeCalls=null; this.billingNote=''; this.topupOpen=false;
       if(this.sessionMode){ this.activeSlug=o.slug; storageSet('treg-active',o.slug); }
       else { this.cfg.active=o.slug; this.save(); }
       this.resetEndUsers();
@@ -113,6 +113,7 @@ async loadAll(){ const live=this.ticket('all', false); this.err=''; this.loading
           this.activeSlug=byTools[0].slug; storageSet('treg-active',this.activeSlug);
         }
         this.probeHub();   // the Hub entry follows the active team (TREG_HUB_TEAMS), so it asks once that team is settled; not awaited
+        this.loadFreeCalls();   // not awaited
         this.refreshPlatformOffers();   // a shelf on screen shows this team's daily free calls; not awaited
         // Re-mint the bearer whenever the ACTIVE org changes: the token bakes the org slug in
         // (so it works as a bare MCP Authorization bearer), and a stale one would name the old team.

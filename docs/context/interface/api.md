@@ -308,6 +308,10 @@ gives the UTC reset and the explicit `<id>:free` lookup omits the call template.
 and shows the balance. An unoffered `:free` request keeps the plain template and adds a hint
 about the listed price. Unknown variants return 404.
 
+`GET /catalog/daily-free` (a team credential) answers `{left, limit}`: the team's `:free` calls left
+today over every pool, with `unavailable_until` during a pause and nulls when there is no such number.
+It backs the dashboard's count and is never cached (`architecture/policy-extensions.md`).
+
 `GET /catalog/endpoints/{id}/access` previews which service tier would serve a catalog endpoint
 for the caller's team. It accepts an optional `authorization_method`. The shared access use case
 checks team capability pins (`tier: "restricted"` when pinned to another provider), the selected
