@@ -1527,7 +1527,7 @@ wait for my go-ahead, and build for MY answers rather than the examples written 
 3. treg fetches; jev decides. Put the raw facts jev needs into one JSON state per item and ask all
    the questions in one call. Keep states under ~30k tokens.
 4. Prefer routed endpoints (`treg.people.enrich`, `treg.people.email.find`, `treg.x.search.posts`):
-   they try providers cheapest-first and bill only on a hit. Cap spend with X-Treg-Route-Max-Cost.
+   they try providers cheapest-first; most bill only on a hit, some bill a miss. Cap spend with X-Treg-Route-Max-Cost.
 5. Log every item with its jev probabilities and the treg charge, and build a small page to browse
    the run with the bill at the top.
 

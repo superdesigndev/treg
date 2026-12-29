@@ -4424,8 +4424,8 @@ def _call_result_guidance(out: dict[str, Any], r: httpx.Response, ep: dict | Non
             )
         else:
             out["suggestion"] = (f"{routed} does this job: treg picks the provider, falls back when one "
-                                 "fails or misses, and charges only the answer. Prefer it next time unless "
-                                 "you need options only this provider has.")
+                                 "fails or misses; most charge only on success, some bill a miss. "
+                                 "Prefer it next time unless you need options only this provider has.")
 
 
 def _coerce_query_value(spec: dict[str, Any] | None, value: Any) -> tuple[bool, Any]:
