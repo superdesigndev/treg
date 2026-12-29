@@ -247,7 +247,7 @@ It must not run in web processes: every web process would contend for the cursor
 `callrecord` on the money-path database. Once caught up it publishes only every
 `REFRESH_SECONDS`, from day rows ("Day rows" below), never from the facts. A statement over
 `STATEMENT_TIMEOUT_MS`, the archive's database fallback included, is cancelled. A failed prune or
-batch ends the whole pass, Web Arena's part included, and the last published results stay. The rewind that revisits recent
+batch ends the whole pass, and the last published results stay. The rewind that revisits recent
 evidence is constrained to Arena endpoints so it rides `ix_callrecord_endpoint_id_created_at`,
 and asks for `min(id + 0)`: PostgreSQL answers a bare `min(id)` by walking the primary key from
 the oldest row, filtering every row until it reaches the last ten minutes (`rewind_query`). It

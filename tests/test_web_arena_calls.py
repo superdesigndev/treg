@@ -177,3 +177,24 @@ async def test_a_days_duration_sum_can_pass_32_bits(clients):
     async with session_maker() as db:
         rows = (await db.execute(select(WebArenaCallDayStat))).scalars().all()
     assert sum(row.duration_sum_ms for row in rows) == 4_000_000_000
+
+
+@pytest.mark.parametrize("enabled,seeded,runs", [(True, False, True), (False, True, True), (False, False, False)])
+async def test_the_collect_command_runs_where_web_arena_is_on_or_seeded(clients, monkeypatch, enabled, seeded, runs):
+    from treg import worker
+    from treg.application import web_arena
+    ran = []
+
+    async def step(name, value=None):
+        ran.append(name)
+        return value
+
+    async def is_seeded():
+        return seeded
+
+    monkeypatch.setattr(web_arena, "enabled", lambda: enabled)
+    monkeypatch.setattr(web_arena_calls, "seeded", is_seeded)
+    monkeypatch.setattr(web_arena_calls, "collect", lambda: step("collect"))
+    monkeypatch.setattr(web_arena_publications, "refresh_live_if_due", lambda: step("refresh"))
+    assert await worker._web_arena_collect(None) == 0
+    assert ran == (["collect", "refresh"] if runs else [])

@@ -9,6 +9,7 @@
     treg-worker agentpay reconcile [--limit 50]      # resolve agent payments whose settlement went unanswered
     treg-worker agentpay stripe-address --network tempo|base   # one-time setup for settlement `stripe`
     treg-worker arena insights [--max-seconds 110]   # fold new audit rows into the Arena aggregate
+    treg-worker web-arena collect                    # fold new calls into the Web Arena provider totals
     treg-worker catalog stats [--max-rows 500000]    # fold new audit rows into per-day endpoint stats
     treg-worker catalog refusals                     # what counting provider 429s would change in reliability (read-only)
     treg-worker billing autotopup-blocked [--min-refusals 20]   # paying teams their own auto top-up refuses (hourly)
@@ -392,7 +393,6 @@ async def _arena_insights(args) -> int:
     from .application.arena_insights import drain
     from .bootstrap import archive_object_store
     from . import analytics
-    from .application import web_arena, web_arena_calls, web_arena_publications
 
     async with archive_object_store():
         await verify_db()
@@ -401,9 +401,6 @@ async def _arena_insights(args) -> int:
             result = await drain(max_seconds=args.max_seconds)
         finally:
             await analytics.drain()
-    if not result["failed"] and (web_arena.enabled() or await web_arena_calls.seeded()):
-        result["web_arena_calls"] = await web_arena_calls.collect()
-        result["web_arena"] = await web_arena_publications.refresh_live_if_due()
     print(json.dumps(result, sort_keys=True))
     return 1 if result["failed"] else 0
 
@@ -488,6 +485,18 @@ async def _web_arena_totals(args) -> int:
     from .application.web_arena_publications import refresh_live
     await verify_db()
     print(json.dumps(await refresh_live(), sort_keys=True))
+    return 0
+
+
+async def _web_arena_collect(args) -> int:
+    from .infra.db import verify_db
+    from .application import web_arena, web_arena_calls, web_arena_publications
+    await verify_db()
+    result = {}
+    if web_arena.enabled() or await web_arena_calls.seeded():
+        result = {"web_arena_calls": await web_arena_calls.collect(),
+                  "web_arena": await web_arena_publications.refresh_live_if_due()}
+    print(json.dumps(result, sort_keys=True))
     return 0
 
 
@@ -1240,6 +1249,8 @@ def main(argv: list[str] | None = None) -> int:
     websub = web_arena.add_subparsers(dest="cmd", required=True)
     totals = websub.add_parser("totals", help="publish content-free Web provider totals")
     totals.set_defaults(fn=_web_arena_totals)
+    collect = websub.add_parser("collect", help="fold new calls into the Web provider totals, and publish them when due")
+    collect.set_defaults(fn=_web_arena_collect)
     seed = websub.add_parser("seed", help="resume a bounded ten-day Web observation seed")
     seed.set_defaults(fn=_web_arena_seed)
     catalog = sub.add_parser("catalog", help="catalog read models derived from the audit table")
