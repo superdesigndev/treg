@@ -1099,7 +1099,18 @@ USE_CASE_PAGES["enrich-a-person"] = {
         ("Do I pay when the person is not found?",
          "It depends on the provider, and it is the most useful thing on this page. Hunter charges "
          "only when a complete record comes back; LeadMagic and Icypeas are free on a no-match; "
-         "others bill the attempt."),
+         "others bill the attempt. treg.to adds nothing on top: a miss costs what that provider "
+         "bills for it, and a provider error costs nothing."),
+        ("What happens when a provider has no match?",
+         "Called by name, the provider's own answer comes back as it is, flagged as empty, and you "
+         "choose who to ask next. Called through the routed tool treg.people.enrich, treg.to asks "
+         "the next provider in its order until one answers, within a cap of $1 per call unless you "
+         "set another."),
+        ("Can I use my own provider key?",
+         "Yes. Connect your own account with a provider and treg.to uses your key ahead of its own "
+         "for that provider, without billing those calls. If your key is rejected, out of credit or "
+         "rate-limited, treg.to sends the call once more on its own key at the listed price; a team "
+         "can turn that off in its settings."),
         ("Why is one provider eighty times the price of another?",
          "The expensive end sells either phone numbers or coverage breadth. If you do not need "
          "direct dials, the cheap end returns the same title and employer."),
@@ -1297,10 +1308,21 @@ USE_CASE_PAGES["enrich-a-company"] = {
          "Name, domain, industry, location and an employee range come back almost everywhere. Tech "
          "stack, funding, revenue and web traffic are provider-specific, and revenue in particular "
          "is usually modelled."),
-        ("What happens when a domain has no company?",
+        ("What happens when a provider has no match?",
          "It varies, and it is worth knowing before a batch: some return a 404, some an empty "
-         "object, and the free-mail domains are refused outright. Several providers do not bill "
-         "for a miss."),
+         "object, and the free-mail domains are refused outright. Called by name, that answer comes "
+         "back as it is, flagged as empty. Called through the routed tool treg.companies.enrich, "
+         "treg.to asks the next provider in its order until one answers, within a cap of $1 per "
+         "call unless you set another."),
+        ("Is a miss charged?",
+         "It depends on the provider. Several do not bill for a miss and others bill the attempt. "
+         "treg.to adds nothing on top: a miss costs what that provider bills for it, and a provider "
+         "error costs nothing."),
+        ("Can I use my own provider key?",
+         "Yes. Connect your own account with a provider and treg.to uses your key ahead of its own "
+         "for that provider, without billing those calls. If your key is rejected, out of credit or "
+         "rate-limited, treg.to sends the call once more on its own key at the listed price; a team "
+         "can turn that off in its settings."),
         ("Is this how I qualify signups?",
          "Yes, that is the common use: turn the new user's work email domain into firmographics and "
          "route the account. One provider has a route that takes the email address directly."),
