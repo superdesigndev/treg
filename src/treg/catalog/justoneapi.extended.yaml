@@ -4843,6 +4843,711 @@ endpoints:
   verified: '2026-07-28'
   added: '2026-07-28'
   example_response: examples/justoneapi.reddit-search-v1.json
+- id: justoneapi.shopee-get-item-detail-v1
+  added: '2026-12-29'
+  platform: shopee
+  method: GET
+  path: /api/shopee/get-item-detail/v1
+  summary: Retrieves Shopee item details by marketplace site and item ID.
+  docs_url: https://docs.justoneapi.com/en/api/shopee/item-details-v1
+  name: Shopee Item Details by item ID
+  price:
+    value: '0.2'
+    currency: CNY
+    per: 1
+    unit: call
+    note: Billed on code 0 even when found is false. Use V2 when the shop ID is available.
+  provenance:
+    source: rate_card_api
+    source_url: https://dashboard.justoneapi.com/en/dashboard/pricing
+    checked: '2026-12-29'
+    confidence: documented
+  input:
+    queryParams:
+      site:
+        type: string
+        required: true
+        note: TW for Taiwan, ID for Indonesia, TH for Thailand.
+        enum:
+        - TW
+        - ID
+        - TH
+      itemId:
+        type: integer
+        required: true
+        note: Shopee item ID.
+  miss:
+    when:
+      path: response.data.found
+      op: equals
+      value: false
+  unverified: Code 0 returned found=false for known products. Use V2 with shopId and itemId.
+  test_request:
+    queryParams:
+      site: TW
+      itemId: 796212972
+- id: justoneapi.shopee-get-item-detail-v2
+  added: '2026-12-29'
+  platform: shopee
+  method: GET
+  path: /api/shopee/get-item-detail/v2
+  summary: Retrieves Shopee item details by marketplace site, shop ID, and item ID using the version 2 data source.
+  docs_url: https://docs.justoneapi.com/en/api/shopee/item-details-v2
+  name: Shopee item details by shop and item ID
+  price:
+    value: '0.2'
+    currency: CNY
+    per: 1
+    unit: call
+    note: billed only on success (code 0); errors free
+  provenance:
+    source: rate_card_api
+    source_url: https://dashboard.justoneapi.com/en/dashboard/pricing
+    checked: '2026-12-29'
+    confidence: documented
+  input:
+    queryParams:
+      site:
+        type: string
+        required: true
+        note: TW for Taiwan, ID for Indonesia, TH for Thailand.
+        enum:
+        - TW
+        - ID
+        - TH
+      shopId:
+        type: integer
+        required: true
+        note: Shopee shop ID.
+      itemId:
+        type: integer
+        required: true
+        note: Shopee item ID.
+  miss:
+    when:
+      path: response.data.found
+      op: equals
+      value: false
+  verified: '2026-12-28'
+  example_response: examples/justoneapi.shopee-get-item-detail-v2.json
+  test_request:
+    queryParams:
+      site: TW
+      shopId: 12165767
+      itemId: 47716932389
+- id: justoneapi.shopee-get-item-installments-v1
+  added: '2026-12-29'
+  platform: shopee
+  method: GET
+  path: /api/shopee/get-item-installments/v1
+  summary: Retrieves installment and amount information for a Shopee item. This operation supports Taiwan and Indonesia but not Thailand.
+  docs_url: https://docs.justoneapi.com/en/api/shopee/item-installments-and-amounts-v1
+  name: Shopee Item Installments and Amounts
+  price:
+    value: '0.2'
+    currency: CNY
+    per: 1
+    unit: call
+    note: billed only on success (code 0); errors free
+  provenance:
+    source: rate_card_api
+    source_url: https://dashboard.justoneapi.com/en/dashboard/pricing
+    checked: '2026-12-29'
+    confidence: documented
+  input:
+    queryParams:
+      site:
+        type: string
+        required: true
+        note: TW for Taiwan, ID for Indonesia.
+        enum:
+        - TW
+        - ID
+      shopId:
+        type: integer
+        required: true
+        note: Shopee shop ID.
+      itemId:
+        type: integer
+        required: true
+        note: Shopee item ID.
+      detailLevel:
+        type: string
+        required: false
+        note: Detail level for the installment response.
+  verified: '2026-12-28'
+  example_response: examples/justoneapi.shopee-get-item-installments-v1.json
+  test_request:
+    queryParams:
+      site: TW
+      shopId: 12165767
+      itemId: 47716932389
+- id: justoneapi.shopee-get-item-review-models-v1
+  added: '2026-12-29'
+  platform: shopee
+  method: GET
+  path: /api/shopee/get-item-review-models/v1
+  summary: Retrieves the review distribution across SKU models for a Shopee item.
+  docs_url: https://docs.justoneapi.com/en/api/shopee/item-review-model-distribution-v1
+  name: Shopee Item Review Model Distribution
+  price:
+    value: '0.2'
+    currency: CNY
+    per: 1
+    unit: call
+    note: billed only on success (code 0); errors free
+  provenance:
+    source: rate_card_api
+    source_url: https://dashboard.justoneapi.com/en/dashboard/pricing
+    checked: '2026-12-29'
+    confidence: documented
+  input:
+    queryParams:
+      site:
+        type: string
+        required: true
+        note: TW for Taiwan, ID for Indonesia, TH for Thailand.
+        enum:
+        - TW
+        - ID
+        - TH
+      shopId:
+        type: integer
+        required: true
+        note: Shopee shop ID.
+      itemId:
+        type: integer
+        required: true
+        note: Shopee item ID.
+  verified: '2026-12-28'
+  example_response: examples/justoneapi.shopee-get-item-review-models-v1.json
+  test_request:
+    queryParams:
+      site: TW
+      shopId: 12165767
+      itemId: 47716932389
+- id: justoneapi.shopee-get-item-review-tags-v1
+  added: '2026-12-29'
+  platform: shopee
+  method: GET
+  path: /api/shopee/get-item-review-tags/v1
+  summary: Retrieves Shopee review tags for an item. The response can contain only a signature and size filter count.
+  docs_url: https://docs.justoneapi.com/en/api/shopee/item-review-tags-v1
+  name: Shopee Item Review Tags
+  price:
+    value: '0.2'
+    currency: CNY
+    per: 1
+    unit: call
+    note: billed only on success (code 0); errors free
+  provenance:
+    source: rate_card_api
+    source_url: https://dashboard.justoneapi.com/en/dashboard/pricing
+    checked: '2026-12-29'
+    confidence: documented
+  input:
+    queryParams:
+      site:
+        type: string
+        required: true
+        note: TW for Taiwan, ID for Indonesia, TH for Thailand.
+        enum:
+        - TW
+        - ID
+        - TH
+      shopId:
+        type: integer
+        required: true
+        note: Shopee shop ID.
+      itemId:
+        type: integer
+        required: true
+        note: Shopee item ID.
+  verified: '2026-12-28'
+  example_response: examples/justoneapi.shopee-get-item-review-tags-v1.json
+  test_request:
+    queryParams:
+      site: TW
+      shopId: 30032531
+      itemId: 796212972
+- id: justoneapi.shopee-get-item-reviews-v1
+  added: '2026-12-29'
+  platform: shopee
+  method: GET
+  path: /api/shopee/get-item-reviews/v1
+  summary: Retrieves reviews for a specified Shopee item with offset pagination and a rating filter.
+  docs_url: https://docs.justoneapi.com/en/api/shopee/item-reviews-v1
+  name: Shopee Item Reviews
+  provenance: null
+  input:
+    queryParams:
+      site:
+        type: string
+        required: true
+        note: TW for Taiwan, ID for Indonesia, TH for Thailand.
+        enum:
+        - TW
+        - ID
+        - TH
+      shopId:
+        type: integer
+        required: true
+        note: Shopee shop ID.
+      itemId:
+        type: integer
+        required: true
+        note: Shopee item ID.
+      offset:
+        type: string
+        required: false
+        note: Zero-based result offset.
+      ratingType:
+        type: string
+        required: false
+        note: Rating filter from 0 to 5, where 0 includes all ratings.
+  status: retired
+  status_note: JustOneAPI lists this route as deprecated in its Python SDK and returns code 300 (API INVALID).
+  unverified: JustOneAPI returned code 300 (API INVALID) for the documented GET route.
+  test_request:
+    queryParams:
+      site: TW
+      shopId: 12165767
+      itemId: 47716932389
+- id: justoneapi.shopee-get-item-sku-matrix-v1
+  added: '2026-12-29'
+  platform: shopee
+  method: GET
+  path: /api/shopee/get-item-sku-matrix/v1
+  summary: Retrieves the SKU option matrix for a Shopee item in the selected marketplace site.
+  docs_url: https://docs.justoneapi.com/en/api/shopee/item-sku-matrix-v1
+  name: Shopee Item SKU Matrix
+  price:
+    value: '0.2'
+    currency: CNY
+    per: 1
+    unit: call
+    note: billed only on success (code 0); errors free
+  provenance:
+    source: rate_card_api
+    source_url: https://dashboard.justoneapi.com/en/dashboard/pricing
+    checked: '2026-12-29'
+    confidence: documented
+  input:
+    queryParams:
+      site:
+        type: string
+        required: true
+        note: TW for Taiwan, ID for Indonesia, TH for Thailand.
+        enum:
+        - TW
+        - ID
+        - TH
+      shopId:
+        type: integer
+        required: true
+        note: Shopee shop ID.
+      itemId:
+        type: integer
+        required: true
+        note: Shopee item ID.
+  verified: '2026-12-28'
+  example_response: examples/justoneapi.shopee-get-item-sku-matrix-v1.json
+  test_request:
+    queryParams:
+      site: TW
+      shopId: 12165767
+      itemId: 47716932389
+- id: justoneapi.shopee-get-item-sku-models-v1
+  added: '2026-12-29'
+  platform: shopee
+  method: GET
+  path: /api/shopee/get-item-sku-models/v1
+  summary: Lists Shopee SKU models by item and shop ID with offset and rating filters.
+  docs_url: https://docs.justoneapi.com/en/api/shopee/item-sku-models-v1
+  name: Shopee Item SKU Models
+  provenance: null
+  input:
+    queryParams:
+      site:
+        type: string
+        required: true
+        note: TW for Taiwan, ID for Indonesia, TH for Thailand.
+        enum:
+        - TW
+        - ID
+        - TH
+      shopId:
+        type: integer
+        required: true
+        note: Shopee shop ID.
+      itemId:
+        type: integer
+        required: true
+        note: Shopee item ID.
+      offset:
+        type: string
+        required: false
+        note: Zero-based result offset.
+      ratingType:
+        type: string
+        required: false
+        note: Rating filter from 0 to 5, where 0 includes all ratings.
+  status: retired
+  status_note: JustOneAPI lists this route as deprecated in its Python SDK and returns code 300 (API INVALID).
+  unverified: JustOneAPI returned code 300 (API INVALID) for the documented GET route.
+  test_request:
+    queryParams:
+      site: TW
+      shopId: 12165767
+      itemId: 47716932389
+- id: justoneapi.shopee-get-item-snapshot-v1
+  added: '2026-12-29'
+  platform: shopee
+  method: GET
+  path: /api/shopee/get-item-snapshot/v1
+  summary: Retrieves a display snapshot for a Shopee item in the selected marketplace site.
+  docs_url: https://docs.justoneapi.com/en/api/shopee/item-display-snapshot-v1
+  name: Shopee Item Display Snapshot
+  price:
+    value: '0.2'
+    currency: CNY
+    per: 1
+    unit: call
+    note: billed only on success (code 0); errors free
+  provenance:
+    source: rate_card_api
+    source_url: https://dashboard.justoneapi.com/en/dashboard/pricing
+    checked: '2026-12-29'
+    confidence: documented
+  input:
+    queryParams:
+      site:
+        type: string
+        required: true
+        note: TW for Taiwan, ID for Indonesia, TH for Thailand.
+        enum:
+        - TW
+        - ID
+        - TH
+      shopId:
+        type: integer
+        required: true
+        note: Shopee shop ID.
+      itemId:
+        type: integer
+        required: true
+        note: Shopee item ID.
+  verified: '2026-12-28'
+  example_response: examples/justoneapi.shopee-get-item-snapshot-v1.json
+  test_request:
+    queryParams:
+      site: TW
+      shopId: 12165767
+      itemId: 47716932389
+- id: justoneapi.shopee-get-search-facets-v1
+  added: '2026-12-29'
+  platform: shopee
+  method: GET
+  path: /api/shopee/get-search-facets/v1
+  summary: Retrieves category facets for a Shopee product search keyword.
+  docs_url: https://docs.justoneapi.com/en/api/shopee/search-category-facets-v1
+  name: Shopee Search Category Facets
+  price:
+    value: '0.2'
+    currency: CNY
+    per: 1
+    unit: call
+    note: billed only on success (code 0); errors free
+  provenance:
+    source: rate_card_api
+    source_url: https://dashboard.justoneapi.com/en/dashboard/pricing
+    checked: '2026-12-29'
+    confidence: documented
+  input:
+    queryParams:
+      site:
+        type: string
+        required: true
+        note: TW for Taiwan, ID for Indonesia, TH for Thailand.
+        enum:
+        - TW
+        - ID
+        - TH
+      keyword:
+        type: string
+        required: true
+        note: Product search keyword.
+  verified: '2026-12-28'
+  example_response: examples/justoneapi.shopee-get-search-facets-v1.json
+  test_request:
+    queryParams:
+      site: TW
+      keyword: iphone
+- id: justoneapi.shopee-get-shop-base-v1
+  added: '2026-12-29'
+  platform: shopee
+  method: GET
+  path: /api/shopee/get-shop-base/v1
+  summary: Retrieves the basic Shopee shop profile by username and marketplace site.
+  docs_url: https://docs.justoneapi.com/en/api/shopee/shop-basic-profile-v1
+  name: Shopee Shop Basic Profile
+  provenance: null
+  input:
+    queryParams:
+      site:
+        type: string
+        required: true
+        note: TW for Taiwan, ID for Indonesia, TH for Thailand.
+        enum:
+        - TW
+        - ID
+        - TH
+      username:
+        type: string
+        required: true
+        note: Shopee shop username.
+  status: retired
+  status_note: JustOneAPI lists this route as deprecated in its Python SDK and returns code 300 (API INVALID).
+  unverified: JustOneAPI returned code 300 (API INVALID) for the documented GET route.
+  test_request:
+    queryParams:
+      site: TW
+      username: ironcase21
+- id: justoneapi.shopee-get-shop-categories-v1
+  added: '2026-12-29'
+  platform: shopee
+  method: GET
+  path: /api/shopee/get-shop-categories/v1
+  summary: Retrieves Shopee shop categories using a zero-based result offset.
+  docs_url: https://docs.justoneapi.com/en/api/shopee/shop-categories-v1
+  name: Shopee Shop Categories
+  price:
+    value: '0.2'
+    currency: CNY
+    per: 1
+    unit: call
+    note: billed only on success (code 0); errors free
+  provenance:
+    source: rate_card_api
+    source_url: https://dashboard.justoneapi.com/en/dashboard/pricing
+    checked: '2026-12-29'
+    confidence: documented
+  input:
+    queryParams:
+      site:
+        type: string
+        required: true
+        note: TW for Taiwan, ID for Indonesia, TH for Thailand.
+        enum:
+        - TW
+        - ID
+        - TH
+      shopId:
+        type: integer
+        required: true
+        note: Shopee shop ID.
+      offset:
+        type: string
+        required: false
+        note: Zero-based result offset.
+  verified: '2026-12-28'
+  example_response: examples/justoneapi.shopee-get-shop-categories-v1.json
+  test_request:
+    queryParams:
+      site: TW
+      shopId: 12165767
+- id: justoneapi.shopee-get-shop-detail-v1
+  added: '2026-12-29'
+  platform: shopee
+  method: GET
+  path: /api/shopee/get-shop-detail/v1
+  summary: Retrieves detailed Shopee shop information by username and marketplace site.
+  docs_url: https://docs.justoneapi.com/en/api/shopee/shop-details-v1
+  name: Shopee Shop Details
+  provenance: null
+  input:
+    queryParams:
+      site:
+        type: string
+        required: true
+        note: TW for Taiwan, ID for Indonesia, TH for Thailand.
+        enum:
+        - TW
+        - ID
+        - TH
+      username:
+        type: string
+        required: true
+        note: Shopee shop username.
+  status: retired
+  status_note: JustOneAPI lists this route as deprecated in its Python SDK and returns code 300 (API INVALID).
+  unverified: JustOneAPI returned code 300 (API INVALID) for the documented GET route.
+  test_request:
+    queryParams:
+      site: TW
+      username: ironcase21
+- id: justoneapi.shopee-get-shop-item-list-v1
+  added: '2026-12-29'
+  platform: shopee
+  method: GET
+  path: /api/shopee/get-shop-item-list/v1
+  summary: Retrieves Shopee item cards for a shop username in the selected marketplace site.
+  docs_url: https://docs.justoneapi.com/en/api/shopee/shop-item-list-v1
+  name: Shopee Shop Item List
+  provenance: null
+  input:
+    queryParams:
+      site:
+        type: string
+        required: true
+        note: TW for Taiwan, ID for Indonesia, TH for Thailand.
+        enum:
+        - TW
+        - ID
+        - TH
+      username:
+        type: string
+        required: true
+        note: Shopee shop username.
+  status: retired
+  status_note: JustOneAPI lists this route as deprecated in its Python SDK and returns code 300 (API INVALID).
+  unverified: JustOneAPI returned code 300 (API INVALID) for the documented GET route.
+  test_request:
+    queryParams:
+      site: TW
+      username: ironcase21
+- id: justoneapi.shopee-get-shop-reviews-rich-v1
+  added: '2026-12-29'
+  platform: shopee
+  method: GET
+  path: /api/shopee/get-shop-reviews-rich/v1
+  summary: Retrieves enriched Shopee shop reviews using a zero-based result offset.
+  docs_url: https://docs.justoneapi.com/en/api/shopee/rich-shop-reviews-v1
+  name: Shopee Rich Shop Reviews
+  provenance: null
+  input:
+    queryParams:
+      site:
+        type: string
+        required: true
+        note: TW for Taiwan, ID for Indonesia, TH for Thailand.
+        enum:
+        - TW
+        - ID
+        - TH
+      shopId:
+        type: integer
+        required: true
+        note: Shopee shop ID.
+      offset:
+        type: string
+        required: false
+        note: Zero-based result offset.
+  status: retired
+  status_note: JustOneAPI lists this route as deprecated in its Python SDK and returns code 300 (API INVALID).
+  unverified: JustOneAPI returned code 300 (API INVALID) for the documented GET route.
+  test_request:
+    queryParams:
+      site: TW
+      shopId: 12165767
+- id: justoneapi.shopee-get-shop-reviews-v1
+  added: '2026-12-29'
+  platform: shopee
+  method: GET
+  path: /api/shopee/get-shop-reviews/v1
+  summary: Retrieves Shopee shop reviews with offset pagination and a rating filter.
+  docs_url: https://docs.justoneapi.com/en/api/shopee/shop-reviews-v1
+  name: Shopee Shop Reviews
+  provenance: null
+  input:
+    queryParams:
+      site:
+        type: string
+        required: true
+        note: TW for Taiwan, ID for Indonesia, TH for Thailand.
+        enum:
+        - TW
+        - ID
+        - TH
+      shopId:
+        type: integer
+        required: true
+        note: Shopee shop ID.
+      offset:
+        type: string
+        required: false
+        note: Zero-based result offset.
+      ratingType:
+        type: string
+        required: false
+        note: Rating filter from 0 to 5, where 0 includes all ratings.
+  status: retired
+  status_note: JustOneAPI lists this route as deprecated in its Python SDK and returns code 300 (API INVALID).
+  unverified: JustOneAPI returned code 300 (API INVALID) for the documented GET route.
+  test_request:
+    queryParams:
+      site: TW
+      shopId: 12165767
+- id: justoneapi.shopee-get-shop-seo-v1
+  added: '2026-12-29'
+  platform: shopee
+  method: GET
+  path: /api/shopee/get-shop-seo/v1
+  summary: Retrieves a Shopee shop profile and rating summary by marketplace site and shop ID.
+  docs_url: https://docs.justoneapi.com/en/api/shopee/shop-profile-and-rating-summary-v1
+  name: Shopee Shop Profile and Rating Summary
+  provenance: null
+  input:
+    queryParams:
+      site:
+        type: string
+        required: true
+        note: TW for Taiwan, ID for Indonesia, TH for Thailand.
+        enum:
+        - TW
+        - ID
+        - TH
+      shopId:
+        type: integer
+        required: true
+        note: Shopee shop ID.
+  status: retired
+  status_note: JustOneAPI lists this route as deprecated in its Python SDK and returns code 300 (API INVALID).
+  unverified: JustOneAPI returned code 300 (API INVALID) for the documented GET route.
+  test_request:
+    queryParams:
+      site: TW
+      shopId: 12165767
+- id: justoneapi.shopee-search-item-list-v1
+  added: '2026-12-29'
+  platform: shopee
+  method: GET
+  path: /api/shopee/search-item-list/v1
+  summary: Searches Shopee items by keyword in the selected marketplace site.
+  docs_url: https://docs.justoneapi.com/en/api/shopee/item-search-v1
+  name: Shopee Item Search
+  provenance: null
+  input:
+    queryParams:
+      site:
+        type: string
+        required: true
+        note: TW for Taiwan, ID for Indonesia, TH for Thailand.
+        enum:
+        - TW
+        - ID
+        - TH
+      keyword:
+        type: string
+        required: true
+        note: Product search keyword.
+  status: retired
+  status_note: JustOneAPI lists this route as deprecated in its Python SDK and returns code 300 (API INVALID).
+  unverified: JustOneAPI returned code 300 (API INVALID) for the documented GET route.
+  test_request:
+    queryParams:
+      site: TW
+      keyword: iphone
 - id: justoneapi.taobao-get-item-comment-v3
   platform: taobao
   method: GET
