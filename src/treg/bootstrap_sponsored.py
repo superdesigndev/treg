@@ -111,6 +111,9 @@ def create_sponsored_app() -> FastAPI:
         raise RuntimeError("TREG_SPONSORED_FORWARD_TOKEN is not set: the sponsored service answers only "
                            "requests the main service forwards with it")
     bootstrap.configure_table_price()
+    from .domain.catalog import store as catalog_store
+    from .domain.governance import access as access_policy
+    access_policy.configure_catalog_ids(lambda name: name in catalog_store.load().by_id)
     keyslots.check_accounts()
     bootstrap.configure_provider_labels()
     bootstrap.configure_key_usage()

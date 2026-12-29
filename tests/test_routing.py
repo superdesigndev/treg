@@ -6251,8 +6251,8 @@ def test_a_child_never_inherits_the_callers_accept_encoding():
     passed on would bring an unmetered child's body back compressed (the relay reads it raw), the
     parse would fail and a hit would read as a miss; dropped, the relay asks for identity."""
     from types import SimpleNamespace
-    parent = SimpleNamespace(input=SimpleNamespace(
-        raw_headers=((b"accept-encoding", b"gzip, deflate"), (b"x-other", b"kept")),
+    parent = SimpleNamespace(endpoint_id="treg.example", input=SimpleNamespace(
+        route=None, raw_headers=((b"accept-encoding", b"gzip, deflate"), (b"x-other", b"kept")),
         caller=None, origin=Origin(), client=ClientInfo(), options=CallOptions(), catalog_only=False,
         sponsored=None))
     child = call_route._child_input(parent, {"id": "x.y", "method": "GET"}, {}, None)

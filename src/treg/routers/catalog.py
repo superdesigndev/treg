@@ -6,6 +6,7 @@ import hashlib
 import json
 import logging
 import time
+from collections import Counter
 from collections.abc import Callable
 from pathlib import Path
 from threading import Lock
@@ -112,7 +113,19 @@ def _platforms_payload() -> dict:
     app's first render already has the shelves instead of fetching them after boot."""
     rows = _platform_rows()
     names = {s: _provider_display(s) for s in sorted({s for r in rows for s in r["providers"]})}
-    return {"platforms": rows, "providers": names, "generated_from": "catalog"}
+    counts = _provider_counts(catalog_store.load())
+    return {"platforms": rows, "providers": names, "provider_counts": counts,
+            "total_endpoints": sum(counts.values()), "generated_from": "catalog"}
+
+
+def _provider_counts(cat: catalog_store.Catalog) -> dict[str, int]:
+    """What each `catalog:<provider>` grant opens now: account and utility tools and treg's own
+    routed ones too, unlike the shelves above."""
+    paused = catalog_store.paused_providers()
+    counts = Counter(ep["provider"] for ep in cat.endpoints
+                     if not ep.get("status") and ep["provider"] not in paused
+                     and (ep["kind"] != "routed" or catalog_store.routed_live(ep, cat)))
+    return dict(sorted(counts.items()))
 
 
 def _endpoint_observation_reader(request: Request) -> endpoint_stats.EndpointObservationReader:

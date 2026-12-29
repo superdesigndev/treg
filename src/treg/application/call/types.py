@@ -481,6 +481,8 @@ class CallInput:
     child_of: str | None = None
     # Set on every child call of a routed call.
     routed_child: bool = False
+    # Server-only root routed endpoint ID, distinct from the caller's routing options.
+    route: str | None = None
     # Set on the one child an own-key fallback sends: it resolves on treg's key only.
     own_key_fallback: bool = False
     # Set on a sponsored call: treg's key only, no money moved, nothing recorded but its call event.
