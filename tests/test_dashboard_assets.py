@@ -24,3 +24,7 @@ async def test_dashboard_dev_entry_refuses_a_public_hostname(new_dashboard, monk
     with pytest.raises(RuntimeError, match='loopback'):
         await clients.get('/app')
 
+
+async def test_a_missing_dashboard_file_is_never_cached(clients):
+    missing = await clients.get('/app/ui/assets/index-from-another-build.js')
+    assert (missing.status_code, missing.headers.get('cache-control')) == (404, 'no-store')

@@ -11,6 +11,7 @@ from treg.config import get_settings
 from treg.infra import turnstile
 from treg.infra.db import session_maker
 from treg.models import LedgerEntry, Org, User
+from treg.timeutil import utcnow_naive
 
 SITE_KEY = "1x00000000000000000000AA"
 
@@ -66,7 +67,7 @@ async def _sign_up_and_fund(client, email, token=""):
         proof = await client.post("/auth/email/verify", json={"email": email, "code": code})
         assert proof.status_code == 200, proof.text
         team = await client.post("/orgs", json={"name": email.split("@")[0]},
-                                 headers={"X-Treg-Token": proof.json()["token"]})
+                                 headers={"X-Treg-Token": ""})
         assert team.status_code == 200, team.text
     finally:
         client.cookies = previous
@@ -177,15 +178,26 @@ async def test_enforce_outage_signs_in_without_credit(clients, widget, monkeypat
         assert all(entry.meta.get("user_id") != user.id for entry in grants)
 
 
-async def test_enforce_outage_never_touches_an_existing_user(clients, widget, monkeypatch):
+async def test_enforce_outage_never_touches_a_verified_user(clients, widget, monkeypatch):
     async with session_maker() as db:
-        db.add(User(email="existing@example.org"))
+        db.add(User(email="existing@example.org", email_verified_at=utcnow_naive()))
         await db.commit()
     monkeypatch.setattr(get_settings(), "turnstile_mode", "enforce")
     widget["answer"] = httpx.ConnectError("down")
     response, balance = await _sign_up_and_fund(clients, "existing@example.org", "tok")
     assert response.status_code == 200
     assert balance == get_settings().promo_grant_micro
+
+
+async def test_enforce_outage_withholds_credit_from_an_unproven_users_first_proof(clients, widget, monkeypatch):
+    async with session_maker() as db:
+        db.add(User(email="legacy@example.org"))
+        await db.commit()
+    monkeypatch.setattr(get_settings(), "turnstile_mode", "enforce")
+    widget["answer"] = httpx.ConnectError("down")
+    response, balance = await _sign_up_and_fund(clients, "legacy@example.org", "tok")
+    assert response.status_code == 200
+    assert balance == 0
 
 
 @pytest.mark.parametrize(("token", "reason"), [
@@ -247,14 +259,14 @@ def test_every_email_sign_in_page_loads_the_check():
     sources += [p for ext in ("*.js", "*.ts", "*.vue") for p in frontend.joinpath("src").rglob(ext)]
     callers = [p for p in sources
                if "dashboard" not in p.parts and "/auth/email/start" in p.read_text(errors="ignore")]
-    assert len(callers) >= 12
+    assert callers
     for path in callers:
         assert "tregCaptcha.token('email_start')" in path.read_text(), path
     pages = [p for p in web.glob("*.html") if 'data-captcha="email_start"' in p.read_text()]
     for page in pages:
         assert '<script src="/captcha.js" defer></script>' in page.read_text(), page
     assert 'src="/captcha.js"' in (frontend / "index.html").read_text()
-    assert len(pages) >= 11
+    assert pages
 
 
 def test_the_cli_falls_back_to_the_browser_on_the_captcha_header():

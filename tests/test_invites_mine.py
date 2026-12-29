@@ -10,6 +10,7 @@ from httpx import ASGITransport, AsyncClient
 
 from treg.api import app
 from treg.infra.db import reset_db
+from conftest import email_code
 
 
 @pytest.fixture
@@ -23,7 +24,7 @@ async def client():
 
 
 async def _otp(c: AsyncClient, email: str) -> str:
-    code = (await c.post("/auth/email/start", json={"email": email})).json()["dev_code"]
+    code = await email_code(c, email)
     return (await c.post("/auth/email/verify", json={"email": email, "code": code})).json()["token"]
 
 
@@ -98,7 +99,7 @@ async def test_invite_signin_link_bad_code_lands_on_site(client):
     assert "treg_session" not in r.headers.get("set-cookie", "")
 
 
-# ---- the emailed link's SECOND secret (email_token): inbox-only, may sign the invitee in ----
+# ---- the emailed link's SECOND secret (email_token): prefills the login, never a session ----
 
 @pytest.fixture
 def sent_invites(monkeypatch):
@@ -109,7 +110,8 @@ def sent_invites(monkeypatch):
 
     async def _capture(email, inviter, org_name, role, code, email_token, expires_at="", link_base="",
                        shared=""):
-        sent.append({"email": email, "code": code, "email_token": email_token, "shared": shared})
+        sent.append({"email": email, "code": code, "email_token": email_token, "shared": shared,
+                     "link_base": link_base})
         return True
 
     monkeypatch.setattr(email_mod, "send_invite", _capture)
@@ -130,67 +132,43 @@ async def test_email_token_not_in_create_response_and_differs_from_code(client, 
     assert sent_invites[0]["email_token"] and sent_invites[0]["email_token"] != r["code"]
 
 
-async def test_email_link_get_confirms_but_never_mints_a_session(client, sent_invites):
-    """Mail scanners prefetch GETs — the GET may only render the confirm page, never a session."""
+async def test_email_link_ignores_a_forged_host_header(client, sent_invites, monkeypatch):
+    from treg.config import get_settings
+    monkeypatch.setattr(get_settings(), "public_host_aliases", ("alias.example",))
+    tok = await _otp(client, "tom@sd.io")
+    org = (await client.post("/orgs", json={"name": "Superdesign"}, headers=_h(tok))).json()
+    for host in ("attacker.example", "alias.example"):
+        r = await client.post(f"/orgs/{org['org_id']}/invites", json={"email": "bob@x.io", "role": "member"},
+                              headers={**_h(org["token"]), "host": host})
+        assert r.status_code == 200
+    public = get_settings().public_url.rstrip("/")
+    assert [s["link_base"] for s in sent_invites] == [public, "https://alias.example"]
+
+
+async def test_email_link_get_prefills_login_and_never_mints_a_session(client, sent_invites):
     await _make_org_with_invite(client, "tom@sd.io", "bob@x.io", "member")
     t = sent_invites[0]["email_token"]
     async with await _fresh() as visitor:
         r = await visitor.get(f"/auth/invite-signin?t={t}", follow_redirects=False)
-        assert r.status_code == 200 and "Continue as bob@x.io" in r.text  # the POST-confirm page
+        assert r.status_code == 303 and "invite=bob%40x.io" in r.headers["location"]
         assert "treg_session" not in r.headers.get("set-cookie", "")
-        assert (await visitor.get("/invites/mine")).status_code == 401  # still anonymous
-        # …and the token is NOT consumed by the GET (a scanner prefetch must not burn the link)
+        assert (await visitor.get("/invites/mine")).status_code == 401
         r2 = await visitor.get(f"/auth/invite-signin?t={t}", follow_redirects=False)
-        assert r2.status_code == 200
+        assert r2.status_code == 303 and "invite=bob%40x.io" in r2.headers["location"]
 
 
-async def test_email_link_post_signs_in_once_and_lands_on_invite_org(client, sent_invites):
-    _, org = await _make_org_with_invite(client, "tom@sd.io", "bob@x.io", "member")
-    t = sent_invites[0]["email_token"]
-    async with await _fresh() as visitor:
-        r = await visitor.post("/auth/invite-signin", content=f"t={t}",
-                               headers={"content-type": "application/x-www-form-urlencoded"},
-                               follow_redirects=False)
-        assert r.status_code == 303 and f"invite_org={org['org_id']}" in r.headers["location"]
-        assert "treg_session" in r.headers.get("set-cookie", "")  # signed in (first click = registration)
-        mine = (await visitor.get("/invites/mine")).json()  # the cookie authenticates the session
-        assert [m["org_id"] for m in mine] == [org["org_id"]]  # invite still PENDING — accepted in the app
-        # Inbox-only proof, unlike the admin-visible code, qualifies a new account.
-        team = await visitor.post("/orgs", json={"name": "invite-team"})
-        assert team.status_code == 200
-        balance = await visitor.get(f"/orgs/{team.json()['org_id']}/balance",
-                                    headers={"X-Treg-Token": team.json()["token"]})
-        from treg.config import get_settings
-        assert balance.json()["balance_micro"] == get_settings().promo_grant_micro
-
-    # one-time: a second POST (forwarded thread, replay) gets no session
-    async with await _fresh() as replayer:
-        r = await replayer.post("/auth/invite-signin", content=f"t={t}",
-                                headers={"content-type": "application/x-www-form-urlencoded"},
-                                follow_redirects=False)
-        assert r.status_code == 303 and "invite_expired=1" in r.headers["location"]
-        assert "treg_session" not in r.headers.get("set-cookie", "")
-
-
-async def test_email_link_post_refuses_suspended_user(client, sent_invites):
-    from sqlmodel import select as _select
-
-    from treg.infra.db import session_maker
-    from treg.models import User
-
-    await _otp(client, "bob@x.io")  # user exists…
-    async with session_maker() as db:
-        u = (await db.execute(_select(User).where(User.email == "bob@x.io"))).scalar_one()
-        u.suspended = True
-        await db.commit()
+async def test_email_link_post_never_signs_in_an_existing_or_new_user(client, sent_invites):
+    await _otp(client, "bob@x.io")  # an existing account must not be reachable through its inbox link
     await _make_org_with_invite(client, "tom@sd.io", "bob@x.io", "member")
-    t = sent_invites[0]["email_token"]
-    async with await _fresh() as visitor:
-        r = await visitor.post("/auth/invite-signin", content=f"t={t}",
-                               headers={"content-type": "application/x-www-form-urlencoded"},
-                               follow_redirects=False)
-        assert r.status_code == 403  # …but banned: may hold the link, gets no session
-        assert "treg_session" not in r.headers.get("set-cookie", "")
+    await _make_org_with_invite(client, "ann@sd.io", "new@x.io", "member")
+    for sent in sent_invites:
+        async with await _fresh() as visitor:
+            r = await visitor.post("/auth/invite-signin", content=f"t={sent['email_token']}",
+                                   headers={"content-type": "application/x-www-form-urlencoded"},
+                                   follow_redirects=False)
+            assert r.status_code == 303 and "invite=" in r.headers["location"]
+            assert "treg_session" not in r.headers.get("set-cookie", "")
+            assert (await visitor.get("/invites/mine")).status_code == 401
 
 
 async def test_email_link_dies_with_the_invite(client, sent_invites):
@@ -245,7 +223,7 @@ SHARE_SKILL = {
 
 async def test_share_invite_landing_roundtrip_and_redirect(client, sent_invites):
     """An invite created with a landing page: surfaces in /invites/mine, scopes tool access,
-    flavours the email, and the emailed link's POST lands on the shared page (not the dashboard)."""
+    and flavours the email."""
     tok = await _otp(client, "tom@sd.io")
     org = (await client.post("/orgs", json={"name": "Superdesign"}, headers=_h(tok))).json()
     await client.post("/skills", json=SHARE_SKILL, headers=_h(org["token"]))
@@ -261,13 +239,6 @@ async def test_share_invite_landing_roundtrip_and_redirect(client, sent_invites)
     mine = (await client.get("/invites/mine", headers=_h(bob))).json()
     assert mine[0]["landing"] == "/app/skills/intercom"
 
-    t = sent_invites[0]["email_token"]
-    async with await _fresh() as visitor:
-        resp = await visitor.post("/auth/invite-signin", content=f"t={t}",
-                                  headers={"content-type": "application/x-www-form-urlencoded"},
-                                  follow_redirects=False)
-        assert resp.status_code == 303
-        assert resp.headers["location"] == f"/app/skills/intercom?invite_org={org['org_id']}"
 
 
 async def test_share_invite_landing_is_allowlisted(client):
@@ -283,3 +254,98 @@ async def test_share_invite_landing_is_allowlisted(client):
                            json={"email": "bob@x.io", "landing": "/app/tools/stripe-cli"},
                            headers=_h(org["token"]))
     assert ok.status_code == 200
+
+
+async def test_an_invite_email_is_sent_holding_no_db_connection(client, monkeypatch,
+                                                               connections_held_here):
+    from treg import email as email_mod
+    seen: list[int] = []
+
+    async def _send(*args, **kwargs):
+        seen.append(connections_held_here())
+        return True
+
+    monkeypatch.setattr(email_mod, "send_invite", _send)
+    tok = await _otp(client, "tom@sd.io")
+    org = (await client.post("/orgs", json={"name": "Superdesign"}, headers=_h(tok))).json()
+    r = await client.post(f"/orgs/{org['org_id']}/invites",
+                          json={"email": "bob@x.io", "role": "member"}, headers=_h(org["token"]))
+    assert r.status_code == 200, r.text
+    assert seen == [0]
+
+
+# ---- the daily limit: 20 invites per team and per inviting account ----
+
+async def _invite(c, org, email):
+    return await c.post(f"/orgs/{org['org_id']}/invites", json={"email": email, "role": "member"},
+                        headers=_h(org["token"]))
+
+
+async def test_a_team_sends_at_most_20_invites_a_day(client, sent_invites, monkeypatch):
+    import time
+    from types import SimpleNamespace
+    from treg import ratestore
+
+    owner = await _otp(client, "tom@sd.io")
+    org = (await client.post("/orgs", json={"name": "Superdesign"}, headers=_h(owner))).json()
+    admin = await _otp(client, "ada@x.io")
+    code = (await client.post(f"/orgs/{org['org_id']}/invites", headers=_h(org["token"]),
+                              json={"email": "ada@x.io", "role": "admin"})).json()["code"]
+    joined = await client.post("/invites/accept", json={"code": code, "email": "ada@x.io"}, headers=_h(admin))
+    assert joined.status_code == 200, joined.text
+
+    # Re-inviting one address keeps a single pending invite but sends an email each time.
+    for _ in range(19):
+        assert (await _invite(client, org, "bob@x.io")).status_code == 200
+    refused = await _invite(client, org, "bob@x.io")
+    assert refused.status_code == 429, refused.text
+    assert "20 invites" in refused.json()["detail"]
+    by_admin = await _invite(client, {**org, "token": joined.json()["token"]}, "eve@x.io")
+    assert by_admin.status_code == 429, by_admin.text
+    assert len(sent_invites) == 20
+
+    # The refusal leaves the earlier invite usable and adds none.
+    pending = (await client.get(f"/orgs/{org['org_id']}/invites", headers=_h(org["token"]))).json()
+    assert [i["email"] for i in pending] == ["bob@x.io"]
+    bob = await _otp(client, "bob@x.io")
+    accepted = await client.post("/invites/accept", headers=_h(bob),
+                                 json={"code": sent_invites[-1]["code"], "email": "bob@x.io"})
+    assert accepted.status_code == 200, accepted.text
+
+    monkeypatch.setattr(ratestore, "time", SimpleNamespace(time=lambda: time.time() + 86401))
+    assert (await _invite(client, org, "eve@x.io")).status_code == 200
+
+
+async def test_an_account_shares_its_daily_invites_across_its_teams(client, sent_invites):
+    await _otp(client, "tom@sd.io")
+    first, second = [(await client.post("/orgs", json={"name": n})).json()
+                     for n in ("First", "Second")]
+    for i in range(20):
+        assert (await _invite(client, first if i % 2 else second, f"p{i}@x.io")).status_code == 200
+    for org in (first, second):
+        assert (await _invite(client, org, "late@x.io")).status_code == 429
+    assert len(sent_invites) == 20
+
+    other = await _otp(client, "ann@sd.io")
+    third = (await client.post("/orgs", json={"name": "Third"}, headers=_h(other))).json()
+    assert (await _invite(client, third, "late@x.io")).status_code == 200
+
+
+async def test_concurrent_invites_share_the_last_slot(client, sent_invites):
+    import asyncio
+
+    tok = await _otp(client, "tom@sd.io")
+    org = (await client.post("/orgs", json={"name": "Superdesign"}, headers=_h(tok))).json()
+    for i in range(19):
+        assert (await _invite(client, org, f"p{i}@x.io")).status_code == 200
+    answers = await asyncio.gather(*(_invite(client, org, f"racing{i}@x.io") for i in range(4)))
+    assert sorted(r.status_code for r in answers) == [200, 429, 429, 429]
+    assert len(sent_invites) == 20
+
+
+async def test_a_refused_invite_request_costs_no_daily_slot(client, sent_invites):
+    tok = await _otp(client, "tom@sd.io")
+    org = (await client.post("/orgs", json={"name": "Superdesign"}, headers=_h(tok))).json()
+    for _ in range(20):
+        assert (await _invite(client, org, "tom@sd.io")).status_code == 409
+    assert (await _invite(client, org, "bob@x.io")).status_code == 200

@@ -9,8 +9,7 @@ import httpx
 import yaml
 
 from treg import cli
-from treg.application.call.types import UpstreamResponse
-from treg.routers import call as call_router
+from treg.application.call import run as call_run
 
 
 class FakeClock:
@@ -67,6 +66,20 @@ def test_async_wait_succeeds_after_unknown_status_and_warns_once():
     assert sum("unknown async status" in event for event in clock.events) == 1
 
 
+def test_async_wait_posts_a_body_poll_and_prints_a_data_resume_line():
+    descriptor = static_descriptor()
+    descriptor["poll"] = {"endpoint": "vendor.task.read", "param": {"in": "body", "name": "id"}}
+    calls = []
+
+    def call_fn(target, params, body=None):
+        calls.append((target, params, body))
+        return response(200, {"task": {"status": "succeeded", "content": {"url": "asset"}}})
+
+    outcome = cli.await_async_task(descriptor, response(200, {"task_id": "s-1"}), call_fn, FakeClock(), 30)
+    assert outcome["code"] == 0 and calls == [("vendor.task.read", [], {"id": "s-1"})]
+    assert outcome["recovery"] == """treg call vendor.task.read --data '{"id": "s-1"}'"""
+
+
 def test_async_wait_does_not_warn_for_declared_progress_status():
     descriptor = static_descriptor()
     descriptor["status"]["progress"] = ["queued", "running"]
@@ -81,6 +94,27 @@ def test_async_wait_does_not_warn_for_declared_progress_status():
     )
     assert outcome["code"] == 0
     assert not any("unknown async status" in event for event in clock.events)
+
+
+def test_async_wait_accepts_only_declared_pending_error_envelope():
+    descriptor = static_descriptor()
+    descriptor["pending_response"] = {"status": 404, "path": "error_code", "equals": "result_pending"}
+    replies = iter([
+        response(404, {"error_code": "result_pending"}),
+        response(200, {"task": {"status": "succeeded", "content": {"url": "asset"}}}),
+    ])
+    clock = FakeClock()
+    outcome = cli.await_async_task(
+        descriptor, response(202, {"task_id": "task-progress"}),
+        lambda target, params: next(replies), clock, 30,
+    )
+    assert outcome["code"] == 0 and clock.sleeps == [2, 2]
+
+    refused = cli.await_async_task(
+        descriptor, response(202, {"task_id": "task-progress"}),
+        lambda target, params: response(404, {"error_code": "other"}), FakeClock(), 30,
+    )
+    assert refused["code"] == 3 and refused["error"] == "polling returned HTTP 404"
 
 
 def test_async_wait_returns_terminal_failure_verbatim_to_caller():
@@ -188,6 +222,7 @@ def test_call_await_writes_only_terminal_raw_body_to_stdout(monkeypatch, capsys)
     descriptor = static_descriptor(fetch=True)
     submitted = response(202, {"task_id": "task-7"}, {
         "X-Treg-Async": json.dumps(descriptor), "X-Treg-Cost-Micro": "100000",
+        "X-Treg-Reserved-Micro": "100000",
     })
     terminal = response(200, {"task": {"status": "succeeded"}, "file": {"id": "file-7"}})
 
@@ -207,7 +242,7 @@ def test_call_await_writes_only_terminal_raw_body_to_stdout(monkeypatch, capsys)
     assert captured.out == terminal.text
     assert "async task submitted: task-7" in captured.err
     assert "resume: treg call vendor.task.status -p task_id=task-7" in captured.err
-    assert "generation reservation: $0.1" in captured.err
+    assert "async task reservation: $0.1" in captured.err
     assert "retrieve the result (file bytes, or JSON with a download URL): treg call vendor.result -p file_id=file-7" in captured.err
     assert "result lifetime: 9h" in captured.err
 
@@ -239,24 +274,13 @@ def test_call_await_routes_dynamic_poll_urls_back_through_treg(monkeypatch, caps
     assert capsys.readouterr().out == terminal.text
 
 
-def test_router_attaches_static_async_metadata_without_reading_body(monkeypatch):
+def test_async_metadata_is_the_catalog_descriptor(monkeypatch):
     descriptor = static_descriptor()
-    monkeypatch.setattr(call_router.catalog_store, "load", lambda: SimpleNamespace(
+    monkeypatch.setattr(call_run.catalog_store, "load", lambda: SimpleNamespace(
         by_id={"vendor.submit": {"async": descriptor}}
     ))
-
-    async def body():
-        raise AssertionError("attaching metadata must not consume the body")
-        yield b""
-
-    async def close():
-        return None
-
-    upstream = UpstreamResponse(202, ((b"content-type", b"application/json"),), body(), close)
     context = SimpleNamespace(marketplace=SimpleNamespace(endpoint_id="vendor.submit"))
-    call_router._attach_async_descriptor(upstream, context)
-    headers = httpx.Headers(upstream.raw_headers)
-    assert json.loads(headers["X-Treg-Async"]) == descriptor
+    assert json.loads(call_run.async_descriptor(context)) == descriptor
 
 
 def test_ingesters_are_byte_deterministic(tmp_path, monkeypatch):
@@ -278,12 +302,12 @@ def test_ingesters_are_byte_deterministic(tmp_path, monkeypatch):
     (tmp_path / "replicate.yaml").write_text("provider: replicate\nendpoints: []\n")
     (tmp_path / "openrouter.extended.yaml").write_text(
         "provider: openrouter\nendpoints:\n"
-        "  - id: openrouter.x.minimax-hailuo-test\n    method: POST\n    path: /videos\n"
+        "  - id: openrouter.minimax-hailuo-test\n    method: POST\n    path: /videos\n"
         "    capability: video-gen.from_text\n    platform: video-gen\n"
         "    verified: '2026-09-02'\n    example_response: examples/openrouter.json\n")
     (tmp_path / "replicate.extended.yaml").write_text(
         "provider: replicate\nendpoints:\n"
-        "  - id: replicate.x.vendor-video-model\n    method: POST\n"
+        "  - id: replicate.vendor-video-model\n    method: POST\n"
         "    path: /models/vendor/video-model/predictions\n"
         "    capability: video-gen.from_text\n    platform: video-gen\n"
         "    verified: '2026-09-02'\n    example_response: examples/replicate.json\n")
@@ -312,7 +336,8 @@ def test_ingesters_are_byte_deterministic(tmp_path, monkeypatch):
         "owner": "vendor", "name": "video-model", "is_official": True,
         "description": "A video model", "url": "https://replicate.com/vendor/video-model",
         "latest_version": {"openapi_schema": {"components": {"schemas": {"Input": {
-            "required": ["prompt"], "properties": {"prompt": {"type": "string", "x-order": 0}}
+            "required": ["prompt"],
+            "properties": {"prompt": {"type": "string", "x-order": 0, "description": "What to show"}}
         }}}}},
     }
 
@@ -328,16 +353,17 @@ def test_ingesters_are_byte_deterministic(tmp_path, monkeypatch):
     openrouter_doc = yaml.safe_load(openrouter_path.read_text())
     priced = next(ep for ep in openrouter_doc["endpoints"] if ep["id"].endswith("hailuo-test"))
     assert priced["input"]["body"]["generate_audio"]["default"] is True
-    assert [row["value"] for row in priced["cost"]["table"]] == [0.05, 0.1]
-    assert priced["cost"]["fallback"]["value"] >= 0.5
-    assert priced["cost"]["confidence"] == "documented"
+    assert [row["value"] for row in priced["price"]["table"]] == ["0.05", "0.1"]
+    assert float(priced["price"]["fallback"]["value"]) >= 0.5
+    assert priced["provenance"]["checked"] == ingest.OPENROUTER_CHECKED
+    assert "settle" not in priced and "tier" not in priced
     assert priced["domain"] == "models"
     assert "capability" not in priced
     assert priced["verified"] == "2026-09-02"
     assert priced["example_response"] == "examples/openrouter.json"
     unbounded = next(ep for ep in openrouter_doc["endpoints"] if ep["id"].endswith("unbounded"))
-    assert unbounded["cost"]["confidence"] == "unknown"
-    assert unbounded["cost"]["value"] is None
+    assert unbounded["provenance"]["confidence"] == "unknown"
+    assert unbounded["price"]["value"] is None and unbounded["settle"] is None
     assert not any(ep["id"].endswith("curated") for ep in openrouter_doc["endpoints"])
 
     replicate_path, _ = ingest.ingest_replicate(False)
@@ -348,6 +374,11 @@ def test_ingesters_are_byte_deterministic(tmp_path, monkeypatch):
     generated = doc["endpoints"][0]
     input_spec = generated["input"]["body"]["input"]
     assert input_spec["properties"]["prompt"]["required"] is True
+    assert input_spec["properties"]["prompt"]["note"] == "What to show"
+    assert "description" not in input_spec["properties"]["prompt"]
+    assert generated["price"]["value"] is None and generated["provenance"]["confidence"] == "unknown"
+    assert generated["provenance"]["source_url"] == "https://replicate.com/vendor/video-model"
+    assert "cost" not in generated and "tier" not in generated and "async" not in doc
     assert generated["domain"] == "models"
     assert "capability" not in generated
     assert generated["verified"] == "2026-09-02"

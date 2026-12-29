@@ -1,0 +1,25 @@
+{
+  "platform": "alibaba1688",
+  "action": "search",
+  "count": 20,
+  "pagination": {
+    "page": 1,
+    "has_more": true,
+    "stop_reason": null
+  },
+  "next_page_token": "example-page-token",
+  "results": [
+    {
+      "id": "831539587643",
+      "title": "国庆中秋高颜值保温杯铃兰咖啡杯咖啡杯户外便携真空带提绳吸管杯",
+      "price_min": 2.0,
+      "currency": "CNY",
+      "min_order_quantity": 1,
+      "repurchase_rate": 59.0,
+      "supplier_name": "Example store",
+      "supplier_years": 3,
+      "sold_count_text": "5000+",
+      "platform": "1688"
+    }
+  ]
+}

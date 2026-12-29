@@ -1,0 +1,25 @@
+{
+  "id": "treg",
+  "name": "treg",
+  "version": "0.33.4",
+  "description": "Access 4000+ live data & tools across enrichment, social, SEO, ads, scraping, image and video generation. 0% markup, Pay per call.",
+  "categories": [
+    "integrations"
+  ],
+  "configSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {}
+  },
+  "skills": [
+    "./skills"
+  ],
+  "mcpServers": {
+    "treg": {
+      "url": "https://treg.to/mcp/",
+      "description": "Sign in to your own treg account from the plugin's page in OpenClaw Control UI (Settings, Plugins, treg, Sign in) and review treg's consent screen, where you pick the team. Paid tools spend your treg team's balance at the listed price; the bundled skill tells the agent to agree a budget with you before the first paid call of a task. Package scanning does not certify the remote service or complete OAuth consent.",
+      "auth": "oauth",
+      "transport": "streamable-http"
+    }
+  }
+}

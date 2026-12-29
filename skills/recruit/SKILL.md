@@ -1,6 +1,8 @@
 ---
 name: recruit
 description: Use when the user wants candidates for a role; they paste a LinkedIn job post (or a job description) and want the people who fit it, ranked, with a reason for each and a personal email and phone to reach them. Also for "source candidates", "find people for this job", "build a shortlist", or turning a job post into a contactable candidate list.
+metadata:
+  summary: Turns a job post into a ranked candidate shortlist, with the reason each person fits and a checked email and phone for each.
 ---
 
 # Recruit
@@ -8,8 +10,10 @@ description: Use when the user wants candidates for a role; they paste a LinkedI
 A job post in, a ranked shortlist out: people who fit, one line on why, and a way to reach them.
 Every stage is counted and every contact lookup leaves a vendor trail, written to a run file.
 
-Runs on treg. If it isn't set up (`treg --version` fails), read https://treg.to/llms.txt and follow it to
-install and sign in, then come back here.
+Runs on treg, through its MCP tools or the `treg` CLI; either is enough. Over MCP, each command
+below maps onto a tool: `treg catalog search` is `catalog_search`, `treg catalog get` is
+`catalog_get`, `treg call` is `call`. With neither, treg is not set up: https://treg.to/llms.txt says how.
+Install only if the human asked you to; otherwise tell them how and stop.
 
 ## The run
 
@@ -57,12 +61,14 @@ install and sign in, then come back here.
 8. **Contact**, for the top N only:
 
    ```
-   treg call treg.people.email.find.personal --data '{"linkedin_url":"…"}' --header 'X-Treg-Route-Verify: true' --header 'X-Treg-Route-Max-Cost: 0.30'
+   treg call treg.people.email.find.personal --data '{"linkedin_url":"…"}' --header 'X-Treg-Route-Max-Cost: 0.30'
    treg call treg.people.phone.find --data '{"linkedin_url":"…"}' --header 'X-Treg-Route-Verify: true' --header 'X-Treg-Route-Max-Cost: 0.30'
    ```
 
-   Both are routed: treg tries providers cheapest per hit first, most misses are free, and the
-   verify header checks a hit in the same call (the mailbox; for a phone, that the line is live).
+   Both are routed, and most misses are free. The email find checks the mailbox itself and drops an
+   address that fails, so it needs no verify header. When its answer has no `valid` verdict in
+   `_treg.verification`, call `treg.people.email.verify`. On the phone find the header checks that the
+   line is live.
    Send only the LinkedIn URL: it is what every provider takes. Never re-send a lookup for the same
    person; every hit bills, repeats included.
 9. **Hand back** the shortlist and the run file, and state coverage plainly: "214 found, 61 kept,

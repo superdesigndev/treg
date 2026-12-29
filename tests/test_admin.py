@@ -1,5 +1,5 @@
-"""Super-admin (cross-tenant) — auth via the env token OR an is_superadmin user; read dashboards;
-Phase-2 mutations (grant, suspend, delete). Suspension is enforced at the org-scoped gate."""
+"""Super-admin (cross-tenant) — auth via the env token only; read dashboards; mutations (flag,
+suspend, delete, credit). Suspension is enforced at the org-scoped gate."""
 
 from __future__ import annotations
 
@@ -7,12 +7,12 @@ import pytest
 from httpx import ASGITransport, AsyncClient
 from sqlmodel import select
 
-from conftest import make_upstream
+from conftest import delete_account, make_upstream, seed_teams, verified_signup
 
 from treg.api import app
 from treg.config import get_settings
 from treg.infra.db import reset_db, session_maker
-from treg.models import CreditBlock, LedgerEntry
+from treg.models import CreditBlock, LedgerEntry, Org
 
 ADMIN = "ENV-ADMIN-SECRET"
 
@@ -39,11 +39,11 @@ async def c(monkeypatch):
 
 async def _seed(c: AsyncClient):
     """Two orgs owned by two users; Org One has a tool. Returns (user1, org1, user2, org2) responses."""
-    u1 = (await c.post("/users", json={"email": "a@x.dev"})).json()
+    u1 = (await verified_signup(c, json={"email": "a@x.dev"})).json()
     o1 = (await c.post("/orgs", headers=_h(u1["token"]), json={"name": "Org One"})).json()
     sid = (await c.post("/secrets", headers=_h(o1["token"]), json={"name": "k", "value": "V"})).json()["id"]
     await c.post("/tools", headers=_h(o1["token"]), json={"name": "echo", "base_url": "http://upstream", "secret_id": sid})
-    u2 = (await c.post("/users", json={"email": "b@x.dev"})).json()
+    u2 = (await verified_signup(c, json={"email": "b@x.dev"})).json()
     o2 = (await c.post("/orgs", headers=_h(u2["token"]), json={"name": "Org Two"})).json()
     return u1, o1, u2, o2
 
@@ -75,14 +75,18 @@ async def test_admin_lists_all_orgs_users_tools(c):
     assert any(t["name"] == "echo" for t in (await c.get("/admin/tools", headers=_a())).json())
 
 
-async def test_grant_and_revoke_superadmin(c):
-    u1, *_ = await _seed(c)
+async def test_the_superadmin_flag_is_set_but_never_opens_admin(c):
+    u1, o1, *_ = await _seed(c)
     uid = await _uid(c, "a@x.dev")
-    assert (await c.get("/admin/orgs", headers=_h(u1["token"]))).status_code == 403          # before
-    assert (await c.post(f"/admin/users/{uid}/superadmin", headers=_a(), json={"value": True})).status_code == 200
-    assert (await c.get("/admin/orgs", headers=_h(u1["token"]))).status_code == 200          # now a superadmin user
-    await c.post(f"/admin/users/{uid}/superadmin", headers=_a(), json={"value": False})
-    assert (await c.get("/admin/orgs", headers=_h(u1["token"]))).status_code == 403          # revoked
+    r = await c.post(f"/admin/users/{uid}/superadmin", headers=_a(), json={"value": True})
+    assert r.json() == {"user_id": uid, "is_superadmin": True}
+    assert next(u for u in (await c.get("/admin/users", headers=_a())).json() if u["id"] == uid)["is_superadmin"]
+    for token in (u1["token"], o1["token"]):
+        assert (await c.get("/admin/orgs", headers=_h(token))).status_code == 403
+        assert (await c.post(f"/admin/orgs/{o1['org_id']}/credit", headers=_h(token), json={
+            "amount_usd": "5", "ref": "self", "reason": "r"})).status_code == 403
+    r = await c.post(f"/admin/users/{uid}/superadmin", headers=_a(), json={"value": False})
+    assert r.json() == {"user_id": uid, "is_superadmin": False}
 
 
 async def test_suspend_org_locks_members_out(c):
@@ -112,7 +116,7 @@ async def test_force_delete_org(c):
 async def test_delete_user_cascades_empty_orgs(c):
     u1, o1, *_ = await _seed(c)
     uid = await _uid(c, "a@x.dev")
-    r = (await c.delete(f"/admin/users/{uid}", headers=_a())).json()
+    r = (await delete_account(c, uid, _a())).json()
     assert o1["org_id"] in r["deleted_empty_orgs"]  # a@x.dev solely owned Org One
     assert (await c.get("/tools", headers=_h(o1["token"]))).status_code == 401
 
@@ -120,7 +124,7 @@ async def test_delete_user_cascades_empty_orgs(c):
 # ---- admin credit org: the HTTP equivalent of scripts/manual_grant.py ----
 
 async def test_admin_credit_org_happy_path(c):
-    """A superadmin can credit an org, and the money goes through money.grant()."""
+    """The admin token credits an org, and the money goes through money.grant()."""
     u1, o1, *_ = await _seed(c)
     org_id = o1["org_id"]
 
@@ -156,6 +160,23 @@ async def test_admin_credit_org_happy_path(c):
         assert admin_grant[0].meta["reason"] == "goodwill comp for issue"
         assert admin_grant[0].meta["source"] == "admin_credit_org"
         assert admin_grant[0].meta["principal"] == "env-admin"
+
+
+@pytest.mark.parametrize(("actor", "recorded"), [
+    ("tim-grok-bot", "admin:tim-grok-bot"),
+    ("ops@superdesign.dev", "admin:ops@superdesign.dev"),
+    ("not a name", "admin"),
+])
+async def test_admin_credit_org_records_the_operator_the_console_names(c, actor, recorded):
+    """The operator console names who granted (a person or an agent); the ledger keeps it."""
+    _, o1, *_ = await _seed(c)
+    r = await c.post(f"/admin/orgs/{o1['org_id']}/credit", headers=_a(), json={
+        "amount_usd": "5", "ref": f"named-{recorded}", "reason": "agent goodwill", "actor": actor})
+    assert r.status_code == 200, r.text
+    async with session_maker() as db:
+        entry = (await db.execute(select(LedgerEntry).where(
+            LedgerEntry.org_id == o1["org_id"], LedgerEntry.kind == "grant"))).scalars().all()
+    assert [e.meta["principal"] for e in entry if e.meta.get("ref") == f"named-{recorded}"] == [recorded]
 
 
 async def test_admin_credit_org_duplicate_ref_is_409(c):
@@ -315,6 +336,7 @@ async def test_admin_calls_reads_new_rows_after_a_cursor_by_provider(c):
     """A live poller reads only what is new: `since_id` returns rows after it oldest first, with
     the provider, charge and timing; `provider` alone is refused so the read stays a key range."""
     from treg.models import CallRecord
+    await seed_teams(1, 2)
     async with session_maker() as s:
         for i, (prov, ok) in enumerate((("crawl4ai", 200), ("firecrawl", 200), ("crawl4ai", 502), ("crawl4ai", 200))):
             s.add(CallRecord(org_id=1, user_email="u@example.com", tool_name=f"{prov}.web.scrape", method="POST",
@@ -334,11 +356,29 @@ async def test_admin_calls_reads_new_rows_after_a_cursor_by_provider(c):
     assert (await c.get("/admin/calls?provider=crawl4ai", headers=_a())).status_code == 422
 
 
+async def test_admin_calls_hides_an_error_reason_past_its_retention(c):
+    """`/admin/errors` hides expired evidence before the purge blanks it; so does this view."""
+    from datetime import timedelta
+
+    from treg.application import evidence_retention
+    from treg.models import CallRecord
+    await seed_teams(1)
+    async with session_maker() as s:
+        for ref, age in (("aged", -timedelta(minutes=1)), ("kept", timedelta(minutes=1))):
+            s.add(CallRecord(org_id=1, user_email="u@example.com", tool_name="echo", method="GET", path="/",
+                             status_code=502, call_ref=ref, error_response="[502] upstream said no",
+                             created_at=evidence_retention.cutoff() + age))
+        await s.commit()
+    rows = (await c.get("/admin/calls", headers=_a())).json()
+    assert {r["call_ref"]: r["error_reason"] for r in rows} == {"aged": None, "kept": "upstream said no"}
+
+
 async def test_admin_share_counts_requests_per_job_and_answers_per_provider(c):
     """A routed call counts once as a request, and its successful attempt credits the provider that
     answered; a direct call credits its own provider; a failed attempt, a 200 its adapter judged
     empty, an attempt the job moved on from, and any attempt of a failed job credit nobody."""
     from treg.models import CallRecord
+    await seed_teams(1, 2)
     async with session_maker() as s:
         def add(ep, prov, status, ref):
             s.add(CallRecord(org_id=1, user_email="u@example.com", tool_name=ep, method="POST", path="/call/x",
@@ -370,6 +410,7 @@ async def test_admin_share_counts_teams_so_one_heavy_team_is_one_vote(c):
     """`teams`: one team with nine direct crawl4ai answers and one team with one routed tinyfish
     answer are one vote each: team-weighted 50/50, while volume says 90/10."""
     from treg.models import CallRecord
+    await seed_teams(1, 2)
     async with session_maker() as s:
         for i in range(9):
             s.add(CallRecord(org_id=1, user_email="u@example.com", tool_name="crawl4ai.web.scrape", method="POST",
@@ -387,3 +428,65 @@ async def test_admin_share_counts_teams_so_one_heavy_team_is_one_vote(c):
     assert teams["weighted"] == {"crawl4ai": 0.5, "tinyfish": 0.5}
     assert teams["direct"] == {"total": 1, "by_provider": {"crawl4ai": 1}}
     assert teams["routed"] == {"total": 1, "by_provider": {"tinyfish": 1}}
+
+
+async def test_two_erasures_in_one_team_take_turns_and_leave_an_owner(c):
+    """Two account erasures in a team that survives both. Each takes the team's hold guard
+    before it touches a membership, so the second waits holding nothing; the other way round,
+    one held a membership row the other needed to hand ownership to, and they deadlocked."""
+    import asyncio
+    from uuid import uuid4
+
+    from treg.models import Membership, Org, User
+
+    if session_maker.kw["bind"].dialect.name != "postgresql":
+        pytest.skip("team guards: Postgres only")
+    async with session_maker() as db:
+        org = Org(name="erasures", slug=f"erasures-{uuid4().hex}")
+        users = [User(email=f"{name}-{uuid4().hex}@x.dev") for name in ("owner", "admin", "stays")]
+        db.add(org)
+        db.add_all(users)
+        await db.flush()
+        for user, role in zip(users, ("owner", "member", "member")):
+            db.add(Membership(user_id=user.id, org_id=org.id, role=role,
+                              token_hash=uuid4().hex))
+        await db.commit()
+        org_id, ids = org.id, [user.id for user in users]
+
+    prints = []
+    for uid in ids[:2]:
+        prints.append((await c.get(f"/admin/users/{uid}/deletion-plan", headers=_a())).json()["fingerprint"])
+        await c.post(f"/admin/users/{uid}/suspend", headers=_a(), json={"value": True})
+    answers = await asyncio.gather(*(
+        c.delete(f"/admin/users/{uid}", headers=_a(), params={"fingerprint": fingerprint})
+        for uid, fingerprint in zip(ids[:2], prints)))
+    # The first one changes who the team's next owner is, so the other's plan no longer holds.
+    assert sorted(answer.status_code for answer in answers) == [200, 409], [a.text for a in answers]
+    left_out = ids[[answer.status_code for answer in answers].index(409)]
+    assert (await delete_account(c, left_out, _a())).status_code == 200
+    async with session_maker() as db:
+        left = (await db.execute(select(Membership.user_id, Membership.role)
+                                 .where(Membership.org_id == org_id))).all()
+    assert [tuple(row) for row in left] == [(ids[2], "owner")]
+
+
+async def test_new_team_starts_with_managed_auth_on_and_an_admin_can_turn_it_off(c, monkeypatch):
+    await _seed(c)
+    async with session_maker() as db:
+        org = (await db.execute(select(Org).where(Org.name == "Org One"))).scalar_one()
+    assert org.end_users_enabled is True
+    assert org.end_user_providers == [
+        "google-analytics", "google-business-profile", "google-search-console", "google-tag-manager"]
+    off = await c.post(f"/admin/orgs/{org.id}/end-users", headers=_a(), json={"value": False})
+    assert off.json()["end_users_enabled"] is False
+    narrowed = await c.post(f"/admin/orgs/{org.id}/end-users", headers=_a(),
+                            json={"value": True, "providers": ["google-search-console"]})
+    assert narrowed.json()["end_user_providers"] == ["google-search-console"]
+
+    monkeypatch.setenv("TREG_END_USER_DEFAULT_PROVIDERS", "")
+    get_settings.cache_clear()
+    u3 = (await verified_signup(c, json={"email": "c@x.dev"})).json()
+    await c.post("/orgs", headers=_h(u3["token"]), json={"name": "Org Three"})
+    async with session_maker() as db:
+        org3 = (await db.execute(select(Org).where(Org.name == "Org Three"))).scalar_one()
+    assert org3.end_users_enabled is False and org3.end_user_providers is None

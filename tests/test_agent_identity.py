@@ -14,19 +14,23 @@ Proves the invariants that make an agent safe to hand out:
 
 from __future__ import annotations
 
+import asyncio
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 
 import pytest
 from httpx import ASGITransport, AsyncClient
+from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import select
 
 from conftest import make_upstream
 
 from treg import audit, crypto
 from treg.api import app
+from treg.application import callers
 from treg.infra.db import reset_db, session_maker
-from treg.models import IdempotentCall, Membership, Org, User
+from treg.models import ApiKey, IdempotentCall, Membership, Org, User
+from conftest import email_code
 
 
 def _h(t: str) -> dict:
@@ -78,6 +82,12 @@ async def _agent(env, name="deploy", **kw) -> dict:
     return r.json()
 
 
+async def _rename(env, slug, *, other=False):
+    org_id, token = (env.other_id, env.other_owner) if other else (env.org_id, env.owner)
+    r = await env.c.patch(f"/orgs/{org_id}", headers=_h(token), json={"slug": slug})
+    assert r.status_code == 200, r.text
+
+
 # ---- the security invariants ---------------------------------------------------------------
 async def test_agent_can_call_but_cannot_act_as_a_user(env):
     """The load-bearing one. `create_org` runs on require_identity — if an agent could reach it, it
@@ -96,10 +106,7 @@ async def test_agent_can_call_but_cannot_act_as_a_user(env):
 async def test_no_login_door_can_resolve_an_agent_address(env):
     """The address is unroutable, but the block is explicit so no door can hand a human the identity."""
     email = (await _agent(env))["email"]
-    # open registration must not squat/reuse the address
-    r = await env.c.post("/users", json={"email": email})
-    assert r.status_code == 403 and "cannot be used to sign in" in r.text
-    # nor the email one-time-code door: refused up front, so no code is ever minted for it
+    # the email one-time-code door refuses it up front, so no code is ever minted for it
     r = await env.c.post("/auth/email/start", json={"email": email})
     assert r.status_code == 403 and "cannot be used to sign in" in r.text
 
@@ -107,13 +114,18 @@ async def test_no_login_door_can_resolve_an_agent_address(env):
 async def test_the_verify_door_is_blocked_even_if_a_code_were_obtained(env):
     """Belt and braces: `_find_or_create_user` is the choke point EVERY door shares, so even handed a
     valid code (dev mode returns one for a real address) an agent address cannot be signed in."""
+    from sqlalchemy import update
+    from treg.application.auth import OTP_NS
+    from treg.models import Ephemeral
     email = (await _agent(env, name="sneak"))["email"]
-    # mint a real code for a REAL address, then try to redeem it against the agent address
-    started = await env.c.post("/auth/email/start", json={"email": "human@x.dev"})
-    code = started.json().get("dev_code")
-    assert code, "dev mode should return the code in the test env"
+    # mint a real code for a REAL address, then move it onto the agent address: /start refuses to
+    # mint one there, so this is the only way to hand the verify door a code it would accept
+    code = await email_code(env.c, "human@x.dev")
+    async with session_maker() as s:
+        await s.execute(update(Ephemeral).where(Ephemeral.ns == OTP_NS, Ephemeral.k == "human@x.dev").values(k=email))
+        await s.commit()
     r = await env.c.post("/auth/email/verify", json={"email": email, "code": code})
-    assert r.status_code != 200, r.text
+    assert r.status_code == 403 and r.json()["detail"] == "this address cannot be used to sign in", r.text
     async with session_maker() as s:
         rows = (await s.execute(select(User).where(User.email == email))).scalars().all()
     assert len(rows) == 1, "no second identity may be created for an agent address"
@@ -156,6 +168,96 @@ async def test_two_orgs_own_the_same_agent_name_without_sharing_a_user(env):
 
 
 # ---- lifecycle -----------------------------------------------------------------------------
+@pytest.mark.parametrize(("slugs", "shown"), [
+    (["renamed"], "deploy"),
+    (["renamed", "final"], "agent-team-deploy"),
+])
+async def test_rotate_by_roster_name_after_rename(env, slugs, shown):
+    projects = f"/orgs/{env.org_id}/projects"
+    project = (await env.c.post(projects, headers=_h(env.owner), json={"name": "Web"})).json()
+    await env.c.post(projects, headers=_h(env.owner), json={"name": "Mobile"})
+    settings = dict(role="admin", daily_call_cap=8, tool_access=["alpha"], project_access=[project["id"]],
+                    local_run_enabled=False, pinned_tags={"customer": "blue"}, daily_spend_cap_micro=700)
+    old = await _agent(env, **settings)
+    for slug in slugs:
+        await _rename(env, slug)
+    roster = await env.c.get(f"/orgs/{env.org_id}/agents", headers=_h(env.owner))
+    agent, = roster.json()
+    assert agent["name"] == shown
+    before = await callers.member(old["token"], "")
+    new = await _agent(env, name=agent["name"])
+    assert new["org"] == slugs[-1]
+    assert new["email"] == old["email"] and new["user_id"] == old["user_id"]
+    assert new["api_key_id"] != old["api_key_id"]
+    assert {field: new[field] for field in settings} == settings
+    assert (await env.c.get("/call/alpha/ok", headers=_h(old["token"]))).status_code == 401
+    assert (await callers.member(new["token"], "")).membership.id == before.membership.id
+
+
+async def test_agent_local_part_only_matches_when_it_is_the_roster_name(env):
+    first = await _agent(env)
+    second = await _agent(env, name="agent-team-deploy")
+    assert second["user_id"] != first["user_id"]
+    assert (await env.c.get("/tools", headers=_h(first["token"]))).status_code == 200
+
+
+async def test_agent_email_collision_does_not_share_the_user(env):
+    await _rename(env, "acme-co")
+    await _rename(env, "acme-co-prod", other=True)
+    first = await _agent(env, name="prod-ci")
+    r = await env.c.post(f"/orgs/{env.other_id}/agents", headers=_h(env.other_owner), json={"name": "ci"})
+    assert r.status_code == 409 and "choose another name" in r.json()["detail"]
+    async with session_maker() as db:
+        user = await db.get(User, first["user_id"])
+        assert user.email == first["email"]
+        memberships = (await db.execute(select(Membership.org_id).where(Membership.user_id == user.id))).scalars()
+        assert memberships.all() == [env.org_id]
+    assert (await env.c.get("/tools", headers=_h(first["token"]))).status_code == 200
+
+
+@pytest.mark.parametrize("conflict", ["ambiguous", "shared"])
+async def test_unsafe_agent_rotation_leaves_all_keys_and_limits_untouched(env, conflict):
+    first = await _agent(env, daily_call_cap=5)
+    tokens = [first["token"]]
+    if conflict == "ambiguous":
+        await _rename(env, "middle")
+        await _rename(env, "final")
+        tokens.append((await _agent(env, daily_call_cap=5))["token"])
+        await _rename(env, "team")
+    else:
+        tokens.append(await _mint(first["email"], env.other_id, "member"))
+    r = await env.c.post(f"/orgs/{env.org_id}/agents", headers=_h(env.owner),
+                         json={"name": "deploy", "daily_call_cap": 0})
+    assert r.status_code == 409 and "key ID" in r.json()["detail"]
+    for token in tokens:
+        assert (await env.c.get("/tools", headers=_h(token))).status_code == 200
+    roster = (await env.c.get(f"/orgs/{env.org_id}/agents", headers=_h(env.owner))).json()
+    assert sorted(a["daily_call_cap"] for a in roster) == ([5, 5] if conflict == "ambiguous" else [5])
+
+
+async def test_concurrent_first_agent_creation_returns_one_conflict(env, monkeypatch):
+    # Both requests must see the name available before either attempts the real unique insert.
+    ready = asyncio.Barrier(2)
+    flush = AsyncSession.flush
+
+    async def race(db, *args, **kwargs):
+        if any(isinstance(row, User) for row in db.new):
+            await asyncio.wait_for(ready.wait(), timeout=5)
+        return await flush(db, *args, **kwargs)
+
+    monkeypatch.setattr(AsyncSession, "flush", race)
+    responses = await asyncio.gather(*(
+        env.c.post(f"/orgs/{env.org_id}/agents", headers=_h(env.owner), json={"name": "deploy"})
+        for _ in range(2)
+    ))
+    assert sorted(r.status_code for r in responses) == [200, 409]
+    winner = next(r.json() for r in responses if r.status_code == 200)
+    assert (await env.c.get("/tools", headers=_h(winner["token"]))).status_code == 200
+    async with session_maker() as db:
+        keys = (await db.execute(select(ApiKey.id).where(ApiKey.identity_label == winner["email"]))).scalars()
+        assert keys.all() == [winner["api_key_id"]]
+
+
 async def test_rotate_kills_the_previous_token(env):
     first = await _agent(env, name="ci")
     second = await _agent(env, name="ci")  # same name → rotate
@@ -213,7 +315,7 @@ async def test_agents_are_listed_and_flagged_apart_from_people(env):
 
 # ---- it inherits the per-member controls for free -------------------------------------------
 async def test_agent_inherits_the_tool_acl(env):
-    """tool_access is enforced by _require_tool_access — the agent gets it with no new code."""
+    """tool_access is enforced by require_tool_access — the agent gets it with no new code."""
     tok = (await _agent(env, name="scoped", tool_access=["alpha"]))["token"]
     assert (await env.c.get("/call/alpha/ok", headers=_h(tok))).status_code == 200
     assert (await env.c.get("/call/beta/ok", headers=_h(tok))).status_code == 403

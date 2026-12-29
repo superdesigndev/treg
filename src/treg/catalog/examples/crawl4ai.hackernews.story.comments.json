@@ -1,0 +1,87 @@
+{
+  "data": {
+    "meta": {
+      "blocked": [],
+      "elapsed_ms": 2760,
+      "from_cache": false,
+      "llm_calls": 0,
+      "pages_fetched": 3,
+      "partial": false,
+      "warnings": [
+        "module: hackernews-item: 71 of 71 public comments of story 8863 read"
+      ]
+    },
+    "recipe": "hackernews-item",
+    "usage": {
+      "boxes": [
+        "gate",
+        "recipe"
+      ],
+      "cache": "miss",
+      "engine": "recipe",
+      "lines": [
+        {
+          "about": "the call",
+          "boxes": [
+            "gate"
+          ],
+          "cache": "miss",
+          "call": "recipes",
+          "engine": "gate",
+          "units": 1
+        },
+        {
+          "attempts": 1,
+          "cache": "api",
+          "call": "scrape",
+          "engine": "api",
+          "units": 1,
+          "url": "https://hacker-news.firebaseio.com/…"
+        },
+        "… 2 more item(s) truncated"
+      ],
+      "units": 4
+    },
+    "version": 2
+  },
+  "next_cursor": "c1.sin.ARP9pTVDGxSK9V75k5_PcNXoi2m6pOHB089QCb69UBZzFcWbsXzYwFoFpLIsQhz_zwf5Yfqvvk1f0f4XwzJt3G3j6x3NKF9SgjPU8IBFkNfAHs7Rg9-4-m4fYD1fxfX-LnuGd6UKWKLrVeSAA_O0PW01J6gUrwrFTHxMK98Fp1kaTqgrSByk5zX1fEEbQNM",
+  "request_id": "req_53ee10cd4215a44e",
+  "rows": [
+    {
+      "type": "story",
+      "id": "8863",
+      "parent": null,
+      "depth": null,
+      "author": "dhouston",
+      "title": "My YC app: Dropbox - Throw away your USB drive",
+      "url": "http://www.getdropbox.com/u/2/screencast.html",
+      "text": null,
+      "points": 104,
+      "comments": 71,
+      "choices": null,
+      "created": "2007-04-04T19:16:40Z",
+      "hn_url": "https://news.ycombinator.com/item?id=8863"
+    },
+    {
+      "type": "comment",
+      "id": "8865",
+      "parent": "8863",
+      "depth": 0,
+      "author": "dhouston",
+      "title": null,
+      "url": null,
+      "text": "oh, and a mac port is coming :)",
+      "points": null,
+      "comments": 1,
+      "choices": null,
+      "created": "2007-04-04T19:22:55Z",
+      "hn_url": "https://news.ycombinator.com/item?id=8865"
+    },
+    "… 3 more item(s) truncated"
+  ],
+  "took_ms": 2762,
+  "tool": "hackernews-item",
+  "usage": {
+    "credits": 0.99
+  }
+}

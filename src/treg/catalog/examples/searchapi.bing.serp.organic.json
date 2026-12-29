@@ -1,0 +1,184 @@
+{
+  "search_metadata": {
+    "id": "search_m3WR9zk90VHAboA3Gvyn8YoV",
+    "status": "Success",
+    "created_at": "2026-12-13T23:59:24Z",
+    "request_time_taken": 1.5,
+    "parsing_time_taken": 0.07,
+    "total_time_taken": 1.57,
+    "request_url": "https://www.bing.com/search?form=PERE&q=Restaurants+near+me&cc=US&setlang=en",
+    "html_url": "https://www.searchapi.io/api/v1/searches/search_m3WR9zk90VHAboA3Gvyn8YoV.html",
+    "json_url": "https://www.searchapi.io/api/v1/searches/search_m3WR9zk90VHAboA3Gvyn8YoV"
+  },
+  "search_parameters": {
+    "engine": "bing",
+    "q": "Restaurants near me",
+    "device": "desktop",
+    "location": "10003,New York,United States",
+    "location_used": "10003,New York,United States",
+    "country_code": "US",
+    "language": "en"
+  },
+  "search_information": {
+    "query_displayed": "Restaurants near me",
+    "total_results": 31800000,
+    "page": 1,
+    "detected_location": "New York, New York",
+    "detected_latitude": "40.726215",
+    "detected_longtitude": "-73.983627"
+  },
+  "ads": [
+    {
+      "position": 1,
+      "block_position": "middle",
+      "title": "Burgers, Tacos, Pizza & More | Wonder- Food Delivery Near You",
+      "link": "https://www.wonder.com/order?utm_source=bing&utm_campaign=202607_Bing_NonBrandSearch_HDR_NA_All&url=https://app.wonder.com/CH…",
+      "source": "Wonder",
+      "displayed_link": "https://www.wonder.com",
+      "tracking_link": "https://www.bing.com/aclk?ld=e82NDd_vkHDyNju24SF0NYYTVUCUwhSQjvNDyH9164BxItT-5AVlGlKP_rdPdR7bXHehxdGeWA3kEBXQWuqDtgHgXieoEKG5…",
+      "snippet": "New to Wonder? Use code 'BINGMEAL' and enjoy 50% off your first order. Hungry? Order now! American, Italian, Mexican & more. …",
+      "sitelinks": {
+        "inline": [
+          {
+            "title": "Locations",
+            "link": "https://www.wonder.com/food-delivery-locations?url=https://app.wonder.com/CHFXTzQJX4b&utm_source=bing&utm_campaign=202607_Bin…"
+          },
+          {
+            "title": "View Locations & Menus.",
+            "link": "https://www.wonder.com/food-delivery-locations?url=https://app.wonder.com/CHFXTzQJX4b&utm_source=bing&utm_campaign=202607_Bin…"
+          },
+          "… 6 more item(s) truncated"
+        ]
+      },
+      "assets": {
+        "extensions": [
+          "10K+ visitors in the past month",
+          "Types: Burgers, Pizza, Sushi, Mexican, Greek, Ramen, Steak, Seafood, Indian, Italian"
+        ]
+      }
+    },
+    {
+      "position": 2,
+      "block_position": "bottom",
+      "title": "Burgers, Tacos, Pizza & More | Wonder- Food Delivery Near You",
+      "link": "https://www.wonder.com/order?utm_source=bing&utm_campaign=202607_Bing_NonBrandSearch_HDR_NA_All&url=https://app.wonder.com/CH…",
+      "source": "Wonder",
+      "displayed_link": "https://www.wonder.com",
+      "tracking_link": "https://www.bing.com/aclk?ld=e82NDd_vkHDyNju24SF0NYYTVUCUwhSQjvNDyH9164BxItT-5AVlGlKP_rdPdR7bXHehxdGeWA3kEBXQWuqDtgHgXieoEKG5…",
+      "snippet": "New to Wonder? Use code 'BINGMEAL' and enjoy 50% off your first order. Hungry? Order now! American, Italian, Mexican & more. …",
+      "sitelinks": {
+        "inline": [
+          {
+            "title": "Locations",
+            "link": "https://www.wonder.com/food-delivery-locations?url=https://app.wonder.com/CHFXTzQJX4b&utm_source=bing&utm_campaign=202607_Bin…"
+          },
+          {
+            "title": "View Locations & Menus.",
+            "link": "https://www.wonder.com/food-delivery-locations?url=https://app.wonder.com/CHFXTzQJX4b&utm_source=bing&utm_campaign=202607_Bin…"
+          },
+          "… 6 more item(s) truncated"
+        ]
+      },
+      "assets": {
+        "extensions": [
+          "10K+ visitors in the past month",
+          "Types: Burgers, Pizza, Sushi, Mexican, Greek, Ramen, Steak, Seafood, Indian, Italian"
+        ]
+      }
+    },
+    "… 3 more item(s) truncated"
+  ],
+  "organic_results": [
+    {
+      "position": 1,
+      "title": "THE BEST 10 RESTAURANTS IN NEW YORK, NY - (2026 GUIDE) - Yelp",
+      "source": "Yelp",
+      "link": "https://www.yelp.com/search?cflt=restaurants&find_loc=New+York,+NY&msockid=1a450c89fa436b3e385714a7fb866a25",
+      "domain": "www.yelp.com",
+      "displayed_link": "https://www.yelp.com › search",
+      "snippet": "Best Restaurants in New York, NY - Last Updated December 2026 - Da Andrea - Greenwich Village, Zou Zou’s, Olio E Più, Don Ang…",
+      "rich_snippet": {
+        "detected_extensions": {
+          "reviews": 8600
+        },
+        "extensions": [
+          "Reviews: 8.6K"
+        ]
+      },
+      "favicon": "https://th.bing.com/th/id/ODF.JDX5Wp_NDcAtGgRKP6ypAg?w=32&h=32&qlt=90&pcl=fffffa&o=6&pid=1.2"
+    },
+    {
+      "position": 2,
+      "title": "45 Best Restaurants in NYC Right Now: December 2026 - Time Out",
+      "source": "Time Out",
+      "link": "https://www.timeout.com/newyork/restaurants/100-best-new-york-restaurants",
+      "domain": "www.timeout.com",
+      "displayed_link": "https://www.timeout.com › newyork › restaurants",
+      "snippet": "We really like eating around the city, and we're guessing you do, too. So lucky for all of us, we've packed some of our …",
+      "date": "4 days ago",
+      "favicon": "https://th.bing.com/th/id/ODF.IReDjiQlJ3rXnf6zbZCF5A?w=32&h=32&qlt=91&pcl=fffffa&o=6&pid=1.2"
+    },
+    "… 2 more item(s) truncated"
+  ],
+  "local_results": [
+    {
+      "position": 1,
+      "id": "YNAFCE86E38D6A7C17",
+      "title": "Yuca Bar & Restaurant",
+      "link": "https://www.bing.com/maps?&mepi=72~Restaurant~Embedded~Entity_Vertical_List_Card&ty=17&q=Restaurants near me&segment=Restaura…",
+      "is_copilot_answer": true,
+      "rating": 4.0,
+      "reviews": 2300,
+      "reviews_source": "Yelp",
+      "type": "Latin American",
+      "address": "111 Avenue A, New York · (212) 982-9533",
+      "phone": "(212) 982-9533",
+      "is_open": true,
+      "open_hours": "Closes 10 PM",
+      "gps_coordinates": {
+        "latitude": 40.72621536254883,
+        "longitude": -73.98362731933594
+      }
+    },
+    {
+      "position": 2,
+      "id": "YN26E3C308A2F96DB5",
+      "title": "Da Andrea Chelsea",
+      "link": "https://www.bing.com/maps?&mepi=72~Restaurant~Embedded~Entity_Vertical_List_Card&ty=17&q=Restaurants near me&segment=Restaura…",
+      "is_copilot_answer": true,
+      "rating": 4.5,
+      "reviews": 884,
+      "reviews_source": "Yelp",
+      "type": "Italian",
+      "address": "160 8th Ave, New York · (212) 354-5971",
+      "phone": "(212) 354-5971",
+      "is_open": true,
+      "open_hours": "Closes 10 PM",
+      "gps_coordinates": {
+        "latitude": 40.74201965332031,
+        "longitude": -74.00042724609375
+      }
+    },
+    "… 1 more item(s) truncated"
+  ],
+  "related_searches": [
+    {
+      "query": "restaurants near me open now",
+      "link": "https://www.bing.com/ck/a?!&&p=4e2e05221386a427171b3f656529b81d206cbe30289ccd9051eb7ff4df5cca06JmltdHM9MTc5NzEyMDAwMA&ptn=3&v…"
+    },
+    {
+      "query": "restaurants near me for dinner",
+      "link": "https://www.bing.com/ck/a?!&&p=6f87ba6006cdc39eb05003731d1c02360ce014ff773bfee01eb405feac491467JmltdHM9MTc5NzEyMDAwMA&ptn=3&v…"
+    },
+    "… 6 more item(s) truncated"
+  ],
+  "pagination": {
+    "current": 1,
+    "next": "https://www.bing.com/search?q=Restaurants+near+me&cc=US&setlang=en&rdr=1&rdrig=00D510AAD80B4170A5F9ABF81D5F40F5&FPIG=6F6D58E5…",
+    "next_page_token": "eyJmaXJzdCI6NSwicGFnZSI6MiwicSI6IlJlc3RhdXJhbnRzIG5lYXIgbWUifQ",
+    "other_pages": {
+      "2": "https://www.bing.com/search?q=Restaurants+near+me&cc=US&setlang=en&rdr=1&rdrig=00D510AAD80B4170A5F9ABF81D5F40F5&FPIG=6F6D58E5…",
+      "3": "https://www.bing.com/search?q=Restaurants+near+me&cc=US&setlang=en&rdr=1&rdrig=00D510AAD80B4170A5F9ABF81D5F40F5&FPIG=6F6D58E5…"
+    }
+  }
+}

@@ -29,9 +29,54 @@ export default {
     // Off-page/off-org results stay in memory. Only reads are cancelled or retried.
     if(this.credentialIssue===issue) await this.resumeCredentialIssue();
   },
-  failCredentialIssue(issue){
+  async finishRotation(issue, key, r, agent=null){
+    if(this.credentialIssues[issue.org_id]!==issue) return;
+    const here=this.credentialIssue===issue;
+    const isDefault=key.kind==='default_human';
+    if(here){
+      this.snipAgent=null; this.agentSnip='prompt';
+      this.ticket('apiKeys'); this.ticket('apiKeySpend'); this.ticket('orgAdmin');
+      this.apiKeys=[]; this.apiKeySpend=null;
+      if(isDefault) this.clearDefaultToken();
+    }
+    let refresh;
+    if(here && this.view==='orgs') refresh=this.loadOrgAdmin();
+    else if(here && this.view==='activity') refresh=this.loadApiKeys();
+    if(isDefault && r.state==='disabled' && r.secret===null){
+      const notice={text:'The Default key was rotated and stays disabled until a team admin enables it.'};
+      if(here) this.keyMsg=notice;
+      else this.keyNotices[issue.org_id]=notice;
+      delete this.credentialIssues[issue.org_id];
+      await Promise.all([refresh, here && this.loadDefaultToken()]);
+      return;
+    }
+    if(key.kind==='agent' && r.user_id!=null && r.user_id!==key.user_id){
+      issue.status='unavailable';
+      issue.error='The replacement belongs to a different agent. Check API Keys before issuing another key.';
+      await refresh;
+      return;
+    }
+    const result={...r, kind:key.kind, user_id:r.user_id ?? key.user_id, api_key_id:r.id,
+      assigned_name:key.assigned_name, assigned_type:key.assigned_type, connected:false, rotated:true};
+    if(key.kind==='agent'){
+      const name=agent?.name ?? key.assigned_name;
+      Object.assign(result,{name, token:r.secret, assigned_type:'agent', assigned_name:name});
+    }
+    await Promise.all([refresh, this.finishCredentialIssue(issue,result),
+      here && isDefault && this.view!=='orgs' && this.loadDefaultToken()]);
+  },
+  failCredentialIssue(issue,e){
     if(this.credentialIssues[issue.org_id]!==issue || issue.status!=='pending') return;
     issue.status='failed';
+    if(e?.status>=400 && e.status<500 && e.status!==408){
+      const reason=typeof e.detail==='string' ? e.detail : e.detail?.message || e.detail?.reason || 'HTTP '+e.status;
+      issue.error='Nothing changed. '+reason;
+      if(e.status===409 && this.credentialIssue===issue){
+        this.apiKeys=[];
+        return this.loadApiKeys();
+      }
+      return;
+    }
     issue.error='The key request could not be confirmed. It may have completed. Check API Keys before issuing another key.';
   },
   parkCredentialIssue(orgId=this.activeOrgId){
@@ -67,11 +112,13 @@ export default {
         if(!live()) return;
         result.connected=status.connected;
       }else if(result.kind==='default_human'){
-        const current=await this.api('/auth/cli-token', options);
+        const current=await this.fetchDefaultToken(options);
         if(!live()) return;
-        if(current.default_key_state!=='active' || current.token!==result.secret){ this.invalidateCredentialIssue(result); return; }
-        this.myToken=result.secret; this.defaultKeyId=current.default_key_id; this.defaultKeyState='active';
-        this._myTokenOrg=this.activeSlugNow; this.startTokenShow=false;
+        if(!current) throw new Error('Team not confirmed');
+        this.setDefaultToken(current);
+        if(current.default_key_id!==result.id || current.default_key_state!=='active' || !result.secret || current.token!==result.secret){
+          this.invalidateCredentialIssue(result); return;
+        }
       }else{
         const keys=await this.api('/orgs/'+issue.org_id+'/api-keys', options);
         if(!live()) return;
@@ -98,6 +145,6 @@ export default {
       this.parkCredentialIssue(Number(id));
       this.credentialIssues[id].result=null;
     }
-    this.credentialIssues={};
+    this.credentialIssues={}; this.keyNotices={};
   },
 };

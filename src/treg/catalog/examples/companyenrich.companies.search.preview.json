@@ -1,0 +1,20 @@
+{
+  "items": [
+    {
+      "id": "0192577c-1d7a-715c-a5b7-1b9b530445e0",
+      "name": "Stripe",
+      "logoUrl": "https://api.companyenrich.com/companies/logo/0192577c-1d7a-715c-a5b7-1b9b530445e0",
+      "industry": "Finance",
+      "updatedAt": "2026-11-27T11:36:26.40325Z"
+    },
+    {
+      "id": "01924254-b660-7472-8822-eeea74cc34d2",
+      "name": "Calendly",
+      "logoUrl": "https://api.companyenrich.com/companies/logo/01924254-b660-7472-8822-eeea74cc34d2",
+      "industry": "Software",
+      "updatedAt": "2026-11-27T11:33:26.950922Z"
+    },
+    "… 23 more item(s) truncated"
+  ],
+  "total": 72770
+}

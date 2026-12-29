@@ -8,3 +8,19 @@ def _norm_client(raw: str) -> str:
     header is stored as, and what `promoted_from` must match to hide a detected pair."""
     return re.sub(r"[^a-z0-9-]", "",
                   raw.strip().lower().split("/", 1)[0])[:32]  # "claude-code/1.2" → "claude-code"
+
+
+MCP_CLIENTS = frozenset({"mcp", "claude-connector"})
+
+
+def printable_ascii(value: str, limit: int | None = None) -> str:
+    return "".join(c for c in value if " " <= c <= "~").strip()[:limit]
+
+
+def mcp_host_of(client) -> dict:
+    """The MCP host behind an in-process call, from the call's `ClientInfo`."""
+    if client.name not in MCP_CLIENTS:
+        return {"mcp_client": None, "mcp_user_agent": None, "mcp_caller": None}
+    return {"mcp_client": printable_ascii(client.mcp_client or "", 64) or None,
+            "mcp_user_agent": printable_ascii(client.mcp_user_agent or "", 100) or None,
+            "mcp_caller": printable_ascii(client.mcp_caller or "", 32) or None}

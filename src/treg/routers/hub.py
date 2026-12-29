@@ -1,4 +1,4 @@
-"""The tool hub's maker routes (docs/HUB-DECISIONS.md).
+"""The tool hub's maker routes.
 
 Behind TREG_HUB_ENABLED: with the flag off every route here answers 404, so the surface does not
 exist until the whole hub lands. Phase 1: publish (validate + store) and read back. The check run,
@@ -19,11 +19,15 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..application import hub as hub_app
+from ..application.call.resolve import END_USER_HEADER
+from ..application.call.types import CallerSnapshot, ClientInfo, Origin
+from ..application.hub.runner import RUN_MAX_COST_HEADER
 from ..config import get_settings
 from ..domain.hub import ManifestError
-from ..domain.identity.access import Caller, _require_can_register, require_member, require_superadmin
+from ..domain.identity.access import Caller, require_can_register, require_member, require_superadmin
 from ..infra.db import get_admin_session, get_session
 from ..models import HubTool
+from . import call_request
 
 app = APIRouter()
 
@@ -34,6 +38,19 @@ def _require_hub(caller: Caller | None = None) -> None:
     if not hub_app.enabled_for(caller.org.slug if caller is not None else None,
                                caller.email if caller is not None else None):
         raise HTTPException(status_code=404, detail="Not Found")
+
+
+def _refuse_end_user(request: Request) -> None:
+    refuse_end_user(END_USER_HEADER in request.headers)
+
+
+def refuse_end_user(end_user: bool) -> None:
+    """Publishing runs the recipe on the team's own accounts, and a test run is kept where the whole
+    team reads it, so neither may be asked for in an end user's name (`end_user`)."""
+    if end_user:
+        raise HTTPException(status_code=422, detail={
+            "error": "end_user_unsupported",
+            "message": f"{END_USER_HEADER} does not work on hub tools; call a catalog tool by its id"})
 
 
 class PublishIn(BaseModel):
@@ -48,10 +65,42 @@ class PublishIn(BaseModel):
     data: str | None = Field(default=None, max_length=50_000_000)   # data.csv, read by the script as ctx.data
 
 
-async def _publish(body: PublishIn, request: Request, caller: Caller, db: AsyncSession,
-                   *, must_exist: bool) -> dict:
+async def publish(body: PublishIn, caller: Caller, db: AsyncSession, *, origin: Origin, app: Any,
+                  tool_id: str | None = None) -> dict:
+    """`POST /hub/tools`'s answer, or `PUT /hub/tools/{tool_id}`'s with `tool_id`, for `caller`
+    asking from `origin`, as whom the check runs on the running `app` (`hub_app.run_check`).
+    Raises the routes' `HTTPException`."""
+    if tool_id is not None:
+        base, _ = hub_app.split_id(tool_id)
+        if isinstance(body.manifest, dict) and body.manifest.get("name") != base.split(".", 1)[-1]:
+            raise HTTPException(status_code=422, detail={
+                "error": "manifest_invalid", "field": "name",
+                "rule": f"must be {base.split('.', 1)[-1]!r} to update {base!r}"})
+    return await _publish(body, caller, db, origin=origin, app=app, must_exist=tool_id is not None)
+
+
+def _check_call(maker: CallerSnapshot, origin: Origin, app: Any) -> hub_app.CheckCall:
+    """A check run's call on `app`'s call road, as `maker` from `origin`, attributed to `hub-check`
+    and capped at $5 (`RUN_MAX_COST_HEADER`)."""
+    async def call(rest: str, inputs: dict[str, Any]) -> tuple[int, Any, dict[str, str]]:
+        from .. import mcp_calls   # mcp_calls imports routers.call, which imports the hub's runner
+        request = mcp_calls.REQUESTS.build_request("POST", f"/call/{rest}", json=inputs,
+                                                   headers={RUN_MAX_COST_HEADER: "5.00"})
+        response = (await mcp_calls.call_as(request, maker, client=ClientInfo(name="hub-check"),
+                                            origin=origin, app=app)).response
+        try:
+            body = response.json()
+        except ValueError:
+            body = {"text": response.text[:600]}
+        return response.status_code, body, dict(response.headers)
+    return call
+
+
+async def _publish(body: PublishIn, caller: Caller, db: AsyncSession, *, origin: Origin, app: Any,
+                   must_exist: bool) -> dict:
     _require_hub(caller)
-    _require_can_register(caller)
+    maker = CallerSnapshot.capture(caller)
+    require_can_register(caller)
     if must_exist:
         name = body.manifest.get("name") if isinstance(body.manifest, dict) else None
         exists = (await db.execute(select(HubTool.id).where(
@@ -91,7 +140,7 @@ async def _publish(body: PublishIn, request: Request, caller: Caller, db: AsyncS
     # Non-negotiable 3: no database connection is held while the check's upstream calls run.
     # The select above autobegan a transaction; end it (objects stay usable: expire_on_commit=False).
     await db.commit()
-    verdict = await hub_app.run_check(db, row, maker_headers=dict(request.headers), app=request.app)
+    verdict = await hub_app.run_check(db, row, call=_check_call(maker, origin, app))
     await db.commit()
     out = {"tool_id": published.tool_id, "version": published.version, "status": row.status,
            "kind": published.kind, "check": verdict}
@@ -121,7 +170,8 @@ async def publish_hub_tool(
     """Create (or add a version to) a hub tool: validate the four files, store the version, run
     check.json once for real on the maker's balance. Live on pass; `failed` with the reason on
     fail — the version is kept so the maker can read what happened."""
-    return await _publish(body, request, caller, db, must_exist=False)
+    _refuse_end_user(request)
+    return await publish(body, caller, db, origin=call_request.origin(request), app=request.app)
 
 
 @app.put("/hub/tools/{tool_id}")
@@ -131,12 +181,8 @@ async def update_hub_tool(
 ) -> dict:
     """A new version of an existing tool of yours (the same body as POST). The newest live
     version serves by default; `<id>@N` pins an older one for 30 days after a newer one lands."""
-    base, _ = hub_app.split_id(tool_id)
-    if isinstance(body.manifest, dict) and body.manifest.get("name") != base.split(".", 1)[-1]:
-        raise HTTPException(status_code=422, detail={
-            "error": "manifest_invalid", "field": "name",
-            "rule": f"must be {base.split('.', 1)[-1]!r} to update {base!r}"})
-    return await _publish(body, request, caller, db, must_exist=True)
+    _refuse_end_user(request)
+    return await publish(body, caller, db, origin=call_request.origin(request), app=request.app, tool_id=tool_id)
 
 
 @app.get("/hub/tools/mine")
@@ -146,37 +192,7 @@ async def my_hub_tools(
     """Every version of the team's tools, newest first, each with its derived health and the
     tool's last-30-day numbers (runs by others, earned) so the dashboard list needs one call."""
     _require_hub(caller)
-    from datetime import timedelta
-    from sqlalchemy import func
-    from ..application.hub import health as hub_health
-    from ..models import HubRun
-    from ..timeutil import utcnow_naive
-    rows = (await db.execute(
-        select(HubTool).where(HubTool.org_id == caller.org_id)
-        .order_by(HubTool.tool_id, HubTool.version.desc()))).scalars().all()
-    since = utcnow_naive() - timedelta(days=30)
-    stats = {tid: {"runs_30d": int(n), "earned_30d_micro": int(e or 0)} for tid, n, e in (await db.execute(
-        select(HubRun.tool_id, func.count(HubRun.id), func.coalesce(func.sum(HubRun.price_micro), 0))
-        .where(HubRun.maker_org_id == caller.org_id, HubRun.caller_org_id != caller.org_id,
-               HubRun.version > 0, HubRun.started_at >= since).group_by(HubRun.tool_id))).all()}
-    newest: dict[str, dict] = {}
-    for r in rows:
-        newest.setdefault(r.tool_id, r.manifest)
-    # The price range belongs to the version callers get (the newest live one), not to a version
-    # waiting for review.
-    serving: dict[str, dict] = {}
-    for r in rows:
-        if r.status == "live":
-            serving.setdefault(r.tool_id, r.manifest)
-    ranges = await hub_app.price_ranges(db, serving)
-    listings = await hub_app.listings_of(db, list(newest))
-    out = []
-    for r in rows:
-        h = await hub_health.health_of(db, r.tool_id, r.version, r.check_result)
-        out.append({**hub_app.view(r, listings.get(r.tool_id)), "health": h.state, "fails_in_a_row": h.fails_in_a_row,
-                    "last_run_at": h.last_run_at, **hub_app.with_range(r.manifest, ranges.get(r.tool_id)),
-                    **stats.get(r.tool_id, {"runs_30d": 0, "earned_30d_micro": 0})})
-    return out
+    return await hub_app.mine(db, caller)
 
 
 @app.get("/hub/runs/{run_id}")
@@ -186,7 +202,7 @@ async def hub_run(
     """One finished run. The CALLER's team sees what it paid, the inputs, the trace and the
     output. The MAKER's team sees the run of its tool: inputs (secret inputs masked), the trace,
     the script's log lines and the failure's error body, never the caller's identity or the
-    output (docs/HUB-DECISIONS.md round 2 q7, round 5 q8, q10). Anyone else: 404."""
+    output. Anyone else: 404."""
     _require_hub(caller)
     from ..application.hub import health as hub_health
     from ..models import HubRun
@@ -258,7 +274,7 @@ async def get_hub_tool(
 
 class RunIn(PublishIn):
     """A dry run of a folder: the four files plus the inputs. Nothing is stored; every step is
-    real and charged to the maker (HUB-DECISIONS round 4 q10 / round 5 q2: `treg hub run .`)."""
+    real and charged to the maker (`treg hub run .`)."""
 
     inputs: dict[str, Any] = Field(default_factory=dict)
 
@@ -269,13 +285,14 @@ async def run_hub_folder(
     db: AsyncSession = Depends(get_session),
 ) -> Response:
     _require_hub(caller)
-    _require_can_register(caller)
+    _refuse_end_user(request)
+    require_can_register(caller)
     from ..application.call.service import create_call_context, execute_call
     from ..application.call.types import CallFailure, CallInput, CallerSnapshot
     from ..application.hub import limits as hub_limits
     from ..application.hub import runner as hub_runner
-    from .auth import _client_ip
-    from .call import _http_upstream_response, _translate_call_failure
+    from . import call_request
+    from .call import AnswerResponse, _translate_call_failure
 
     try:
         row = await hub_app.transient(db, org=caller.org, maker_email=caller.email,
@@ -285,17 +302,19 @@ async def run_hub_folder(
         raise HTTPException(status_code=422, detail={
             "error": "manifest_invalid", "field": exc.field, "rule": exc.rule}) from None
     payload = json.dumps(body.inputs).encode()
+    relayed, client, options = call_request.split(
+        (k, v) for k, v in request.headers.raw if k.lower() not in (b"content-length", b"content-type"))
     call_input = CallInput(
-        method="POST", raw_rest=f"{row.tool_id}@0",
-        raw_headers=tuple((k, v) for k, v in request.headers.raw if k.lower() not in (b"content-length", b"content-type")),
+        method="POST", raw_rest=f"{row.tool_id}@0", raw_headers=relayed,
         query_items=(), raw_query="", body=_Bytes(payload),
-        caller=CallerSnapshot.capture(caller), client_ip=_client_ip(request), catalog_only=False)
+        caller=CallerSnapshot.capture(caller), origin=call_request.origin(request), client=client,
+        options=options, catalog_only=False)
     context = create_call_context(call_input)
     await db.commit()
     try:
         with hub_limits.slot(caller.org_id):
             response, charged = await hub_runner.run_hub_tool(
-                context, row, payload, request.headers.get, request.app.state.http, execute_call,
+                context, row, payload, request.app.state.http, execute_call,
                 audit_client="hub-run")
     except hub_limits.TeamBusy as busy:
         raise HTTPException(status_code=429, detail={
@@ -303,7 +322,7 @@ async def run_hub_folder(
             "retry_after_s": hub_limits.RETRY_AFTER_S}) from None
     except CallFailure as exc:
         raise _translate_call_failure(exc) from exc
-    out = _http_upstream_response(response)
+    out = AnswerResponse(response)
     out.headers["X-Treg-Cost-Micro"] = str(charged)
     out.headers["X-Treg-Call-Id"] = context.call_ref
     return out
@@ -325,12 +344,13 @@ async def hub_tool_earnings(
     tool_id: str, days: int = 90, format: str = "json",
     caller: Caller = Depends(require_member), db: AsyncSession = Depends(get_session),
 ) -> Response:
-    """The seller's view (docs/HUB-DECISIONS.md round 3 q10, round 5 q9): per day, runs,
+    """The seller's view: per day, runs,
     successes, failures and what was earned, for one of the team's tools. Counts and amounts only;
     never who called. `format=csv` for a download."""
     _require_hub(caller)
     from datetime import timedelta
     from sqlalchemy import func
+    from ..application.hub import health as hub_health
     from ..models import HubRun
     from ..timeutil import utcnow_naive
     base, _ = hub_app.split_id(tool_id)
@@ -350,11 +370,11 @@ async def hub_tool_earnings(
         # would inflate the run count of a view that answers "what did this tool sell".
         .where(HubRun.tool_id == base, HubRun.maker_org_id == caller.org_id,
                HubRun.caller_org_id != caller.org_id,
-               HubRun.started_at >= since, HubRun.version > 0)
+               HubRun.started_at >= since, HubRun.version > 0, hub_health.counts_as_run())
         .group_by(day).order_by(day.desc()))).all()
     # avg_price_micro: what one successful run earned on average (earned / ok). With a variable
-    # price (per_unit, cost_plus) this is how the maker sees where the price lands
-    # (docs/hub-pricing-decisions.md round 2 q5). 0 on a day with no successful run.
+    # price (a script's ctx.charge lines) this is how the maker sees where the price lands.
+    # 0 on a day with no successful run.
     table = [{"day": str(d), "runs": int(n), "ok": int(ok or 0), "failed": int(bad or 0),
               "earned_micro": int(earned),
               "avg_price_micro": int(round(int(earned) / int(ok))) if int(ok or 0) else 0}
@@ -380,7 +400,7 @@ async def retire_hub_tool(
     """Retire every version of one of your team's tools: off the call road at once, the rows kept
     (earnings and run history stay readable)."""
     _require_hub(caller)
-    _require_can_register(caller)
+    require_can_register(caller)
     base, _ = hub_app.split_id(tool_id)
     n = await hub_app.retire(db, org_id=caller.org_id, tool_id=base)
     if n == 0:
@@ -391,7 +411,7 @@ async def retire_hub_tool(
 
 class PriceIn(BaseModel):
     """One PATCH, three knobs of the newest live version, none bumps the version: the seller's
-    price, and the two distribution switches (docs/hub-listing-decisions.md). At least one."""
+    price, and the two distribution switches. At least one."""
     model_config = ConfigDict(extra="forbid")
     price_usd: float | None = None
     listed: bool | None = None
@@ -406,7 +426,7 @@ async def set_hub_tool_price(
     """Change the seller's price and/or the listing switches of the newest live version; applies
     to later runs, no version bump. The reply carries exactly the fields that were set."""
     _require_hub(caller)
-    _require_can_register(caller)
+    require_can_register(caller)
     if body.price_usd is None and body.listed is None and body.public_log is None:
         raise HTTPException(status_code=422, detail={"error": "manifest_invalid", "field": "body",
                                                      "rule": "give price_usd, listed or public_log"})
@@ -467,7 +487,7 @@ async def hub_tool_health(
                      for r in runs]}
 
 
-# Listing review (docs/hub-listing-decisions.md round 2): a maker's `treg hub list` is a request;
+# Listing review: a maker's `treg hub list` is a request;
 # a superadmin approves or rejects it here. Only an approved tool is in catalog search.
 
 class ListingDecisionIn(BaseModel):

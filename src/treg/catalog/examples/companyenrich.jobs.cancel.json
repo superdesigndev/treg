@@ -1,0 +1,20 @@
+{
+  "id": "661638be-5541-47e6-a63a-24f2036d8462",
+  "kind": "company-enrichment",
+  "status": "completed",
+  "progress": {
+    "total": 1,
+    "pending": 0,
+    "running": 0,
+    "succeeded": 1,
+    "failed": 0,
+    "unknown": 0,
+    "cancelled": 0
+  },
+  "creditsCharged": 1,
+  "createdAt": "2026-12-03T12:09:22.85332Z",
+  "completedAt": "2026-12-03T12:09:24.791888Z",
+  "statusUrl": "https://api.companyenrich.com/v2/batches/661638be-5541-47e6-a63a-24f2036d8462",
+  "resultsUrl": "https://api.companyenrich.com/v2/companies/enrich/bulk/661638be-5541-47e6-a63a-24f2036d8462/results?sig=<signed-token-elided>",
+  "rawResultsUrl": "https://api.companyenrich.com/v2/batches/661638be-5541-47e6-a63a-24f2036d8462/results?sig=<signed-token-elided>"
+}

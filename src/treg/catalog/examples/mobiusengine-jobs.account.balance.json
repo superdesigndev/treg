@@ -1,0 +1,8 @@
+{
+  "mode": "wallet",
+  "currency": "USD",
+  "balance_usd": 100.0,
+  "balance_micro": 100,
+  "empty": false,
+  "add_funds": "https://jobs.arihaan.ai/pay-per-job"
+}

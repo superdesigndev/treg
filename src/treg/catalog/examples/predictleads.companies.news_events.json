@@ -1,22 +1,52 @@
 {
   "data": [
     {
-      "id": "d378cf5a-01b4-4f81-8f9d-64c38df3ca03",
+      "id": "f4cd6ee0-954f-4491-9a17-e0b34fe07e0c",
       "type": "news_event",
       "attributes": {
-        "summary": "Kraken International partners with Stripe, Inc..",
+        "summary": "Tempo and Stripe, Inc. form a post-quantum alliance to establish common security standards and aim to upgrade supporting infrastructure by Q1 '27.",
+        "headline": "Tempo partners with Stripe, Inc. in a post-quantum alliance on Dec 8th '26",
         "category": "partners_with",
-        "found_at": "2026-08-19T01:45:12Z",
-        "confidence": 0.9235,
-        "article_sentence": "By partnering with Stripe, a major player in online payment  …[truncated]",
+        "found_at": "2026-12-08T03:22:43Z",
+        "first_seen_at": "2026-12-08T05:50:18Z",
+        "confidence": 0.9991,
+        "article_sentence": "Tempo forms post-quantum alliance with Stripe, Coinbase, Uniswap.",
         "planning": false,
-        "location": "United States, Northern America, Americas",
-        "_truncated": "remaining fields omitted for brevity"
+        "amount": null,
+        "amount_normalized": null,
+        "assets": null,
+        "assets_tags": [],
+        "award": null,
+        "contact": null,
+        "division": null,
+        "effective_date": "2027-01-01",
+        "event": null,
+        "financing_type": null,
+        "financing_type_normalized": null,
+        "financing_type_tags": [],
+        "headcount": null,
+        "job_title": null,
+        "job_title_tags": [],
+        "location": null,
+        "location_data": [],
+        "product": null,
+        "product_data": {
+          "full_text": null,
+          "name": null,
+          "release_type": null,
+          "release_version": null,
+          "fuzzy_match": null
+        },
+        "product_tags": [],
+        "company1_importance": "high",
+        "company2_importance": "low",
+        "recognition": null,
+        "vulnerability": null
       },
       "relationships": {
         "company1": {
           "data": {
-            "id": "0653dbf3-4fd3-5c73-b41e-c8bb18bb0f3b",
+            "id": "5a299cc1-892d-54ea-83b7-28bc76d577ea",
             "type": "company"
           }
         },
@@ -28,7 +58,7 @@
         },
         "most_relevant_source": {
           "data": {
-            "id": "3c030944-6ea6-46c1-bbd6-1bf9b3557217",
+            "id": "c38ca1d6-6a47-4e07-93f1-789f923e0df8",
             "type": "news_article"
           }
         }
@@ -37,19 +67,22 @@
   ],
   "included": [
     {
-      "id": "0653dbf3-4fd3-5c73-b41e-c8bb18bb0f3b",
+      "id": "5a299cc1-892d-54ea-83b7-28bc76d577ea",
       "type": "company",
       "attributes": {
-        "domain": "kraken.com",
-        "company_name": "Kraken International"
+        "domain": "tempo.com",
+        "company_name": "Tempo",
+        "ticker": null
       }
     },
     "… 2 more items omitted"
   ],
   "meta": {
-    "schema_version": "3.1",
+    "schema_version": "3.3",
     "record_state": "active",
     "message_type": "ok",
-    "message": "You can try running the same query on any subsidiary company …[truncated]"
+    "message": "You can try running the same query on any subsidiary company …[truncated]",
+    "redirects_to_domain": null,
+    "parent_company_domain": null
   }
 }

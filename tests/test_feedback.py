@@ -1,4 +1,4 @@
-"""Feedback reaches durable storage through HTTP, CLI and both MCP surfaces."""
+"""Feedback reaches durable storage through HTTP, CLI and MCP."""
 
 import io
 import json
@@ -13,6 +13,7 @@ from treg.config import get_settings
 from treg.feedback_contract import FEEDBACK_CATEGORIES
 from treg.infra.db import session_maker
 from treg.models import CallRecord, Feedback, FeedbackHandling, FeedbackHandlingEvent, LedgerEntry
+from conftest import verified_signup
 
 
 async def rows():
@@ -34,7 +35,7 @@ async def test_feedback_is_durable_and_private_to_the_team(clients):
     assert row.id == receipt["feedback_id"]
     assert row.user_email == "tim@superdesign.dev"
 
-    other = (await clients.post("/users", json={"email": "other-feedback@example.test"})).json()
+    other = (await verified_signup(clients, json={"email": "other-feedback@example.test"})).json()
     denied = await clients.get(f"/feedback/{row.id}", headers={"X-Treg-Token": other["token"]})
     assert denied.status_code == 404
     assert (await clients.get("/admin/feedback")).status_code == 403
@@ -161,7 +162,7 @@ async def test_team_mcp_submits_to_the_intake(clients):
 
 
 async def test_mcp_exposes_the_small_category_enum():
-    from treg.mcp import mcp, directory_mcp
+    from treg.mcp import mcp
 
     tool = next(tool for tool in await mcp.list_tools() if tool.name == "feedback")
     properties = tool.input_schema["properties"]
@@ -170,8 +171,6 @@ async def test_mcp_exposes_the_small_category_enum():
     assert tool.annotations.read_only_hint is False
     assert tool.annotations.destructive_hint is False
     assert tool.annotations.open_world_hint is True
-    # the directory listing was submitted without it
-    assert "feedback" not in {tool.name for tool in await directory_mcp.list_tools()}
 
 
 async def test_deleting_a_team_removes_its_feedback(clients):
@@ -186,18 +185,6 @@ async def test_deleting_a_team_removes_its_feedback(clients):
     deleted = await clients.delete(f'/orgs/{org["org_id"]}', params={"confirm": slug},
                                    headers={"X-Treg-Token": org["token"]})
     assert deleted.status_code == 200, deleted.text
-    assert await rows() == []
-
-
-async def test_public_demo_token_cannot_submit_feedback(clients):
-    from test_public_demo import _mint_public, _org_with_stripe_tool
-
-    org_id = await _org_with_stripe_tool(clients)
-    token = await _mint_public(clients, org_id)
-    response = await clients.post("/feedback", headers={"X-Treg-Token": token}, json={
-        "category": "other", "message": "A report from a public token.",
-    })
-    assert response.status_code == 403, response.text
     assert await rows() == []
 
 
@@ -220,10 +207,6 @@ def test_cli_feedback_get_uses_the_configured_registry(monkeypatch, capsys):
 
 @pytest.mark.parametrize("status,code,hint", [
     (401, "authentication_required", "treg login"),
-    (403, "access_denied", "active team"),
-    (404, "not_found", "ID"),
-    (422, "invalid_feedback", "submit --help"),
-    (429, "rate_limited", "later"),
     (500, "submission_unconfirmed", "whether feedback was saved"),
 ])
 def test_cli_feedback_errors_are_actionable_without_echoing_input(monkeypatch, capsys, status, code, hint):

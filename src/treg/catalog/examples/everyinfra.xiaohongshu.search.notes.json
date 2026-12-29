@@ -1,0 +1,30 @@
+{
+  "platform": "xiaohongshu",
+  "action": "search",
+  "count": 18,
+  "pagination": {
+    "page": 1,
+    "has_more": true,
+    "stop_reason": null
+  },
+  "next_page_token": "example-page-token",
+  "results": [
+    {
+      "id": "1000000000000000000",
+      "title": "Example post",
+      "text": "Example post",
+      "like_count": 921,
+      "collect_count": 788,
+      "comment_count": 13,
+      "share_count": 213,
+      "posted_at": "2026-10-14T12:01:11+00:00",
+      "is_video": false,
+      "duration_sec": null,
+      "platform": "xiaohongshu",
+      "is_goods_note": false,
+      "is_cooperation_note": false,
+      "updated_at": "2026-10-29T18:09:54+00:00",
+      "duration_seconds": null
+    }
+  ]
+}

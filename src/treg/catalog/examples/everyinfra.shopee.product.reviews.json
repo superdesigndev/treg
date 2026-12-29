@@ -1,0 +1,26 @@
+{
+  "platform": "shopee",
+  "action": "reviews",
+  "count": 20,
+  "pagination": {
+    "page": 1,
+    "has_more": true,
+    "stop_reason": null
+  },
+  "next_page_token": "example-page-token",
+  "results": [
+    {
+      "review_id": "123456",
+      "item_id": 123456,
+      "rating": 5,
+      "posted_at": "2026-12-23T01:49:22+00:00",
+      "sku_id": "123456",
+      "variant": "Example variant",
+      "is_anonymous": true,
+      "is_verified_purchase": true,
+      "country": "sg",
+      "platform": "shopee",
+      "rating_scale": 5
+    }
+  ]
+}

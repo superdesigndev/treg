@@ -13,12 +13,13 @@ pricing_url: https://www.justoneapi.com/
 # business result in `code` (0 = success); only a code-0 response is billed, so a body
 # with any other code is a vendor-side failure that must not settle. Endpoints may still
 # override it; this is the default for those that do not state one.
-expect: {json_path: code, equals: 0}
+defaults:
+  expect: {path: response.code, op: equals, value: 0}
+  provenance: {source: rate_card_api, source_url: 'https://www.justoneapi.com/', checked: '2026-07-28', confidence: documented}
 
 endpoints:
   - id: justoneapi.tiktok.user.profile
     capability: tiktok.user.profile
-    platform: tiktok
     scope: any_account
     method: GET
     path: /api/tiktok/get-user-detail/v1
@@ -31,8 +32,13 @@ endpoints:
       note: "one of uniqueId | secUid; uniqueId preferred. secUid in the response is the key needed by tiktok.user.videos."
     test_request:
       queryParams: {uniqueId: "tiktok"}
-    cost: {type: per_success, value: 0.1, currency: CNY, per: 1, unit: call, source: rate_card_api, source_url: 'https://www.justoneapi.com/', checked: '2026-07-28', confidence: documented, note: billed only on success (code 0); errors free — dashboard price export 2026-07-28}
-    expect: {json_path: code, equals: 0}
+    price:
+      value: '0.1'
+      currency: CNY
+      per: 1
+      unit: call
+      note: billed only on success (code 0); errors free — dashboard price export 2026-07-28
+    miss: {when: {path: response.data.userInfo.user.uniqueId, op: absent}}
     verified: 2026-07-28
     added: '2026-07-28'
     example_response: examples/justoneapi.tiktok.user.profile.json
@@ -40,7 +46,7 @@ endpoints:
 
   - id: justoneapi.tiktok.user.videos
     capability: tiktok.user.videos
-    platform: tiktok
+    people_data: true
     scope: any_account
     method: GET
     path: /api/tiktok/get-user-post/v1
@@ -53,8 +59,13 @@ endpoints:
         sort: {type: string, required: false, note: "LATEST (default) | MOST_POPULAR", example: "LATEST"}
     test_request:
       queryParams: {secUid: "MS4wLjABAAAAv7iSuuXDJGDvJkmH_vz1qkDZYo1apxgzaxdBSeIuPiM", cursor: "0"}
-    cost: {type: per_success, value: 0.1, currency: CNY, per: 1, unit: call, source: rate_card_api, source_url: 'https://www.justoneapi.com/', checked: '2026-07-28', confidence: documented, note: billed only on success (code 0); errors free — dashboard price export 2026-07-28}
-    expect: {json_path: code, equals: 0}
+    price:
+      value: '0.1'
+      currency: CNY
+      per: 1
+      unit: call
+      note: billed only on success (code 0); errors free — dashboard price export 2026-07-28
+    miss: {when: [{path: response.data.aweme_list, op: present}, {path: response.data.aweme_list, op: empty}]}
     verified: 2026-07-28
     added: '2026-07-28'
     example_response: examples/justoneapi.tiktok.user.videos.json
@@ -62,7 +73,6 @@ endpoints:
 
   - id: justoneapi.tiktok.video.detail
     capability: tiktok.video.detail
-    platform: tiktok
     scope: any_account
     method: GET
     path: /api/tiktok/get-post-detail/v1
@@ -73,8 +83,13 @@ endpoints:
         postId: {type: string, required: true, note: "numeric id from the video URL (/video/<postId>)", example: "7666214645006421278"}
     test_request:
       queryParams: {postId: "7666214645006421278"}
-    cost: {type: per_success, value: 0.1, currency: CNY, per: 1, unit: call, source: rate_card_api, source_url: 'https://www.justoneapi.com/', checked: '2026-07-28', confidence: documented, note: billed only on success (code 0); errors free — dashboard price export 2026-07-28}
-    expect: {json_path: code, equals: 0}
+    price:
+      value: '0.1'
+      currency: CNY
+      per: 1
+      unit: call
+      note: billed only on success (code 0); errors free — dashboard price export 2026-07-28
+    miss: {when: {path: response.data.itemInfo.itemStruct, op: absent}}
     verified: 2026-07-28
     added: '2026-07-28'
     example_response: examples/justoneapi.tiktok.video.detail.json
@@ -82,7 +97,6 @@ endpoints:
 
   - id: justoneapi.tiktok.video.comments
     capability: tiktok.video.comments
-    platform: tiktok
     scope: any_account
     method: GET
     path: /api/tiktok/get-post-comment/v1
@@ -95,8 +109,13 @@ endpoints:
       note: "page size is fixed by the provider; only the cursor advances"
     test_request:
       queryParams: {awemeId: "7666214645006421278", cursor: "0"}
-    cost: {type: per_success, value: 0.1, currency: CNY, per: 1, unit: call, source: rate_card_api, source_url: 'https://www.justoneapi.com/', checked: '2026-07-28', confidence: documented, note: billed only on success (code 0); errors free — dashboard price export 2026-07-28}
-    expect: {json_path: code, equals: 0}
+    price:
+      value: '0.1'
+      currency: CNY
+      per: 1
+      unit: call
+      note: billed only on success (code 0); errors free — dashboard price export 2026-07-28
+    miss: {when: [{path: response.data.comments, op: present}, {path: response.data.comments, op: empty}]}
     verified: 2026-07-28
     added: '2026-07-28'
     example_response: examples/justoneapi.tiktok.video.comments.json
@@ -104,7 +123,6 @@ endpoints:
 
   - id: justoneapi.tiktok.search.videos
     capability: tiktok.search.videos
-    platform: tiktok
     scope: any_account
     method: GET
     path: /api/tiktok/search-post/v1
@@ -119,8 +137,17 @@ endpoints:
         region: {type: string, required: false, note: "ISO 3166-1 alpha-2, default US", example: "US"}
     test_request:
       queryParams: {keyword: "coffee", offset: 0, region: "US"}
-    cost: {type: per_success, value: 0.1, currency: CNY, per: 1, unit: call, source: rate_card_api, source_url: 'https://www.justoneapi.com/', checked: '2026-07-28', confidence: documented, note: billed only on success (code 0); errors free — dashboard price export 2026-07-28}
-    expect: {json_path: code, equals: 0}
+    price:
+      value: '0.1'
+      currency: CNY
+      per: 1
+      unit: call
+      note: billed only on success (code 0); errors free — dashboard price export 2026-07-28
+    # TikTok search can return hits in search_item_list alongside an empty aweme_list.
+    miss:
+      when:
+        - {any: [{path: response.data.search_item_list, op: absent}, {path: response.data.search_item_list, op: empty}]}
+        - {any: [{path: response.data.aweme_list, op: absent}, {path: response.data.aweme_list, op: empty}]}
     verified: 2026-07-28
     added: '2026-07-28'
     example_response: examples/justoneapi.tiktok.search.videos.json
@@ -128,7 +155,6 @@ endpoints:
 
   - id: justoneapi.xiaohongshu.search.notes
     capability: xiaohongshu.search.notes
-    platform: xiaohongshu
     scope: any_account
     method: GET
     path: /api/xiaohongshu/search-note/v4
@@ -145,8 +171,12 @@ endpoints:
         timeFilter: {type: string, required: false, note: "ALL (default) | ONE_DAY | ONE_WEEK | HALF_YEAR"}
     test_request:
       queryParams: {keyword: "咖啡", page: 1}
-    cost: {type: per_success, value: 0.2, currency: CNY, per: 1, unit: call, source: rate_card_api, source_url: 'https://www.justoneapi.com/', checked: '2026-07-28', confidence: documented, note: billed only on success (code 0); errors free — dashboard price export 2026-07-28}
-    expect: {json_path: code, equals: 0}
+    price:
+      value: '0.2'
+      currency: CNY
+      per: 1
+      unit: call
+      note: billed only on success (code 0); errors free — dashboard price export 2026-07-28
     verified: 2026-07-28
     added: '2026-07-28'
     example_response: examples/justoneapi.xiaohongshu.search.notes.json
@@ -154,7 +184,7 @@ endpoints:
 
   - id: justoneapi.xiaohongshu.note.detail
     capability: xiaohongshu.note.detail
-    platform: xiaohongshu
+    people_data: true
     scope: any_account
     method: GET
     path: /api/xiaohongshu/get-note-detail/v1
@@ -166,8 +196,12 @@ endpoints:
       note: "v1 handles image and video notes; the separate /get-note-detail/v6 covers video notes only"
     test_request:
       queryParams: {noteId: "6a66f1df000000001101bf73"}
-    cost: {type: per_success, value: 0.15, currency: CNY, per: 1, unit: call, source: rate_card_api, source_url: 'https://www.justoneapi.com/', checked: '2026-07-28', confidence: documented, note: billed only on success (code 0); errors free — dashboard price export 2026-07-28}
-    expect: {json_path: code, equals: 0}
+    price:
+      value: '0.15'
+      currency: CNY
+      per: 1
+      unit: call
+      note: billed only on success (code 0); errors free — dashboard price export 2026-07-28
     verified: 2026-07-28
     added: '2026-07-28'
     example_response: examples/justoneapi.xiaohongshu.note.detail.json
@@ -175,7 +209,6 @@ endpoints:
 
   - id: justoneapi.xiaohongshu.user.notes
     capability: xiaohongshu.user.notes
-    platform: xiaohongshu
     scope: any_account
     method: GET
     path: /api/xiaohongshu/get-user-note-list/v4
@@ -187,8 +220,13 @@ endpoints:
         lastCursor: {type: string, required: false, note: "cursor of the last note on the previous page"}
     test_request:
       queryParams: {userId: "60ab2a7c000000000100934a"}
-    cost: {type: per_success, value: 0.15, currency: CNY, per: 1, unit: call, source: rate_card_api, source_url: 'https://www.justoneapi.com/', checked: '2026-07-28', confidence: documented, note: billed only on success (code 0); errors free — dashboard price export 2026-07-28}
-    expect: {json_path: code, equals: 0}
+    price:
+      value: '0.15'
+      currency: CNY
+      per: 1
+      unit: call
+      note: billed only on success (code 0); errors free — dashboard price export 2026-07-28
+    miss: {when: [{path: response.data.notes, op: present}, {path: response.data.notes, op: empty}]}
     verified: 2026-07-28
     added: '2026-07-28'
     example_response: examples/justoneapi.xiaohongshu.user.notes.json
@@ -196,7 +234,6 @@ endpoints:
 
   - id: justoneapi.instagram.user.profile
     capability: instagram.user.profile
-    platform: instagram
     scope: any_account
     method: GET
     path: /api/instagram/get-user-detail/v2
@@ -207,8 +244,13 @@ endpoints:
         username: {type: string, required: true, example: "instagram"}
     test_request:
       queryParams: {username: "instagram"}
-    cost: {type: per_success, value: 0.1, currency: CNY, per: 1, unit: call, source: rate_card_api, source_url: 'https://www.justoneapi.com/', checked: '2026-07-28', confidence: documented, note: billed only on success (code 0); errors free — dashboard price export 2026-07-28}
-    expect: {json_path: code, equals: 0}
+    price:
+      value: '0.1'
+      currency: CNY
+      per: 1
+      unit: call
+      note: billed only on success (code 0); errors free — dashboard price export 2026-07-28
+    miss: {when: {path: response.data.username, op: absent}}
     verified: 2026-07-28
     added: '2026-07-28'
     example_response: examples/justoneapi.instagram.user.profile.json
@@ -216,7 +258,6 @@ endpoints:
 
   - id: justoneapi.instagram.user.posts
     capability: instagram.user.posts
-    platform: instagram
     scope: any_account
     method: GET
     path: /api/instagram/get-user-posts/v1
@@ -228,8 +269,13 @@ endpoints:
         paginationToken: {type: string, required: false, note: "token returned by the previous page"}
     test_request:
       queryParams: {username: "instagram"}
-    cost: {type: per_success, value: 0.1, currency: CNY, per: 1, unit: call, source: rate_card_api, source_url: 'https://www.justoneapi.com/', checked: '2026-07-28', confidence: documented, note: billed only on success (code 0); errors free — dashboard price export 2026-07-28}
-    expect: {json_path: code, equals: 0}
+    price:
+      value: '0.1'
+      currency: CNY
+      per: 1
+      unit: call
+      note: billed only on success (code 0); errors free — dashboard price export 2026-07-28
+    miss: {when: {any: [{path: response.data.data.items, op: absent}, {path: response.data.data.items, op: empty}]}}
     verified: 2026-07-28
     added: '2026-07-28'
     example_response: examples/justoneapi.instagram.user.posts.json
@@ -237,7 +283,6 @@ endpoints:
 
   - id: justoneapi.youtube.video.detail
     capability: youtube.video.detail
-    platform: youtube
     scope: any_account
     method: GET
     path: /api/youtube/get-video-detail/v1
@@ -248,8 +293,13 @@ endpoints:
         videoId: {type: string, required: true, note: "the v= id from the watch URL", example: "jNQXAC9IVRw"}
     test_request:
       queryParams: {videoId: "jNQXAC9IVRw"}
-    cost: {type: per_success, value: 0.1, currency: CNY, per: 1, unit: call, source: rate_card_api, source_url: 'https://www.justoneapi.com/', checked: '2026-07-28', confidence: documented, note: billed only on success (code 0); errors free — dashboard price export 2026-07-28}
-    expect: {json_path: code, equals: 0}
+    price:
+      value: '0.1'
+      currency: CNY
+      per: 1
+      unit: call
+      note: billed only on success (code 0); errors free — dashboard price export 2026-07-28
+    miss: {when: {path: response.data.videoDetails, op: absent}}
     verified: 2026-07-28
     added: '2026-07-28'
     example_response: examples/justoneapi.youtube.video.detail.json
@@ -257,7 +307,6 @@ endpoints:
 
   - id: justoneapi.weibo.user.profile
     capability: weibo.user.profile
-    platform: weibo
     scope: any_account
     method: GET
     path: /api/weibo/get-user-detail/v3
@@ -268,8 +317,12 @@ endpoints:
         uid: {type: string, required: true, note: "numeric Weibo user id (from weibo.com/u/<uid>)", example: "2803301701"}
     test_request:
       queryParams: {uid: "2803301701"}
-    cost: {type: per_success, value: 0.1, currency: CNY, per: 1, unit: call, source: rate_card_api, source_url: 'https://www.justoneapi.com/', checked: '2026-07-28', confidence: documented, note: billed only on success (code 0); errors free — dashboard price export 2026-07-28}
-    expect: {json_path: code, equals: 0}
+    price:
+      value: '0.1'
+      currency: CNY
+      per: 1
+      unit: call
+      note: billed only on success (code 0); errors free — dashboard price export 2026-07-28
     verified: 2026-07-28
     added: '2026-07-28'
     example_response: examples/justoneapi.weibo.user.profile.json

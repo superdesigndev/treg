@@ -1,4 +1,5 @@
 """Private, content-addressed object storage. SDK imports stay inside the server factory."""
+from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 import hashlib
@@ -13,6 +14,15 @@ class ObjectInfo:
 
 
 R2_ENDPOINT_RE = re.compile(r"https://[0-9a-f]{32}(?:\.(?:eu|fedramp))?\.r2\.cloudflarestorage\.com")
+_BUCKET_RE = re.compile(r"[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]")
+
+
+def configured(settings) -> bool:
+    """Whether the `archive_object_store_*` settings name a usable R2 bucket and credentials."""
+    return bool(R2_ENDPOINT_RE.fullmatch(settings.archive_object_store_endpoint)
+                and _BUCKET_RE.fullmatch(settings.archive_object_store_bucket)
+                and settings.archive_object_store_access_key_id
+                and settings.archive_object_store_secret_access_key)
 
 
 class ObjectStore(Protocol):
@@ -26,6 +36,20 @@ class NamedObjectStore(Protocol):
     """Objects a caller finds by a name it derives, not by their content (find's card vectors)."""
     async def put_named(self, name: str, body: bytes) -> None: ...
     async def get_named(self, name: str) -> bytes | None: ...
+
+
+_PART_BYTES = 8 * 1024 * 1024
+_RANGE_BYTES = 4 * 1024 * 1024
+
+
+class StreamedObjectStore(Protocol):
+    """Named objects too large to buffer whole (`treg host` media): read as a stream, deleted by name."""
+    async def put_named(self, name: str, body: bytes) -> None: ...
+    async def get_named(self, name: str) -> bytes | None: ...
+    async def put_named_stream(self, name: str, chunks: AsyncIterator[bytes], size: int) -> None: ...
+    async def open_named_range(self, name: str, start: int, end: int) -> tuple[int, AsyncIterator[bytes]] | None: ...
+    async def open_named(self, name: str) -> tuple[int, AsyncIterator[bytes]] | None: ...
+    async def delete_named(self, name: str) -> None: ...
 
 
 # A named object: `<namespace>/<slug>/<sha256 hex>`, built by treg from a slug and a digest, never
@@ -48,8 +72,9 @@ def _key(content_hash: str) -> str:
 
 class ObjectStoreError(ValueError):
     """A bounded, credential-free reason at the SDK boundary."""
-    def __init__(self, reason: str, *, exception_type: str | None = None):
+    def __init__(self, reason: str, *, exception_type: str | None = None, status: int | None = None):
         self.reason = reason
+        self.status = status
         self.exception_type = exception_type
         super().__init__(reason)
 
@@ -60,7 +85,7 @@ _FAILURE_REASONS = frozenset({"not_found", "timeout", "permission_denied", "hash
 # obstore 0.11 GenericError has no status attribute. Match only its transport prefix, never a
 # bare number or provider response body. The SDK exception text must not leave this boundary.
 _HTTP_STATUS = re.compile(
-    r"^Generic S3 error: Error performing (?:PUT|GET|HEAD) \S+ in [^\r\n]+?"
+    r"^Generic S3 error: Error performing (?:PUT|POST|GET|HEAD) \S+ in [^\r\n]+?"
     r" - Server returned non-2xx status code: ([0-9]{3})\b")
 
 
@@ -81,8 +106,9 @@ def exception_name(exc: Exception) -> str:
 
 
 class R2ObjectStore:
-    def __init__(self, client, max_body_bytes: int, *, auth_errors=(), status_errors=()):
+    def __init__(self, client, max_body_bytes: int, *, multipart_client=None, auth_errors=(), status_errors=()):
         self._client, self._max_bytes = client, max_body_bytes
+        self._multipart_client = multipart_client or client
         self._auth_errors = (PermissionError, *auth_errors)
         self._status_errors = status_errors
 
@@ -154,8 +180,102 @@ class R2ObjectStore:
     async def get_named(self, name: str) -> bytes | None:
         return await self._get(_named_key(name))
 
+    async def put_named_stream(self, name: str, chunks: AsyncIterator[bytes], size: int) -> None:
+        """Upload one bounded part at a time. Never publish a successful prefix."""
+        key = _named_key(name)
+        if not 0 < size <= self._max_bytes:
+            raise ObjectStoreError("too_large")
+
+        async def checked():
+            total = 0
+            async for chunk in chunks:
+                total += len(chunk)
+                if total > size:
+                    raise ObjectStoreError("size_mismatch")
+                yield chunk
+            if total != size:
+                raise ObjectStoreError("size_mismatch")
+
+        if size <= _PART_BYTES:
+            await self._put(key, b"".join([chunk async for chunk in checked()]))
+            return
+        try:
+            await self._multipart_client.put_async(
+                key, checked(), attributes={"Content-Type": "application/octet-stream"},
+                use_multipart=True, chunk_size=_PART_BYTES, max_concurrency=1)
+        except Exception as exc:  # noqa: BLE001 - sanitize SDK errors
+            raise self._failure(exc) from None
+
+    async def open_named_range(self, name: str, start: int, end: int) -> tuple[int, AsyncIterator[bytes]] | None:
+        """Full object size and [start, end). Finish each GET before waiting on the downstream."""
+        key = _named_key(name)
+        if not 0 <= start < end <= self._max_bytes:
+            raise ValueError("invalid object range")
+
+        async def read(offset: int):
+            stop = min(offset + _RANGE_BYTES, end)
+            result = await self._client.get_async(key, options={"range": (offset, stop)})
+            size = int(result.meta["size"])
+            if size > self._max_bytes:
+                raise ObjectStoreError("too_large")
+            part = bytes(await result.bytes_async())
+            if len(part) != stop - offset:
+                raise ObjectStoreError("size_mismatch")
+            return size, part
+
+        try:
+            size, first = await read(start)
+        except FileNotFoundError:
+            return None
+        except ObjectStoreError:
+            raise
+        except Exception as exc:  # noqa: BLE001 - sanitize SDK errors
+            raise self._failure(exc) from None
+
+        async def chunks():
+            yield first
+            for offset in range(start + _RANGE_BYTES, end, _RANGE_BYTES):
+                try:
+                    _, part = await read(offset)
+                except Exception as exc:  # noqa: BLE001 - sanitize SDK errors
+                    raise self._failure(exc) from None
+                yield part
+        return size, chunks()
+
+    async def open_named(self, name: str, *, chunk_size: int = 1024 * 1024) -> tuple[int, AsyncIterator[bytes]] | None:
+        """The object's size and a stream of its bytes, or None when it is missing. A failure
+        mid-stream raises ObjectStoreError, so the caller's response is cut rather than padded."""
+        key = _named_key(name)
+        try:
+            result = await self._client.get_async(key)
+        except FileNotFoundError:
+            return None
+        except Exception as exc:  # noqa: BLE001 - wrap every storage failure; from None keeps keys out
+            raise self._failure(exc) from None
+        size = int(result.meta["size"])
+        if size > self._max_bytes:
+            raise ObjectStoreError("too_large")
+
+        async def chunks() -> AsyncIterator[bytes]:
+            try:
+                async for chunk in result.stream(min_chunk_size=chunk_size):
+                    yield bytes(chunk)
+            except Exception as exc:  # noqa: BLE001 - wrap every storage failure; from None keeps keys out
+                raise self._failure(exc) from None
+        return size, chunks()
+
+    async def delete_named(self, name: str) -> None:
+        """A missing object is already deleted, not an error."""
+        key = _named_key(name)
+        try:
+            await self._client.delete_async(key)
+        except FileNotFoundError:
+            return
+        except Exception as exc:  # noqa: BLE001 - wrap every storage failure; from None keeps keys out
+            raise self._failure(exc) from None
+
     def _failure(self, exc):
-        reason = failure_reason(exc)
+        reason, status = failure_reason(exc), None
         if isinstance(exc, self._auth_errors):
             reason = "permission_denied"
         elif isinstance(exc, self._status_errors):
@@ -166,27 +286,36 @@ class R2ObjectStore:
                     reason = "rate_limited"
                 elif 500 <= status < 600:
                     reason = "upstream_error"
-        return ObjectStoreError(reason, exception_type=type(exc).__name__)
+        return ObjectStoreError(reason, exception_type=type(exc).__name__, status=status)
+
+
+def build_r2(settings, *, max_body_bytes: int, timeout_s: float) -> R2ObjectStore:
+    """A store on the archive's bucket and credentials. `timeout_s` bounds a whole request,
+    body transfer included."""
+    from obstore.exceptions import GenericError, PermissionDeniedError, UnauthenticatedError
+    from obstore.store import S3Store
+
+    def client(**checksum):
+        return S3Store(
+            settings.archive_object_store_bucket,
+            config={
+                "endpoint": settings.archive_object_store_endpoint, "region": "auto",
+                "access_key_id": settings.archive_object_store_access_key_id,
+                "secret_access_key": settings.archive_object_store_secret_access_key,
+                **checksum,
+            },
+            client_options={"timeout": f"{timeout_s}s", "connect_timeout": f"{timeout_s}s"},
+            retry_config={"max_retries": 0})
+
+    # R2 answers 501 to UploadPart with x-amz-checksum-sha256. The signed x-amz-content-sha256
+    # still covers every part.
+    return R2ObjectStore(client(checksum_algorithm="SHA256"), max_body_bytes, multipart_client=client(),
+                         auth_errors=(PermissionDeniedError, UnauthenticatedError), status_errors=(GenericError,))
 
 
 @asynccontextmanager
 async def open_r2(settings):
-    from obstore.exceptions import GenericError, PermissionDeniedError, UnauthenticatedError
-    from obstore.store import S3Store
-
-    transport_timeout = max(settings.archive_r2_timeout_s, settings.archive_r2_read_timeout_s)
-    client = S3Store(
-        settings.archive_object_store_bucket,
-        config={
-            "endpoint": settings.archive_object_store_endpoint, "region": "auto",
-            "access_key_id": settings.archive_object_store_access_key_id,
-            "secret_access_key": settings.archive_object_store_secret_access_key,
-            "checksum_algorithm": "SHA256",
-        },
-        client_options={"timeout": f"{transport_timeout}s",
-                        "connect_timeout": f"{transport_timeout}s"},
-        retry_config={"max_retries": 0})
     # One shared Rust HTTP pool for the lifespan. S3Store has no explicit close operation;
     # dropping the store after archive drains releases its client and pool.
-    yield R2ObjectStore(client, settings.archive_max_body_bytes,
-                        auth_errors=(PermissionDeniedError, UnauthenticatedError), status_errors=(GenericError,))
+    yield build_r2(settings, max_body_bytes=settings.archive_max_body_bytes,
+                   timeout_s=max(settings.archive_r2_timeout_s, settings.archive_r2_read_timeout_s))

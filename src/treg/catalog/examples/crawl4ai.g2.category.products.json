@@ -1,0 +1,69 @@
+{
+  "data": {
+    "meta": {
+      "blocked": [],
+      "elapsed_ms": 0,
+      "from_cache": true,
+      "llm_calls": 0,
+      "pages_fetched": 0,
+      "partial": false,
+      "warnings": [
+        "module: g2-category: crm · g2_score · 15 products"
+      ]
+    },
+    "recipe": "g2-category",
+    "usage": {
+      "boxes": [
+        "gate"
+      ],
+      "cache": "hit",
+      "engine": "recipe",
+      "lines": [
+        {
+          "about": "the call",
+          "boxes": [
+            "gate"
+          ],
+          "cache": "miss",
+          "call": "recipes",
+          "engine": "gate",
+          "units": 1
+        }
+      ],
+      "units": 1
+    },
+    "version": 1
+  },
+  "request_id": "req_c8b72741175b1d5e",
+  "took_ms": 1,
+  "tool": "g2-category",
+  "usage": {
+    "credits": 0.15
+  },
+  "rows": [
+    {
+      "currency": "USD",
+      "image": "https://images.g2crowd.com/uploads/product/image/thumb/thumb_c7667c650c352acba4bfca38ee89457b/salesforce-sales-cloud.png",
+      "name": "Salesforce Sales Cloud",
+      "position": 1,
+      "price_high": 500.0,
+      "price_low": 25.0,
+      "rating": 4.4,
+      "review_count": 27719,
+      "slug": "salesforce-sales-cloud",
+      "url": "https://www.g2.com/products/salesforce-sales-cloud/reviews"
+    },
+    {
+      "currency": "USD",
+      "image": "https://images.g2crowd.com/uploads/product/image/thumb/thumb_92f791c125019514c13f2138425a640b/hubspot-sales-hub.png",
+      "name": "HubSpot Sales Hub",
+      "position": 2,
+      "price_high": 150.0,
+      "price_low": 15.0,
+      "rating": 4.4,
+      "review_count": 14450,
+      "slug": "hubspot-sales-hub",
+      "url": "https://www.g2.com/products/hubspot-sales-hub/reviews"
+    }
+  ]
+}

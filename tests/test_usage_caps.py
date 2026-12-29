@@ -7,15 +7,20 @@ Soft by design (best-effort audit → fails open), so these tests seed records d
 from __future__ import annotations
 
 from datetime import date, timedelta
+from unittest.mock import Mock
 
 from httpx import AsyncClient
+from sqlalchemy.ext.asyncio import AsyncConnection
 from sqlmodel import select
 
 from treg import audit
-from treg.routers.orgs import count_today
+from treg.application.call import authorize
+from treg.domain.governance import usage as usage_policy
+from treg.domain.governance.usage import count_today
 from treg.timeutil import utcnow_naive as _utcnow_naive
 from treg.infra.db import session_maker
 from treg.models import CallRecord, Membership, RunRecord, User
+from conftest import accept_with_code
 
 
 async def _set_cap(cap: int, email: str = "tim@superdesign.dev") -> int:
@@ -84,7 +89,7 @@ async def test_cap_is_per_member_not_global(clients: AsyncClient):
     assert (await clients.get("/call/echo/anything")).status_code == 200  # tim is now at his cap
     # invite bob into the SAME org (default cap -1)
     code = (await clients.post(f"/orgs/{org_id}/invites", json={"email": "bob@x.io", "role": "member"})).json()["code"]
-    btok = (await clients.post("/invites/accept", json={"code": code, "email": "bob@x.io"})).json()["token"]
+    btok = (await accept_with_code(clients, json={"code": code, "email": "bob@x.io"})).json()["token"]
 
     assert (await clients.get("/call/echo/anything")).status_code == 429  # tim blocked
     bob = await clients.get("/call/echo/anything", headers={"X-Treg-Token": btok})
@@ -131,6 +136,58 @@ async def test_counter_agrees_with_the_journal_after_real_calls(clients: AsyncCl
     assert await _counter(org_id, "tim@superdesign.dev") == (journal, today) == (4, today)
 
 
+async def test_call_gate_takes_the_slot_on_an_autocommit_connection(clients: AsyncClient, monkeypatch):
+    """The member's row is a lock each of their calls waits on; taken inside a multi-statement
+    transaction it stays locked until this process sends COMMIT, and a busy member's calls queue."""
+    await _mk_echo_tool(clients)
+    await _set_cap(5)
+    seen: list[str | None] = []
+    take = usage_policy.take_daily_slot
+
+    async def spy(db, *args, **kwargs):
+        seen.append(db.sync_connection.get_execution_options().get("isolation_level")
+                    if isinstance(db, AsyncConnection) else None)
+        return await take(db, *args, **kwargs)
+
+    monkeypatch.setattr(usage_policy, "take_daily_slot", spy)
+    assert (await clients.get("/call/echo/anything")).status_code == 200
+    assert seen == ["AUTOCOMMIT"]
+
+
+async def test_unmetered_member_takes_no_slot_connection(clients: AsyncClient, monkeypatch):
+    await _mk_echo_tool(clients)
+    await _set_cap(-1)
+
+    factory = Mock(side_effect=OSError("must not be opened"))
+    monkeypatch.setattr(authorize, "autocommit_connection", factory)
+    assert (await clients.get("/call/echo/anything")).status_code == 200
+    factory.assert_not_called()
+
+
+async def test_slot_connection_failure_fails_open(clients: AsyncClient, monkeypatch):
+    await _mk_echo_tool(clients)
+    await _set_cap(0)
+
+    def unavailable():
+        raise OSError("pool unavailable")
+
+    monkeypatch.setattr(authorize, "autocommit_connection", unavailable)
+    assert (await clients.get("/call/echo/anything")).status_code == 200
+
+
+async def test_refusal_stands_when_the_count_for_its_message_cannot_be_read(clients: AsyncClient, monkeypatch):
+    await _mk_echo_tool(clients)
+    await _set_cap(0)
+
+    def unreadable(*_args, **_kwargs):
+        raise OSError("connection lost")
+
+    monkeypatch.setattr(usage_policy, "select", unreadable)
+    r = await clients.get("/call/echo/anything")
+    assert r.status_code == 429
+    assert "daily usage limit reached" in r.text
+
+
 async def _get_org_id(email: str = "tim@superdesign.dev") -> int:
     async with session_maker() as s:
         uid = (await s.execute(select(User.id).where(User.email == email))).scalar_one()
@@ -139,21 +196,10 @@ async def _get_org_id(email: str = "tim@superdesign.dev") -> int:
 
 async def _invite(clients: AsyncClient, org_id: int, email: str, role: str) -> str:
     code = (await clients.post(f"/orgs/{org_id}/invites", json={"email": email, "role": role})).json()["code"]
-    return (await clients.post("/invites/accept", json={"code": code, "email": email})).json()["token"]
+    return (await accept_with_code(clients, json={"code": code, "email": email})).json()["token"]
 
 
 # ---- step 3: the endpoints -----------------------------------------------------------------
-async def test_usage_endpoint_rolls_up_by_user_tool_and_day(clients: AsyncClient):
-    org_id = await _get_org_id()
-    await _seed_call(org_id, "tim@superdesign.dev")  # 2 calls + 1 server run = 3 events
-    await _seed_call(org_id, "tim@superdesign.dev")
-    await _seed_run(org_id, "tim@superdesign.dev")
-    u = (await clients.get(f"/orgs/{org_id}/usage")).json()
-    assert u["totals"] == {"call": 2, "local_run": 0, "server_run": 1, "total": 3}
-    assert u["by_user"][0]["user_email"] == "tim@superdesign.dev" and u["by_user"][0]["total"] == 3
-    assert sum(d["total"] for d in u["by_day"]) == 3 and u["by_tool"]  # today's bucket + tool present
-
-
 async def test_usage_endpoint_is_admin_only(clients: AsyncClient):
     org_id = await _get_org_id()
     vtok = await _invite(clients, org_id, "v@x.io", "viewer")

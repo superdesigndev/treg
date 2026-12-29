@@ -96,7 +96,7 @@ async def test_repair_committing_after_bucket_read_cannot_renew_its_old_value(
             await bucket_read.wait()
             # A real, separate transaction repairs the source rows and clears the overdue marker
             # before the reader asks for dirty state. It must not be blocked by this reader.
-            assert await catalog_stats._repair_bucket(session_maker, EP, DAY, NOW)
+            assert await catalog_stats._repair_slice(session_maker, EP, DAY, NOW)
             async with session_maker() as db:
                 bucket = await db.get(EndpointDayStat, (EP, DAY))
                 assert bucket.hits == bucket.hit_decided == 24 and bucket.terminal_reconciled

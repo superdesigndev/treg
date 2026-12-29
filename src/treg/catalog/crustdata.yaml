@@ -8,10 +8,11 @@ pricing_url: https://docs.crustdata.com/general/pricing
 
 # Crustdata is available through BYOK and treg's platform key. The configured pay-as-you-go
 # replacement rate is $0.30/credit in fx.yaml. Every request is pinned to x-api-version: 2025-11-01
-# by provider metadata. Platform calls reserve the documented upper bound and settle from the
+# by provider metadata. Platform calls reserve the rows or inputs asked for and settle from the
 # response's X-Credits-Used header. All eight curated endpoints were live verified. Batch and
 # sales-enabled routes are intentionally omitted.
 
+defaults: {settle: {reported: {header: x-credits-used, unit: credit, ok_only: true}}}
 proposed_capabilities:
   companies.search.filters: "List the accepted values for a company-search filter"
 
@@ -19,7 +20,6 @@ endpoints:
   - id: crustdata.companies.search
     domain: companies
     capability: companies.search
-    platform: companies
     scope: any_account
     method: POST
     path: /company/search
@@ -30,8 +30,8 @@ endpoints:
       body:
         filters: {type: object, required: false, note: "required when search is omitted; one condition {field,type,value} or a nested {op:'and'|'or',conditions:[...]} group. With ranked search, filters are hard constraints applied before retrieval", example: {field: "basic_info.primary_domain", type: "=", value: "stripe.com"}}
         search: {type: object, required: false, note: "{query, mode?} for ranked NL search; mode hybrid|lexical|semantic default hybrid. Supply filters and/or search. When search is set, cursor and sorts are unsupported and limit max is 100", example: {query: "AI infrastructure companies building tools for model deployment and monitoring", mode: "hybrid"}}
-        fields: {type: "array[string]", required: false, note: "dot-path fields to return; specifying these keeps responses small", example: ["basic_info.name", "basic_info.primary_domain", "social_profiles.twitter_url"]}
-        sorts: {type: "array[object]", required: false, note: "filter-only; each item is {field, order:'asc'|'desc'}. Not supported with ranked search"}
+        fields: {type: array, items: {type: string}, required: false, note: "dot-path fields to return; specifying these keeps responses small", example: ["basic_info.name", "basic_info.primary_domain", "social_profiles.twitter_url"]}
+        sorts: {type: array, items: {type: object}, required: false, note: "filter-only; each item is {field, order:'asc'|'desc'}. Not supported with ranked search"}
         limit: {type: integer, required: false, note: "results per page; max 1000 filter-only / max 100 with ranked search; this is the price dial", example: 1}
         cursor: {type: string, required: false, note: "filter-only pagination; next_cursor from the previous response. Not supported with ranked search"}
       note: "supply at least one of filters or search"
@@ -43,23 +43,26 @@ endpoints:
     verified: '2026-08-25'
     added: '2026-08-25'
     example_response: examples/crustdata.companies.search.json
-    cost:
-      type: per_result
-      value: 0.03
+    price:
+      value: '0.03'
       currency: credit
       per: 1
       unit: record
+      note: 0.03 Crustdata credits per company returned; no result is free.
+    provenance:
       source: docs
       source_url: https://docs.crustdata.com/general/pricing
       checked: '2026-08-24'
       confidence: documented
-      note: "0.03 Crustdata credits per company returned; no result is free."
+    reserve: {rows: {param: body.limit, default: {value: 20, source: docs}, max: 1000}}
+    bill: {miss: charged, error: charged}
+    error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
+    miss: {when: [{path: response.companies, op: present}, {path: response.companies, op: empty}]}
     docs_url: https://docs.crustdata.com/company-docs/search/introduction
 
   - id: crustdata.companies.autocomplete
     domain: companies
     capability: companies.search.filters
-    platform: companies
     scope: any_account
     method: POST
     path: /company/search/autocomplete
@@ -77,13 +80,13 @@ endpoints:
     verified: '2026-08-25'
     added: '2026-08-25'
     example_response: examples/crustdata.companies.autocomplete.json
-    cost: {type: free, value: 0, currency: USD, per: 1, unit: call}
+    price: {value: '0', currency: USD, per: 1, unit: call}
+    settle: null
     docs_url: https://docs.crustdata.com/company-docs/autocomplete/introduction
 
   - id: crustdata.companies.identify
     domain: companies
     capability: companies.enrich
-    platform: companies
     scope: any_account
     method: POST
     path: /company/identify
@@ -92,22 +95,24 @@ endpoints:
     input:
       bodyType: json
       body:
-        domains: {type: "array[string]", required: false, note: "company domains to resolve", example: ["stripe.com"]}
-        names: {type: "array[string]", required: false, note: "company names to resolve when a domain is unavailable"}
-        professional_network_profile_urls: {type: "array[string]", required: false, note: "company profile URLs"}
+        domains: {type: array, items: {type: string}, required: false, note: "company domains to resolve", example: ["stripe.com"]}
+        names: {type: array, items: {type: string}, required: false, note: "company names to resolve when a domain is unavailable"}
+        professional_network_profile_urls: {type: array, items: {type: string}, required: false, note: "company profile URLs"}
       note: "supply at least one supported identifier collection; domains are the least ambiguous"
     test_request:
       body: {domains: ["stripe.com"]}
     verified: '2026-08-24'
     added: '2026-08-25'
     example_response: examples/crustdata.companies.identify.json
-    cost: {type: free, value: 0, currency: USD, per: 1, unit: call}
+    price: {value: '0', currency: USD, per: 1, unit: call}
+    settle: null
+    error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
+    miss: {plugin: crustdata.nothing_identified}
     docs_url: https://docs.crustdata.com/company-docs/identify/introduction
 
   - id: crustdata.companies.enrich
     domain: companies
     capability: companies.enrich
-    platform: companies
     scope: any_account
     method: POST
     path: /company/enrich
@@ -116,27 +121,30 @@ endpoints:
     input:
       bodyType: json
       body:
-        domains: {type: "array[string]", required: false, note: "company domains", example: ["stripe.com"]}
-        professional_network_profile_urls: {type: "array[string]", required: false, note: "company profile URLs"}
-        names: {type: "array[string]", required: false, note: "company names; use a stronger identifier when possible"}
-        fields: {type: "array[string]", required: false, note: "field groups to return; technographics adds 2 credits when data is returned"}
+        domains: {type: array, items: {type: string}, required: false, note: "company domains", example: ["stripe.com"]}
+        professional_network_profile_urls: {type: array, items: {type: string}, required: false, note: "company profile URLs"}
+        names: {type: array, items: {type: string}, required: false, note: "company names; use a stronger identifier when possible"}
+        crustdata_company_ids: {type: array, items: {type: integer}, required: false, note: "Crustdata company ids"}
+        fields: {type: array, items: {type: string}, required: false, note: "field groups to return; technographics adds 2 credits when data is returned"}
       note: "supply one identifier family. Base enrichment is 2 credits per matched company; technographics can raise it to 4."
     test_request:
       body: {domains: ["stripe.com"]}
     verified: '2026-08-25'
     added: '2026-08-25'
     example_response: examples/crustdata.companies.enrich.json
-    cost:
-      type: per_result
-      value: 4
+    price:
+      value: '4'
       currency: credit
       per: 1
       unit: record
+      note: 'Maximum 4 credits per matched company: base enrichment is 2; technographics adds 2 only when requested data is returned. A two-company live call charged 4 credits total. The current platform key returned 403 for a technographics request, so that optional rider remains documented. Platform billing settles the exact X-Credits-Used response header.'
+    provenance:
       source: docs
       source_url: https://docs.crustdata.com/general/pricing
       checked: '2026-08-25'
       confidence: documented
-      note: "Maximum 4 credits per matched company: base enrichment is 2; technographics adds 2 only when requested data is returned. A two-company live call charged 4 credits total. The current platform key returned 403 for a technographics request, so that optional rider remains documented. Platform billing settles the exact X-Credits-Used response header."
+    reserve: {entities: {from: [body.domains, body.names, body.professional_network_profile_urls, body.crustdata_company_ids], required: true}}
+    bill: {miss: charged, error: charged}
     docs_url: https://docs.crustdata.com/company-docs/enrichment/introduction
 
   - id: crustdata.people.search
@@ -144,7 +152,6 @@ endpoints:
       ignore_paths: ["next_cursor", "profiles[*].metadata.updated_at"]
     domain: contacts
     capability: people.search
-    platform: people
     scope: any_account
     method: POST
     path: /person/search
@@ -155,8 +162,8 @@ endpoints:
       body:
         filters: {type: object, required: false, note: "required when search is omitted; one condition or nested and/or group. Can be combined with ranked search", example: {field: "basic_profile.name", type: "=", value: "Satya Nadella"}}
         search: {type: object, required: false, note: "{query, mode?} for ranked NL search; mode hybrid|lexical|semantic default hybrid. Supply filters and/or search. When search is set, sorts are unsupported", example: {query: "founding engineers at developer tools startups", mode: "hybrid"}}
-        fields: {type: "array[string]", required: false, note: "dot-path fields to return"}
-        sorts: {type: "array[object]", required: false, note: "filter-only; each item is {field, order:'asc'|'desc'}. Not supported with ranked search"}
+        fields: {type: array, items: {type: string}, required: false, note: "dot-path fields to return"}
+        sorts: {type: array, items: {type: object}, required: false, note: "filter-only; each item is {field, order:'asc'|'desc'}. Not supported with ranked search"}
         limit: {type: integer, required: false, note: "results per page, 1-1000; this is the price dial", example: 1}
         cursor: {type: string, required: false, note: "next_cursor from the prior response; keep filters and search identical across pages"}
       note: "supply at least one of filters or search"
@@ -167,23 +174,26 @@ endpoints:
     verified: '2026-08-25'
     added: '2026-08-25'
     example_response: examples/crustdata.people.search.json
-    cost:
-      type: per_result
-      value: 0.03
+    price:
+      value: '0.03'
       currency: credit
       per: 1
       unit: record
+      note: 0.03 Crustdata credits per profile returned; no result is free.
+    provenance:
       source: docs
       source_url: https://docs.crustdata.com/general/pricing
       checked: '2026-08-24'
       confidence: documented
-      note: "0.03 Crustdata credits per profile returned; no result is free."
+    reserve: {rows: {param: body.limit, default: {value: 20, source: docs}, max: 1000}}
+    bill: {miss: charged, error: charged}
+    error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
+    miss: {when: [{path: response.profiles, op: present}, {path: response.profiles, op: empty}]}
     docs_url: https://docs.crustdata.com/person-docs/search/introduction
 
   - id: crustdata.people.autocomplete
     domain: contacts
     capability: people.search.filters
-    platform: people
     scope: any_account
     method: POST
     path: /person/search/autocomplete
@@ -201,13 +211,13 @@ endpoints:
     verified: '2026-08-25'
     added: '2026-08-25'
     example_response: examples/crustdata.people.autocomplete.json
-    cost: {type: free, value: 0, currency: USD, per: 1, unit: call}
+    price: {value: '0', currency: USD, per: 1, unit: call}
+    settle: null
     docs_url: https://docs.crustdata.com/person-docs/autocomplete/introduction
 
   - id: crustdata.people.enrich
     domain: contacts
     capability: people.enrich
-    platform: people
     scope: any_account
     method: POST
     path: /person/enrich
@@ -216,32 +226,33 @@ endpoints:
     input:
       bodyType: json
       body:
-        professional_network_profile_urls: {type: "array[string]", required: false, note: "public professional profile URLs", example: ["https://www.linkedin.com/in/satyanadella"]}
-        business_emails: {type: "array[string]", required: false, note: "business emails for reverse lookup"}
-        fields: {type: "array[string]", required: false, note: "optional field groups; email, phone and developer data add credits"}
+        professional_network_profile_urls: {type: array, items: {type: string}, required: false, note: "public professional profile URLs", example: ["https://www.linkedin.com/in/satyanadella"]}
+        business_emails: {type: array, items: {type: string}, required: false, note: "business emails for reverse lookup"}
+        fields: {type: array, items: {type: string}, required: false, note: "optional field groups; email, phone and developer data add credits"}
       note: "supply profile URLs or business emails. Base profile costs 1 credit; all add-ons can bring one record to 7."
     test_request:
       body: {professional_network_profile_urls: ["https://www.linkedin.com/in/satyanadella"]}
     verified: '2026-08-25'
     added: '2026-08-25'
     example_response: examples/crustdata.people.enrich.json
-    cost:
-      type: per_result
-      value: 7
+    price:
+      value: '7'
       currency: credit
       per: 1
       unit: record
+      note: 'Maximum 7 credits per matched person: base profile 1, business email +1, personal email +2, phone +2 and developer-platform data +1. Live calls confirmed the base, business-email, personal-email and developer riders. Phone requests with no returned phone charged only the base; the paid phone rider remains data-dependent and unobserved. Platform billing settles the exact X-Credits-Used response header.'
+    provenance:
       source: docs
       source_url: https://docs.crustdata.com/general/pricing
       checked: '2026-08-25'
       confidence: documented
-      note: "Maximum 7 credits per matched person: base profile 1, business email +1, personal email +2, phone +2 and developer-platform data +1. Live calls confirmed the base, business-email, personal-email and developer riders. Phone requests with no returned phone charged only the base; the paid phone rider remains data-dependent and unobserved. Platform billing settles the exact X-Credits-Used response header."
+    reserve: {entities: {from: [body.professional_network_profile_urls, body.business_emails], required: true}}
+    bill: {miss: charged, error: charged}
     docs_url: https://docs.crustdata.com/person-docs/enrichment/introduction
 
   - id: crustdata.companies.jobs.search
     domain: jobs
     capability: companies.jobs.search
-    platform: companies
     scope: any_account
     method: POST
     path: /job/search
@@ -251,11 +262,11 @@ endpoints:
       bodyType: json
       body:
         filters: {type: object, required: false, note: "one condition or nested condition group"}
-        fields: {type: "array[string]", required: false, note: "dot-path fields to include; always specify in production", example: ["job_details.title", "job_details.url", "company.basic_info.name"]}
-        sorts: {type: "array[object]", required: false, note: "each item is {column,order}"}
+        fields: {type: array, items: {type: string}, required: false, note: "dot-path fields to include; always specify in production", example: ["job_details.title", "job_details.url", "company.basic_info.name"]}
+        sorts: {type: array, items: {type: object}, required: false, note: "each item is {column,order}"}
         limit: {type: integer, required: false, note: "0-1000 rows; use 0 for aggregation-only requests", example: 1}
         cursor: {type: string, required: false}
-        aggregations: {type: "array[object]", required: false, note: "count or group_by requests"}
+        aggregations: {type: array, items: {type: object}, required: false, note: "count or group_by requests"}
     test_request:
       body:
         filters: {field: "company.basic_info.name", type: "=", value: "Stripe"}
@@ -264,15 +275,19 @@ endpoints:
     verified: '2026-08-25'
     added: '2026-08-25'
     example_response: examples/crustdata.companies.jobs.search.json
-    cost:
-      type: per_result
-      value: 0.03
+    price:
+      value: '0.03'
       currency: credit
       per: 1
       unit: record
+      note: 0.03 Crustdata credits per job returned; aggregation-only and empty results consume no row credits.
+    provenance:
       source: docs
       source_url: https://docs.crustdata.com/general/pricing
       checked: '2026-08-24'
       confidence: documented
-      note: "0.03 Crustdata credits per job returned; aggregation-only and empty results consume no row credits."
+    reserve: {plugin: crustdata.job_rows, max: '30'}
+    bill: {miss: charged, error: charged}
+    error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
+    miss: {when: [{path: response.job_listings, op: present}, {path: response.job_listings, op: empty}]}
     docs_url: https://docs.crustdata.com/job-docs/search/introduction

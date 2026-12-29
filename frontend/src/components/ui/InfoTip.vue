@@ -8,17 +8,27 @@ export default {
     title: { type: String, required: true },
     text: { type: String, required: true },
     align: { type: String, default: 'left' },  // left | right: which edge the tooltip hangs from
+    side: { type: String, default: 'top' },    // top | bottom: bottom for a table header under a sticky bar
+    fixed: Boolean,                            // placed below in the window, so a scrolling container cannot clip it
   },
-  data: () => ({ id: 'tip-' + (++uid) }),
+  data() { return { id: 'tip-' + (++uid), at: this.fixed ? { position: 'fixed', top: 0, left: 0, right: 'auto', bottom: 'auto' } : null } },
+  methods: {
+    place() {
+      if (!this.fixed) return
+      const button = this.$refs.button.getBoundingClientRect(), width = this.$refs.tip.offsetWidth
+      const left = this.align === 'right' ? button.right + 6 - width : button.left - 6
+      this.at = { ...this.at, top: button.bottom + 8 + 'px', left: Math.max(12, Math.min(left, innerWidth - width - 12)) + 'px' }
+    },
+  },
 }
 </script>
 
 <template>
-  <span class="it" :class="'it-' + align">
-    <button type="button" class="it-trigger" :aria-label="'About ' + title" :aria-describedby="id">
+  <span class="it" :class="['it-' + align, 'it-' + side]" @mouseenter="place" @focusin="place">
+    <button ref="button" type="button" class="it-trigger" :aria-label="'About ' + title" :aria-describedby="id">
       <svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><circle cx="10" cy="10" r="7" /><path d="M10 9v5M10 6v1" /></svg>
     </button>
-    <span :id="id" role="tooltip" class="it-tip"><strong>{{title}}</strong><span>{{text}}</span></span>
+    <span :id="id" ref="tip" role="tooltip" class="it-tip" :style="at"><strong>{{title}}</strong><span>{{text}}</span><slot /></span>
   </span>
 </template>
 
@@ -34,6 +44,8 @@ export default {
   /* transitions.dev tooltip timing: out is near-instant, in waits a beat and then fades + scales up. */
   transition:opacity var(--tt-out-dur,50ms) var(--tt-out-ease,ease-out),transform var(--tt-out-dur,50ms) var(--tt-out-ease,ease-out),visibility 0s linear var(--tt-out-dur,50ms)}
 .it-right .it-tip{left:auto;right:-6px;transform-origin:bottom right}
+.it-bottom .it-tip{bottom:auto;top:calc(100% + 8px);transform-origin:top left}
+.it-bottom.it-right .it-tip{transform-origin:top right}
 .it-tip strong{display:block;margin-bottom:4px;color:var(--ink);font-size:12.5px;font-weight:500}
 .it:is(:hover,:focus-within) .it-tip{visibility:visible;opacity:1;transform:scale(1);
   transition:opacity var(--tt-in-dur,150ms) var(--tt-in-ease,ease-out) var(--tt-delay,80ms),transform var(--tt-in-dur,150ms) var(--tt-in-ease,ease-out) var(--tt-delay,80ms),visibility 0s linear var(--tt-delay,80ms)}

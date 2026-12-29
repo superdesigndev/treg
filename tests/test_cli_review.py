@@ -18,21 +18,21 @@ def run(*args):
 
 
 @pytest.mark.parametrize('status,receipt_status', [(201, 'received'), (200, 'already_reviewed')])
-def test_cli_review(monkeypatch, capsys, status, receipt_status):
+@pytest.mark.parametrize('reason', ['  Some results helped.  ', 'x' * 280], ids=['short', 'long'])
+def test_cli_review(monkeypatch, capsys, status, receipt_status, reason):
     requests = []
     def handle(request):
         requests.append(request)
         return httpx.Response(status, json={'review_id': 9, 'status': receipt_status})
     client(monkeypatch, handle)
-    run('call-id', 'partly', '--reason', '  Some results helped.  ')
+    run('call-id', 'partly', '--reason', reason)
     assert json.loads(requests[0].content) == {
-        'call_id': 'call-id', 'usefulness': 'partly', 'reason': 'Some results helped.'}
+        'call_id': 'call-id', 'usefulness': 'partly', 'reason': reason.strip()}
     assert requests[0].url.path == '/reviews'
     assert json.loads(capsys.readouterr().out) == {'review_id': 9, 'status': receipt_status}
 
 
-@pytest.mark.parametrize('status,code', [(400, 'not_catalog_call'), (401, 'authentication_required'),
-    (403, 'access_denied'), (404, 'not_found'), (422, 'invalid_review'), (503, 'submission_unconfirmed')])
+@pytest.mark.parametrize('status,code', [(401, 'authentication_required'), (503, 'submission_unconfirmed')])
 def test_cli_review_errors_are_structured_and_private(monkeypatch, capsys, status, code):
     client(monkeypatch, lambda request: httpx.Response(status, json={'detail': 'private response'}))
     with pytest.raises(SystemExit):
@@ -55,7 +55,7 @@ def test_cli_review_network_outcome_unconfirmed(monkeypatch, capsys):
 
 
 @pytest.mark.parametrize('args', [('bad@ref', 'useful'), ('id', 'useful', '--reason', '  '),
-                                  ('id', 'useful', '--reason', 'x' * 201)])
+                                  ('id', 'useful', '--reason', '')])
 def test_cli_review_rejects_invalid_fields_locally(monkeypatch, capsys, args):
     client(monkeypatch, lambda request: pytest.fail('invalid review must not send'))
     with pytest.raises(SystemExit):

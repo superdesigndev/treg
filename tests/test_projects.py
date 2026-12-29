@@ -18,7 +18,7 @@ import pytest
 from httpx import ASGITransport, AsyncClient
 from sqlmodel import select
 
-from conftest import make_upstream
+from conftest import make_upstream, accept_with_code
 
 from treg import crypto
 from treg.api import app
@@ -94,6 +94,22 @@ async def test_project_scope_gates_listing_and_calling(env):
     assert (await env.c.get("/call/a-tool/ok", headers=_h(env.member))).status_code == 200
     blocked = await env.c.get("/call/g-tool/ok", headers=_h(env.member))
     assert blocked.status_code == 403 and "project" in blocked.text
+
+
+async def test_a_provider_connected_while_a_call_sends_its_body_keeps_its_project_scope(env):
+    """The credential is read after the body, so the tool that restricts it must be too."""
+    await _scope(env, [env.apollo["slug"]])
+
+    async def body():
+        sid = (await env.c.post("/secrets", headers=_h(env.owner), json={"name": "exa", "value": "K"})).json()["id"]
+        r = await env.c.post("/tools", headers=_h(env.owner), json={
+            "name": "exa", "base_url": "https://api.exa.ai", "secret_id": sid, "project": env.gemini["slug"]})
+        assert r.status_code == 200, r.text
+        yield b'{"query": "x"}'
+
+    r = await env.c.post("/call/exa.web.search", content=body(),
+                         headers={**_h(env.member), "Content-Type": "application/json"})
+    assert r.status_code == 403, r.text
 
 
 async def test_the_owner_is_never_scoped(env):
@@ -231,7 +247,7 @@ async def test_an_invite_carries_the_project_scope_onto_the_membership(env):
         "email": "new@x.dev", "project_access": [env.apollo["slug"]]})
     assert r.status_code == 200, r.text
     code = r.json()["code"]
-    joined = await env.c.post("/invites/accept", json={"code": code, "email": "new@x.dev"})
+    joined = await accept_with_code(env.c, json={"code": code, "email": "new@x.dev"})
     assert joined.status_code == 200, joined.text
     names = {t["name"] for t in (await env.c.get("/tools", headers=_h(joined.json()["token"]))).json()}
     assert names == {"a-tool", "shared"}

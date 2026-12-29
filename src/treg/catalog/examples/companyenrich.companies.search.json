@@ -1,43 +1,59 @@
 {
   "items": [
     {
-      "id": "01924eda-c165-79f9-9bbd-daa57c92b136",
-      "name": "TinyURL",
-      "domain": "tinyurl.com",
-      "website": "https://tinyurl.com",
+      "id": "0192577c-1d7a-715c-a5b7-1b9b530445e0",
+      "name": "Stripe",
+      "legalName": "Stripe, LLC",
+      "domain": "stripe.com",
+      "website": "https://stripe.com",
+      "logoUrl": "https://api.companyenrich.com/companies/logo/0192577c-1d7a-715c-a5b7-1b9b530445e0",
+      "description": "Stripe provides financial infrastructure for businesses of all sizes. Its products support online and in-person payments, billing, invoicing, payouts, fraud prevention, identity verification, tax, card issuing, and embedded financial services. Stripe also provides APIs, developer tools, and financial products for enterprises, startups, marketplaces, platforms, and global businesses.",
       "type": "private",
-      "legalName": null,
-      "industry": "Business Services",
+      "foundedYear": 2010,
+      "employees": "over-10K",
+      "reportedEmployees": "5K-10K",
+      "revenue": "over-1b",
+      "industry": "Finance",
+      "reportedIndustry": "Technology, Information and Internet",
       "industries": [
-        "Business Services/Advertising & Marketing",
-        "... 3 more items truncated"
+        "Finance/Credit Cards & Transaction Processing"
       ],
       "categories": [
-        "b2c",
-        "... 1 more items truncated"
+        "b2b",
+        "service-provider"
       ],
-      "employees": "51-200",
-      "reported_employees": "11-50",
-      "revenue": "under-1m",
-      "description": "TinyURL provides URL shortening and link management services for businesses, marketers, entrepreneurs, and influencers. Its offerings include branded short links, custom domains, QR codes, campaign mo …[truncated]",
-      "keywords": [
-        "URL shortening",
-        "... 20 more items truncated"
-      ],
-      "technologies": [
-        "Amazon-Cloudfront",
-        "... 9 more items truncated"
-      ],
-      "subsidiaries": null,
-      "founded_year": 2002,
-      "naics_codes": [
-        "519130",
-        "... 1 more items truncated"
-      ],
-      "_truncated": "7 more fields omitted"
+      "location": {
+        "country": {
+          "code": "US",
+          "name": "United States"
+        },
+        "state": {
+          "id": 4845,
+          "name": "California",
+          "code": "CA"
+        },
+        "city": {
+          "id": 131186,
+          "name": "San Francisco"
+        },
+        "address": "Fred. Roeskestraat 100",
+        "postalCode": "94080-1912",
+        "phone": "+1 555-0100"
+      },
+      "socials": {
+        "linkedinUrl": "https://www.linkedin.com/company/stripe",
+        "linkedinId": "2135371",
+        "twitterUrl": "https://twitter.com/stripe",
+        "facebookUrl": "https://www.facebook.com/StripeHQ",
+        "instagramUrl": "https://www.instagram.com/stripehq/",
+        "angellistUrl": "http://angel.co/stripe",
+        "crunchbaseUrl": "https://www.crunchbase.com/organization/stripe?utm_source=linkedin&utm_medium=referral&utm_campaign=linkedin_companies&utm_content=profile_cta_anon&trk=funding_crunchbase",
+        "youtubeUrl": "https://youtube.com/@stripe",
+        "githubUrl": "https://github.com/stripe",
+        "g2Url": "https://www.g2.com/products/stripe-stripe-payments/reviews"
+      },
+      "updatedAt": "2026-11-27T11:36:26.40325Z"
     }
   ],
-  "page": 1,
-  "totalPages": 100,
-  "totalItems": 100
+  "nextCursor": "<cursor-elided>"
 }

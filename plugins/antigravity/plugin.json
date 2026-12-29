@@ -1,0 +1,31 @@
+{
+  "$schema": "https://antigravity.google/schemas/v1/plugin.json",
+  "name": "treg",
+  "displayName": "treg",
+  "version": "0.33.0",
+  "description": "Search and call a catalog of external data tools and generative models, plus your own tools, through one MCP server with server-side credentials.",
+  "logo": "assets/logo.svg",
+  "suggestedPrompts": [
+    "Use catalog_get to show the inputs and pricing for treg.web.search, then stop.",
+    "Search treg's catalog for keyword search volume tools and compare their price and reliability.",
+    "Find the backlink summary for example.com using treg."
+  ],
+  "author": {
+    "name": "Superdesign dev, Inc.",
+    "email": "jason@superdesign.dev",
+    "url": "https://treg.to"
+  },
+  "homepage": "https://treg.to",
+  "repository": "https://github.com/superdesigndev/treg/tree/main/plugins/antigravity",
+  "license": "Apache-2.0",
+  "keywords": [
+    "mcp",
+    "oauth",
+    "seo",
+    "serp",
+    "backlinks",
+    "enrichment",
+    "web-data",
+    "scraping"
+  ]
+}
