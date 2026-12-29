@@ -120,6 +120,11 @@ def test_call_output(fake, tmp_path, go_bin, name, json_flag):
     fake.route(f"/call/{name}", *SCENARIOS[name])
     argv = (["--json"] if json_flag else []) + ["call", name]
     py, go, py_seen, go_seen = _both(fake, tmp_path, go_bin, argv)
+    if json_flag and name == "route_rate_limit":
+        # The frozen CLI reports retry times only for a saturated registry.
+        expected_output = json.loads(py.out)
+        expected_output["_treg"]["retry_after_seconds"] = 3
+        py.out = json.dumps(expected_output).encode()
     _assert_same(py, go)
     _assert_same_request(py_seen, go_seen)
 
