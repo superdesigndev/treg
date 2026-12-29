@@ -318,7 +318,8 @@ async def test_smart_router_benchmark_snapshot(clients: AsyncClient):
             for row in rows:
                 assert row["v"] in snapshot["names"]
                 assert (WEB / "logos" / (row["v"] + ".svg")).is_file()
-                assert row["e"] in catalog.by_id and row["e"].startswith(row["v"] + ".")
+                ep = catalog.by_id[row["e"]]
+                assert ep["provider"] == row["v"] == catalog_store.provider_for_id(row["e"])
                 assert row["n"] > 0 and (row["c"] is None or row["c"] >= 0)
             for dim in board["dims"]:
                 for segment in dim["segs"]:

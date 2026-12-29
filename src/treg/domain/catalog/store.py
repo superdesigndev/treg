@@ -41,6 +41,7 @@ ADAPTERS_FILE = "adapters.yaml"     # per-endpoint adapters (routing)
 ID_ALIASES_FILE = "id_aliases.yaml"  # another id a tool answers to -> its id
 
 PROVIDER_BY_PREFIX = {"contextdev": "branddev"}
+PROVIDER_SEARCH_NAMES = {"branddev": ("context.dev",)}
 
 
 def provider_for_id(endpoint_id: str) -> str:
@@ -1683,8 +1684,8 @@ def configure_provider_labels(label: Callable[[str], str]) -> None:
 
 def provider_phrases(cat: Catalog) -> list[tuple[tuple[str, ...], str]]:
     """Every way a query names a provider, as search tokens, longest first: its id ("pdl",
-    "brightdata") and its display name whole ("people data labs", "you com" for You.com, "context
-    dev" for Context.dev: the domain is part of the name, and "you" or "context" alone is a word). A
+    "brightdata") and its display name whole ("people data labs"). Where the name is an ordinary
+    word, use its domain ("context dev") in task queries. A
     phrase that is a platform's name ("tiktok", "google ads") names the platform instead; one made
     only of short or function words ("x", "you") names nothing."""
     cached = cat._provider_phrases
@@ -1694,7 +1695,7 @@ def provider_phrases(cat: Catalog) -> list[tuple[tuple[str, ...], str]]:
                       for w in (slug.replace("-", " "), p.get("label", ""))}
     by_phrase: dict[tuple[str, ...], str] = {}
     for prov in sorted({ep["provider"] for ep in cat.endpoints} - {"treg"}):
-        for name in (prov, _provider_label(prov)):
+        for name in (prov, *PROVIDER_SEARCH_NAMES.get(prov, (_provider_label(prov),))):
             phrase = tuple(_tokens(name))
             if (phrase and phrase not in platform_words
                     and any(t not in _STOPWORDS and len(t) >= 3 for t in phrase)):

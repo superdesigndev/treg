@@ -1585,7 +1585,7 @@ adapters:
           revenue: "coalesce(fmt('{} {} {}', result.revenue.amount, lower(result.revenue.unit), result.revenue.currency), fmt('{} {} {} to {} {} {}', result.estimatedRevenuRange.estimatedMinRevenue.amount, lower(result.estimatedRevenuRange.estimatedMinRevenue.unit), result.estimatedRevenuRange.estimatedMinRevenue.currency, result.estimatedRevenuRange.estimatedMaxRevenue.amount, lower(result.estimatedRevenuRange.estimatedMaxRevenue.unit), result.estimatedRevenuRange.estimatedMaxRevenue.currency))",
           domain: "host(result.website)",
           country: "coalesce(country_alpha2(result.address.addressCountryCode), country_alpha2(result.address.addressCountry))"}
-  branddev.brand.retrieve:
+  contextdev.brand.retrieve:
     accepts: [[domain]]
     in:  {domain: queryParams.domain}
     out: {name: brand.title, domain: brand.domain, description: brand.description,
@@ -1598,7 +1598,7 @@ adapters:
           linkedin_url: "get(of_type(brand.socials, 'linkedin'), 'url')",
           website: "fmt('https://{}', brand.domain)",
           country: "coalesce(country_alpha2(brand.address.country_code), country_alpha2(brand.address.country))"}
-  branddev.brand.retrieve-by-name:
+  contextdev.brand.retrieve-by-name:
     accepts: [[name]]
     in:  {name: queryParams.name}
     out: {name: brand.title, domain: brand.domain, description: brand.description,
@@ -1611,7 +1611,7 @@ adapters:
           linkedin_url: "get(of_type(brand.socials, 'linkedin'), 'url')",
           website: "fmt('https://{}', brand.domain)",
           country: "coalesce(country_alpha2(brand.address.country_code), country_alpha2(brand.address.country))"}
-  branddev.brand.retrieve-by-email:
+  contextdev.brand.retrieve-by-email:
     accepts: [[email]]
     in:  {email: queryParams.email}
     out: {name: brand.title, domain: brand.domain, description: brand.description,
@@ -3873,7 +3873,7 @@ adapters:
     in: {q: body.query}
     in_expr: {body.limit: limit}
     out: {results: data.web, count: "len(data.web)"}
-  branddev.web.search:
+  contextdev.web.search:
     accepts: [[q]]
     in: {q: body.query}
     const: {body.numResults: 10}
@@ -3977,7 +3977,7 @@ adapters:
     const: {body.formats: [markdown], body.parsers: []}
     out: {pages: "list(data)", count: "len(list(data))"}
     billed_miss: "http_error(data.metadata.statusCode)"
-  branddev.web.scrape:
+  contextdev.web.scrape:
     accepts: [[url]]
     in: {url: body.url}
     const: {body.formats: {markdown: true}}
@@ -4012,7 +4012,7 @@ adapters:
     in: {url: body.url, q: body.search}
     in_expr: {body.limit: limit}
     out: {results: links, count: "len(links)"}
-  branddev.web.map:
+  contextdev.web.map:
     accepts: [[url]]
     in_expr: {queryParams.domain: "host(url)"}
     test_identity: {url: "https://docs.context.dev"}
@@ -4356,7 +4356,7 @@ adapters:
     in_expr: {queryParams.num: "at_most(limit, 100)"}
     out: {reviews: reviews, count: "len(reviews)", next_cursor: pagination.next_page_token}
     paging: {cursor: queryParams.next_page_token}
-  branddev.g2.product.reviews:
+  contextdev.g2.product.reviews:
     accepts: [[product]]
     in: {product: body.url}
     in_expr: {body.url: "fmt('https://www.g2.com/products/{}/reviews', product)"}

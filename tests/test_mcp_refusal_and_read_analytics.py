@@ -699,7 +699,7 @@ async def test_parameter_recovery_matches_the_call_and_shown_hint(
     if ep.get("kind") != "routed":
         called, = await posthog_events()
         assert p["call_ref"] == called["properties"]["call_ref"]
-    assert (p["endpoint_id"], p["provider"], p["capability"]) == (endpoint, ep["provider"], ep.get("capability"))
+    assert (p["endpoint_id"], p["provider"], p["capability"]) == (ep["id"], ep["provider"], ep.get("capability"))
     assert p["error_code"] == ("method_mismatch" if rule == "method_mismatch" else "catalog_parameter_invalid")
     assert p["rule"] == rule and p["slot_kind"] == slot
     assert p["has_call_template"] is template and p["has_reason"] is reason

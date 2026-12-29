@@ -305,7 +305,14 @@ async def _usage_rollup(db: AsyncSession, org_id: int, since: datetime,
         call_rows = [(email, kind, tool, n) for _, email, kind, tool, _, n, _ in folded]
         for d, *_, n, _ in folded:
             days[d] = days.get(d, 0) + n
+    catalog = catalog_store.load()
+    aliases = {tool for _, kind, tool, _ in call_rows if kind != "local_run" and tool in catalog.id_aliases}
+    if aliases:
+        aliases.difference_update((await db.scalars(
+            select(Tool.name).where(Tool.org_id == org_id, Tool.name.in_(aliases)))).all())
     for email, kind, tool, n in call_rows:
+        if kind != "local_run" and tool in aliases:
+            tool = catalog.id_of(tool)
         _bump(email, kind if kind in KINDS else "call", tool, n)  # guard an unexpected kind into "call"
     for email, tool, n in (await db.execute(
             select(RunRecord.user_email, RunRecord.bundle_name, func.count()).where(

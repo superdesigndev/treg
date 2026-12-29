@@ -285,7 +285,7 @@ inviteFirstRun(){ return !this.myOrgs.some(o=>!this.isPersonal(o)); },
       // over-report a refunded call as spend), else observed, else the estimate (old rows / own-key).
       // A metered async task (video/image generation) is the one row whose charge is decided AFTER
       // the call returned: the server nulls the charge while the task is pending, so show the hold.
-      const calls=(this.calls||[]).map(c=>({kind:'call', id:c.id, created_at:c.created_at, user_email:c.user_email, client:c.client, tool:c.tool_name, action:c.method, status:c.status_code, ok:c.status_code<400,
+      const calls=(this.calls||[]).map(c=>({kind:'call', id:c.id, created_at:c.created_at, user_email:c.user_email, client:c.client, tool:c.tool_name, catalogTool:c.catalog_tool, action:c.method, status:c.status_code, ok:c.status_code<400,
         task:c.async_task||null, held:!!(c.async_task&&c.async_task.status==='pending'),
         cost:(c.async_task&&c.async_task.status==='pending')?c.async_task.reserved_micro:(c.cost_charged_micro!=null?c.cost_charged_micro:(c.cost_observed_micro!=null?c.cost_observed_micro:c.cost_estimated_micro)), tier:c.credential_tier, tags:c.tags,
         has_result:!!c.has_result, endpoint_id:c.endpoint_id, call_ref:c.call_ref, path:c.path, cached:c.cached, api_key_id:c.api_key_id, api_key_name:c.api_key_name, api_key_prefix:c.api_key_prefix}));

@@ -132,3 +132,12 @@ def test_the_validator_refuses_an_id_with_the_tier_marker():
     assert len(errors) == 3
     assert "other.kept" in errors[0] and "another provider" in errors[0]
     assert "'example.twitter-user'" in errors[1] and "'example.old'" in errors[2]
+
+
+def test_a_rebranded_provider_keeps_its_old_prefix_only_for_aliases(monkeypatch):
+    monkeypatch.setattr(catalog_store, "PROVIDER_BY_PREFIX", {"new": "old"})
+    errors = []
+    validator.check_ids({"new.search": {"provider": "old"}}, {"old.search": "new.search"}, errors)
+    assert not errors
+    validator.check_ids({"old.extra": {"provider": "old"}}, {}, errors)
+    assert len(errors) == 1 and "new." in errors[0]

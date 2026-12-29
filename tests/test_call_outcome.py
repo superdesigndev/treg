@@ -14,7 +14,7 @@ from treg.models import CallRecord
 
 from test_routing import _balance, _relay_by_provider
 
-SCRAPE = "branddev.web.scrape"
+SCRAPE = "contextdev.web.scrape"
 
 
 @pytest.fixture
@@ -46,9 +46,9 @@ async def test_a_call_stores_what_its_v2_row_judged(clients: AsyncClient, brandd
         (500, {"message": "upstream exploded"}),
     ]}, []))
     for page in ("a", "b", "c", "d"):
-        tool = "contextdev.web.scrape" if page in ("a", "c") else "branddev.web.scrape"
+        tool = SCRAPE if page in ("a", "c") else "branddev.web.scrape"
         r = await clients.post(f"/call/{tool}", json={"url": f"https://x.test/{page}",
-                                                        "formats": {"markdown": True}})
+                                                      "formats": {"markdown": True}})
         assert r.status_code in (200, 500), r.text
     await audit.drain()
     async with session_maker() as db:
