@@ -16,30 +16,23 @@ endpoints:
     method: POST
     path: /tasks
     body_allowlist: true
-    name: "ChatGPT answers with sources and brand analysis"
-    summary: "Ask ChatGPT up to 50 prompts from a chosen country and get each answer with its cited sources; enriched mode adds brand mentions, rank, sentiment and competitors"
+    name: "ChatGPT answers with sources"
+    summary: "Ask ChatGPT up to 50 prompts from a chosen country and get each answer with its cited sources"
     note: "Answers at once with a task id; answers follow in about a minute. Poll honeyb.ai-search.task.status, then read honeyb.ai-search.task.results."
     input:
       bodyType: json
       body:
         engines: {type: array, items: {type: string, enum: [chatgpt]}, required: true, minItems: 1, maxItems: 1, example: [chatgpt]}
-        mode: {type: string, required: true, enum: [raw, enriched], note: "raw: answer and sources. enriched: plus brand mentions, rank, sentiment, competitors and the engine's own searches", example: raw}
+        mode: {type: string, required: true, enum: [raw], example: raw}
         prompts: {type: array, items: {type: string, maxLength: 500}, required: true, minItems: 1, maxItems: 50, note: "each prompt is one billed answer; duplicates are dropped", example: ["best project management software for small teams"]}
-        brand: {type: object, required: true, note: "the brand to look for: {name, url, description?, competitors?: [{name, url?}] up to 10}. Required in both modes; raw mode returns answers without analysing it", example: {name: "Trello", url: "https://trello.com"}}
+        brand: {type: object, required: true, note: "the brand to look for: {name, url, description?, competitors?: [{name, url?}] up to 10}. required, though this tool returns answers without analysing it", example: {name: "Trello", url: "https://trello.com"}}
         location_code: {type: integer, required: false, min: 1000, max: 99999999, note: "Google geo target code of a country, state or city in 49 countries; default United States", example: 2840}
         language: {type: string, required: false, note: "ISO 639-1; default is the main language of the location", example: en}
     test_request:
       body: {engines: [chatgpt], mode: raw, prompts: ["best project management software for small teams"], brand: {name: "Trello", url: "https://trello.com"}}
-    price:
-      table:
-        - {when: [{path: body.mode, op: equals, value: raw}], value: '0.0011', times: body.prompts}
-        - {when: [{path: body.mode, op: equals, value: enriched}], value: '0.00495', times: body.prompts}
-      fallback: {value: '0.2475', note: "50 prompts in enriched mode."}
-      currency: USD
-      unit: call
-      display: {unit: answer, value: '0.0011'}
-      note: "Per answer delivered: $0.0011 raw, $0.00495 enriched. Answers that fail are free, and an enriched answer whose analysis fails costs the raw price."
-    settle: {usage: {unit: usd, terms: [{path: response.settledMicroUsd, rate: '0.000001'}]}}
+    price: {value: '0.0011', currency: USD, per: 1, unit: result, note: "Per answer delivered; answers that fail are free."}
+    reserve: {entities: {from: body.prompts, max: 50}}
+    settle: {usage: {unit: usd, terms: [{path: response.answers.completed, rate: '0.0011'}]}}
     async: &honeyb_task
       id_from: id
       poll:
@@ -56,6 +49,34 @@ endpoints:
       interval: 5
     docs_url: https://app.honeyb.ai/docs/platform-api
 
+  - id: honeyb.ai-search.chatgpt.scrape.enriched
+    added: '2026-12-29'
+    capability: ai-search.chatgpt.scrape
+    domain: chatgpt
+    scope: any_account
+    method: POST
+    path: /tasks
+    body_allowlist: true
+    name: "ChatGPT answers with brand analysis"
+    summary: "Ask ChatGPT up to 50 prompts from a chosen country and get each answer with its sources, brand mentions, rank, sentiment and competitors"
+    note: "Answers at once with a task id; answers follow in about a minute. Poll honeyb.ai-search.task.status, then read honeyb.ai-search.task.results."
+    input:
+      bodyType: json
+      body:
+        engines: {type: array, items: {type: string, enum: [chatgpt]}, required: true, minItems: 1, maxItems: 1, example: [chatgpt]}
+        mode: {type: string, required: true, enum: [enriched], example: enriched}
+        prompts: {type: array, items: {type: string, maxLength: 500}, required: true, minItems: 1, maxItems: 50, note: "each prompt is one billed answer; duplicates are dropped", example: ["best project management software for small teams"]}
+        brand: {type: object, required: true, note: "the brand to look for: {name, url, description?, competitors?: [{name, url?}] up to 10}. every answer is analysed for it", example: {name: "Trello", url: "https://trello.com"}}
+        location_code: {type: integer, required: false, min: 1000, max: 99999999, note: "Google geo target code of a country, state or city in 49 countries; default United States", example: 2840}
+        language: {type: string, required: false, note: "ISO 639-1; default is the main language of the location", example: en}
+    test_request:
+      body: {engines: [chatgpt], mode: enriched, prompts: ["best project management software for small teams"], brand: {name: "Trello", url: "https://trello.com"}}
+    price: {value: '0.00495', currency: USD, per: 1, unit: result, note: "Per answer delivered; answers that fail are free."}
+    reserve: {entities: {from: body.prompts, max: 50}}
+    settle: {usage: {unit: usd, terms: [{path: response.answers.completed, rate: '0.00495'}]}}
+    async: *honeyb_task
+    docs_url: https://app.honeyb.ai/docs/platform-api
+
   - id: honeyb.ai-search.gemini.scrape
     added: '2026-12-29'
     capability: ai-search.gemini.scrape
@@ -64,30 +85,51 @@ endpoints:
     method: POST
     path: /tasks
     body_allowlist: true
-    name: "Google Gemini answers with sources and brand analysis"
-    summary: "Ask Google Gemini up to 50 prompts from a chosen country and get each answer with its cited sources; enriched mode adds brand mentions, rank, sentiment and competitors"
+    name: "Google Gemini answers with sources"
+    summary: "Ask Google Gemini up to 50 prompts from a chosen country and get each answer with its cited sources"
     note: "Answers at once with a task id; answers follow in about a minute. Poll honeyb.ai-search.task.status, then read honeyb.ai-search.task.results."
     input:
       bodyType: json
       body:
         engines: {type: array, items: {type: string, enum: [gemini]}, required: true, minItems: 1, maxItems: 1, example: [gemini]}
-        mode: {type: string, required: true, enum: [raw, enriched], note: "raw: answer and sources. enriched: plus brand mentions, rank, sentiment, competitors and the engine's own searches", example: raw}
+        mode: {type: string, required: true, enum: [raw], example: raw}
         prompts: {type: array, items: {type: string, maxLength: 500}, required: true, minItems: 1, maxItems: 50, note: "each prompt is one billed answer; duplicates are dropped", example: ["best project management software for small teams"]}
-        brand: {type: object, required: true, note: "the brand to look for: {name, url, description?, competitors?: [{name, url?}] up to 10}. Required in both modes; raw mode returns answers without analysing it", example: {name: "Trello", url: "https://trello.com"}}
+        brand: {type: object, required: true, note: "the brand to look for: {name, url, description?, competitors?: [{name, url?}] up to 10}. required, though this tool returns answers without analysing it", example: {name: "Trello", url: "https://trello.com"}}
         location_code: {type: integer, required: false, min: 1000, max: 99999999, note: "Google geo target code of a country, state or city in 49 countries; default United States", example: 2840}
         language: {type: string, required: false, note: "ISO 639-1; default is the main language of the location", example: en}
     test_request:
       body: {engines: [gemini], mode: raw, prompts: ["best project management software for small teams"], brand: {name: "Trello", url: "https://trello.com"}}
-    price:
-      table:
-        - {when: [{path: body.mode, op: equals, value: raw}], value: '0.0011', times: body.prompts}
-        - {when: [{path: body.mode, op: equals, value: enriched}], value: '0.00495', times: body.prompts}
-      fallback: {value: '0.2475', note: "50 prompts in enriched mode."}
-      currency: USD
-      unit: call
-      display: {unit: answer, value: '0.0011'}
-      note: "Per answer delivered: $0.0011 raw, $0.00495 enriched. Answers that fail are free, and an enriched answer whose analysis fails costs the raw price."
-    settle: {usage: {unit: usd, terms: [{path: response.settledMicroUsd, rate: '0.000001'}]}}
+    price: {value: '0.0011', currency: USD, per: 1, unit: result, note: "Per answer delivered; answers that fail are free."}
+    reserve: {entities: {from: body.prompts, max: 50}}
+    settle: {usage: {unit: usd, terms: [{path: response.answers.completed, rate: '0.0011'}]}}
+    async: *honeyb_task
+    docs_url: https://app.honeyb.ai/docs/platform-api
+
+  - id: honeyb.ai-search.gemini.scrape.enriched
+    added: '2026-12-29'
+    capability: ai-search.gemini.scrape
+    domain: gemini
+    scope: any_account
+    method: POST
+    path: /tasks
+    body_allowlist: true
+    name: "Google Gemini answers with brand analysis"
+    summary: "Ask Google Gemini up to 50 prompts from a chosen country and get each answer with its sources, brand mentions, rank, sentiment and competitors"
+    note: "Answers at once with a task id; answers follow in about a minute. Poll honeyb.ai-search.task.status, then read honeyb.ai-search.task.results."
+    input:
+      bodyType: json
+      body:
+        engines: {type: array, items: {type: string, enum: [gemini]}, required: true, minItems: 1, maxItems: 1, example: [gemini]}
+        mode: {type: string, required: true, enum: [enriched], example: enriched}
+        prompts: {type: array, items: {type: string, maxLength: 500}, required: true, minItems: 1, maxItems: 50, note: "each prompt is one billed answer; duplicates are dropped", example: ["best project management software for small teams"]}
+        brand: {type: object, required: true, note: "the brand to look for: {name, url, description?, competitors?: [{name, url?}] up to 10}. every answer is analysed for it", example: {name: "Trello", url: "https://trello.com"}}
+        location_code: {type: integer, required: false, min: 1000, max: 99999999, note: "Google geo target code of a country, state or city in 49 countries; default United States", example: 2840}
+        language: {type: string, required: false, note: "ISO 639-1; default is the main language of the location", example: en}
+    test_request:
+      body: {engines: [gemini], mode: enriched, prompts: ["best project management software for small teams"], brand: {name: "Trello", url: "https://trello.com"}}
+    price: {value: '0.00495', currency: USD, per: 1, unit: result, note: "Per answer delivered; answers that fail are free."}
+    reserve: {entities: {from: body.prompts, max: 50}}
+    settle: {usage: {unit: usd, terms: [{path: response.answers.completed, rate: '0.00495'}]}}
     async: *honeyb_task
     docs_url: https://app.honeyb.ai/docs/platform-api
 
@@ -99,30 +141,51 @@ endpoints:
     method: POST
     path: /tasks
     body_allowlist: true
-    name: "Microsoft Copilot answers with sources and brand analysis"
-    summary: "Ask Microsoft Copilot up to 50 prompts from a chosen country and get each answer with its cited sources; enriched mode adds brand mentions, rank, sentiment and competitors"
+    name: "Microsoft Copilot answers with sources"
+    summary: "Ask Microsoft Copilot up to 50 prompts from a chosen country and get each answer with its cited sources"
     note: "Answers at once with a task id; answers follow in about a minute. Poll honeyb.ai-search.task.status, then read honeyb.ai-search.task.results."
     input:
       bodyType: json
       body:
         engines: {type: array, items: {type: string, enum: [copilot]}, required: true, minItems: 1, maxItems: 1, example: [copilot]}
-        mode: {type: string, required: true, enum: [raw, enriched], note: "raw: answer and sources. enriched: plus brand mentions, rank, sentiment, competitors and the engine's own searches", example: raw}
+        mode: {type: string, required: true, enum: [raw], example: raw}
         prompts: {type: array, items: {type: string, maxLength: 500}, required: true, minItems: 1, maxItems: 50, note: "each prompt is one billed answer; duplicates are dropped", example: ["best project management software for small teams"]}
-        brand: {type: object, required: true, note: "the brand to look for: {name, url, description?, competitors?: [{name, url?}] up to 10}. Required in both modes; raw mode returns answers without analysing it", example: {name: "Trello", url: "https://trello.com"}}
+        brand: {type: object, required: true, note: "the brand to look for: {name, url, description?, competitors?: [{name, url?}] up to 10}. required, though this tool returns answers without analysing it", example: {name: "Trello", url: "https://trello.com"}}
         location_code: {type: integer, required: false, min: 1000, max: 99999999, note: "Google geo target code of a country, state or city in 49 countries; default United States", example: 2840}
         language: {type: string, required: false, note: "ISO 639-1; default is the main language of the location", example: en}
     test_request:
       body: {engines: [copilot], mode: raw, prompts: ["best project management software for small teams"], brand: {name: "Trello", url: "https://trello.com"}}
-    price:
-      table:
-        - {when: [{path: body.mode, op: equals, value: raw}], value: '0.0011', times: body.prompts}
-        - {when: [{path: body.mode, op: equals, value: enriched}], value: '0.00495', times: body.prompts}
-      fallback: {value: '0.2475', note: "50 prompts in enriched mode."}
-      currency: USD
-      unit: call
-      display: {unit: answer, value: '0.0011'}
-      note: "Per answer delivered: $0.0011 raw, $0.00495 enriched. Answers that fail are free, and an enriched answer whose analysis fails costs the raw price."
-    settle: {usage: {unit: usd, terms: [{path: response.settledMicroUsd, rate: '0.000001'}]}}
+    price: {value: '0.0011', currency: USD, per: 1, unit: result, note: "Per answer delivered; answers that fail are free."}
+    reserve: {entities: {from: body.prompts, max: 50}}
+    settle: {usage: {unit: usd, terms: [{path: response.answers.completed, rate: '0.0011'}]}}
+    async: *honeyb_task
+    docs_url: https://app.honeyb.ai/docs/platform-api
+
+  - id: honeyb.ai-search.copilot.scrape.enriched
+    added: '2026-12-29'
+    capability: ai-search.copilot.scrape
+    domain: copilot
+    scope: any_account
+    method: POST
+    path: /tasks
+    body_allowlist: true
+    name: "Microsoft Copilot answers with brand analysis"
+    summary: "Ask Microsoft Copilot up to 50 prompts from a chosen country and get each answer with its sources, brand mentions, rank, sentiment and competitors"
+    note: "Answers at once with a task id; answers follow in about a minute. Poll honeyb.ai-search.task.status, then read honeyb.ai-search.task.results."
+    input:
+      bodyType: json
+      body:
+        engines: {type: array, items: {type: string, enum: [copilot]}, required: true, minItems: 1, maxItems: 1, example: [copilot]}
+        mode: {type: string, required: true, enum: [enriched], example: enriched}
+        prompts: {type: array, items: {type: string, maxLength: 500}, required: true, minItems: 1, maxItems: 50, note: "each prompt is one billed answer; duplicates are dropped", example: ["best project management software for small teams"]}
+        brand: {type: object, required: true, note: "the brand to look for: {name, url, description?, competitors?: [{name, url?}] up to 10}. every answer is analysed for it", example: {name: "Trello", url: "https://trello.com"}}
+        location_code: {type: integer, required: false, min: 1000, max: 99999999, note: "Google geo target code of a country, state or city in 49 countries; default United States", example: 2840}
+        language: {type: string, required: false, note: "ISO 639-1; default is the main language of the location", example: en}
+    test_request:
+      body: {engines: [copilot], mode: enriched, prompts: ["best project management software for small teams"], brand: {name: "Trello", url: "https://trello.com"}}
+    price: {value: '0.00495', currency: USD, per: 1, unit: result, note: "Per answer delivered; answers that fail are free."}
+    reserve: {entities: {from: body.prompts, max: 50}}
+    settle: {usage: {unit: usd, terms: [{path: response.answers.completed, rate: '0.00495'}]}}
     async: *honeyb_task
     docs_url: https://app.honeyb.ai/docs/platform-api
 
@@ -134,30 +197,51 @@ endpoints:
     method: POST
     path: /tasks
     body_allowlist: true
-    name: "Claude answers with sources and brand analysis"
-    summary: "Ask Claude up to 50 prompts from a chosen country and get each answer with its cited sources; enriched mode adds brand mentions, rank, sentiment and competitors"
+    name: "Claude answers with sources"
+    summary: "Ask Claude up to 50 prompts from a chosen country and get each answer with its cited sources"
     note: "Answers at once with a task id; answers follow in about a minute. Poll honeyb.ai-search.task.status, then read honeyb.ai-search.task.results."
     input:
       bodyType: json
       body:
         engines: {type: array, items: {type: string, enum: [claude]}, required: true, minItems: 1, maxItems: 1, example: [claude]}
-        mode: {type: string, required: true, enum: [raw, enriched], note: "raw: answer and sources. enriched: plus brand mentions, rank, sentiment, competitors and the engine's own searches", example: raw}
+        mode: {type: string, required: true, enum: [raw], example: raw}
         prompts: {type: array, items: {type: string, maxLength: 500}, required: true, minItems: 1, maxItems: 50, note: "each prompt is one billed answer; duplicates are dropped", example: ["best project management software for small teams"]}
-        brand: {type: object, required: true, note: "the brand to look for: {name, url, description?, competitors?: [{name, url?}] up to 10}. Required in both modes; raw mode returns answers without analysing it", example: {name: "Trello", url: "https://trello.com"}}
+        brand: {type: object, required: true, note: "the brand to look for: {name, url, description?, competitors?: [{name, url?}] up to 10}. required, though this tool returns answers without analysing it", example: {name: "Trello", url: "https://trello.com"}}
         location_code: {type: integer, required: false, min: 1000, max: 99999999, note: "Google geo target code of a country, state or city in 49 countries; default United States", example: 2840}
         language: {type: string, required: false, note: "ISO 639-1; default is the main language of the location", example: en}
     test_request:
       body: {engines: [claude], mode: raw, prompts: ["best project management software for small teams"], brand: {name: "Trello", url: "https://trello.com"}}
-    price:
-      table:
-        - {when: [{path: body.mode, op: equals, value: raw}], value: '0.0055', times: body.prompts}
-        - {when: [{path: body.mode, op: equals, value: enriched}], value: '0.00895', times: body.prompts}
-      fallback: {value: '0.4475', note: "50 prompts in enriched mode."}
-      currency: USD
-      unit: call
-      display: {unit: answer, value: '0.0055'}
-      note: "Per answer delivered: $0.0055 raw, $0.00895 enriched. Answers that fail are free, and an enriched answer whose analysis fails costs the raw price."
-    settle: {usage: {unit: usd, terms: [{path: response.settledMicroUsd, rate: '0.000001'}]}}
+    price: {value: '0.0055', currency: USD, per: 1, unit: result, note: "Per answer delivered; answers that fail are free."}
+    reserve: {entities: {from: body.prompts, max: 50}}
+    settle: {usage: {unit: usd, terms: [{path: response.answers.completed, rate: '0.0055'}]}}
+    async: *honeyb_task
+    docs_url: https://app.honeyb.ai/docs/platform-api
+
+  - id: honeyb.ai-search.claude.answer.enriched
+    added: '2026-12-29'
+    capability: ai-search.claude.answer
+    domain: claude
+    scope: any_account
+    method: POST
+    path: /tasks
+    body_allowlist: true
+    name: "Claude answers with brand analysis"
+    summary: "Ask Claude up to 50 prompts from a chosen country and get each answer with its sources, brand mentions, rank, sentiment and competitors"
+    note: "Answers at once with a task id; answers follow in about a minute. Poll honeyb.ai-search.task.status, then read honeyb.ai-search.task.results."
+    input:
+      bodyType: json
+      body:
+        engines: {type: array, items: {type: string, enum: [claude]}, required: true, minItems: 1, maxItems: 1, example: [claude]}
+        mode: {type: string, required: true, enum: [enriched], example: enriched}
+        prompts: {type: array, items: {type: string, maxLength: 500}, required: true, minItems: 1, maxItems: 50, note: "each prompt is one billed answer; duplicates are dropped", example: ["best project management software for small teams"]}
+        brand: {type: object, required: true, note: "the brand to look for: {name, url, description?, competitors?: [{name, url?}] up to 10}. every answer is analysed for it", example: {name: "Trello", url: "https://trello.com"}}
+        location_code: {type: integer, required: false, min: 1000, max: 99999999, note: "Google geo target code of a country, state or city in 49 countries; default United States", example: 2840}
+        language: {type: string, required: false, note: "ISO 639-1; default is the main language of the location", example: en}
+    test_request:
+      body: {engines: [claude], mode: enriched, prompts: ["best project management software for small teams"], brand: {name: "Trello", url: "https://trello.com"}}
+    price: {value: '0.00895', currency: USD, per: 1, unit: result, note: "Per answer delivered; answers that fail are free."}
+    reserve: {entities: {from: body.prompts, max: 50}}
+    settle: {usage: {unit: usd, terms: [{path: response.answers.completed, rate: '0.00895'}]}}
     async: *honeyb_task
     docs_url: https://app.honeyb.ai/docs/platform-api
 
@@ -169,30 +253,51 @@ endpoints:
     method: POST
     path: /tasks
     body_allowlist: true
-    name: "Perplexity answers with sources and brand analysis"
-    summary: "Ask Perplexity up to 50 prompts from a chosen country and get each answer with its cited sources; enriched mode adds brand mentions, rank, sentiment and competitors"
+    name: "Perplexity answers with sources"
+    summary: "Ask Perplexity up to 50 prompts from a chosen country and get each answer with its cited sources"
     note: "Answers at once with a task id; answers follow in about a minute. Poll honeyb.ai-search.task.status, then read honeyb.ai-search.task.results."
     input:
       bodyType: json
       body:
         engines: {type: array, items: {type: string, enum: [perplexity]}, required: true, minItems: 1, maxItems: 1, example: [perplexity]}
-        mode: {type: string, required: true, enum: [raw, enriched], note: "raw: answer and sources. enriched: plus brand mentions, rank, sentiment, competitors and the engine's own searches", example: raw}
+        mode: {type: string, required: true, enum: [raw], example: raw}
         prompts: {type: array, items: {type: string, maxLength: 500}, required: true, minItems: 1, maxItems: 50, note: "each prompt is one billed answer; duplicates are dropped", example: ["best project management software for small teams"]}
-        brand: {type: object, required: true, note: "the brand to look for: {name, url, description?, competitors?: [{name, url?}] up to 10}. Required in both modes; raw mode returns answers without analysing it", example: {name: "Trello", url: "https://trello.com"}}
+        brand: {type: object, required: true, note: "the brand to look for: {name, url, description?, competitors?: [{name, url?}] up to 10}. required, though this tool returns answers without analysing it", example: {name: "Trello", url: "https://trello.com"}}
         location_code: {type: integer, required: false, min: 1000, max: 99999999, note: "Google geo target code of a country, state or city in 49 countries; default United States", example: 2840}
         language: {type: string, required: false, note: "ISO 639-1; default is the main language of the location", example: en}
     test_request:
       body: {engines: [perplexity], mode: raw, prompts: ["best project management software for small teams"], brand: {name: "Trello", url: "https://trello.com"}}
-    price:
-      table:
-        - {when: [{path: body.mode, op: equals, value: raw}], value: '0.0055', times: body.prompts}
-        - {when: [{path: body.mode, op: equals, value: enriched}], value: '0.00895', times: body.prompts}
-      fallback: {value: '0.4475', note: "50 prompts in enriched mode."}
-      currency: USD
-      unit: call
-      display: {unit: answer, value: '0.0055'}
-      note: "Per answer delivered: $0.0055 raw, $0.00895 enriched. Answers that fail are free, and an enriched answer whose analysis fails costs the raw price."
-    settle: {usage: {unit: usd, terms: [{path: response.settledMicroUsd, rate: '0.000001'}]}}
+    price: {value: '0.0055', currency: USD, per: 1, unit: result, note: "Per answer delivered; answers that fail are free."}
+    reserve: {entities: {from: body.prompts, max: 50}}
+    settle: {usage: {unit: usd, terms: [{path: response.answers.completed, rate: '0.0055'}]}}
+    async: *honeyb_task
+    docs_url: https://app.honeyb.ai/docs/platform-api
+
+  - id: honeyb.ai-search.perplexity.answer.enriched
+    added: '2026-12-29'
+    capability: ai-search.perplexity.answer
+    domain: perplexity
+    scope: any_account
+    method: POST
+    path: /tasks
+    body_allowlist: true
+    name: "Perplexity answers with brand analysis"
+    summary: "Ask Perplexity up to 50 prompts from a chosen country and get each answer with its sources, brand mentions, rank, sentiment and competitors"
+    note: "Answers at once with a task id; answers follow in about a minute. Poll honeyb.ai-search.task.status, then read honeyb.ai-search.task.results."
+    input:
+      bodyType: json
+      body:
+        engines: {type: array, items: {type: string, enum: [perplexity]}, required: true, minItems: 1, maxItems: 1, example: [perplexity]}
+        mode: {type: string, required: true, enum: [enriched], example: enriched}
+        prompts: {type: array, items: {type: string, maxLength: 500}, required: true, minItems: 1, maxItems: 50, note: "each prompt is one billed answer; duplicates are dropped", example: ["best project management software for small teams"]}
+        brand: {type: object, required: true, note: "the brand to look for: {name, url, description?, competitors?: [{name, url?}] up to 10}. every answer is analysed for it", example: {name: "Trello", url: "https://trello.com"}}
+        location_code: {type: integer, required: false, min: 1000, max: 99999999, note: "Google geo target code of a country, state or city in 49 countries; default United States", example: 2840}
+        language: {type: string, required: false, note: "ISO 639-1; default is the main language of the location", example: en}
+    test_request:
+      body: {engines: [perplexity], mode: enriched, prompts: ["best project management software for small teams"], brand: {name: "Trello", url: "https://trello.com"}}
+    price: {value: '0.00895', currency: USD, per: 1, unit: result, note: "Per answer delivered; answers that fail are free."}
+    reserve: {entities: {from: body.prompts, max: 50}}
+    settle: {usage: {unit: usd, terms: [{path: response.answers.completed, rate: '0.00895'}]}}
     async: *honeyb_task
     docs_url: https://app.honeyb.ai/docs/platform-api
 
@@ -204,30 +309,51 @@ endpoints:
     method: POST
     path: /tasks
     body_allowlist: true
-    name: "Grok answers with sources and brand analysis"
-    summary: "Ask Grok up to 50 prompts from a chosen country and get each answer with its cited sources; enriched mode adds brand mentions, rank, sentiment and competitors"
+    name: "Grok answers with sources"
+    summary: "Ask Grok up to 50 prompts from a chosen country and get each answer with its cited sources"
     note: "Answers at once with a task id; answers follow in about a minute. Poll honeyb.ai-search.task.status, then read honeyb.ai-search.task.results."
     input:
       bodyType: json
       body:
         engines: {type: array, items: {type: string, enum: [grok]}, required: true, minItems: 1, maxItems: 1, example: [grok]}
-        mode: {type: string, required: true, enum: [raw, enriched], note: "raw: answer and sources. enriched: plus brand mentions, rank, sentiment, competitors and the engine's own searches", example: raw}
+        mode: {type: string, required: true, enum: [raw], example: raw}
         prompts: {type: array, items: {type: string, maxLength: 500}, required: true, minItems: 1, maxItems: 50, note: "each prompt is one billed answer; duplicates are dropped", example: ["best project management software for small teams"]}
-        brand: {type: object, required: true, note: "the brand to look for: {name, url, description?, competitors?: [{name, url?}] up to 10}. Required in both modes; raw mode returns answers without analysing it", example: {name: "Trello", url: "https://trello.com"}}
+        brand: {type: object, required: true, note: "the brand to look for: {name, url, description?, competitors?: [{name, url?}] up to 10}. required, though this tool returns answers without analysing it", example: {name: "Trello", url: "https://trello.com"}}
         location_code: {type: integer, required: false, min: 1000, max: 99999999, note: "Google geo target code of a country, state or city in 49 countries; default United States", example: 2840}
         language: {type: string, required: false, note: "ISO 639-1; default is the main language of the location", example: en}
     test_request:
       body: {engines: [grok], mode: raw, prompts: ["best project management software for small teams"], brand: {name: "Trello", url: "https://trello.com"}}
-    price:
-      table:
-        - {when: [{path: body.mode, op: equals, value: raw}], value: '0.0055', times: body.prompts}
-        - {when: [{path: body.mode, op: equals, value: enriched}], value: '0.00895', times: body.prompts}
-      fallback: {value: '0.4475', note: "50 prompts in enriched mode."}
-      currency: USD
-      unit: call
-      display: {unit: answer, value: '0.0055'}
-      note: "Per answer delivered: $0.0055 raw, $0.00895 enriched. Answers that fail are free, and an enriched answer whose analysis fails costs the raw price."
-    settle: {usage: {unit: usd, terms: [{path: response.settledMicroUsd, rate: '0.000001'}]}}
+    price: {value: '0.0055', currency: USD, per: 1, unit: result, note: "Per answer delivered; answers that fail are free."}
+    reserve: {entities: {from: body.prompts, max: 50}}
+    settle: {usage: {unit: usd, terms: [{path: response.answers.completed, rate: '0.0055'}]}}
+    async: *honeyb_task
+    docs_url: https://app.honeyb.ai/docs/platform-api
+
+  - id: honeyb.ai-search.grok.answer.enriched
+    added: '2026-12-29'
+    capability: ai-search.grok.answer
+    domain: grok
+    scope: any_account
+    method: POST
+    path: /tasks
+    body_allowlist: true
+    name: "Grok answers with brand analysis"
+    summary: "Ask Grok up to 50 prompts from a chosen country and get each answer with its sources, brand mentions, rank, sentiment and competitors"
+    note: "Answers at once with a task id; answers follow in about a minute. Poll honeyb.ai-search.task.status, then read honeyb.ai-search.task.results."
+    input:
+      bodyType: json
+      body:
+        engines: {type: array, items: {type: string, enum: [grok]}, required: true, minItems: 1, maxItems: 1, example: [grok]}
+        mode: {type: string, required: true, enum: [enriched], example: enriched}
+        prompts: {type: array, items: {type: string, maxLength: 500}, required: true, minItems: 1, maxItems: 50, note: "each prompt is one billed answer; duplicates are dropped", example: ["best project management software for small teams"]}
+        brand: {type: object, required: true, note: "the brand to look for: {name, url, description?, competitors?: [{name, url?}] up to 10}. every answer is analysed for it", example: {name: "Trello", url: "https://trello.com"}}
+        location_code: {type: integer, required: false, min: 1000, max: 99999999, note: "Google geo target code of a country, state or city in 49 countries; default United States", example: 2840}
+        language: {type: string, required: false, note: "ISO 639-1; default is the main language of the location", example: en}
+    test_request:
+      body: {engines: [grok], mode: enriched, prompts: ["best project management software for small teams"], brand: {name: "Trello", url: "https://trello.com"}}
+    price: {value: '0.00895', currency: USD, per: 1, unit: result, note: "Per answer delivered; answers that fail are free."}
+    reserve: {entities: {from: body.prompts, max: 50}}
+    settle: {usage: {unit: usd, terms: [{path: response.answers.completed, rate: '0.00895'}]}}
     async: *honeyb_task
     docs_url: https://app.honeyb.ai/docs/platform-api
 
