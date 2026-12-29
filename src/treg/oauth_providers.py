@@ -3965,6 +3965,43 @@ PREDICTLEADS = OAuthProvider(
 )
 
 
+BLOOMBERRY = OAuthProvider(
+    service="bloomberry",
+    display_name="Bloomberry",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="your Bloomberry API key",
+    # The docs show an `api_key` query parameter; the API also accepts the same key as
+    # `Authorization: Bearer <key>` (checked 2026-12-29), so the key never rides in a URL.
+    token_header="Authorization",
+    token_format="Bearer {secret}",
+    setup_url="https://app.bloomberry.com",
+    setup_action_label="Get your Bloomberry API key",
+    setup_steps=(
+        "Sign up or sign in at bloomberry.com, then open the API section of the dashboard.",
+        "Copy your API key.",
+    ),
+    setup_note=(
+        "Data calls spend API credits: 1 per company tech stack, 2 per customer returned, "
+        "10 per tech stack change returned, 0.2 per job posting returned. Counts (limit=0), "
+        "vendor trends and the vendor list are free."
+    ),
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Enrichment",
+    summary=(
+        "Technographics: which companies use a software vendor, who just adopted or dropped one, "
+        "a company's tech stack, and job postings that mention a technology."
+    ),
+    base_url="https://api.revealera.com",
+    docs_url="https://docs.bloomberry.com",
+    # FREE - spends no credits. An invalid key gets a clean 401
+    # {"error":"You are not authorized!"}; a valid key gets 200 with monthly counts.
+    probe_path="/vendors/trend.json?vendor_name=Salesforce%20CRM",
+)
+
+
 FINDYMAIL = OAuthProvider(
     service="findymail",
     display_name="Findymail",
@@ -5182,7 +5219,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         SCRAPEGRAPHAI, SERPER, SEARCHAPI, BRAVESEARCH, TASTELABS, LITESCRAPE, CLORO, LOCALFALCON,
         # more Enrichment API-key providers
         LUSHA, CORESIGNAL, DIFFBOT, THECOMPANIESAPI, LEADMAGIC, ENRICHLAYER, FIBER_AI, CRUSTDATA, THEIRSTACK, JOBSPIPE, AVIATO,
-        COMPANYENRICH, FUNDABLE, CORPOAPI, OCEANIO, ADYNTEL, TOMBA, TRESTLEIQ, HLRLOOKUP, FORAGER, PREDICTLEADS, FINDYMAIL, MILLIONPHONES, DESCOVO, DATALEGION, UPCELL, SURFE, ANYMAILFINDER, ENROW, FILTRAT, FILTRAT_FINDER, DROPCONTACT, BRANDDEV, ICYPEAS, LEADSFORGE, MAPSDATA, FIRMABLE,
+        COMPANYENRICH, FUNDABLE, CORPOAPI, OCEANIO, ADYNTEL, TOMBA, TRESTLEIQ, HLRLOOKUP, FORAGER, PREDICTLEADS, BLOOMBERRY, FINDYMAIL, MILLIONPHONES, DESCOVO, DATALEGION, UPCELL, SURFE, ANYMAILFINDER, ENROW, FILTRAT, FILTRAT_FINDER, DROPCONTACT, BRANDDEV, ICYPEAS, LEADSFORGE, MAPSDATA, FIRMABLE,
         INFLUENCERSCLUB, LEEWOU, VILLAGE,
         # Places: intent-scored local search
         ATLY,
