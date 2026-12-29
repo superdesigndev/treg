@@ -95,6 +95,27 @@ test("the team's daily spend limit saves, survives a reload and clears", async (
   }
 })
 
+test('a daily spend limit typed before a slow settings answer is the one saved', async ({ page }) => {
+  await signIn(page, 'team-slow-limit')
+  const settings = (url: URL) => /^\/orgs\/\d+\/settings$/.test(url.pathname)
+  await expect(page.getByRole('navigation', { name: 'Primary navigation' })).toBeVisible()
+  await page.waitForLoadState('networkidle')
+  const held: (() => void)[] = []
+  await page.route(settings, async route => {
+    if (route.request().method() === 'GET') await new Promise<void>(release => held.push(release))
+    await route.fallback()
+  })
+  await page.getByRole('navigation', { name: 'Primary navigation' }).getByRole('button', { name: 'Team', exact: true }).click()
+  await page.getByRole('button', { name: 'Team settings' }).click()
+  const limit = page.getByRole('spinbutton', { name: 'Team daily spend limit in USD' })
+  await limit.fill('5')
+  await expect.poll(() => held.length).toBeGreaterThan(0)
+  const applied = page.waitForResponse(response => response.url().endsWith('/tag-keys'))
+  held.splice(0).forEach(release => release())
+  await applied
+  await expect(limit).toHaveValue('5')
+})
+
 test('a member with no daily cap reads as no limit, a cap can be set and cleared, spend waits for the rollup, and tabs live in the address', async ({ page }) => {
   const historyFrom = new Date(Date.now() - 60 * 86_400_000).toISOString().slice(0, 10)
   await signIn(page, 'team-cap')

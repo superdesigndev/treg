@@ -64,9 +64,13 @@ async loadBilling(){ if(!this.canAdmin || !this.activeOrgId){ this.billing=null;
       // The daily cap lives beside the balance for the user even though it is an org setting.
       const capCfg=await this.api(`/orgs/${org}/settings`).catch(()=>null);
       if(!live()) return;
-      this.capCfg=capCfg;
-      if(this.capCfg){ this.capUsd=this.capCfg.daily_cap_micro ? (this.capCfg.daily_cap_micro/1e6).toFixed(2) : '';
-        this.memberCapUsd=this.usdField(this.capCfg.member_daily_spend_cap_micro);
+      // An answer that lands while someone types a limit must not clear it: Save would then store no limit.
+      const before=this.capOrgId===org ? this.capCfg : null;
+      const typedCap=before && this.capUsd!==this.usdField(before.daily_cap_micro||null);
+      const typedMemberCap=before && this.memberCapUsd!==this.usdField(before.member_daily_spend_cap_micro);
+      this.capCfg=capCfg; this.capOrgId=org;
+      if(this.capCfg){ if(!typedCap) this.capUsd=this.usdField(this.capCfg.daily_cap_micro||null);
+        if(!typedMemberCap) this.memberCapUsd=this.usdField(this.capCfg.member_daily_spend_cap_micro);
         const k=await this.api(`/orgs/${org}/tag-keys`).catch(()=>null);
         if(!live()) return;
         this.budDims=[...new Set([...((k&&k.seen)||[]), ...(this.capCfg.budget_dims||[])])];
@@ -122,7 +126,7 @@ async saveCap(){ this.capBusy=true; this.capErr='';
         this.capCfg=await this.api(`/orgs/${this.activeOrgId}/settings`,
           {method:'PATCH', headers:{'content-type':'application/json'},
            body:JSON.stringify({daily_cap_micro:micro})});
-        this.capUsd=this.capCfg.daily_cap_micro ? (this.capCfg.daily_cap_micro/1e6).toFixed(2) : '';
+        this.capUsd=this.usdField(this.capCfg.daily_cap_micro||null);
       }catch(e){
         this.capErr=this._errMsg(e, 'could not save that limit');
       }finally{ this.capBusy=false; } },
