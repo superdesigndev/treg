@@ -15,9 +15,11 @@ async loadUsageCounts(){ if(!this.canAdmin || !this.activeOrgId) return; this.us
       catch(e){ if(live()) this.usageErr='Could not load usage counts: '+(e.detail||e.status); } },
 // The spend chart reads only the daily spend rollup. It keeps its last answer on screen (dimmed)
 // while a filter change loads the next. Days are UTC.
-spendQuery(){ const r=this.spendRange, f=this.spendFilter, today=new Date().toISOString().slice(0,10);
-      const from=r.preset==='custom' ? r.from : new Date(Date.parse(today+'T00:00:00Z')-(r.preset-1)*864e5).toISOString().slice(0,10);
-      return 'from='+from+'&to='+(r.preset==='custom' ? r.to : today)+'&group='+f.group+'&stack='+f.stack+
+rangeQuery(r){ if(r.preset==='custom') return 'from='+r.from+'&to='+r.to;
+      const today=new Date().toISOString().slice(0,10);
+      return 'from='+new Date(Date.parse(today+'T00:00:00Z')-(r.preset-1)*864e5).toISOString().slice(0,10)+'&to='+today; },
+spendQuery(){ const f=this.spendFilter;
+      return this.rangeQuery(this.spendRange)+'&group='+f.group+'&stack='+f.stack+
         (f.key?'&key='+f.key:'')+(f.provider?'&provider='+encodeURIComponent(f.provider):''); },
 async loadUsageSpend(){ if(!this.canAdmin || !this.activeOrgId) return; const live=this.ticket('usageSpend');
       if(!this.spendFilter.provider) this.spendFilter.stack='key';

@@ -22,6 +22,8 @@ sources:
   - src/treg/models.py
   - src/treg/application/billing.py
   - src/treg/routers/billing.py
+  - src/treg/application/billing_statement.py
+  - tests/test_billing_statement.py
   - src/treg/infra/slack.py
   - tests/test_topup_reconcile.py
   - src/treg/application/autotopup_watch.py
@@ -1850,6 +1852,16 @@ cursor build one newest-first page.
 because tax-ID rules go stale per country). It requires a portal configuration in the Stripe
 dashboard and refuses an org without `stripe_customer_id` rather than minting one;
 `billing_state.portal` hides the button for such teams.
+
+### Billing statement
+
+`billing_statement.py` lists one team's non-zero `settle` entries by `created_at`, the set and the
+clock the daily spend rollup uses, so its total equals the Usage page's for the same days (the
+rollup trails by its lag). Changing one side's filter or clock breaks that. It lists at most
+`MAX_ROWS` rows, says so in the file, and totals the whole period either way. The report session
+closes before the PDF is drawn. Its reader may be an agent with only the file: text stays
+selectable, amounts keep six decimals, and an entry's `meta` never reaches it except a
+`customer_note`.
 
 ### Enterprise SSO subscription
 

@@ -1,10 +1,13 @@
 """HTTP routes for prepaid balances and Stripe billing."""
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from datetime import date
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ..application import billing, view_context
+from ..application import billing, billing_statement, view_context
 from ..domain.identity.access import Caller, require_member
 from ..infra.db import get_session
 from ..models import Org
@@ -166,6 +169,25 @@ async def billing_history(
         return await billing.get_payment_history(org.id, limit=limit, kind=kind, cursor=cursor)
     except ValueError as e:
         raise HTTPException(status_code=422, detail=str(e)) from e
+
+
+@app.get("/billing/statement.pdf", response_class=Response,
+         responses={200: {"content": {"application/pdf": {}}}})
+async def billing_statement_pdf(
+    first: Annotated[date, Query(alias="from")], last: Annotated[date, Query(alias="to")],
+    caller: Caller = Depends(require_member),
+) -> Response:
+    """This team's charges, top-ups and credits between two UTC days (`from`..`to`, YYYY-MM-DD, both
+    included), with exact totals, as a PDF of selectable text."""
+    org = _billing_org(caller)
+    if first > last:
+        raise HTTPException(status_code=422, detail="from must not be after to")
+    if (last - first).days >= billing_statement.MAX_DAYS:
+        raise HTTPException(status_code=422, detail=f"a statement covers at most {billing_statement.MAX_DAYS} days")
+    name = f"treg-statement-{org.slug}-{first}-to-{last}.pdf"
+    return Response(await billing_statement.statement_pdf(org, first, last), media_type="application/pdf",
+                    headers={"Content-Disposition": f'attachment; filename="{name}"',
+                             "Cache-Control": "private, no-store"})
 
 
 @app.post("/billing/portal")

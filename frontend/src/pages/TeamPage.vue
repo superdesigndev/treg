@@ -3,6 +3,7 @@ import { useDashboard } from '../state/context'
 import InfoTip from '../components/ui/InfoTip.vue'
 import { resetNote } from '../resetNote'
 import Money from '../components/ui/Money.vue'
+import DateRangePicker from '../components/ui/DateRangePicker.vue'
 import Avatar from '../components/ui/Avatar.vue'
 import TeamShowcase from './team/TeamShowcase.vue'
 import ManagedAuth from './team/ManagedAuth.vue'
@@ -28,7 +29,7 @@ const CREDIT_COLUMNS = [
   { key: 'note', header: 'Reason', wrap: true, width: '100%', mobile: 'wide' },
 ]
 export default {
-  components: { DataTable, InfoTip, Money, Avatar, TeamShowcase, ManagedAuth, TeamAvatar, EnterpriseSSO, AccessDialogs },
+  components: { DataTable, InfoTip, Money, DateRangePicker, Avatar, TeamShowcase, ManagedAuth, TeamAvatar, EnterpriseSSO, AccessDialogs },
   data: () => ({ NO_KEY, TIPS, CREDIT_COLUMNS, stripeSlate, stripeWhite, memberSsoReady: false, capDraft: {}, spendCustom: {}, spendDraft: {}, spendToast: null, memberMenu: null, memberConfirm: null }),
   computed: {
     resetNote: () => resetNote(),
@@ -616,6 +617,16 @@ export default {
                       </div>
                     </div>
                   </template>
+
+                  <div style="margin-top:16px;border-top:1px solid var(--line);padding-top:14px">
+                    <div class="lbl">Billing statement</div>
+                    <p class="sub" style="margin:8px 0 0">A PDF of every charge, top-up and credit, with exact amounts and call IDs. You can give it to an agent to check your charges.</p>
+                    <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:12px">
+                      <DateRangePicker v-model="statementRange" label="Statement period" />
+                      <button class="btn primary" :disabled="statementBusy" @click="exportStatement()">{{statementBusy?'Exporting…':'Export PDF'}}</button>
+                    </div>
+                    <p v-if="statementErr" class="sub" role="alert" style="color:var(--red);margin:8px 0 0">{{statementErr}}</p>
+                  </div>
 
                   <!-- From our own ledger, so it shows without Stripe too. -->
                   <div v-if="bhist.credits.length" style="margin-top:16px;border-top:1px solid var(--line);padding-top:14px">

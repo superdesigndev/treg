@@ -2358,6 +2358,15 @@
   {
     "kind": "APIRoute",
     "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "billing_statement_pdf",
+    "path": "/billing/statement.pdf"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
       "POST"
     ],
     "name": "billing_portal",

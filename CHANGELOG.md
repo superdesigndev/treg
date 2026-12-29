@@ -10,6 +10,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- **Export a billing statement as a PDF.** The Billing tab exports every charge, top-up and credit
+  between two days, with exact amounts and call IDs, as selectable text (`GET /billing/statement.pdf`).
+
 - **Agent payments (off by default).** With `TREG_AGENT_PAYMENTS_ENABLED`, an agent with no treg
   account can pay for a catalog call from a crypto wallet, with MPP on Tempo or x402 on Base. treg
   charges only the real price after the call; the rest stays as that wallet's credit on that

@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs'
 import { compileTemplate, parse } from '@vue/compiler-sfc'
 import * as Vue from 'vue'
 import { renderToString } from 'vue/server-renderer'
+import activity from '../src/state/activity.js'
 import billing, { TOPUP_POLLS } from '../src/state/billing.js'
 import billingComputed from '../src/state/billingComputed.js'
 
@@ -167,4 +168,29 @@ test('the credits section shows only when the team has one', async () => {
   const credit = { id: 1, amount_micro: 220_000, created_at: '', note: 'Charged by mistake.' }
   expect(await billingTab({}, true, [credit])).toContain('Credits from treg')
   expect(await billingTab({})).not.toContain('Credits from treg')
+})
+
+function statementPage(reportFile: (path: string) => Promise<Blob>) {
+  const link = { href: '', download: '', click: vi.fn() }
+  vi.stubGlobal('document', { createElement: () => link })
+  vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: () => 'blob:statement', revokeObjectURL: () => {} }))
+  const ctx: any = { ...billing, rangeQuery: activity.rangeQuery, activeOrg: { slug: 'acme' }, reportFile: vi.fn(reportFile),
+    statementRange: { preset: 'custom', from: '2026-03-01', to: '2026-03-31' }, statementBusy: false, statementErr: 'old' }
+  return { ctx, link }
+}
+
+test('Export PDF downloads the chosen period', async () => {
+  const { ctx, link } = statementPage(async () => new Blob(['%PDF']))
+  await ctx.exportStatement()
+  expect(ctx.reportFile).toHaveBeenCalledWith('/billing/statement.pdf?from=2026-03-01&to=2026-03-31')
+  expect(link).toMatchObject({ href: 'blob:statement', download: 'treg-statement-acme-2026-03-01-to-2026-03-31.pdf' })
+  expect(link.click).toHaveBeenCalledOnce()
+  expect(ctx).toMatchObject({ statementBusy: false, statementErr: '' })
+})
+
+test('a failed export says why, downloads nothing and can be tried again', async () => {
+  const { ctx, link } = statementPage(async () => { throw { status: 422, detail: 'from must not be after to' } })
+  await ctx.exportStatement()
+  expect(link.click).not.toHaveBeenCalled()
+  expect(ctx).toMatchObject({ statementBusy: false, statementErr: 'from must not be after to' })
 })

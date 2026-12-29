@@ -759,6 +759,8 @@ before granting and redemption refreshes `user`/`org` first.
 `GET /billing/history`: top-up amounts come from credited ledger entries, SSO amounts and invoice
 documents from Stripe; a Stripe document failure never removes ledger-backed rows.
 The first page also has `credits`: the newest 20 grants an operator gave with a `customer_note`.
+`GET /billing/statement.pdf?from=&to=` (UTC days, both included) is the Billing tab's Export PDF:
+[billing statement](../architecture/money.md#billing-statement).
 `POST /billing/topup` accepts `checkout_source`; it and the `treg_entry_surface` cookie are
 normalized to a fixed allowlist and reach only Stripe metadata, analytics and ledger provenance,
 never the amount or authorization.

@@ -27,17 +27,27 @@ function encodeBody(body: string): string {
   return btoa(binary)
 }
 
-export async function requestJson<T = unknown>(
+type Transport = [
   path: string,
   opts: RequestOptions,
   headers: Record<string, string>,
   expired: () => void,
   sessionMode: () => boolean,
-): Promise<T> {
-  const { encode, ...request } = opts
+]
+
+export async function requestJson<T = unknown>(...args: Transport): Promise<T> {
+  return (await request(...args)).json()
+}
+
+export async function requestBlob(...args: Transport): Promise<Blob> {
+  return (await request(...args)).blob()
+}
+
+async function request(...[path, opts, headers, expired, sessionMode]: Transport): Promise<Response> {
+  const { encode, ...rest } = opts
   const init: RequestInit = {
     credentials: 'include',
-    ...request,
+    ...rest,
     headers: { ...headers, ...opts.headers },
   }
   if (encode && typeof opts.body === 'string') {
@@ -66,7 +76,7 @@ export async function requestJson<T = unknown>(
     const body = await response.json().catch(() => null)
     throw new ApiError(response.status, body?.detail)
   }
-  return response.json()
+  return response
 }
 
 /** A dashboard report refused with 429 (its server-side gate is full, or it ran out of time) is

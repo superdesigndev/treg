@@ -164,6 +164,14 @@ async saveMemberCap(){ this.memberCapErr='';
       this.bhistCursors[this.bhistPage+1]=this.bhist.nextCursor; this.bhistPage++; this.loadBillingHistory(); },
     previousBillingHistoryPage(){ if(this.bhistPage===0 || this.bhist.loading)return;
       this.bhistPage--; this.loadBillingHistory(); },
+async exportStatement(){ if(this.statementBusy) return; this.statementBusy=true; this.statementErr='';
+      const query=this.rangeQuery(this.statementRange), slug=this.activeOrg?.slug||'team';
+      try{ const url=URL.createObjectURL(await this.reportFile('/billing/statement.pdf?'+query));
+        const a=document.createElement('a'), days=new URLSearchParams(query);
+        a.href=url; a.download=`treg-statement-${slug}-${days.get('from')}-to-${days.get('to')}.pdf`; a.click();
+        setTimeout(()=>URL.revokeObjectURL(url), 60000); }
+      catch(e){ this.statementErr=this._errMsg(e, 'Could not export the statement. Try again.'); }
+      finally{ this.statementBusy=false; } },
 async openPortal(){ this.billingBusy=true; this.err='';
       try{ const out=await this.api('/billing/portal',{method:'POST'});
         // Stripe's hosted portal owns card, billing address, tax ID and the full invoice archive. Its

@@ -129,7 +129,7 @@ export default {
               <span v-for="w in WEEK" :key="w" class="drp-wd">{{w}}</span>
               <template v-for="(day, i) in m.cells" :key="i">
                 <span v-if="!day" />
-                <button v-else type="button" class="drp-day" :class="dayClass(day)" :disabled="day > today || (min && day < min)"
+                <button v-else type="button" class="drp-day" :class="dayClass(day)" :disabled="day > today || (!!min && day < min)"
                         :aria-pressed="day === start || day === end" :aria-label="day"
                         @click="clickDay(day)" @mouseenter="hoverDay = day">{{dayNumber(day)}}</button>
               </template>

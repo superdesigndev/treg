@@ -6516,6 +6516,83 @@
         "summary": "Billing Portal"
       }
     },
+    "/billing/statement.pdf": {
+      "get": {
+        "description": "This team's charges, top-ups and credits between two UTC days (`from`..`to`, YYYY-MM-DD, both\nincluded), with exact totals, as a PDF of selectable text.",
+        "operationId": "billing_statement_pdf_billing_statement_pdf_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "from",
+            "required": true,
+            "schema": {
+              "format": "date",
+              "title": "From",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "required": true,
+            "schema": {
+              "format": "date",
+              "title": "To",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-treg-token",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "X-Treg-Token",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-treg-org",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "X-Treg-Org",
+              "type": "string"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "treg_session",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Treg Session",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/pdf": {}
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Billing Statement Pdf"
+      }
+    },
     "/billing/topup": {
       "post": {
         "description": "Start a hosted Stripe Checkout for a one-off top-up and return its URL.\n\nReturns a URL, not a credit: the balance moves when Stripe's webhook says the payment succeeded\n(see billing.py). Nothing about this response — including a payer who \"completes\" the success\nredirect by hand — can create balance.",

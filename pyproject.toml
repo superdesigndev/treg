@@ -56,6 +56,7 @@ server = [
     "pympp[cdp,tempo]>=0.28,<0.29",  # agent payments: MPP and x402, the Coinbase facilitator's key (src/treg/infra/agent_payments/) — server-side only
     "phonenumbers>=9.0.44",  # keys a phone staff add to the people opt-out list (application/suppression.py)
     "pyjwt[crypto]>=2.10",
+    "reportlab>=4.4",
 ]
 # The LOCAL PROXY (`treg shell` catching the agent's own outgoing calls). It needs to generate a
 # certificate authority on the machine, and `cryptography` is a compiled package — putting it in the
@@ -79,6 +80,7 @@ Issues = "https://github.com/superdesigndev/treg/issues"
 [dependency-groups]
 dev = [
     "import-linter>=2.13",
+    "pypdf>=7.4.2",
     "pytest>=8.3",
     "pytest-asyncio>=0.24",
     "ruff>=0.17.1",

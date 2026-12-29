@@ -2,7 +2,7 @@ import keys from '../src/state/keys.js'
 import session from '../src/state/session.js'
 import tickets from '../src/state/tickets.js'
 import { afterEach, expect, test, vi } from 'vitest'
-import { ApiError, requestJson } from '../src/api'
+import { ApiError, requestBlob, requestJson } from '../src/api'
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -76,4 +76,11 @@ test('token login explicitly selects a confirmed org on Default reads and rechec
     expect(init.headers).toMatchObject({ 'X-Treg-Token': 'login', 'X-Treg-Org': 'selected' })
   }
   expect(vm.myToken).toBe('team-key')
+})
+
+test('a file request returns the bytes, and a refused one still carries the server\'s words', async () => {
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(new Response('%PDF-1.4'))
+    .mockResolvedValueOnce(Response.json({ detail: 'busy' }, { status: 429 })))
+  expect(await (await requestBlob('/f.pdf', {}, {}, vi.fn(), () => true)).text()).toBe('%PDF-1.4')
+  await expect(requestBlob('/f.pdf', {}, {}, vi.fn(), () => true)).rejects.toMatchObject({ status: 429, detail: 'busy' })
 })

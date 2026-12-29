@@ -1,6 +1,6 @@
 import { recoveryTarget } from './navigation.js'
 import { storageSet, storageRemove, sessionSet, sessionRemove } from './storage.js'
-import { requestJson, withReportRetry } from '../api'
+import { requestBlob, requestJson, withReportRetry } from '../api'
 import { LS } from './constants.js'
 import { parseToolAccess, unchosenToolAccess } from '../toolAccess'
 
@@ -12,13 +12,15 @@ headers(tok){
       else if(this.sessionMode){ const a=this.activeOrg; if(a) h['X-Treg-Org']=a.slug; }  // cookie carries identity
       else if(this.token){ h['X-Treg-Token']=this.token; }       // token mode
       return h; },
-async api(path, opts={}){
-      return requestJson(path, opts, this.headers(), () => {
+async api(path, opts={}){ return this._send(requestJson, path, opts); },
+_send(request, path, opts={}){
+      return request(path, opts, this.headers(), () => {
         this.sessionMode=false; location.reload();
       }, () => this.sessionMode);
     },
 // The heavy dashboard reports (usage, spend by tag, observed agents) share a small server-side gate.
 reportApi(path){ return withReportRetry(() => this.api(path)); },
+reportFile(path){ return withReportRetry(() => this._send(requestBlob, path)); },
 save(){ storageSet(LS, JSON.stringify(this.cfg)); },
 connected(slug){ return this.sessionMode || !!this.cfg.orgs[slug]; },
 toggleTheme(){ this.theme=this.theme==='dark'?'light':'dark'; document.documentElement.dataset.theme=this.theme; storageSet('treg-theme',this.theme); },

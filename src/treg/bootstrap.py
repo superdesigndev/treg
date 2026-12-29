@@ -385,6 +385,7 @@ _CONTROL_ROUTE_KEYS: frozenset[RouteKey] = frozenset({
     ('/billing/topup', ('POST',), 'billing_topup'),
     ('/billing/autotopup', ('POST',), 'billing_autotopup'),
     ('/billing/history', ('GET',), 'billing_history'),
+    ('/billing/statement.pdf', ('GET',), 'billing_statement_pdf'),
     ('/billing/portal', ('POST',), 'billing_portal'),
     ('/referrals', ('GET',), 'my_referrals'),
     ('/referrals/code', ('POST',), 'mint_referral_code'),
