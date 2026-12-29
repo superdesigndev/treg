@@ -4902,6 +4902,7 @@ endpoints:
         type: integer
         required: true
         note: Shopee item ID.
+  bill: {miss: charged}
   miss:
     when:
       path: response.data.found
@@ -4949,6 +4950,7 @@ endpoints:
         type: integer
         required: true
         note: Shopee item ID.
+  bill: {miss: charged}
   miss:
     when:
       path: response.data.found
