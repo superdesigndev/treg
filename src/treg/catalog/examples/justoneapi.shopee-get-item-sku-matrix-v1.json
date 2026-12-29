@@ -1,0 +1,113 @@
+{
+  "code": 0,
+  "data": {
+    "site": "TW",
+    "market": "Taiwan",
+    "semantics": {
+      "identity_level": "option_combination",
+      "model_id_included": false,
+      "authoritative_inventory_included": false,
+      "price_included": false,
+      "count_field": "review_count"
+    },
+    "product": {
+      "shop_id": 12165767,
+      "item_id": 47716932389,
+      "name": "360°定點支架磁吸手機保護殼 iPhone 17 全包手機殼 透明手機殼",
+      "image_id": "tw-11134207-820le-mvx02mllu70i95"
+    },
+    "dimensions": [
+      {
+        "index": 0,
+        "name": "顏色",
+        "options": [
+          {
+            "index": 0,
+            "name": "半透白",
+            "image_id": "tw-11134207-820l4-mvx042oe10qp98",
+            "image_url": "https://down-tw.img.susercontent.com/file/tw-11134207-820l4-mvx042oe10qp98"
+          }
+        ]
+      },
+      {
+        "index": 1,
+        "name": "型號",
+        "options": [
+          {
+            "index": 0,
+            "name": "iPhone 17",
+            "image_id": null,
+            "image_url": null
+          }
+        ]
+      }
+    ],
+    "combinations": [
+      {
+        "key": "0+0",
+        "selectors": [
+          "0",
+          "0"
+        ],
+        "options": [
+          {
+            "dimension_index": 0,
+            "dimension": "顏色",
+            "option_index": 0,
+            "option": "半透白"
+          },
+          {
+            "dimension_index": 1,
+            "dimension": "型號",
+            "option_index": 0,
+            "option": "iPhone 17"
+          }
+        ],
+        "review_count": 0
+      }
+    ],
+    "aggregate_counts": [
+      {
+        "key": "0+#",
+        "selectors": [
+          "0",
+          "#"
+        ],
+        "options": [
+          {
+            "dimension_index": 0,
+            "dimension": "顏色",
+            "option_index": 0,
+            "option": "半透白"
+          },
+          null
+        ],
+        "review_count": 0
+      },
+      {
+        "key": "#+0",
+        "selectors": [
+          "#",
+          "0"
+        ],
+        "options": [
+          null,
+          {
+            "dimension_index": 1,
+            "dimension": "型號",
+            "option_index": 0,
+            "option": "iPhone 17"
+          }
+        ],
+        "review_count": 0
+      }
+    ],
+    "summary": {
+      "dimension_count": 2,
+      "combination_count": 1,
+      "aggregate_count": 2
+    }
+  },
+  "message": null,
+  "recordTime": "2026-12-28T23:20:03.422562475"
+}

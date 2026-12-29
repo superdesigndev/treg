@@ -82,6 +82,7 @@ platforms:
 
   # --- E-commerce: marketplaces & product data -------------------------------------------------
   amazon: {label: "Amazon", category: "E-commerce", featured: 1, summary: "Products, best-sellers, reviews, categories and search results from Amazon."}
+  shopee: {label: "Shopee", category: "E-commerce", summary: "Product details, SKU options, reviews and shop categories in Taiwan, Indonesia and Thailand."}
   taobao: {label: "Taobao / Tmall", category: "E-commerce", featured: 2, summary: "Item details, shop listings, comments and search from Taobao and Tmall."}
   jd: {label: "JD.com", category: "E-commerce", featured: 3, summary: "Products, prices, comments and search from JD.com."}
   tiktok-shop: {label: "TikTok Shop", category: "E-commerce", featured: 4, summary: "Product listings and search from TikTok Shop."}
