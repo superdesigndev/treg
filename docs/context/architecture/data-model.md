@@ -922,8 +922,7 @@ A single autocommit statement gets the same with `set_config('synchronous_commit
 It is for transactions whose every row may be lost: the audit batch (`CallRecord`,
 `SearchLog`, `SearchMiss` and its `EndpointStatDirty` markers), the archive's cache recordings
 (`ArchiveKey`, `ArchiveSnapshot`, the zeroed `ArchiveEndpointStat` row), its body prune, demand
-touches and running-total flushes, and the arena observations (`ArenaObservation`,
-`ArenaObservationDay`, `ArenaInsightState`). Each
+touches and running-total flushes. Each
 is already best-effort or recomputed, and a lost one costs a statistic or a cache entry a later
 call makes again.
 

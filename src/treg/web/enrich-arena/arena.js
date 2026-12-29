@@ -358,7 +358,7 @@
       },
       insightSampleLabel(row){
         const s=row.sample;
-        if(!s?.unique_requests)return this.insights?.status==='warming'?'Processing…':this.insightsState==='ready'?'':this.insightsState==='error'?'Unavailable':'Loading…';
+        if(!s?.unique_requests)return this.insights?.status==='warming'?'':this.insightsState==='ready'?'':this.insightsState==='error'?'Unavailable':'Loading…';
         return '';
       },
       insightResponseTime(row){

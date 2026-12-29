@@ -8,7 +8,6 @@
     treg-worker asynctasks settle [--limit 50]       # complete deferred metered-call holds
     treg-worker agentpay reconcile [--limit 50]      # resolve agent payments whose settlement went unanswered
     treg-worker agentpay stripe-address --network tempo|base   # one-time setup for settlement `stripe`
-    treg-worker arena insights [--max-seconds 110]   # fold new audit rows into the Arena aggregate
     treg-worker web-arena collect                    # fold new calls into the Web Arena provider totals
     treg-worker catalog stats [--max-rows 500000]    # fold new audit rows into per-day endpoint stats
     treg-worker catalog refusals                     # what counting provider 429s would change in reliability (read-only)
@@ -388,21 +387,6 @@ async def _hub_check(args) -> int:
                   + (f"  {o['error']}" if o["error"] else ""))
         print(f"{len(out)} tool(s) checked")
     return 0 if all(o["check"] == "passed" for o in out) else 1
-async def _arena_insights(args) -> int:
-    from .infra.db import verify_db
-    from .application.arena_insights import drain
-    from .bootstrap import archive_object_store
-    from . import analytics
-
-    async with archive_object_store():
-        await verify_db()
-        analytics.capture_service_started("arena-worker")
-        try:
-            result = await drain(max_seconds=args.max_seconds)
-        finally:
-            await analytics.drain()
-    print(json.dumps(result, sort_keys=True))
-    return 1 if result["failed"] else 0
 
 
 async def _shadow_collect(args) -> int:
@@ -1200,12 +1184,6 @@ def main(argv: list[str] | None = None) -> int:
     chk.add_argument("--only", help="one tool id (default: every live tool, newest version)")
     chk.add_argument("--json", action="store_true")
     chk.set_defaults(fn=_hub_check)
-    arena = sub.add_parser("arena", help="Enrich Arena database-backed statistics")
-    arenasub = arena.add_subparsers(dest="cmd", required=True)
-    insights = arenasub.add_parser("insights", help="fold new audit rows into the rolling Arena aggregate")
-    insights.add_argument("--max-seconds", type=float, default=110.0,
-                          help="stop after this long even with backlog left; the next run resumes")
-    insights.set_defaults(fn=_arena_insights)
     sh = sub.add_parser("shadow", help="the shadow provider run (off unless shadow_provider is set)")
     shsub = sh.add_subparsers(dest="cmd", required=True)
     shc = shsub.add_parser("collect", help="pair new served calls with the shadow provider's answers")

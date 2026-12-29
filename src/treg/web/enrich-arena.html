@@ -203,8 +203,8 @@
         <p v-else>Hit rate is the share of unique evaluable lookups that returned the task’s required fields. We keep the latest evaluable response per identical request for each vendor, so repeat calls do not dominate. Under 20 unique lookups shows no rate; under 100 is a small sample.</p>
         <p>Known bad requests, rate limits, balance/credit failures, access and service failures, refusals and pending responses are excluded. Genuine no-result responses count as misses; ambiguous or missing evidence is omitted. Response time is the median of successful calls, including repeats, with at least 20 returned results.</p>
         <p v-if="supportsVerifiedRate">{{verifiedExplanation}} Verifier details and check dates are available on hover. Samples with fewer than 20 completed checks are withheld. Risky, unknown and conflicting judgments are not counted as valid; unfinished checks are excluded.</p>
-        <p v-if="insights?.status==='warming'">Processing stored call history. Stats will appear when the first collection finishes.</p>
-        <p>These stats use calls with treg’s credentials over a rolling 30-day window. <span v-if="insightReviewedOn">Updated {{insightReviewedOn}}.</span> Vendors received different inputs and waterfall positions, so these figures are not a controlled ranking or verified accuracy. Prices are current estimates for your selection.</p>
+        <p v-if="insights?.status==='warming'">No call stats have been published here.</p>
+        <p>These stats use calls with treg’s credentials in the dates above. <span v-if="insightReviewedOn">Published {{insightReviewedOn}} and not updated since.</span> Vendors received different inputs and waterfall positions, so these figures are not a controlled ranking or verified accuracy. Prices are current estimates for your selection.</p>
         <a href="/arena/insights" download="enrich-arena-insights.json">Download aggregate data ↗</a>
       </details>
     </section>
