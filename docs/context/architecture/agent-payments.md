@@ -387,12 +387,11 @@ rails (an import-linter contract keeps `mpp` there, and the `x402` SDK out of `t
   `config.TEMPO_X402_FACILITATORS`): buyers still pay USDC on Base, to Tempo's Base deposit
   address (`..._x402_pay_to`, the `payTo` its `GET /supported` names), and Tempo pays the same
   amount out in OUSD on Tempo to that settlement address. Requests carry Tempo's API key
-  (`tempo-api-key`, scope `mpp:write`). The offer's `extra` names `tempoSettlement` and asks for
-  the `nonce-v1` binding: the EIP-3009 signature does not cover the payout address, so a buyer
-  that supports the binding commits its nonce to it and sends the salt in the payload, which
-  treg forwards unchanged; Tempo then pays that authorization out nowhere else. Buyers that do
-  not bind still pay, so for them the payout address is whatever the first settle of that
-  payment named, possibly the payer's own. Tempo then refuses a settle with other terms
+  (`tempo-api-key`, scope `mpp:write`). The offer's `extra` names `tempoSettlement` and
+  never `tempoSettlementBinding`: with it, Tempo refuses (`unbound_tempo_settlement`) every buyer
+  that does not commit its nonce to the payout address, and most x402 clients cannot. The
+  EIP-3009 signature does not cover the payout address, so it is whatever the first settle of
+  that payment named, possibly the payer's own. Tempo then refuses a settle with other terms
   (`payment_conflict`, naming the Base transaction) and keeps the first record. So a `success`
   that names a Base transaction credits the payer only after `GET /settlements/{transaction}`, Tempo's stored record (it exists as soon as
   the settle returns), pays the whole amount out to treg's settlement address with no fee. Paid
