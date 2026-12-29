@@ -33,6 +33,9 @@ async def test_skill_md_explains_priced_mcp_templates_and_budget(clients):
                    "Choose tools independently of `daily_free`"):
         assert phrase.lower() in body.lower()
     assert "agree on the expected total" in body
+    assert "Even under $0.01, ask before switching from `:free` to paid unless the user already allowed paid calls" in body
+    assert "`:free` has a lower concurrency limit" in body
+    assert "short `Retry-After`, wait that long, then send one call at a time" in body
 
 
 @pytest.mark.parametrize("path", ["/llms.txt", "/skill.md", "/routing.md"])

@@ -369,7 +369,11 @@ and dashboard action; `call` preserves it so the agent
 can tell the human what to authorize and retry. No MCP response includes a credential. MCP
 preserves HTTP `Retry-After` as `retry_after` on transient refusals such as
 [org admission](org-flow-control.md) limits and database saturation.
-A 429 `sponsored_refused` gets no hint: its message already says when to retry and what the limit covers.
+A 429 `sponsored_refused` normally relies on its own message. With `mcp_free_handoff=handoff`,
+`call` and `call_media` ask for approval before a paid retry on fresh treg endpoint or team limits
+and `sponsored_over_cap`. The same applies to sponsored 2xx responses with `X-Treg-Route-Stopped`
+set to `free_call_max` or to `free_call_limit` with endpoint or team scope. A partial miss can leave
+providers untried. The catalog notes follow the same approval rule, with no change to templates.
 
 **When to stop retrying.** Team `call` and `call_media` omit `retry_after` on a fresh treg 402
 `insufficient_balance` when auto top-up is off. Their `hint` tells the agent to pause paid catalog

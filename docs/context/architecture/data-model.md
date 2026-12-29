@@ -1125,6 +1125,13 @@ Team `call`, `catalog_search` and `catalog_get` always encode dictionary replies
 text. Discovery events measure `response_bytes` as the compact UTF-8 size of the answer before
 `structuredContent` padding and MCP framing.
 
+With `mcp_free_handoff=handoff`, team MCP catalog notes and [free call stops](mcp-oauth.md#team-mcp-at-mcp)
+ask for user approval before switching to a paid call. Both active arms queue one unsampled,
+personless `mcp_free_handoff_evaluated` per eligible stop on `call` or `call_media`. It records
+`arm`, `stop_kind` (`endpoint`, `team` or `free_call_max`), `tool`, catalog `endpoint_id`, `call_ref`,
+`http_status` and whether the handoff hint was shown (`hint_shown`). Replays, concurrency limits
+and limits without a recognized scope are excluded.
+
 `mcp_answer_rendered` measures the complete serialized MCP response before gzip in `payload_bytes`.
 `body_bytes` measures the original answer before lifting files or projecting fields. Both arms check
 `lift_eligible` by client, copy policy, embedded file signature and size before the arm decides delivery.
