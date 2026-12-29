@@ -2,17 +2,20 @@ provider: qubenode
 source:
   docs: https://integration.qubenode.org/llms.txt
   openapi: https://integration.qubenode.org/openapi.json
-  curated: 2026-12-28
+  curated: 2026-12-29
 pricing_url: https://qubenode.org/pricing
 defaults:
   price: {value: '6', currency: USD, per: 1000000, unit: call, note: "misses and rejected requests cost the same; answers with 402, 429 or 5xx are free"}
   bill: {miss: charged, error: charged}
-  provenance: {source: observed, source_url: 'https://qubenode.org/pricing', checked: '2026-12-28', confidence: verified}
+  provenance: {source: observed, source_url: 'https://qubenode.org/pricing', checked: '2026-12-29', confidence: verified}
 proposed_capabilities:
   crypto.transaction.detail: "Look up a blockchain transaction by hash"
   crypto.address.transfers: "List what blockchain addresses received and spent"
   crypto.block.latest: "Get the newest block of a blockchain"
   crypto.fee.estimate: "Estimate current transaction fees on a blockchain"
+  crypto.block.detail: "Get a block of a blockchain by number or hash"
+  crypto.address.balance: "Get the coin or token balance of a blockchain address"
+  crypto.contract.events: "List the events a smart contract wrote in a range of blocks"
   crypto.rpc.call: "Send a JSON-RPC request to a blockchain node"
 endpoints:
   - id: qubenode.crypto.transaction.detail
@@ -102,5 +105,110 @@ endpoints:
     name: "Bitcoin fee estimates"
     summary: "Estimate the Bitcoin fee rate, in sat/vB, to confirm within 2, 3, 6, 24 or 144 blocks"
     test_request: {queryParams: {}}
+    people_data: false
+    docs_url: https://integration.qubenode.org/swagger-ui/
+
+  - id: qubenode.crypto.transaction.detail.evm
+    added: '2026-12-29'
+    capability: crypto.transaction.detail
+    scope: any_account
+    method: GET
+    path: /{network}/transaction/{hash}
+    name: "Ethereum, BNB Smart Chain and Arbitrum transaction by hash"
+    summary: "Look up an Ethereum, BNB Smart Chain or Arbitrum One transaction: success or failure, confirmations, block, sender, receiver, amount, fee and token transfers"
+    note: "BNB Smart Chain transactions go back a few days only. Anyone can name a token USDT: check the contract in `token` before trusting a payment."
+    input:
+      pathParams:
+        network: {type: string, required: true, enum: [eth, bnb, arb1], note: "eth is Ethereum, bnb is BNB Smart Chain, arb1 is Arbitrum One", example: "eth"}
+        hash: {type: string, required: true, minLength: 66, maxLength: 66, note: "transaction hash, 0x and 64 hex digits", example: "0x9bb482aa39a68d05171dfc8efbbbfdc52a455f6e597c9353679b3ffd7c64d2b1"}
+    platform_request: {pathParams.network: [eth, bnb, arb1]}
+    test_request:
+      pathParams: {network: "eth", hash: "0x9bb482aa39a68d05171dfc8efbbbfdc52a455f6e597c9353679b3ffd7c64d2b1"}
+    miss: {status: [404], means: "no such transaction on this chain, or it is too old for the node"}
+    people_data: false
+    docs_url: https://integration.qubenode.org/swagger-ui/
+
+  - id: qubenode.crypto.address.balance
+    added: '2026-12-29'
+    capability: crypto.address.balance
+    scope: any_account
+    method: GET
+    path: /{network}/balance/{address}
+    name: "Ethereum, BNB Smart Chain and Arbitrum balance"
+    summary: "Get how much of the native coin, or of one ERC-20 token, an address holds now on Ethereum, BNB Smart Chain or Arbitrum One"
+    note: "One coin or token a request. Without `token` the answer is in ETH, or in BNB on BNB Smart Chain. An address never used has balance 0."
+    input:
+      pathParams:
+        network: {type: string, required: true, enum: [eth, bnb, arb1], note: "eth is Ethereum, bnb is BNB Smart Chain, arb1 is Arbitrum One", example: "eth"}
+        address: {type: string, required: true, minLength: 42, maxLength: 42, note: "0x and 40 hex digits", example: "0xbbbbbbbbbb9cc5e90e3b3af64bdaf62c37eeffcb"}
+      queryParams:
+        token: {type: string, required: false, minLength: 42, maxLength: 42, note: "contract of an ERC-20 token", example: "0x6c3ea9036406852006290770bedfcaba0e23a0e8"}
+    platform_request: {pathParams.network: [eth, bnb, arb1]}
+    test_request:
+      pathParams: {network: "eth", address: "0xbbbbbbbbbb9cc5e90e3b3af64bdaf62c37eeffcb"}
+      queryParams: {token: "0x6c3ea9036406852006290770bedfcaba0e23a0e8"}
+    people_data: false
+    docs_url: https://integration.qubenode.org/swagger-ui/
+
+  - id: qubenode.crypto.block.detail
+    added: '2026-12-29'
+    capability: crypto.block.detail
+    scope: any_account
+    method: GET
+    path: /{network}/block/{id}
+    name: "Ethereum, BNB Smart Chain and Arbitrum block"
+    summary: "Get an Ethereum, BNB Smart Chain or Arbitrum One block by number or hash, or the newest one: time, gas used, base fee and transaction hashes"
+    note: "Ask for `now` to get the newest block. BNB Smart Chain blocks go back a few days only."
+    input:
+      pathParams:
+        network: {type: string, required: true, enum: [eth, bnb, arb1], note: "eth is Ethereum, bnb is BNB Smart Chain, arb1 is Arbitrum One", example: "eth"}
+        id: {type: string, required: true, note: "now, a block number or a block hash", example: "now"}
+    platform_request: {pathParams.network: [eth, bnb, arb1]}
+    test_request:
+      pathParams: {network: "eth", id: "now"}
+    miss: {status: [404], means: "no such block on this chain, or it is too old for the node"}
+    people_data: false
+    docs_url: https://integration.qubenode.org/swagger-ui/
+
+  - id: qubenode.crypto.fee.estimate.evm
+    added: '2026-12-29'
+    capability: crypto.fee.estimate
+    scope: any_account
+    method: GET
+    path: /{network}/fees
+    name: "Ethereum, BNB Smart Chain and Arbitrum gas prices"
+    summary: "Get the current gas price, base fee and priority fee, in gwei, on Ethereum, BNB Smart Chain or Arbitrum One"
+    note: "Prices are per unit of gas: multiply by the gas a transaction uses to get its fee."
+    input:
+      pathParams:
+        network: {type: string, required: true, enum: [eth, bnb, arb1], note: "eth is Ethereum, bnb is BNB Smart Chain, arb1 is Arbitrum One", example: "eth"}
+    platform_request: {pathParams.network: [eth, bnb, arb1]}
+    test_request:
+      pathParams: {network: "eth"}
+    people_data: false
+    docs_url: https://integration.qubenode.org/swagger-ui/
+
+  - id: qubenode.crypto.contract.events
+    added: '2026-12-29'
+    capability: crypto.contract.events
+    scope: any_account
+    method: GET
+    path: /{network}/events
+    name: "Ethereum, BNB Smart Chain and Arbitrum contract events"
+    summary: "List the events, such as token transfers, that a smart contract wrote in a range of blocks on Ethereum, BNB Smart Chain or Arbitrum One"
+    note: "At most 10,000 blocks a request, and 5,000 on BNB Smart Chain, from its last seven days. Busy contracts need fewer blocks: a 400 says so. Topics and data are raw hex."
+    input:
+      pathParams:
+        network: {type: string, required: true, enum: [eth, bnb, arb1], note: "eth is Ethereum, bnb is BNB Smart Chain, arb1 is Arbitrum One", example: "eth"}
+      queryParams:
+        contract: {type: string, required: true, minLength: 42, maxLength: 42, note: "contract that wrote the events", example: "0x6c3ea9036406852006290770bedfcaba0e23a0e8"}
+        event: {type: string, required: false, note: "event signature or its hash, default all events", example: "Transfer(address,address,uint256)"}
+        from_block: {type: integer, required: false, min: 0, note: "first block, default the same as to_block", example: 26736100}
+        to_block: {type: integer, required: false, min: 0, note: "last block, default the newest", example: 26736160}
+    platform_request: {pathParams.network: [eth, bnb, arb1]}
+    test_request:
+      pathParams: {network: "eth"}
+      queryParams: {contract: "0x6c3ea9036406852006290770bedfcaba0e23a0e8", event: "Transfer(address,address,uint256)", from_block: 26736100, to_block: 26736160}
+    miss: {when: {path: response.data.events, op: empty}}
     people_data: false
     docs_url: https://integration.qubenode.org/swagger-ui/
