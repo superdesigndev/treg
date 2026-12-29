@@ -1,0 +1,912 @@
+# Every endpoint acts on the connected Blotato account, so it needs the user's own API key.
+# The usual flow: list accounts, read subaccounts or Pinterest boards where the platform needs
+# them, create the post, then check its status.
+#
+# DELIBERATELY ABSENT:
+#   POST /credits                 account billing: it returns a payment link for the account owner
+#   GET /integrations/oauth2/*    account setup: subaccounts already lists these for a connected account
+provider: blotato
+source:
+  docs: https://help.blotato.com/rest-api-reference/publish-post
+  openapi: https://backend.blotato.com/openapi.json
+  curated: 2026-12-24
+
+limits: "per user, a minute: 30 posts created, 60 post status or post list reads, 30 media uploads by URL, 120 upload links, 30 comments, 30 messages, 30 videos, 30 source submissions, 60 source status reads"
+pricing_url: https://www.blotato.com/pricing
+defaults:
+  provenance: {source: docs, source_url: 'https://www.blotato.com/pricing', checked: '2026-12-17', confidence: documented}
+  price: {value: '0', currency: USD, unit: call, note: "requires a paid Blotato subscription; no per-call charge"}
+  people_data: false
+
+proposed_capabilities:
+  blotato.accounts.list: "List your connected social accounts"
+  blotato.account.subaccounts: "List a connected account's pages, channels and playlists"
+  blotato.pinterest.boards: "List a connected Pinterest account's boards"
+  blotato.media.upload: "Copy media from a URL into Blotato for your posts"
+  blotato.media.upload.create: "Get an upload link for a local media file"
+  blotato.post.create: "Schedule or publish a post to one of your accounts"
+  blotato.post.status: "Check whether a submitted post was published"
+  blotato.posts.list: "List your scheduled, published and failed posts"
+  blotato.published.posts.search: "Search your published posts with their latest metrics"
+  blotato.published.post.detail: "Get one of your published posts"
+  blotato.schedules.list: "List your upcoming scheduled posts"
+  blotato.schedule.detail: "Get one scheduled post"
+  blotato.schedule.update: "Change a scheduled post's time or content"
+  blotato.schedule.delete: "Cancel a scheduled post"
+  blotato.slots.list: "List your weekly posting slots"
+  blotato.slots.create: "Create weekly posting slots"
+  blotato.slot.update: "Change which accounts a posting slot takes"
+  blotato.slot.delete: "Delete a weekly posting slot"
+  blotato.slot.next: "Find the next free posting slot for an account"
+  blotato.conversations.list: "List your Instagram and Facebook message conversations"
+  blotato.conversation.detail: "Get one message conversation and its participants"
+  blotato.messages.list: "List your Instagram and Facebook direct messages"
+  blotato.message.detail: "Get one direct message and its delivery status"
+  blotato.message.send: "Send a direct message from your account"
+  blotato.comments.list: "List comments on your Instagram and Facebook posts"
+  blotato.comment.detail: "Get one comment and its posting status"
+  blotato.comment.create: "Comment or reply on one of your posts"
+  blotato.automations.list: "List your DM automations"
+  blotato.automation.detail: "Get one DM automation's triggers and messages"
+  blotato.automation.create: "Create a DM automation"
+  blotato.automation.update: "Update a DM automation"
+  blotato.automation.trigger.update: "Turn one DM automation trigger on or off"
+  blotato.automation.delete: "Archive a DM automation"
+  blotato.automation.runs: "List a DM automation's runs"
+  blotato.automation.logs: "List a DM automation's execution logs"
+  blotato.automation.stats: "Get a DM automation's performance stats"
+  blotato.analytics.top.posts: "Rank your published posts by a metric"
+  blotato.analytics.platforms: "Compare your post performance by platform"
+  blotato.analytics.summary: "Total your post counts and metrics for a period"
+  blotato.post.analytics: "Get one published post's metrics over time"
+  blotato.source.create: "Extract text from a link, file or query"
+  blotato.source.detail: "Get an extraction's status and text"
+  blotato.video.templates: "List the visual templates and their inputs"
+  blotato.video.create: "Create a video or carousel from a template"
+  blotato.video.detail: "Get a created visual's status and files"
+  blotato.video.delete: "Delete a created visual"
+
+endpoints:
+  - id: blotato.account.identity
+    added: '2026-12-16'
+    capability: account.identity
+    kind: account
+    scope: own_account
+    method: GET
+    path: /users/me
+    name: "Your Blotato user: id, plan, subscription status"
+    summary: "Get the Blotato user this key belongs to, with plan, subscription status and paid account slots"
+    echoes_credential: true
+    note: "The answer's `apiKey` field is masked."
+    test_request: {queryParams: {}}
+    docs_url: https://help.blotato.com/rest-api-reference/accounts/users
+
+  - id: blotato.account.usage
+    added: '2026-12-16'
+    capability: account.usage
+    kind: account
+    scope: own_account
+    method: GET
+    path: /users/me/usage
+    name: "Your Blotato usage: accounts, contacts, DM accounts"
+    summary: "Get connected account, messaged contact and DM account counts with the contact limit"
+    test_request: {queryParams: {}}
+    docs_url: https://help.blotato.com/rest-api-reference/accounts/users
+
+  - id: blotato.blotato.accounts.list
+    added: '2026-12-16'
+    capability: blotato.accounts.list
+    scope: own_account
+    method: GET
+    path: /users/me/accounts
+    name: "Your Blotato social accounts: id, platform, username"
+    summary: "List your connected social accounts with the id that posting takes, platform, name and username"
+    input:
+      queryParams:
+        platform: {type: string, required: false, enum: [twitter, instagram, linkedin, facebook, tiktok, pinterest, threads, bluesky, youtube, slack, discord, googlebusiness, telegram], example: "linkedin"}
+    test_request: {queryParams: {}}
+    docs_url: https://help.blotato.com/rest-api-reference/accounts
+
+  - id: blotato.blotato.account.subaccounts
+    added: '2026-12-16'
+    capability: blotato.account.subaccounts
+    scope: own_account
+    method: GET
+    path: /users/me/accounts/{accountId}/subaccounts
+    name: "Blotato pages, channels and playlists by account id"
+    summary: "List an account's Facebook or LinkedIn pages, YouTube playlists, Slack or Discord channels, or Google Business locations"
+    input:
+      pathParams:
+        accountId: {type: string, required: true, note: "an id from blotato.blotato.accounts.list", example: "98433"}
+    unverified: "the path takes an id from the connected account"
+    docs_url: https://help.blotato.com/rest-api-reference/accounts
+
+  - id: blotato.blotato.pinterest.boards
+    added: '2026-12-16'
+    capability: blotato.pinterest.boards
+    scope: own_account
+    method: GET
+    path: /social/pinterest/boards
+    name: "Blotato Pinterest boards by account id"
+    summary: "List a connected Pinterest account's boards, for the boardId a pin needs"
+    input:
+      queryParams:
+        accountId: {type: string, required: true, note: "a Pinterest account id from blotato.blotato.accounts.list", example: "98436"}
+    unverified: "takes an id from the connected account"
+    docs_url: https://help.blotato.com/rest-api-reference/accounts
+
+  - id: blotato.blotato.media.upload
+    added: '2026-12-16'
+    capability: blotato.media.upload
+    kind: action
+    scope: own_account
+    method: POST
+    path: /media
+    name: "Upload media to Blotato by URL"
+    summary: "Copy an image or video from a public URL to Blotato and get its hosted URL"
+    note: "Optional before posting: a post's mediaUrls also accept any public URL."
+    input:
+      body:
+        url: {type: string, required: true, note: "a media URL that downloads without signing in", example: "https://example.com/image.jpg"}
+    unverified: "write action: stores a file in the connected account"
+    docs_url: https://help.blotato.com/rest-api-reference/publish-post/upload-media-v2-media
+
+  - id: blotato.blotato.media.upload.create
+    added: '2026-12-16'
+    capability: blotato.media.upload.create
+    kind: action
+    scope: own_account
+    method: POST
+    path: /media/uploads
+    name: "Blotato upload link for a local media file"
+    summary: "Create a presigned URL to PUT a local file to, and get the public URL a post takes"
+    input:
+      body:
+        filename: {type: string, required: true, note: "with its extension, which sets the content type", example: "photo.jpg"}
+    unverified: "write action: creates an upload slot in the connected account"
+    docs_url: https://help.blotato.com/rest-api-reference/publish-post/upload-media-v2-media
+
+  - id: blotato.blotato.post.create
+    added: '2026-12-16'
+    capability: blotato.post.create
+    kind: action
+    scope: own_account
+    method: POST
+    path: /posts
+    name: "Schedule or publish a Blotato social post"
+    summary: "Publish now or schedule one post to a connected account and get its postSubmissionId"
+    note: "Publishes immediately unless scheduledTime or useNextFreeSlot is set beside post, not inside it."
+    input:
+      body:
+        post:
+          type: object
+          required: true
+          note: "{accountId, content: {text, mediaUrls (public URLs, [] for text only), platform, additionalPosts}, target: {targetType, same as platform}}. target also needs: facebook pageId; pinterest boardId; slack and discord channelId; googlebusiness locationId; youtube title, privacyStatus, shouldNotifySubscribers; tiktok privacyLevel, disabledComments, disabledDuet, disabledStitch, isBrandedContent, isYourBrand, isAiGenerated"
+          example: {accountId: "98432", content: {text: "Hello from treg", mediaUrls: [], platform: "twitter"}, target: {targetType: "twitter"}}
+        scheduledTime: {type: string, required: false, note: "ISO 8601 with timezone offset", example: "2026-12-20T10:00:00Z"}
+        useNextFreeSlot: {type: boolean, required: false, default: false, note: "schedule at the next free calendar slot; leave scheduledTime out", example: false}
+    unverified: "write action: publishes to real social accounts, so it needs a deliberate manual test"
+    price: {value: '0', currency: USD, unit: call, note: "requires a paid Blotato subscription; no per-call charge"}
+    docs_url: https://help.blotato.com/rest-api-reference/publish-post
+
+  - id: blotato.blotato.post.status
+    added: '2026-12-16'
+    capability: blotato.post.status
+    scope: own_account
+    method: GET
+    path: /posts/{postSubmissionId}
+    name: "Blotato post status by postSubmissionId"
+    summary: "Get whether a submitted post is in progress, scheduled, published with its public URL, or failed"
+    note: "An unknown id also answers in-progress: use only an id that post creation returned."
+    input:
+      pathParams:
+        postSubmissionId: {type: string, required: true, note: "from blotato.blotato.post.create", example: "a1b2c3d4-e5f6-7890-abcd-ef1234567890"}
+    unverified: "takes an id from a post the connected account created"
+    docs_url: https://help.blotato.com/rest-api-reference/publish-post/get-post
+
+  - id: blotato.blotato.posts.list
+    added: '2026-12-16'
+    capability: blotato.posts.list
+    scope: own_account
+    method: GET
+    path: /posts
+    name: "Your Blotato posts: scheduled, published, failed"
+    summary: "List your posts in a time window, newest first, with platform, text, media, account and state"
+    input:
+      queryParams:
+        since: {type: string, required: false, note: "ISO 8601; default 7 days ago", example: "2026-12-10T00:00:00Z"}
+        until: {type: string, required: false, note: "ISO 8601; default 7 days from now", example: "2026-12-24T00:00:00Z"}
+        limit: {type: integer, required: false, min: 1, max: 250, default: 50, example: 10}
+        cursor: {type: string, required: false, note: "from the previous page"}
+        status: {type: array, items: {type: string}, required: false, note: "scheduled, published, failed; repeated in the query", example: ["scheduled"]}
+        platform: {type: array, items: {type: string}, required: false, note: "platform names; repeated in the query", example: ["twitter"]}
+        source: {type: string, required: false, enum: [blotato, all], default: blotato, note: "all also returns posts published outside Blotato", example: "blotato"}
+    test_request:
+      queryParams: {limit: 1}
+    docs_url: https://help.blotato.com/rest-api-reference/publish-post/list-posts
+
+  - id: blotato.blotato.published.posts.search
+    added: '2026-12-16'
+    capability: blotato.published.posts.search
+    scope: own_account
+    method: GET
+    path: /published-posts
+    name: "Search your Blotato published posts"
+    summary: "Search your published posts by text, platform or account, with post URL and latest metrics"
+    input:
+      queryParams:
+        query: {type: string, required: false, note: "full-text search over post content", example: "summer"}
+        platform: {type: string, required: false, example: "instagram"}
+        accountId: {type: string, required: false, note: "an id from blotato.blotato.accounts.list", example: "98432"}
+        sortBy: {type: string, required: false, enum: [newest, oldest], default: newest, example: "newest"}
+        offset: {type: integer, required: false, min: 0, default: 0, example: 0}
+        limit: {type: integer, required: false, min: 1, max: 100, default: 20, example: 10}
+    test_request:
+      queryParams: {limit: 1}
+    docs_url: https://help.blotato.com/rest-api-reference/publish-post/list-published-posts
+
+  - id: blotato.blotato.published.post.detail
+    added: '2026-12-16'
+    capability: blotato.published.post.detail
+    scope: own_account
+    method: GET
+    path: /published-posts/{id}
+    name: "Blotato published post by id"
+    summary: "Get one published post's content, media, platform, post URL and original publish payload"
+    input:
+      pathParams:
+        id: {type: string, required: true, note: "a published post id from blotato.blotato.published.posts.search", example: "98431"}
+    unverified: "the path takes an id from the connected account"
+    docs_url: https://help.blotato.com/rest-api-reference/publish-post/list-published-posts
+
+  - id: blotato.account.usage.credits
+    added: '2026-12-24'
+    capability: account.usage
+    kind: account
+    scope: own_account
+    method: GET
+    path: /credits
+    name: "Your Blotato AI credit balance"
+    summary: "Get remaining AI credits, the account's email and the price per 1,000 credits"
+    test_request:
+      queryParams: {}
+    docs_url: https://help.blotato.com/rest-api-reference/credits
+
+  - id: blotato.blotato.schedules.list
+    added: '2026-12-24'
+    capability: blotato.schedules.list
+    scope: own_account
+    method: GET
+    path: /schedules
+    name: "Your upcoming Blotato scheduled posts"
+    summary: "List your upcoming scheduled posts, soonest first, with schedule id, time, account and content"
+    input:
+      queryParams:
+        limit: {type: integer, required: false, min: 1, max: 50, default: 20, example: 10}
+        cursor: {type: string, required: false, note: "from the previous page"}
+    test_request:
+      queryParams: {limit: 1}
+    docs_url: https://help.blotato.com/rest-api-reference/schedules
+
+  - id: blotato.blotato.schedule.detail
+    added: '2026-12-24'
+    capability: blotato.schedule.detail
+    scope: own_account
+    method: GET
+    path: /schedules/{id}
+    name: "Blotato scheduled post by id"
+    summary: "Get one scheduled post's time, account, content and target"
+    input:
+      pathParams:
+        id: {type: string, required: true, note: "an id from blotato.blotato.schedules.list", example: "sch_abc123"}
+    unverified: "takes an id from the connected account"
+    docs_url: https://help.blotato.com/rest-api-reference/schedules
+
+  - id: blotato.blotato.schedule.update
+    added: '2026-12-24'
+    capability: blotato.schedule.update
+    kind: action
+    scope: own_account
+    method: PATCH
+    path: /schedules/{id}
+    name: "Reschedule or edit a Blotato post"
+    summary: "Change a scheduled post's publish time, content or both"
+    note: "Plans schedule 9 to 16 months ahead; a later time is refused with error code 20011."
+    input:
+      pathParams:
+        id: {type: string, required: true, note: "an id from blotato.blotato.schedules.list", example: "sch_abc123"}
+      body:
+        patch: {type: object, required: true, note: "{scheduledTime (ISO 8601, in the future), draft}. draft replaces the post: {accountId, content: {text, mediaUrls (Blotato-hosted), platform}, target: {targetType, ...}}, with the target fields post.create takes", example: {scheduledTime: "2027-01-15T10:00:00Z"}}
+    unverified: "write action: changes a queued post"
+    docs_url: https://help.blotato.com/rest-api-reference/schedules
+
+  - id: blotato.blotato.schedule.delete
+    added: '2026-12-24'
+    capability: blotato.schedule.delete
+    kind: action
+    scope: own_account
+    method: DELETE
+    path: /schedules/{id}
+    name: "Cancel a Blotato scheduled post"
+    summary: "Delete a scheduled post and cancel its publishing"
+    input:
+      pathParams:
+        id: {type: string, required: true, note: "an id from blotato.blotato.schedules.list", example: "sch_abc123"}
+    unverified: "write action: cancels a queued post"
+    docs_url: https://help.blotato.com/rest-api-reference/schedules
+
+  - id: blotato.blotato.slots.list
+    added: '2026-12-24'
+    capability: blotato.slots.list
+    scope: own_account
+    method: GET
+    path: /schedule/slots
+    name: "Your Blotato weekly posting slots"
+    summary: "List your recurring weekly posting slots with day, UTC time and target accounts"
+    test_request:
+      queryParams: {}
+    docs_url: https://help.blotato.com/rest-api-reference/schedule-slots
+
+  - id: blotato.blotato.slots.create
+    added: '2026-12-24'
+    capability: blotato.slots.create
+    kind: action
+    scope: own_account
+    method: POST
+    path: /schedule/slots
+    name: "Create Blotato weekly posting slots"
+    summary: "Create recurring weekly posting slots and get their ids"
+    note: "A slot at a day and time that already has one is refused."
+    input:
+      body:
+        slots: {type: array, items: {type: object}, required: true, note: "each {day: monday to sunday, hour: 0-23, minute: 0-59, selectedTargets: [{platform, accountId (null: every account), subaccountId (page or channel id, null: all)}]}, times in UTC", example: [{day: "monday", hour: 9, minute: 0, selectedTargets: [{platform: "twitter", accountId: null, subaccountId: null}]}]}
+    unverified: "write action: adds slots to the posting calendar"
+    docs_url: https://help.blotato.com/rest-api-reference/schedule-slots
+
+  - id: blotato.blotato.slot.update
+    added: '2026-12-24'
+    capability: blotato.slot.update
+    kind: action
+    scope: own_account
+    method: PATCH
+    path: /schedule/slots/{id}
+    name: "Retarget a Blotato posting slot"
+    summary: "Replace the accounts a weekly posting slot takes"
+    note: "Day and time stay fixed: delete the slot and create another to move it."
+    input:
+      pathParams:
+        id: {type: string, required: true, note: "an id from blotato.blotato.slots.list", example: "12"}
+      body:
+        patch: {type: object, required: true, note: "{selectedTargets: [{platform, accountId (null: every account), subaccountId (page or channel id, null: all)}]}, the full list: targets left out are removed", example: {selectedTargets: [{platform: "twitter", accountId: null, subaccountId: null}]}}
+    unverified: "write action: changes the posting calendar"
+    docs_url: https://help.blotato.com/rest-api-reference/schedule-slots
+
+  - id: blotato.blotato.slot.delete
+    added: '2026-12-24'
+    capability: blotato.slot.delete
+    kind: action
+    scope: own_account
+    method: DELETE
+    path: /schedules/slots/{id}
+    name: "Delete a Blotato posting slot"
+    summary: "Delete a recurring weekly posting slot"
+    note: "Refused while an upcoming scheduled post uses the slot: reschedule or delete that post first."
+    input:
+      pathParams:
+        id: {type: string, required: true, note: "an id from blotato.blotato.slots.list", example: "12"}
+    unverified: "write action: changes the posting calendar"
+    docs_url: https://help.blotato.com/rest-api-reference/schedule-slots
+
+  - id: blotato.blotato.slot.next
+    added: '2026-12-24'
+    capability: blotato.slot.next
+    kind: utility
+    scope: own_account
+    method: POST
+    path: /schedule/slots/next-available
+    name: "Next free Blotato posting slot"
+    summary: "Find the next free slot time for a platform and account"
+    note: "Changes nothing. Refused when no slot matches the platform and account."
+    input:
+      body:
+        platform: {type: string, required: true, enum: [twitter, instagram, linkedin, facebook, tiktok, pinterest, threads, bluesky, youtube, slack, discord, googlebusiness, telegram, other], example: "twitter"}
+        accountId: {type: string, required: false, note: "always send it; null matches only slots open to every account on the platform", example: "98432"}
+        subaccountId: {type: string, required: false, note: "always send it: a page or channel id, or null to match only slots open to all"}
+    unverified: "needs a posting slot in the connected account"
+    docs_url: https://help.blotato.com/rest-api-reference/schedule-slots
+
+  - id: blotato.blotato.conversations.list
+    added: '2026-12-24'
+    capability: blotato.conversations.list
+    scope: own_account
+    people_data: false
+    method: GET
+    path: /conversations
+    name: "Your Instagram and Facebook conversations"
+    summary: "List your direct-message conversations, latest activity first, with participants"
+    note: "Instagram and Facebook Pages only, on a paid plan. An account connected before comments and messaging launched needs reconnecting."
+    input:
+      queryParams:
+        limit: {type: integer, required: false, min: 1, max: 250, default: 50, example: 10}
+        cursor: {type: string, required: false, note: "from the previous page"}
+        platform: {type: string, required: false, enum: [facebook, instagram], example: "instagram"}
+        accountId: {type: string, required: false, note: "an id from blotato.blotato.accounts.list", example: "98434"}
+    test_request:
+      queryParams: {limit: 1}
+    docs_url: https://help.blotato.com/rest-api-reference/messages
+
+  - id: blotato.blotato.conversation.detail
+    added: '2026-12-24'
+    capability: blotato.conversation.detail
+    scope: own_account
+    people_data: false
+    method: GET
+    path: /conversations/{conversationId}
+    name: "Blotato conversation by id"
+    summary: "Get one direct-message conversation and its participants"
+    note: "Instagram and Facebook Pages only, on a paid plan. An account connected before comments and messaging launched needs reconnecting."
+    input:
+      pathParams:
+        conversationId: {type: string, required: true, note: "an id from blotato.blotato.conversations.list", example: "cnv_abc123"}
+    unverified: "takes an id from the connected account"
+    docs_url: https://help.blotato.com/rest-api-reference/messages
+
+  - id: blotato.blotato.messages.list
+    added: '2026-12-24'
+    capability: blotato.messages.list
+    scope: own_account
+    people_data: false
+    method: GET
+    path: /messages
+    name: "Your Instagram and Facebook direct messages"
+    summary: "List direct messages, newest first, with direction, text, sender and status"
+    note: "Instagram and Facebook Pages only, on a paid plan. An account connected before comments and messaging launched needs reconnecting. Keeps 45 days."
+    input:
+      queryParams:
+        limit: {type: integer, required: false, min: 1, max: 250, default: 50, example: 10}
+        cursor: {type: string, required: false, note: "from the previous page"}
+        conversationId: {type: string, required: false, note: "from blotato.blotato.conversations.list", example: "cnv_abc123"}
+        platform: {type: array, items: {type: string, enum: [facebook, instagram]}, required: false, note: "repeated in the query", example: ["instagram"]}
+        accountId: {type: string, required: false, note: "an id from blotato.blotato.accounts.list", example: "98434"}
+    test_request:
+      queryParams: {limit: 1}
+    docs_url: https://help.blotato.com/rest-api-reference/messages
+
+  - id: blotato.blotato.message.detail
+    added: '2026-12-24'
+    capability: blotato.message.detail
+    scope: own_account
+    people_data: false
+    method: GET
+    path: /messages/{messageId}
+    name: "Blotato direct message by id"
+    summary: "Get one direct message and whether it was sent or failed"
+    note: "Instagram and Facebook Pages only, on a paid plan. An account connected before comments and messaging launched needs reconnecting."
+    input:
+      pathParams:
+        messageId: {type: string, required: true, note: "from blotato.blotato.messages.list or message.send", example: "msg_abc123"}
+    unverified: "takes an id from the connected account"
+    docs_url: https://help.blotato.com/rest-api-reference/messages
+
+  - id: blotato.blotato.message.send
+    added: '2026-12-24'
+    capability: blotato.message.send
+    kind: action
+    scope: own_account
+    people_data: false
+    method: POST
+    path: /messages
+    name: "Send an Instagram or Facebook DM"
+    summary: "Send a direct message, or a private reply to a comment, and get its message id"
+    note: "Only to people who wrote first: within 24 hours, or one private reply within 7 days of a comment. Answers queued; check message.detail."
+    input:
+      body:
+        accountId: {type: string, required: true, note: "an id from blotato.blotato.accounts.list", example: "98434"}
+        recipientId: {type: string, required: true, note: "platform id of the recipient, from a conversation or incoming message", example: "1784000000"}
+        text: {type: string, required: true, minLength: 1, note: "Instagram 1000 bytes, Facebook 2000 characters; 640 with buttons", example: "Thanks for reaching out"}
+        target: {type: object, required: true, note: "{targetType: instagram or facebook}; facebook also needs pageId. Optional: commentId (private reply), attachment (buttons) or quickReplies, responseType, tag", example: {targetType: "instagram"}}
+    unverified: "write action: messages a real person"
+    price: {value: '0', currency: USD, unit: call, note: "no treg charge; a new contact counts toward the plan's monthly active contacts, billed by Blotato above the allowance"}
+    docs_url: https://help.blotato.com/rest-api-reference/messages
+
+  - id: blotato.blotato.comments.list
+    added: '2026-12-24'
+    capability: blotato.comments.list
+    scope: own_account
+    method: GET
+    path: /comments
+    name: "Comments on your Instagram and Facebook posts"
+    summary: "List comments on your posts, newest first, with author, text, post and status"
+    note: "Instagram and Facebook Pages only, on a paid plan. An account connected before comments and messaging launched needs reconnecting. Keeps 45 days, from when comments were enabled."
+    input:
+      queryParams:
+        limit: {type: integer, required: false, min: 1, max: 250, default: 50, example: 10}
+        cursor: {type: string, required: false, note: "from the previous page"}
+        platform: {type: array, items: {type: string, enum: [facebook, instagram]}, required: false, note: "repeated in the query", example: ["instagram"]}
+        accountId: {type: string, required: false, note: "an id from blotato.blotato.accounts.list", example: "98434"}
+        postId: {type: string, required: false, note: "a published post id or a postSubmissionId", example: "98431"}
+        parentCommentId: {type: string, required: false, note: "only replies to this comment"}
+        since: {type: string, required: false, note: "ISO 8601", example: "2026-12-01T00:00:00Z"}
+        until: {type: string, required: false, note: "ISO 8601", example: "2026-12-24T00:00:00Z"}
+    test_request:
+      queryParams: {limit: 1}
+    docs_url: https://help.blotato.com/rest-api-reference/comments
+
+  - id: blotato.blotato.comment.detail
+    added: '2026-12-24'
+    capability: blotato.comment.detail
+    scope: own_account
+    method: GET
+    path: /comments/{commentId}
+    name: "Blotato comment by id"
+    summary: "Get one comment and whether it posted or failed"
+    note: "Instagram and Facebook Pages only, on a paid plan. An account connected before comments and messaging launched needs reconnecting."
+    input:
+      pathParams:
+        commentId: {type: string, required: true, note: "from blotato.blotato.comments.list or comment.create", example: "cmt_abc123"}
+    unverified: "takes an id from the connected account"
+    docs_url: https://help.blotato.com/rest-api-reference/comments
+
+  - id: blotato.blotato.comment.create
+    added: '2026-12-24'
+    capability: blotato.comment.create
+    kind: action
+    scope: own_account
+    method: POST
+    path: /comments
+    name: "Comment or reply on your own post"
+    summary: "Post a comment or a reply on one of your published posts and get its comment id"
+    note: "Instagram and Facebook Pages only, on a paid plan. An account connected before comments and messaging launched needs reconnecting. Answers queued; check comment.detail."
+    input:
+      body:
+        postId: {type: string, required: true, note: "Blotato published post id from blotato.blotato.posts.list, not the platform's id", example: "98431"}
+        text: {type: string, required: true, minLength: 1, maxLength: 10000, note: "Instagram 2200 characters, Facebook 8000", example: "Thanks everyone"}
+        parentCommentId: {type: string, required: false, note: "a top-level comment to reply to; replies to replies are refused"}
+    unverified: "write action: posts publicly from a real account"
+    price: {value: '0', currency: USD, unit: call, note: "no treg charge; a new contact counts toward the plan's monthly active contacts, billed by Blotato above the allowance"}
+    docs_url: https://help.blotato.com/rest-api-reference/comments
+
+  - id: blotato.blotato.automations.list
+    added: '2026-12-24'
+    capability: blotato.automations.list
+    scope: own_account
+    method: GET
+    path: /dm-automations
+    name: "Your Blotato DM automations"
+    summary: "List DM automations, newest first, with triggers, messages and last-day run counts"
+    note: "Instagram and Facebook Pages only, on a paid plan; reconnect accounts connected before automations launched."
+    input:
+      queryParams:
+        limit: {type: integer, required: false, min: 1, max: 250, default: 50, example: 10}
+        cursor: {type: string, required: false, note: "from the previous page"}
+    test_request:
+      queryParams: {limit: 1}
+    docs_url: https://help.blotato.com/rest-api-reference/dm-automations
+
+  - id: blotato.blotato.automation.detail
+    added: '2026-12-24'
+    capability: blotato.automation.detail
+    scope: own_account
+    method: GET
+    path: /dm-automations/{id}
+    name: "Blotato DM automation by id"
+    summary: "Get one DM automation's triggers, messages, gates and state"
+    input:
+      pathParams:
+        id: {type: string, required: true, note: "an id from blotato.blotato.automations.list", example: "flow_abc123"}
+    unverified: "takes an id from the connected account"
+    docs_url: https://help.blotato.com/rest-api-reference/dm-automations
+
+  - id: blotato.blotato.automation.create
+    added: '2026-12-24'
+    capability: blotato.automation.create
+    kind: action
+    scope: own_account
+    people_data: false
+    method: POST
+    path: /dm-automations
+    name: "Create a Blotato DM automation"
+    summary: "Create an automation that sends a DM when someone comments on your post or messages you"
+    note: "Instagram and Facebook Pages only, on a paid plan; reconnect accounts connected before automations launched. Saved as a draft unless isActive is true."
+    input:
+      body:
+        accountId: {type: string, required: true, note: "an id from blotato.blotato.accounts.list", example: "98434"}
+        platform: {type: string, required: true, enum: [facebook, instagram], example: "instagram"}
+        target: {type: object, required: true, note: "{targetType: instagram}, or {targetType: facebook, pageId}", example: {targetType: "instagram"}}
+        name: {type: string, required: true, minLength: 1, maxLength: 60, example: "Send the link"}
+        dmMessage: {type: string, required: true, minLength: 1, maxLength: 640, note: "1 to 640 characters", example: "Here is the link you asked for."}
+        buttons: {type: array, items: {type: object}, required: true, maxItems: 3, note: "up to 3 {type: url, title, url}; [] for none", example: [{type: "url", title: "Open link", url: "https://example.com"}]}
+        triggers: {type: array, items: {type: object}, required: false, maxItems: 2, note: "up to one {type: comment-received, keywords, postId, matchMode} and one {type: message-received, keywords, matchMode}; matchMode is starts_or_ends_with, exact or contains", example: [{type: "comment-received", keywords: ["link"]}]}
+        isActive: {type: boolean, required: false, note: "true publishes it", example: false}
+        commentReply: {type: object, required: false, note: "{variants: 3 to 6 of {text}} posted publicly under the comment; leave out for default replies, null for none"}
+        openingDm: {type: object, required: false, note: "{message, buttonTitle} sent first on a comment trigger"}
+        followGate: {type: object, required: false, note: "{message, buttonTitle}; Instagram only"}
+        emailGate: {type: object, required: false, note: "{message}; waits for an email address"}
+        followUp: {type: object, required: false, note: "{delayMinutes: 1-1380, message}; a comment trigger also needs openingDm"}
+        webhook: {type: object, required: false, note: "{method, url, headers} called after the DM"}
+    unverified: "write action: an active automation messages real people"
+    price: {value: '0', currency: USD, unit: call, note: "no treg charge; Blotato adds a $9 a month DM slot, charged at once, when activation needs one beyond the plan's slots"}
+    docs_url: https://help.blotato.com/rest-api-reference/dm-automations
+
+  - id: blotato.blotato.automation.update
+    added: '2026-12-24'
+    capability: blotato.automation.update
+    kind: action
+    scope: own_account
+    people_data: false
+    method: PATCH
+    path: /dm-automations/{id}
+    name: "Update a Blotato DM automation"
+    summary: "Change a DM automation's messages, triggers, gates or live state"
+    note: "Each field sent replaces that field. isActive false returns it to draft."
+    input:
+      pathParams:
+        id: {type: string, required: true, note: "an id from blotato.blotato.automations.list", example: "flow_abc123"}
+      body:
+        patch: {type: object, required: true, note: "any of name, dmMessage, buttons, triggers ([] clears), isActive, commentReply, openingDm, followGate, emailGate, followUp, webhook, shaped as in automation.create; null removes a gate or webhook", example: {name: "Send the guide"}}
+    unverified: "write action: changes what real people receive"
+    price: {value: '0', currency: USD, unit: call, note: "no treg charge; Blotato adds a $9 a month DM slot, charged at once, when activation needs one beyond the plan's slots"}
+    docs_url: https://help.blotato.com/rest-api-reference/dm-automations
+
+  - id: blotato.blotato.automation.trigger.update
+    added: '2026-12-24'
+    capability: blotato.automation.trigger.update
+    kind: action
+    scope: own_account
+    method: PATCH
+    path: /dm-automations/{flowId}/triggers/{triggerId}
+    name: "Toggle a Blotato DM automation trigger"
+    summary: "Turn one trigger of a DM automation on or off"
+    note: "Takes effect at once. A live automation keeps at least one active trigger."
+    input:
+      pathParams:
+        flowId: {type: string, required: true, note: "an id from blotato.blotato.automations.list", example: "flow_abc123"}
+        triggerId: {type: string, required: true, note: "from the automation's triggers", example: "trg_abc123"}
+      body:
+        patch: {type: object, required: true, note: "{isActive: true or false}", example: {isActive: false}}
+    unverified: "write action: changes what fires a live automation"
+    docs_url: https://help.blotato.com/rest-api-reference/dm-automations
+
+  - id: blotato.blotato.automation.delete
+    added: '2026-12-24'
+    capability: blotato.automation.delete
+    kind: action
+    scope: own_account
+    method: DELETE
+    path: /dm-automations/{id}
+    name: "Archive a Blotato DM automation"
+    summary: "Archive a DM automation so its triggers stop firing"
+    note: "Runs in flight finish. Freeing a DM slot keeps the bill until you lower DM slots in Billing."
+    input:
+      pathParams:
+        id: {type: string, required: true, note: "an id from blotato.blotato.automations.list", example: "flow_abc123"}
+    unverified: "write action: removes an automation"
+    docs_url: https://help.blotato.com/rest-api-reference/dm-automations
+
+  - id: blotato.blotato.automation.runs
+    added: '2026-12-24'
+    capability: blotato.automation.runs
+    scope: own_account
+    people_data: false
+    method: GET
+    path: /dm-automations/{id}/runs
+    name: "Blotato DM automation runs"
+    summary: "List a DM automation's runs with contact id, status and error"
+    input:
+      pathParams:
+        id: {type: string, required: true, note: "an id from blotato.blotato.automations.list", example: "flow_abc123"}
+      queryParams:
+        limit: {type: integer, required: false, min: 1, max: 250, default: 50, example: 10}
+        cursor: {type: string, required: false, note: "from the previous page"}
+        status: {type: array, items: {type: string, enum: [completed, expired, failed, running, superseded, waiting]}, required: false, note: "repeated in the query", example: ["failed"]}
+        since: {type: string, required: false, note: "ISO 8601; runs active since then", example: "2026-12-01T00:00:00Z"}
+    unverified: "takes an id from the connected account"
+    docs_url: https://help.blotato.com/rest-api-reference/dm-automations
+
+  - id: blotato.blotato.automation.logs
+    added: '2026-12-24'
+    capability: blotato.automation.logs
+    scope: own_account
+    people_data: false
+    method: GET
+    path: /dm-automations/{id}/logs
+    name: "Blotato DM automation logs"
+    summary: "List a DM automation's execution logs, newest first"
+    input:
+      pathParams:
+        id: {type: string, required: true, note: "an id from blotato.blotato.automations.list", example: "flow_abc123"}
+      queryParams:
+        limit: {type: integer, required: false, min: 1, max: 250, default: 50, example: 10}
+        cursor: {type: string, required: false, note: "from the previous page"}
+        flowRunId: {type: string, required: false, note: "one run's logs, from automation.runs"}
+    unverified: "takes an id from the connected account"
+    docs_url: https://help.blotato.com/rest-api-reference/dm-automations
+
+  - id: blotato.blotato.automation.stats
+    added: '2026-12-24'
+    capability: blotato.automation.stats
+    scope: own_account
+    method: GET
+    path: /dm-automations/{id}/analytics
+    name: "Blotato DM automation stats"
+    summary: "Get one DM automation's performance stats"
+    input:
+      pathParams:
+        id: {type: string, required: true, note: "an id from blotato.blotato.automations.list", example: "flow_abc123"}
+    unverified: "takes an id from the connected account"
+    docs_url: https://help.blotato.com/rest-api-reference/dm-automations
+
+  - id: blotato.blotato.analytics.top.posts
+    added: '2026-12-24'
+    capability: blotato.analytics.top.posts
+    scope: own_account
+    method: GET
+    path: /analytics
+    name: "Your top Blotato posts by metric"
+    summary: "Rank your published posts by views, likes, comments or reach, with metric history"
+    note: "Covers posts published through Blotato on Twitter/X, Instagram, Facebook, Threads, Bluesky, TikTok, YouTube and Pinterest. Higher plans collect more metrics, longer."
+    input:
+      queryParams:
+        since: {type: string, required: false, note: "ISO 8601; default 30 days ago", example: "2026-12-01T00:00:00Z"}
+        until: {type: string, required: false, note: "ISO 8601; default now", example: "2026-12-24T00:00:00Z"}
+        platform: {type: string, required: false, note: "one of twitter, instagram, facebook, threads, bluesky, tiktok, youtube, pinterest", example: "instagram"}
+        sortBy: {type: string, required: false, enum: [likes_count, comments_count, views_count, reach_count], default: views_count, example: "views_count"}
+        limit: {type: integer, required: false, min: 1, max: 100, default: 20, example: 10}
+    test_request:
+      queryParams: {limit: 1}
+    docs_url: https://help.blotato.com/rest-api-reference/analytics
+
+  - id: blotato.blotato.analytics.platforms
+    added: '2026-12-24'
+    capability: blotato.analytics.platforms
+    scope: own_account
+    method: GET
+    path: /analytics/platforms
+    name: "Your Blotato performance by platform"
+    summary: "Total posts, engagements, likes, comments and views per platform"
+    note: "Covers posts published through Blotato on Twitter/X, Instagram, Facebook, Threads, Bluesky, TikTok, YouTube and Pinterest."
+    input:
+      queryParams:
+        since: {type: string, required: false, note: "ISO 8601; default 24 hours ago", example: "2026-12-01T00:00:00Z"}
+        until: {type: string, required: false, note: "ISO 8601; default now", example: "2026-12-24T00:00:00Z"}
+        bucket: {type: string, required: false, enum: [hour, day], default: hour, example: "day"}
+    test_request:
+      queryParams: {}
+    docs_url: https://help.blotato.com/rest-api-reference/analytics
+
+  - id: blotato.blotato.analytics.summary
+    added: '2026-12-24'
+    capability: blotato.analytics.summary
+    scope: own_account
+    method: GET
+    path: /analytics/summary
+    name: "Your Blotato analytics summary"
+    summary: "Get published and failed post counts and metric totals for a period"
+    note: "Covers posts published through Blotato on Twitter/X, Instagram, Facebook, Threads, Bluesky, TikTok, YouTube and Pinterest."
+    input:
+      queryParams:
+        since: {type: string, required: false, note: "ISO 8601; default 30 days ago", example: "2026-12-01T00:00:00Z"}
+        until: {type: string, required: false, note: "ISO 8601; default now", example: "2026-12-24T00:00:00Z"}
+        bucket: {type: string, required: false, enum: [hour, day], default: hour, example: "day"}
+    test_request:
+      queryParams: {}
+    docs_url: https://help.blotato.com/rest-api-reference/analytics
+
+  - id: blotato.blotato.post.analytics
+    added: '2026-12-24'
+    capability: blotato.post.analytics
+    scope: own_account
+    method: GET
+    path: /posts/{id}/analytics
+    name: "Blotato analytics for one post"
+    summary: "Get a published post's latest metrics and snapshot history"
+    note: "Covers posts published through Blotato on Twitter/X, Instagram, Facebook, Threads, Bluesky, TikTok, YouTube and Pinterest. Returns stored snapshots; it fetches nothing new."
+    input:
+      pathParams:
+        id: {type: string, required: true, note: "a published post id from blotato.blotato.posts.list or analytics.top.posts, not a postSubmissionId", example: "98431"}
+    unverified: "takes an id from the connected account"
+    docs_url: https://help.blotato.com/rest-api-reference/analytics
+
+  - id: blotato.blotato.source.create
+    added: '2026-12-24'
+    capability: blotato.source.create
+    kind: action
+    scope: own_account
+    method: POST
+    path: /source-resolutions-v3
+    name: "Extract content from a link or query"
+    summary: "Extract text from a YouTube, TikTok, article, PDF, audio or tweet link, or research a query"
+    note: "Answers an id; read the result with source.detail. YouTube and TikTok need English captions."
+    input:
+      body:
+        source: {type: object, required: true, note: "{sourceType: youtube, tiktok, article, pdf, audio or twitter, url} or {sourceType: text or perplexity-query, text}", example: {sourceType: "article", url: "https://example.com/article"}}
+        customInstructions: {type: string, required: false, note: "how to rewrite the extracted text", example: "Summarize in 5 points"}
+    unverified: "write action: stores a source in the account"
+    docs_url: https://help.blotato.com/rest-api-reference/create-source
+
+  - id: blotato.blotato.source.detail
+    added: '2026-12-24'
+    capability: blotato.source.detail
+    kind: utility
+    scope: own_account
+    method: GET
+    path: /source-resolutions-v3/{id}
+    name: "Blotato source result by id"
+    summary: "Get an extraction's status, title and content"
+    input:
+      pathParams:
+        id: {type: string, required: true, note: "from blotato.blotato.source.create", example: "123e4567-e89b-12d3-a456-426614174000"}
+    unverified: "takes an id from a source the connected account created"
+    docs_url: https://help.blotato.com/rest-api-reference/create-source/get-source
+
+  - id: blotato.blotato.video.templates
+    added: '2026-12-24'
+    capability: blotato.video.templates
+    scope: own_account
+    method: GET
+    path: /videos/templates
+    name: "Blotato video and carousel templates"
+    summary: "List visual templates with id, title, description and input specification"
+    input:
+      queryParams:
+        fields: {type: string, required: false, default: "id,title,description", note: "comma-separated; add inputs for the specification", example: "id,title,description,inputs"}
+        search: {type: string, required: false, note: "matches title or description", example: "quote"}
+        id: {type: string, required: false, note: "return only this template"}
+    test_request:
+      queryParams: {}
+    docs_url: https://help.blotato.com/rest-api-reference/create-video
+
+  - id: blotato.blotato.video.create
+    added: '2026-12-24'
+    capability: blotato.video.create
+    kind: action
+    scope: own_account
+    method: POST
+    path: /videos/from-templates
+    name: "Create a Blotato video or carousel"
+    summary: "Create a video, image or carousel from a template and get its creation id"
+    note: "Rendering is asynchronous: poll video.detail. Creating again starts a new job."
+    input:
+      body:
+        templateId: {type: string, required: true, note: "an id from blotato.blotato.video.templates", example: "/base/v2/tweet-card/9714ae5c-7e6b-4878-be4a-4b1ba5d0cd66/v1"}
+        inputs: {type: object, required: true, note: "as the template specifies; {} when prompt fills them", example: {}}
+        render: {type: boolean, required: true, default: true, note: "false saves it unrendered", example: true}
+        prompt: {type: string, required: false, note: "fills the inputs with AI", example: "A quote about focus"}
+        title: {type: string, required: false}
+        isDraft: {type: boolean, required: false, default: false, example: false}
+        useBrandKit: {type: boolean, required: false, default: false, note: "needs prompt and a brand kit", example: false}
+        brandId: {type: string, required: false, note: "with useBrandKit; default is the primary brand"}
+    unverified: "write action: spends the account's AI credits"
+    price: {value: '0', currency: USD, unit: call, note: "no treg charge; AI images and video spend your Blotato AI credits, and a job without enough ends as insufficient-credits"}
+    docs_url: https://help.blotato.com/rest-api-reference/create-video
+
+  - id: blotato.blotato.video.detail
+    added: '2026-12-24'
+    capability: blotato.video.detail
+    kind: utility
+    scope: own_account
+    method: GET
+    path: /videos/creations/{id}
+    name: "Blotato visual status by id"
+    summary: "Get a visual's status, error and finished video or image URLs"
+    note: "Stop polling when status is done, insufficient-credits or creation-from-template-failed, or error is set."
+    input:
+      pathParams:
+        id: {type: string, required: true, note: "from blotato.blotato.video.create", example: "123e4567-e89b-12d3-a456-426614174000"}
+    unverified: "takes an id from a visual the connected account created"
+    docs_url: https://help.blotato.com/rest-api-reference/create-video/find-video
+
+  - id: blotato.blotato.video.delete
+    added: '2026-12-24'
+    capability: blotato.video.delete
+    kind: action
+    scope: own_account
+    method: DELETE
+    path: /videos/{id}
+    name: "Delete a Blotato visual"
+    summary: "Delete a created video or carousel"
+    input:
+      pathParams:
+        id: {type: string, required: true, note: "from blotato.blotato.video.create", example: "123e4567-e89b-12d3-a456-426614174000"}
+    unverified: "write action: deletes a creation"
+    docs_url: https://help.blotato.com/rest-api-reference/create-video/delete-video
