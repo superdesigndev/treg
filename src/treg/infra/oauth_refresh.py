@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
+import json
 import time
 
 import httpx
 
 from ..config import get_settings
-from ..domain.connections.refresh import _DEFAULT_TOKEN_URI
+from ..domain.connections.refresh import DEFAULT_TOKEN_URI, TokenRejected
 from .upstream.ssrf import url_host_is_public
 
 
@@ -20,7 +21,7 @@ _OAUTH_ERROR_CODES = frozenset({
 
 def no_access_token_error(answer: object) -> ValueError:
     code = answer.get("error") if isinstance(answer, dict) else None
-    if code in _OAUTH_ERROR_CODES:
+    if isinstance(code, str) and code in _OAUTH_ERROR_CODES:
         return ValueError(f"token endpoint answer had no access_token: {code}")
     return ValueError("token endpoint answer had no access_token")
 
@@ -30,7 +31,17 @@ def require_success(response: httpx.Response) -> None:
     try:
         response.raise_for_status()
     except httpx.HTTPStatusError as exc:
-        raise ValueError(f"token endpoint answered {exc.response.status_code}") from None
+        message = f"token endpoint answered {exc.response.status_code}"
+        if exc.response.status_code in (400, 401):
+            try:
+                payload = response.json()
+            except (json.JSONDecodeError, UnicodeError):
+                payload = None
+            code = payload.get("error") if isinstance(payload, dict) else None
+            if isinstance(code, str) and code in _OAUTH_ERROR_CODES:
+                message += f": {code}"
+            raise TokenRejected(message) from None
+        raise ValueError(message) from None
 
 
 async def require_public_token_uri(url: str) -> None:
@@ -50,7 +61,7 @@ class HTTPXOAuthRefreshPort:
         # TikTok's token endpoint reads `client_key`; the blob records that at exchange time so a
         # refresh months later still speaks the dialect the grant was minted with.
         cid_param = blob.get("client_id_param") or "client_id"
-        token_uri = blob.get("token_uri", _DEFAULT_TOKEN_URI)
+        token_uri = blob.get("token_uri", DEFAULT_TOKEN_URI)
         grant_type = blob.get("refresh_grant_type") or "refresh_token"
         refresh_param = blob.get("refresh_token_param") or "refresh_token"
         include_client = blob.get("refresh_include_client", True)

@@ -19,7 +19,7 @@ cases:
      job: people.enrich, recall: '^people\.enrich$'}
   - {q: "pdl company enrich", word_first: '^pdl\.companies\.enrich$', provider: pdl, job: companies.enrich,
      recall: '^companies\.enrich$'}
-  - {q: "count how many emails hunter has for a domain", word_first: '^hunter\.x\.email-count$'}
+  - {q: "count how many emails hunter has for a domain", word_first: '^hunter\.email-count$'}
   - {q: "apollo company enrichment", word_first: '^apollo\.companies\.enrich$', provider: apollo,
      job: companies.enrich, recall: '^companies\.enrich$'}
   - {q: "apollo person enrichment", word_top5: '^apollo\.people\.enrich$', provider: apollo, job: people.enrich}

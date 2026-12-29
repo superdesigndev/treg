@@ -96,7 +96,8 @@ adapter to `adapters.yaml` (`accepts`, `in`, `out`, a `max` when the endpoint ca
 row's own `miss` rule judges). It is verified at load against the endpoint's `test_request` and its
 example, so add it after the examples; `tests/test_routing.py` pins it. Then check the miss under
 `treg.<capability>` (step 2.4) and place the provider with the contract's `prefer` or `ask_last`.
-The keys are in `catalog.md`, "Adapters".
+The loader accepts only the keys in `ADAPTER_KEYS` (`domain/catalog/routing/contracts.py`);
+`catalog.md`, "Routing", says what they are for.
 
 **Local scanner row.** Add the provider to `src/treg/providers.py` `CATALOG` (its key variable,
 `base_url`, auth shape, probe and any `required_headers`), then regenerate the Go CLI's copy with the
@@ -131,8 +132,8 @@ writes v2 keys against them (`ingest_tikhub`, `ingest_justoneapi`). Never probe 
 platform is what the data is about. Bulk-verify with `catalog_verify_extended.py --dry-run` first,
 then with an explicit `--budget`.
 
-**Docs**: run `bash .agents/skills/tools-registry-context/scripts/drift.sh` and update the fragments
-it names in the same commit.
+**Docs**: run `bash .agents/skills/tools-registry-context/scripts/drift.sh` and fix, in the same
+commit, what your change made false in the fragments it names.
 
 Land your verified version: push to their branch, or open a maintainer branch that supersedes their
 pull request and close theirs with credit and the findings. If it waited long, move the new endpoints' `added:`

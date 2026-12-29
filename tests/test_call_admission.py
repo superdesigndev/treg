@@ -19,7 +19,7 @@ from treg.infra.db import session_maker
 from treg.models import Hold, LedgerEntry, Membership, Org, User
 
 from test_marketplace_call import EP, EP_MICRO, _balance, platform_on  # noqa: F401 - fixture reuse
-from test_mcp_directory import _call_tool as _directory_call_tool, paired_mcp_session
+from test_mcp_directory import _call_tool as _mcp_call_tool, paired_mcp_session
 from test_routing import ROUTED, _relay_by_provider, enrichment_on  # noqa: F401 - fixture reuse
 from treg.application.call import admission as admission_rules, service as call_service
 from treg.application.call.types import Origin
@@ -68,12 +68,12 @@ async def test_a_platform_call_asks_from_the_address_treg_resolved(clients, plat
     r = await clients.get(f"/call/{EP}?aweme_id=7", headers={"CF-Connecting-IP": "203.0.113.8", "X-Edge-Asn": "64500"})
     assert r.status_code == 200, r.text
     async with paired_mcp_session() as session:
-        out = await _directory_call_tool(session, "call", {"endpoint_id": EP, "params": {"aweme_id": "7"},
+        out = await _mcp_call_tool(session, "call", {"endpoint_id": EP, "params": {"aweme_id": "7"},
                                                            "headers": {"CF-Connecting-IP": "6.6.6.6"}},
                                          clients.headers["X-Treg-Token"],
                                          {"CF-Connecting-IP": "203.0.113.9", "X-Edge-Asn": "64501"}, path="/mcp/")
         assert out["status"] == 200, out
-        out = await _directory_call_tool(session, "call", {"endpoint_id": EP, "params": {"aweme_id": "8"}},
+        out = await _mcp_call_tool(session, "call", {"endpoint_id": EP, "params": {"aweme_id": "8"}},
                                          clients.headers["X-Treg-Token"], path="/mcp/")
     assert out["status"] == 200, out
     assert [(ctx.client_ip, ctx.client_asn) for ctx, _ in admission["asked"]] == [
@@ -205,12 +205,12 @@ async def test_a_routed_job_moves_past_a_refused_candidate(clients, enrichment_o
     assert [p for p, *_ in seen] and "tomba" not in [p for p, *_ in seen]
 
 
-@pytest.mark.parametrize(("path", "tool"), [("/mcp/", "call"), ("/mcp/v2/", "catalog_call_read")])
-async def test_over_mcp_the_refusal_carries_no_payment_link(clients, platform_on, admission, path, tool):
+@pytest.mark.parametrize("path", ["/mcp/", "/mcp/v2/"])
+async def test_over_mcp_the_refusal_carries_no_payment_link(clients, platform_on, admission, path):
     """The policy the 402 path already keeps: nothing on MCP points a user at a payment page."""
     admission["decision"] = policy.CallDecision.DENY
     async with paired_mcp_session() as session:
-        out = await _directory_call_tool(session, tool, {"endpoint_id": EP, "params": {"aweme_id": "7"}},
+        out = await _mcp_call_tool(session, "call", {"endpoint_id": EP, "params": {"aweme_id": "7"}},
                                          clients.headers["X-Treg-Token"], path=path)
     assert out["status"] == 403, out
     blob = str(out)
@@ -227,7 +227,7 @@ async def test_call_media_carries_no_payment_link_either(clients, admission, mon
     admission["decision"] = policy.CallDecision.DENY
     try:
         async with paired_mcp_session() as session:
-            out = await _directory_call_tool(session, "call_media", {
+            out = await _mcp_call_tool(session, "call_media", {
                 "endpoint_id": "minimax.voice-gen.speech-2-8-turbo",
                 "body": {"model": "speech-2.8-turbo", "text": "hello", "stream": False, "output_format": "url",
                          "voice_setting": {"voice_id": "English_expressive_narrator"}}},

@@ -34,7 +34,6 @@ endpoints:
   - id: upspring.ads.taxonomy.verticals
     added: '2026-12-06'
     capability: ads.taxonomy.verticals
-    platform: ads
     domain: search
     scope: any_account
     method: GET
@@ -49,7 +48,6 @@ endpoints:
   - id: upspring.ads.taxonomy.categories
     added: '2026-12-06'
     capability: ads.taxonomy.categories
-    platform: ads
     domain: search
     scope: any_account
     method: GET
@@ -69,7 +67,6 @@ endpoints:
   - id: upspring.ads.advertiser.search
     added: '2026-12-06'
     capability: ads.advertiser.search
-    platform: ads
     domain: companies
     scope: any_account
     method: GET
@@ -99,7 +96,6 @@ endpoints:
   - id: upspring.ads.advertiser.resolve
     added: '2026-12-06'
     capability: ads.advertiser.resolve
-    platform: ads
     domain: companies
     scope: any_account
     method: GET
@@ -124,7 +120,6 @@ endpoints:
   - id: upspring.ads.advertiser.detail
     added: '2026-12-06'
     capability: ads.advertiser.detail
-    platform: ads
     domain: companies
     scope: any_account
     method: GET
@@ -145,7 +140,6 @@ endpoints:
   - id: upspring.ads.advertiser.request
     added: '2026-12-06'
     capability: ads.advertiser.request
-    platform: ads
     domain: companies
     scope: any_account
     method: POST
@@ -166,7 +160,6 @@ endpoints:
   - id: upspring.ads.advertiser.similar
     added: '2026-12-06'
     capability: ads.advertiser.similar
-    platform: ads
     domain: companies
     scope: any_account
     method: GET
@@ -194,7 +187,6 @@ endpoints:
   - id: upspring.ads.advertiser.compare
     added: '2026-12-06'
     capability: ads.advertiser.compare
-    platform: ads
     domain: companies
     scope: any_account
     method: GET
@@ -215,7 +207,6 @@ endpoints:
   - id: upspring.ads.search
     added: '2026-12-06'
     capability: ads.search
-    platform: ads
     domain: search
     scope: any_account
     method: GET
@@ -246,7 +237,6 @@ endpoints:
   - id: upspring.ads.detail
     added: '2026-12-06'
     capability: ads.detail
-    platform: ads
     domain: search
     scope: any_account
     method: GET
@@ -268,7 +258,6 @@ endpoints:
   - id: upspring.ads.similar
     added: '2026-12-06'
     capability: ads.similar
-    platform: ads
     domain: search
     scope: any_account
     method: GET
@@ -287,7 +276,6 @@ endpoints:
   - id: upspring.ads.landing_page.list
     added: '2026-12-06'
     capability: ads.landing_page.list
-    platform: ads
     domain: search
     scope: any_account
     method: GET
@@ -313,7 +301,6 @@ endpoints:
   - id: upspring.ads.landing_page.detail
     added: '2026-12-06'
     capability: ads.landing_page.detail
-    platform: ads
     domain: search
     scope: any_account
     method: GET
@@ -333,7 +320,6 @@ endpoints:
   - id: upspring.ads.landing_page.list.by_advertiser
     added: '2026-12-06'
     capability: ads.landing_page.list.by_advertiser
-    platform: ads
     domain: search
     scope: any_account
     method: GET

@@ -2,7 +2,6 @@ import * as T from 'three';
 import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
 import {FontLoader} from 'three/addons/loaders/FontLoader.js';
 import {createGateway} from './gateway-model.js';
-import {createIntro} from './gateway-intro.js';
 
 export async function mountGateway(host,{studio=false}={}){
  let renderer;
@@ -60,14 +59,12 @@ export async function mountGateway(host,{studio=false}={}){
  const enabled=()=>!reduced.matches&&!document.documentElement.classList.contains('motion-off');
  function size(){const r=host.getBoundingClientRect();if(!r.width||!r.height)return;renderer.setSize(r.width,r.height,false);camera.aspect=r.width/r.height;camera.position.z=(studio?8.2:7.6)*1.475*Math.max(1,.9/camera.aspect);camera.updateProjectionMatrix();dirty=true;}
  const resize=new ResizeObserver(size);resize.observe(host);size();
- const intro=studio?null:createIntro(host,root,layers);
  function tick(now){
   if(disposed||!visible||document.hidden){last=0;return;}
   // Follow every shared animation frame while settling, including after release.
   // Input must not render faster than its damping tail. Idle still exits below.
   const dt=last?Math.min((now-last)/1000,.06):0;last=now;
   advanceGlass(dt);
-  if(intro?.update(dt,enabled()))dirty=true;
   if(auto&&enabled())targetYaw+=dt*.22;
   const wantedY=targetYaw+(enabled()?hoverX:0),wantedX=targetPitch+(enabled()?hoverY:0);
   const unsettled=Math.abs(yaw-wantedY)+Math.abs(pitch-wantedX)+Math.abs(spread-targetSpread)>.0001||layers.some(l=>Math.abs(l.amount-l.target)>.001);
@@ -83,10 +80,10 @@ export async function mountGateway(host,{studio=false}={}){
   }
   const lift=String(Math.round(Math.max(...layers.map(l=>l.amount))*100));
   if(host.dataset.glassLift!==lift)host.dataset.glassLift=lift;
-  intro?.apply();renderer.render(scene,camera);dirty=false;
+  renderer.render(scene,camera);dirty=false;
  }
  const canvas=renderer.domElement;
- canvas.addEventListener('pointerdown',e=>{if(e.button!==0||host.dataset.intro==='running')return;dirty=true;drag=true;startX=e.clientX;startY=e.clientY;canvas.setPointerCapture(e.pointerId);},{signal});
+ canvas.addEventListener('pointerdown',e=>{if(e.button!==0)return;dirty=true;drag=true;startX=e.clientX;startY=e.clientY;canvas.setPointerCapture(e.pointerId);},{signal});
  canvas.addEventListener('pointermove',e=>{if(drag){const dx=e.clientX-startX,dy=e.clientY-startY;targetYaw+=dx*.007;targetPitch=T.MathUtils.clamp(targetPitch+dy*.005,-.85,.85);startX=e.clientX;startY=e.clientY;dirty=true;}},{signal});
  const interactionArea=host.closest('.hero')||host;
  interactionArea.addEventListener('pointermove',e=>{
@@ -101,7 +98,7 @@ export async function mountGateway(host,{studio=false}={}){
  window.addEventListener('blur',clearHover,{signal});
  function release(e){drag=false;if(canvas.hasPointerCapture(e.pointerId))canvas.releasePointerCapture(e.pointerId);}
  canvas.addEventListener('pointerup',release,{signal});canvas.addEventListener('pointercancel',e=>{release(e);clearHover();},{signal});
- function reset(){if(host.dataset.intro==='running')return;targetYaw=initialView.yaw;targetPitch=initialView.pitch;clearHover();cycleTime=0;targetSpread=0;auto=false;dirty=true;}
+ function reset(){targetYaw=initialView.yaw;targetPitch=initialView.pitch;clearHover();cycleTime=0;targetSpread=0;auto=false;dirty=true;}
  canvas.addEventListener('dblclick',reset,{signal});
  canvas.addEventListener('keydown',e=>{if(!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Home'].includes(e.key))return;e.preventDefault();if(e.key==='Home')reset();else{targetYaw+=(e.key==='ArrowRight'?.12:e.key==='ArrowLeft'?-.12:0);targetPitch=T.MathUtils.clamp(targetPitch+(e.key==='ArrowDown'?.1:e.key==='ArrowUp'?-.1:0),-.85,.85);dirty=true;}},{signal});
  canvas.setAttribute('aria-label','Interactive 3D gateway. Six glass layers automatically rise and illuminate in sequence. Drag or use arrow keys to rotate; Home resets.');
@@ -110,12 +107,12 @@ export async function mountGateway(host,{studio=false}={}){
  let motionEnabled=enabled();
  const prefs=new MutationObserver(()=>{const next=enabled();if(next!==motionEnabled){motionEnabled=next;clearHover();}});prefs.observe(document.documentElement,{attributes:true,attributeFilter:['class']});reduced.addEventListener('change',clearHover,{signal});
  canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();host.classList.remove('model-ready');host.dataset.modelState='context-lost';},{signal});canvas.addEventListener('webglcontextrestored',()=>{dirty=true;host.classList.add('model-ready');host.dataset.modelState='ready';},{signal});
- intro?.apply();renderer.render(scene,camera);host.classList.add('model-ready');host.dataset.modelState='ready';host.dataset.modelMeshes=String(countMeshes(root));
- function dispose(){disposed=true;intro?.stop();events.abort();resize.disconnect();observe.disconnect();prefs.disconnect();const gs=new Set(),ms=new Set();root.traverse(o=>{if(o.geometry)gs.add(o.geometry);if(o.material)(Array.isArray(o.material)?o.material:[o.material]).forEach(m=>ms.add(m));});gs.forEach(g=>g.dispose());ms.forEach(m=>m.dispose());brush.dispose();environment.dispose();renderer.dispose();canvas.remove();host.classList.remove('model-ready');}
+ renderer.render(scene,camera);host.classList.add('model-ready');host.dataset.modelState='ready';host.dataset.modelMeshes=String(countMeshes(root));
+ function dispose(){disposed=true;events.abort();resize.disconnect();observe.disconnect();prefs.disconnect();const gs=new Set(),ms=new Set();root.traverse(o=>{if(o.geometry)gs.add(o.geometry);if(o.material)(Array.isArray(o.material)?o.material:[o.material]).forEach(m=>ms.add(m));});gs.forEach(g=>g.dispose());ms.forEach(m=>m.dispose());brush.dispose();environment.dispose();renderer.dispose();canvas.remove();host.classList.remove('model-ready');}
  window.addEventListener('pagehide',event=>{if(!event.persisted)dispose();},{signal});
  window.addEventListener('pageshow',event=>{if(event.persisted){last=0;dirty=true;size();}},{signal});
  return {tick,reset,setSpread:v=>{targetSpread=v;dirty=true;},setAuto:v=>{auto=v;dirty=true;},dispose};
 }
 function countMeshes(root){let n=0;root.traverse(o=>{if(o.isMesh)n++;});return n;}
 const landing=document.querySelector('.gateway-sculpture');
-if(landing)mountGateway(landing).then(api=>{window.tregModel=api;}).catch(error=>{landing.dataset.modelState='fallback'; window.tregOpening?.release(); console.warn('3D gateway unavailable; showing the treg mark.',error);});
+if(landing)mountGateway(landing).then(api=>{window.tregModel=api;}).catch(error=>{landing.dataset.modelState='fallback'; console.warn('3D gateway unavailable; showing the treg mark.',error);});

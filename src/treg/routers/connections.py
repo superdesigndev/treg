@@ -11,7 +11,7 @@ from .. import oauth_providers
 from ..application import connect as connect_use_cases
 from ..application import end_users as end_user_use_cases
 from ..domain.governance import access as access_policy
-from ..domain.identity.access import Caller, _require_can_register, require_member
+from ..domain.identity.access import Caller, require_can_register, require_member
 from .auth import _AUTH_HEAD, _BRAND, _auth_page
 from .auth_helpers import trusted_public_base
 from .orgs import _require_admin_of
@@ -26,7 +26,7 @@ class OAuthStartIn(BaseModel):
     name: str = ""  # the secret name to create on success; defaults to the provider service
     provider: str | None = None  # registry service id, e.g. "google-search-console"
     capability: str | None = None  # which scope set to request (default: read)
-    # Reconnect/widen an EXISTING connection instead of adding another one. Omit to add.
+    # Pins consent to this connection. A verified account may also match on a fresh sign-in.
     connection_id: int | None = None
     client_id: str = ""
     client_secret: str = ""
@@ -117,13 +117,14 @@ async def oauth_providers_list() -> list[dict]:
 async def oauth_start(
     body: OAuthStartIn, request: Request, caller: Caller = Depends(require_member),
 ) -> dict:
-    _require_can_register(caller)
+    require_can_register(caller)
     try:
         return await connect_use_cases.start_oauth_connection(
             name=body.name,
             provider_name=body.provider,
             capability=body.capability,
             connection_id=body.connection_id,
+            check_existing=request.headers.get("X-Treg-Check-Connections") == "1",
             client_id=body.client_id,
             client_secret=body.client_secret,
             auth_uri=body.auth_uri,
@@ -142,7 +143,7 @@ def _require_end_user(caller: Caller, provider: str = "") -> None:
     try:
         access_policy.require_end_user(caller)
         if provider:
-            access_policy._require_tool_access(caller, provider)
+            access_policy.require_tool_access(caller, provider)
     except access_policy.AccessPolicyError as exc:
         raise HTTPException(status_code=403, detail=exc.detail) from exc
 
@@ -153,7 +154,7 @@ async def end_user_connect(
 ) -> dict:
     """A consent link for one of the team's end users to connect their own account through treg's
     app. Give `consent_url` to that end user; it works once, for a limited time."""
-    _require_can_register(caller)
+    require_can_register(caller)
     _require_end_user(caller, body.provider)
     try:
         return await connect_use_cases.start_oauth_connection(
@@ -222,7 +223,7 @@ async def end_user_limits(
 async def end_user_connection_remove(
     external_id: str, provider: str, caller: Caller = Depends(require_member),
 ) -> dict:
-    _require_can_register(caller)
+    require_can_register(caller)
     _require_end_user(caller, provider)
     try:
         return await end_user_use_cases.remove_end_user_connection(
@@ -234,7 +235,7 @@ async def end_user_connection_remove(
 @oauth_router.delete("/end-users/{external_id}")
 async def end_user_remove(external_id: str, caller: Caller = Depends(require_member)) -> dict:
     """Forget the end user and every connection they made."""
-    _require_can_register(caller)
+    require_can_register(caller)
     _require_end_user(caller)
     try:
         held = await end_user_use_cases.get_end_user(org_id=caller.org_id, external_id=external_id)
@@ -346,6 +347,8 @@ async def oauth_callback(
         return _auth_page("Not available", "This connection is turned off. Ask the app that sent you here.", ok=False, status=400)
     if outcome.kind == "exchange_retry":
         return _auth_page("Connect paused", "Could not reach the provider just now. Reload this page to try again.", ok=False, status=502)
+    if outcome.kind == "account_conflict":
+        return _auth_page("Account unchanged", "Return to Connections to check the account and permissions.", ok=False, status=409)
     if outcome.kind == "exchange_failed":
         return _auth_page("Connect failed", "Token exchange failed. You can close this tab and try again.", ok=False, status=502)
     return _auth_page("Connected", "You can close this tab and return to the terminal.")
@@ -365,7 +368,7 @@ async def connect_with_token(
     The credential is VERIFIED against the provider's probe before anything is stored. Saving an
     unverified credential just moves the failure to the first real call, by which point the user
     has left the setup screen and has no idea which of the steps they got wrong."""
-    _require_can_register(caller)
+    require_can_register(caller)
     try:
         return await connect_use_cases.connect_with_pasted_secret(
             provider_name=body.provider,
@@ -452,7 +455,7 @@ async def set_extra_credential(
     account. treg can't invent the latter, so the connect deliberately stops short of a tool. This
     is the other half: store the extra credential and provision the tool with BOTH bindings, so the
     connection goes from "connected but uncallable" to actually usable."""
-    _require_can_register(caller)
+    require_can_register(caller)
     try:
         return await connect_use_cases.supply_extra_credential(
             secret_id=secret_id,
@@ -471,7 +474,7 @@ async def rename_connection(
 ) -> dict:
     """Rename a connected account. The name is the tool name an agent calls, so with several
     accounts on one provider this is how `instagram-2` becomes `instagram-acme`."""
-    _require_can_register(caller)
+    require_can_register(caller)
     try:
         return await connect_use_cases.rename_connection(
             secret_id=secret_id, name=body.name, org_id=caller.org_id,
@@ -490,7 +493,7 @@ async def revoke_connection(
     only at call time with "a bound secret is missing". We remove the tool treg auto-provisioned for
     this provider (that's treg's creation, not the user's) and drop the dead binding from any tool
     the user built themselves, leaving their other bindings intact."""
-    _require_can_register(caller)
+    require_can_register(caller)
     try:
         return await connect_use_cases.revoke_connection(
             secret_id=secret_id, org_id=caller.org_id,

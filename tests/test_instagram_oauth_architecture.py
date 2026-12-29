@@ -174,7 +174,7 @@ async def test_catalog_call_selects_instagram_grant_when_facebook_shares_the_hos
     )
     assert selected.status_code == 200, selected.text
     response = await clients.get(
-        "/call/instagram.x.user-messages",
+        "/call/instagram.user-messages",
         params={"page_id": "PAGE-DIRECT", "platform": "instagram"},
     )
     assert response.status_code == 200, response.text
@@ -220,7 +220,7 @@ async def test_catalog_call_explicitly_selects_each_instagram_authorization(
     assert selected.status_code == 200, selected.text
 
     direct = await clients.get(
-        "/call/instagram.x.user-messages",
+        "/call/instagram.user-messages",
         params={"ig_user_id": "17841400000000000"},
         headers={"X-Treg-Authorization-Method": "instagram-login"},
     )
@@ -229,7 +229,7 @@ async def test_catalog_call_explicitly_selects_each_instagram_authorization(
     assert direct.json()["auth_sha256"] == auth_digest("Bearer IG-LONG-TOKEN")
 
     page_call = await clients.get(
-        "/call/instagram.x.user-messages",
+        "/call/instagram.user-messages",
         params={"page_id": "PAGE-DIRECT", "platform": "instagram"},
         headers={"X-Treg-Authorization-Method": "facebook-page"},
     )
@@ -237,7 +237,7 @@ async def test_catalog_call_explicitly_selects_each_instagram_authorization(
     assert page_call.json()["data"][0]["page_id"] == "PAGE-DIRECT"
 
     missing_platform = await clients.get(
-        "/call/instagram.x.user-messages",
+        "/call/instagram.user-messages",
         params={"page_id": "PAGE-DIRECT"},
         headers={"X-Treg-Authorization-Method": "facebook-page"},
     )
@@ -251,13 +251,13 @@ async def test_access_dry_run_reports_each_instagram_grant_independently(
     connected = await _complete(clients, {"provider": "instagram", "capability": "page-messages"})
 
     direct = await clients.get(
-        "/catalog/endpoints/instagram.x.user-messages/access",
+        "/catalog/endpoints/instagram.user-messages/access",
         params={"authorization_method": "instagram-login"},
     )
     assert direct.status_code == 200, direct.text
     assert direct.json()["tier"] == "none"
 
-    path = "/catalog/endpoints/instagram.x.user-messages/access"
+    path = "/catalog/endpoints/instagram.user-messages/access"
     params = {"authorization_method": "facebook-page"}
     pending = await clients.get(path, params=params)
     assert pending.status_code == 200, pending.text
@@ -279,7 +279,7 @@ async def test_page_core_grant_guides_message_calls_to_the_message_upgrade(
 ):
     await _complete(clients, {"provider": "instagram", "capability": "page-tools"})
     response = await clients.get(
-        "/catalog/endpoints/instagram.x.user-messages/access",
+        "/catalog/endpoints/instagram.user-messages/access",
         params={"authorization_method": "facebook-page"},
     )
     assert response.status_code == 200, response.text
@@ -295,7 +295,7 @@ async def test_instagram_method_rejects_the_other_methods_identifier(
 ):
     await _complete(clients, {"provider": "instagram", "capability": "manage"})
     response = await clients.get(
-        "/call/instagram.x.user-messages",
+        "/call/instagram.user-messages",
         params={"ig_user_id": "17841400000000000", "page_id": "PAGE-DIRECT"},
         headers={"X-Treg-Authorization-Method": "instagram-login"},
     )
@@ -417,7 +417,7 @@ async def test_direct_connection_does_not_satisfy_a_page_only_tool(
     clients: AsyncClient, instagram_apps,
 ):
     await _complete(clients, {"provider": "instagram", "capability": "manage"})
-    response = await clients.get("/call/instagram.x.hashtag-search")
+    response = await clients.get("/call/instagram.hashtag-search")
     assert response.status_code == 428, response.text
     detail = response.json()["detail"]
     assert detail["error"] == "authorization_missing"
@@ -496,3 +496,85 @@ async def test_review_pending_scopes_show_on_the_connection_and_the_refused_call
     approved = await publish()
     assert approved.status_code == 403
     assert "X-Treg-Review-Pending" not in approved.headers
+
+
+async def test_repeat_direct_sign_in_keeps_the_tool_and_updates_the_handle(
+    clients: AsyncClient, instagram_apps, monkeypatch,
+):
+    first = await _complete(clients, {"provider": "instagram", "capability": "read", "name": "work"})
+
+    async def renamed(*args):
+        return "17841400000000000", "new_handle"
+
+    monkeypatch.setattr(connect_use_cases, "_record_connected_identity", renamed)
+    second = await _complete(clients, {"provider": "instagram", "capability": "manage"})
+    assert first["secret_id"] == second["secret_id"]
+    assert second["name"] == "work"
+    row, = (await clients.get("/connections")).json()
+    assert row["resource_name"] == "new_handle"
+    assert "instagram_business_manage_messages" in row["scopes"]
+    tool, = (await clients.get("/tools")).json()
+    assert tool["name"] == "work"
+    assert tool["bindings"][0]["secret_id"] == first["secret_id"]
+    edit = await clients.post(f"/connections/{row['id']}/resource", json={"resource_ref": "999"})
+    assert edit.status_code == 422
+
+
+async def test_direct_reconnect_cannot_swap_accounts_or_drop_access(
+    clients: AsyncClient, instagram_apps, monkeypatch,
+):
+    first = await _complete(clients, {"provider": "instagram", "capability": "manage"})
+    original = (await clients.get("/connections")).json()
+
+    async def other(*args):
+        return "999", "direct_ig"
+
+    for body in ({"capability": "read"}, {"capability": "manage", "connection_id": first["secret_id"]}):
+        if "connection_id" in body:
+            monkeypatch.setattr(connect_use_cases, "_record_connected_identity", other)
+        start = (await clients.post("/oauth/start", json={"provider": "instagram", **body})).json()
+        callback = await clients.get(f"/oauth/callback?code=AUTHCODE&state={start['state']}")
+        assert callback.status_code == 409
+        assert (await clients.get("/connections")).json() == original
+    second = await _complete(clients, {"provider": "instagram", "capability": "manage"})
+    assert second["secret_id"] != first["secret_id"]
+
+
+async def test_concurrent_consents_for_one_professional_account_keep_one_tool(
+    clients: AsyncClient, instagram_apps, monkeypatch,
+):
+    import asyncio
+
+    started = [(await clients.post("/oauth/start", json={
+        "provider": "instagram", "capability": "manage",
+    })).json() for _ in range(2)]
+    ready = asyncio.Barrier(2)
+    lookup = connect_use_cases._record_connected_identity
+
+    async def together(*args):
+        result = await lookup(*args)
+        await asyncio.wait_for(ready.wait(), timeout=5)
+        return result
+
+    monkeypatch.setattr(connect_use_cases, "_record_connected_identity", together)
+    callbacks = await asyncio.gather(*(
+        clients.get(f"/oauth/callback?code=CODE{i}&state={start['state']}")
+        for i, start in enumerate(started)
+    ))
+    assert [response.status_code for response in callbacks] == [200, 200]
+    row, = (await clients.get("/connections")).json()
+    tool, = (await clients.get("/tools")).json()
+    assert tool["bindings"][0]["secret_id"] == row["id"]
+    for start in started:
+        status = (await clients.get(f"/oauth/status/{start['state']}")).json()
+        assert status["secret_id"] == row["id"]
+
+
+async def test_account_choice_only_offers_the_requested_instagram_method(clients, instagram_apps):
+    await _complete(clients, {"provider": "instagram", "capability": "manage"})
+    body = {"provider": "instagram", "capability": "page-tools"}
+    headers = {"X-Treg-Check-Connections": "1"}
+    assert "state" in (await clients.post("/oauth/start", headers=headers, json=body)).json()
+    page = await _complete(clients, body)
+    choices = (await clients.post("/oauth/start", headers=headers, json=body)).json()
+    assert [row["id"] for row in choices["existing_connections"]] == [page["secret_id"]]

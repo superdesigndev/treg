@@ -65,7 +65,7 @@ async def sponsored_call(rest: str, request: Request):
             raise
         if not isinstance(exc, TimeoutError):
             _log.warning("event=sponsored_caller_unread error=%s", type(exc).__name__)
-        raise HTTPException(status_code=503, headers={"Retry-After": "2"}, detail={
+        raise HTTPException(status_code=503, headers={"Retry-After": str(policy.SPONSOR_UNAVAILABLE.retry_after_s)}, detail={
             "error": "sponsored_unavailable", "message": policy.SPONSOR_UNAVAILABLE.message}) from None
     return await run_sponsored_call(rest, request, caller, sponsored,
                                     client_ip=client_ip, client_asn=client_asn)
@@ -94,6 +94,12 @@ async def remembered(who_reads: CatalogReader, callers: SponsoredCallers) -> Kno
     except Exception as exc:  # noqa: BLE001 - what the catalog shows never fails the page
         _log.warning("event=sponsored_caller_unread error=%s", type(exc).__name__)
         return None
+
+
+def already_known(who_reads: CatalogReader, callers: SponsoredCallers) -> Known | None:
+    """`who_reads` as `remembered` kept it this minute, or None. Never reads."""
+    credential = _Credential(who_reads.token, who_reads.org, who_reads.session)
+    return callers.cached(credential) if credential.token or credential.session else None
 
 
 def _forwarded_client(request: Request) -> tuple[str, str]:
@@ -130,7 +136,7 @@ class _Credential:
         key. Any other credential is keyed on its bytes."""
         claims = identity_session.read_identity_claims(self.token)
         proves: Any = self.token
-        if claims is not None and claims.get("aud") == identity_session.IDENTITY_AUDIENCE and "exp" in claims:
+        if identity_session.is_oauth_bridge(claims):
             proves = {name: value for name, value in claims.items() if name != "exp"}
         return hashlib.sha256(json.dumps([proves, self.org, self.session], sort_keys=True).encode()).digest()
 
@@ -149,6 +155,10 @@ class SponsoredCallers:
 
     async def get(self, request: Request) -> Known:
         return await self.get_for(_Credential.of(request))
+
+    def cached(self, credential: _Credential) -> Known | None:
+        """The caller already kept for `credential`, or None. Never reads."""
+        return _fresh(self._known, credential.key())
 
     async def get_for(self, credential: _Credential) -> Known:
         key = credential.key()

@@ -50,9 +50,10 @@ async def test_the_list_loads_while_the_api_pool_is_exhausted(postgres):
 @pytest.fixture(params=["direct", "pgbouncer"])
 async def api_url(request, postgres, monkeypatch):
     if request.param == "pgbouncer":
-        if not infra_db._background_url:
+        if "background" not in infra_db._pooler_urls:
             pytest.skip("requires a PgBouncer via TREG_TEST_POOLER_URL")
         monkeypatch.setitem(session_maker.kw, "bind", infra_db._background_engine)
+    return request.param
 
 
 async def test_the_list_loads_on_either_api_url(api_url):
@@ -72,7 +73,7 @@ async def test_the_own_connection_names_its_application(api_url, monkeypatch):
     get_settings.cache_clear()
     async with own_connection_session(5.0, 5.0) as db:
         name = (await db.execute(text("SELECT current_setting('application_name')"))).scalar_one()
-    assert name == "treg-test-reader"
+    assert name == {"direct": "treg-test-reader:own", "pgbouncer": "treg-test-reader"}[api_url]
 
 
 async def test_the_own_connection_is_closed_after_use(postgres):

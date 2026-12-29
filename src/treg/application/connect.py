@@ -7,9 +7,9 @@ from datetime import timedelta
 import json
 import logging
 import re
-from urllib.parse import parse_qsl, urlsplit, urlunsplit
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
-from sqlalchemy import func, or_
+from sqlalchemy import func, or_, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import select
@@ -22,6 +22,7 @@ from ..domain.connections import end_users as end_user_rules
 from ..domain.connections import refresh as connection_refresh
 from ..domain.connections.oauth_flow import consent_url, is_loopback, pkce_challenge_hex
 from ..domain.connections.team_secrets import select_team_secrets
+from ..domain.governance.access import is_team_entry
 from ..infra import credential_cipher
 from ..infra.db import session_maker
 from ..infra.oauth_exchange import HTTPXOAuthExchangePort
@@ -275,7 +276,7 @@ async def _record_connected_identity(provider, blob: dict, client) -> tuple[str,
             return None
         data = resp.json()
         ident = _dig(data, provider.identity_id_path)
-        if not ident:
+        if type(ident) not in (str, int) or not str(ident).strip():
             return None
         resource_ref = provider.identity_ref_format.format(id=ident)
         label = _dig(data, provider.identity_label_path) if provider.identity_label_path else None
@@ -435,7 +436,7 @@ async def start_oauth_connection(
     capability: str | None, connection_id: int | None, client_id: str,
     client_secret: str, auth_uri: str, token_uri: str, scopes: list[str],
     redirect_uri: str | None, end_user_external_id: str = "", return_url: str = "",
-    end_user_label: str | None = None, host: str = "",
+    end_user_label: str | None = None, host: str = "", check_existing: bool = False,
 ) -> dict:
     if end_user_external_id:
         async with session_maker() as db:
@@ -538,6 +539,23 @@ async def start_oauth_connection(
         # Reconnecting targets ONE connection. Scoped to the caller's org so a guessed id can't aim a
         # consent at another org's credential, and matched to the provider so a Slack consent can't be
         # made to overwrite a Google one.
+        if check_existing and provider_name and connection_id is None and not end_user_external_id:
+            candidates = await db.execute(select_team_secrets(
+                Secret.id, Secret.name, Secret.resource_name, Secret.resource_ref,
+                Secret.granted_scopes, Secret.authorization_method,
+            ).where(
+                Secret.org_id == org_id, Secret.provider == provider_name, Secret.kind == "oauth",
+            ).order_by(Secret.id))
+            choices = [
+                {"id": row.id, "name": row.name, "resource_name": row.resource_name,
+                 "keeps_access": set(row.granted_scopes.split()).issubset(scopes)}
+                for row in candidates
+                if provider.authorization_method_name(row.authorization_method) == authorization_method
+                and (not profile.match_account or not row.resource_ref)
+            ]
+            if choices:
+                return {"existing_connections": choices, "capability": chosen_capability}
+
         replaces_id = None
         if connection_id is not None:
             target = (await db.execute(select_team_secrets().where(
@@ -546,7 +564,7 @@ async def start_oauth_connection(
             if target is None:
                 raise ConnectError("unknown_connection", "unknown connection")
             _refuse_paused(target.provider)
-            if provider_name and target.provider != provider_name:
+            if target.provider != (provider_name or ""):
                 raise ConnectError(
                     "invalid_provider",
                     f"connection {connection_id} is {target.provider or 'not a provider connection'}, not {provider_name}",
@@ -628,6 +646,40 @@ async def _end_user_off(pending: PendingOAuth, db: AsyncSession) -> str:
         pending.provider or "", allowed, get_settings().end_user_paused_set, team_off)
 
 
+async def _match_team_account(
+    db: AsyncSession, pending: PendingOAuth, identity: tuple[str, str] | None,
+) -> Secret | None:
+    await db.execute(select(Org.id).where(Org.id == pending.org_id).with_for_update())
+    query = select_team_secrets().where(
+        Secret.org_id == pending.org_id, Secret.provider == pending.provider,
+        Secret.authorization_method == pending.authorization_method, Secret.kind == "oauth",
+    )
+    if pending.replaces_secret_id is not None:
+        target = (await db.execute(query.where(
+            Secret.id == pending.replaces_secret_id,
+        ).with_for_update())).scalar_one_or_none()
+        if target is None:
+            raise ConnectError("account_conflict", "This connection was removed. Start again.")
+        if not identity or (target.resource_ref and target.resource_ref != identity[0]):
+            raise ConnectError("account_conflict", "Could not verify the same account. Sign in with the original account.")
+        if not target.resource_ref and (await db.execute(query.where(
+            Secret.resource_ref == identity[0],
+        ).limit(1))).first():
+            raise ConnectError("account_conflict", "This account already has a connection. Reconnect that tool instead.")
+    else:
+        if not identity:
+            if (await db.execute(query.limit(1))).first():
+                raise ConnectError("account_conflict", "Could not verify the account. Try connecting again.")
+            return None
+        matches = (await db.execute(query.where(
+            Secret.resource_ref == identity[0],
+        ).limit(2).with_for_update())).scalars().all()
+        if len(matches) > 1:
+            raise ConnectError("account_conflict", "Several connections use this account. Choose Reconnect on the one to keep.")
+        target = matches[0] if matches else None
+    return target
+
+
 async def complete_oauth_connection(
     *, state: str, code: str, error: str, client_factory,
 ) -> OAuthCallbackOutcome:
@@ -691,13 +743,23 @@ async def complete_oauth_connection(
         return _outcome("exchange_failed", pending)
 
     reselect: tuple[int, str, str] | None = None
+    reported_scope = blob.pop("reported_scope", None)
     sealed_blob = await credential_cipher.seal(json.dumps(blob), org_id=pending.org_id)
     # Phase 2 stores the result and provisions local rows. Re-read the pending row so two callback
     # deliveries cannot create two credentials after both complete their provider requests.
     current = select(PendingOAuth).where(PendingOAuth.state == state)
-    if pending.end_user_id is not None:
+    match_account = profile and profile.match_account and pending.end_user_id is None
+    protect_existing = match_account or (
+        profile and pending.replaces_secret_id is not None and pending.end_user_id is None
+    )
+    if pending.end_user_id is not None or protect_existing:
         current = current.with_for_update()  # a disconnect cancels this link or removes what it saves
     async with session_maker() as db:
+        if protect_existing and db.get_bind().dialect.name == "sqlite":
+            # SQLite ignores FOR UPDATE. Acquire its writer lock before reading account identities.
+            await db.execute(update(PendingOAuth).where(
+                PendingOAuth.state == state, PendingOAuth.status == "pending",
+            ).values(status="pending"))
         pending = (await db.execute(current)).scalar_one_or_none()
         if pending is None:
             return OAuthCallbackOutcome("invalid")
@@ -708,8 +770,12 @@ async def complete_oauth_connection(
             await db.commit()
             return _outcome("turned_off", pending)
         try:
-            # A consent either REPLACES one named connection or ADDS another. `replaces_secret_id` says
-            # which, decided back at /oauth/start where the user's intent was known.
+            requested = pending.scopes.split(pending.scope_separator or " ")
+            if protect_existing and reported_scope is not None:
+                granted = set(reported_scope.replace(",", " ").split())
+                granted.update(profile.consent_only_scopes)
+                requested = [scope for scope in requested if scope in granted]
+            scopes = " ".join(filter(None, requested))
             secret = None
             if pending.end_user_id is not None:
                 # One connection per end user per provider grant, found now rather than when the
@@ -722,11 +788,26 @@ async def complete_oauth_connection(
                 secret = slot[0] if slot else None
                 for extra in slot[1:]:
                     await db.delete(extra)
+            elif match_account:
+                secret = await _match_team_account(db, pending, identity)
             elif pending.replaces_secret_id is not None:
                 secret = (await db.execute(select_team_secrets().where(
                     Secret.id == pending.replaces_secret_id, Secret.org_id == pending.org_id,
-                ))).scalars().first()
-                # Deleted between consent and callback: fall through and add it back rather than 500.
+                ).with_for_update())).scalars().first()
+                if secret is None:
+                    raise ConnectError("account_conflict", "This connection was removed. Start again.")
+            if protect_existing and secret is not None:
+                if not set(secret.granted_scopes.split()).issubset(scopes.split()):
+                    raise ConnectError(
+                        "account_conflict",
+                        "This would remove existing permissions. Reconnect with at least the current access.",
+                    )
+                if (connection_refresh.secret_is_refreshable(secret)
+                        and not connection_refresh.is_refreshable(blob)):
+                    raise ConnectError(
+                        "account_conflict",
+                        "The provider did not grant automatic renewal. The existing connection is unchanged.",
+                    )
             if secret is None:
                 secret = Secret(
                     org_id=pending.org_id,
@@ -741,6 +822,10 @@ async def complete_oauth_connection(
                 secret.value = sealed_blob
                 secret.refreshable = connection_refresh.is_refreshable(blob)
                 secret.last_error = ""
+                secret.last_refresh_at = None
+                secret.health_status = "unknown"
+                secret.health_detail = ""
+                secret.health_checked_at = None
                 # The new blob has no derived resource token. Unselect the resource so the tool
                 # binds the root token again, then derive the token anew once this commits.
                 if profile and profile.resource_token_path and secret.resource_ref:
@@ -752,8 +837,9 @@ async def complete_oauth_connection(
             # readers (satisfied_capabilities, the health payload) can keep using a plain .split().
             # TikTok comma-joins its consent scopes; without this normalisation a whole grant would
             # come back as one bogus scope string and every capability would read as unsatisfied.
-            separator = pending.scope_separator or " "
-            secret.granted_scopes = " ".join(s for s in pending.scopes.split(separator) if s)
+            secret.granted_scopes = scopes
+            if match_account:
+                pending.name = secret.name
             secret.expires_at = connection_refresh.expiry_of(blob)
             await db.flush()
             # A connect that yields no callable tool is a dead end — the user consented and got
@@ -780,8 +866,18 @@ async def complete_oauth_connection(
                     secret.health_checked_at = _utcnow_naive()
             pending.status, pending.secret_id, pending.detail = "done", secret.id, "connected"
             await db.commit()
+        except ConnectError as exc:
+            pending.status, pending.detail = "error", exc.detail
+            await db.commit()
+            return _outcome("account_conflict", pending)
         except Exception as exc:  # noqa: BLE001
-            print(f"[oauth] connection storage failed for state {state}: {exc}")
+            await db.rollback()
+            pending = (await db.execute(current)).scalar_one_or_none()
+            if pending is None:
+                return OAuthCallbackOutcome("invalid")
+            if pending.status != "pending":
+                return await _replayed(pending, db)
+            logging.getLogger(__name__).error("OAuth connection storage failed (%s)", type(exc).__name__)
             pending.status, pending.detail = "error", "connection storage failed"
             await db.commit()
             return _outcome("exchange_failed", pending)
@@ -1149,6 +1245,12 @@ async def list_connections(*, org_id: int) -> list[dict]:
                 # Providers don't backfill scopes onto an issued grant, so a capability the user never
                 # consented to can only be added by re-consenting. Naming the gap here is what turns an
                 # opaque upstream 403 into "reconnect to enable write".
+                if profile.match_account:
+                    view["account_identity"] = True
+                if provider.identity_is_handle and s.resource_ref:
+                    view["account_handle"] = (
+                        s.resource_name.lstrip("@") if s.resource_name != s.resource_ref else ""
+                    )
                 view["authorization_method"] = method_name or "default"
                 method = next(
                     (m for m in provider.authorization_methods if m.name == method_name), None
@@ -1200,6 +1302,115 @@ def _with_appsecret_proof(provider, client_id: str, token: str, url: str) -> str
     return f"{url}{'&' if '?' in url else '?'}appsecret_proof={proof}" if proof else url
 
 
+DISCOVER_MAX_PAGES = 50
+_GRAPH_NEXT_DROPPED = frozenset({"access_token", "appsecret_proof"})
+
+
+def _with_query(url: str, **params: str) -> str:
+    parts = urlsplit(url)
+    query = [(k, v) for k, v in parse_qsl(parts.query, keep_blank_values=True) if k not in params]
+    return urlunsplit(parts._replace(query=urlencode([*query, *params.items()])))
+
+
+def _json_body(resp) -> dict:
+    try:
+        body = resp.json()
+    except Exception:  # noqa: BLE001
+        return {}
+    return body if isinstance(body, dict) else {}
+
+
+def _first_page_url(provider, url: str) -> str:
+    if not provider.discover_page_size:
+        return url
+    size_param = "limit" if provider.discover_paging == "graph" else "pageSize"
+    return _with_query(url, **{size_param: str(provider.discover_page_size)})
+
+
+def _graph_next_url(provider, holder) -> str:
+    """Meta's `paging.next` carries the user token in its query, so only a link on the discovery
+    host is followed, with that token and any proof removed; the caller signs it again."""
+    paging = holder.get("paging") if isinstance(holder, dict) else None
+    link = paging.get("next") if isinstance(paging, dict) else None
+    if not isinstance(link, str) or not link:
+        return ""
+    parts, base = urlsplit(link), urlsplit(provider.discovery_base)
+    if (parts.scheme, parts.netloc) != (base.scheme, base.netloc):
+        return ""
+    query = [(k, v) for k, v in parse_qsl(parts.query, keep_blank_values=True)
+             if k not in _GRAPH_NEXT_DROPPED]
+    return urlunsplit(parts._replace(query=urlencode(query)))
+
+
+def _next_page_url(provider, url: str, body: dict) -> str:
+    if provider.discover_paging == "google":
+        token = body.get("nextPageToken")
+        return _with_query(url, pageToken=str(token)) if token else ""
+    if provider.discover_paging == "graph":
+        return _graph_next_url(provider, body)
+    return ""
+
+
+async def _get_every_page(provider, client, url: str, *, sign, headers: dict, key: str):
+    """GET a listing and every page after it, up to DISCOVER_MAX_PAGES. Returns the merged rows
+    with the last response and body; a failed page ends the walk and is the one returned."""
+    rows: list = []
+    page_url = _first_page_url(provider, url)
+    for _page in range(DISCOVER_MAX_PAGES):
+        resp = await client.get(sign(page_url), headers=headers)
+        body = _json_body(resp)
+        if resp.status_code >= 400 or body.get("ok") is False:
+            break
+        rows.extend(body.get(key) or [])
+        page_url = _next_page_url(provider, page_url, body)
+        if not page_url:
+            break
+    return rows, resp, body
+
+
+async def _get_optional_pages(provider, client, url: str, *, sign, headers: dict, key: str) -> list:
+    """An optional listing: any failed page, first or later, ends the walk and keeps the rows
+    the pages before it returned."""
+    rows: list = []
+    page_url = _first_page_url(provider, url)
+    for _page in range(DISCOVER_MAX_PAGES):
+        try:
+            resp = await client.get(sign(page_url), headers=headers)
+        except Exception:  # noqa: BLE001
+            break
+        body = _json_body(resp)
+        if resp.status_code >= 400 or body.get("ok") is False:
+            break
+        rows.extend(body.get(key) or [])
+        page_url = _next_page_url(provider, page_url, body)
+        if not page_url:
+            break
+    return rows
+
+
+async def _nested_list_rows(provider, client, holder, path: str, *, sign, headers: dict) -> list:
+    """Rows at `path` inside one holder (e.g. `owned_pages.data` of a business), following that
+    nested edge's own Graph paging. A failed later page keeps the rows already read."""
+    rows = [item for item in (_dig(holder, path) or []) if isinstance(item, dict)]
+    if provider.discover_paging != "graph" or "." not in path:
+        return rows
+    edge_path, key = path.rsplit(".", 1)
+    page_url = _graph_next_url(provider, _dig(holder, edge_path))
+    for _page in range(DISCOVER_MAX_PAGES):
+        if not page_url:
+            break
+        try:
+            resp = await client.get(sign(page_url), headers=headers)
+        except Exception:  # noqa: BLE001
+            break
+        body = _json_body(resp)
+        if resp.status_code >= 400:
+            break
+        rows.extend(item for item in (body.get(key) or []) if isinstance(item, dict))
+        page_url = _graph_next_url(provider, body)
+    return rows
+
+
 async def list_connection_resources(
     *, secret_id: int, org_id: int, client_factory, end_user: bool = False, picked_grant: str = "",
 ) -> dict:
@@ -1234,13 +1445,13 @@ async def list_connection_resources(
 
     # All provider I/O is outside a database session, including optional enrichment.
     disc_url = f"{provider.discovery_base.rstrip('/')}{provider.discover_path}"
-    resp = await client.get(
-        _with_appsecret_proof(provider, client_id, token, disc_url), headers=disc_headers,
+
+    def sign(url: str) -> str:
+        return _with_appsecret_proof(provider, client_id, token, url)
+
+    rows, resp, body = await _get_every_page(
+        provider, client, disc_url, sign=sign, headers=disc_headers, key=provider.discover_key,
     )
-    try:
-        body = resp.json()
-    except Exception:  # noqa: BLE001
-        body = {}
     if resp.status_code >= 400 or body.get("ok") is False:
         err = body.get("error")
         if provider.service == "youtube" and isinstance(err, dict) and any(
@@ -1258,26 +1469,20 @@ async def list_connection_resources(
             "resource_discovery_failed",
             f"could not list {provider.resource_plural} ({resp.status_code}): {upstream}".strip(),
         )
-    rows = body.get(provider.discover_key) or []
     if provider.discover_nested_key:
         rows = [
             nested for row in rows if isinstance(row, dict)
             for nested in (row.get(provider.discover_nested_key) or [])
         ]
     if provider.discover_extra_path:
-        try:
-            extra_url = f"{provider.discovery_base.rstrip('/')}{provider.discover_extra_path}"
-            extra = await client.get(
-                _with_appsecret_proof(provider, client_id, token, extra_url), headers=disc_headers,
-            )
-            if extra.status_code < 400:
-                for holder in (extra.json().get(provider.discover_key) or []):
-                    for path in provider.discover_extra_list_paths:
-                        rows.extend(
-                            item for item in (_dig(holder, path) or []) if isinstance(item, dict)
-                        )
-        except Exception:  # noqa: BLE001
-            pass
+        extra_url = f"{provider.discovery_base.rstrip('/')}{provider.discover_extra_path}"
+        for holder in await _get_optional_pages(
+            provider, client, extra_url, sign=sign, headers=disc_headers, key=provider.discover_key,
+        ):
+            for path in provider.discover_extra_list_paths:
+                rows.extend(await _nested_list_rows(
+                    provider, client, holder, path, sign=sign, headers=disc_headers,
+                ))
     label_field = provider.discover_label_field or provider.discover_id_field
     resources = [
         {"id": row, "label": row.rsplit("/", 1)[-1], "raw": row}
@@ -1352,6 +1557,8 @@ async def select_connection_resource(
         provider = provider.profile_for_authorization(
             provider.authorization_method_name(secret.authorization_method)
         )
+    if provider and provider.match_account:
+        raise ConnectError("invalid_resource", "The provider sets this account at sign-in.")
     if provider and provider.resource_token_path:
         source_value = secret.value
         granted_scopes = secret.granted_scopes
@@ -1425,35 +1632,38 @@ async def _resolve_resource_call_token(
     root_token = blob.get("access_token") or blob.get("token")
     headers = {"Authorization": f"Bearer {root_token}"}
 
-    async def fetch(path: str, *, required: bool) -> list[dict]:
+    def sign(url: str) -> str:
+        return _with_appsecret_proof(provider, str(blob.get("client_id") or ""), root_token, url)
+
+    async def fetch(path: str) -> list[dict]:
         try:
             url = f"{provider.discovery_base.rstrip('/')}{path}"
-            resp = await client.get(
-                _with_appsecret_proof(provider, str(blob.get("client_id") or ""), root_token, url),
-                headers=headers)
-            body = resp.json()
+            rows, resp, body = await _get_every_page(
+                provider, client, url, sign=sign, headers=headers, key=provider.discover_key,
+            )
         except Exception as exc:
-            if not required:
-                return []
             raise ConnectError(
                 "resource_token_failed", "could not resolve the selected account credential"
             ) from exc
         if resp.status_code >= 400:
-            if not required:
-                return []
             err = body.get("error", {}) if isinstance(body, dict) else {}
             detail = err.get("message", "") if isinstance(err, dict) else ""
             raise ConnectError(
                 "resource_token_failed",
                 f"could not resolve the selected account credential ({resp.status_code}): {detail}".rstrip(": "),
             )
-        return body.get(provider.discover_key) or [] if isinstance(body, dict) else []
+        return rows
 
-    rows = await fetch(provider.resource_token_path, required=True)
+    rows = await fetch(provider.resource_token_path)
     if provider.resource_token_extra_path:
-        for holder in await fetch(provider.resource_token_extra_path, required=False):
+        extra_url = f"{provider.discovery_base.rstrip('/')}{provider.resource_token_extra_path}"
+        for holder in await _get_optional_pages(
+            provider, client, extra_url, sign=sign, headers=headers, key=provider.discover_key,
+        ):
             for path in provider.resource_token_extra_list_paths:
-                rows.extend(n for n in (_dig(holder, path) or []) if isinstance(n, dict))
+                rows.extend(await _nested_list_rows(
+                    provider, client, holder, path, sign=sign, headers=headers,
+                ))
 
     match = next((row for row in rows if isinstance(row, dict)
                   and str(_dig(row, provider.resource_token_id_field)) == resource_ref), None)
@@ -1684,12 +1894,15 @@ async def _rename_tools(
     for t in tools:
         if t.name in renames:
             t.name = renames[t.name]
+    access_renames = {old: new for old, new in renames.items() if is_team_entry(old)}
+    if not access_renames:
+        return
     for model in (Membership, Invite):
         # No SQL filter on tool_access: "all tools" is stored as JSON null, which IS NOT NULL
         # does not exclude.
         for row in (await db.execute(select(model).where(model.org_id == org_id))).scalars().all():
-            if row.tool_access and set(row.tool_access) & set(renames):
-                row.tool_access = [renames.get(n, n) for n in row.tool_access]  # reassign: JSON column
+            if row.tool_access and not access_renames.keys().isdisjoint(row.tool_access):
+                row.tool_access = [access_renames.get(n, n) for n in row.tool_access]  # reassign: JSON column
 
 
 async def rename_connection(*, secret_id: int, name: str, org_id: int) -> dict:

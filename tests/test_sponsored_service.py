@@ -8,6 +8,7 @@ minute per credential, and each refusal a few seconds; a slow read is a 503.
 from __future__ import annotations
 
 import asyncio
+import gc
 import json
 import re
 
@@ -17,12 +18,13 @@ from httpx import ASGITransport, AsyncClient
 from sqlalchemy import text, update
 from sqlmodel import select
 
-from treg import audit, crypto, policy
+from treg import audit, bootstrap_sponsored, crypto, policy
+from treg.application.call import first_free_call
 from treg.application.call import service as call_service
 from treg.bootstrap_sponsored import create_sponsored_app
 from treg.config import get_settings
 from treg.infra import db as infra_db
-from treg.infra import kv, org_flow_control
+from treg.infra import kv, org_flow_control, process_memory, request_cpu, stack_sample
 from treg.infra.db import session_maker
 from treg.domain.identity import api_keys
 from treg.models import ApiKey, CallRecord, Membership, Org, User
@@ -88,11 +90,54 @@ def test_it_refuses_to_start_without_the_forward_secret(monkeypatch):
         get_settings.cache_clear()
 
 
-async def test_its_lifespan_starts_and_stops(clients, forwarding):
+async def test_its_lifespan_starts_and_stops(clients, forwarding, monkeypatch):
+    trimming = asyncio.Event()
+
+    async def trim() -> None:
+        trimming.set()
+    monkeypatch.setattr(bootstrap_sponsored, "trim_idle_connections", trim)
     app = create_sponsored_app()
+    before = gc.get_freeze_count()
     async with app.router.lifespan_context(app):
+        assert gc.get_freeze_count() > before
         assert not app.state.http.is_closed
+        await asyncio.wait_for(trimming.wait(), 1)
+    assert gc.get_freeze_count() == 0
     assert app.state.http.is_closed
+
+
+@pytest.mark.parametrize("enabled", [False, True])
+async def test_sponsored_worker_diagnostics_follow_the_lifespan(free, monkeypatch, enabled):
+    settings = get_settings()
+    monkeypatch.setattr(settings, "request_cpu_log", enabled)
+    monkeypatch.setattr(settings, "stack_sample_at", "start" if enabled else "")
+    monkeypatch.setattr(settings, "stack_sample_s", 17)
+    monkeypatch.setattr(settings, "stack_sample_hz", 23)
+    workers = {}
+
+    async def report():
+        workers["memory"] = asyncio.current_task()
+        await asyncio.Event().wait()
+
+    async def sample(at, run_s, hz, *, scope):
+        workers[at, run_s, hz, scope] = asyncio.current_task()
+        await asyncio.Event().wait()
+
+    monkeypatch.setattr(process_memory, "report", report)
+    monkeypatch.setattr(stack_sample, "run", sample)
+    loop = asyncio.get_running_loop()
+    before = loop.get_task_factory()
+    async with free.app.router.lifespan_context(free.app):
+        await asyncio.sleep(0)
+        assert set(workers) == ({"memory", ("start", 17, 23, "sponsored")} if enabled else {"memory"})
+        assert all(not task.done() for task in workers.values())
+        if enabled:
+            await asyncio.create_task(free.get("/healthz"))
+            assert request_cpu._meter.snapshot()["kinds"]["GET /healthz"][0] == 1
+        else:
+            assert loop.get_task_factory() is before
+    assert all(task.cancelled() for task in workers.values())
+    assert loop.get_task_factory() is before
 
 
 @pytest.mark.parametrize(("method", "path", "status"), [
@@ -245,7 +290,9 @@ async def test_a_pin_is_read_with_the_caller_and_applies_once_it_expires(clients
 async def test_a_pinned_endpoint_that_is_sponsored_is_offered_with_free(clients, free, platform_on, sponsor,
                                                                        monkeypatch):
     await _pin_away(clients)
-    monkeypatch.setattr(policy.registry, "is_sponsored_endpoint", lambda endpoint_id: endpoint_id in (EP, PINNED))
+    pool = policy.SponsorPool(id="pool", endpoints={EP, PINNED})
+    monkeypatch.setattr(policy.registry, "sponsor_pool_for",
+                        lambda endpoint_id, *, source, route=None: pool if endpoint_id in pool.endpoints else None)
     r = await free.get(f"/call/{EP}", params=QUERY)
     assert r.status_code == 403, r.text
     detail = r.json()["detail"]
@@ -324,8 +371,8 @@ async def test_a_slow_read_is_a_503_and_keeps_nothing(clients, free, platform_on
     monkeypatch.setattr(sponsored_routes, "read_sponsored_call", slow)
     r = await free.get(f"/call/{EP}", params=QUERY)
     assert r.status_code == 503, r.text
-    assert r.json()["detail"]["error"] == "sponsored_unavailable" and r.headers["Retry-After"] == "2"
-    assert "without :free" in r.json()["detail"]["message"]
+    assert r.json()["detail"]["error"] == "sponsored_unavailable" and r.headers["Retry-After"] == "5"
+    assert r.json()["detail"]["message"].endswith("Try again in 5 seconds.")
     assert sponsor["asked"] == [] and not free.app.state.sponsored_callers._known
     await _no_call_record()
 
@@ -410,12 +457,12 @@ async def test_the_application_name_reaches_every_connection(monkeypatch):
                     ))).one()
             finally:
                 await engine.dispose()
-            assert tuple(row) == ("treg-sponsored-test", expect)
+            assert tuple(row) == (f"treg-sponsored-test:{pool}", expect)
     finally:
         get_settings.cache_clear()
 
 
-async def test_without_the_setting_no_application_name_is_sent():
+async def test_without_the_setting_the_application_name_is_treg():
     url = get_settings().database_url
     if url.startswith("sqlite"):
         pytest.skip("application_name is a PostgreSQL connection parameter")
@@ -425,7 +472,15 @@ async def test_without_the_setting_no_application_name_is_sent():
             name = (await connection.execute(text("SELECT current_setting('application_name')"))).scalar_one()
     finally:
         await engine.dispose()
-    assert name == ""
+    assert name == "treg:api"
+
+
+async def test_a_pool_through_the_pooler_sends_the_service_name_alone():
+    if "background" not in infra_db._pooler_urls:
+        pytest.skip("requires a PgBouncer via TREG_TEST_POOLER_URL")
+    async with infra_db._background_engine.connect() as connection:
+        name = (await connection.execute(text("SELECT current_setting('application_name')"))).scalar_one()
+    assert name == "treg"
 
 
 # ---- the caller cache and the MCP OAuth bridge -----------------------------------------------------
@@ -448,6 +503,7 @@ async def test_each_call_of_one_oauth_connection_is_the_same_cached_caller(clien
     with _statements() as miss:
         assert (await free.get(f"/call/{EP}", params=QUERY, headers=first)).status_code == 200
     assert _auth_reads(miss)
+    await first_free_call.drain()
     with _statements() as hit:
         assert (await free.get(f"/call/{EP}", params=QUERY, headers=second)).status_code == 200
     assert hit == []

@@ -104,10 +104,9 @@ def test_both_ports_share_the_configured_workers(monkeypatch, workers):
     monkeypatch.setattr(uvicorn.supervisors, "Multiprocess", Supervisor)
     monkeypatch.setattr(uvicorn.Server, "run", serve)
     import socket
-    ports = []
-    for _ in range(2):
-        with socket.socket() as probe:
+    with socket.socket() as one, socket.socket() as other:  # both held, so the two ports differ
+        for probe in (one, other):
             probe.bind(("127.0.0.1", 0))
-            ports.append(probe.getsockname()[1])
+        ports = [one.getsockname()[1], other.getsockname()[1]]
     entry._serve_two_ports(*ports)
     assert ran == {"workers": int(workers), "ports": ports, "supervised": workers != "1"}

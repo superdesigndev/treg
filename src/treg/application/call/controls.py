@@ -16,7 +16,8 @@ Not team-level controls, so not in the table:
   end user, and the sponsor's own admission: they decide who pays and how much.
 - Backpressure on reserves: it protects the database from a burst, whatever the team set.
 - The hub's runs per team (`hub.limits`): a fixed fairness bound, the same for every team.
-- The people opt-out (suppression): it is about the people a request names, on every team.
+- The people opt-out (suppression), with its answer check and its pause after paid refusals: it is
+  about the people a request or an answer names, on every team.
 - The caller's own cost ceiling (`X-Treg-Max-Cost`): the caller's choice for one call.
 """
 from __future__ import annotations
@@ -28,7 +29,7 @@ from .types import CallInput
 
 
 class Entry(Enum):
-    HTTP = "http"                              # `/call/`, `/catalog/call/` and `/table/` (`run.run_call`)
+    HTTP = "http"                              # `/call/` and `/table/` (`run.run_call`)
     MCP = "mcp"                                # team `/mcp/` tools: call, call_media, task_status
     SPONSORED = "sponsored"                    # `<id>:free`, forwarded to the sponsored service
     ROUTED_CHILD = "routed_child"              # one candidate (or its poll) of a `treg.<capability>` call
@@ -147,7 +148,7 @@ TABLE: dict[Control, dict[Entry, Rule]] = {
         http=(E, _EVERY_CALL),
         mcp=(E, _EVERY_CALL),
         sponsored=(E, "the member may not use a tool they may not use, whoever pays"),
-        routed_child=(E, "the member's access is to the vendor tool the candidate calls"),
+        routed_child=(E, "catalog access may come from the route. Own tools still require their name and project"),
         own_key_fallback=(E, _EVERY_CALL),
         hub_step=(E, "a hub tool reaches only the tools its caller may use"),
         arena_leg=(E, _EVERY_CALL),

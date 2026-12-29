@@ -59,17 +59,27 @@ only as SHA-256 hashes plus a safe prefix. A signed identity key has no stored h
 
 - Authentication loads the key first and the live membership second, so disable and revoke take
   effect without touching role, access, cap or billing data. Revoke is permanent.
-- Rotation uses a conditional row update as its cross-process claim, then revokes the old row and
-  links it to one new row; a competing request gets 409 rather than a second replacement. Revoked
-  rows, key events and Activity snapshots stay for audit; none holds a complete secret.
-- The signed Default key rotates in place: its row carries `default_generation`, the token the
-  signed `kg` claim, so rotating invalidates only that team's Default key. Default keys cannot be
-  revoked (disable is the temporary stop, rotate the replacement). Their `scp=team` signed `org`
-  is authoritative, so a conflicting `X-Treg-Org` cannot redirect one team's key to another. Org-less
-  `scp=bootstrap` login tokens are seven-day onboarding credentials, not managed keys.
+- Rotation claims the exact state read. A concurrent disable that wins the update makes rotation
+  return 409. Hash-backed rotation revokes the old row and links it to one replacement. Only an
+  active Additional key can rotate. Admins can rotate a disabled Agent key through either route,
+  which records `rotated` on the old key and `enabled` on the active replacement.
+- A signed Default key carries its membership's `default_generation` as `kg`. New rows start at
+  a random positive 30-bit value, so each membership gets a fresh starting generation even if
+  the team reuses a slug. Rotation increments it in place. Older keys without `kg` match only
+  generation zero. `live_default_key` resolves the signed team by its current or previous slug
+  only, even for an all-digit slug. Authentication never creates a missing Default row.
+- On both account and team routes, `_membership_default` checks key state before
+  `live_default_key` compares generations. A disabled key returns 401 `disabled key` even
+  for an older generation. A missing membership or row, a revoked key or a stale generation
+  on an active key returns 401 `revoked key`. Neither refusal updates `last_used_at`.
+- Only the assigned person can rotate a Default key. Rotation preserves disablement and signs
+  nothing while disabled. The previous generation stays invalid after an admin or owner signs
+  in as a person and enables the key. Bootstrap and MCP OAuth bridge tokens cannot act for the account.
 - `last_used_at` is approximate. Authentication commits its read before `api_keys.touch()` schedules
-  a best-effort, windowed background update, so requests sharing a key never serialize on a row
-  write.
+  a best-effort background update. Rotation clears it atomically with the generation change.
+  Both the throttle and the update use the key id and generation captured at authentication,
+  including when a key rotates itself. `GET /auth/me` also records managed key use. Browser
+  sessions, bootstrap tokens and MCP OAuth bridge tokens leave last use untouched.
 - Every response returning a complete caller credential uses `Cache-Control: no-store`. Owners and
   admins manage other humans' keys except rotation, which only the assigned human may do; admins
   manage agent keys.
@@ -104,7 +114,8 @@ excluded from secret-evidence scrubbing.
 
 ## Encryption (`infra/credential_cipher.py`, `crypto.py`)
 
-Stored credentials (`Secret.value`, `PendingOAuth.client_secret`) go through `credential_cipher`.
+Stored credentials (`Secret.value`, `PendingOAuth.client_secret`, `TeamAccount.sealed_key`) go through
+`credential_cipher`.
 Without KMS settings it is Fernet with `TREG_SECRET_KEY`, as before; unset, an ephemeral key is used,
 so secrets do not survive a restart (`verify_db` refuses that on a real database). Caller tokens are
 stored only as SHA-256 hashes. Values are never returned to clients, with one exception below.
@@ -157,7 +168,12 @@ passes in, and ends its read transaction before either.
 - A single-flight lock per secret id (bounded map) plus a re-check under the lock prevents an
   in-process stampede. The write-back is conditional on the prior ciphertext (`UPDATE ... WHERE
   value = old`), so across processes a second refresh cannot clobber a refresh token the first
-  already rotated.
+  already rotated. Renewal errors use the same conditional write. On X, a rejected worker gives
+  the winner a brief chance to commit before recording failure, without another provider request
+  or a database transaction during the wait. A worker backs off for up to
+  60 seconds after a stale token gets HTTP 400 or 401. The deadline belongs to the encrypted
+  credential version and only a new rejection can move it. An explicit `invalid_grant` calls for
+  reconnection. Other errors stay visible until a successful renewal or a new grant.
 - The adapter updates both `access_token` and `token` so either `secret_field` stays fresh, stamps a
   fallback `expires_at` when the provider omits `expires_in` (else every call refreshes), and treats
   a naive ISO `expiry` as UTC.
@@ -197,7 +213,7 @@ Meta reject `access_type`). PKCE where required; TikTok's hex challenge (`pkce_l
 only when `public_url` is localhost, because TikTok treats a localhost redirect as a desktop app.
 `long_lived_exchange` swaps Meta's short code-exchange token for its long-lived one, non-fatally.
 The callback performs token and identity requests after closing the database session; a required
-identity miss produces `setup_required` and no tool. A token endpoint whose address lookup times out
+identity miss on first connect produces `setup_required` and no tool. A token endpoint whose address lookup times out
 is refused before the code is sent, so that callback leaves the grant `pending` and answers a 502 that
 a reload retries within the grant's lifetime; any other exchange failure ends the grant.
 
@@ -206,6 +222,19 @@ will it keep working", which matters for a non-refreshable token that reads heal
 silently dies. `expiry_state` returns `fresh|expiring|expired|unknown`; a refreshable credential is
 always `fresh` (treg mints on demand), and only an unrenewable one earns a warning.
 `connection_view()` is the metadata-only shape with one actionable `needs_reconnect` flag.
+
+OAuth profiles with a sign-in identity and no resource picker set `match_account` automatically.
+For these team sign-ins, the callback locks the team after upstream I/O, then
+matches the provider, grant method and provider-issued account ID. A unique match keeps the tool
+and connection ID. Existing duplicates need a targeted reconnect. Never match on a handle or
+allow a resource selection to overwrite the sign-in identity. End-user links retain their own
+replacement rules.
+
+The dashboard and Go CLI send `X-Treg-Check-Connections: 1` on untargeted `POST /oauth/start`.
+If the profile cannot identify the login or a stored identity is missing, the server returns
+matching team and method choices in `existing_connections` before creating a pending grant.
+Resubmit with `connection_id` to renew or omit the header to allow a separate login.
+Never infer login identity from a selected site, Page or channel.
 
 ## Provider registry (`oauth_providers.py`)
 
@@ -219,8 +248,11 @@ Google Ads developer token, Meta App Review), which treg has already cleared. Ea
   plain-English scope labels, authorization methods, consent notice, metering), so the dashboard and
   CLI never map provider or method ids themselves.
   `test_every_requested_scope_has_a_plain_english_label` guards the labels.
-- **Scopes are per capability**, cumulative supersets; `default_capability` is the broadest, because
-  an agent product needs write eventually and one honest consent screen beats connecting twice.
+- **Scopes are per capability**, cumulative supersets; `default_capability` normally picks the broadest.
+  X keeps `write` as its default so reading and sending direct messages requires explicit consent.
+  A scope added to an existing capability takes that capability away from every connection granted
+  before it, in the dashboard and in the end-user API, until the account reconnects; its calls keep
+  working. One added to `read` leaves every older connection with no capability at all.
   Google Tag Manager deliberately omits `tagmanager.delete.containers`, `tagmanager.manage.users` and
   `tagmanager.manage.accounts`: agents can publish and roll back, never delete containers or
   administer access.
@@ -247,7 +279,12 @@ Google Ads developer token, Meta App Review), which treg has already cleared. Ea
 - **Discovery** may walk a second listing (`discover_extra_path`): Meta's Business Manager owns
   assets on an agency member's behalf, so `/me/accounts` returns `[]` for Pages they manage daily.
   A failing extra listing reads as "no extra assets". YouTube's `quotaExceeded` maps to the stable
-  `youtube_quota_exceeded` code.
+  `youtube_quota_exceeded` code. Listings come one page at a time; a row's `discover_paging`
+  says how to ask for the next one, up to a page cap. `google` follows `nextPageToken` (Analytics,
+  Business Profile, Tag Manager); `graph` follows Meta's `paging.next` in the main listing, the
+  Business walk with its nested owned and client Pages, and the Page token lookup. A Graph link is
+  followed only on the discovery host, with the token it carries removed and the call signed again.
+  `discover_page_size` asks for a bigger page (`pageSize` or `limit`) where the API takes one.
 - **`platform_billed`** marks providers whose upstream bills the app owner per use, whoever's token
   made the call (X). Gated on `TREG_OAUTH_BILLED_PROVIDERS`; a registry connect is then metered
   through `_billed_marketplace` (`application/call/resolve.py`) on the platform reserve/settle path
@@ -327,6 +364,11 @@ start. It holds only credentials: which account serves which endpoint is the cat
 `TREG_AWS_SECRET_ID` names, see [deploy](../ops/deploy.md)): a binding names a setting and account label, never a
 value, and the async worker builds the same bindings as the call path, so keys never reach task
 records, logs or archive evidence ([proxy model](proxy-model.md)).
+
+A provider with `team_accounts` injects instead the calling team's own sub-account key, sealed in
+`TeamAccount` and held per call like any credential ([team accounts](team-accounts.md)). Both
+re-seal jobs (`reencrypt-credentials`, `rotate-fernet`) cover those keys too, through the table's
+own writer.
 
 ## Credential health (`health.py`)
 

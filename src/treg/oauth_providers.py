@@ -163,6 +163,10 @@ class OAuthProvider:
     # cannot prove the primary half until the user supplies the second; these statuses mean
     # "store it as unchecked and continue the pair setup", never "verified".
     probe_deferred_statuses: tuple[int, ...] = ()
+    # On treg's key, each team is served by its own sub-account that treg opens at the provider
+    # under treg's main account (docs/context/architecture/team-accounts.md). The relay injects that
+    # team's key, never the main key, except on a row that names `platform_account: primary`.
+    team_accounts: bool = False
 
     # Per-provider auth quirks. Defaults match Google, which is the common case.
     auth_params: dict[str, str] | None = None  # extra ?query on the consent URL
@@ -176,6 +180,7 @@ class OAuthProvider:
     # PendingOAuth so the callback and every later refresh speak the same dialect as the consent URL.
     client_id_param: str = "client_id"  # TikTok: "client_key"
     scope_separator: str = " "  # TikTok: ","
+    consent_only_scopes: tuple[str, ...] = ()
     # Meta hands back a ~1-2 HOUR user token from the authorization-code exchange and never issues
     # a refresh_token. Left alone, every Meta connection would be dead before the user finished
     # reading the success page. A second call — grant_type=fb_exchange_token — swaps it for a
@@ -285,6 +290,12 @@ class OAuthProvider:
     discover_nested_key: str = ""
     discover_id_field: str = "id"
     discover_label_field: str = ""
+    # Listings return one page at a time. `discover_paging` names how to ask for the next one:
+    # "google" follows `nextPageToken` as `pageToken`; "graph" follows Meta's `paging.next`, also
+    # inside nested edges of the extra listing. A non-zero size asks for that many rows per page
+    # (`pageSize` or `limit`); leave it 0 for an API without a size parameter.
+    discover_paging: str = ""
+    discover_page_size: int = 0
     # Some providers expose delegated assets through an agency or portfolio endpoint instead of
     # the primary account listing. `discover_extra_path` is a second listing fetched with the same
     # credential. Each row can hold primary-shaped resources at the dotted paths declared in
@@ -363,6 +374,7 @@ class OAuthProvider:
     identity_ref_format: str = "{id}"  # e.g. "urn:li:person:{id}"
     # A successful token exchange is not a usable connection when this lookup returns no account.
     identity_required: bool = False
+    identity_is_handle: bool = False
     # Keep a required-identity failure beside the identity protocol. The shared callback must not
     # need provider names to explain why a completed consent did not yield a callable account.
     identity_missing_detail: str = ""
@@ -383,6 +395,10 @@ class OAuthProvider:
     @property
     def has_identity(self) -> bool:
         return bool(self.identity_path and self.identity_id_path)
+
+    @property
+    def match_account(self) -> bool:
+        return self.auth_kind == "oauth" and self.has_identity and not self.supports_discovery
 
     @property
     def capabilities(self) -> list[str]:
@@ -580,6 +596,8 @@ GOOGLE_ANALYTICS = OAuthProvider(
     discover_base_url="https://analyticsadmin.googleapis.com",
     discover_path="/v1beta/accountSummaries",
     discover_key="accountSummaries",
+    discover_paging="google",
+    discover_page_size=200,  # the API maximum; the default is 50
     discover_nested_key="propertySummaries",
     discover_id_field="property",
     discover_label_field="displayName",
@@ -632,6 +650,8 @@ GOOGLE_BUSINESS_PROFILE = OAuthProvider(
     probe_path="/v1/accounts",
     discover_path="/v1/accounts",
     discover_key="accounts",
+    discover_paging="google",
+    discover_page_size=20,  # the API default and maximum
     discover_id_field="name",
     discover_label_field="accountName",
 )
@@ -679,6 +699,7 @@ GOOGLE_TAG_MANAGER = OAuthProvider(
     probe_path="/tagmanager/v2/accounts",
     discover_path="/tagmanager/v2/accounts",
     discover_key="account",
+    discover_paging="google",  # accounts.list takes pageToken but no pageSize
     discover_id_field="path",
     discover_label_field="name",
     resource_example={
@@ -891,15 +912,19 @@ X = OAuthProvider(
     token_uri="https://api.x.com/2/oauth2/token",
     # offline.access is what makes the credential auto-refreshable; without it every connection
     # becomes a manual-reconnect chore in ~2 hours.
+    default_capability_name="write",
     scopes={
         "read": ["tweet.read", "users.read", "offline.access"],
-        "write": ["tweet.read", "tweet.write", "media.write", "users.read", "offline.access"],
+        "write": ["tweet.read", "tweet.write", "media.write", "bookmark.read", "bookmark.write",
+                  "users.read", "offline.access"],
+        "messages": ["tweet.read", "tweet.write", "media.write", "bookmark.read", "bookmark.write",
+                     "users.read", "offline.access", "dm.read", "dm.write"],
     },
     client_id_setting="x_client_id",
     client_secret_setting="x_client_secret",
     category="Social media",
     summary=(
-        "Read posts and timelines, and publish as your account."
+        "Read posts and timelines, publish as your account, and manage your bookmarks."
     ),
     base_url="https://api.x.com",
     docs_url="https://docs.x.com/x-api",
@@ -910,6 +935,7 @@ X = OAuthProvider(
     # Same path as the identity lookup and the Try-panel sample: cheap, authenticated, and it
     # returns the handle rather than an opaque id.
     probe_path="/2/users/me",
+    identity_is_handle=True,
     identity_path="/2/users/me",
     identity_id_path="data.id",
     identity_label_path="data.username",
@@ -1061,6 +1087,8 @@ FACEBOOK = OAuthProvider(
     # A user can administer several Pages, so which one this connection acts on is a real choice.
     discover_path="/me/accounts?fields=id,name",
     discover_key="data",
+    discover_paging="graph",
+    discover_page_size=100,  # Graph's default page is 25
     discover_id_field="id",
     discover_label_field="name",
     discover_extra_path="/me/businesses?fields=owned_pages{id,name},client_pages{id,name}",
@@ -1219,9 +1247,10 @@ INSTAGRAM = OAuthProvider(
                 ("scope_separator", " "), ("long_lived_exchange", True),
                 ("long_lived_exchange_style", ""),
                 ("identity_path", ""), ("identity_id_path", ""),
-                ("identity_label_path", ""), ("identity_required", False),
+                ("identity_label_path", ""), ("identity_required", False), ("identity_is_handle", False),
                 ("discover_path", "/me/accounts?fields=instagram_business_account{id,username}"),
                 ("discover_key", "data"),
+                ("discover_paging", "graph"), ("discover_page_size", 100),
                 ("discover_id_field", "instagram_business_account.id"),
                 ("discover_label_field", "instagram_business_account.username"),
                 ("discover_extra_path", "/me/businesses?fields=owned_pages{instagram_business_account{id,username}},client_pages{instagram_business_account{id,username}}"),
@@ -1248,6 +1277,7 @@ INSTAGRAM = OAuthProvider(
     ),
     resource_label="account",
     resource_label_plural="accounts",
+    identity_is_handle=True,
     identity_path="/me?fields=user_id,username",
     identity_id_path="user_id",
     identity_label_path="username",
@@ -1291,6 +1321,8 @@ META_ADS = OAuthProvider(
     # rather than an opaque number — no enrichment pass needed, unlike Google Ads.
     discover_path="/me/adaccounts?fields=id,name,account_id",
     discover_key="data",
+    discover_paging="graph",
+    discover_page_size=100,  # Graph's default page is 25
     discover_id_field="id",
     discover_label_field="name",
     probe_path="/me?fields=id,name",
@@ -1353,6 +1385,32 @@ PDL = OAuthProvider(
     base_url="https://api.peopledatalabs.com/v5",
     docs_url="https://docs.peopledatalabs.com/docs/authentication",
     probe_path="/autocomplete?field=title&text=data",  # Autocomplete API is free (no credits)
+)
+
+THESWARM = OAuthProvider(
+    service="theswarm",
+    display_name="The Swarm",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="your The Swarm API key",
+    token_header="x-api-key",
+    token_format="{secret}",
+    setup_url="https://app.theswarm.com/team-settings/api",
+    setup_action_label="Get your The Swarm API key",
+    setup_steps=(
+        "Sign in to The Swarm as a Team owner or admin on a Premium plan or trial.",
+        "Open Team Settings, then API, and click Generate API Key.",
+        "Copy the key.",
+    ),
+    setup_note="Profile and company fetches spend 1 credit per record returned; search and the usage check are free.",
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Enrichment",
+    summary="Search and enrich people and companies, and find who in your team's network knows them.",
+    base_url="https://bee.theswarm.com",
+    docs_url="https://docs.theswarm.com/docs/getting-started/quickstart",
+    probe_path="/credits/usage",  # free; an invalid key gets a 401 here
 )
 
 AKTA = OAuthProvider(
@@ -2074,6 +2132,63 @@ FISHAUDIO = OAuthProvider(
     probe_reject_statuses=(401, 403),
 )
 
+AGENTLINE = OAuthProvider(
+    service="agentline",
+    display_name="AgentLine",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="al_live_…",
+    token_header="Authorization",
+    token_format="Bearer {secret}",
+    setup_url="https://agentline.cloud/dashboard",
+    setup_action_label="Get your AgentLine API key",
+    setup_steps=(
+        "Sign in to AgentLine and open Dashboard → API keys.",
+        "Create a key (it starts with al_live_) and copy it; it is shown once.",
+    ),
+    setup_note="Calls, phone numbers and text messages spend your AgentLine balance; agents, "
+               "knowledge, contacts, webhooks and the balance check are free.",
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Other",
+    summary="Give an AI agent its own phone number, then have it place calls, answer calls and "
+            "send texts.",
+    base_url="https://api.agentline.cloud",
+    docs_url="https://api.agentline.cloud/docs",
+    # Free and read-only. GET /v1/voices is no probe: it answers 200 without a key.
+    probe_path="/v1/billing/balance",
+    token_verify_field="account_id",
+    team_accounts=True,
+)
+
+COMPUTESDK = OAuthProvider(
+    service="computesdk",
+    display_name="ComputeSDK",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="your ComputeSDK API key",
+    token_header="Authorization",
+    token_format="Bearer {secret}",
+    setup_url="https://platform.computesdk.com",
+    setup_action_label="Get your ComputeSDK API key",
+    setup_steps=(
+        "Sign in to the ComputeSDK platform and open API keys.",
+        "Create an organization API key and copy it.",
+    ),
+    setup_note="A sandbox spends your ComputeSDK credit for as long as it runs; prices, quotes, dry "
+               "runs, commands and files are free.",
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Other",
+    summary="Start a cloud sandbox on one of many hosts, run commands in it, move files in and out, "
+            "and open what it serves.",
+    base_url="https://platform.computesdk.com",
+    docs_url="https://docs.computesdk.com",
+    probe_path="/api/v1/billing/balance",
+)
+
 OPENROUTER = OAuthProvider(
     service="openrouter",
     display_name="OpenRouter",
@@ -2095,6 +2210,22 @@ OPENROUTER = OAuthProvider(
     docs_url="https://openrouter.ai/docs/guides/overview/multimodal/video-generation",
     probe_path="/key",
 )
+
+NAREV = OAuthProvider(
+    service="narev",
+    display_name="Narev Pricing API",
+    auth_kind="public",
+    auth_uri="",
+    token_uri="",
+    scopes={},
+    client_id_setting="",
+    client_secret_setting="",
+    category="Research & public data",
+    summary="Compare AI model prices across providers and look up model and provider metadata.",
+    base_url="https://api.narev.ai",
+    docs_url="https://www.narev.ai/docs/pricing-api/index",
+)
+
 
 TYPESAFE = OAuthProvider(
     service="typesafe",
@@ -2480,6 +2611,35 @@ SCRAPECREATORS = OAuthProvider(
     # with 0 credits also fails, which is right: such a key gets 402 on every data endpoint anyway.
     probe_path="/v1/account/credit-balance",
     token_verify_field="creditCount",
+)
+
+
+VIRLOAI = OAuthProvider(
+    service="virloai",
+    display_name="Virlo",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="virlo_tkn_...",
+    # token_header / token_format default to Authorization: Bearer {secret}
+    setup_url="https://virlo.ai",
+    setup_action_label="Get your Virlo API key",
+    setup_steps=(
+        "Sign in to Virlo and open Settings, then API.",
+        "Create a key and copy it.",
+    ),
+    setup_note=("Data calls spend credits; the balance check is free. Live platform reads cost "
+                "one credit even when they return nothing."),
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Social media",
+    summary=("Find what is trending in short-form video on TikTok, Reels and Shorts (topics, "
+             "formats, sounds, hooks and hashtags), search videos and creators, and read live "
+             "videos, comments, transcripts and Meta ads."),
+    base_url="https://api.virlo.ai/v1",
+    docs_url="https://dev.virlo.ai/docs",
+    # Free: 200 with the balance for a good key; 401 invalid_api_key or missing_api_key otherwise.
+    probe_path="/account/balance",
 )
 
 
@@ -3004,14 +3164,15 @@ PARALLEL = OAuthProvider(
         "Create or copy a key.",
     ),
     setup_note=(
-        "Search, Extract and Entity Search spend your Parallel balance. Connecting reads "
+        "Every search, extract and research call spends your Parallel balance. Connecting reads "
         "the free monitor count, which spends nothing."
     ),
     auth_uri="", token_uri="",
     scopes={},
     client_id_setting="", client_secret_setting="",
     category="SEO",
-    summary="Search the web, extract pages, and find people or companies from a description.",
+    summary="Search the web, images, places, products, flights and hotels, extract pages, find "
+            "people or companies, and run cited web research.",
     base_url="https://api.parallel.ai",
     docs_url="https://docs.parallel.ai/getting-started/overview",
     # Free read: a bogus key answers 401 {"code":16,"message":"Invalid API key (C.1)"}.
@@ -3122,6 +3283,35 @@ SERPER = OAuthProvider(
     ),
     docs_url="https://serper.dev/playground",
     probe_path="/account",
+)
+
+SEARCHAPI = OAuthProvider(
+    service="searchapi",
+    display_name="SearchApi",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="your SearchApi API key",
+    token_header="Authorization",
+    token_format="Bearer {secret}",
+    setup_url="https://www.searchapi.io/api_tokens",
+    setup_action_label="Get your SearchApi API key",
+    setup_steps=(
+        "Sign up or sign in at SearchApi and open API Keys.",
+        "Copy your API key and paste it here.",
+    ),
+    setup_note=(
+        "Every engine bills one search per call, including a search that finds no results; "
+        "requests that fail are free. treg checks the free account endpoint when you connect "
+        "the key."
+    ),
+    auth_uri="", token_uri="", scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="SEO",
+    summary="Search Google, Bing, YouTube, Amazon and other engines and marketplaces in real "
+            "time, as structured JSON.",
+    base_url="https://www.searchapi.io/api/v1",
+    docs_url="https://www.searchapi.io/docs/google",
+    probe_path="/me",  # free account usage; 401 on a bad key
 )
 
 BRAVESEARCH = OAuthProvider(
@@ -3387,30 +3577,30 @@ CLORO = OAuthProvider(
     # cloro reads the key from Authorization. It accepts "Bearer <key>", "ApiKey <key>" and the bare
     # key; Bearer is the documented form, so that is the one treg sends. Header, so the key never
     # lands in a logged URL. Keys are `sk_live_` / `sk_test_` + 32 hex characters.
-    setup_url="https://dashboard.cloro.dev",
+    setup_url="https://dashboard.cloro.com",
     setup_action_label="Get your cloro API key",
     setup_steps=(
         "Sign in to the cloro dashboard and open API keys.",
         "Create a key and copy it — the full key is shown only once.",
     ),
     setup_note=(
-        "Every monitor call spends credits from your cloro balance (Google Search / Bing Search 5, "
-        "Google AI Mode / Bing AI Mode / Gemini 6, "
-        "ChatGPT 7, each including the +2 sync surcharge; optional "
+        "Every monitor call spends credits from your cloro balance (Google Search / Bing Search 3, "
+        "Google AI Mode / Bing AI Mode / Gemini / Meta AI 4, ChatGPT 5; optional "
         "include flags and US state targeting add more). The free plan grants 500 credits a "
-        "month. Connecting spends nothing — the probe is the free credit-balance route."
+        "month, and up to 3,000 a month with the free-credit rewards. Connecting spends "
+        "nothing — the probe is the free credit-balance route."
     ),
     auth_uri="", token_uri="",
     scopes={},
     client_id_setting="", client_secret_setting="",
     category="SEO",
     summary=(
-        "Ask ChatGPT, Gemini, Google AI Mode and Bing AI Mode a prompt from supported countries and "
-        "read the answer and its cited sources as structured data — plus "
+        "Ask ChatGPT, Gemini, Google AI Mode, Bing AI Mode and Meta AI a prompt from supported "
+        "countries and read the answer and its cited sources as structured data — plus "
         "Google Search, Google News and Bing Search SERPs."
     ),
     base_url="https://api.cloro.dev",
-    docs_url="https://cloro.dev/docs/api-reference/introduction",
+    docs_url="https://cloro.com/docs/api-reference/introduction",
     # Credit balance: free, charges nothing, and separates a bad key from a good one distinctly.
     # A well-formed but unknown key answers 401 INVALID_OR_EXPIRED_API_KEY, a malformed one 401
     # INVALID_API_KEY_FORMAT, and no header at all 401 MISSING_API_KEY. A valid key answers 200
@@ -4034,19 +4224,19 @@ DROPCONTACT = OAuthProvider(
 
 BRANDDEV = OAuthProvider(
     service="branddev",
-    display_name="Context.dev",
+    display_name="Context",
     auth_kind="key",
     token_label="API key",
-    token_placeholder="your Context.dev API key",
+    token_placeholder="your Context API key",
     # token_header / token_format default to Authorization: Bearer {secret} — which is exactly
     # what this API wants (on the Context.dev host).
     setup_url="https://context.dev",
-    setup_action_label="Get your Context.dev API key",
+    setup_action_label="Get your Context API key",
     setup_steps=(
-        "Create a Context.dev account.",
+        "Create a Context account.",
         "Open the dashboard's API keys page and copy your key.",
     ),
-    setup_note="Context.dev calls spend credits; the response reports credits_consumed. "
+    setup_note="Context calls spend credits; the response reports credits_consumed. "
                "Brand records cost 10 credits and basic web requests start at 1 credit.",
     auth_uri="", token_uri="",
     scopes={},
@@ -4099,6 +4289,40 @@ ICYPEAS = OAuthProvider(
     probe_path="/bulk-single-searchs/read",
     probe_method="POST",
     probe_json={"mode": "single", "limit": 1},
+)
+
+
+FIRMABLE = OAuthProvider(
+    service="firmable",
+    display_name="Firmable",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="your Firmable partner API key",
+    token_header="Authorization",
+    token_format="Bearer {secret}",
+    setup_url="https://developer.firmable.ai/pricing",
+    setup_action_label="See Firmable pricing",
+    setup_steps=(
+        "Firmable issues the partner key and partner ID directly. Contact support@firmable.ai.",
+    ),
+    setup_note=(
+        "Company or person profile $0.25, tech stack $2.00, AI adoption $0.25 "
+        "(with evidence $3.00), yes/no answer $0.0625 (with reasoning $0.125)."
+    ),
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Enrichment",
+    summary=(
+        "Company and people data across 13 markets, with the source and date on every fact: "
+        "profiles, tech stack, yes/no decisions and AI adoption."
+    ),
+    base_url="https://api.firmable.com",
+    docs_url="https://docs.firmable.com",
+    # No free route in the partner API. A valid key with no identifier answers 400 and is not
+    # charged; an invalid key answers 401. TO CONFIRM with the Treg key.
+    probe_path="/partner/treg/companies/enrich",
+    probe_reject_statuses=(401, 403),
 )
 
 
@@ -4642,6 +4866,8 @@ MICROSOFT_ADS = OAuthProvider(
     token_uri="https://login.microsoftonline.com/common/oauth2/v2.0/token",
     # One combined read+write scope; offline_access buys a refresh token, openid the identity.
     scopes={"manage": ["https://ads.microsoft.com/msads.manage", "offline_access", "openid"]},
+    # Microsoft reports access-token scopes separately from the ID and refresh token requests.
+    consent_only_scopes=("openid", "offline_access"),
     client_id_setting="microsoft_ads_client_id",
     client_secret_setting="microsoft_ads_client_secret",
     category="Advertising",
@@ -4817,12 +5043,12 @@ HIREBASE = OAuthProvider(
         "Copy your key from Profile, then API Key (it starts with hb_).",
         "The Free plan includes 500 jobs, 50 companies, 25 insights and 3 salary benchmarks a month; paid plans raise them.",
     ),
-    setup_note="Billed per job or company returned from a monthly allowance; insights and salary benchmarks are counted per call. An empty job or company page is free; an insights call is counted even when it finds nothing.",
+    setup_note="Billed per job or company returned from a monthly allowance; insights and salary benchmarks are counted per call. A company's tech stack counts as one company. An empty job or company page is free; an insights call is counted even when it finds nothing.",
     auth_uri="", token_uri="",
     scopes={},
     client_id_setting="", client_secret_setting="",
     category="Jobs data",
-    summary="Search fresh job postings read from employers' own career pages, match jobs to a candidate profile, list a company's open jobs and get salary percentiles for a role and place.",
+    summary="Search fresh job postings read from employers' own career pages, match jobs to a candidate profile, list a company's open jobs, find companies by the technologies they use, read a company's tech stack and get salary percentiles for a role and place.",
     base_url="https://api.hirebase.org/v2",
     docs_url="https://www.hirebase.org/docs",
     probe_path="/billing/usage/summary",  # free; a bad key gets HTTP 401 {"detail": "Invalid API key"}
@@ -4905,6 +5131,36 @@ UPSPRING = OAuthProvider(
     probe_path="/v1/docs",  # auth required, unmetered; invalid key: 401 public-api-invalid-key
 )
 
+TASTELABS = OAuthProvider(
+    service="tastelabs",
+    display_name="Taste Labs",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="your Taste Labs API key (taste_…)",
+    token_header="X-API-Key",
+    token_format="{secret}",
+    setup_url="https://engine.tastelabs.com/app/api-keys",
+    setup_action_label="Get your Taste Labs API key",
+    setup_steps=(
+        "Sign up at engine.tastelabs.com. A new account starts with 200 free credits.",
+        "Open API keys in the dashboard and create a key. Keys start with taste_.",
+    ),
+    setup_note=(
+        "Taste Labs bills in credits: 1 for a search, 20 for an extraction, 10 or 30 for a "
+        "brand adherence check. A failed job and an empty search are refunded. Account and job reads "
+        "are free."
+    ),
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Research & public data",
+    summary="Search curated design inspiration, extract a site's design system and check a page "
+            "against a brand.",
+    base_url="https://api.tastelabs.com",
+    docs_url="https://docs.tastelabs.com",
+    probe_path="/v2/account",  # free; an invalid key gets 401 UNAUTHORIZED
+)
+
 REGISTRY: dict[str, OAuthProvider] = {
     p.service: p
     for p in (
@@ -4912,21 +5168,21 @@ REGISTRY: dict[str, OAuthProvider] = {
         GOOGLE_ADS, YOUTUBE,
         LINKEDIN, POSTIZ, SLACK, X, TIKTOK, FACEBOOK, INSTAGRAM, META_ADS,
         # API-key providers
-        AIRSCALE, ANYAPI, APOLLO, PDL, AKTA, HUNTER, MOBIUSENGINE_JOBS, GREENHOUSE, SUMBLE, MOLTSETS, OPENMART, HARVESTAPI, FETCHINIO, SIXTYFOUR, LEADOCEAN, BLITZAPI, DROPLEADS, ASHBY, WORKABLE, SMARTRECRUITERS, HIREBASE, LEVER,
+        AIRSCALE, ANYAPI, APOLLO, PDL, THESWARM, AKTA, HUNTER, MOBIUSENGINE_JOBS, GREENHOUSE, SUMBLE, MOLTSETS, OPENMART, HARVESTAPI, FETCHINIO, SIXTYFOUR, LEADOCEAN, BLITZAPI, DROPLEADS, ASHBY, WORKABLE, SMARTRECRUITERS, HIREBASE, LEVER,
         QUICKENRICH, PROSPEO, AIARK, WIZA, LIMADATA, GETLEADSIO, SCRUBBY, ZEROBOUNCE, DATAGMA,
         TRYKITT, CONTACTOUT, CONTACTOUT_HASHED, MILLIONVERIFIER, ORBISEARCH, BOUNCEBAN, CRUNCHBASE, MINIMAX, FISHAUDIO,
-        OPENROUTER,
+        OPENROUTER, NAREV,
         TYPESAFE,
         REPLICATE,
         REAPI, PIAPI, GOOGLE_AI, TINYFISH,
         TIKHUB, GETXAPI, BRIGHTDATA, SEMRUSH, JUSTONEAPI, EVERYINFRA,
-        SCRAPECREATORS,
+        SCRAPECREATORS, VIRLOAI,
         # SEO API-key providers
         DATAFORSEO, SERANKING, MOZ, MAJESTIC, SERPSTAT, EXA, SEARCH1API, TAVILY, OCTEN, LINKUP, PARALLEL, YOU, VALYU, KEENABLE, OLOSTEP, FIRECRAWL, CRAWL4AI, SPIDERCLOUD, PERPLEXITY,
-        SCRAPEGRAPHAI, SERPER, BRAVESEARCH, LITESCRAPE, CLORO, LOCALFALCON,
+        SCRAPEGRAPHAI, SERPER, SEARCHAPI, BRAVESEARCH, TASTELABS, LITESCRAPE, CLORO, LOCALFALCON,
         # more Enrichment API-key providers
         LUSHA, CORESIGNAL, DIFFBOT, THECOMPANIESAPI, LEADMAGIC, ENRICHLAYER, FIBER_AI, CRUSTDATA, THEIRSTACK, JOBSPIPE, AVIATO,
-        COMPANYENRICH, FUNDABLE, CORPOAPI, OCEANIO, ADYNTEL, TOMBA, TRESTLEIQ, HLRLOOKUP, FORAGER, PREDICTLEADS, FINDYMAIL, MILLIONPHONES, DESCOVO, DATALEGION, UPCELL, SURFE, ANYMAILFINDER, ENROW, FILTRAT, FILTRAT_FINDER, DROPCONTACT, BRANDDEV, ICYPEAS, LEADSFORGE, MAPSDATA,
+        COMPANYENRICH, FUNDABLE, CORPOAPI, OCEANIO, ADYNTEL, TOMBA, TRESTLEIQ, HLRLOOKUP, FORAGER, PREDICTLEADS, FINDYMAIL, MILLIONPHONES, DESCOVO, DATALEGION, UPCELL, SURFE, ANYMAILFINDER, ENROW, FILTRAT, FILTRAT_FINDER, DROPCONTACT, BRANDDEV, ICYPEAS, LEADSFORGE, MAPSDATA, FIRMABLE,
         INFLUENCERSCLUB, LEEWOU, VILLAGE,
         # Places: intent-scored local search
         ATLY,
@@ -4936,10 +5192,11 @@ REGISTRY: dict[str, OAuthProvider] = {
         # Advertising: API-key ad intelligence + unconfigured OAuth ad platforms
         SPYFU, APIFY, META_AD_LIBRARY, SERPAPI, DANSUGC, UPSPRING,
         MICROSOFT_ADS, SNAPCHAT_ADS, TIKTOK_ADS, PINTEREST_ADS,
+        # Phone numbers, calls and text messages for agents
+        AGENTLINE, COMPUTESDK,
     )
 }
 
-DEFAULT_CAPABILITY = "read"
 
 # Shelf order in the marketplace. Anything carrying a category not named here sorts last, so a
 # provider added without one is visible rather than lost between the shelves.
@@ -5132,11 +5389,15 @@ SCOPE_LABELS: dict[str, str] = {
     "email": "See your email address",
     "w_member_social": "Post, comment and react as you",
     # X
+    "dm.read": "Read your direct messages",
+    "dm.write": "Send and manage direct messages",
     "tweet.read": "Read posts and timelines",
     "users.read": "See profiles, including your own",
     "offline.access": "Stay connected without asking you to sign in again",
     "tweet.write": "Post, reply and delete as you",
     "media.write": "Upload pictures and videos for your posts",
+    "bookmark.read": "See your bookmarks and bookmark folders",
+    "bookmark.write": "Add and remove your bookmarks and create bookmark folders",
     # TikTok
     "user.info.basic": "See your account's basic profile",
     "user.info.profile": "See your display name, bio and avatar",
@@ -5351,7 +5612,7 @@ def listing() -> list[dict]:
 
 
 # One authoritative builder for every caller.
-def platform_bindings(provider, account: str | None = None) -> list[dict]:
+def platform_bindings(provider, account: str | None = None, *, main_account: bool = False) -> list[dict]:
     """Tier 4's injection: the SAME header/param shape a pasted key of this provider gets
     (`_provider_bindings`), except the value is named rather than carried — `relay` reads
     `platform_setting` from settings at call time. That is the whole security model: treg's key is
@@ -5361,7 +5622,9 @@ def platform_bindings(provider, account: str | None = None) -> list[dict]:
     `token_encode` is carried for HTTP Basic providers so the injector can ensure Base64 encoding,
     matching `_provider_bindings` for tiers 1/2. `account` names which of treg's accounts for the
     provider the relay injects (`application/call/keyslots.py`); the primary is the deployment's
-    own fields and carries none."""
+    own fields and carries none. On a provider with team accounts each binding also carries
+    `team_account`, and the relay injects the calling team's own key instead, unless the row is
+    served by the main account (`main_account`)."""
     setting = platform_setting_name(provider.service)
     encode_attr = {"token_encode": provider.token_encode} if provider.token_encode else {}
     if provider.token_location in {"query", "json"}:
@@ -5387,4 +5650,6 @@ def platform_bindings(provider, account: str | None = None) -> list[dict]:
                          "format": "{secret}"})
     if account not in (None, PRIMARY_SLOT):
         bindings = [{**b, "account": f"{provider.service}/{account}"} for b in bindings]
+    if provider.team_accounts and not main_account:
+        bindings = [{**b, "team_account": provider.service} for b in bindings]
     return bindings

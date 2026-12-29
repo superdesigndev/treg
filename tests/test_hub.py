@@ -639,6 +639,7 @@ async def test_the_agent_files_mention_the_hub_only_when_it_is_on(clients: Async
             assert "<!--hub-->" not in body and "<!--/hub-->" not in body     # markers never leak
             assert ("treg hub init" in body) is (on == "1")
             assert ("hub_create" in body) is (on == "1")
+        assert (await clients.get("/hub.md")).status_code == (200 if on == "1" else 404)
         if on == "1":
             assert "never paste a credential" in llms.lower() or "never paste a credential" in skill.lower()
     get_settings.cache_clear()
@@ -1313,6 +1314,7 @@ async def test_a_team_outside_the_list_sees_no_trace_of_the_hub(clients: AsyncCl
             assert tool_id not in [r["id"] for r in (await anon.get("/catalog/search", params={"q": "leads-db"})).json()["results"]]
             assert "treg hub publish" not in (await anon.get("/skill.md")).text
             assert "treg hub list" not in (await anon.get("/llms.txt")).text
+            assert (await anon.get("/hub.md")).status_code == 200  # the skill's link carries no token
         assert "treg hub list" in (await clients.get("/llms.txt")).text
     finally:
         monkeypatch.delenv("TREG_HUB_TEAMS", raising=False)

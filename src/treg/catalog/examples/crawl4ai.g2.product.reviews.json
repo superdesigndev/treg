@@ -1,0 +1,83 @@
+{
+  "data": {
+    "meta": {
+      "blocked": [],
+      "elapsed_ms": 2920,
+      "from_cache": false,
+      "llm_calls": 0,
+      "pages_fetched": 2,
+      "partial": false,
+      "warnings": [
+        "module: g2-reviews: 10 reviews of hubspot-sales-hub from 2 page fetches"
+      ]
+    },
+    "recipe": "g2-reviews",
+    "usage": {
+      "boxes": [
+        "gate",
+        "crawl"
+      ],
+      "cache": "miss",
+      "engine": "recipe",
+      "lines": [
+        {
+          "about": "the call",
+          "boxes": [
+            "gate"
+          ],
+          "cache": "miss",
+          "call": "recipes",
+          "engine": "gate",
+          "units": 1
+        },
+        {
+          "cache": "private",
+          "call": "scrape",
+          "engine": "fetch",
+          "units": 1,
+          "url": "https://www.g2.com/…"
+        }
+      ],
+      "units": 3
+    },
+    "version": 4
+  },
+  "request_id": "req_4472779aef5ac229",
+  "took_ms": 2921,
+  "tool": "g2-reviews",
+  "usage": {
+    "credits": 0.15
+  },
+  "rows": [
+    {
+      "author": "[redacted]",
+      "company_size": "Enterprise (> 1000 emp.)",
+      "date": "2026-12-17T04:39:23-06:00",
+      "disliked": null,
+      "industry": null,
+      "liked": null,
+      "rating": 5.0,
+      "review_id": "14444535",
+      "role": "Account Executive",
+      "text": "I carry out the entire sales process within the platform Perhaps nowadays, with AI, it’s falling a little behind... It helps me with the whole process, follow-up, and keeping everything recorded...",
+      "title": "The entire sales process on a single platform",
+      "updated": "2026-12-17T04:39:24-06:00",
+      "url": "https://www.g2.com/products/hubspot-sales-hub/reviews/hubspot-sales-hub-review-14444535"
+    },
+    {
+      "author": "[redacted]",
+      "company_size": "Small-Business (50 or fewer emp.)",
+      "date": "2026-12-16T21:27:21-06:00",
+      "disliked": "Still getting used to all the features and understanding how to make the most of the platform.",
+      "industry": null,
+      "liked": "What I like most about HubSpot Sales Hub is having all client information, communication and follow-up tasks in one central place. As a mortgage broker, managing multiple applications at different stages can be challenging, so having clear visibility over the client journey, automated reminders and …",
+      "rating": 5.0,
+      "review_id": "14442000",
+      "role": "Mortgage Broker",
+      "text": "What I like most about HubSpot Sales Hub is having all client information, communication and follow-up tasks in one central place. As a mortgage broker, managing multiple applications at different stages can be challenging, so having clear visibility over the client journey, automated reminders and …",
+      "title": "A Helpful Tool for Managing Client Relationships",
+      "updated": "2026-12-16T21:27:21-06:00",
+      "url": "https://www.g2.com/products/hubspot-sales-hub/reviews/hubspot-sales-hub-review-14442000"
+    }
+  ]
+}

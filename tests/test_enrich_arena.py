@@ -10,6 +10,7 @@ from treg import crypto
 from treg.application import arena
 from treg.application.call import service
 from treg.domain import arena as rules
+from treg.domain.catalog import store as catalog_store
 from treg.infra.db import session_maker
 from treg.models import ArenaEvaluation, ArenaRun, AsyncTaskRecord, Hold, LedgerEntry
 from treg.timeutil import utcnow_naive
@@ -250,6 +251,27 @@ async def test_batch_waterfall_stops_per_entry_and_manual_uses_correct_identity(
     assert (await clients.post(path + "/plan")).status_code == 409
 
 
+async def test_a_vendor_renamed_since_the_run_can_still_be_tried(clients, enrichment_on, monkeypatch):
+    monkeypatch.setattr(service, "relay", _relay_by_provider({
+        "tomba": [(200, TOMBA_HIT)], "hunter": [(200, HUNTER_HIT)]}, []))
+    result = await finish(clients, await plan(clients, mode="waterfall"))
+    remaining = result["results"][1]
+    async with session_maker() as db:
+        row = await db.get(ArenaRun, result["id"])
+        payload = arena._unpack(row.payload)
+        saved = next(a for a in payload["attempts"] if a["id"] == remaining["id"])
+        monkeypatch.setitem(catalog_store.load().id_aliases, "hunter.former", saved["endpoint_id"])
+        saved["endpoint_id"] = "hunter.former"
+        row.payload = arena._pack(payload)
+        await db.commit()
+    path = f"/arena/runs/{result['id']}/attempts/{remaining['id']}"
+    q = (await clients.post(path + "/plan")).json()
+    assert (await clients.post(path + "/start", json={"quote_id": q["id"]})).status_code == 200
+    if task := arena._owners.get(result["id"]):
+        await task
+    assert (await clients.get(f"/arena/runs/{result['id']}")).json()["results"][1]["state"] == "hit"
+
+
 async def test_batch_waterfall_admits_first_step_for_every_entry(clients, enrichment_on, monkeypatch):
     single = await plan(clients, mode="waterfall")
     q = await batch_plan(clients, "waterfall")
@@ -417,6 +439,15 @@ async def test_waterfall_exposes_steps_and_stops_on_first_hit(clients, enrichmen
     assert [r["state"] for r in result["results"]] == ["hit", "not_attempted"]
     assert result["results"][0]["provider"] == "tomba"
     assert "first result" in result["stop_reason"]
+
+
+async def test_waterfall_stops_after_three_failures(clients, enrichment_on, monkeypatch):
+    seen = []
+    monkeypatch.setattr(service, "relay", _relay_by_provider({"*": [(503, {"error": "down"})] * 9}, seen))
+    result = await finish(clients, await plan(
+        clients, mode="waterfall", providers=["tomba", "hunter", "findymail", "leadmagic"]))
+    assert len(result["results"]) == 4 and len(seen) == 3
+    assert "error fallback" in result["stop_reason"]
 
 
 async def test_waterfall_miss_then_hit_records_both_costs(clients, enrichment_on, monkeypatch):
@@ -1407,6 +1438,8 @@ def _verifier_prices(monkeypatch, usd: dict[str, float]):
     for provider, value in usd.items():
         endpoint = by_id[f'{provider}.people.email.verify']
         monkeypatch.setitem(endpoint, 'cost', {**endpoint['cost'], 'value': value, 'currency': 'USD'})
+        if 'price' in endpoint:
+            monkeypatch.setitem(endpoint, 'price', {**endpoint['price'], 'value': str(value), 'currency': 'USD'})
 
 
 async def test_cheapest_verifier_is_selected_and_charged_for_auto_verification(clients, enrichment_on, monkeypatch):

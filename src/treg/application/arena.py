@@ -32,11 +32,12 @@ from ..models import ApiKey, ArenaEvaluation, ArenaRun, LedgerEntry, Membership,
 from ..timeutil import utcnow_naive as now
 from .call import allowance as call_allowance
 from .call import async_bridge, route, service
-from .call.resolve import _marketplace_pricing
+from .call.resolve import example_estimate_micro
 from .call.types import CallInput, CallerSnapshot, CallFailure, CallOptions, ClientInfo, Origin
 
 log = logging.getLogger(__name__)
 RUN_SECONDS = 240
+MAX_ERROR_FALLBACKS = 2
 _ARENA_CLIENT = ClientInfo(name="enrich-arena")
 _owners: dict[str, asyncio.Task] = {}
 
@@ -77,8 +78,8 @@ def public_tasks() -> list[dict]:
                 provider = ep["provider"]
                 cv = cat.cost_view(ep.get("cost"), provider)
                 query, body = adapter.to_upstream(identity, accepted)
-                estimate = money.with_margin(_marketplace_pricing(
-                    provider, ep["id"], cv, query, json.dumps(body).encode())[0]) if cv and cv.get("usd") is not None else None
+                estimate = money.with_margin(example_estimate_micro(
+                    ep, query, json.dumps(body).encode())) if cv and cv.get("usd") is not None else None
                 item = {"provider": provider, "endpoint_id": ep["id"], "estimate_micro": estimate,
                         "price_type": (ep.get("cost") or {}).get("type"), "tier": "catalog"}
                 previous = providers.get(provider)
@@ -150,7 +151,7 @@ async def manual_plan(caller, run_id, attempt_id):
     cat = catalog_store.load()
     plan = await route.build_plan({"id": "arena." + capability, "capability": rules.catalog_capability(capability)}, identity, caller,
                                   route.RouteOptions(strict_filters=True))
-    candidate = next((c for c in plan.candidates if c.endpoint["id"] == original["endpoint_id"]), None)
+    candidate = next((c for c in plan.candidates if c.endpoint["id"] == cat.id_of(original["endpoint_id"])), None)
     if candidate is None:
         raise rules.ArenaError("This service cannot use this query with your current access.", 409)
     ep, provider = candidate.endpoint, candidate.endpoint["provider"]
@@ -158,8 +159,8 @@ async def manual_plan(caller, run_id, attempt_id):
     cv = cat.cost_view(ep.get("cost"), provider)
     if candidate.tier == "platform" and (not cv or cv.get("usd") is None):
         raise rules.ArenaError("Price unavailable for this service.", 409)
-    estimate = money.with_margin(_marketplace_pricing(provider, ep["id"], cv, query,
-        json.dumps(body).encode())[0]) if candidate.tier == "platform" else 0
+    estimate = money.with_margin(example_estimate_micro(
+        ep, query, json.dumps(body).encode())) if candidate.tier == "platform" else 0
     if estimate > 10_000_000:
         raise rules.ArenaError("This service exceeds the Arena per-call limit.")
     required = estimate + (payload.get("auto_verify") or {}).get("estimate_micro", 0)
@@ -399,8 +400,8 @@ async def _plan_entry(cat, caller, capability, identity, providers):
             dropped.append({"endpoint_id": ep["id"], "why": "price unavailable"})
             continue
         # Exact adapter request, including modifiers: a catalog base price is not a quote.
-        estimate = money.with_margin(_marketplace_pricing(
-            p, ep["id"], cv, query, json.dumps(body).encode())[0]) if c.tier == "platform" else 0
+        estimate = money.with_margin(example_estimate_micro(
+            ep, query, json.dumps(body).encode())) if c.tier == "platform" else 0
         seen.add(p)
         chosen.append({"id": uuid.uuid4().hex, "provider": p, "endpoint_id": ep["id"],
                        "tier": c.tier, "estimate_micro": estimate, "query": query, "body": body,
@@ -859,7 +860,7 @@ async def _run(run_id, mode, capability, payload, caller, client, client_ip, onl
                     errors[entry] = errors.get(entry, 0) + 1
                     if a.get("status") in route._CALLER_FAULT and not (a["tier"] == "platform" and a.get("status") in {401, 403}):
                         rejected_providers.add(a["provider"])
-                    if errors[entry] > route.MAX_ERROR_FALLBACKS:
+                    if errors[entry] > MAX_ERROR_FALLBACKS:
                         stopped[entry] = "Stopped after the bounded error fallback."
             if not payload["stop_reason"]:
                 count = len(payload.get("identities", [payload["identity"]]))

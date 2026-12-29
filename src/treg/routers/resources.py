@@ -33,9 +33,9 @@ from ..domain.tools import bundles as bundle_rules
 from ..domain.tools import names as name_rules
 from ..domain.identity.access import (
     Caller,
-    _can_manage,
-    _require_can_register,
-    _role_at_least,
+    can_manage,
+    require_can_register,
+    role_at_least,
     require_member,
 )
 from ..infra.upstream import injectors
@@ -53,7 +53,7 @@ sys.modules.setdefault("treg.routers.skills", _skills)
 
 def _require_tool_use_http(caller: Caller, tool: Tool) -> None:
     try:
-        access_policy._require_tool_use(caller, tool)
+        access_policy.require_tool_use(caller, tool)
     except access_policy.AccessPolicyError as exc:
         raise HTTPException(status_code=403, detail=exc.detail) from exc
 
@@ -78,6 +78,16 @@ def _check_tool_name(name: str) -> str:
 ToolName = Annotated[str, AfterValidator(_check_tool_name)]
 
 
+def _check_skill_name(name: str) -> str:
+    try:
+        return name_rules.check_skill_name(name)
+    except ValueError as exc:
+        raise PydanticCustomError("name", str(exc)) from exc
+
+
+SkillName = Annotated[str, AfterValidator(_check_skill_name)]
+
+
 class SecretIn(BaseModel):
     name: Name
     value: str
@@ -100,7 +110,7 @@ async def _visible_secret_ids(caller: Caller, db: AsyncSession) -> set[int] | No
     tools = (await db.execute(select(Tool).where(Tool.org_id == caller.org_id))).scalars().all()
     ids: set[int] = set()
     for t in tools:
-        if not access_policy._tool_usable(caller, t):
+        if not access_policy.tool_usable(caller, t):
             continue
         ids |= {b.get("secret_id") for b in (t.bindings or []) if b.get("secret_id") is not None}
         ids |= {e.get("secret_id") for e in ((t.cli or {}).get("inject") or []) if e.get("secret_id") is not None}
@@ -111,7 +121,7 @@ async def _visible_secret_ids(caller: Caller, db: AsyncSession) -> set[int] | No
 async def create_secret(
     body: SecretIn, caller: Caller = Depends(require_member), db: AsyncSession = Depends(get_session)
 ) -> dict:
-    _require_can_register(caller)
+    require_can_register(caller)
     await _validate_bundle_id(body.bundle_id, caller.org_id, db)
     await db.commit()  # seal with no transaction held: KMS is network I/O
     sealed = await credential_cipher.seal(body.value, org_id=caller.org_id)
@@ -147,7 +157,7 @@ async def update_secret(
     secret = await get_team_secret(db, secret_id)
     if secret is None or secret.org_id != caller.org_id:
         raise HTTPException(status_code=404, detail="secret not found")
-    if not _can_manage(caller, secret):
+    if not can_manage(caller, secret):
         raise HTTPException(status_code=403, detail="only the creator or an admin can edit this secret")
     await db.commit()  # open and seal with no transaction held: KMS is network I/O
     fields = body.model_dump(exclude_unset=True)
@@ -169,17 +179,17 @@ async def update_secret(
             except (ValueError, TypeError):
                 # from None: a JSONDecodeError keeps the whole document, here the decrypted secret
                 raise HTTPException(status_code=422, detail=f"kind {fields['kind']!r} needs a JSON value") from None
-        secret.health_status, secret.health_detail, secret.health_checked_at = "unknown", "", None
-    if "kind" in fields or "value" in fields:
+    if "value" in fields or fields.get("kind", secret.kind) != secret.kind:
         kind = fields.get("kind", secret.kind)
         plaintext = (fields["value"] if "value" in fields else
                      await credential_cipher.unseal(secret.value, org_id=secret.org_id)
                      if kind == "oauth" else "")
         secret.refreshable = connection_refresh.refreshable_flag(kind, plaintext)
+        secret.health_status, secret.health_detail, secret.health_checked_at = "unknown", "", None
+        secret.last_error, secret.last_refresh_at = "", None
+        secret.expires_at = connection_refresh.uploaded_expiry(kind, plaintext)
     if "value" in fields:
         fields["value"] = await credential_cipher.seal(fields["value"], org_id=secret.org_id)
-        # The value is exactly what health measures — a rotation invalidates the prior verdict.
-        secret.health_status, secret.health_detail, secret.health_checked_at = "unknown", "", None
     for k, v in fields.items():
         setattr(secret, k, v)
     await db.commit()
@@ -193,7 +203,7 @@ async def delete_secret(
     secret = await get_team_secret(db, secret_id)
     if secret is None or secret.org_id != caller.org_id:
         raise HTTPException(status_code=404, detail="secret not found")
-    if not _can_manage(caller, secret):
+    if not can_manage(caller, secret):
         raise HTTPException(status_code=403, detail="only the creator or an admin can delete this secret")
     # bindings live in a JSON column — scan tools IN THIS ORG (registry-scale N is small).
     tools = (await db.execute(select(Tool).where(Tool.org_id == caller.org_id))).scalars().all()
@@ -275,7 +285,7 @@ def _flat_binding(body: ToolIn) -> dict:
 
 
 def _require_admin_for_dotted_names(caller: Caller, names) -> None:
-    if any("." in n for n in names) and not _role_at_least(caller.role, "admin"):
+    if any("." in n for n in names) and not role_at_least(caller.role, "admin"):
         raise HTTPException(status_code=403, detail=(
             "a tool name containing a dot needs the admin or owner role"))
 
@@ -294,21 +304,12 @@ def _require_public_base_url(base_url: str) -> None:
             "base_url may not be treg itself: call treg's tools by their ids, not through a tool of your own"))
 
 
-async def _require_secret_ownership(secret: Secret, caller: Caller) -> None:
-    try:
-        await binding_rules.require_secret_ownership(
-            secret, caller_email=caller.email,
-            caller_is_admin=_role_at_least(caller.role, "admin"))
-    except SecretOwnershipError as exc:
-        raise HTTPException(status_code=403, detail=exc.detail) from exc
-
-
 async def _validate_bindings(bindings: list[dict], caller: Caller, db: AsyncSession,
                              grandfather: frozenset = frozenset()) -> None:
     try:
         await binding_rules.validate_bindings(
             bindings, org_id=caller.org_id, caller_email=caller.email,
-            caller_is_admin=_role_at_least(caller.role, "admin"),
+            caller_is_admin=role_at_least(caller.role, "admin"),
             known_injectors=frozenset(injectors.INJECTORS), db=db, grandfather=grandfather)
     except SecretOwnershipError as exc:
         raise HTTPException(status_code=403, detail=exc.detail) from exc
@@ -328,7 +329,7 @@ async def _validate_cli_secrets(cli: dict | None, caller: Caller, db: AsyncSessi
     try:
         await binding_rules.validate_cli_secrets(
             cli, org_id=caller.org_id, caller_email=caller.email,
-            caller_is_admin=_role_at_least(caller.role, "admin"), db=db, grandfather=grandfather)
+            caller_is_admin=role_at_least(caller.role, "admin"), db=db, grandfather=grandfather)
     except SecretOwnershipError as exc:
         raise HTTPException(status_code=403, detail=exc.detail) from exc
     except ToolConfigError as exc:
@@ -339,7 +340,7 @@ async def _validate_cli_secrets(cli: dict | None, caller: Caller, db: AsyncSessi
 async def create_tool(
     body: ToolIn, caller: Caller = Depends(require_member), db: AsyncSession = Depends(get_session)
 ) -> dict:
-    _require_can_register(caller)
+    require_can_register(caller)
     _require_admin_for_dotted_names(caller, [body.name])
     if body.bindings is not None:
         bindings = body.bindings
@@ -399,7 +400,7 @@ async def update_tool(
     tool = await db.get(Tool, tool_id)
     if tool is None or tool.org_id != caller.org_id:
         raise HTTPException(status_code=404, detail="tool not found")
-    if not _can_manage(caller, tool):
+    if not can_manage(caller, tool):
         raise HTTPException(status_code=403, detail="only the creator or an admin can edit this tool")
     fields = body.model_dump(exclude_unset=True)
     if "base_url" in fields and fields["base_url"] is None:  # NOT-NULL column + feeds _host_of — 422, not 500
@@ -446,7 +447,7 @@ async def delete_tool(
     tool = await db.get(Tool, tool_id)
     if tool is None or tool.org_id != caller.org_id:
         raise HTTPException(status_code=404, detail="tool not found")
-    if not _can_manage(caller, tool):
+    if not can_manage(caller, tool):
         raise HTTPException(status_code=403, detail="only the creator or an admin can delete this tool")
     await db.delete(tool)
     await db.commit()
@@ -454,7 +455,7 @@ async def delete_tool(
 
 
 def _tool_view(t: Tool) -> dict:
-    return {
+    view = {
         "id": t.id,
         "name": t.name,
         "owner": t.owner,
@@ -468,6 +469,9 @@ def _tool_view(t: Tool) -> dict:
         "project_id": t.project_id,  # None = org-wide
         "bundle_id": t.bundle_id,
     }
+    if not access_policy.is_team_entry(t.name):
+        view["grantable"] = False
+    return view
 
 
 class BundleUpdate(BaseModel):
@@ -490,7 +494,7 @@ class SkillToolIn(BaseModel):
 
 
 class SkillIn(BaseModel):
-    name: Name
+    name: SkillName
     recipe: str = ""  # the SKILL.md text
     files: dict[str, str] = {}  # companion files {relpath: content} — the rest of the skill folder
     secrets: list[SkillSecretIn] = []
@@ -526,12 +530,11 @@ async def register_skill(
     return await _register_skill_bundle(body, caller, db)
 
 
-_SECRET_DIR_RE = bundle_rules._SECRET_DIR_RE
 _sanitize_bundle_files = bundle_rules.sanitize_bundle_files
 
 
 async def _register_skill_bundle(body: SkillIn, caller: Caller, db: AsyncSession) -> dict:
-    _require_can_register(caller)
+    require_can_register(caller)
     _require_admin_for_dotted_names(caller, [t.name for t in body.tools])
     names = [s.local_name for s in body.secrets]  # bindings reference secrets by local_name
     dupes = sorted({n for n in names if names.count(n) > 1})
@@ -652,7 +655,7 @@ async def analyze_skill_folder(
 ) -> dict:
     """Classify an uploaded skill folder WITHOUT registering — the dashboard's verify step. Same
     classifier as `treg upload skills`: recipe-only vs contract vs generated, plus readiness gaps."""
-    _require_can_register(caller)
+    require_can_register(caller)
     _check_upload_size(body.files)
     from . import providers as prov, convert, skills as sk_mod
     root = _materialize_skill_files(body.files)
@@ -688,7 +691,7 @@ async def import_skill_folder(
 ) -> dict:
     """Register selected skills from an uploaded folder: scan → build the payload (secret VALUES from
     the uploaded files / provided env values) → register each as a bundle. Mirrors `treg upload skills`."""
-    _require_can_register(caller)
+    require_can_register(caller)
     _check_upload_size(body.files)
     from . import skills as sk, providers as prov
     root = _materialize_skill_files(body.files)
@@ -747,11 +750,10 @@ async def _bundle_allowed(caller: Caller, bundle: Bundle, db: AsyncSession) -> b
     name (recipe-only skills) or via any of its tools. Owner / NULL access see everything."""
     if caller.role == "owner" or caller.membership.tool_access is None:
         return True
-    access = set(caller.membership.tool_access)
-    if bundle.name in access:
+    if access_policy.team_name_allowed(caller, bundle.name):
         return True
     tools = (await db.execute(select(Tool.name).where(Tool.bundle_id == bundle.id))).all()
-    return any(r[0] in access for r in tools)
+    return any(access_policy.team_name_allowed(caller, r[0]) for r in tools)
 
 
 @app.get("/bundles")
@@ -759,7 +761,8 @@ async def list_bundles(
     caller: Caller = Depends(require_member), db: AsyncSession = Depends(get_session)
 ) -> list[dict]:
     rows = (await db.execute(select(Bundle).where(Bundle.org_id == caller.org_id))).scalars().all()
-    return [{"id": b.id, "name": b.name, "owner": b.owner}
+    return [{"id": b.id, "name": b.name, "owner": b.owner,
+             **({} if access_policy.is_team_entry(b.name) else {"grantable": False})}
             for b in rows if await _bundle_allowed(caller, b, db)]
 
 
@@ -802,7 +805,7 @@ async def update_bundle(
     bundle = await db.get(Bundle, bundle_id)
     if bundle is None or bundle.org_id != caller.org_id:
         raise HTTPException(status_code=404, detail="bundle not found")
-    if not _can_manage(caller, bundle):
+    if not can_manage(caller, bundle):
         raise HTTPException(status_code=403, detail="only the creator or an admin can edit this recipe")
     fields = body.model_dump(exclude_unset=True)  # exclude_unset so a field left out is untouched
     if fields.get("recipe") is not None:
@@ -818,7 +821,7 @@ async def delete_bundle(
     bundle = await db.get(Bundle, bundle_id)
     if bundle is None or bundle.org_id != caller.org_id:
         raise HTTPException(status_code=404, detail="bundle not found")
-    if not _can_manage(caller, bundle):
+    if not can_manage(caller, bundle):
         raise HTTPException(status_code=403, detail="only the creator or an admin can delete this bundle")
     bundle_tools = (await db.execute(select(Tool).where(Tool.bundle_id == bundle_id))).scalars().all()
     bundle_tool_ids = {t.id for t in bundle_tools}

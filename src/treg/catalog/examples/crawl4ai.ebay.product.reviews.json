@@ -1,0 +1,93 @@
+{
+  "data": {
+    "meta": {
+      "blocked": [],
+      "elapsed_ms": 0,
+      "from_cache": true,
+      "llm_calls": 0,
+      "pages_fetched": 0,
+      "partial": false,
+      "warnings": []
+    },
+    "recipe": "ebay-reviews",
+    "usage": {
+      "boxes": [
+        "gate"
+      ],
+      "cache": "hit",
+      "engine": "recipe",
+      "lines": [
+        {
+          "about": "the call",
+          "boxes": [
+            "gate"
+          ],
+          "cache": "miss",
+          "call": "recipes",
+          "engine": "gate",
+          "units": 1
+        }
+      ],
+      "units": 1
+    },
+    "version": 1
+  },
+  "next_cursor": "c1.sin.AXQWHls_t5NlOyWoPzMxSjP8_3f5I_eXL5nvx3zbxGRg9zmhF5cxhMho1wfWceNe-Oq5mITQ3Qx4RZA9Q14PQS_YUC129BOJnYYaNi5Znl6T9jNiR55FpLUr15PyMBdg0q1zSnHQbFn7RWLHcgOIz2rObU7qKDshsFuoDh9myb_QX9_DpDDlnd8UPIx88mULc_-F",
+  "request_id": "req_039fcf09ae391dac",
+  "rows": [
+    {
+      "author": {
+        "name": "example-buyer-1",
+        "url": "https://www.ebay.com/usr/example-buyer-1"
+      },
+      "condition": "中古品",
+      "date": null,
+      "helpful_votes": 0,
+      "images": [],
+      "product_id": "8040996571",
+      "product_title": "Microsoft Xbox Series S 512GB Video Game Console - White",
+      "rating": 4,
+      "rating_average": 4.9,
+      "rating_count": 818,
+      "review_count": 547,
+      "review_id": "10000000311184118",
+      "seller": "example-seller-1",
+      "site": "ebay.com",
+      "text": "The OS is the only thing holding me back from giving it 5 stars. It was a headache setting it up.  It said to downloaded the app to set up. I missed the part saying I could skip that way of setup because “skip” changed languages before I saw it. The app didn’t set up the Xbox so I did it on the console itself. I had to repeat a couple steps not because I got it wrong, it just eventually asked for the same info again. The OS looks clean enough but still has a dated feel. Very flat. Boxy. Uninspir… [1103 chars total]",
+      "title": "Beautifully simple.",
+      "unhelpful_votes": 1,
+      "updated": null,
+      "verified": true
+    },
+    {
+      "author": {
+        "name": "example-buyer-2",
+        "url": "https://www.ebay.com/usr/example-buyer-2"
+      },
+      "condition": "新品",
+      "date": null,
+      "helpful_votes": 70,
+      "images": [],
+      "product_id": "8040996571",
+      "product_title": "Microsoft Xbox Series S 512GB Video Game Console - White",
+      "rating": 5,
+      "rating_average": 4.9,
+      "rating_count": 818,
+      "review_count": 547,
+      "review_id": "10000000297376341",
+      "seller": "example-seller-2",
+      "site": "ebay.com",
+      "text": "Anyone on the fence about purchasing the Xbox Series S should get off and buy this system. I say this if you are an Xbox One S owner or similar older system. Also if you don't want or have the need for physical game disks or to watch movies on your system than buy the Series S. Keep in mind that you will need to purchase the optional 1 terabyte storage expansion unit at some point. All in all I think this System is well worth the money as opposed to the much larger and more expensive Series X. G… [558 chars total]",
+      "title": "My opinion.",
+      "unhelpful_votes": 11,
+      "updated": null,
+      "verified": true
+    },
+    "… 1 more item(s) truncated"
+  ],
+  "took_ms": 1,
+  "tool": "ebay-reviews",
+  "usage": {
+    "credits": 0.64
+  }
+}

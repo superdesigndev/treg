@@ -158,12 +158,7 @@
   },
   "chargeInfo": {
     "method": "charged…",
-    "creditsCharged": 3,
-    "lowCreditAlert": {
-      "getMoreCreditsUrl": "https:/…",
-      "message": "Your cr…",
-      "availableCredits": 481
-    }
+    "creditsCharged": 3
   },
   "advice": [
     "Explore…",

@@ -17,6 +17,7 @@ import logging
 from sqlalchemy import or_, select, update
 
 from .. import crypto
+from ..domain import team_accounts
 from ..domain.connections import refresh as connection_refresh
 from ..infra import credential_cipher
 from ..infra.db import session_maker
@@ -87,7 +88,41 @@ async def reencrypt(*, batch_size: int = 200, dry_run: bool = False, session_fac
                     counts["resealed"] += "value" in values
                     counts["flagged"] += "refreshable" in values
                 await db.commit()
+        await _team_account_keys(counts, batch_size=batch_size, dry_run=dry_run,
+                                 session_factory=session_factory)
     except Exception as exc:  # noqa: BLE001 — reported, and the worker exits non-zero on it
         logging.getLogger("treg").warning("credential re-encryption failed: %s", exc)
         return {**counts, "error": str(exc)}
     return {**counts, "error": None}
+
+
+async def _team_account_keys(counts: dict, *, batch_size: int, dry_run: bool, session_factory) -> None:
+    """The team accounts' keys (team-accounts.md), counted with the credentials: the same
+    re-seal, written through their own table's writer."""
+    after = 0
+    while True:
+        async with session_factory() as db:
+            rows = await team_accounts.sealed_keys(db, after=after, limit=batch_size)
+        if not rows:
+            return
+        after = rows[-1][0]
+        counts["scanned"] += len(rows)
+        writes = []
+        for row_id, org_id, sealed in rows:
+            if credential_cipher.is_kms_sealed(sealed):
+                continue
+            try:
+                plaintext = crypto.decrypt(sealed)
+            except Exception:  # noqa: BLE001 — counted; one bad row must not stop the run
+                counts["unreadable"] += 1
+                continue
+            writes.append((row_id, sealed, None if dry_run else await credential_cipher.seal(
+                plaintext, org_id=org_id)))
+        if dry_run:
+            counts["resealed"] += len(writes)
+            continue
+        async with session_factory() as db:
+            for row_id, old, new in writes:
+                done = await team_accounts.replace_sealed_key(db, row_id, old, new)
+                counts["resealed" if done else "changed"] += 1
+            await db.commit()

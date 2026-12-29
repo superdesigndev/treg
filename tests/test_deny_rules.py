@@ -19,9 +19,9 @@ import pytest
 from httpx import ASGITransport, AsyncClient
 from sqlmodel import select
 
-from conftest import make_upstream
+from conftest import make_upstream, statements_seen
 
-from treg import crypto
+from treg import crypto, oauth_providers
 from treg.api import app
 from treg.domain.governance.access import method_overrides
 from treg.routers.orgs import _deny_match
@@ -205,6 +205,19 @@ async def test_the_url_passthrough_shape_is_gated_the_same(env):
     await _rule(env, path_prefix="/admin")
     r = await env.c.get("/call/http://upstream/admin/users", headers=_h(env.member))
     assert r.status_code == 403, r.text
+
+
+async def test_a_rule_on_a_providers_old_host_blocks_its_new_one_and_rules_are_read_once(env):
+    provider = next(p for p in oauth_providers.REGISTRY.values() if p.legacy_base_urls)
+    old = provider.legacy_base_urls[0]
+    created = await env.c.post("/tools", headers=_h(env.owner),
+                               json={"name": "moved", "base_url": provider.base_url, "bindings": []})
+    assert created.status_code == 200, created.text
+    await _rule(env, host=old)
+    with statements_seen() as seen:
+        r = await env.c.get("/call/moved/x", headers=_h(env.member))
+    assert r.status_code == 403 and "blocked by a policy rule" in r.text
+    assert len([s for s in seen if "from denyrule" in s]) == 1
 
 
 async def test_deleting_the_rule_restores_the_call(env):

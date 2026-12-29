@@ -1,10 +1,13 @@
 """Traffic observations must count provider work once and preserve unknown outcomes."""
+import json
 from datetime import timedelta
+from types import SimpleNamespace
 
 import pytest
 from sqlmodel import select
 
 from treg.application import web_arena_calls, web_arena_publications
+from treg.domain.catalog import store as catalog_store
 from treg.infra.db import session_maker
 from treg.models import (CallRecord, WebArenaCallCursor, WebArenaCallDayStat,
                          WebArenaPublication, WebArenaSeedDayStat, WebArenaSeedProgress)
@@ -43,6 +46,14 @@ async def test_direct_call_buckets_exclude_cache_refusals_and_unknowns(clients):
     assert row["time_samples"] == 20
     assert row["median_provider_ms"] == 120
     assert (await web_arena_calls.collect())["rows"] == 0
+
+
+async def test_calls_under_a_former_id_count_for_the_renamed_tool(clients, monkeypatch):
+    monkeypatch.setitem(catalog_store.load().id_aliases, "exa.former", "exa.web.search")
+    await _call(hit=True, endpoint="exa.former")
+    await _call(hit=True)
+    await web_arena_calls.collect()
+    assert (await web_arena_calls.snapshot())["search"]["exa"]["runs"] == 2
 
 
 async def test_thin_direct_call_rate_is_unknown_not_zero(clients):
@@ -168,3 +179,26 @@ async def test_a_days_duration_sum_can_pass_32_bits(clients):
     async with session_maker() as db:
         rows = (await db.execute(select(WebArenaCallDayStat))).scalars().all()
     assert sum(row.duration_sum_ms for row in rows) == 4_000_000_000
+
+
+@pytest.mark.parametrize("enabled,seeded,runs", [(True, False, True), (False, True, True), (False, False, False)])
+async def test_the_collect_command_runs_where_web_arena_is_on_or_seeded(clients, monkeypatch, capsys, enabled, seeded, runs):
+    from treg import worker
+    from treg.application import web_arena
+    monkeypatch.setattr(web_arena, "enabled", lambda: enabled)
+    if seeded:
+        async with session_maker() as db:
+            db.add(WebArenaCallCursor(id=web_arena_calls.CURSOR_ID, call_id=-1, updated_at=utcnow_naive(),
+                                      observed_since=utcnow_naive()))
+            await db.commit()
+    await _call(hit=True)
+    monkeypatch.setattr(worker, "_run_command", lambda args: args)
+    monkeypatch.setattr(worker, "asyncio", SimpleNamespace(run=lambda args: args))
+    args = worker.main(["web-arena", "collect"])
+    assert await args.fn(args) == 0
+    printed = json.loads(capsys.readouterr().out)
+    async with session_maker() as db:
+        stored = (await db.execute(select(WebArenaCallDayStat))).scalars().all()
+        published = (await db.execute(select(WebArenaPublication))).scalars().all()
+    assert len(stored) == len(published) == int(runs)
+    assert set(printed) == ({"web_arena_calls", "web_arena"} if runs else set())

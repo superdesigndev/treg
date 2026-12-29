@@ -1,7 +1,6 @@
 {
   "id": "example-request-id",
   "credits_used": 1,
-  "credits_remaining": 9000,
   "matched_count": 1,
   "results": [
     {

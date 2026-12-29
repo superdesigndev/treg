@@ -1,5 +1,6 @@
 <script>
 import { useDashboard } from '../state/context'
+import ProviderLogo from '../components/ProviderLogo.vue'
 import PageTabs from '../components/PageTabs.vue'
 import { DataTable } from '../components/ui/table'
 import SpendBars from '../components/SpendBars.vue'
@@ -30,7 +31,7 @@ const PAGE = 10
 const dayLabel = (iso, opts) => new Date(iso + 'T00:00:00Z').toLocaleDateString(undefined, { timeZone: 'UTC', ...opts })
 
 export default {
-  components: { PageTabs, DataTable, SpendBars, SelectMenu, DateRangePicker, InfoTip, Money },
+  components: { ProviderLogo, PageTabs, DataTable, SpendBars, SelectMenu, DateRangePicker, InfoTip, Money },
   setup: useDashboard,
   data: () => ({ feedColumns: FEED, memberColumns: BY_MEMBER, toolColumns: BY_TOOL, dayColumns: BY_DAY, tagColumns: BY_TAG, spendColumns: BY_SERIES, GROUPS, STACKS, PAGE, NO_KEY }),
   computed: {
@@ -125,8 +126,13 @@ export default {
     <template #cell-when="{ row: a }"><span class="muted" :title="a.created_at">{{when(a.created_at)}}</span></template>
     <template #cell-caller="{ row: a }"><span class="act-who">{{activityWho(a)}}<span v-if="activityOwner(a)" class="act-dim" :title="'Agent owner: '+activityAgentKey(a).created_by"> · owner {{activityOwner(a)}}</span></span>
         <span class="pl-sub"><span v-if="a.api_key_name" class="mono">{{a.api_key_name}}<template v-if="a.api_key_prefix"> · {{a.api_key_prefix}}</template></span><span v-if="a.client && a.client!=='cli'" title="reported by the runtime: attribution, not authentication"><template v-if="a.api_key_name"> · </template>via {{a.client}}</span></span></template>
-    <template #cell-call="{ row: a }"><b class="act-tool">{{a.tool}}</b><span v-if="a.kind==='run'" class="act-kind" :title="a.where==='local'?'ran on this member\'s machine':'ran on the registry server'">{{a.where||'run'}} run</span>
-        <span class="pl-sub mono">{{a.action}}</span>
+    <template #cell-call="{ row: a }">
+        <span v-if="a.catalogTool" class="act-catalog" :title="a.catalogTool.id">
+          <ProviderLogo v-if="a.catalogTool.logo" :service="a.catalogTool.logo" />
+          <span><b class="act-tool">{{a.catalogTool.provider}} · {{a.catalogTool.name}}</b><span class="pl-sub mono">{{a.action}}</span></span>
+        </span>
+        <template v-else><b class="act-tool">{{a.tool}}</b><span v-if="a.kind==='run'" class="act-kind" :title="a.where==='local'?'ran on this member\'s machine':'ran on the registry server'">{{a.where||'run'}} run</span>
+        <span class="pl-sub mono">{{a.action}}</span></template>
         <span v-if="a.tags || (a.task && (a.task.result_url||a.task.fetch_command))" class="act-extra">
           <span v-for="(v,k) in a.tags" :key="k" class="chip act-tag" :title="'X-Treg-Meta '+k+'='+v">{{k}}={{v}}</span>
           <!-- A generation task's artifact, once it succeeded: the provider's time-limited URL, or the CLI command that retrieves it (treg never downloads media). -->
@@ -136,8 +142,9 @@ export default {
     <template #cell-cost="{ row: a }"><span class="act-cost" :title="a.held?'reserved - settles when the task finishes, refunded if it fails':(a.tier==='platform'?'charged to team balance':(a.cost!=null?'estimated - billed to your own provider key':''))">
         <span v-if="a.cached" class="act-cached" title="Served from treg's archive instead of calling the provider.">Cached</span><span v-if="a.held" class="act-dim">hold </span>{{a.cost!=null?money(a.cost):'-'}}</span></template>
   </DataTable>
-  <p v-if="callsLoaded && !activityRows.length" class="pl-empty">No activity yet. Calls your agents make show up here.</p>
-  <p v-else-if="callsLoaded && !activityShown.length" class="pl-empty">{{activityHasOlder?"None of the loaded calls succeeded.":"No successful calls yet."}} <button class="pl-link" @click="actOkOnly=false">Show all {{activityRows.length}}</button></p>
+  <p v-if="callsLoaded && !activityRows.length && !activityHasOlder" class="pl-empty">No activity yet. Calls your agents make show up here.</p>
+  <p v-else-if="callsLoaded && activityRows.length && !activityShown.length" class="pl-empty">{{activityHasOlder?"None of the loaded calls succeeded.":"No successful calls yet."}} <button class="pl-link" @click="actOkOnly=false">Show all {{activityRows.length}}</button></p>
+  <p v-if="activityOldNote" class="pl-empty" role="status">{{activityOldNote}}</p>
   <button v-if="callsLoaded && activityHasOlder" class="pl-link pl-more-rows" :disabled="activityOlderBusy" @click="loadOlderActivity">{{activityOlderBusy?'Loading…':'Load older activity'}}</button>
   </template>
 

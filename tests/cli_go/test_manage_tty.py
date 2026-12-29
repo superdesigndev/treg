@@ -137,9 +137,45 @@ def test_auto_topup_consent(fake, tmp_path, go_bin, answer, code):
         assert ("Auto top-up is on." in screen) == (code == 0), screen
 
 
-@pytest.mark.parametrize("keys", [["\r"], ["y\r"], ["n\r", " \r"], ["n\r", "j \r"], ["n\r", "a\r"]])
-def test_agent_tool_access_prompt(fake, tmp_path, go_bin, keys):
-    routes = {"/orgs": [ORGS], "/tools": [Canned(200, {}, b'[{"id": 1, "name": "stripe"}, {"id": 2, "name": "gh"}]')],
-              "/orgs/7/agents": [Canned(200, {}, b'{"token": "agent-token"}')]}
-    steps = [("[Y/n]", keys[0])] + [("Tools this member may use", k) for k in keys[1:]]
-    _both(fake, tmp_path, go_bin, ["org", "agent-new", "ci-bot"], routes, steps)
+TOOLS = Canned(200, {}, b'[{"id": 1, "name": "stripe"}, {"id": 2, "name": "gh"}]')
+
+
+def _agent_prompt(fake, home, cli, question, keys, tools=TOOLS):
+    write_config(home, base_url=fake.url, token="tok-1", active_org="acme", identity=False)
+    fake.routes = {"/orgs": [ORGS], "/tools": [tools], "/orgs/7/agents": [Canned(200, {}, b'{"token": "agent-token"}')]}
+    steps = [(question, keys[0])] if keys else []
+    steps += [("Tools this member may use", k) for k in keys[1:]]
+    start = len(fake.seen)
+    code, screen = _drive(cli, ["org", "agent-new", "ci-bot"], home, steps)
+    sent = [(s.method, s.path, as_json(s.body)) for s in fake.seen[start:]]
+    assert sent[:2] == [("GET", "/orgs", b""), ("GET", "/tools", b"")], screen
+    return code, screen, sent[2:]
+
+
+@pytest.mark.parametrize("keys,access", [
+    (["\r"], {}), (["y\r"], {"tool_access": None}),
+    (["n\r", " \r"], {"tool_access": ["stripe"]}), (["n\r", "j \r"], {"tool_access": ["gh"]}),
+    (["n\r", "a\r"], {"tool_access": []}),
+])
+def test_agent_tool_access_prompt(fake, tmp_path, go_bin, keys, access):
+    py = _agent_prompt(fake, tmp_path / "py", PYTHON_CLI, "[Y/n]", keys)
+    go = _agent_prompt(fake, tmp_path / "go", [str(go_bin)], "[y = all, n = choose]", keys)
+    assert py[0] == go[0] == 0, (py, go)
+    assert "keep current access (all tools for a new agent)" in go[1]
+    body = {"name": "ci-bot", **access}
+    defaults = {"role": "member", "daily_call_cap": -1, "local_run_enabled": True, "tool_access": None}
+    assert py[2] == [("POST", "/orgs/7/agents", defaults | body)]
+    assert go[2] == [("POST", "/orgs/7/agents", body)]
+
+
+@pytest.mark.parametrize("keys,tools", [
+    (["\x04"], TOOLS), (["n\r", "\x03"], TOOLS), ([], Canned(503)), ([], Canned(200, {}, b"null")),
+])
+def test_go_agent_prompt_failure_does_not_rotate(fake, tmp_path, go_bin, keys, tools):
+    code, screen, sent = _agent_prompt(fake, tmp_path, [str(go_bin)], "[y = all, n = choose]", keys, tools)
+    assert code == 1 and not sent, screen
+
+
+def test_go_agent_without_tools_keeps_access(fake, tmp_path, go_bin):
+    code, screen, sent = _agent_prompt(fake, tmp_path, [str(go_bin)], "", [], Canned(200, {}, b"[]"))
+    assert code == 0 and sent == [("POST", "/orgs/7/agents", {"name": "ci-bot"})], screen

@@ -1,0 +1,30 @@
+[
+  {
+    "id": "REDACTED",
+    "api_token": "[redacted]",
+    "endpoint": "REDACTED",
+    "status_code": 200,
+    "duration_ms": 100,
+    "success": true,
+    "response_time": "2026-01-01T00:00:00Z",
+    "request_time": "2026-01-01T00:00:00Z",
+    "request_payload": {
+      "sort": "REDACTED",
+      "query": "REDACTED"
+    },
+    "http_method": "GET",
+    "ip_address": "[redacted]",
+    "created_at": "2026-01-01T00:00:00Z",
+    "duration_secs": 100,
+    "credits": 1,
+    "user_id": "[redacted]",
+    "api_key": "REDACTED",
+    "team_id": "[redacted]",
+    "user_agent": "REDACTED",
+    "log_id": "[redacted]",
+    "status": "success",
+    "response_key": "[redacted]",
+    "cache_hit": false
+  },
+  "… 49 more item(s) truncated"
+]

@@ -3,6 +3,7 @@ package commands
 import (
 	"encoding/json/v2"
 	"fmt"
+	"net/url"
 	"strconv"
 	"strings"
 
@@ -22,7 +23,10 @@ Flags:
   --limit N       search: how many results (default: 25, max 100); get: how many providers to compare (default: 10)
   --new [DAYS]    search: only tools added in the last DAYS days (default 30, max 365); words are optional
   --sort SORT     search: best match (best, the default) or newest first (newest)
+  --task TEXT     search: the whole job this search is for, in one general sentence, so treg can suggest written
+                  steps for it; take out names, contacts and anything private first
   --free          search: only tools marked daily free (a few calls a day at no cost); words are optional
+  --full          search with --json: every field of each result, not only id, name, capability, cost and call line
   --all           include management endpoints (account/utility CRUD) hidden from the browse by default
 
 Examples:
@@ -43,7 +47,9 @@ type catalogArgs struct {
 	limit *int
 	days  *int
 	sort  string
+	task  string
 	all   bool
+	full  bool
 	free  bool
 }
 
@@ -55,18 +61,35 @@ func catalogCmd(env *Env) *cobra.Command {
 		// keeps working and a query needs no quoting; `--new` takes an optional number.
 		DisableFlagParsing: true,
 		RunE: func(cmd *cobra.Command, argv []string) error {
-			a, help, err := parseCatalogArgs(argv)
-			if err != nil {
-				return err
-			}
-			if help {
-				outf("%s", catalogUsage)
-				return nil
-			}
-			return env.catalog(a)
+			return env.runCatalog(argv)
 		},
 	}
 	return cmd
+}
+
+func searchCmd(env *Env) *cobra.Command {
+	return &cobra.Command{
+		Use:                "search",
+		Short:              "Same as `treg catalog search`.",
+		Hidden:             true,
+		DisableFlagParsing: true,
+		RunE: func(_ *cobra.Command, argv []string) error {
+			env.Note("alias", "search")
+			return env.runCatalog(append([]string{"search"}, argv...))
+		},
+	}
+}
+
+func (e *Env) runCatalog(argv []string) error {
+	a, help, err := parseCatalogArgs(argv)
+	if err != nil {
+		return err
+	}
+	if help {
+		outf("%s", catalogUsage)
+		return nil
+	}
+	return e.catalog(a)
 }
 
 // parseCatalogArgs reads the arguments as argparse did: `--new` consumes the next word only when
@@ -123,8 +146,16 @@ func parseCatalogArgs(argv []string) (catalogArgs, bool, error) {
 				return a, false, fmt.Errorf("argument --sort: invalid choice: %s (choose from best, newest)", quote(v))
 			}
 			a.sort = v
+		case name == "--task":
+			v, ok := next()
+			if !ok {
+				return a, false, fmt.Errorf("argument --task: expected one argument")
+			}
+			a.task = v
 		case arg == "--all":
 			a.all = true
+		case arg == "--full":
+			a.full = true
 		case arg == "--free":
 			a.free = true
 		case isOption(arg):
@@ -204,7 +235,19 @@ func (e *Env) catalogSearch(query string, a catalogArgs) error {
 	} else if !added {
 		q = append(q, [2]string{"engine", "agent"})
 	}
-	return e.catalogPage(e.Client(), api.Request{Path: "/catalog/search", Query: q}, "")
+	mode := "text"
+	if e.JSON {
+		mode = "json"
+	}
+	header := [][2]string{{"X-Treg-Catalog-Output", mode}}
+	if a.task != "" {
+		// a header, not the query string: URLs end up in access logs
+		header = append(header, [2]string{"X-Treg-Task", url.PathEscape(a.task)})
+	}
+	if e.JSON && !a.full {
+		header = append(header, [2]string{"X-Treg-Catalog-Rows", "brief"})
+	}
+	return e.catalogPage(e.Client(), api.Request{Path: "/catalog/search", Query: q, Header: header}, "")
 }
 
 func (e *Env) catalogGet(id string, limit *int) error {
@@ -233,7 +276,7 @@ func (e *Env) catalogPage(c *api.Client, r api.Request, id string) error {
 	if e.JSON {
 		return e.Out.ShowRaw(resp, v)
 	}
-	outf("%s", v.Text)
+	e.Out.WriteView(resp, v)
 	if resp.Status < 400 {
 		return nil
 	}

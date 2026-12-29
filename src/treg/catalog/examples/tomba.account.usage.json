@@ -1,31 +1,30 @@
 {
   "data": [
     {
-      "id": 2275654,
-      "user_id": 100000,
-      "search": 14,
-      "verifier": 1,
-      "export": 0,
-      "sources": 2,
-      "email_count": 3,
-      "source_website": 0,
-      "source_bulk": 0,
-      "source_extension": 0,
-      "source_api": 20,
-      "source_sheets": 0,
-      "created_at": "2026-08-20T00:00:00+02:00"
+      "id": 100,
+      "user_id": 100,
+      "search": 100,
+      "verifier": 100,
+      "export": 100,
+      "sources": 100,
+      "email_count": 100,
+      "source_website": 100,
+      "source_bulk": 100,
+      "source_extension": 100,
+      "source_api": 100,
+      "source_sheets": 100,
+      "created_at": "2026-01-01T00:00:00Z"
     }
   ],
   "total": {
-    "export": 0,
-    "search": 14,
-    "source_api": 20,
-    "source_bulk": 0,
-    "source_extension": 0,
-    "source_sheets": 0,
-    "source_website": 0,
-    "sources": 2,
-    "verifier": 1
+    "export": 100,
+    "search": 100,
+    "source_api": 100,
+    "source_bulk": 100,
+    "source_extension": 100,
+    "source_sheets": 100,
+    "source_website": 100,
+    "sources": 100,
+    "verifier": 100
   }
 }
-

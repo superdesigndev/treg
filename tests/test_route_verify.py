@@ -319,11 +319,12 @@ async def test_catalog_get_names_the_header_only_where_a_check_exists(clients: A
 
 
 def test_the_header_never_reaches_a_child():
-    parent = type("P", (), {})()
+    parent = type("P", (), {"endpoint_id": "treg.x"})()
     parent.input = CallInput(method="POST", raw_rest="x", raw_headers=((b"x-other", b"1"),), query_items=(),
                              raw_query="", body=None, caller=None,
                              options=CallOptions(route=(("x-treg-route-verify", "true"),)))
     child = call_route._child_input(parent, {"method": "POST", "id": "x"}, {}, {"email": "a@b.c"})
+    assert child.route == "treg.x" and child.catalog_only
     assert child.options.route_option("x-treg-route-verify") is None
     assert (b"x-other", b"1") in child.raw_headers
 
@@ -334,12 +335,13 @@ def test_the_header_never_reaches_a_child():
 async def test_a_refused_check_says_why_and_costs_nothing(kind, reason):
     async def refuse(child, client):
         raise CallFailure(kind, status_code=402, detail={})
-    parent = type("P", (), {})()
+    parent = type("P", (), {"endpoint_id": "treg.x"})()
     parent.call_ref = "c1"
     parent.meta = None
     parent.quota_admissions = set()
     parent.quota_pending = ()
     parent.routed_allowance = parent.routed_root = None
+    parent.route_attempts = []
     parent.input = CallInput(method="POST", raw_rest="x", raw_headers=(), query_items=(), raw_query="",
                              body=None, caller=None)
     v, cost = await call_route._run_check(parent, Check(endpoint=VERIFY, field="email", prefer=("bounceban",)),
@@ -372,8 +374,7 @@ async def test_a_direct_check_leaves_its_hold_with_the_find(clients: AsyncClient
         object.__setattr__(contract, "check", original)
 
 
-async def test_both_mcp_servers_pass_the_header_through(monkeypatch):
-    """`/mcp/` and `/mcp/v2/` differ on purpose; both already relay `X-Treg-Route-*` from `headers`."""
+async def test_mcp_passes_the_header_through(monkeypatch):
     import httpx
 
     from treg import mcp
@@ -388,5 +389,4 @@ async def test_both_mcp_servers_pass_the_header_through(monkeypatch):
     monkeypatch.setattr(mcp, "_resolve_org", _org)
     ctx = type("Ctx", (), {"headers": {"authorization": "Bearer test"}})()
     await mcp.call(FIND, params=ASK, headers=ON, ctx=ctx)
-    await mcp.directory_catalog_call_write(FIND, params=ASK, headers=ON, ctx=ctx)
-    assert [call.request.headers.get("X-Treg-Route-Verify") for call in sent] == ["true", "true"]
+    assert [call.request.headers.get("X-Treg-Route-Verify") for call in sent] == ["true"]

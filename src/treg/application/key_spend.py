@@ -11,7 +11,7 @@ from __future__ import annotations
 import zlib
 from datetime import date, timedelta
 
-from sqlalchemy import case, func, literal_column, select
+from sqlalchemy import case, func, literal_column, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..domain.catalog import store as catalog_store
@@ -103,15 +103,9 @@ def color_slots(ids: list[str]) -> dict[str, int]:
     return out
 
 
-def provider_of(endpoint_id: str) -> str:
-    """A catalog endpoint id is `<provider>.<rest>`; the rollup keeps retired ids, so the prefix,
-    not the live catalog, names the provider."""
-    return endpoint_id.split(".", 1)[0] if endpoint_id else "unknown"
-
-
 def _tool_name(endpoint_id: str, endpoints: dict) -> str:
     ep = endpoints.get(endpoint_id) or {}
-    provider = provider_of(endpoint_id)
+    provider = endpoint_id.partition(".")[0]
     # Stacked within one provider, its own prefix on every tool is noise.
     return ep.get("name") or (endpoint_id[len(provider) + 1:] if endpoint_id.startswith(provider + ".") else endpoint_id) or "unknown"
 
@@ -130,15 +124,18 @@ async def spend_report(
     """
     T = ApiKeySpendDay
     window = [T.org_id == org_id, T.day >= first.isoformat(), T.day <= last.isoformat()]
-    narrowed = window + ([T.api_key_id == key_id] if key_id is not None else []) \
-        + ([T.endpoint_id.startswith(provider + ".", autoescape=True)] if provider else [])
+    narrowed = window + ([T.api_key_id == key_id] if key_id is not None else [])
+    if provider:
+        service = catalog_store.provider_for_id(provider)
+        prefixes = [service, *(p for p, owner in catalog_store.PROVIDER_BY_PREFIX.items() if owner == service)]
+        narrowed.append(or_(*(T.endpoint_id.startswith(p + ".", autoescape=True) for p in prefixes)))
     spent, charges = func.sum(T.spent_micro), func.sum(T.charges)
 
     key_totals = {int(k): int(v or 0) for k, v in (await db.execute(
         select(T.api_key_id, spent).where(*window).group_by(T.api_key_id))).all()}
     provider_totals: dict[str, int] = {}
     for endpoint_id, micro in (await db.execute(select(T.endpoint_id, spent).where(*window).group_by(T.endpoint_id))).all():
-        prov = provider_of(endpoint_id)
+        prov = catalog_store.provider_for_id(endpoint_id) if endpoint_id else "unknown"
         provider_totals[prov] = provider_totals.get(prov, 0) + int(micro or 0)
 
     column = T.endpoint_id if stack == "tool" else T.api_key_id
@@ -148,9 +145,12 @@ async def spend_report(
             return raw or "unknown"
         return UNATTRIBUTED if int(raw) == NOT_ATTRIBUTED else str(int(raw))
 
+    cat = catalog_store.load() if stack == "tool" else None
     totals: dict = {}
     for raw, micro, n in (await db.execute(select(column, spent, charges).where(*narrowed).group_by(column))).all():
-        totals[raw] = (int(micro or 0), int(n or 0))
+        key = cat.id_of(raw) if cat else raw
+        amount, count = totals.get(key, (0, 0))
+        totals[key] = (amount + int(micro or 0), count + int(n or 0))
     ranked = sorted(totals, key=lambda raw: (-totals[raw][0], sid(raw)))
     kept = ranked[:MAX_SERIES]   # one more series would need an eighth color: it folds, even alone
     folded = ranked[len(kept):]
@@ -158,19 +158,20 @@ async def spend_report(
     # Per bucket, only the kept series and one Other: days x (MAX_SERIES + 1) rows at most.
     other = OTHER if stack == "tool" else OTHER_KEY
     # Grouped by its label: Postgres would not match a repeated CASE whose IN list is bound twice.
-    series_of = (case((column.in_(kept), column), else_=other) if folded else column).label("series")
+    recorded = cat.recorded_as(kept) if cat else kept
+    series_of = (case((column.in_(recorded), column), else_=other) if folded else column).label("series")
     buckets = {b: {"parts": {}, "charges": 0} for b in _buckets(first, last, group)}
     for day, raw, micro, n in (await db.execute(
             select(T.day, series_of, spent, charges).where(*narrowed).group_by(T.day, literal_column("series")))).all():
         bucket = buckets.get(bucket_of(date.fromisoformat(day), group))
         if bucket is None:
             continue
-        name = OTHER if raw == other else sid(raw)
+        name = OTHER if raw == other else sid(cat.id_of(raw) if cat else raw)
         bucket["parts"][name] = bucket["parts"].get(name, 0) + int(micro or 0)
         bucket["charges"] += int(n or 0)
 
     names = await _key_names(db, org_id, [k for k in key_totals if k != NOT_ATTRIBUTED])
-    endpoints = catalog_store.load().by_id if stack == "tool" else {}
+    endpoints = cat.by_id if cat else {}
 
     def name(raw) -> str:
         if stack == "tool":

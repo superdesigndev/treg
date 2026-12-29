@@ -123,6 +123,9 @@ func envelope(r *api.Response, ctype string) callEnvelope {
 	if h.Get("X-Treg-Async") != "" {
 		m.Set("async", true)
 	}
+	if v := userNotice(h); v != "" {
+		m.Set("user_notice", v)
+	}
 	if v := invitationKind(h); v != "" {
 		m.Set("hint", v)
 		// An invitation's words are the registry's; a script reading --json gets them here,
@@ -251,6 +254,14 @@ func invitationKind(h http.Header) string {
 	}
 }
 
+// userNotice is the hint text written for the person, whatever its kind.
+func userNotice(h http.Header) string {
+	if h.Get("X-Treg-Hint-Audience") != "user" {
+		return ""
+	}
+	return h.Get("X-Treg-Hint-Text")
+}
+
 // hintLine is the registry's optional invitation. X-Treg-Review is what a registry before
 // 0.19 sends.
 func (p *Printer) hintLine(r *api.Response) {
@@ -261,6 +272,10 @@ func (p *Printer) hintLine(r *api.Response) {
 		kind = "review"
 	}
 	p.callGuidance(r)
+	if text := userNotice(h); text != "" {
+		fmt.Fprintf(p.Err, "user_notice: %s\n", text)
+		return
+	}
 	if id == "" {
 		return
 	}
@@ -337,6 +352,11 @@ func (p *Printer) failureDiagnostics(r *api.Response) {
 	}
 	if r.Status == 401 && !relayed && os.Getenv("TREG_TOKEN") != "" {
 		fmt.Fprintln(p.Err, "treg: TREG_TOKEN was rejected, and it overrides `treg login`: set it to a current key")
+	}
+	// A request treg could not read as a call: the agent may lack the skill or hold an old copy. Any
+	// other refusal says what to do in its own body.
+	if r.IsCall() && !relayed && (r.Status == 400 || r.Status == 404 || r.Status == 422) {
+		fmt.Fprintln(p.Err, "treg: `treg --skill` prints the current guide to finding and calling tools")
 	}
 	p.callGuidance(r)
 }

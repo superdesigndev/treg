@@ -25,7 +25,7 @@ from __future__ import annotations
 
 import re
 from collections import defaultdict
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date, timedelta
 
 from . import stats, store
@@ -85,6 +85,7 @@ def build(rows: list[DayRow], cat: store.Catalog, last_day: date) -> dict:
         if store.browsable(ep) and not ep.get("status"):
             eps[ep["id"]] = ep
     since = {i: str(ep.get("observed_from") or "") for i, ep in eps.items()}
+    rows = [replace(r, endpoint_id=cat.id_of(r.endpoint_id)) for r in rows]
     rows = [r for r in rows if r.endpoint_id in eps and r.day <= last_day.isoformat()
             and r.day >= since[r.endpoint_id]]
     oldest = min((r.day for r in rows), default=None)

@@ -1,0 +1,26 @@
+{
+  "code": 200,
+  "message": "Request successful. This request will incur a charge.",
+  "router": "/api/v1/tiktok/app/v3/fetch_user_search_result",
+  "params": {
+    "keyword": "Cat",
+    "offset": "0",
+    "count": "5"
+  },
+  "data": {
+    "cursor": 5,
+    "has_more": 1,
+    "status_code": 0,
+    "user_list": [
+      {
+        "user_info": {
+          "unique_id": "catbaby0",
+          "nickname": "CatĐángYêu❀",
+          "follower_count": 4096725,
+          "aweme_count": 1795,
+          "verification_type": 1
+        }
+      }
+    ]
+  }
+}

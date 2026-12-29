@@ -1,5 +1,10 @@
 
 export default {
+resetActivity(){
+      this.activityKey=''; this.spendFilter.key=''; this.usageSpend=null; this.usageSpendBusy=false;
+      this.calls=[]; this.runs=[]; this.callsLoaded=false; this.activityNext=null;
+      this.activityOlderBusy=false; this.activityOldNote='';
+    },
 // Every section loads on its own and shows itself when ready: the page never waits for the slowest
 // one (the counts read the audit table), and a failed section does not take the others with it.
 async loadUsage(){ if(!this.canAdmin || !this.activeOrgId) return;
@@ -59,7 +64,7 @@ async openCall(a){  // Activity row → the drawer; details load from /calls/{id
       this.callViewFull=false; this.callCopied='';
       // `task` rides along from the row: a generation's artifact (the provider's time-limited URL)
       // lives on the async task, not in the archived submission body, and the drawer shows it inline.
-      this.callView={id:a.id, tool:a.tool, endpoint_id:a.endpoint_id, call_ref:a.call_ref, created_at:a.created_at, status_code:a.status, credential_tier:a.tier, cached:a.cached, task:a.task||null, loading:true};
+      this.callView={id:a.id, catalogTool:a.catalogTool, tool:a.tool, endpoint_id:a.endpoint_id, call_ref:a.call_ref, created_at:a.created_at, status_code:a.status, credential_tier:a.tier, cached:a.cached, task:a.task||null, loading:true};
       try{ const d=await this.api('/calls/'+a.id+'/result'); this.callView={...this.callView, ...d, loading:false}; }
       catch(e){ this.callView={...this.callView, loading:false, error:'Could not load this call.'}; }
     },
@@ -69,7 +74,7 @@ fmtBytes(n){ if(n==null) return '—'; if(n<1024) return n+' B'; if(n<1048576) r
 async copyCallBody(){ const t=this.callView&&this.callView.response&&this.callView.response.body_text; if(!t) return; if(await this.toClipboard(t)){ this.callCopied='Copied'; setTimeout(()=>{ this.callCopied=''; },1400); } },
 async loadCalls(){ const live=this.ticket('calls');
       // A reload supersedes an older page in flight, and its cursor belongs to the rows being replaced.
-      this.ticket('activityOlder'); this.activityOlderBusy=false; this.activityNext=null;
+      this.ticket('activityOlder'); this.activityOlderBusy=false; this.activityNext=null; this.activityOldNote='';
       try{ const [,page]=await Promise.all([this.apiKeys.length?null:this.loadApiKeys(), this.api('/activity'+this.activityQuery())]);
         if(!live()) return; this.calls=[]; this.runs=[]; this.takeActivity(page); }
       catch(e){ if(live()){ this.calls=[]; this.runs=[]; this.err='Failed to load activity.'; } }
@@ -78,6 +83,8 @@ activityQuery(before){ return '?limit=100'+(this.activityKey?'&api_key_id='+enco
 takeActivity(page){  // one newest-first page of the server's merged feed; `next` is the cursor past it
       this.calls=this.calls.concat(page.rows.filter(r=>r.source==='call'));
       this.runs=this.runs.concat(page.rows.filter(r=>r.source==='run'));
+      // Old records could not be read: `next` asks for them again.
+      this.activityOldNote=page.old_records||'';
       this.activityNext=page.next; },
 async loadOlderActivity(){
       if(this.activityOlderBusy||!this.activityNext) return; const live=this.ticket('activityOlder'); this.activityOlderBusy=true;

@@ -38,7 +38,6 @@ defaults:
 endpoints:
   - id: moz.web.url.metrics
     capability: web.url.metrics
-    platform: web
     scope: any_account
     method: POST
     path: /url_metrics
@@ -72,7 +71,6 @@ endpoints:
 
   - id: moz.web.backlinks.summary
     capability: web.backlinks.summary
-    platform: web
     scope: any_account
     method: POST
     path: /url_metrics
@@ -96,7 +94,6 @@ endpoints:
 
   - id: moz.web.backlinks.list
     capability: web.backlinks.list
-    platform: web
     scope: any_account
     method: POST
     path: /links
@@ -128,7 +125,6 @@ endpoints:
 
   - id: moz.web.linking_domains.list
     capability: web.linking_domains.list
-    platform: web
     scope: any_account
     method: POST
     path: /linking_root_domains
@@ -158,7 +154,6 @@ endpoints:
 
   - id: moz.web.anchors.list
     capability: web.anchors.list
-    platform: web
     scope: any_account
     method: POST
     path: /anchor_text
@@ -184,7 +179,6 @@ endpoints:
 
   - id: moz.web.site.top_pages
     capability: web.site.top_pages
-    platform: web
     scope: any_account
     method: POST
     path: /top_pages
@@ -215,7 +209,6 @@ endpoints:
 
   - id: moz.web.backlinks.status
     capability: web.backlinks.status
-    platform: web
     scope: any_account
     method: POST
     path: /link_status
@@ -240,7 +233,6 @@ endpoints:
 
   - id: moz.web.backlinks.intersect
     capability: web.backlinks.intersect
-    platform: web
     scope: any_account
     method: POST
     path: /link_intersect
@@ -271,7 +263,6 @@ endpoints:
 
   - id: moz.web.index.metadata
     capability: web.index.metadata
-    platform: web
     scope: any_account
     method: POST
     path: /index_metadata
@@ -292,7 +283,6 @@ endpoints:
   - id: moz.account.usage
     kind: account
     capability: account.usage
-    platform: account
     scope: own_account
     method: POST
     path: /usage_data
@@ -317,7 +307,6 @@ endpoints:
   # THE QUOTA TRAP — no required params: an empty body returns 25 rows and bills for them.
   - id: moz.web.global.top_pages
     capability: web.global.top_pages
-    platform: web
     scope: any_account
     method: POST
     path: /global_top_pages
@@ -342,7 +331,6 @@ endpoints:
   # THE QUOTA TRAP — no required params: an empty body returns 25 rows and bills for them.
   - id: moz.web.global.top_domains
     capability: web.global.top_domains
-    platform: web
     scope: any_account
     method: POST
     path: /global_top_root_domains
