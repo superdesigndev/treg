@@ -1130,6 +1130,10 @@ Unlike active commands, `treg-worker compare collect` remains a compatibility no
   card and auto top-up off (same document); run it hourly with the same settings and
   `TREG_LIFECYCLE_BALANCE_REFUSED_ENABLED=true`. `--dry-run` prints the counts and sends nothing.
   `TREG_BALANCE_REFUSED_BANNER_ENABLED=true` on the web service shows the matching dashboard banner.
+- **`lifecycle second-day`** emails the owners of new teams that called on one day and stopped (same
+  document); run it every five minutes at `2-57/5 * * * *` with the same settings and
+  `TREG_LIFECYCLE_SECOND_DAY_ENABLED=true`. `--dry-run` counts a day's teams per group and sends nothing;
+  `lifecycle second-day-results` compares the groups after a week.
 - **`db long-queries`** prints one JSON line: `longest_s` and the client statements running longer
   than `--min-seconds`, and `oldest_xact_s` and the client transactions open longer than that,
   idle ones included (each 0 when none). Run it every minute against the primary and alert on both:

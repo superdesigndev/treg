@@ -3055,7 +3055,8 @@ class EndpointStatCursor(SQLModel, table=True):
 class LifecycleEmail(SQLModel, table=True):
     """One lifecycle email to one person: which flow and step, for which team, and Resend's id once
     it was accepted. Written by `application.lifecycle_email` alone; the row is claimed before the
-    send, so a row without `message_id` is a send whose outcome is unknown and is never retried."""
+    send, so a row without `message_id` is a send whose outcome is unknown and is never retried. Step 0 is
+    no email: the person's team is in the comparison group of that flow."""
 
     __table_args__ = (UniqueConstraint("user_id", "flow", "step", name="uq_lifecycleemail_user_flow_step"),)
 
