@@ -881,23 +881,18 @@ endpoints:
     method: POST
     path: /parse
     platform_query: declared
-    name: Convert an uploaded document to Markdown
-    summary: Read text and tables from PDF, Office, HTML and other files.
+    name: Convert a UTF-8 text document to Markdown
+    summary: Extract Markdown from HTML, plain text, CSV, JSON or Markdown files.
     input:
       queryParams:
-        extension: {type: string, required: false, example: pdf, note: "The file type when the bytes do not show it: pdf, docx, xlsx, pptx, html, csv, json, md, txt, png, jpg and more."}
+        extension: {type: string, required: true, enum: [html, txt, csv, json, md], example: html}
         includeLinks: {type: boolean, required: false, default: true}
         includeImages: {type: boolean, required: false, default: false}
-        useMainContentOnly: {type: boolean, required: false, default: false, note: "Keep only the main content of an HTML-like file."}
-        includeNumberedPages: {type: boolean, required: false, default: false, note: "Open each PDF page with a <!-- page N --> line."}
-        ocr: {type: boolean, required: false, default: false, note: "Read text from images and scanned PDF pages with your own key."}
-        forceOcr: {type: boolean, required: false, note: "Force OCR on every page with your own key."}
-        describeFigures: {type: boolean, required: false, note: "Describe figures with your own key."}
-      note: "Send raw file bytes with Content-Type application/octet-stream, up to 50 MiB."
+        useMainContentOnly: {type: boolean, required: false, default: false, note: "Keep only the main content of an HTML file."}
+      note: "Send uncompressed UTF-8 text without NUL bytes as the request body with Content-Type application/octet-stream. The opt-out scan limits uploads to 8 MiB by default, including calls with your own key."
     test_request: {queryParams: {extension: json}, body: {title: "Catalog example"}}
-    price: {value: '1', currency: credit, unit: call, note: "One credit per file. OCR and figure descriptions each add one credit per processed page and require your own key."}
+    price: {value: '1', currency: credit, unit: call, note: "One credit per text document."}
     provenance: *context_credits
-    platform_request: {queryParams.ocr: null, queryParams.forceOcr: null, queryParams.describeFigures: null}
     settle: *context_meter
     miss: {when: {path: response.markdown, op: empty}}
     verified: '2026-12-29'
@@ -1085,4 +1080,4 @@ proposed_capabilities:
   companies.website.screenshot: "Capture a screenshot of a company's website"
   companies.website.extract: "Extract named, caller-defined datapoints from a company's website"
   companies.transaction.identify: "Identify the company behind a card or bank transaction descriptor"
-  web.document.parse: "Convert uploaded documents to Markdown"
+  web.document.parse: "Convert text documents to Markdown"
