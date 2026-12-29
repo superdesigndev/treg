@@ -84,7 +84,7 @@ EXPECTED_MAKERS: dict[str, set[str]] = {
     "application/onboard/__init__.py": {API},
     # The first-run lookup: a short write per finished step, never across a GitHub, LLM or call wait.
     "application/onboard/first_run.py": {API},
-    "application/call/authorize.py": {API}, "application/call/idempotency.py": {API, "read_session_maker"},
+    "application/call/authorize.py": {API}, "application/call/idempotency.py": {API, BACKGROUND, "read_session_maker"},
     "application/call/intake.py": {API}, "application/call/overflow_budget.py": {API},
     "application/call/reserve.py": {API}, "application/call/resolve.py": {API},
     "application/call/route.py": {API}, "application/call/service.py": {API},
@@ -224,10 +224,11 @@ def test_the_background_pool_fits_every_consumer_not_just_the_throttled_ones():
     trips — drew on the same slots. A guard that names a property it does not check is worse than
     no guard, so this walks `BACKGROUND_CONSUMERS` and the two semaphores must match their entries."""
     from treg import archive, audit
-    from treg.application.call import first_free_call
+    from treg.application.call import first_free_call, idempotency
 
     consumers = infra_db.BACKGROUND_CONSUMERS
     assert consumers["first_free_call._record"] == first_free_call.MAX_WRITES
+    assert consumers["idempotency._start_storing"] == idempotency.MAX_STORING_WRITES
     assert consumers["audit._flush"] == audit._MAX_CONCURRENT_WRITES
     assert consumers["archive._store/_touch"] == archive._MAX_CONCURRENT_WRITES
     assert infra_db.POOL_SPECS["background"]["pool_size"] >= sum(consumers.values())
@@ -273,6 +274,7 @@ BACKGROUND_SITES = {
     "application/allowance_sweep.py:worker": "allowance_sweep.worker",
     "application/affiliates.py:worker": "affiliates.worker",
     "application/call/first_free_call.py:_record": "first_free_call._record",
+    "application/call/idempotency.py:_store_idempotent._finish._write": "idempotency._start_storing",
 }
 
 

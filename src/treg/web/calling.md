@@ -182,6 +182,8 @@ key or tool treg keeps no answer, so a repeat can reach the provider again.
 - Idempotency keys belong to the caller and last 24 hours; a call that fails frees its key at once.
 - 409: the original call is still running; retry with the same key after `Retry-After`. The
   body names that call's `call_id`.
+- 503 (`idempotency_response_unavailable`): the stored answer cannot be read right now; retry with
+  the same key after `Retry-After`, at no second charge.
 - The body is compared as a value: the same JSON with its keys in another order is the same request.
 - 410 (`idempotency_response_lost`, `idempotency_response_too_large` over the 2 MB replay limit,
   `idempotency_response_not_retained` when provider terms forbid keeping the answer,

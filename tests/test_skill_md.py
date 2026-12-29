@@ -145,6 +145,14 @@ async def test_opt_in_skills_are_served_but_not_indexed(clients):
         assert name not in indexed
 
 
+async def test_the_cli_carries_every_indexed_skill(clients):
+    """The binary installs the skills built into it, so a skill added to the index alone would never
+    reach the people who install with the CLI."""
+    indexed = [s["name"] for s in (await clients.get("/.well-known/skills/index.json")).json()["skills"]]
+    carried = Path(__file__).resolve().parents[1] / "cli" / "internal" / "skills" / "files"
+    assert sorted(indexed) == sorted(p.name for p in carried.iterdir())
+
+
 async def test_jev_memory_skill_points_at_the_mod_in_the_repo(clients):
     """The skill points at the Claude Code memory mod in the repo, so that folder has to exist where
     the skill says it is."""
