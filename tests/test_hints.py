@@ -163,7 +163,7 @@ async def test_classified_2xx_provider_error_skips_invitation(clients, monkeypat
 
         assert response.status_code == 200
         assert response.headers.get('X-Treg-Result-State') == 'empty'
-        assert 'X-Treg-Upstream-Failed' not in response.headers
+        assert 'X-Treg-Upstream-Failed' in response.headers  # error rule match
         assert all(name not in response.headers for name in ('X-Treg-Hint', 'X-Treg-Hint-Text', 'X-Treg-Review'))
         take.assert_not_awaited()
         assert 'hint_attached' not in [entry.args[1] for entry in capture.call_args_list]
