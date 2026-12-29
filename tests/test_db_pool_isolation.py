@@ -63,8 +63,7 @@ EXPECTED_MAKERS: dict[str, set[str]] = {
     "application/table.py": {API},
     # `/tasks/`: one primary-key read, closed before the look's poll goes on the call road.
     "application/tasks.py": {API},
-    # Snapshot read on the request path; the collector runs in the `treg-worker` process (see
-    # `worker.py` below), where the API pool is the only one in use.
+    # Snapshot read on the request path; its evidence readers run in the `treg-worker` process.
     "application/arena_insights.py": {API},
     "application/shadow.py": {API},
     "application/arena_verification_insights.py": {API},  # explicit aggregate publication, no worker

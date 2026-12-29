@@ -539,8 +539,6 @@ _DATAPLANE_ROUTE_KEYS: frozenset[RouteKey] = frozenset({
 })
 
 ROLE_BACKGROUND_TASKS: dict[AppRole, tuple[str, ...]] = {
-    # Arena statistics are built by `treg-worker arena insights` (a cron) walking `callrecord`, so
-    # web processes never compete for its cursor row. Only `/arena/insights` (a snapshot read) is here.
     "all": ("treg.adsconv.worker", "treg.application.affiliates.worker",
            "treg.application.allowance_sweep.worker"),
     "dataplane": (),

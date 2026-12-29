@@ -231,8 +231,9 @@ async def _arena_migrated_record():
     return raw
 
 
-async def test_arena_reads_pruned_migrated_body_without_holding_cursor_connection(clients, r2, monkeypatch):
+async def test_evidence_reads_a_migrated_body_without_holding_a_connection(clients, r2, monkeypatch):
     from treg.application import arena_insights
+    from treg.models import CallRecord
     monkeypatch.setattr(get_settings(), 'archive_body_read_result', 'r2-first')
     raw = await _arena_migrated_record()
     await audit.drain()
@@ -240,36 +241,10 @@ async def test_arena_reads_pruned_migrated_body_without_holding_cursor_connectio
     def no_connections():
         assert all(getattr(e.sync_engine.pool, 'checkedout', lambda: 0)() == 0 for e in db._engines)
     r2.check_io = no_connections
-    assert not await arena_insights.collect_batch()
-    snapshot = await arena_insights.public_snapshot()
-    assert snapshot['rows'][0]['hits'] == 1 and r2.get_calls == 1
-
-
-async def test_arena_discards_evidence_when_another_worker_publishes(clients, r2, monkeypatch):
-    from treg.application import arena_insights
-    monkeypatch.setattr(get_settings(), 'archive_body_read_result', 'r2-first')
-    raw = await _arena_migrated_record()
-    r2.objects[archive.content_hash(raw)] = raw
-    entered, release = asyncio.Event(), asyncio.Event()
-    original = r2.get
-    first = True
-    async def blocked_get(key):
-        nonlocal first
-        if first:
-            first = False
-            entered.set()
-            await release.wait()
-        return await original(key)
-    monkeypatch.setattr(r2, 'get', blocked_get)
-    task = asyncio.create_task(arena_insights.collect_batch())
-    try:
-        await asyncio.wait_for(entered.wait(), 2)
-        assert not await arena_insights.collect_batch()
-        saved = await arena_insights.public_snapshot()
-    finally:
-        release.set()
-    assert await task is True
-    assert await arena_insights.public_snapshot() == saved
+    async with db.session_maker() as s:
+        row = (await s.execute(select(CallRecord))).scalar_one()
+    evidence = await arena_insights._evidence([row])
+    assert evidence[row.id][2] == {'data': {'email': 'found@example.test'}} and r2.get_calls == 1
 
 
 async def test_legacy_initialization_reads_r2_before_write_lock(clients, r2, monkeypatch):
@@ -330,38 +305,6 @@ async def test_legacy_initialization_keeps_db_baseline_when_r2_precompare_times_
         key = (await s.execute(select(ArchiveKey))).scalar_one()
         assert (key.result_state, key.result_snapshot_id) == (previous_state, baseline_id)
         assert (key.ttl_s, key.stable_seen, key.change_seen) == before
-
-
-async def test_arena_worker_owns_object_store_and_flushes_read_events(r2, monkeypatch):
-    from contextlib import asynccontextmanager
-    from types import SimpleNamespace
-    from treg import analytics, worker
-    from treg.application import arena_insights
-    from treg.infra import object_store
-    await db.reset_db()
-    steps = []
-    @asynccontextmanager
-    async def opened(settings):
-        steps.append('open')
-        try:
-            yield r2
-        finally:
-            steps.append('close')
-    async def verified():
-        assert archive_bodies._store is r2
-    async def run(**kwargs):
-        assert archive_bodies._store is r2
-        steps.append('run')
-        return {'failed': False}
-    async def flushed():
-        steps.append('flush')
-    monkeypatch.setattr(object_store, 'open_r2', opened)
-    monkeypatch.setattr(db, 'verify_db', verified)
-    monkeypatch.setattr(arena_insights, 'drain', run)
-    monkeypatch.setattr(analytics, 'drain', flushed)
-    assert await worker._arena_insights(SimpleNamespace(max_seconds=1)) == 0
-    assert steps == ['open', 'run', 'flush', 'close']
-    assert archive_bodies._store is None
 
 
 @pytest.mark.parametrize('failure', [None, 'missing_credentials', 'factory_error', 'sdk_init_error'])

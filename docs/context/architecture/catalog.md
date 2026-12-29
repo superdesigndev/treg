@@ -284,8 +284,6 @@ iterates each row once, so search and browse show ids only.
 - **A started job keeps the ids of the tools that poll and fetch it**, in its descriptor and in its
   `AsyncResourceRecord` / `EndUserJob` kinds (`poll:<id>`, `fetch:<id>`). The ownership checks read
   the descriptor through `Catalog.id_of` and look kinds up with `Catalog.kinds_recorded_as`.
-- The Arena insights collector (`application/arena_insights.py`) reads audit rows by today's id only,
-  so a renamed tool's earlier calls leave its window.
 
 Generated tools used to carry an `.x.` tier marker; every such id is now an alias here, and
 `catalog_validate.py` refuses the marker on a tool's id (a second segment `x` names the platform X).

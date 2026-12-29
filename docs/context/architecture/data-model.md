@@ -171,7 +171,7 @@ Single writers (AGENTS.md lists the money, audit and showcase ones):
 | `OverflowSpend` | `application/call/overflow_budget.py`, the claim and the correction of an overflow attempt; not a balance |
 | `ProviderResource` | `domain/provider_resources.py`, driven by the call runtime; BYOK objects are never written here |
 | `TeamAccount`, `TeamAccountEvent` | `domain/team_accounts.py`, driven by `application/team_accounts.py`, `application/team_account_events.py` and `application/team_account_sweep.py`; rows outlive their team ([team accounts](team-accounts.md)) |
-| `ArenaObservation`, `ArenaObservationDay`, `ArenaInsightState` | `application.arena_insights` |
+| `ArenaInsightState` | nobody: the last published Arena statistics, read by `application.arena_insights` |
 | `ArenaVerificationSnapshot` | `application.arena_verification_insights.publish_snapshot` |
 | `RankingsSnapshot` | `application.rankings.refresh`, replacing the row whole |
 | `AdClickStash` | `application.signup.stash_ad_click` |
@@ -577,8 +577,7 @@ already), as does a PostgreSQL database built from the models, and the code belo
   concurrently on each partition, then attached to an index created `ON ONLY callrecord`.
 - Columns that store a call record id are `bigint`: the rollup cursors (`callusagecursor`,
   `endpointstatcursor`, `shadowcursor`, `webarenacallcursor`, `arenainsightstate` (both cursors),
-  `webarenaseedprogress`, `showcasecursor`) and `shadowpair.call_id`. `arenaobservation.id` is
-  still `integer`; it must be widened before call record ids pass the 32-bit range.
+  `webarenaseedprogress`, `showcasecursor`) and `shadowpair.call_id`.
 
 **Partition upkeep** (`application/call_record_partitions.py`, the only writer of partitions). A
 row whose week has no partition is refused, and the audit writer then drops it and logs an error,
@@ -618,7 +617,7 @@ transaction that writes, after it read the calls: asked before, the table could 
   they really cover, and `/admin/archive` its `hits_since`.
 
 "Connected" and the last call before an account deletion fall back to `CallUsageDay`. Some readers
-only see less for a while: an Arena or Web Arena cursor that starts over (30 days) and the weeks of
+only see less for a while: a Web Arena cursor that starts over (30 days) and the weeks of
 a newly approved Showcase app (4; not where its job reads old calls, [showcase](showcase.md)) are short until that many days have passed. A new reader of a long
 window belongs on a rollup.
 
@@ -922,8 +921,7 @@ A single autocommit statement gets the same with `set_config('synchronous_commit
 It is for transactions whose every row may be lost: the audit batch (`CallRecord`,
 `SearchLog`, `SearchMiss` and its `EndpointStatDirty` markers), the archive's cache recordings
 (`ArchiveKey`, `ArchiveSnapshot`, the zeroed `ArchiveEndpointStat` row), its body prune, demand
-touches and running-total flushes, and the arena observations (`ArenaObservation`,
-`ArenaObservationDay`, `ArenaInsightState`). Each
+touches and running-total flushes. Each
 is already best-effort or recomputed, and a lost one costs a statistic or a cache entry a later
 call makes again.
 

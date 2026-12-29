@@ -1138,7 +1138,7 @@ Unlike active commands, `treg-worker compare collect` remains a compatibility no
   logged, yet holds back vacuum on every table, the hottest included. It skips `verify_db()`, so it
   also runs mid-release. Its role must see other roles' sessions (superuser or
   `pg_read_all_stats`), or it misses them.
-- **`arena insights`** needs the archive object-store settings when R2 reads are on.
+- **`web-arena collect`** is needed only where Web Arena is on, or its totals were seeded.
 - **`showcase activity`** is needed only where the showcase leaderboard is served.
 - **`media sweep`** deletes unreferenced public pictures (only `img/`, older than a day). Pictures are
   off until `TREG_MEDIA_STORE_ENDPOINT`, its keys, `TREG_MEDIA_STAGING_BUCKET` and

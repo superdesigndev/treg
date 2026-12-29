@@ -447,8 +447,6 @@ ignore_imports = [
     "treg.domain.capacity.** -> treg.domain.catalog.**",
     "treg.domain.catalog.** -> treg.domain.plugins",
     "treg.domain.arena -> treg.domain.catalog.routing.contracts",
-    "treg.domain.arena_insights -> treg.domain.arena",
-    "treg.domain.arena_insights -> treg.domain.catalog.routing.paths",
     "treg.domain.money.settlement -> treg.domain.asynctasks",
     "treg.domain.referrals -> treg.domain.money",
     "treg.domain.identity.health -> treg.health",
