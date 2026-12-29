@@ -77,3 +77,16 @@ async def test_usage_counts_are_unchanged_and_read_the_audit_table_twice(clients
                               {"name": "tavily.search", "total": 1}]
     assert [d["total"] for d in got["by_day"]] == [2, 4]
     assert len([s for s in seen if "from callrecord" in s]) == 2
+
+
+async def test_usage_combines_former_and_current_tool_ids_without_renaming_local_runs(clients):
+    org = (await clients.get("/auth/me")).json()["org_id"]
+    now = utcnow_naive()
+    async with session_maker() as db:
+        db.add_all([_call(org, "a@example.dev", "branddev.web.scrape", now),
+                    _call(org, "a@example.dev", "contextdev.web.scrape", now),
+                    _call(org, "a@example.dev", "branddev.web.scrape", now, kind="local_run")])
+        await db.commit()
+    report = (await clients.get(f"/orgs/{org}/usage")).json()
+    assert report["by_tool"] == [{"name": "contextdev.web.scrape", "total": 2},
+                                 {"name": "branddev.web.scrape", "total": 1}]

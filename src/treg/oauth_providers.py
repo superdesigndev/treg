@@ -4197,19 +4197,19 @@ DROPCONTACT = OAuthProvider(
 
 BRANDDEV = OAuthProvider(
     service="branddev",
-    display_name="Context.dev",
+    display_name="Context",
     auth_kind="key",
     token_label="API key",
-    token_placeholder="your Context.dev API key",
+    token_placeholder="your Context API key",
     # token_header / token_format default to Authorization: Bearer {secret} — which is exactly
     # what this API wants (on the Context.dev host).
     setup_url="https://context.dev",
-    setup_action_label="Get your Context.dev API key",
+    setup_action_label="Get your Context API key",
     setup_steps=(
-        "Create a Context.dev account.",
+        "Create a Context account.",
         "Open the dashboard's API keys page and copy your key.",
     ),
-    setup_note="Context.dev calls spend credits; the response reports credits_consumed. "
+    setup_note="Context calls spend credits; the response reports credits_consumed. "
                "Brand records cost 10 credits and basic web requests start at 1 credit.",
     auth_uri="", token_uri="",
     scopes={},

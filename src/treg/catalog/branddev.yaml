@@ -3,7 +3,6 @@ source:
   docs: https://docs.context.dev
   openapi: https://docs.context.dev/openapi.json
   curated: 2026-09-28
-# Context.dev retains the stable `branddev` provider id so existing connections and tool ids work.
 # Its brand tools turn a bare domain into
 # logos (CDN-hosted SVG/PNG, light/dark variants), a brand colour palette, the fonts a site loads,
 # a full design styleguide, the slogan and a one-paragraph description. The enrichment providers
@@ -31,7 +30,7 @@ source:
 limits: "60 API requests/minute on the entry paid tier (300 and 700/min on the higher tiers)"
 pricing_url: https://www.context.dev/pricing
 endpoints:
-  - id: branddev.brand.retrieve
+  - id: contextdev.brand.retrieve
     domain: companies
     capability: companies.enrich
     scope: any_account
@@ -69,7 +68,7 @@ endpoints:
     example_response: examples/branddev.brand.retrieve.json
     docs_url: https://docs.context.dev/api-reference/brand-intelligence/brand
 
-  - id: branddev.brand.retrieve-simplified
+  - id: contextdev.brand.retrieve-simplified
     domain: companies
     capability: companies.brand.assets
     scope: any_account
@@ -95,7 +94,7 @@ endpoints:
     example_response: examples/branddev.brand.retrieve-simplified.json
     docs_url: https://docs.context.dev/api-reference/brand-intelligence/brand
 
-  - id: branddev.brand.retrieve-by-name
+  - id: contextdev.brand.retrieve-by-name
     domain: companies
     capability: companies.enrich
     scope: any_account
@@ -133,7 +132,7 @@ endpoints:
     example_response: examples/branddev.brand.retrieve-by-name.json
     docs_url: https://docs.context.dev/api-reference/brand-intelligence/brand
 
-  - id: branddev.brand.retrieve-by-email
+  - id: contextdev.brand.retrieve-by-email
     people_data: true
     domain: companies
     capability: companies.enrich
@@ -166,7 +165,7 @@ endpoints:
     example_response: examples/branddev.brand.retrieve-by-email.json
     docs_url: https://docs.context.dev/api-reference/brand-intelligence/brand
 
-  - id: branddev.brand.retrieve-by-ticker
+  - id: contextdev.brand.retrieve-by-ticker
     domain: companies
     capability: companies.enrich
     scope: any_account
@@ -193,7 +192,7 @@ endpoints:
     example_response: examples/branddev.brand.retrieve-by-ticker.json
     docs_url: https://docs.context.dev/api-reference/brand-intelligence/brand
 
-  - id: branddev.brand.retrieve-by-isin
+  - id: contextdev.brand.retrieve-by-isin
     domain: companies
     capability: companies.enrich
     scope: any_account
@@ -220,7 +219,7 @@ endpoints:
     example_response: examples/branddev.brand.retrieve-by-isin.json
     docs_url: https://docs.context.dev/api-reference/brand-intelligence/brand
 
-  - id: branddev.brand.transaction-identifier
+  - id: contextdev.brand.transaction-identifier
     domain: companies
     capability: companies.transaction.identify
     scope: any_account
@@ -245,7 +244,7 @@ endpoints:
     example_response: examples/branddev.brand.transaction-identifier.json
     docs_url: https://docs.context.dev/guides/enrich-transaction-codes
 
-  - id: branddev.brand.naics
+  - id: contextdev.brand.naics
     domain: companies
     capability: companies.industry.resolve
     scope: any_account
@@ -270,7 +269,7 @@ endpoints:
     example_response: examples/branddev.brand.naics.json
     docs_url: https://docs.context.dev/guides/classification/NAICS
 
-  - id: branddev.brand.styleguide
+  - id: contextdev.brand.styleguide
     domain: companies
     capability: companies.brand.styleguide
     scope: any_account
@@ -296,7 +295,7 @@ endpoints:
     example_response: examples/branddev.brand.styleguide.json
     docs_url: https://docs.context.dev/api-reference/brand-intelligence/styleguide
 
-  - id: branddev.brand.fonts
+  - id: contextdev.brand.fonts
     domain: companies
     capability: companies.brand.fonts
     scope: any_account
@@ -327,7 +326,7 @@ endpoints:
     example_response: examples/branddev.brand.fonts.json
     docs_url: https://docs.context.dev/api-reference/brand-intelligence/fonts
 
-  - id: branddev.brand.screenshot
+  - id: contextdev.brand.screenshot
     domain: companies
     capability: companies.website.screenshot
     scope: any_account
@@ -360,7 +359,7 @@ endpoints:
     example_response: examples/branddev.brand.screenshot.json
     docs_url: https://docs.context.dev/guides/take-webpage-screenshot
 
-  - id: branddev.brand.ai.query
+  - id: contextdev.brand.ai.query
     domain: companies
     capability: companies.website.extract
     scope: any_account
@@ -396,7 +395,7 @@ endpoints:
     example_response: examples/branddev.brand.ai.query.json
     docs_url: https://docs.context.dev/api-reference/web-extraction/extract
 
-  - id: branddev.brand.ai.products
+  - id: contextdev.brand.ai.products
     domain: companies
     capability: companies.products
     scope: any_account
@@ -428,7 +427,7 @@ endpoints:
     example_response: examples/branddev.brand.ai.products.json
     docs_url: https://docs.context.dev/api-reference/web-extraction/products
 
-  - id: branddev.web.search
+  - id: contextdev.web.search
     capability: web.search
     domain: search
     scope: any_account
@@ -468,7 +467,7 @@ endpoints:
     example_response: examples/branddev.web.search.json
     docs_url: https://docs.context.dev/api-reference/web-scraping/search
 
-  - id: branddev.web.scrape
+  - id: contextdev.web.scrape
     capability: web.extract
     domain: extract
     scope: any_account
@@ -513,7 +512,7 @@ endpoints:
     example_response: examples/branddev.web.scrape.json
     docs_url: https://docs.context.dev/api-reference/web-scraping/scrape
 
-  - id: branddev.g2.product.reviews
+  - id: contextdev.g2.product.reviews
     capability: g2.product.reviews
     scope: any_account
     method: POST
@@ -554,7 +553,7 @@ endpoints:
     example_response: examples/branddev.g2.product.reviews.json
     docs_url: https://docs.context.dev/scrape/prebuilt-parsers/g2-reviews
 
-  - id: branddev.web.map
+  - id: contextdev.web.map
     capability: web.map
     domain: map
     scope: any_account
@@ -591,7 +590,7 @@ endpoints:
     example_response: examples/branddev.web.map.json
     docs_url: https://docs.context.dev/api-reference/web-scraping/map
 
-  - id: branddev.web.crawl
+  - id: contextdev.web.crawl
     capability: web.crawl
     domain: crawl
     scope: any_account

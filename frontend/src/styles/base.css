@@ -1093,6 +1093,7 @@ main.flush,.redesign main.flush{padding:0;max-width:none}
 .act-feed .act-static:hover .ui-td{background:none}
 .act-who{display:block;white-space:nowrap}
 .act-dim{color:var(--muted2)}
+.act-catalog{display:flex;align-items:center;gap:9px;overflow-wrap:anywhere}
 .act-tool{font-weight:500}
 .act-kind{margin-left:8px;font-size:11.5px;color:var(--muted2)}
 .act-extra{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:7px}

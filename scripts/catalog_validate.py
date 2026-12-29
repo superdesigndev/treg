@@ -1195,7 +1195,12 @@ def check_ids(rows: dict[str, dict], aliases: dict[str, str], errors: list[str])
             fail(errors, where, f"names another provider's tool: {endpoint_id}")
         if ":" in alias:
             fail(errors, where, "must not contain ':', which starts a call variant")
+    prefixes = {service: prefix for prefix, service in store.PROVIDER_BY_PREFIX.items()}
     for eid, row in rows.items():
+        provider = row.get("provider")
+        prefix = prefixes.get(provider, provider)
+        if provider and (not eid.startswith(f"{prefix}.") or store.provider_for_id(eid) != provider):
+            fail(errors, eid, f"id must start with '{prefix}.' for provider '{provider}'")
         capability = str(row.get("capability") or "")
         names_x = capability.startswith("x.") and eid.partition(".")[2].startswith(capability)
         if eid.split(".")[1:2] == ["x"] and not names_x:
@@ -1814,8 +1819,6 @@ def main(argv: list[str]) -> int:
             if eid in seen_ids:
                 fail(errors, where, f"duplicate id (also in {seen_ids[eid]})")
             seen_ids[eid] = name
-            if service and ("." not in eid or store.provider_for_id(eid) != service):
-                fail(errors, where, f"id must start with '{service}.'")
             if ":" in str(eid):
                 fail(errors, where, "id must not contain ':', which starts a call variant (`<id>:free`)")
             # extended entries are unmapped by design; one that DOES claim a capability is held to

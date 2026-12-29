@@ -35,7 +35,7 @@ _owners: dict[str, asyncio.Task] = {}
 MAX_RESULT_BYTES = 256_000
 APIFY_MAPS_RESULT_BYTES = 800_000
 RUN_SECONDS = 180
-FIXED_PAGE_SEARCH = {"branddev.web.search", "tinyfish.web.search", "tinyfish.web.search.news",
+FIXED_PAGE_SEARCH = {"contextdev.web.search", "tinyfish.web.search", "tinyfish.web.search.news",
                      "crawl4ai.web.search"}
 NEWS_ENDPOINTS = {"tinyfish.web.search.news", "search1api.web.news", "exa.web.search.news",
                   "anyapi.google.serp.news", "serper.google.serp.news", "cloro.google.serp.news",
