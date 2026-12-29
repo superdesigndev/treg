@@ -1128,9 +1128,11 @@ text. Discovery events measure `response_bytes` as the compact UTF-8 size of the
 `mcp_answer_rendered` measures the complete serialized MCP response before gzip in `payload_bytes`.
 `body_bytes` measures the original answer before lifting files or projecting fields. Both arms check
 `lift_eligible` by client, copy policy, embedded file signature and size before the arm decides delivery.
-Answers of at least 224 KiB, eligible answers, downloads, binary or generated media and errors
-stay in full. Other answers use `TREG_MCP_ANSWER_RENDERED_SAMPLE_PERCENT` (default 1, 100 keeps all),
-keyed by the base call reference. Sum `sample_weight` to estimate counts.
+Eligible answers, downloads, binary or generated media, upstream failures, intake saturation,
+`call_media` errors and file-copy delivery errors stay in full. Other answers of at least 224 KiB use
+`TREG_MCP_ANSWER_RENDERED_LARGE_SAMPLE_PERCENT` (default 10, floored at the routine rate); remaining
+answers, including routine non-2xx `call` responses, use `TREG_MCP_ANSWER_RENDERED_SAMPLE_PERCENT`
+(default 1, 100 keeps all), keyed by the base call reference. Sum `sample_weight` to estimate counts.
 
 The price factors in `routers/views/prices.py` apply to the CLI and team MCP.
 `routed_price_v2` replaces `routed_price`; enabling both invalidates the configuration. Control
