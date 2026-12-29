@@ -59,6 +59,8 @@ def _run_migrations(connection) -> None:
         target_metadata=target_metadata,
         transaction_per_migration=True,
         on_version_apply=_restore_session_timeouts,
+        # alembic-gauntlet runs each migration test in a schema of its own.
+        version_table_schema=config.attributes.get("target_schema"),
     )
 
     with context.begin_transaction():
@@ -88,6 +90,11 @@ async def _run_migrations_online() -> None:
 
 def run_migrations_online() -> None:
     """Run migrations through the async application database driver."""
+    connection = config.attributes.get("connection")
+    if connection is not None:
+        # Injected by alembic-gauntlet in tests/test_alembic_stairway.py.
+        _run_migrations(connection)
+        return
     asyncio.run(_run_migrations_online())
 
 
