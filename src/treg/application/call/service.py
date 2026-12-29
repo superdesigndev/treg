@@ -3085,7 +3085,7 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
         if spooled_bytes is None and not streaming_free_result:
             response, body = _without_reported_charge(request, mk, response, body)
         request.context.settled_free = mk.settled_free
-        upstream_failed = (catalog_results.fails_expect(mk.endpoint_id, answer)
+        upstream_failed = (catalog_results.fails_outcome(mk.endpoint_id, answer)
                            if (not served_via and 200 <= response.status < 300
                                and spooled_bytes is None and not deferred) else None)
         size = spooled_bytes if spooled_bytes is not None else len(body)

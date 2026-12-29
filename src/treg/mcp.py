@@ -4348,7 +4348,7 @@ def _apply_async_receipt(out: dict[str, Any], r: httpx.Response, document: Any,
             descriptor = (child.get("async") or {}) | descriptor
             poll_url = None
         else:
-            if (catalog_results.fails_expect(ep["id"], r.content)
+            if (catalog_results.fails_outcome(ep["id"], r.content)
                     or asynctasks.finished_on_submission(descriptor, document)
                     or asynctasks.classify_terminal(descriptor, document) in ("failure", "billed_failure")):
                 return

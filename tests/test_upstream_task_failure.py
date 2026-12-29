@@ -465,3 +465,29 @@ async def test_an_undetermined_company_name_lookup_is_a_free_replayed_miss(clien
     assert first.headers["x-treg-cost-micro"] == "0"
     assert len(seen) == 1 and again.headers["x-treg-idempotent-replay"] == "true"
     assert again.json() == miss and await _balance(clients) == before
+
+
+HARVEST_POSTS = "harvestapi.linkedin.user.posts"
+HARVEST_ERROR = {"status": 400, "error": 'Query parameter "paginationToken" is required for page 2 and later'}
+HARVEST_FOUND = {"status": 200, "elements": [{"id": "1"}], "pagination": {"totalElements": 1}}
+
+
+def test_an_error_rule_match_is_flagged_by_fails_outcome():
+    """The issue: an endpoint with an `error` rule (not `expect`) wasn't flagging upstream_failed.
+    See https://github.com/superdesigndev/treg/issues/3262.
+
+    fails_expect only checks `expect` rules; fails_outcome checks both `expect` and `error` rules.
+    Direct calls (service.py) use fails_outcome so error rule matches are flagged."""
+    from treg.domain.catalog.results import fails_outcome
+
+    # fails_expect only checks expect rules, so it returns None for error-rule endpoints
+    assert fails_expect(HARVEST_POSTS, json.dumps(HARVEST_ERROR).encode()) is None
+    assert fails_expect(HARVEST_POSTS, json.dumps(HARVEST_FOUND).encode()) is None
+
+    # fails_outcome checks both expect and error rules
+    assert fails_outcome(HARVEST_POSTS, json.dumps(HARVEST_ERROR).encode()) is not None
+    assert fails_outcome(HARVEST_POSTS, json.dumps(HARVEST_FOUND).encode()) is None
+
+    # The body alone should show this is an error outcome
+    result = classify(HARVEST_POSTS, 200, json.dumps(HARVEST_ERROR).encode())
+    assert result.state == "error", "judge() correctly identifies the error"

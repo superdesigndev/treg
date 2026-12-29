@@ -91,6 +91,12 @@ def _expect_failure(endpoint_id: str, doc: object) -> str | None:
     return outcome.expect_failure(load().by_id.get(endpoint_id) or {}, doc)
 
 
+def _error_rule_match(endpoint_id: str, doc: object) -> str | None:
+    from .store import load
+
+    return outcome.error_rule_match(load().by_id.get(endpoint_id) or {}, doc)
+
+
 def fails_expect(endpoint_id: str, body: bytes) -> str | None:
     """`path=value` when a 2xx body fails the endpoint's own `expect` success rule, else None.
 
@@ -103,6 +109,21 @@ def fails_expect(endpoint_id: str, body: bytes) -> str | None:
     except (ValueError, RecursionError, UnicodeDecodeError, TypeError):
         return None
     return _expect_failure(endpoint_id, doc)
+
+
+def fails_outcome(endpoint_id: str, body: bytes) -> str | None:
+    """`path=value` when a 2xx body fails the endpoint's outcome rules, else None.
+
+    The provider said, inside a 2xx, that this request failed: either the `expect` success rule
+    does not hold (a DataForSEO task status other than 20000), or the `error` rule holds (a
+    HarvestAPI response with an error field). Used for direct calls where both rule types indicate
+    a failure. For routing, use `fails_expect` alone since some providers (SerpApi, Hunter) use
+    error-shaped responses for empty answers."""
+    try:
+        doc = json.loads(body)
+    except (ValueError, RecursionError, UnicodeDecodeError, TypeError):
+        return None
+    return _expect_failure(endpoint_id, doc) or _error_rule_match(endpoint_id, doc)
 
 
 def _declared_miss(endpoint_id: str, status: int, body: bytes) -> bool:

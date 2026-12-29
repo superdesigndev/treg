@@ -71,6 +71,23 @@ def expect_failure(endpoint: dict, doc: object) -> str | None:
     return f"{relative(path) or '.'}={shown}"
 
 
+def error_rule_match(endpoint: dict, doc: object) -> str | None:
+    """`path=value` of the first `error` rule path when the rule holds, else None.
+
+    Unlike `expect` (which specifies success), `error` specifies failure: when the rule holds, the
+    provider declared a failure inside its 2xx."""
+    rule = endpoint.get("error")
+    if not isinstance(rule, dict):
+        return None
+    when = rule.get("when")
+    if when is None or not holds(when, {"response": doc}):
+        return None
+    path = leaf_paths(when)[0]
+    found = select(path, {"response": doc})
+    shown = json.dumps(found[0] if found else None, ensure_ascii=True, default=str)[:80]
+    return f"{relative(path) or '.'}={shown}"
+
+
 def judge(endpoint: dict, status: int, doc: object, *, request: plugins.Request | None = None,
           answer: plugins.Answer | None = None) -> Outcome:
     """The classification of one answer with status `status` and parsed body `doc` (None when the
