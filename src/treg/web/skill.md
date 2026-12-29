@@ -192,7 +192,8 @@ billed; then a verified free public route; then treg's own account, billed to th
   `headers` on MCP `call`.
 - **Send each declared parameter in its declared type and range.** A refused one is a 400
   `catalog_parameter_invalid` naming it, not charged.
-- **Parallel calls are fine.** On a 429, send fewer at once.
+- **Parallel calls.** `:free` has a lower concurrency limit. Avoid bursts. On a 429 with a short
+  `Retry-After`, wait that long, then send one call at a time.
 
 Read `{BASE}/calling.md` when you call over raw HTTP, point a client written for a provider's own API
 at treg, or meet an error or a charge this page does not explain.
@@ -201,8 +202,9 @@ at treg, or meet an error or a charge this page does not explain.
 
 <!--store:money-->
 **Call at the listed price without asking, then report what it cost.** Do this for a single call
-with a clear price of $0.01 or less. Use the price from `catalog_search`, `catalog_get`, or
-`treg catalog get`. Before any call over $0.01 or a batch loop, tell the human the price or cap.
+with a clear price of $0.01 or less. Even under $0.01, ask before switching from `:free` to paid
+unless the user already allowed paid calls. Check `catalog_search`, `catalog_get`, or `treg catalog get`.
+Before any call over $0.01 or a batch loop, tell the human the price or cap.
 Before a generation task or a batch loop, agree on the expected total, then track `cost_usd` over
 MCP or `X-Treg-Cost-Micro` over HTTP and stop before exceeding it.
 <!--/store:money-->
@@ -219,10 +221,8 @@ MCP or `X-Treg-Cost-Micro` over HTTP and stop before exceeding it.
   that would reserve more (402 `route_max_cost`, not charged). It caps one request, not a loop, and a
   direct call has no default.
 - **Daily free.** Choose tools independently of `daily_free`. When available, append `:free` to the id
-  (`treg call <id>:free` or MCP `endpoint_id`). If paused or used up, wait for the
-  reset time shown; other tools may still have free calls. Only drop `:free` if the user allows paid
-  calls. `:free` also works on $0 tools without a daily count. On a routed tool it asks only $0 or
-  sponsored providers. Either way the call is never charged.
+  (`treg call <id>:free` or MCP `endpoint_id`). Only drop `:free` if the user allows paid calls.
+  `:free` never charges. It uses only $0 or sponsored providers on routes. $0 tools have no daily count.
 - **Repeat questions are cheaper.** An answer from treg's archive (`X-Treg-Cache: hit`) costs 10% after
   the team's first call on that question. `Cache-Control: no-cache` forces a live call.
 - **`X-Treg-Served-Via: own-key-fallback`** means the team's own key failed and treg's key served the
