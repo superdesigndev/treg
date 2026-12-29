@@ -153,10 +153,17 @@ async def test_render_sampling_samples_routine_call_errors_but_keeps_upstream_fa
         200, json={"error": "bad"}, headers={**headers, "X-Treg-Upstream-Failed": "expect_failed"}))
     await _invoke(clients)
 
+    stub_mcp_calls(monkeypatch, lambda _: (
+        httpx.Response(503, json={"detail": "busy", "treg_saturated": True}, headers=headers),
+        {"local_saturated": True},
+    ))
+    await _invoke(clients)
+
     assert draws == [(0, ref), (20, ref)]
-    sampled_err, upstream_err = [e["properties"] for e in await posthog_events("mcp_answer_rendered")]
+    sampled_err, upstream_err, saturated_err = [e["properties"] for e in await posthog_events("mcp_answer_rendered")]
     assert sampled_err["delivery_mode"] == "error" and sampled_err["sample_weight"] == 5.0
     assert upstream_err["delivery_mode"] == "inline" and upstream_err["sample_weight"] == 1.0
+    assert saturated_err["delivery_mode"] == "error" and saturated_err["sample_weight"] == 1.0
 
 
 @pytest.mark.parametrize("mode", ["failed", "timeout"])

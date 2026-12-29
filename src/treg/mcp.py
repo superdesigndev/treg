@@ -5375,6 +5375,7 @@ def _measure_answer(ctx: Context, slug: str | None, reply: mcp_calls.Reply,
         ep = catalog_store.load().by_id.get(out["endpoint_id"].partition("?")[0])
         settings = get_settings()
         keep = (delivery.keep or delivery.lift_eligible or files or out.get("upstream_failed")
+                or reply.outcome.get("local_saturated") is True
                 or reply.binary_size is not None or isinstance(out.get("body"), _Binary)
                 or mcp_calls.binary_mime(_response_mime(r))
                 or (ep or {}).get("platform") in catalog_store.GENERATED_MEDIA_PLATFORMS)
