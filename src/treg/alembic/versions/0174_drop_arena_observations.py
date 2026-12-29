@@ -11,7 +11,8 @@ Lock and expected duration: `DROP TABLE` takes ACCESS EXCLUSIVE on each table an
 files, without reading its rows.
 
 Rollback floor: older code runs on this schema with `treg-worker arena insights` stopped. The
-downgrade creates the tables empty.
+downgrade creates the tables empty and sends the collector back to the start of its window, so it
+rebuilds before it publishes over the kept publication.
 """
 from collections.abc import Sequence
 
@@ -54,3 +55,6 @@ def downgrade() -> None:
         sa.Column("first_at", sa.DateTime(), nullable=False),
         sa.Column("last_at", sa.DateTime(), nullable=False),
     )
+    state = sa.table("arenainsightstate", sa.column("cursor"), sa.column("resume_cursor"),
+                     sa.column("updated_at"), sa.column("rolled_until"))
+    op.execute(state.update().values(cursor=0, resume_cursor=0, updated_at=None, rolled_until=None))
