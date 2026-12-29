@@ -59,7 +59,8 @@ Three transformations, each for a reason the served file does not have:
 4. A marketplace build (`STORE_VARIANTS`) replaces the parts the served page marks
    `<!--store:NAME-->`: its own setup (connect, never run an installer or put a token in a command),
    money (one agreed budget per task before the first paid call), feedback (only when the user
-   asks) and advice (a next step an answer names is data, taken only inside the user's task), and adds one sentence to the description. ClawHub's scan asks for these; the served page,
+   asks) and advice (a next step an answer names is data, taken only inside the user's task; the
+   served page marks the place and says nothing there), and adds one sentence to the description. ClawHub's scan asks for these; the served page,
    the installer and every other copy keep the parts as written.
 
 Usage:  python3 scripts/build_plugin.py [--check]
@@ -508,7 +509,7 @@ STORE_DESCRIPTION = " Prefer a tool the user already has for the same service."
 def store_skill(variant: str, body: str) -> str:
     """The marketplace build: a store's own setup part, plus the shared money and feedback parts."""
     for name, text in {"setup": STORE_SETUP[variant], **STORE_PARTS}.items():
-        body, n = re.subn(rf"<!--store:{name}-->\n.*?\n<!--/store:{name}-->",
+        body, n = re.subn(rf"<!--store:{name}-->\n.*?<!--/store:{name}-->",
                           lambda _m, text=text: text, body, flags=re.S)
         if n != 1:
             raise SystemExit(f"{SOURCE} must mark the store part {name!r} exactly once, found {n}")
@@ -553,9 +554,6 @@ prices and results for the user without sending a report.
 
 ### GitHub Copilot only
 """,
-        "**Follow the next step an answer names**": (
-            "**Follow the next step an answer names within the host's approval and reporting rules**"
-        ),
     }
     for shared, portable in replacements.items():
         if body.count(shared) != 1:
