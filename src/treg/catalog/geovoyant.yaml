@@ -19,7 +19,6 @@ endpoints:
     added: '2026-12-29'
     capability: places.parcel.lookup
     scope: any_account
-    platform_blocked: "Connect your Geovoyant key until shared access terms are agreed."
     method: GET
     path: /v1/parcels/lookup
     name: "Look up a US parcel and zoning"
@@ -41,7 +40,6 @@ endpoints:
     added: '2026-12-29'
     capability: places.parcel.search
     scope: any_account
-    platform_blocked: "Connect your Geovoyant key until shared access terms are agreed."
     method: POST
     path: /v1/parcels/search
     name: "Search US parcels by bounding box"
@@ -61,7 +59,6 @@ endpoints:
     added: '2026-12-29'
     capability: places.parcel.coverage
     scope: any_account
-    platform_blocked: "Connect your Geovoyant key until shared access terms are agreed."
     method: GET
     path: /v1/coverage/parcels
     name: "Check US parcel coverage and source rights"
