@@ -4,6 +4,7 @@ from fastapi import Request, Response
 from starlette.datastructures import MutableHeaders
 
 from ..application import affiliates
+from ..domain import referrals
 from ..domain.identity.promotions import campaign_code
 from ..infra import dub
 from .auth_helpers import _is_https
@@ -30,6 +31,11 @@ def _remember_referral(resp, request: Request, code: str) -> None:
     """
     resp.set_cookie(REFERRAL_COOKIE, code, httponly=True, samesite="lax",
                     secure=_is_https(request), max_age=REFERRAL_COOKIE_MAX_AGE)
+
+
+def _take_referral(request: Request) -> str:
+    """The parked referral code, revalidated: a cookie is attacker-supplied."""
+    return referrals.normalize_code((request.cookies.get(REFERRAL_COOKIE) or "").strip('"'))
 
 
 AFFILIATE_COOKIE = "treg_dub"
