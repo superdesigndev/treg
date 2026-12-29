@@ -29,6 +29,15 @@ async def _get(c: httpx.AsyncClient, url: str, **kw) -> dict:
     return r.json()
 
 
+async def _everyinfra(c, key):
+    d = await _get(c, "https://api.everyinfra.com/api/v1/account",
+                   headers={"Authorization": f"Bearer {key}"})
+    balance = d.get("balance") if isinstance(d, dict) else None
+    # EveryInfra includes both paid and bonus funds in total_usd.
+    total = balance.get("total_usd") if isinstance(balance, dict) else None
+    return {"value": _balance(total, "EveryInfra"), "unit": "USD", "note": ""}
+
+
 async def _orbisearch(c, key):
     d = await _get(c, "https://api.orbisearch.com/v1/credits",
                    headers={"X-API-Key": key})
@@ -1280,6 +1289,7 @@ async def _piapi(c, key):
 
 
 BALANCE_ROUTES = {
+    "everyinfra": _everyinfra,
     "orbisearch": _orbisearch,
     "airscale": _airscale,
     "dropcontact": _dropcontact,

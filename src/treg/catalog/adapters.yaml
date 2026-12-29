@@ -2790,6 +2790,13 @@ adapters:
     in:  {q: queryParams.keyword}
     const: {queryParams.contentType: ALL, queryParams.videoType: ALL, queryParams.sortType: COMPREHENSIVE, queryParams.page: "1"}
     out: {videos: data.content_list, has_more: data.pagination.has_more}
+  everyinfra.douyin.search.videos:
+    accepts: [[q]]
+    in: {q: body.keyword}
+    const: {body.page_token: ""}
+    max: {limit: 10}
+    out: {videos: results, next_cursor: next_page_token, has_more: pagination.has_more}
+    paging: {cursor: body.page_token}
   tikhub.douyin-douplus-search-video:
     accepts: [[q]]
     in:  {q: body.keyword}
@@ -2951,6 +2958,11 @@ adapters:
   # companies/people.search.count (filter DSLs), crypto.price.history (coin naming differs per vendor): not routed.
 
   # ---- batch 10 (2026-08-28) --------------------------------------------------------------------
+  everyinfra.douyin.video.detail:
+    accepts: [[video_id], [url]]
+    in_expr: {body.url: "coalesce(fmt('https://www.douyin.com/video/{}', video_id), url)"}
+    test_identity: {video_id: "7411423755882253618"}
+    out: {video: results}
   justoneapi.douyin-get-video-detail-v2:
     accepts: [[video_id]]
     in:  {video_id: queryParams.videoId}
@@ -2984,6 +2996,13 @@ adapters:
     in:  {url: queryParams.share_url}
     out: {video: data.aweme_detail}
 
+  everyinfra.douyin.video.comments:
+    accepts: [[video_id]]
+    in_expr: {body.url: "fmt('https://www.douyin.com/video/{}', video_id)"}
+    test_identity: {video_id: "7411423755882253618"}
+    max: {limit: 20}
+    out: {comments: results, count: count, next_cursor: next_page_token, has_more: pagination.has_more}
+    paging: {cursor: body.page_token}
   justoneapi.douyin-get-video-comment-v1:
     accepts: [[video_id]]
     in:  {video_id: queryParams.awemeId}
@@ -3151,6 +3170,11 @@ adapters:
     in:  {aid: queryParams.av_id, bvid: queryParams.bv_id}
     out: {comments: data.data.replies}
 
+  everyinfra.bilibili.search.videos:
+    accepts: [[q]]
+    in: {q: body.keyword}
+    max: {limit: 20}
+    out: {videos: results, count: count}
   justoneapi.bilibili-search-video-v2:
     accepts: [[q]]
     in:  {q: queryParams.keyword}

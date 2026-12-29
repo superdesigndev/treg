@@ -1,0 +1,26 @@
+{
+  "platform": "weibo",
+  "action": "search",
+  "count": 8,
+  "pagination": {
+    "page": 1,
+    "has_more": true,
+    "stop_reason": null
+  },
+  "next_page_token": "example-page-token",
+  "results": [
+    {
+      "id": "1000000000000000000",
+      "text": "Example post",
+      "posted_at": "2026-12-29T01:00:00+00:00",
+      "repost_count": 853,
+      "comment_count": 456,
+      "like_count": 5103,
+      "is_repost": false,
+      "author_follower_count": 338000,
+      "author_following_count": 13,
+      "author_verified": true,
+      "platform": "weibo"
+    }
+  ]
+}

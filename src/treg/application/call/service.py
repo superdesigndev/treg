@@ -806,6 +806,20 @@ def stored_answer_for_caller(provider: str | None, endpoint_id: str | None, body
     return answer_for_caller(endpoint_id, body, keep_reported_charge) if metered else body
 
 
+def _without_private_error(
+    mk: MarketplaceCall, response: UpstreamResponse, body: bytes,
+) -> tuple[UpstreamResponse, bytes]:
+    """Drop private account fields before recording error evidence or relaying a shared-key error."""
+    endpoint = catalog_store.load().by_id.get(mk.endpoint_id or "")
+    if not endpoint or not endpoint.get("provider_cost"):
+        return response, body
+    identity = _decompress_for_scan(body, _response_header(response, "content-encoding") or "")
+    if identity is None:
+        return response, body
+    public = reported_charge.without_private(endpoint, identity)
+    return (response, body) if public is identity else (_with_body(response, public), public)
+
+
 def _without_reported_charge(
     request: _ApplicationRequest, mk: MarketplaceCall, response: UpstreamResponse, body: bytes,
 ) -> tuple[UpstreamResponse, bytes]:
@@ -2951,6 +2965,7 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
         # only place it exists: nothing downstream keeps the body.
         err_request = err_response = None
         if response.status >= 400 or account_out_2xx:
+            response, body = _without_private_error(mk, response, body)
             _renderings = _safe_secret_renderings(tool, secrets)
             if _renderings is None:
                 err_request = err_response = _ERROR_MASKING_FAILED
@@ -3155,6 +3170,8 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
     # still take the untouched streaming path.
     err_request = err_response = None
     if response.status >= 400:
+        if mk is not None and mk.free_owned_poll:
+            response, body = _without_private_error(mk, response, body)
         _renderings = _safe_secret_renderings(tool, secrets)
         if _renderings is None:
             err_request = err_response = _ERROR_MASKING_FAILED
