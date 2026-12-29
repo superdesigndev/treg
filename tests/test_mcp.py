@@ -4293,6 +4293,29 @@ async def test_routed_call_template_preserves_parameter_recovery(call_with_route
     assert f"catalog_get(endpoint_id={routed!r})" in result["suggestion"]
 
 
+async def test_recovery_call_template_preserves_max_cost_usd(call_with_routed_reply):
+    """The caller's max_cost_usd must carry into the suggested retry template (issue #3263)."""
+    import httpx
+
+    endpoint_id = "tomba.people.email.find"
+    response = httpx.Response(
+        400,
+        json={"detail": {"error": "catalog_parameter_invalid", "parameter": "queryParams.domain"}},
+        headers={"X-Treg-Error": "1"},
+    )
+
+    result = await call_with_routed_reply(
+        response,
+        endpoint_id=endpoint_id,
+        params={"full_name": "Taylor Example"},
+        max_cost_usd=0.005,
+    )
+
+    assert "call_template" in result
+    args = json.loads(result["call_template"])
+    assert args.get("max_cost_usd") == 0.005, "max_cost_usd missing from recovery template"
+
+
 @pytest.mark.parametrize(("endpoint_id", "routed", "params", "expected"), [
     ("bravesearch.web.search", "treg.web.search", {"q": "python", "count": 3}, {"q": "python", "limit": 3}),
     ("fetchinio.linkedin.user.profile", "treg.linkedin.user.profile",

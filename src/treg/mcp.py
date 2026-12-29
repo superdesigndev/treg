@@ -4150,7 +4150,7 @@ async def _call_impl(endpoint_id: str, params: dict | list | None = None,
                     "reason": None if rendered else (reason or "error"),
                 }, source="mcp", team_slug=slug, host=None if ctx else ("", ""))
     _call_refusal_guidance(out, reply, ep)
-    recovery = _call_recovery_guidance(out, r, ep, variant=asked_variant)
+    recovery = _call_recovery_guidance(out, r, ep, variant=asked_variant, max_cost_usd=max_cost_usd)
     if recovery is not None and ep is not None:
         error_code, slot_kind, has_reason = recovery
         try:
@@ -4858,7 +4858,8 @@ def _call_alternatives_guidance(out: dict[str, Any], r: httpx.Response, ep: dict
         return
 
 
-def _recovery_call_template(ep: dict[str, Any], slot_kind: str | None, *, variant: str | None = None) -> str | None:
+def _recovery_call_template(ep: dict[str, Any], slot_kind: str | None, *, variant: str | None = None,
+                            max_cost_usd: float | None = None) -> str | None:
     if ep.get("team_label") or ep.get("caller_email") or slot_kind == "headers":
         return None
     try:
@@ -4866,6 +4867,8 @@ def _recovery_call_template(ep: dict[str, Any], slot_kind: str | None, *, varian
         args = json.loads(template)
     except (AttributeError, KeyError, TypeError, ValueError):
         return None
+    if max_cost_usd is not None:
+        args["max_cost_usd"] = max_cost_usd
     if not isinstance(args, dict):
         return None
     required_headers = _required_header_names(ep)
@@ -4883,6 +4886,8 @@ def _recovery_call_template(ep: dict[str, Any], slot_kind: str | None, *, varian
     has_body_slot = any(k in args for k in ("body", "form", "uploads")) or (not reads_query and "params" in args)
     if slot_kind == "body" and has_body_decl and not has_body_slot:
         return None
+    if max_cost_usd is not None:
+        return json.dumps(args, separators=(",", ":"), ensure_ascii=False)
     return template
 
 
@@ -5062,7 +5067,8 @@ def _recovery_rule(error_code: str, detail: str | dict) -> str:
 
 
 def _call_recovery_guidance(out: dict[str, Any], r: httpx.Response, ep: dict | None,
-                            *, variant: str | None = None) -> tuple[str, str, bool] | None:
+                            *, variant: str | None = None,
+                            max_cost_usd: float | None = None) -> tuple[str, str, bool] | None:
     if (r.status_code not in (400, 402) or out.get("whose_error") != "treg"
             or r.headers.get("X-Treg-Idempotent-Replay")):
         return
@@ -5093,7 +5099,7 @@ def _call_recovery_guidance(out: dict[str, Any], r: httpx.Response, ep: dict | N
         slot_kind, reason = _parameter_guidance(ep, detail, parts)
     except Exception:  # noqa: BLE001 - guidance must preserve the relayed answer
         return
-    if (template := _recovery_call_template(ep, slot_kind, variant=variant)):
+    if (template := _recovery_call_template(ep, slot_kind, variant=variant, max_cost_usd=max_cost_usd)):
         out["call_template"] = template
         hint = "Keep your original input values. Use `call_template` for the retry arguments."
     else:
