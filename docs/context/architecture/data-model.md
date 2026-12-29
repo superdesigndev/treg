@@ -617,7 +617,7 @@ transaction that writes, after it read the calls: asked before, the table could 
   they really cover, and `/admin/archive` its `hits_since`.
 
 "Connected" and the last call before an account deletion fall back to `CallUsageDay`. Some readers
-only see less for a while: an Arena or Web Arena cursor that starts over (30 days) and the weeks of
+only see less for a while: a Web Arena cursor that starts over (30 days) and the weeks of
 a newly approved Showcase app (4; not where its job reads old calls, [showcase](showcase.md)) are short until that many days have passed. A new reader of a long
 window belongs on a rollup.
 

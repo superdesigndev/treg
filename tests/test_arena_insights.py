@@ -1,4 +1,5 @@
 """Synthetic database evidence only; no production metrics or network calls."""
+import hashlib
 import json
 from datetime import timedelta
 
@@ -142,11 +143,13 @@ async def test_a_body_the_object_store_lacks_is_read_under_the_statement_limit(c
 
 async def test_the_page_serves_the_latest_complete_publication(clients):
     assert (await service.public_snapshot(session_maker))["status"] == "warming"
+    # The id the retired collector gave its own rules version: a newer publication wins over it.
+    former = hashlib.sha256(json.dumps(["2", "2"]).encode()).hexdigest()
     ready = {"version": 2, "status": "ready", "updated_at": "2026-01-02T00:00:00Z", "rows": [{"hits": 1}]}
     async with session_maker() as db:
         for ident, payload in {
             "latest": ready,
-            "older": {**ready, "updated_at": "2026-01-01T00:00:00Z", "rows": []},
+            former: {**ready, "updated_at": "2026-01-01T00:00:00Z", "rows": []},
             "incompatible": {**ready, "version": 1, "updated_at": "2099-01-01T00:00:00Z"},
             "unfinished": service._empty(now()),
             "blank": {},

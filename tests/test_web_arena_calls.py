@@ -1,5 +1,7 @@
 """Traffic observations must count provider work once and preserve unknown outcomes."""
+import json
 from datetime import timedelta
+from types import SimpleNamespace
 
 import pytest
 from sqlmodel import select
@@ -180,21 +182,22 @@ async def test_a_days_duration_sum_can_pass_32_bits(clients):
 
 
 @pytest.mark.parametrize("enabled,seeded,runs", [(True, False, True), (False, True, True), (False, False, False)])
-async def test_the_collect_command_runs_where_web_arena_is_on_or_seeded(clients, monkeypatch, enabled, seeded, runs):
+async def test_the_collect_command_runs_where_web_arena_is_on_or_seeded(clients, monkeypatch, capsys, enabled, seeded, runs):
     from treg import worker
     from treg.application import web_arena
-    ran = []
-
-    async def step(name, value=None):
-        ran.append(name)
-        return value
-
-    async def is_seeded():
-        return seeded
-
     monkeypatch.setattr(web_arena, "enabled", lambda: enabled)
-    monkeypatch.setattr(web_arena_calls, "seeded", is_seeded)
-    monkeypatch.setattr(web_arena_calls, "collect", lambda: step("collect"))
-    monkeypatch.setattr(web_arena_publications, "refresh_live_if_due", lambda: step("refresh"))
-    assert await worker._web_arena_collect(None) == 0
-    assert ran == (["collect", "refresh"] if runs else [])
+    if seeded:
+        async with session_maker() as db:
+            db.add(WebArenaCallCursor(id=web_arena_calls.CURSOR_ID, call_id=-1, updated_at=utcnow_naive(),
+                                      observed_since=utcnow_naive()))
+            await db.commit()
+    await _call(hit=True)
+    monkeypatch.setattr(worker, "_run_command", lambda args: args)
+    monkeypatch.setattr(worker, "asyncio", SimpleNamespace(run=lambda args: args))
+    args = worker.main(["web-arena", "collect"])
+    assert await args.fn(args) == 0
+    printed = json.loads(capsys.readouterr().out)
+    async with session_maker() as db:
+        stored = (await db.execute(select(WebArenaCallDayStat))).scalars().all()
+    assert len(stored) == int(runs)
+    assert set(printed) == ({"web_arena_calls", "web_arena"} if runs else set())
