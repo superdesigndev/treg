@@ -4032,11 +4032,16 @@ endpoints:
   summary: Retrieves JD.com product details for a known item ID.
   docs_url: https://docs.justoneapi.com/en/api/jdcom/product-details-v3
   price:
-    value: '0.25'
+    value: '0.4'
     currency: CNY
     per: 1
     unit: call
     note: billed only on success (code 0); errors free
+  provenance:
+    source: rate_card_api
+    source_url: https://dashboard.justoneapi.com/en/dashboard/pricing
+    checked: '2026-12-29'
+    confidence: documented
   input:
     queryParams:
       itemId:
@@ -5630,7 +5635,17 @@ endpoints:
   name: "Taobao and Tmall product details by item id (async task)"
   summary: Access the asynchronous Taobao and Tmall product detail workflow from the Just One API dashboard Task Management page.
   docs_url: https://docs.justoneapi.com/en/api/taobao-and-tmall/product-details-v2
-  price: {value: '0.5', currency: CNY, per: 1, unit: call, note: billed only on success (code 0); errors free}
+  price:
+    value: '0.15'
+    currency: CNY
+    per: 1
+    unit: call
+    note: billed only on success (code 0); errors free
+  provenance:
+    source: rate_card_api
+    source_url: https://dashboard.justoneapi.com/en/dashboard/pricing
+    checked: '2026-12-29'
+    confidence: documented
   input:
     queryParams:
       itemId:
@@ -5724,18 +5739,19 @@ endpoints:
   method: GET
   path: /api/taobao/get-item-sale/v1
   price:
-    value: null
+    value: '0.15'
     currency: CNY
+    per: 1
     unit: call
-    note: 'UNPRICED and unmeasurable from here. JustOneAPI publishes no rate-card API (the other rates came from a dashboard price export), exposes no balance endpoint, and returns no billing field in its responses — so a per-call price cannot be observed the way DataForSEO and Lusha were. The route is DEPRECATED upstream but still answers (400 for missing params, not 404), and it is the only endpoint in the catalog for this platform, so it is kept rather than dropped. To price it: re-export the JustOneAPI dashboard price list'
+    note: billed only on success (code 0); errors free
   provenance:
-    source: inferred
-    source_url: https://www.justoneapi.com/
-    checked: '2026-08-07'
-    confidence: unknown
+    source: rate_card_api
+    source_url: https://dashboard.justoneapi.com/en/dashboard/pricing
+    checked: '2026-12-29'
+    confidence: documented
   name: "Taobao product 30-day sales count by item id"
   summary: Retrieves the 30-day sales count for a Taobao or Tmall product by item ID.
-  docs_url: https://docs.justoneapi.com/en/api/taobao-and-tmall/product-sales-v1-deprecated
+  docs_url: https://docs.justoneapi.com/en/api/taobao-and-tmall/product-sales-v1
   input:
     queryParams:
       itemId:
@@ -5745,7 +5761,7 @@ endpoints:
   test_request:
     queryParams:
       itemId: '522900342691'
-  unverified: provider answers code 600 NO PERMISSION — this API is not enabled for the account used on 2026-07-28
+  unverified: The last live check returned code 600 (no permission). The current rate card lists this route as allowed.
 - id: justoneapi.taobao-get-shop-item-list-v1
   capability: taobao.shop.items
   method: GET
