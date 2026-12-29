@@ -234,3 +234,23 @@ func TestRepeatedHintsHeadersBecomeTheLastOneTyped(t *testing.T) {
 		}
 	}
 }
+
+func TestAHeaderIsSentOnceWhateverItsCase(t *testing.T) {
+	for _, c := range []struct {
+		flags      []string
+		name, want string
+	}{
+		{[]string{"--data", `{"a":1}`, "-H", "Content-Type: application/merge-patch+json"}, "Content-Type", "application/merge-patch+json"},
+		{[]string{"-H", "x-custom: 1", "-H", "X-Custom: 2"}, "X-Custom", "2"},
+		{[]string{"-H", "X-CUSTOM: 1", "-H", "x-custom: 2"}, "X-Custom", "2"},
+		{[]string{"--upload", "field=value", "-H", "Content-Type: application/json"}, "Content-Type", "multipart/form-data; boundary="},
+	} {
+		argv := append([]string{"call", "example.search"}, c.flags...)
+		srv, calls := hintsRegistry(t)
+		t.Setenv("TREG_TOKEN", "tok-a")
+		queuedEvent(t, srv.URL, 0, argv...)
+		if got := (*calls)[0].Values(c.name); len(got) != 1 || !strings.HasPrefix(got[0], c.want) {
+			t.Errorf("%v sent %s %q, want one %q", argv, c.name, got, c.want)
+		}
+	}
+}

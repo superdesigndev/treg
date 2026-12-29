@@ -113,6 +113,10 @@ func (e *Env) call(target, path string, f callFlags) error {
 			header = replaceHintsHeader(header, strings.TrimSpace(value))
 			continue
 		}
+		if len(f.upload) > 0 && strings.EqualFold(name, "Content-Type") {
+			// The multipart type names the body's boundary, so it wins here as it does over --content-type.
+			continue
+		}
 		header = setHeader(header, name, strings.TrimSpace(value))
 	}
 	rest := strings.TrimRight(target, "/")
@@ -156,12 +160,11 @@ func replaceHintsHeader(h [][2]string, value string) [][2]string {
 	return append(out, [2]string{"X-Treg-Hints", value})
 }
 
-// setHeader replaces a header of the same name (case-insensitively), as a Python dict keyed by
-// the typed name would only for an exact match; the later value wins either way.
+// setHeader replaces a header of the same name (case-insensitively); the later spelling and value win.
 func setHeader(h [][2]string, name, value string) [][2]string {
 	for i := range h {
-		if h[i][0] == name {
-			h[i][1] = value
+		if strings.EqualFold(h[i][0], name) {
+			h[i] = [2]string{name, value}
 			return h
 		}
 	}
