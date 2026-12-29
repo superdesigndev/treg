@@ -4691,6 +4691,9 @@ def _free_handoff_guidance(out: dict[str, Any], r: httpx.Response, ep: dict | No
                            tool: str, token: str, slug: str | None) -> None:
     if not (kind := _free_stop_kind(out, r)):
         return
+    routed = ep is not None and ep.get("kind") == "routed"
+    if r.is_success and not routed:
+        return  # only a route stops early; a provider's own copy of the header is not treg's word
     arm = output_experiments.arms(token).get("mcp_free_handoff")
     if not arm:
         return
@@ -4699,13 +4702,19 @@ def _free_handoff_guidance(out: dict[str, Any], r: httpx.Response, ep: dict | No
             stop = "Do not retry this :free endpoint before reset."
         elif kind == "team":
             stop = "Do not retry any sponsored :free tool before reset. $0 tools still run."
-        else:
+        elif r.is_success:
             stop = 'Free coverage stopped before a more expensive provider. This does not mean "no match".'
-        retry = "If approved, retry without :free. Use paid_retry if supplied, including any X-Treg-Route-Exclude header."
+        else:
+            stop = ("This request costs more than a free call covers, so nothing ran. "
+                    "If the message suggests fewer results, try that with :free first.")
+        # Only a route that already asked someone has providers to skip.
+        retry = "If approved, retry without :free" + (
+            ", with the paid_retry headers (X-Treg-Route-Exclude) to skip providers already asked." if r.is_success else ".")
+        if routed:
+            retry += f" A plain routed ID runs {call_variant.NAMES[call_variant.DEFAULT_ROUTE]}."
         ceiling = ("max_cost_usd" if tool == "call" else
                    "X-Treg-Route-Max-Cost in headers (max_cost_usd on call)")
         _add_hint(out, f"{stop} To continue now, ask the user once for approval. {retry} "
-                       f"A plain routed ID runs {call_variant.NAMES[call_variant.DEFAULT_ROUTE]}. "
                        f"Pass {ceiling} to cap spend. Existing balance or credit is used first.")
     _capture_mcp_event("mcp_free_handoff_evaluated", token, {
         "arm": arm, "stop_kind": kind, "tool": tool,

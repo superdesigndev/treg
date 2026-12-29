@@ -303,8 +303,10 @@ differences, and the paid path is untouched:
   An answer already in hand is kept. A miss with a refusal carries
   `X-Treg-Route-Stopped: free_call_limit` and the same choice of refusal's `message`, `retry_after_s`
   and `limit_scope` in `_treg` when present. Only a 429 with `endpoint`, `team` or a legacy
-  unspecified scope offers `paid_retry` on that miss. A child dearer than its pool's
-  `call_max_micro` ends the walk instead, in the route's own order: when a provider asked before it
+  unspecified scope offers `paid_retry` on that miss. A `concurrency` refusal takes precedence over a
+  later `call_max_micro` stop on a miss so a busy free provider still asks the caller to wait rather
+  than pay. A child dearer than its pool's
+  `call_max_micro` otherwise ends the walk, in the route's own order: when a provider asked before it
   answered a miss, the call is that miss with `stopped_before`, `paid_retry` (the routed endpoint and
   an `X-Treg-Route-Exclude` naming the providers asked) and `message` in `_treg`, and
   `X-Treg-Route-Stopped: free_call_max`. The cap gives a 400 `sponsored_over_cap` only when every

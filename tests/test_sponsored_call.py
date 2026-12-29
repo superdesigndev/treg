@@ -541,6 +541,8 @@ async def test_a_request_dearer_than_the_pool_covers_is_refused_before_the_spons
 @pytest.mark.parametrize(("cost", "fits"), [
     ({"type": "per_result", "value": 0.0004}, True),
     ({"type": "per_result", "value": 0.01}, True),
+    ({"type": "per_result", "value": 0.001, "call_fee": 0.009}, True),
+    ({"type": "per_result", "value": 0.001, "call_fee": 0.01}, False),
     ({"type": "per_result", "value": 0.025}, False),
     ({"type": "per_result", "value": 0.025, "per": 25}, False),
     ({"type": "per_call", "value": 0.001}, False),

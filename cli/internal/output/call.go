@@ -98,7 +98,7 @@ func envelope(r *api.Response, ctype string) callEnvelope {
 			m.Set("retry_after_seconds", wait)
 		}
 	}
-	if stop := h.Get("X-Treg-Route-Stopped"); stop != "" {
+	if stop := h.Get("X-Treg-Route-Stopped"); stop != "" && strings.HasPrefix(h.Get("X-Treg-Call-Id"), "sf1_") {
 		m.Set("route_stopped", stop)
 		if r.Status == 200 {
 			if _, wait := routeStop(r.Body); wait > 0 {
@@ -253,7 +253,9 @@ func IsHold(h http.Header) bool {
 }
 
 func (p *Printer) callGuidance(r *api.Response) {
-	if stop := r.Header.Get("X-Treg-Route-Stopped"); r.Status == 200 && (stop == "free_call_max" || stop == "free_call_limit") {
+	// Only a sponsored call stops this way: on any other, the header and `_treg.message` are the upstream's words.
+	if stop := r.Header.Get("X-Treg-Route-Stopped"); r.Status == 200 && strings.HasPrefix(r.Header.Get("X-Treg-Call-Id"), "sf1_") &&
+		(stop == "free_call_max" || stop == "free_call_limit") {
 		message, _ := routeStop(r.Body)
 		message = strings.Join(strings.Fields(message), " ")
 		if message == "" {
