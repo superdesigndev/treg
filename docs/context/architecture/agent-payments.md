@@ -393,7 +393,8 @@ rails (an import-linter contract keeps `mpp` there, and the `x402` SDK out of `t
   EIP-3009 signature does not cover the payout address, so it is whatever the first settle of
   that payment named, possibly the payer's own. The signed payment is therefore a bearer
   credential: whoever holds it before treg settles it can have it paid out elsewhere, and the
-  buyer then pays for no call. treg must never log or return one. Tempo then refuses a settle with other terms
+  buyer then pays for no call. The payment path must never log, relay or return one; a request that
+  also carries a treg credential is not on that path, and relays the header like any other. Tempo then refuses a settle with other terms
   (`payment_conflict`, naming the Base transaction) and keeps the first record. So a `success`
   that names a Base transaction credits the payer only after `GET /settlements/{transaction}`, Tempo's stored record (it exists as soon as
   the settle returns), pays the whole amount out to treg's settlement address with no fee. The payout
@@ -402,9 +403,10 @@ rails (an import-linter contract keeps `mpp` there, and the `x402` SDK out of `t
   `failed`, or one with a fee, gives no credit and leaves the row `settling` (it shows in `stuck`,
   for treg and Tempo to settle by hand). No readable record, or a failure that names a
   transaction (`payment_conflict` included: it does not show the earlier settle succeeded), is
-  `settlement_unknown`: the call answers `payment_outcome_unknown`, and the reconciler credits it
-  only once the record is `confirmed` with those same terms. treg's own retry with the same terms
-  answers `success`. This holds in `wallet` and `stripe` settlement. The same record, once
+  `settlement_unknown`: the call answers `payment_outcome_unknown`, and the reconciler settles
+  the kept payment again. treg's own retry with the same terms answers `success`, and is credited
+  on the same record check as a first settle; a retry that fails and names a transaction is
+  credited only once the record is `confirmed` with those same terms. This holds in `wallet` and `stripe` settlement. The same record, once
   `confirmed`, gives the Tempo payout transaction Stripe records, and `stripe_network` is `tempo`.
 
 treg holds no private key for either rail: it broadcasts the client's signed transaction or asks
