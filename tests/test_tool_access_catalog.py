@@ -660,6 +660,59 @@ async def test_vendor_path_platform_replay_requires_catalog_grant_after_late_own
     assert allowed.status_code == 200 and allowed.json() == first.json()
 
 
+async def test_hub_replay_preserves_platform_serving_tier_after_late_own_tool(env):
+    await _publish_hub_tool(env)
+    await _set(env, [EP])
+    headers = {"Idempotency-Key": "hub-late-tool-1"}
+    first = await env.member.post(f"/call/{env.hub_tool}", json=NAME, headers=headers)
+    assert first.status_code == 200, first.text
+
+    # Registering an own Hunter tool and revoking EP must not replay the saved platform-tier hub run.
+    await _register(env, name="hunter", base="https://api.hunter.io/v2")
+    await _set(env, ["hunter"])
+    revoked = await env.member.post(f"/call/{env.hub_tool}", json=NAME, headers=headers)
+    assert revoked.status_code == 403 and revoked.headers.get("x-treg-error-code") == "tool_access_denied"
+
+
+async def test_hub_replay_retains_path_params_for_path_scoped_own_tool(env):
+    await _register(env, name="discord-board", base="https://boards-api.greenhouse.io/v1/boards/discord")
+    manifest = {
+        "name": "board-jobs",
+        "summary": "List jobs on a Greenhouse board.",
+        "inputs": {"board_token": {"type": "string", "example": "discord"}},
+        "uses": ["greenhouse.companies.jobs"],
+        "steps": [
+            {"name": "jobs", "call": "greenhouse.companies.jobs",
+             "input": {"board_token": "$input.board_token"}},
+        ],
+        "output": {"jobs": "$jobs"},
+        "price_usd": 0.01,
+    }
+    r = await env.owner.post("/hub/tools", json={
+        "manifest": manifest, "readme": "x",
+        "check": {"inputs": {"board_token": "discord"}, "fields": ["jobs"]},
+    })
+    assert r.status_code in (200, 201), r.text
+    tool_id = r.json()["tool_id"]
+    from treg.models import HubTool
+    async with session_maker() as db:
+        await db.execute(update(HubTool).where(HubTool.tool_id == tool_id).values(status="live"))
+        await db.commit()
+
+    await _set(env, ["discord-board"])
+    headers = {"Idempotency-Key": "hub-path-scoped-1"}
+    first = await env.member.post(f"/call/{tool_id}", json={"board_token": "discord"}, headers=headers)
+    assert first.status_code == 200, first.text
+    assert all("path_params" not in step for step in first.json().get("trace", []))
+
+    replay = await env.member.post(f"/call/{tool_id}", json={"board_token": "discord"}, headers=headers)
+    assert replay.status_code == 200 and replay.json()["run_id"] == first.json()["run_id"]
+
+    await _set(env, [])
+    revoked = await env.member.post(f"/call/{tool_id}", json={"board_token": "discord"}, headers=headers)
+    assert revoked.status_code == 403 and revoked.headers.get("x-treg-error-code") == "tool_access_denied"
+
+
 async def test_routed_pending_kept_replay_rechecks_kept_contributor(env):
     headers = {"Idempotency-Key": "pending-kept-1"}
     await _set(env, [EP, OTHER])

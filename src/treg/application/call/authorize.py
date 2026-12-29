@@ -181,10 +181,14 @@ def _routed_contributors(meta: dict) -> list[str]:
     return seen
 
 
-async def _hub_executed_targets(db, hub_row, caller: Caller, doc: dict) -> list[str] | None:
-    """Step calls actually executed in a saved hub run, or None to fall back to `manifest.uses`."""
+async def _hub_executed_steps(db, hub_row, caller: Caller, doc: dict) -> list[tuple[str, bool, tuple[tuple[str, str], ...]]] | None:
+    """Executed `(call, metered, path_params)` tuples from a saved hub run, or None to fall back."""
     detail = doc.get("detail") if isinstance(doc.get("detail"), dict) else {}
     run_id = doc.get("run_id") or detail.get("run_id")
+
+    def _entry_metered(entry: dict) -> bool:
+        return entry.get("key") == "treg" or int(entry.get("cost_micro") or 0) > 0
+
     if isinstance(run_id, str) and run_id:
         run_trace = (await db.execute(
             select(HubRun.trace).where(
@@ -195,12 +199,19 @@ async def _hub_executed_targets(db, hub_row, caller: Caller, doc: dict) -> list[
             )
         )).scalar_one_or_none()
         if isinstance(run_trace, list):
-            return list(dict.fromkeys(
-                entry["call"] for entry in run_trace
-                if isinstance(entry, dict)
-                and entry.get("outcome") not in ("skipped", "charged")
-                and isinstance(entry.get("call"), str) and entry["call"]
-            ))
+            seen: list[tuple[str, bool, tuple[tuple[str, str], ...]]] = []
+            for entry in run_trace:
+                if (not isinstance(entry, dict)
+                        or entry.get("outcome") in ("skipped", "charged")
+                        or not isinstance(entry.get("call"), str) or not entry["call"]):
+                    continue
+                raw_params = entry.get("path_params")
+                params = (tuple(sorted((str(k), str(v)) for k, v in raw_params.items()))
+                          if isinstance(raw_params, dict) else ())
+                item = (entry["call"], _entry_metered(entry), params)
+                if item not in seen:
+                    seen.append(item)
+            return seen
     public_trace = doc.get("trace") if isinstance(doc.get("trace"), list) else detail.get("trace")
     steps = (hub_row.manifest or {}).get("steps")
     if isinstance(public_trace, list) and isinstance(steps, list):
@@ -208,21 +219,22 @@ async def _hub_executed_targets(db, hub_row, caller: Caller, doc: dict) -> list[
             s["name"]: s["call"] for s in steps
             if isinstance(s, dict) and isinstance(s.get("name"), str) and isinstance(s.get("call"), str)
         }
-        executed: list[str] = []
+        executed: list[tuple[str, bool, tuple[tuple[str, str], ...]]] = []
         for entry in public_trace:
             if not isinstance(entry, dict) or entry.get("outcome") in ("skipped", "charged"):
                 continue
             call = by_name.get(entry.get("name"))
             if not call:
                 return None
-            if call not in executed:
-                executed.append(call)
+            item = (call, _entry_metered(entry), ())
+            if item not in executed:
+                executed.append(item)
         return executed
     return None
 
 
 async def _check_hub_saved_access(caller: Caller, db, rest: str, *, end_user: bool,
-                                  replay: bytes = b"") -> bool:
+                                  replay: bytes = b"", replay_metered: bool = False) -> bool:
     """Recheck the hub version that produced a saved replay; False if `rest` is not a hub tool."""
     from .. import hub as hub_app
 
@@ -249,13 +261,15 @@ async def _check_hub_saved_access(caller: Caller, db, rest: str, *, end_user: bo
         return False
     uses = list((hub_row.manifest or {}).get("uses") or ())
     own_tools = {u for u in uses if "." not in u}
-    executed = await _hub_executed_targets(db, hub_row, caller, doc) if doc is not None else None
-    for step_call in (uses if executed is None else executed):
+    executed = await _hub_executed_steps(db, hub_row, caller, doc) if doc is not None else None
+    steps_to_check = [(u, replay_metered, ()) for u in uses] if executed is None else executed
+    for step_call, step_metered, step_query in steps_to_check:
         step_target = step_call.split("/", 1)[0]
         if step_target in own_tools and hub_row.org_id != caller.org_id:
             continue
         await check_saved_access(
-            caller, db, step_call, catalog_only=False, end_user=end_user, _allow_hub=False)
+            caller, db, step_call, catalog_only=False, query=step_query, end_user=end_user,
+            replay_metered=step_metered, _allow_hub=False)
     return True
 
 
@@ -288,7 +302,8 @@ async def check_saved_access(caller: Caller, db, rest: str, *, catalog_only: boo
                 query = query + path_params
         if ep is None:
             if (not catalog_only and _allow_hub
-                    and await _check_hub_saved_access(caller, db, rest, end_user=end_user, replay=replay)):
+                    and await _check_hub_saved_access(
+                        caller, db, rest, end_user=end_user, replay=replay, replay_metered=replay_metered)):
                 return
             if own_checked:
                 return
