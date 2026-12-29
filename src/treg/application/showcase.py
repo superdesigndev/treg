@@ -641,6 +641,22 @@ async def _locked_cursor(db: AsyncSession, source: Source) -> ShowcaseCursor:
                              .with_for_update().execution_options(populate_existing=True))).scalar_one()
 
 
+async def _add_calls(db: AsyncSession, source: Source, calls, domains: dict[str, str]) -> None:
+    """Add calls, as `rules.fold_calls` takes them, to the source's week rows. The caller holds its cursor."""
+    org_id, key_id = source
+    for start, delta in rules.fold_calls(calls, lambda e: domains.get(e, "other")).items():
+        key = start.isoformat()
+        week = await db.get(ShowcaseWeek, (org_id, key_id, key))
+        if week is None:
+            week = ShowcaseWeek(org_id=org_id, api_key_id=key_id, week_start=key)
+            db.add(week)
+        merged = rules.add_to_week({"calls": week.calls, "active_days": week.active_days,
+                                    "providers": week.providers, "categories": week.categories}, delta)
+        week.calls, week.active_days = merged["calls"], merged["active_days"]
+        week.providers, week.categories = merged["providers"], merged["categories"]
+        week.computed_at = utcnow_naive()
+
+
 async def _fold_batch(db: AsyncSession, source: Source, *, since: date, young: datetime, limit: int,
                       domains: dict[str, str], first: bool) -> tuple[int, bool]:
     """Add the source's next `limit` calls after its cursor to its week rows and move the cursor, in
@@ -665,17 +681,7 @@ async def _fold_batch(db: AsyncSession, source: Source, *, since: date, young: d
         # Refused calls never reached a provider, so they are not activity.
         if refused_by is None and at.date() >= since:
             counted.append((at, provider, endpoint_id))
-    for start, delta in rules.fold_calls(counted, lambda e: domains.get(e, "other")).items():
-        key = start.isoformat()
-        week = await db.get(ShowcaseWeek, (org_id, key_id, key))
-        if week is None:
-            week = ShowcaseWeek(org_id=org_id, api_key_id=key_id, week_start=key)
-            db.add(week)
-        merged = rules.add_to_week({"calls": week.calls, "active_days": week.active_days,
-                                    "providers": week.providers, "categories": week.categories}, delta)
-        week.calls, week.active_days = merged["calls"], merged["active_days"]
-        week.providers, week.categories = merged["providers"], merged["categories"]
-        week.computed_at = utcnow_naive()
+    await _add_calls(db, source, counted, domains)
     cursor.through_id, cursor.updated_at = through, utcnow_naive()
     return read, waiting or len(rows) < limit
 
