@@ -690,3 +690,14 @@ async def test_mcp_refuses_a_sponsored_call_without_reading_the_caller(monkeypat
     mark = await mcp.mark(SF, "bounced", [], None)
     assert review["detail"] == mark["detail"]
     assert review["detail"].startswith("Sponsored calls (call ids starting sf1_) cannot be reviewed")
+
+
+async def test_large_sponsored_answer_does_not_suggest_call_result():
+    """A sponsored call's answer has no stored record, so call_result cannot find it. The large-answer
+    hint must not suggest call_result for a sponsored call id (#3261)."""
+    large_body = {"data": "x" * 120_000}
+    out = {"call_id": SF, "body": large_body}
+    response = httpx.Response(200, json=large_body, headers={"X-Treg-Call-Id": SF})
+    ctx = SimpleNamespace(headers={"user-agent": "openai-mcp/1"})
+    mcp._large_answer_hint(out, response, ctx)
+    assert "hint" not in out or "call_result" not in out.get("hint", "")
