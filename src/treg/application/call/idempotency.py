@@ -284,11 +284,12 @@ async def _replay_idempotent(key: str, fingerprint: str, caller: Caller,
     # bytes. Not read here: this runs
     # inside the request's session, and the read can go to object storage.
     trimmed = row.response_body is None and bool(row.archive_content_hash)
-    elsewhere = trimmed or bool(row.response_object)
+    # A body wins over the object's name: a build that does not know the column erases by body alone.
+    object_name = row.response_object if row.response_body is None else None
     return IdempotentReplay(
         body=row.response_body or b"",
-        answer_copy=row.response_body is None and not elsewhere and 200 <= row.response_status < 300,
-        object_name=row.response_object,
+        answer_copy=row.response_body is None and not trimmed and not object_name and 200 <= row.response_status < 300,
+        object_name=object_name,
         archive=(row.archive_key_hash or "", row.archive_content_hash or "") if trimmed else None,
         status_code=row.response_status,
         media_type=row.response_media_type or "application/json",
@@ -715,20 +716,23 @@ async def _store_idempotent(key: str, caller: Caller, *, status_code: int, body:
         body, status_code, media_type = _too_large_note(key, call_ref, charged_micro, len(body))
 
     async def _finish(object_name: str | None = None) -> None:
-        async def _write() -> None:
+        async def _write() -> int:
             async with session_maker() as db:
                 if not keep:
-                    await db.execute(delete(IdempotentCall).where(*owned))
+                    done = await db.execute(delete(IdempotentCall).where(*owned))
                 else:
-                    await db.execute(update(IdempotentCall).where(*owned).values(
+                    done = await db.execute(update(IdempotentCall).where(*owned).values(
                         status="done", response_status=status_code,
                         response_body=None if object_name else body, response_object=object_name,
                         response_media_type=media_type or "application/json",
                         charged_micro=charged_micro, route_variant=route_variant))
                 await db.commit()
+                return done.rowcount
 
         try:
-            await _with_pool_retry(_write)
+            if not await _with_pool_retry(_write) and object_name:
+                # The claim was erased or closed during the upload: nothing names this object.
+                await media.delete_objects(deque([object_name]))
         except Exception as exc:
             logging.getLogger("treg.idempotency").error(
                 "could not record idempotency key %s: %s", key, exc, exc_info=True)
@@ -1198,17 +1202,20 @@ async def erase_replays(db: AsyncSession, org_id: int, call_refs: list[str]) -> 
     """An erasure request (application/call_data_erasure.py), in `db` (no commit) -> rows changed,
     and the answers' objects for the caller to delete once it has committed.
 
-    A finished claim of the team's on one of `call_refs` keeps its money and its key, but its
+    A claim of the team's on one of `call_refs` keeps its money and its key, but its
     stored answer and archive pointer go and a retry gets a 410 saying so, the shape an abandoned
     claim gets: never an empty success, and never the archived answer the erasure removed."""
     if not call_refs:
         return 0, deque()
     body = json.dumps({"detail": ERASED_REPLAY_DETAIL}, separators=(",", ":")).encode()
-    finished = (IdempotentCall.org_id == org_id, IdempotentCall.call_ref.in_(call_refs),
-                IdempotentCall.status == "done")
-    objects = deque((await db.execute(select(IdempotentCall.response_object).where(
-        *finished, IdempotentCall.response_object.is_not(None)).with_for_update())).scalars())
-    result = await db.execute(update(IdempotentCall).where(*finished).values(response_status=410, response_body=body, response_media_type="application/json",
-             archive_key_hash=None, archive_content_hash=None, response_object=None
+    named = (IdempotentCall.org_id == org_id, IdempotentCall.call_ref.in_(call_refs))
+    # Every claim is locked, not only those with an object: one still being stored gets its name
+    # between this read and the update otherwise. A pending one is closed here, so its answer, when
+    # the upload ends, finds no claim to finish and deletes its object.
+    objects = deque(name for name in (await db.execute(
+        select(IdempotentCall.response_object).where(*named).with_for_update())).scalars() if name)
+    result = await db.execute(update(IdempotentCall).where(*named).values(
+        status="done", response_status=410, response_body=body, response_media_type="application/json",
+        archive_key_hash=None, archive_content_hash=None, response_object=None
     ).execution_options(synchronize_session=False))
     return int(result.rowcount or 0), objects

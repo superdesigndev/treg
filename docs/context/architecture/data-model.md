@@ -809,7 +809,9 @@ explicitly and the FK cascades as a backstop, so token revocation never 500s on 
 - A replay reads that object after its session closes and checks its hash: a missing or altered one
   answers 410 `idempotency_response_lost`; a store that does not answer, 503
   `idempotency_response_unavailable`, since a retry with the same key can still succeed. Each object
-  belongs to one row, so a call erasure deletes it at once. **Expired rows and deleted teams leave
+  belongs to one row, so a call erasure deletes it at once, and closes a claim whose upload is still
+  running so that the upload's own object is deleted when it ends. A delete the store refuses leaves
+  an object no row names to the lifecycle rule. **Expired rows and deleted teams leave
   theirs to the bucket's lifecycle rule: give it one that deletes `retry-answers/` after 2 days.**
 - The per-call expired-label sweep deletes at most `IDEMPOTENCY_SWEEP_BATCH` rows with
   `FOR UPDATE SKIP LOCKED`, so a member's concurrent calls never queue on each other.

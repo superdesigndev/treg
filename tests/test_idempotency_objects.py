@@ -149,6 +149,37 @@ async def test_an_erasure_deletes_the_object(clients, bucket):
     assert (await _get(clients, "other")).content == kept.content
 
 
+async def test_an_erasure_during_the_upload_leaves_nothing_to_replay(clients, bucket, monkeypatch):
+    gate, put = asyncio.Event(), bucket.put_named
+
+    async def slow(name, body):
+        await gate.wait()
+        await put(name, body)
+    monkeypatch.setattr(bucket, "put_named", slow)
+    first = await _get(clients)
+    org_id = (await clients.get("/orgs")).json()[0]["org_id"]
+    async with session_maker() as db:
+        erased, objects = await idempotency.erase_replays(db, org_id, [first.headers["X-Treg-Call-Id"]])
+        await db.commit()
+    assert erased == 1 and not objects
+    gate.set()
+    await idempotency.drain()
+    assert bucket.put_calls == 1 and not bucket.objects
+    gone = await _get(clients)
+    assert gone.status_code == 410 and gone.json()["detail"]["error"] == "erased"
+
+
+async def test_an_erasure_by_a_build_without_the_column_is_honoured(clients, bucket):
+    await _get(clients)
+    await idempotency.drain()
+    async with session_maker() as db:
+        row = (await db.execute(select(IdempotentCall))).scalar_one()
+        row.response_status, row.response_body = 410, b'{"detail":{"error":"erased"}}'
+        await db.commit()
+    gone = await _get(clients)
+    assert gone.status_code == 410 and gone.json()["detail"]["error"] == "erased"
+
+
 def test_startup_refuses_it_without_a_bucket(monkeypatch):
     monkeypatch.setenv("TREG_IDEMPOTENCY_OBJECT_MIN_BYTES", "16384")
     get_settings.cache_clear()
