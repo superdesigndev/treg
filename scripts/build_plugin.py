@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """Generate plugin skills from `src/treg/web/skill.md` or a host-specific connector skill.
 
-Ten shop windows:
+Eleven shop windows:
 
+- **cli**    -> `cli/internal/skills/files/`: the treg skill and the public workflow skills built into
+  the CLI binary, which `treg skill bootstrap` and `treg update` install.
 - **codex**  -> `plugin/skills/treg/SKILL.md` — ships an MCP connector, so its bootstrap points at
   the MCP tools and tells the reader NOT to reach for a terminal.
 - **skills** -> `skills/treg/SKILL.md`: the bare skill that `npx skills add` installs:
@@ -35,7 +37,7 @@ The bare skill sits at the REPO ROOT because that is what `npx skills add` resol
 Code plugin is NOT the repo root: a root plugin ships the
 whole repository and every workflow skill under `skills/`.
 
-`treg skill bootstrap` and the variants built from the served page share `src/treg/web/skill.md`.
+The variants built from the served page share `src/treg/web/skill.md`.
 The connector-only variants use templates in this file. `tests/test_plugin.py` fails if any
 checked-in copy is stale.
 
@@ -43,7 +45,8 @@ Three transformations, each for a reason the served file does not have:
 
 1. `{BASE}` is a placeholder the SERVER substitutes per request (`api.py` `/skill.md`). Nothing
    substitutes it inside an installed plugin, so a raw copy would ship the literal string `{BASE}`
-   and every URL in it would be broken. It is baked to the public deployment here.
+   and every URL in it would be broken. It is baked to the public deployment here, except in the
+   CLI's copies: the CLI fills it with its own registry.
 
 2. A short section may be prepended to variants built from the served page.
    The served page's first section branches on what the agent has (MCP tools, the CLI, neither), so
@@ -75,6 +78,12 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 SOURCE = ROOT / "src" / "treg" / "web" / "skill.md"
 PUBLIC_BASE = "https://treg.to"
+
+# The skills built into the CLI binary (cli/internal/skills): the treg skill and the workflow skills
+# the well-known index lists. They keep `{BASE}`, which the CLI fills with the registry it talks to.
+CLI_SKILLS = ROOT / "cli" / "internal" / "skills" / "files"
+CLI_WORKFLOWS = ("doomscroll", "follower-analysis", "lead-signals", "make-ugc", "recruit",
+                 "review-analysis", "web-access")
 
 CODEX_TARGET = ROOT / "plugin" / "skills" / "treg" / "SKILL.md"
 SKILLS_TARGET = ROOT / "skills" / "treg" / "SKILL.md"
@@ -394,6 +403,7 @@ a directory dsh also scans. Harmless, but redundant with this bundle.
 """
 
 VARIANTS = {
+    "cli": (CLI_SKILLS / "treg" / "SKILL.md", None, False),
     "codex": (CODEX_TARGET, None, False),
     "skills": (SKILLS_TARGET, None, True),
     "plugin": (PLUGIN_TARGET, PLUGIN_BOOTSTRAP, True),
@@ -590,13 +600,13 @@ def render(variant: str) -> str:
     # 5. `<!--hub-->` / `<!--/hub-->` delimit the tool-hub section. A plugin is a static file that
     #    every user of every agent installs, while the hub is open only to the teams in
     #    TREG_HUB_TEAMS: so the plugin never carries it. A member of such a team gets the section
-    #    from the server itself (`treg skill bootstrap` signed in, or /skill.md with their key).
+    #    from the server itself (`treg --skill` signed in, or /skill.md with their key).
     out = re.sub(r"<!--hub-->.*?<!--/hub-->\n?", "", out, flags=re.S)
     # 6. `<!--agentpay-->` / `<!--/agentpay-->` delimit the keyless wallet road, which the server
     #    keeps only while agent payments are on. A plugin user signs in, and a static copy could
     #    outlive the switch, so the plugin never carries it; a keyless agent reads /skill.md.
     out = re.sub(r"<!--agentpay-->.*?<!--/agentpay-->\n?", "", out, flags=re.S)
-    return out.replace("{BASE}", PUBLIC_BASE)
+    return out if variant == "cli" else out.replace("{BASE}", PUBLIC_BASE)
 
 
 # Accepted and ignored: a plugin never ships the hub section (see the comment in the renderer).
@@ -673,15 +683,20 @@ def main() -> int:
         workflows.append({"name": name, "source": f"./plugins/workflows/{name}",
                           "description": description, "category": "productivity"})
 
+    for name in CLI_WORKFLOWS:
+        src = WORKFLOW_SOURCES / name / "SKILL.md"
+        emit(CLI_SKILLS / name / "SKILL.md", src.read_text(encoding="utf-8"), src)
+
     # The marketplace lists the hand-written `treg` entry, then every workflow plugin (generated).
     market = json.loads(CLAUDE_MARKETPLACE.read_text(encoding="utf-8"))
     market["plugins"] = [p for p in market["plugins"] if p["name"] == "treg"] + workflows
     emit(CLAUDE_MARKETPLACE, json.dumps(market, indent=2, ensure_ascii=False) + "\n", WORKFLOW_SOURCES)
 
     # A workflow skill that was renamed or removed must not linger as a published plugin or skill.
-    generated = {*workflow_names(), "treg"}
-    for leftover in sorted({*WORKFLOWS.glob("*/"), *(ROOT / "skills").glob("*/")}):
-        if leftover.name in generated:
+    generated = {WORKFLOWS: workflow_names(), ROOT / "skills": [*workflow_names(), "treg"],
+                 CLI_SKILLS: [*CLI_WORKFLOWS, "treg"]}
+    for leftover in sorted(d for folder in generated for d in folder.glob("*/")):
+        if leftover.name in generated[leftover.parent]:
             continue
         if check:
             print(f"STALE - {leftover.relative_to(ROOT)} has no source in "

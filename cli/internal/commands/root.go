@@ -27,6 +27,7 @@ func Root(env *Env) *cobra.Command {
 		SilenceUsage:  true,
 		Args:          cobra.NoArgs,
 		PersistentPreRunE: func(cmd *cobra.Command, _ []string) error {
+			env.skillNotice(cmd.CommandPath())
 			return env.useOrgOnce(cmd)
 		},
 		RunE: func(*cobra.Command, []string) error {

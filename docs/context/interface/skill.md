@@ -107,7 +107,7 @@ other two: a static file cannot follow a team list or a switch.
 |---|---|---|
 | served | `GET /skill.md` (`{BASE}` filled per request), `GET /.well-known/skills/index.json` + `/.well-known/skills/<name>/SKILL.md` | agentskills.io readers (Hermes) |
 | Skills over MCP | `connector-skill.md` as `treg`, plus the `lead-signals`, `web-access` and `recruit` workflow files | team MCP clients (same bearer gate as `tools/list`; content is public) when `TREG_MCP_SKILLS_ENABLED=true` |
-| installer | `install.sh` -> `treg skill bootstrap` writes the treg skill into every detected agent's skills dir | `curl {BASE}/install.sh \| sh` |
+| installer | `install.sh` -> `treg skill bootstrap` writes the treg skill into every detected agent's skills dir; the binary CLI's comes from its own `cli/internal/skills/files/` (generated), the Python CLI downloads `/skill.md` | `curl {BASE}/install.sh \| sh` |
 | printed | `GET /skill.md` on stdout, no file written | `treg --skill` (binary CLI) |
 | bare skill | generated `skills/treg/SKILL.md` at the repo root, the served page unchanged plus `version:` | `npx skills add superdesigndev/treg -s treg` |
 | ClawHub skill | generated `plugins/clawhub/skills/treg/SKILL.md`, a marketplace build | `clawhub skill publish` ([CLAUDE-PLUGIN.md](../../CLAUDE-PLUGIN.md)); OpenClaw, and Hermes' Skills Hub behind it |
@@ -192,7 +192,7 @@ Constraints the hosts impose, which the code cannot explain:
 ## Workflow skills
 
 Served at `GET /skills/<name>/SKILL.md` from `src/treg/web/skills/<name>/SKILL.md`. Those in the
-well-known index are offered by `treg skill bootstrap` and installed only when named with
+well-known index are built into the CLI (`CLI_WORKFLOWS` in `scripts/build_plugin.py`), are offered by `treg skill bootstrap` and installed only when named with
 `--skills` (or `all`) or already present; `jev-memory`, `rea-growth`, `rea-marketing`, `rea-seo` and `ai-ugc-video` are opt-in, kept out of the
 index and `/.well-known/`, so the installer never offers them. Bootstrap names the offered ones in
 one line and never tells the agent to stop and ask: it runs before sign-in, so `llms.txt` and
@@ -205,19 +205,35 @@ installer, `npx skills` and the plugins copy only that. A skill that needs code 
 as a fenced block the agent saves and runs (`doomscroll`'s merge script);
 `tests/test_skill_md.py` extracts and runs its self-test so the copy that ships is the one tested.
 
-`skill bootstrap`, `treg update` and the daily check bring every copy to the served text, whether or
-not the CLI itself had an update. `~/.treg/skills.json` holds the sha256 treg last wrote to each path:
+## Updating installed copies
+
+The binary CLI carries the treg skill and the indexed workflow skills, so the release signature covers
+them and the server cannot change an installed skill. A change to a skill reaches CLI users with the
+next CLI release. The carried treg skill leaves out the hub and agent-payment sections, as the plugin
+copies do; `treg --skill` prints the served page, with them.
+
+Only `skill bootstrap` (the installer) and `treg update` write skills. The background update replaces
+the binary alone; asked for a pass by an older CLI (`TREG_SKILL_TRIGGER=daily`), the binary writes
+nothing. CLIs before that release still download the served text once a day, until they update.
+`~/.treg/skills.json` holds the sha256 treg last wrote to each path:
 
 - A copy that matches it was never edited and is replaced.
-- Any other copy of the treg skill is saved to `~/.treg/skill-backups/` and replaced: an agent with an
-  old one calls treg wrongly.
-- Any other copy of a workflow skill is the user's and is kept, unless `--skills <name> --force`. One
-  with no record that names the skill and links this registry came from `npx skills add`: it is saved
-  and replaced.
-- A missing copy is written by `skill bootstrap`. `treg update` and the daily check write the treg
-  skill only for an agent it was never written for, so one the user deleted stays deleted.
+- Any other copy is saved to `~/.treg/skill-backups/` and replaced, one from `npx skills add` (no
+  record, but it names the skill and links this registry) included.
+- A workflow skill of the same name that is not treg's is kept, unless `--skills <name> --force`.
+- A missing copy is written by `skill bootstrap`. `treg update` writes the treg skill only for an agent
+  it was never written for, so one the user deleted stays deleted.
 
 A copy that cannot be written never stops the others; the command then exits 1.
+
+**Revision.** `metadata.revision` in a skill's frontmatter is a whole number, 1 when absent. Raise it in
+`src/treg/web/` only when how an agent should use the skill changed enough to interrupt the user for;
+other edits go out without a notice. When the binary carries a higher revision than some installed
+copy, bare `treg`, `treg catalog`, `treg search` and `treg balance` print one line, at most every
+seven days: "treg: the installed treg skill is out of date. After this task, let the user know and ask whether to run `treg update`." The words must ask the agent to tell the user: told only to ask before
+running the command, some agents said nothing. It is the first line on stderr because agents often cut the end of an output, and only on commands that print text
+because a stray line breaks piped JSON. It compares local files and asks no server.
+`"skill_notice": false` in `~/.treg/config.json` turns it off.
 
 ## `/integrate.md` - the builder skill
 

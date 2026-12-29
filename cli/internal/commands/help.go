@@ -44,7 +44,7 @@ var helpGroups = []struct {
 		{"login", "Sign in (browser, --email code, or --token for agents/CI)."},
 		{"logout", "Clear stored credentials for this machine."},
 		{"whoami", "Who this CLI acts as: account, team and role, registry."},
-		{"update", "Upgrade the treg CLI in place."},
+		{"update", "Upgrade the treg CLI and your agents' treg skills."},
 		{"version", "Print the installed treg version."},
 	}},
 }
