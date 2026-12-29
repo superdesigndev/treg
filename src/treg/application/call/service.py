@@ -367,17 +367,27 @@ def create_call_context(call_input: CallInput) -> CallContext:
     return CallContext(input=call_input, call_ref=call_ref, meta=meta)
 
 
-def _funding_meta(request: _ApplicationRequest, mk: MarketplaceCall | None) -> dict[str, str] | None:
-    """A sponsored call's `input_meta`: who paid, the pool that paid, the routed endpoint it served as
-    a child of, and which of treg's accounts served it."""
+def _funding_meta(request: _ApplicationRequest, mk: MarketplaceCall | None, *,
+                  failure: CallFailure | None = None) -> dict[str, str] | None:
+    """A sponsored call's funding and, on the root event, why it stopped."""
     sponsored = request.context.input.sponsored
     if sponsored is None:
         return None
     pool = (extension_policy.registry.sponsor_pool_for(mk.endpoint_id, source=sponsored.source, route=sponsored.route)
             if mk is not None else None)
-    return {"funding": "sponsored", **({"key_slot": mk.key_slot} if mk is not None and mk.key_slot else {}),
-            **({"sponsor_pool": pool.id} if pool is not None else {}),
-            **({"route_id": sponsored.route} if sponsored.route else {})}
+    meta = {"funding": "sponsored", **({"key_slot": mk.key_slot} if mk is not None and mk.key_slot else {}),
+            **({"sponsor_pool": pool.id} if pool is not None else {})}
+    if sponsored.route:
+        return {**meta, "route_id": sponsored.route}
+    if failure and (failure.kind in routed.SPONSOR_REFUSALS or failure.kind == "sponsored_over_cap"):
+        meta["free_stop"] = failure.kind
+        if scope := failure.detail.get("limit_scope"):
+            meta["free_limit_scope"] = scope
+    elif (summary := request.context.route_summary) and summary.get("free_stop"):
+        meta["free_stop"] = summary["free_stop"]
+        if scope := summary.get("free_limit_scope"):
+            meta["free_limit_scope"] = scope
+    return meta
 
 
 def _required_caller_org(caller) -> int:
@@ -1781,7 +1791,7 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                 "call", org_id=caller.org_id, endpoint_id=ep["id"], call_ref=call_ref,
                 client=_client_name(request), provider=ep.get("provider"),
                 status_code=mkexc.status_code, refused_by=refused,
-                input_meta=_funding_meta(request, None))
+                input_meta=_funding_meta(request, None, failure=mkexc))
             call_errors.emit(mkexc.status_code, org_id=caller.org_id, call_ref=call_ref,
                              road="catalog", endpoint_id=ep["id"], provider=ep.get("provider"),
                              refused_by=refused, failure=mkexc, answered=False)
@@ -2021,7 +2031,7 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                     cost_charged_micro=charged_micro, upstream_ms=upstream_ms,
                     duration_ms=duration_ms, served_by=mk.endpoint_id,
                     archive_key_hash=archive_key_hash, archive_content_hash=archive_content_hash,
-                    input_meta=_funding_meta(request, mk))
+                    input_meta=_funding_meta(request, mk, failure=failure))
             _log_failed_child(org_id=audit_org_id, call_ref=call_ref, mk=mk, status=status_code,
                               reached_provider=request.context.reached_provider and not never_left,
                               refused_by=refused_by, upstream_ms=upstream_ms,
@@ -3270,7 +3280,7 @@ def _routed_event(request: _ApplicationRequest, ep: dict, status: int, *,
         served_by=summary.get("served_by"), tried_count=summary.get("tried_count"),
         check_verdict=summary.get("check_verdict"), route_rule=summary.get("route_rule"),
         retained_extra=int(summary.get("size") or 0) + answer_size,
-        input_meta={**(_funding_meta(request, None) or {}), **_cost_skip_meta(summary)})
+        input_meta={**(_funding_meta(request, None, failure=failure) or {}), **_cost_skip_meta(summary)})
     call_errors.emit(status, org_id=request.caller.org_id, call_ref=request.context.call_ref,
                      road="routed", endpoint_id=ep["id"], provider="treg", tier="routed",
                      refused_by=refused_by, failure=failure, answered=failure is None)

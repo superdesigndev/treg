@@ -40,7 +40,7 @@ from datetime import datetime
 from enum import StrEnum
 from importlib.metadata import entry_points
 from types import MappingProxyType
-from typing import TYPE_CHECKING, Protocol, TypeVar
+from typing import TYPE_CHECKING, Literal, Protocol, TypeVar
 
 from . import analytics
 from .infra import kv
@@ -220,11 +220,13 @@ class SponsorRefusal:
     """No sponsored call. `status` is 400 (the endpoint is not sponsored), 403 (this team cannot get
     a sponsored call until something it can change, such as a payment, lifts it; never retried), 429
     (a limit that resets) or 503 (unavailable for now). `message` reaches the caller as written, and
-    `retry_after_s` becomes `Retry-After`. `reason` is a machine label for internal telemetry only."""
+    `retry_after_s` becomes `Retry-After`. `reason` is a machine label for internal telemetry only.
+    A 429 may name a public `scope`. Only `team` rules out every other sponsored candidate."""
     status: int
     message: str
     retry_after_s: int | None = None
     reason: str | None = None
+    scope: Literal["concurrency", "endpoint", "team"] | None = None
 
 
 class SponsorOutcome(StrEnum):
@@ -526,6 +528,10 @@ class PolicyRegistry:
             _unfinished += 1
             return answer
         if isinstance(answer, SponsorRefusal) and _valid_refusal(answer):
+            # An unfamiliar scope must not turn a valid refusal into an outage.
+            if answer.scope is not None and (answer.status != 429 or type(answer.scope) is not str
+                                             or answer.scope not in ("concurrency", "endpoint", "team")):
+                return replace(answer, scope=None)
             return answer
         return _failed("sponsor_admission", "BadOutcome", SPONSOR_UNAVAILABLE, "unavailable",
                        elapsed_ms=(_clock() - started) * 1000, budget_ms=budget_s * 1000)
