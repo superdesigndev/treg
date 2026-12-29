@@ -7,6 +7,8 @@ from . import Request
 # and limit, which can buy multiple pages in one request.
 _FIELDS = frozenset({
     "keyword", "sort", "publish_time", "page_token", "url", "user_id", "item_id",
+    "country", "session_id", "rating", "with_media", "shop", "language", "time_window",
+    "location", "content_type", "experience_level", "job_type",
     "page", "min_price", "max_price", "tmall_only", "city", "since", "until",
 })
 

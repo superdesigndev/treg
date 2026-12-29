@@ -703,6 +703,7 @@ contracts:
     idempotent: true
 
   google.serp.news:
+    ask_last: [everyinfra]
     summary: "Google News results for a keyword — provider-native result rows in `results`"
     identity:
       - {q: string}

@@ -1,0 +1,18 @@
+{
+  "platform": "shopee",
+  "action": "shop_info",
+  "results": {
+    "shop_id": 123456,
+    "shop_name": "Example shop name",
+    "username": "Example username",
+    "url": "https://example.com/item/123456",
+    "country": "tw",
+    "follower_count": 1413010,
+    "item_count": 10302,
+    "rating": 4.96,
+    "rating_scale": 5,
+    "is_official_shop": true,
+    "description": "Example description",
+    "platform": "shopee"
+  }
+}
