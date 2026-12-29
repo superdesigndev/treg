@@ -153,3 +153,33 @@ async def test_platform_timeout_releases_the_page(clients, monkeypatch):
     after = await balance(clients)
     assert after["balance_micro"] == before["balance_micro"]
     assert [e["kind"] for e in after["entries"]["items"] if e["kind"] != "grant"] == ["release", "reserve"]
+
+
+@pytest.mark.parametrize("paging,hold,reported,cost", [
+    ({}, 6403, 0.006403, 6403),
+    ({"page_token": ""}, 19209, 0.019208, 19208),
+    ({"page_token": "next"}, 19209, 0.006403, 6403),
+    ({"page_token": "last"}, 19209, 0, 0),
+])
+async def test_search_holds_for_requested_page_and_settles_returned_groups(
+    clients, monkeypatch, paging, hold, reported, cost,
+):
+    before = await balance(clients)
+    body = {"country": "sg", "keyword": "mouse", **paging}
+
+    def serve(request):
+        assert json.loads(request.content) == body
+        answer = {"results": [{"item_id": 1}] if cost else [], "billing": {"charged_usd": reported}}
+        return httpx.Response(200, headers={"content-type": "application/json"},
+                              stream=Stream(json.dumps(answer).encode()))
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(serve)) as upstream:
+        monkeypatch.setattr(app.state, "http", upstream)
+        response = await clients.post("/call/everyinfra.shopee.search.products", json=body)
+    assert response.status_code == 200
+    assert int(response.headers["x-treg-cost-micro"]) == cost
+    after = await balance(clients)
+    assert after["balance_micro"] == before["balance_micro"] - cost
+    entries = after["entries"]["items"]
+    assert [e["amount_micro"] for e in entries if e["kind"] == "reserve"] == [-hold]
+    assert sum(e["kind"] in {"settle", "release"} for e in entries) == 1
