@@ -1602,6 +1602,7 @@ class Settings(BaseSettings):
     # The share of successful `mcp_balance_called` events sent; refusals and errors stay in full.
     mcp_balance_event_sample_percent: float = Field(default=1.0, ge=0, le=100)
     mcp_answer_rendered_sample_percent: float = Field(default=1.0, ge=0, le=100)
+    mcp_answer_rendered_large_sample_percent: float = Field(default=10.0, ge=0, le=100)
     # Call events (call_events.py, docs/context/architecture/call-events.md): one structured,
     # pseudonymous event per catalog call, POSTed in batches to an HTTP stream (a Cloudflare
     # Pipelines stream writing an Iceberg table). OFF unless the URL and the HMAC secret are both

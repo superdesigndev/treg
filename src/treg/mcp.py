@@ -1859,7 +1859,7 @@ async def _call_grant(token: str, method: str, endpoint_id: str, *, ctx: Context
             mcp_calls.REQUESTS.build_request(method, url), exc,
             client=_client_info(token, client_name="mcp"))
         out = {**_call_receipt(endpoint_id, reply), "body": _body(reply.response)}
-        _measure_answer(ctx, None, reply, out, _Delivery("error"))
+        _measure_answer(ctx, None, reply, out, _Delivery("error", keep=True))
         return out
     if problem:
         refused("org_lookup_failed", org_problem=problem)
@@ -5233,7 +5233,7 @@ async def _call_media_impl(
     _apply_async_receipt(metadata, response, document, cat, ep)
     _apply_opted_out_receipt(metadata, response)
     metadata["body"] = document
-    delivery = _Delivery("error")
+    delivery = _Delivery("error", keep=True)
     if response.is_success:
         delivery = await _answer_files(metadata, reply, ctx=ctx, token=token)
     _call_refusal_guidance(metadata, reply, ep)
@@ -5360,6 +5360,7 @@ def _add_hint(out: dict, hint: str) -> None:
 class _Delivery(NamedTuple):
     mode: str
     lift_eligible: bool = False
+    keep: bool = False
 
 
 def _measure_answer(ctx: Context, slug: str | None, reply: mcp_calls.Reply,
@@ -5372,13 +5373,18 @@ def _measure_answer(ctx: Context, slug: str | None, reply: mcp_calls.Reply,
         files = len(out.get("downloads") or [])
         ref = out.get("call_id")
         ep = catalog_store.load().by_id.get(out["endpoint_id"].partition("?")[0])
-        keep = (body_bytes >= _CHAT_RESULT_ENVELOPE_BYTES or delivery.lift_eligible or files
-                or delivery.mode == "error" or out.get("upstream_failed")
+        settings = get_settings()
+        keep = (delivery.keep or delivery.lift_eligible or files or out.get("upstream_failed")
                 or reply.binary_size is not None or isinstance(out.get("body"), _Binary)
                 or mcp_calls.binary_mime(_response_mime(r))
                 or (ep or {}).get("platform") in catalog_store.GENERATED_MEDIA_PLATFORMS)
-        weight = 1.0 if keep else analytics.sample_weight(
-            get_settings().mcp_answer_rendered_sample_percent, key=ref.partition(":")[0] if ref else None)
+        if keep:
+            weight = 1.0
+        else:
+            percent = settings.mcp_answer_rendered_sample_percent
+            if body_bytes >= _CHAT_RESULT_ENVELOPE_BYTES:
+                percent = max(percent, settings.mcp_answer_rendered_large_sample_percent)
+            weight = analytics.sample_weight(percent, key=ref.partition(":")[0] if ref else None)
         if weight is None:
             return
         # The stateless MCP transport runs the handler and the ASGI sender in separate tasks.
@@ -5426,7 +5432,7 @@ async def _answer_files(out: dict, reply: mcp_calls.Reply, *, ctx: Context | Non
             row = await asyncio.wait_for(asyncio.shield(copy), timeout=mcp_files.COPY_WAIT_S)
         except TimeoutError:
             _add_hint(out, f"Still saving. Check call_result(call_id={call_id!r}) for the download link.")
-            return _Delivery("error", eligible)
+            return _Delivery("error", eligible, keep=True)
         except Exception:  # noqa: BLE001 - losing a download must not lose the paid answer
             row = None
         if row is not None:
@@ -5436,7 +5442,7 @@ async def _answer_files(out: dict, reply: mcp_calls.Reply, *, ctx: Context | Non
     if binary:
         _add_hint(out, "Could not save the file. No download link was created." if copy is not None else
                   "File storage is unavailable or disabled for this call. Use the CLI or HTTP for raw bytes.")
-    return _Delivery("error" if binary or copy is not None else "inline", eligible)
+    return _Delivery("error", eligible, keep=True) if binary or copy is not None else _Delivery("inline", eligible)
 
 
 def _large_answer_hint(out: dict, r: httpx.Response, ctx: Context | None) -> None:
