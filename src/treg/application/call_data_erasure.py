@@ -443,8 +443,7 @@ async def _plan(org_id: int, call_ids: list[str], review_ids: list[int], mark_id
             terminal = {archive.cache_key("GET", endpoint_id, f"treg://asynctasks/{ref}", b"", {})
                         for ref, endpoint_id in asked if endpoint_id}
             replays = (await db.execute(select(IdempotentCall.call_ref, IdempotentCall.archive_key_hash).where(
-                IdempotentCall.org_id == org_id, IdempotentCall.call_ref.in_(touched),
-                IdempotentCall.status == "done"))).all()
+                IdempotentCall.org_id == org_id, IdempotentCall.call_ref.in_(touched)))).all()
             plan.replays = len(replays)
             key_hashes = ({h for ref, *_, h in rows if h and ref in answered}
                           | {h for ref, h in replays if h and ref in answered} | terminal)
@@ -551,7 +550,7 @@ async def execute(org_id: int, call_ids: list[str], fingerprint: str, *,
         result.replays_lost = late
         # A parent's replay and error answer wrap or quote the named call's answer; its archive
         # link goes only when its answer is a named call's answer.
-        result.replays_erased = await idempotency.erase_replays(db, org_id, touched)
+        result.replays_erased, replay_objects = await idempotency.erase_replays(db, org_id, touched)
         (result.calls_scrubbed, result.calls_unlinked,
          result.calls_trimmed) = await evidence_retention.erase_for_calls(
             db, org_id, evidence=touched, unlink=answered, trim=full)
@@ -564,6 +563,7 @@ async def execute(org_id: int, call_ids: list[str], fingerprint: str, *,
         keys = await media.delete_answer_rows(db, org_id, answered)
         await finish_archive_erasure(db, erased)
         await db.commit()
+    keys.extend(replay_objects)
     await media.delete_objects(keys)
     _log.info("call data erasure for org %s: %s", org_id, json.dumps(result.to_json(), sort_keys=True))
     return result
