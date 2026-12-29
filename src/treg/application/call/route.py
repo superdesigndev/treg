@@ -363,13 +363,17 @@ def _free_stop(ep: dict, over_cap: tuple[Candidate, CallFailure], tried: list[At
 
 
 def _free_limit_stop(ep: dict, refused: CallFailure, tried: list[Attempt]) -> dict:
-    """What a free routed call that found nothing tells its caller when a limit kept it from asking
-    every provider: the limit's own message, and the paid call that skips whom it already asked."""
-    return {"paid_retry": _paid_retry(ep, _providers_asked(tried)),
-            **({"retry_after_s": refused.retry_after_s} if refused.retry_after_s else {}),
-            "message": "The free providers asked had no answer, and a limit on free calls kept the rest from being "
-                       f"asked. {refused.detail['message']} A paid call with the headers in `paid_retry` skips "
-                       "providers already asked."}
+    """Keep the miss and explain why the route could not ask every provider."""
+    scope = refused.detail.get("limit_scope")
+    stop = {"message": f"Free routing stopped before every provider could be asked. {refused.detail['message']}"}
+    if scope:
+        stop["limit_scope"] = scope
+    if refused.retry_after_s:
+        stop["retry_after_s"] = refused.retry_after_s
+    if refused.status_code == 429 and scope != "concurrency":
+        stop["paid_retry"] = _paid_retry(ep, _providers_asked(tried))
+        stop["message"] += " A paid call with the headers in `paid_retry` skips providers already asked."
+    return stop
 
 
 def _providers_asked(tried: list[Attempt]) -> list[str]:
@@ -2514,9 +2518,14 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
                 break
             if exc.kind in SPONSOR_REFUSALS:
                 tried.append(Attempt(cand.endpoint["id"], cand.endpoint["provider"], "skipped",
-                                     exc.status_code, 0, "no daily free call left here"))
+                                     exc.status_code, 0, "sponsored call refused"))
                 _unsent(not_sent, child, tried[-1])
                 sponsor_refusals.append(exc)
+                if exc.detail.get("limit_scope") == "team":
+                    # Zero-price children still use the lazy balance check above.
+                    queue = [item for item in queue if catalog_store.zero_price(item[1].endpoint)]
+                    if not queue:
+                        break
                 continue
             if (header := _platform_header_refusal(exc)) is not None:
                 # A header the parent carries that this provider refuses on treg's key (a key it
@@ -3049,11 +3058,13 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
                 "tried": [t.view() for t in tried], "charged_micro": 0,
                 "message": f"every provider asked for {ep['id']} answered with its rate limit; nothing "
                            f"was charged, try again in {wait} s"}, retry_after_s=wait)
-        if sponsor_refusals and all(t.outcome == "skipped" for t in tried):
+        refusal = min(sponsor_refusals, default=None,
+                      key=lambda exc: {"team": 0, "endpoint": 1}.get(exc.detail.get("limit_scope"), 2))
+        if refusal and all(t.outcome == "skipped" for t in tried):
             _summarize(parent, tried_count=len(tried))
-            raise sponsor_refusals[0]
+            raise refusal
         stop = _free_stop(ep, over_cap, tried) if over_cap is not None else {}
-        if stop and not any(t.outcome == "miss" and t.answered for t in tried):
+        if stop and all(t.outcome == "skipped" for t in tried):
             _summarize(parent, tried_count=len(tried))
             raise AuthorizationFailed("sponsored_over_cap", status_code=400, detail={
                 "error": "sponsored_over_cap", "endpoint_id": ep["id"], "tried": [t.view() for t in tried], **stop})
@@ -3103,9 +3114,11 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
         if incomplete:
             spent = _refund_errors(errored, pending, spent)
         if outcome == "miss":
-            free_stop = "free_call_max" if stop else "free_call_limit" if sponsor_refusals else ""
+            free_stop = "free_call_max" if stop else "free_call_limit" if refusal else ""
             if free_stop == "free_call_limit":
-                stop = _free_limit_stop(ep, sponsor_refusals[0], tried)
+                stop = _free_limit_stop(ep, refusal, tried)
+            if free_stop:
+                _summarize(parent, free_stop=free_stop, free_limit_scope=stop.get("limit_scope"))
             verification = None
             if options.verify:
                 verification = failed_checks[-1] if failed_checks else _unchecked("no_hit")

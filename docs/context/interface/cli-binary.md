@@ -197,6 +197,11 @@ again, on the channel its config names, and never falls back to the Python CLI.
   miss or provider failure and is a pointer for next time on other successes. The JSON envelope
   carries `_treg.result_state` and `_treg.routed_alternative`, including on failure. The Go output
   tests and the call parity suite check both forms.
+  The Go CLI also reports early stops on a 200 free route on stderr. Its outer `--json` envelope
+  adds `_treg.route_stopped` and reports positive `retry_after_seconds` from a stopped route or
+  `Retry-After` on any 429 or 503. The frozen Python CLI reports waits only for saturation.
+  For `sf1_` failures the binary keeps the support ID, omits the call history pointer and skips
+  the skill hint for refusals about the free offer.
 - **Views.** Bare `treg`, `catalog`, `balance` and `feedback get` send `X-Treg-View: 1` and print
   the registry's `text`; `--json` prints its `data` ([api](api.md), "Views"). A registry without
   views gets its JSON printed and one stderr line saying so. Catalog search sends
