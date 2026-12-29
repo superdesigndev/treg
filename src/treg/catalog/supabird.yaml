@@ -1,0 +1,299 @@
+# Each team connects its own SupaBird API key: every endpoint acts on that SupaBird account and its
+# connected social accounts. The usual flow: list the connected accounts, save a draft, then schedule
+# it once the account owner approves, or schedule a new post directly.
+#
+# DELIBERATELY ABSENT: unscheduling a post, adding, moving or removing posting slots, media upload
+# (`media_urls` takes public image URLs), comments, Content Machine and Discover.
+provider: supabird
+source:
+  docs: https://api.supabird.io/v1/docs
+  openapi: https://api.supabird.io/v1/openapi.json
+  curated: 2026-12-29
+
+limits: "60 requests a minute and 20 writes a minute per key; 429 carries Retry-After"
+pricing_url: https://supabird.io/pricing
+defaults:
+  provenance: {source: docs, source_url: 'https://supabird.io/pricing', checked: '2026-12-29', confidence: documented}
+  price: {value: '0', currency: USD, unit: call, note: "included with the connected account's SupaBird plan (paid, with a free trial)"}
+
+proposed_capabilities:
+  supabird.account.detail: "Get the connected SupaBird account"
+  supabird.channels.list: "List your connected social accounts"
+  supabird.post.create: "Schedule or publish a post to your social accounts"
+  supabird.post.detail: "Get one of your posts with its status and public URLs"
+  supabird.scheduled.post.list: "List your scheduled posts"
+  supabird.published.post.list: "List your published posts"
+  supabird.draft.create: "Save a post as a draft without scheduling it"
+  supabird.draft.list: "List your drafts"
+  supabird.draft.schedule: "Schedule or publish a saved draft"
+  supabird.saved.post.list: "List your saved posts and ideas"
+  supabird.post.ideas: "Generate post ideas in a writing style"
+  supabird.job.status: "Get the status and result of a long-running job"
+  supabird.slot.list: "List your weekly posting slots"
+  supabird.account.analytics: "Get what works on your accounts over 30 days"
+  supabird.account.report: "Get your daily performance report"
+
+endpoints:
+  - id: supabird.supabird.account.detail
+    added: '2026-12-29'
+    capability: supabird.account.detail
+    kind: account
+    scope: own_account
+    method: GET
+    path: /me
+    name: "Your SupaBird account — name, plan, handles"
+    summary: "Get the SupaBird account behind the key: name, plan and connected handles"
+    test_request: {queryParams: {}}
+    docs_url: https://api.supabird.io/v1/docs/get-the-account
+
+  - id: supabird.supabird.channels.list
+    added: '2026-12-29'
+    capability: supabird.channels.list
+    scope: own_account
+    method: GET
+    path: /socials
+    name: "Your SupaBird social accounts by social set"
+    summary: "List connected social accounts grouped by social set, showing which networks are ready to post"
+    input:
+      queryParams:
+        social_set: {type: string, required: false, note: "a social set's name, id or handle; default every set"}
+    test_request: {queryParams: {}}
+    docs_url: https://api.supabird.io/v1/docs/list-connected-socials
+
+  - id: supabird.supabird.post.create
+    added: '2026-12-29'
+    capability: supabird.post.create
+    kind: action
+    scope: own_account
+    method: POST
+    path: /posts
+    name: "Schedule or publish a post on your social accounts"
+    summary: "Post to your real social accounts now, at a set time or in the next free slot, on X, LinkedIn, Threads, Bluesky, Instagram, TikTok or Facebook Pages"
+    input:
+      body:
+        text: {type: string, required: false, maxLength: 25000, note: "send `text` or `thread`", example: "Our new API docs are live."}
+        thread: {type: array, required: false, items: {type: string}, note: "up to 25 posts, the first one first"}
+        scheduled_at: {type: string, required: false, note: "ISO 8601, in the future, at most a year ahead", example: "2027-01-15T09:00:00Z"}
+        post_now: {type: boolean, required: false, note: "true publishes within about a minute"}
+        next_slot: {type: boolean, required: false, note: "true uses the next free posting slot in the next 8 days", example: true}
+        networks: {type: array, required: false, items: {type: string}, note: "x, linkedin, threads, bluesky, instagram, tiktok, facebook or all; default X only (a social set: its accounts that are on for new posts)", example: ["x", "linkedin"]}
+        social_set: {type: string, required: false, note: "a social set's name, id or handle; needed when the account has several"}
+        media_urls: {type: array, required: false, items: {type: string}, note: "public image URLs, up to 20"}
+        platform_texts: {type: object, required: false, note: "different text per network, keyed by network name"}
+        tiktok: {type: object, required: false, note: "required for TikTok: `privacy` and `music_consent: true`; ask the account owner, never choose for them"}
+      note: "send one of `scheduled_at`, `post_now` or `next_slot`. A 202 answer carries a `job_id` for supabird.job.status"
+    unverified: "write action: publishes to real social accounts"
+    price: {value: '0', currency: USD, unit: call, note: "included with the plan; X posts are limited to 200 a month, more need extra SupaBird credits"}
+    docs_url: https://api.supabird.io/v1/docs/schedule-a-post
+
+  - id: supabird.supabird.post.detail
+    added: '2026-12-29'
+    capability: supabird.post.detail
+    scope: own_account
+    method: GET
+    path: /posts/{id}
+    name: "Your SupaBird post by id — status, public URLs"
+    summary: "Get one of your posts with its status and public URL on each network"
+    input:
+      pathParams:
+        id: {type: string, required: true, note: "a post id from a post list or a create call"}
+    unverified: "the path takes an id from the connected account"
+    docs_url: https://api.supabird.io/v1/docs/get-a-post
+
+  - id: supabird.supabird.scheduled.post.list
+    added: '2026-12-29'
+    capability: supabird.scheduled.post.list
+    scope: own_account
+    method: GET
+    path: /posts/scheduled
+    name: "Your scheduled SupaBird posts"
+    summary: "List posts and reposts waiting to go out, newest created first"
+    input:
+      queryParams:
+        social_set: {type: string, required: false, note: "a social set's name, id or handle"}
+        limit: {type: integer, required: false, min: 1, max: 100, default: 20, example: 1}
+        cursor: {type: string, required: false, note: "`next_cursor` from the page before"}
+    test_request: {queryParams: {limit: 1}}
+    docs_url: https://api.supabird.io/v1/docs/list-scheduled-posts
+
+  - id: supabird.supabird.published.post.list
+    added: '2026-12-29'
+    capability: supabird.published.post.list
+    scope: own_account
+    method: GET
+    path: /posts/published
+    name: "Your published SupaBird posts with URLs"
+    summary: "List posts that went out, with their public URLs, newest first"
+    input:
+      queryParams:
+        social_set: {type: string, required: false, note: "a social set's name, id or handle"}
+        limit: {type: integer, required: false, min: 1, max: 25, default: 10, example: 1}
+        cursor: {type: string, required: false, note: "`next_cursor` from the page before"}
+    test_request: {queryParams: {limit: 1}}
+    docs_url: https://api.supabird.io/v1/docs/list-published-posts
+
+  - id: supabird.supabird.draft.create
+    added: '2026-12-29'
+    capability: supabird.draft.create
+    kind: action
+    scope: own_account
+    method: POST
+    path: /drafts
+    name: "Save a SupaBird draft"
+    summary: "Save a post to Drafts without scheduling it; nothing is published"
+    input:
+      body:
+        text: {type: string, required: false, maxLength: 25000, note: "send `text` or `thread`", example: "Three things I would tell myself before a first launch."}
+        thread: {type: array, required: false, items: {type: string}, note: "up to 25 posts, the first one first"}
+        networks: {type: array, required: false, items: {type: string}, note: "where it posts once scheduled: x, linkedin, threads, bluesky, instagram, tiktok, facebook or all; default X only", example: ["x"]}
+        social_set: {type: string, required: false, note: "a social set's name, id or handle; default your default set"}
+        media_urls: {type: array, required: false, items: {type: string}, note: "public image URLs, up to 20"}
+        platform_texts: {type: object, required: false, note: "different text per network, keyed by network name"}
+      note: "a time field is refused with a 400: schedule the draft with supabird.draft.schedule"
+    unverified: "write action: saves a draft in the connected account"
+    docs_url: https://api.supabird.io/v1/docs/save-a-draft
+
+  - id: supabird.supabird.draft.list
+    added: '2026-12-29'
+    capability: supabird.draft.list
+    scope: own_account
+    method: GET
+    path: /drafts
+    name: "Your SupaBird drafts"
+    summary: "List drafts with their content, thread and media details, newest first"
+    input:
+      queryParams:
+        social_set: {type: string, required: false, note: "a social set's name, id or handle"}
+        limit: {type: integer, required: false, min: 1, max: 50, default: 20, example: 1}
+        cursor: {type: string, required: false, note: "`next_cursor` from the page before"}
+    test_request: {queryParams: {limit: 1}}
+    docs_url: https://api.supabird.io/v1/docs/list-drafts
+
+  - id: supabird.supabird.draft.schedule
+    added: '2026-12-29'
+    capability: supabird.draft.schedule
+    kind: action
+    scope: own_account
+    method: POST
+    path: /posts/{id}/schedule
+    name: "Schedule or publish a SupaBird draft"
+    summary: "Send a saved draft to your real social accounts now, at a set time or in the next free slot"
+    input:
+      pathParams:
+        id: {type: string, required: true, note: "a draft id from supabird.draft.list or supabird.draft.create"}
+      body:
+        scheduled_at: {type: string, required: false, note: "ISO 8601, in the future, at most a year ahead", example: "2027-01-15T09:00:00Z"}
+        post_now: {type: boolean, required: false, note: "true publishes within about a minute"}
+        next_slot: {type: boolean, required: false, note: "true uses the next free posting slot in the next 8 days", example: true}
+        networks: {type: array, required: false, items: {type: string}, note: "default: the networks saved with the draft"}
+        platform_texts: {type: object, required: false, note: "different text per network, keyed by network name"}
+        tiktok: {type: object, required: false, note: "required for TikTok: `privacy` and `music_consent: true`; ask the account owner, never choose for them"}
+      note: "send one of `scheduled_at`, `post_now` or `next_slot`. The draft keeps its id, text, thread and media"
+    unverified: "write action: publishes to real social accounts"
+    price: {value: '0', currency: USD, unit: call, note: "included with the plan; X posts are limited to 200 a month, more need extra SupaBird credits"}
+    docs_url: https://api.supabird.io/v1/docs/schedule-a-draft
+
+  - id: supabird.supabird.saved.post.list
+    added: '2026-12-29'
+    capability: supabird.saved.post.list
+    scope: own_account
+    method: GET
+    path: /saved-posts
+    name: "Your saved SupaBird posts and ideas"
+    summary: "List saved ideas and posts, including other people's posts saved for inspiration"
+    input:
+      queryParams:
+        source: {type: string, required: false, enum: [all, ideas_lab, video_to_posts, rewrite, content_machine], default: all, note: "`content_machine` holds other people's posts"}
+        social_set: {type: string, required: false, note: "a social set's name, id or handle"}
+        limit: {type: integer, required: false, min: 1, max: 50, default: 20, example: 1}
+        cursor: {type: string, required: false, note: "`next_cursor` from the page before"}
+    test_request: {queryParams: {limit: 1}}
+    docs_url: https://api.supabird.io/v1/docs/list-saved-posts
+
+  - id: supabird.supabird.post.ideas
+    added: '2026-12-29'
+    capability: supabird.post.ideas
+    kind: action
+    scope: own_account
+    method: POST
+    path: /ideas
+    name: "Generate SupaBird post ideas (uses credits)"
+    summary: "Write post ideas in your voice or your creators' style and save them to Saved posts, as a background job"
+    input:
+      body:
+        writing_style: {type: string, required: true, enum: [myStyle, creators], example: "myStyle"}
+        idea_source: {type: string, required: false, enum: [user, creator], note: "needed unless `inspiration_posts` is sent", example: "user"}
+        number_of_posts: {type: integer, required: false, min: 5, max: 20, default: 10, example: 5}
+        instructions: {type: string, required: false, maxLength: 2000, note: "topics, tone or length"}
+        creators: {type: array, required: false, items: {type: string}, note: "X handles, for `idea_source: creator` or `writing_style: creators`"}
+        inspiration_posts: {type: array, required: false, items: {type: string}, note: "posts to write ideas from, instead of an idea source"}
+        social_set: {type: string, required: false, note: "a social set's name, id or handle"}
+      note: "answers 202 with a `job_id` for supabird.job.status; jobs are kept for an hour"
+    unverified: "write action: spends the account's SupaBird credits"
+    price: {value: '1', currency: credit, per: 1, unit: result, note: "one SupaBird credit per idea"}
+    reserve: {rows: {param: body.number_of_posts, default: {value: 10, source: docs}, max: 20}}
+    docs_url: https://api.supabird.io/v1/docs/generate-ideas
+
+  - id: supabird.supabird.job.status
+    added: '2026-12-29'
+    capability: supabird.job.status
+    kind: utility
+    scope: own_account
+    method: GET
+    path: /jobs/{id}
+    name: "SupaBird job status and result by id"
+    summary: "Get a job's status and result: generated ideas, or the answer of a call that returned 202"
+    input:
+      pathParams:
+        id: {type: string, required: true, note: "the `job_id` from a 202 answer"}
+    unverified: "the path takes the id of a job the connected account started"
+    docs_url: https://api.supabird.io/v1/docs/get-a-job
+
+  - id: supabird.supabird.slot.list
+    added: '2026-12-29'
+    capability: supabird.slot.list
+    scope: own_account
+    method: GET
+    path: /posting-slots
+    name: "Your SupaBird posting slots"
+    summary: "List your weekly posting calendar and which slots are free"
+    input:
+      queryParams:
+        date: {type: string, required: false, note: "YYYY-MM-DD to start from; default today"}
+        days: {type: integer, required: false, min: 1, max: 7, default: 1, example: 1}
+        social_set: {type: string, required: false, note: "a social set's name, id or handle"}
+    test_request: {queryParams: {days: 1}}
+    docs_url: https://api.supabird.io/v1/docs/list-posting-slots
+
+  - id: supabird.supabird.account.analytics
+    added: '2026-12-29'
+    capability: supabird.account.analytics
+    scope: own_account
+    method: GET
+    path: /analytics/overview
+    name: "SupaBird analytics overview, last 30 days"
+    summary: "Get what works on X, LinkedIn and TikTok over the last 30 days, with example posts"
+    input:
+      queryParams:
+        platform: {type: string, required: false, enum: [all, x, linkedin, tiktok], default: all, example: "x"}
+        social_set: {type: string, required: false, note: "a social set's name, id or handle"}
+      note: "a slow report answers 202 with a `job_id` for supabird.job.status"
+    test_request: {queryParams: {platform: "x"}}
+    docs_url: https://api.supabird.io/v1/docs/overview
+
+  - id: supabird.supabird.account.report
+    added: '2026-12-29'
+    capability: supabird.account.report
+    scope: own_account
+    method: GET
+    path: /reports/daily
+    name: "SupaBird daily report"
+    summary: "Get one day's numbers and insights for X, LinkedIn and TikTok"
+    input:
+      queryParams:
+        date: {type: string, required: false, note: "YYYY-MM-DD; default the last finished day"}
+        platform: {type: string, required: false, enum: [all, x, linkedin, tiktok], default: all, example: "x"}
+        social_set: {type: string, required: false, note: "a social set's name, id or handle"}
+      note: "a slow report answers 202 with a `job_id` for supabird.job.status"
+    test_request: {queryParams: {platform: "x"}}
+    docs_url: https://api.supabird.io/v1/docs/daily-report

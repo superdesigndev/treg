@@ -862,6 +862,39 @@ POSTIZ = OAuthProvider(
     identity_label_path="organization.name",
 )
 
+SUPABIRD = OAuthProvider(
+    service="supabird",
+    display_name="SupaBird",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="your SupaBird API key (sb_live_…)",
+    token_header="Authorization",
+    token_format="Bearer {secret}",
+    setup_url="https://x.supabird.io/auth",
+    setup_action_label="Get your SupaBird API key",
+    setup_steps=(
+        "Sign in to SupaBird with X. The API needs a paid plan or an active free trial.",
+        "Open Profile → API & Apps, create a key and copy it. It is shown once and starts with sb_live_.",
+    ),
+    setup_note=(
+        "Each team connects its own SupaBird key; calls act on that account and can post to its real "
+        "social accounts. SupaBird is paid with a free trial. AI workflows such as generating ideas use "
+        "the account's SupaBird credits. The key check on GET /me is free."
+    ),
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Social media",
+    summary=(
+        "Draft and schedule posts on X, LinkedIn, Threads, Bluesky, Instagram, TikTok and Facebook Pages, "
+        "and read your posts and analytics."
+    ),
+    base_url="https://api.supabird.io/v1",
+    docs_url="https://api.supabird.io/v1/docs",
+    probe_path="/me",  # free; a made-up key answers 401 {"error": "invalid_api_key", ...}
+    identity_path="/me",
+)
+
 SLACK = OAuthProvider(
     service="slack",
     display_name="Slack",
@@ -5139,7 +5172,7 @@ REGISTRY: dict[str, OAuthProvider] = {
     for p in (
         GOOGLE_SEARCH_CONSOLE, GOOGLE_ANALYTICS, GOOGLE_BUSINESS_PROFILE, GOOGLE_TAG_MANAGER,
         GOOGLE_ADS, YOUTUBE,
-        LINKEDIN, POSTIZ, SLACK, X, TIKTOK, FACEBOOK, INSTAGRAM, META_ADS,
+        LINKEDIN, POSTIZ, SUPABIRD, SLACK, X, TIKTOK, FACEBOOK, INSTAGRAM, META_ADS,
         # API-key providers
         AIRSCALE, ANYAPI, APOLLO, PDL, THESWARM, AKTA, HUNTER, MOBIUSENGINE_JOBS, GREENHOUSE, SUMBLE, MOLTSETS, OPENMART, HARVESTAPI, FETCHINIO, SIXTYFOUR, LEADOCEAN, BLITZAPI, DROPLEADS, ASHBY, WORKABLE, SMARTRECRUITERS, HIREBASE, LEVER,
         QUICKENRICH, PROSPEO, AIARK, WIZA, LIMADATA, GETLEADSIO, SCRUBBY, ZEROBOUNCE, DATAGMA,
