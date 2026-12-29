@@ -40,6 +40,14 @@ CONTRACTS_FILE = "contracts.yaml"   # capability contracts (routing)
 ADAPTERS_FILE = "adapters.yaml"     # per-endpoint adapters (routing)
 ID_ALIASES_FILE = "id_aliases.yaml"  # another id a tool answers to -> its id
 
+PROVIDER_BY_PREFIX = {"contextdev": "branddev"}
+
+
+def provider_for_id(endpoint_id: str) -> str:
+    prefix = endpoint_id.partition(".")[0]
+    return PROVIDER_BY_PREFIX.get(prefix, prefix)
+
+
 # What an endpoint IS, so the marketplace can browse the useful surface and tuck the plumbing away:
 #   data    — fetch/scrape/enrich a resource (the DEFAULT when `kind:` is absent).
 #   action  — a meaningful WRITE on the connected user's own account (post, reply, update a budget).
@@ -1322,7 +1330,7 @@ def _id_shape(endpoint_id: str) -> tuple[str, list[str]]:
     head, _, rest = endpoint_id.strip().lower().partition(".")
     if head != "treg" and rest.startswith("x."):
         rest = rest[2:]
-    return head, [t for t in _SPLIT.split(rest) if t]
+    return provider_for_id(head), [t for t in _SPLIT.split(rest) if t]
 
 
 def _provider_spelling(provider: str) -> str:
