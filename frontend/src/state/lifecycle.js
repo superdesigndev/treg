@@ -18,5 +18,8 @@ placeOrgMenu(){  // the sidebar is a scroll container that clips overflow, so th
 toggleOrgMenu(){ this.orgMenu=!this.orgMenu; if(this.orgMenu) this.placeOrgMenu(); },
 // Escape on the page's menus. An open dialog takes Escape first and closes itself (v-dialog), so
 // this only runs when none is open.
-closeOverlays(){ this.orgMenu=false; this.keyMenu=null; }
+closeOverlays(){ this.orgMenu=false; this.keyMenu=null;
+      if(this.addToolMenu){ this.addToolMenu=false; this.elements.addToolTrigger?.focus(); }
+      if(this.tryMenu){ this.tryMenu=false; this.elements.tryMenuTrigger?.focus(); }
+      if(this.cfgMenu){ this.cfgMenu=false; this.elements.cfgMenuTrigger?.focus(); } }
 }
