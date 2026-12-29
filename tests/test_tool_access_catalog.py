@@ -713,6 +713,67 @@ async def test_hub_replay_retains_path_params_for_path_scoped_own_tool(env):
     assert revoked.status_code == 403 and revoked.headers.get("x-treg-error-code") == "tool_access_denied"
 
 
+async def test_hub_replay_preserves_managed_resource_platform_tier_with_bare_secret(env, monkeypatch):
+    await _own_key(env, "fishaudio")
+    async with session_maker() as db:
+        db.add(ProviderResource(org_id=env.org_id, provider="fishaudio", resource_kind="voice",
+                                upstream_id="voice_hub_1", source_call_id="c-voice-hub"))
+        await db.commit()
+    seen = []
+
+    async def tts_relay(request, upstream_url, tool, secrets, client, **kwargs):
+        seen.append(upstream_url)
+
+        async def stream():
+            yield b'{"ok":true}'
+
+        async def close():
+            return None
+
+        return UpstreamResponse(200, ((b"content-type", b"application/json"),), stream(), close)
+
+    monkeypatch.setattr(service, "relay", tts_relay)
+    ep = "fishaudio.tts.s2-1-pro"
+    manifest = {
+        "name": "speak-managed",
+        "summary": "Synthesize speech with a managed voice.",
+        "inputs": {"text": {"type": "string", "example": "hello"},
+                   "reference_id": {"type": "string", "example": "voice_hub_1"}},
+        "uses": [ep],
+        "steps": [
+            {"name": "tts", "call": ep,
+             "input": {"text": "$input.text", "reference_id": "$input.reference_id"}},
+        ],
+        "output": {"ok": "$tts.ok"},
+        "price_usd": 0.01,
+    }
+    r = await env.owner.post("/hub/tools", json={
+        "manifest": manifest, "readme": "x",
+        "check": {"inputs": {"text": "hello", "reference_id": "voice_hub_1"}, "fields": ["ok"]},
+    })
+    assert r.status_code in (200, 201), r.text
+    tool_id = r.json()["tool_id"]
+    from treg.models import HubTool
+    async with session_maker() as db:
+        await db.execute(update(HubTool).where(HubTool.tool_id == tool_id).values(status="live"))
+        await db.commit()
+
+    await _set(env, [ep])
+    headers = {"Idempotency-Key": "hub-fish-managed-1", "model": "s2.1-pro"}
+    body = {"text": "hello", "reference_id": "voice_hub_1"}
+    first = await env.member.post(f"/call/{tool_id}", json=body, headers=headers)
+    assert first.status_code == 200, first.text
+    calls_after_first = len(seen)
+
+    replay = await env.member.post(f"/call/{tool_id}", json=body, headers=headers)
+    assert replay.status_code == 200 and replay.json()["run_id"] == first.json()["run_id"]
+    assert len(seen) == calls_after_first
+
+    await _set(env, [])
+    revoked = await env.member.post(f"/call/{tool_id}", json=body, headers=headers)
+    assert revoked.status_code == 403 and revoked.headers.get("x-treg-error-code") == "tool_access_denied"
+
+
 async def test_routed_pending_kept_replay_rechecks_kept_contributor(env):
     headers = {"Idempotency-Key": "pending-kept-1"}
     await _set(env, [EP, OTHER])

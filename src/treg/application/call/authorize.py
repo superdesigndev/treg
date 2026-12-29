@@ -262,14 +262,16 @@ async def _check_hub_saved_access(caller: Caller, db, rest: str, *, end_user: bo
     uses = list((hub_row.manifest or {}).get("uses") or ())
     own_tools = {u for u in uses if "." not in u}
     executed = await _hub_executed_steps(db, hub_row, caller, doc) if doc is not None else None
-    steps_to_check = [(u, replay_metered, ()) for u in uses] if executed is None else executed
-    for step_call, step_metered, step_query in steps_to_check:
+    steps_to_check = [(u, replay_metered, False, ()) for u in uses] if executed is None else [
+        (call, metered, metered, params) for call, metered, params in executed
+    ]
+    for step_call, step_metered, step_platform, step_query in steps_to_check:
         step_target = step_call.split("/", 1)[0]
         if step_target in own_tools and hub_row.org_id != caller.org_id:
             continue
         await check_saved_access(
             caller, db, step_call, catalog_only=False, query=step_query, end_user=end_user,
-            replay_metered=step_metered, _allow_hub=False)
+            replay_metered=step_metered, served_on_platform=step_platform, _allow_hub=False)
     return True
 
 
@@ -277,7 +279,8 @@ async def check_saved_access(caller: Caller, db, rest: str, *, catalog_only: boo
                              method: str = "GET", query: tuple = (), authorization_method: str = "",
                              end_user: bool = False, replay: bytes = b"", request_body: bytes = b"",
                              request_headers: dict[str, str] | None = None,
-                             replay_metered: bool = False, _allow_hub: bool = True) -> None:
+                             replay_metered: bool = False, served_on_platform: bool = False,
+                             _allow_hub: bool = True) -> None:
     """Recheck a saved answer or task against current permissions without executing a call."""
     denied = AuthorizationFailed("tool_access_denied", status_code=403,
                                  detail="You no longer have access to this tool. Ask a team admin for access.")
@@ -345,18 +348,23 @@ async def check_saved_access(caller: Caller, db, rest: str, *, catalog_only: boo
             probe_query = QueryValues(query) if route is None else routed_queries.get(endpoint["id"])
             tool, secret, _ = await catalog_own_target(
                 endpoint, provider, methods, caller, db, None, query=probe_query)
+            platform_billed_oauth = (
+                getattr(provider, "platform_billed", False)
+                and endpoint["provider"] in get_settings().oauth_billed_set
+            )
             on_tregs_account = (
                 route is None and (tool is not None or secret is not None)
-                and await _made_on_tregs_account(
-                    endpoint, provider, probe_query or QueryValues(()), request_body, request_headers, caller, db)
+                and (
+                    (served_on_platform and not platform_billed_oauth)
+                    or await _made_on_tregs_account(
+                        endpoint, provider, probe_query or QueryValues(()), request_body, request_headers, caller, db)
+                )
             )
             if tool is not None and not on_tregs_account:
                 check_tool_use(caller, tool)
                 needs_platform = (
                     endpoint["id"] in platform_served
-                    or (route is None and replay_metered
-                        and not (getattr(provider, "platform_billed", False)
-                                 and endpoint["provider"] in get_settings().oauth_billed_set))
+                    or (route is None and replay_metered and not platform_billed_oauth)
                 )
                 if needs_platform and catalog_denial(caller, endpoint, "platform", route):
                     raise denied
