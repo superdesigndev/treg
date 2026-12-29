@@ -1460,6 +1460,9 @@ capability_people_data:
   linkedin.search.ads: false
   linkedin.company.posts: false
   web.extract: false
+  web.extract.structured: true
+  web.search.news: false
+  web.search.publications: false
   web.scrape.job.start: false
   linkedin.post.comments: true
   linkedin.post.reactions: true

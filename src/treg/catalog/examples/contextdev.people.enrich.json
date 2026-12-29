@@ -1,0 +1,28 @@
+{
+  "match": {
+    "status": "candidate",
+    "score": 100,
+    "person": {
+      "name": {
+        "full": "Satya Nadella",
+        "first": "Satya",
+        "last": "Nadella"
+      },
+      "current_role_status": "present",
+      "current_role": {
+        "title": "Member Board Of Trustees",
+        "organization": {
+          "name": "University of Chicago",
+          "domain": "uchicago.edu"
+        },
+        "start_date": {
+          "year": 2018
+        },
+        "is_current": true
+      }
+    }
+  },
+  "key_metadata": {
+    "credits_consumed": 20
+  }
+}
