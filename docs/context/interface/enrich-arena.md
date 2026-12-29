@@ -22,6 +22,7 @@ sources:
   - src/treg/application/arena_insights.py
   - src/treg/alembic/versions/0028_arena_insights.py
   - src/treg/alembic/versions/0152_arena_observation_day.py
+  - src/treg/alembic/versions/0174_drop_arena_observations.py
   - tests/test_arena_insights.py
   - src/treg/web/logos/apollo.svg
   - src/treg/web/logos/branddev.svg

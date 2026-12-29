@@ -2907,54 +2907,14 @@ class ArchiveEndpointStat(SQLModel, table=True):
     newest_fetch: NaiveUTC | None = Field(default=None)
 
 
-class ArenaObservation(SQLModel, table=True):
-    """Derived, non-content call evidence; written only by application.arena_insights."""
-    __table_args__ = (Index("ix_arenaobservation_window", "version", "created_at"),
-                      Index("ix_arenaobservation_request", "version", "endpoint", "input", "request_hash", "created_at"),)
-    id: int = Field(primary_key=True)  # audit ID, deliberately no FK into lossy audit retention
-    version: str
-    endpoint: str
-    task: str
-    input: str
-    request_hash: str
-    category: str
-    duration_ms: int | None = None
-    created_at: NaiveUTC
-
-
-class ArenaObservationDay(SQLModel, table=True):
-    """One UTC day of `ArenaObservation` for one endpoint, task and input; written only by
-    application.arena_insights, with the facts. The published aggregate sums these rows."""
-    version: str = Field(primary_key=True)
-    endpoint: str = Field(primary_key=True)
-    task: str = Field(primary_key=True)
-    input: str = Field(primary_key=True)
-    day: str = Field(primary_key=True)  # YYYY-MM-DD, UTC, from ArenaObservation.created_at
-    hits: int = 0
-    misses: int = 0
-    excluded: int = 0
-    unresolved: int = 0
-    # Requests whose latest decided fact is on this day: each counts on one day, so days add up.
-    unique_requests: int = 0
-    unique_hits: int = 0
-    timed_hits: int = 0
-    # Hit durations, {domain.arena_insights.duration_bucket: count}.
-    durations: dict = Field(default_factory=dict, sa_column=Column(JSON, nullable=False))
-    first_at: NaiveUTC
-    last_at: NaiveUTC
-
-
 class ArenaInsightState(SQLModel, table=True):
-    """Persistent collection cursor and public aggregate, never raw request/response content."""
+    """The published Enrich Arena statistics (`payload`), never raw request/response content. The
+    other columns are the retired collector's position."""
     id: str = Field(primary_key=True)
     cursor: int = Field(default=0, sa_type=BigInteger)
-    # Where the next cycle starts when the rewind finds no recent row: the cycle's starting
-    # cursor, moved up only to rows it collected. None (rows from before it existed): `cursor`.
     resume_cursor: int | None = Field(default=None, sa_type=BigInteger)
     scan_until: NaiveUTC
     updated_at: NaiveUTC | None = None
-    # Facts up to here (`created_at`) are in `ArenaObservationDay`. None: none is yet;
-    # `arena_insights.ALL_ROLLED`: every one.
     rolled_until: NaiveUTC | None = None
     payload: dict = Field(default_factory=dict, sa_column=Column(JSON, nullable=False))
 

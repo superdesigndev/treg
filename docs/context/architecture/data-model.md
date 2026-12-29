@@ -171,7 +171,7 @@ Single writers (AGENTS.md lists the money, audit and showcase ones):
 | `OverflowSpend` | `application/call/overflow_budget.py`, the claim and the correction of an overflow attempt; not a balance |
 | `ProviderResource` | `domain/provider_resources.py`, driven by the call runtime; BYOK objects are never written here |
 | `TeamAccount`, `TeamAccountEvent` | `domain/team_accounts.py`, driven by `application/team_accounts.py`, `application/team_account_events.py` and `application/team_account_sweep.py`; rows outlive their team ([team accounts](team-accounts.md)) |
-| `ArenaObservation`, `ArenaObservationDay`, `ArenaInsightState` | `application.arena_insights` |
+| `ArenaInsightState` | nobody: the last published Arena statistics, read by `application.arena_insights` |
 | `ArenaVerificationSnapshot` | `application.arena_verification_insights.publish_snapshot` |
 | `RankingsSnapshot` | `application.rankings.refresh`, replacing the row whole |
 | `AdClickStash` | `application.signup.stash_ad_click` |
@@ -577,8 +577,7 @@ already), as does a PostgreSQL database built from the models, and the code belo
   concurrently on each partition, then attached to an index created `ON ONLY callrecord`.
 - Columns that store a call record id are `bigint`: the rollup cursors (`callusagecursor`,
   `endpointstatcursor`, `shadowcursor`, `webarenacallcursor`, `arenainsightstate` (both cursors),
-  `webarenaseedprogress`, `showcasecursor`) and `shadowpair.call_id`. `arenaobservation.id` is
-  still `integer`; it must be widened before call record ids pass the 32-bit range.
+  `webarenaseedprogress`, `showcasecursor`) and `shadowpair.call_id`.
 
 **Partition upkeep** (`application/call_record_partitions.py`, the only writer of partitions). A
 row whose week has no partition is refused, and the audit writer then drops it and logs an error,
