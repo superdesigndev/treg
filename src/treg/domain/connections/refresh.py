@@ -6,6 +6,7 @@ import asyncio
 import hashlib
 import json
 import time
+from asyncio import sleep
 from collections import defaultdict
 from collections.abc import Awaitable, Callable
 from datetime import datetime, timedelta, timezone
@@ -248,6 +249,9 @@ async def ensure_fresh(
             if not is_stale(blob):
                 _early_retry_at[secret.id] = time.time() + _EARLY_RETRY
                 return
+            if isinstance(exc, TokenRejected) and secret.provider == "x":
+                # X rotates single-use refresh tokens. A competing exchange can win before its write commits.
+                await sleep(0.15)
             # Record WHY renewal failed. Without this a revoked refresh_token just 401s on every
             # call forever with nothing on the connection explaining it.
             result = await db.execute(

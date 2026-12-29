@@ -331,3 +331,39 @@ async def test_rejected_renewal_recovers_under_continuous_traffic(clients: Async
     assert attempts == [0, 60]
     row, = (await clients.get("/connections")).json()
     assert not row["last_error"] and not row["needs_reconnect"]
+
+
+async def test_rejected_refresh_uses_another_workers_rotation_before_failing(clients, monkeypatch):
+    from treg import crypto
+    from treg.domain.connections import refresh
+    from treg.infra.db import session_maker
+    from treg.models import Secret
+
+    blob = json.loads(_oauth_blob("old", 0))
+    blob["token_endpoint_auth_method"] = "client_secret_basic"
+    created = await clients.post("/secrets", json={"name": "rotating", "kind": "oauth", "value": json.dumps(blob)})
+    sid = created.json()["id"]
+    attempts = []
+
+    def reject(request):
+        attempts.append(request.method)
+        return httpx.Response(400, json={"error": "invalid_grant"})
+
+    async with session_maker() as db, httpx.AsyncClient(transport=httpx.MockTransport(reject)) as client:
+        row = await db.get(Secret, sid)
+        row.provider = "x"
+        await db.commit()
+
+        async def finish_rotation(delay):
+            assert 0 < delay <= 0.25
+            assert not db.in_transaction()
+            async with session_maker() as winner:
+                other = await winner.get(Secret, sid)
+                other.value = crypto.encrypt(_oauth_blob("rotated", time.time() + 3600))
+                await winner.commit()
+
+        monkeypatch.setattr(refresh, "sleep", finish_rotation)
+        await oauth.ensure_fresh(row, db, client)
+        assert attempts == ["POST"]
+        assert json.loads(crypto.decrypt(row.value))["access_token"] == "rotated"
+        assert not row.last_error

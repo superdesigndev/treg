@@ -168,7 +168,9 @@ passes in, and ends its read transaction before either.
 - A single-flight lock per secret id (bounded map) plus a re-check under the lock prevents an
   in-process stampede. The write-back is conditional on the prior ciphertext (`UPDATE ... WHERE
   value = old`), so across processes a second refresh cannot clobber a refresh token the first
-  already rotated. Renewal errors use the same conditional write. A worker backs off for up to
+  already rotated. Renewal errors use the same conditional write. On X, a rejected worker gives
+  the winner a brief chance to commit before recording failure, without another provider request
+  or a database transaction during the wait. A worker backs off for up to
   60 seconds after a stale token gets HTTP 400 or 401. The deadline belongs to the encrypted
   credential version and only a new rejection can move it. An explicit `invalid_grant` calls for
   reconnection. Other errors stay visible until a successful renewal or a new grant.
