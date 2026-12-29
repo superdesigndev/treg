@@ -270,6 +270,9 @@ iterates each row once, so search and browse show ids only.
   account at the same price, the row goes and its id becomes an alias of the one that stays. Its
   callers keep the same answer, where `status: retired` would give them a 410. Its past calls count
   in the remaining tool's numbers.
+- A rebrand can change the tool prefix while the provider key stays fixed for credentials.
+  Register that prefix in `store.PROVIDER_BY_PREFIX` before adding aliases so validation and spend
+  reports recognize both names as one provider.
 - **Ship an alias before the rename that needs it.** During a rolling deploy an instance without it
   answers 404 to the id another instance just showed.
 - **Rows already stored keep the id they were written with; the reader joins them.** Ask for
@@ -280,7 +283,8 @@ iterates each row once, so search and browse show ids only.
   saved Arena attempt, the quality file, an endpoint quota rule.
 - **A deployment setting that lists ids must name both before the rename** (`TREG_ARCHIVE_SERVE_ENDPOINTS`,
   `TREG_ARCHIVE_SERVE_MAX_AGE_S`, an extension's sponsor pools): they match the tool's id as text. The
-  startup check accepts a pool's alias, and the tool then is not free.
+  startup check accepts an alias alone for a direct listing, and the tool then is not free.
+  A routed pool may list a child's alias only alongside the current ID of that same child.
 - **A started job keeps the ids of the tools that poll and fetch it**, in its descriptor and in its
   `AsyncResourceRecord` / `EndUserJob` kinds (`poll:<id>`, `fetch:<id>`). The ownership checks read
   the descriptor through `Catalog.id_of` and look kinds up with `Catalog.kinds_recorded_as`.

@@ -3129,7 +3129,7 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
             better, upgrade = None, {**upgrade, "upgraded": False, "reason": "check_rejected", "verification": checks[key]}
         if better is not None:
             output, doc, served, served_ref, served_hash = better
-            provider = served.split(".")[0]
+            provider = catalog_store.provider_for_id(served)
     merged_from: list[str] = []
     if options.merge and len(answers) > 1:
         # A LIST answer is the only shape a union makes sense for, and the caller has already been

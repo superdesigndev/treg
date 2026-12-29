@@ -46,7 +46,8 @@ async def test_a_call_stores_what_its_v2_row_judged(clients: AsyncClient, brandd
         (500, {"message": "upstream exploded"}),
     ]}, []))
     for page in ("a", "b", "c", "d"):
-        r = await clients.post(f"/call/{SCRAPE}", json={"url": f"https://x.test/{page}",
+        tool = "contextdev.web.scrape" if page in ("a", "c") else "branddev.web.scrape"
+        r = await clients.post(f"/call/{tool}", json={"url": f"https://x.test/{page}",
                                                         "formats": {"markdown": True}})
         assert r.status_code in (200, 500), r.text
     await audit.drain()
