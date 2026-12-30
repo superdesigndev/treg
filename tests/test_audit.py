@@ -244,6 +244,24 @@ async def test_a_row_left_out_for_a_deletion_that_then_fails_has_its_object_dele
 
 
 @pytest.mark.skipif(not get_settings().database_url.startswith("postgresql"), reason="SQLite has no guard")
+async def test_a_row_left_out_by_a_batch_that_failed_and_written_after_keeps_its_object(team, monkeypatch):
+    real = audit._insert
+    async with session_maker() as deletion:
+        await team_guard.exclusive(deletion, 1, guard=team_guard.AUDIT_GUARD)
+
+        async def fails_once(session, records):
+            monkeypatch.setattr(audit, "_insert", real)
+            await deletion.rollback()           # the team stays
+            raise RuntimeError("a row of another team")
+        monkeypatch.setattr(audit, "_insert", fails_once)
+        _call(REF)
+        await audit.drain()
+    async with session_maker() as s:
+        assert (await s.execute(select(CallRecord.call_ref))).scalars().all() == [REF]
+    assert await _deletes() == {}
+
+
+@pytest.mark.skipif(not get_settings().database_url.startswith("postgresql"), reason="SQLite has no guard")
 @pytest.mark.parametrize("text", ["q=1", None])
 async def test_a_batch_that_waits_long_for_an_erasure_says_so(team, monkeypatch, caplog, text):
     monkeypatch.setattr(audit, "_LONG_WAIT_S", 0.2)

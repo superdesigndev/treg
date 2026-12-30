@@ -288,7 +288,8 @@ async def _write_batch(rows: list[tuple[type, dict]]) -> bool:
                 tasks = {row.call_id: row for row in (await session.execute(
                     select(AsyncTaskRecord).where(AsyncTaskRecord.call_id.in_(async_ids))
                     .with_for_update())).scalars()}
-            rows = await _rows_of_teams_still_there(session, rows)
+            asked = rows
+            rows = await _rows_of_teams_still_there(session, asked)
             erased = await call_removals.erased(session, [
                 (fields["org_id"], fields["call_ref"], fields.get("_called_at")) for model, fields in rows
                 if model is CallRecord and fields.get("request_text") is not None])
@@ -332,6 +333,10 @@ async def _write_batch(rows: list[tuple[type, dict]]) -> bool:
             await _insert(session, records)
             await mark_dirty(session, dirty)
             await (session.commit() if erased else commit_loss_tolerant(session))   # a delete may not be lost
+        written = {id(fields) for _, fields in rows}
+        for model, fields in asked:
+            if id(fields) not in written:
+                _delete_object_of(model, fields)    # the team's deletion can still fail, and the team stay
         return True
     except Exception as exc:  # noqa: BLE001 - see below
         # Swallowed on purpose, but neither silent nor local: the row is lost — that is the
@@ -391,9 +396,6 @@ async def _rows_of_teams_still_there(session, rows: list[tuple[type, dict]]) -> 
     logging.getLogger("treg.audit").info(
         "audit rows of %d team(s) gone or being deleted left out: %d row(s)",
         len(named - there), len(rows) - len(kept))
-    for model, fields in rows:
-        if fields.get("org_id") in named - there:
-            _delete_object_of(model, fields)        # the deletion can still fail, and the team stay
     return kept
 
 
