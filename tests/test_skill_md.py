@@ -19,7 +19,7 @@ async def test_skill_md_served_and_templated(clients):
     assert "{BASE}" not in body                                        # fully templated
     # A marketplace build swaps the parts marked `<!--store:NAME-->`; the served page keeps them.
     assert "<!--store:" not in body and "<!--/store:" not in body
-    assert "Call at the listed price without asking" in body
+    assert "call at the listed price and report what it cost" in " ".join(body.split())
     assert "Pending -> `task_status`. Lost, truncated or omitted -> `call_result`." in body
 
 
@@ -32,7 +32,7 @@ async def test_skill_md_explains_priced_mcp_templates_and_budget(clients):
                    "`usd_range` shows a price span", "before any call over $0.01 or a batch loop",
                    "Choose tools independently of `daily_free`"):
         assert phrase.lower() in body.lower()
-    assert "agree on the expected total" in body
+    assert "agree on the total once" in body
     assert "Even under $0.01, ask before switching from `:free` to paid unless the user already allowed paid calls" in body
     assert "`:free` has a lower concurrency limit" in body
     assert "short `Retry-After`, wait that long, then send one call at a time" in body
@@ -219,3 +219,9 @@ def test_skill_md_carries_every_branch_and_points_to_the_rest():
         "Move what only some readers need (one feature's options, a builder's setup) into a served "
         "document and leave a pointer that says when to read it."
     )
+
+
+async def test_setup_asks_with_the_clients_question_tool(clients):
+    body = " ".join((await clients.get("/llms.txt")).text.split())
+    assert "(`AskUserQuestion` in Claude Code), you must use it, not plain text" in body
+    assert "together in one call" in body

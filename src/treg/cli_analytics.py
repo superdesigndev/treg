@@ -1,6 +1,7 @@
-"""Best-effort anonymous CLI usage, isolated from the server analytics stack."""
+"""Best-effort CLI usage the user agreed to share, isolated from the server analytics stack."""
 from __future__ import annotations
 
+import json
 import logging
 import os
 import platform
@@ -51,9 +52,18 @@ def _send(key: str, host: str, config_path: Path, properties: dict) -> None:
         pass  # Analytics must never change command output or its exit status.
 
 
-def enabled() -> bool:
-    return (os.environ.get("TREG_TELEMETRY", "").lower() not in {"0", "false", "off"}
-            and os.environ.get("DO_NOT_TRACK") != "1")
+def enabled(config_path: Path) -> bool:
+    """Only once the user agreed: `"telemetry": true` in the config (`treg config --telemetry on` in the
+    binary CLI writes it) or TREG_TELEMETRY=1|true|on. Either opt-out wins."""
+    given = os.environ.get("TREG_TELEMETRY", "").lower()
+    if given in {"0", "false", "off"} or os.environ.get("DO_NOT_TRACK") == "1":
+        return False
+    if given in {"1", "true", "on"}:
+        return True
+    try:
+        return json.loads(config_path.read_text(encoding="utf-8")).get("telemetry") is True
+    except (OSError, ValueError, AttributeError):
+        return False
 
 
 def track_command(*, command: str, exit_code: int, duration_ms: int,
@@ -61,7 +71,7 @@ def track_command(*, command: str, exit_code: int, duration_ms: int,
     """Accept only fixed command names and coarse execution metadata, never argv/config.
     `detail` carries the caller's fixed-vocabulary fields (error code, status class, tool id)."""
     try:
-        if not enabled():
+        if not enabled(config_path):
             return
         hosted = base_url.rstrip("/") in {"https://treg.to", "https://treg.superdesign.dev"}
         key = os.environ.get("TREG_CLI_POSTHOG_KEY", POSTHOG_KEY if hosted else "")

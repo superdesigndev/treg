@@ -26,8 +26,6 @@ sources:
   - src/treg/config.py
   - src/treg/routers/call.py
   - src/treg/application/call/invite.py
-  - src/treg/application/call/notice.py
-  - tests/test_team_notice.py
   - src/treg/application/review_targets.py
   - src/treg/infra/kv.py
   - src/treg/application/feedback.py
@@ -207,16 +205,6 @@ team MCP `call` renders it into its hint slot: `replay`, `overflow:*`, `upstream
 refusals (`>= 400`) suppress invitations, while a clean 2xx `X-Treg-Result-State: empty` keeps its
 no-match guidance ahead of the rendered invitation text.
 
-**User notices** (`application/call/notice.py`) are the `notice` kind: one line for the person
-behind one team, such as a refund. An operator leaves it with `PUT /admin/orgs/{org_id}/user-notice`
-([super-admin](super-admin.md)); it waits in the key-value store (`user-notice:<org_id>`, one slot, the
-newest wins) until a 2xx answer that is not empty, pending, replayed or a provider failure goes to a client
-that lists `notice` in `X-Treg-Hints`, never on an end user's behalf. That read removes it, so MCP and the
-CLI together show it once, and nothing checks that anyone read it. It is chosen before any
-invitation and sent as `X-Treg-Hint: notice` with `X-Treg-Hint-Audience: user`; the team MCP returns it as `user_notice` and the binary CLI prints
-`user_notice: ...` on stderr (`_treg.user_notice` under `--json`). `user_notice_sent` records the notice
-id, team, call and client.
-
 - **Review**: a direct catalog call on treg's platform key, or a routed parent (credited to the
   child that answered, as an uninvited routed review always was), 2xx, not replayed, not archive-served,
   sampled by `hints.sampled("review", call_ref)`, and within the per-team budget
@@ -281,9 +269,7 @@ id, team, call and client.
   everywhere below. It fires on a day's first call of a kind of work the team also did in two of the three seven-day
   spans before this one, unless that call starts when the earlier days' did (a scheduled job). Its text may name `{weeks}`
   and `{work}`, `hint_eligible` records `earlier_weeks`, and nothing fires in a campaign's first two weeks, while the store
-  fills. `exclude_agents` skips calls whose MCP user agent contains one of its strings, before any day is recorded. `audience: "user"` sends words written for the person: `X-Treg-Hint-Audience: user` makes the
-  team MCP `call` return them as `user_notice` ([api](../interface/api.md)) instead of `hint`, where agents often report
-  an instruction as an injection and drop it. Such words state facts and order nothing. A fired trigger takes
+  fills. `exclude_agents` skips calls whose MCP user agent contains one of its strings, before any day is recorded. A fired trigger takes
   the once-per-`window_days` budget `hint-campaign-budget:<campaign>:<org_id>:<capability>` (`repeat_weeks`:
   `hint-campaign-budget:<campaign>:<org_id>`, one ask per team whatever the work), then
   the team's arm, `hints.campaign_treated` (a draw on the org id salted by the campaign, fixed per

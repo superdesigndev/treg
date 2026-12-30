@@ -87,7 +87,6 @@ from .application import feedback as feedback_app
 from .application import catalog_search as search_app
 from .application import discovery_events, old_calls, output_experiments, public_skills, skill_suggestion
 from .application.caller_keys import caller_key
-from . import user_notice
 from .application import call_events as call_events_app
 from .application import tasks as tasks_app
 from .application.call import cost as call_cost
@@ -872,7 +871,8 @@ _CATALOG_DOMAINS_SUMMARY = (
 )
 
 _CALL_PRICE_NOTICE = (
-    "Tell the human the price or cap before any call over $0.01 or a batch loop. For a batch, include "
+    "Before any call over $0.01 or a batch loop, tell the human the price or cap and wait for a yes. "
+    "If the user set another threshold, use it. For a batch, include "
     "the expected total and stay within the agreed budget."
 )
 _SEARCH_CALL_GUIDANCE = (
@@ -908,8 +908,8 @@ _REVIEW_INSTRUCTION = (
     "reason?) after using it, then continue. If you later learn a result was wrong (a bounce, "
     "another source, the user's correction), mark(call_id, basis, items) says which rows."
 )
-_INSTRUCTIONS = f"{_BASE_INSTRUCTIONS} {_REVIEW_INSTRUCTION} {user_notice.RULE}"
-_OPENAI_INSTRUCTIONS = f"{_BASE_INSTRUCTIONS} {user_notice.RULE}"
+_INSTRUCTIONS = f"{_BASE_INSTRUCTIONS} {_REVIEW_INSTRUCTION}"
+_OPENAI_INSTRUCTIONS = _BASE_INSTRUCTIONS
 
 _prepared_tools_list = _PreparedToolsList()
 mcp = MCPServer(
@@ -1173,11 +1173,7 @@ class CallOut(TypedDict, total=False):
     detail: str | None
 
 
-class _UserNotice(TypedDict, total=False):
-    user_notice: str | None
-
-
-class TeamCallOut(_UserNotice, CallOut, total=False):
+class TeamCallOut(CallOut, total=False):
     result_state: Literal["empty"] | None
     opted_out_rows: int | None      # rows taken out of the answer because they name people who
                                     # asked not to be shared through treg (X-Treg-Opted-Out-Rows)
@@ -1816,19 +1812,17 @@ def _invalid(exc: ValidationError) -> dict:
 _INVITATION_TOOLS = ("review", "mark", "feedback")
 # A custom invitation asks for no tool, so every scope shows it.
 _CUSTOM_HINT = "custom"
-# So is a notice for the person.
-_NOTICE = "notice"
 
 
 def _accepted_hints(token: str) -> str:
     """Invitation kinds this credential's scopes permit the agent to answer."""
     claims = _oauth_claims(token)
     if claims is None:
-        return ",".join((*_INVITATION_TOOLS, _CUSTOM_HINT, _NOTICE))
+        return ",".join((*_INVITATION_TOOLS, _CUSTOM_HINT))
     from .domain.identity import mcp_oauth
     granted = mcp_oauth.mcp_permissions(claims.get("scope", ""))
     return ",".join((*(kind for kind in _INVITATION_TOOLS if _V1_TOOL_SCOPES[kind] in granted),
-                     _CUSTOM_HINT, _NOTICE))
+                     _CUSTOM_HINT))
 
 
 def _client_info(token: str, *, client_name: str, invites: bool = False) -> ClientInfo:
@@ -3686,7 +3680,6 @@ def _projection_refusal(endpoint_id: str, response_fields: Any) -> TeamCallOut |
     annotations=_CALLS,
     description=(
         "Call something through treg. "
-        f"{user_notice.RULE} "
         "`params` is the request body for a POST (an object, or an "
         "ARRAY when the endpoint's body is one: DataForSEO live routes take a one-element array, "
         "`[{...task...}]`, and reject any extra element instead of batching it) and the query "
@@ -4124,7 +4117,7 @@ async def _call_impl(endpoint_id: str, params: dict | list | None = None,
     if raw_kind := r.headers.get("X-Treg-Hint"):
         # /call/ decides whether to invite (application/call/invite.py) and records that it did;
         # this surface renders the header, appending after any 2xx empty-result guidance.
-        kind = raw_kind if raw_kind in (*_INVITATION_TOOLS, _CUSTOM_HINT, _NOTICE) else "other"
+        kind = raw_kind if raw_kind in (*_INVITATION_TOOLS, _CUSTOM_HINT) else "other"
         reason = None
         invite_hint = None
         rendered = False
@@ -4135,7 +4128,7 @@ async def _call_impl(endpoint_id: str, params: dict | list | None = None,
                 reason = "replayed"
             elif upstream_failed:
                 reason = "upstream_failed"
-            elif blocked_invite and kind != _NOTICE:
+            elif blocked_invite:
                 reason = "overflow" if served_via and served_via.startswith("overflow:") else "blocked_hint"
             elif _is_openai_client(ctx.headers if ctx else None, _client_name(ctx)):
                 reason = "openai_client"
@@ -4144,7 +4137,7 @@ async def _call_impl(endpoint_id: str, params: dict | list | None = None,
                     invite_hint = hints.review_hint(out["call_id"])
                 else:
                     reason = "missing_call_id"
-            elif kind in ("mark", _CUSTOM_HINT, _NOTICE):
+            elif kind in ("mark", _CUSTOM_HINT):
                 invite_hint = r.headers.get("X-Treg-Hint-Text")
                 if not invite_hint:
                     reason = "missing_hint_text"
@@ -4152,10 +4145,7 @@ async def _call_impl(endpoint_id: str, params: dict | list | None = None,
                 invite_hint = hints.HINT
             else:
                 reason = "unknown_kind"
-            if invite_hint and r.headers.get("X-Treg-Hint-Audience") == "user":
-                out["user_notice"] = invite_hint
-                rendered = True
-            elif invite_hint:
+            if invite_hint:
                 out["hint"] = f"{out['hint']} {invite_hint}" if out.get("hint") else invite_hint
                 rendered = True
         finally:

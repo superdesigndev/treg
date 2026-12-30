@@ -46,8 +46,13 @@ settings and wait for sign-in.
 
 Use the fixed price from `catalog_search`, the pricing details from `catalog_get`, or a spend cap
 to estimate the total. When present, `usd_range` spans provider quotes on a routed row, and billed
-misses can add to the total. Tell the human the price or cap before any call over $0.01 or a batch
-loop. Agree on the total before the first paid call, including any planned batch loop.
+misses can add to the total.
+
+For a single call with a clear price of $0.01 or less, call at the listed price and report what it
+cost. Before any call over $0.01 or a batch loop, tell the human the price or cap and wait for a yes.
+For a generation task or a batch loop, agree on the total once. If the user names another amount than
+$0.01, use theirs.
+
 For metered calls, set a positive USD ceiling with `max_cost_usd` on `call`, or use
 `X-Treg-Route-Max-Cost` in `headers`, including on `call_media`. treg refuses reservations above
 that ceiling. Track `cost_usd` across calls and get agreement before exceeding the task budget.

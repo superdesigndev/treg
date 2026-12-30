@@ -27,6 +27,11 @@ def test_login_with_token_then_whoami(tmp_path, live, team, go_bin):
     for argv in (["whoami"], ["--json", "whoami"], ["config"]):
         py2 = run(PYTHON_CLI + argv, home=py_home)
         go2 = run([str(go_bin)] + argv, home=go_home)
+        if argv == ["config"]:  # the binary's own settings
+            shown = json.loads(go2.out)
+            assert (shown.pop("ask_above_usd"), shown.pop("telemetry")) == (None, None)
+            assert (py2.code, json.loads(py2.out)) == (go2.code, shown)
+            continue
         assert py2.code == go2.code and same_stdout(py2, go2), (argv, py2, go2)
 
 

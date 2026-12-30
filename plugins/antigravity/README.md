@@ -12,8 +12,8 @@ keys locally.
 - `mcp_config.json`: connects to `https://treg.to/mcp/` over Streamable HTTP with OAuth sign-in.
   The plugin holds no credentials, runs no local code, and installs no hooks or scripts.
 - `skills/treg/SKILL.md`: teaches Antigravity how to search the catalog by the job, inspect
-  parameters, price and observed reliability with `catalog_get`, agree on a budget before paid
-  calls, and call tools cleanly.
+  parameters, price and observed reliability with `catalog_get`, ask before any
+  call over $0.01 or a batch loop, and call tools cleanly.
 
 ## Install
 
@@ -36,8 +36,8 @@ When you want a free connection check that makes no provider call, ask Antigravi
 ## Cost and data
 
 treg uses a prepaid team balance. Catalog calls made on treg's keys are billed at the price
-`catalog_get` shows before the call, and the skill tells Antigravity to agree on a task budget with
-you before the first paid call. Calls on your own tools (API keys and connections your team
+`catalog_get` shows before the call, and the skill tells Antigravity to
+ask you before any call over $0.01 or a batch loop. Calls on your own tools (API keys and connections your team
 registered) are not billed by treg, except X connections using treg's own X app where X bills per
 call.
 

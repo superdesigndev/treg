@@ -38,12 +38,11 @@ fail() { printf 'treg install: %s\n' "$*" >&2; report failed "$REASON"; exit 1; 
 # How a path reads to a person: ~/... under the home directory.
 shown() { case "$1" in "$HOME"/*) printf '~/%s' "${1#"$HOME"/}" ;; *) printf '%s' "$1" ;; esac; }
 
-# Anonymous install telemetry under the CLI's rules (docs/context/interface/cli.md), sent to this
-# registry, which forwards it without the address: TREG_TELEMETRY=0|false|off or DO_NOT_TRACK=1
-# turn it off, and a failed send never changes the install.
-TELEMETRY=1
-case "$(printf '%s' "${TREG_TELEMETRY:-}" | tr '[:upper:]' '[:lower:]')" in 0|false|off) TELEMETRY="" ;; esac
-[ "${DO_NOT_TRACK:-}" = "1" ] && TELEMETRY=""
+# Install telemetry under the CLI's rules (docs/context/interface/cli.md), sent to this registry, which
+# forwards it without the address: only when the user already agreed (TREG_TELEMETRY=1|true|on, or
+# `treg config --telemetry on` before a reinstall). TREG_TELEMETRY=0|false|off or DO_NOT_TRACK=1 win,
+# and a failed send never changes the install.
+TELEMETRY=""
 clean() { printf '%s' "$1" | tr -cd 'A-Za-z0-9._+-' | cut -c1-40; }
 new_uuid() {
   if [ -r /proc/sys/kernel/random/uuid ]; then
@@ -63,6 +62,9 @@ config_dir() {
     *) dirname "$TREG_CONFIG" ;;
   esac
 }
+case "$(printf '%s' "${TREG_TELEMETRY:-}" | tr '[:upper:]' '[:lower:]')" in 1|true|on) TELEMETRY=1 ;; 0|false|off) ;;
+  *) grep -qE '"telemetry": *true' "$(config_dir)/$(basename "${TREG_CONFIG:-config.json}")" 2>/dev/null && TELEMETRY=1 ;; esac
+[ "${DO_NOT_TRACK:-}" = "1" ] && TELEMETRY=""
 install_id() {
   dir=$(config_dir)
   file="$dir/analytics-id"

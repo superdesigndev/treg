@@ -48,7 +48,7 @@ present a per-org token directly.
 |---|---|---|
 | `treg` | `--json` | no arguments: the registry, your account, the active team and role, its balance, its own tools, and the next commands to run (`help[]`). Every line is best-effort and it always exits 0 |
 | `treg` | `--skill` · `--json` | binary CLI only. Print treg's current skill, the guide for agents, without installing it |
-| `treg config` | `--base-url URL` | show or set the endpoint (prints base URL, email, active org, logged-in) — use `treg org ls` for the full org list |
+| `treg config` | `--base-url URL`, `--ask-above USD`, `--telemetry on\|off` | show or set this machine's settings: the endpoint, the price above which your agent asks before a call (default $0.01; `0` asks before every paid call; also written into the treg skill the CLI installed) and [usage data](#usage-data) (off by default). `--ask-above` and `--telemetry` are binary CLI only — use `treg org ls` for the full org list |
 | `treg login` | _(none)_ | GitHub browser sign-in (register-or-login), stores one identity token |
 | `treg login` | `--email EMAIL` | email one-time-code sign-in (register-or-login); prompts for the code. A server that requires a browser check finishes the sign-in in the browser instead |
 | `treg login` | `--github` · `--source NAME` | binary CLI only. GitHub sign-in from the terminal: type the printed code at github.com/login/device, no treg page. `--source` names the tool that started it, and gives someone without a team a first one, named after their email (or "My team" when the registry refuses that name), whose key the saved token becomes |
@@ -758,23 +758,29 @@ margin on a catalog call (`r.cost_usd * 0.2`) or your own vendor's cost. The cal
 before the run. Every surface shows callers what recent successful runs cost, low to high, fees and
 your price together. `treg hub price <id> <usd>` sets a recipe's price, or a script's cap, for later
 runs.
-## Anonymous usage analytics
+## Usage data
 
-When using treg.to, the CLI sends basic usage through PostHog: command name, success/exit code,
+Off unless you turn it on: `treg config --telemetry on` (or `TREG_TELEMETRY=1`, set for
+every command: an event waits for a later command to send it, and one without consent deletes it).
+Then, when using treg.to, the CLI sends basic usage through PostHog: command name, success/exit code,
 duration, CLI version and OS, linked to a random local installation ID. A call adds the endpoint id
 it named and its HTTP status class. A usage error adds the option names it refused, never their
 values, and, from the binary CLI, a word it refused as a command when that word is only lowercase
 letters and hyphens. It does not send other arguments, credentials, request/response content, email
-or team identifiers. Analytics adds at most 1 second of waiting at command exit; slow or offline
+or team identifiers. It does send an id for the agent session, which your calls to treg carry too, so
+the two can be linked to your account. Analytics adds at most 1 second of waiting at command exit; slow or offline
 delivery may be dropped.
 
-Disable it with `export TREG_TELEMETRY=0` (or `DO_NOT_TRACK=1`). Self-hosted registries default to
+`treg config --telemetry off` stops it and deletes the local ID and unsent events.
+`TREG_TELEMETRY=0` and `DO_NOT_TRACK=1` always win. treg's own records of the calls it serves are
+separate and not affected. Self-hosted registries default to
 no analytics; set `TREG_CLI_POSTHOG_KEY` and optionally `TREG_CLI_POSTHOG_HOST` to use your own
 PostHog project. The random ID is stored in `analytics-id` beside the CLI config file.
 
-The `install.sh` installer reports the same way: each run sends whether it started, installed or
+The installers run before you can answer, so a first install sends nothing. A reinstall after you
+agreed reports the same way: each run sends whether it started, installed or
 failed (with a fixed reason), the installer it used (uv, pipx or pip3), the CLI version before and
 after, OS and architecture, under the same installation ID. The binary CLI's installers also send
 whether the download came from the release or its mirror and, when one failed, a fixed error kind
 (curl's exit code, the HTTP status or the network error's name) and how many seconds it took. The
-same two variables turn it off.
+same settings apply.

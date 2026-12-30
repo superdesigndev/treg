@@ -663,7 +663,7 @@ runs (a rejected token) or by an exception handler is rendered too. Routes with 
   advertises itself. `/.well-known/skills/index.json` reads its `description` from the skill's
   frontmatter at request time, never a second copy ([skill](skill.md)).
 - `/install.sh?channel=beta` and `/install.ps1` install the binary CLI; `/cli/latest` names its
-  release per channel and platform, `/cli/latest/<os>-<arch>` redirects to that archive, and `/cli/events` relays its anonymous usage events
+  release per channel and platform, `/cli/latest/<os>-<arch>` redirects to that archive, and `/cli/events` relays its usage events
   ([cli-binary](cli-binary.md)).
 - `/privacy` is the URL given to OAuth providers at app verification; never rename it.
 - `/use-cases/{slug}`: an unknown slug is a 404, not the SPA, so a typo in a live ad is visible,
@@ -718,10 +718,7 @@ is audited and advances the version. The event principal is `env-admin`, the sha
 which cannot prove which individual approved an operation; the reason is context, not
 authenticated identity.
 
-**`user_notice` is a line for the person, not the agent** (user notices and `audience: "user"` hints,
-[feedback](../architecture/feedback.md)). Team `/mcp/` returns it only on a `call` answer. Agents relay
-it because of one sentence, `user_notice.RULE`, in the team server's instructions, the `call`
-description and the skill: a line inside a tool result alone is not relayed. A team MCP 402 drops
+A team MCP 402 drops
 `topup_url` and every line carrying a URL (`mcp._without_purchase_pointers`), the ChatGPT listing's
 "no link out to buy a digital good" answer.
 

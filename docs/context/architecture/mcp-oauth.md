@@ -360,7 +360,7 @@ tools, and rows whose compact template omits required path/input parameters or f
 or platform constraints omit the template. Pass the JSON as arguments to `call` with real inputs
 when `usd_per_call` is fixed or spend is capped with `max_cost_usd`. Use `catalog_get` when the
 template is absent or when you need pricing details, the routing plan, optional parameters or the
-full provider ranking. Tell the human the price or cap before any call over $0.01 or a batch loop.
+full provider ranking. Before any call over $0.01 or a batch loop, tell the human the price or cap and wait for a yes.
 Template generation uses the in-memory catalog alongside the connection marks.
 
 **Provider authorization remediation.** Provider OAuth stays a human browser action. A catalog-call
