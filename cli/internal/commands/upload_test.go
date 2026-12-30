@@ -154,6 +154,77 @@ func TestUploadPartialFailuresAndConflicts(t *testing.T) {
 	}
 }
 
+func TestNonInteractiveUploadCLIsRefuses(t *testing.T) {
+	for _, mode := range []string{"", "clis"} {
+		t.Run("mode="+mode, func(t *testing.T) {
+			posted := false
+			e := loginEnv(t, func(w http.ResponseWriter, r *http.Request) {
+				path := r.Method + " " + r.URL.Path
+				if r.Method == "POST" {
+					posted = true
+					t.Errorf("unexpected POST in noninteractive mode without --all: %s", path)
+				}
+				switch path {
+				case "GET /providers.json":
+					w.WriteHeader(404)
+				case "GET /tools", "GET /secrets", "GET /bundles":
+					io.WriteString(w, "[]")
+				default:
+					io.WriteString(w, `{"id":1}`)
+				}
+			}, false)
+			args := []string{"upload", "--dir", uploadFixture(t)}
+			if mode != "" {
+				args = append(args, mode)
+			}
+			_, err := runCommand(t, e, args...)
+			if err == nil {
+				t.Fatal("expected error for noninteractive upload without --all")
+			}
+			if !strings.Contains(err.Error(), "non-interactive") {
+				t.Errorf("expected non-interactive error, got: %v", err)
+			}
+			if posted {
+				t.Error("made POST requests before refusing noninteractive mode")
+			}
+		})
+	}
+}
+
+func TestUploadCLIsSelectFlag(t *testing.T) {
+	posts := map[string]bool{}
+	e := loginEnv(t, func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.URL.Path == "/providers.json":
+			w.WriteHeader(404)
+		case r.Method == "GET":
+			io.WriteString(w, "[]")
+		case r.URL.Path == "/secrets":
+			io.WriteString(w, `{"id":1}`)
+		case r.URL.Path == "/tools" && r.Method == "POST":
+			body, _ := io.ReadAll(r.Body)
+			var req map[string]any
+			json.Unmarshal(body, &req)
+			if name, ok := req["name"].(string); ok {
+				posts[name] = true
+			}
+			io.WriteString(w, `{"id":2}`)
+		default:
+			io.WriteString(w, `{"id":2}`)
+		}
+	}, false)
+	_, err := runCommand(t, e, "upload", "clis", "--select", "gh", "--dir", uploadFixture(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !posts["gh"] {
+		t.Error("--select gh did not register gh")
+	}
+	if len(posts) != 1 {
+		t.Errorf("--select gh registered unexpected tools: %v", posts)
+	}
+}
+
 func TestOAuthPollRefusalsAndRetries(t *testing.T) {
 	interval := oauthPollInterval
 	oauthPollInterval = 0
