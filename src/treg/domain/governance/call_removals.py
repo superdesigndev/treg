@@ -62,7 +62,7 @@ async def _of_calls(db: AsyncSession, orgs: Collection[int], refs: Collection[st
 
 
 async def removed(db: AsyncSession, calls: Collection[tuple[int, str]]) -> dict[tuple[int, str], bool]:
-    """Those of these calls that an erasure of named calls reaches, and whether with their request: the
+    """Those of these calls, all kept as objects, that an erasure of named calls reaches, and whether with their request: the
     listed ones, and any made on behalf of a trimmed one, a later one included, since that was erased
     whole. A call that only lost its answer, since that was a child's, leaves its other children alone."""
     if not calls:

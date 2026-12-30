@@ -189,7 +189,7 @@ async def test_the_erasure_of_a_call_waits_for_the_audit_batch_in_flight(clients
 
     async def during():
         results.append(await call_data_erasure.execute(team, [A], plan.fingerprint))
-    await in_flight(team, during, **late(ref))
+    await in_flight(team, during, **late(ref, request_text="q=1"))
     if ref == A:
         assert results[0].errors == [] and await stored_of(team) == {
             (A, "https://api.example.com", None, None, None), (A, "https://api.example.test", None, None, None)}
@@ -206,9 +206,8 @@ async def stored_of(org: int) -> set[tuple]:
             CallRecord.archive_key_hash).where(CallRecord.org_id == org))).all()}
 
 
-@pytest.mark.parametrize("text", [None, "q=1"], ids=["old-way", "object"])
 async def test_a_row_that_comes_after_the_erasure_of_its_call_or_parent_gets_the_same_rules(
-        clients, team, bucket, text):
+        clients, team, bucket):
     """The child was uploaded, and looked after, before anyone erased its parent."""
     await store(kept_as_object(team, 0, A, "q=1", created_at=utcnow_naive()))
     child = f"{A}:fallback"
@@ -219,7 +218,7 @@ async def test_a_row_that_comes_after_the_erasure_of_its_call_or_parent_gets_the
     for ref in (A, child):
         audit.record_call(org_id=team, user_email="a", tool_name="x", method="GET", status_code=200,
                           path="https://api.example.test/p?q=1", called_at=utcnow_naive(),
-                          telemetry=late(ref, **({} if text is None else {"request_text": text})))
+                          telemetry=late(ref, request_text="q=1"))
     await audit.drain()
     async with session_maker() as db:
         rows = (await db.execute(select(
@@ -228,7 +227,7 @@ async def test_a_row_that_comes_after_the_erasure_of_its_call_or_parent_gets_the
             .order_by(CallRecord.id))).all()
     assert {tuple(row) for row in rows[-2:]} == {("https://api.example.test", None, None, None, "<erased>", "<erased>")}
     await call_object_worker.run(max_seconds=20)
-    assert (bucket.objects == {}) is (text is not None)
+    assert bucket.objects == {}
 
 
 @needs_clickhouse

@@ -248,10 +248,7 @@ async def _write_batch(rows: list[tuple[type, dict]]) -> bool:
             erased = await call_removals.erased(session, [
                 (fields["org_id"], fields["call_ref"], fields.get("_called_at")) for model, fields in rows
                 if model is CallRecord and fields.get("request_text") is not None])
-            # An erasure of named calls reaches every row, of either way of keeping a call.
-            removed = await call_removals.removed(session, [
-                (fields["org_id"], fields["call_ref"]) for model, fields in rows
-                if model is CallRecord and fields.get("org_id") is not None and fields.get("call_ref")])
+            removed = await call_removals.removed(session, erased)
             await _delete_late_objects(session, erased)
             records = []
             dirty: set[tuple[str, str]] = set()
@@ -285,7 +282,8 @@ async def _write_batch(rows: list[tuple[type, dict]]) -> bool:
                     if task.settled_micro is not None:
                         values["cost_charged_micro"] = task.settled_micro
                 records.append(record := model(**values))
-                if (call := (fields.get("org_id"), fields.get("call_ref"))) in erased or call in removed:
+                if fields.get("request_text") is not None and (
+                        call := (fields["org_id"], fields["call_ref"])) in erased:
                     call_removals.erase_from(record, trim=removed.get(call, False))
             await _insert(session, records)
             await mark_dirty(session, dirty)
@@ -328,8 +326,11 @@ async def _rows_of_teams_still_there(session, rows: list[tuple[type, dict]]) -> 
     guarded = await team_guard.try_share(session, named, guard=team_guard.AUDIT_GUARD)
     there = set((await session.execute(select(Org.id).where(Org.id.in_(sorted(guarded)))))
                 .scalars()) if guarded else set()
-    # Held until the commit too: an erasure of a team that stays waits for this batch, or is seen by it.
-    await team_guard.share_all(session, there, guard=team_guard.ERASURE_GUARD)
+    # For calls kept as objects, held until the commit too: an erasure of a team that stays waits for this
+    # batch, or is seen by it.
+    await team_guard.share_all(session, there & {
+        fields["org_id"] for model, fields in rows if model is CallRecord and fields.get("request_text") is not None},
+        guard=team_guard.ERASURE_GUARD)
     if there == named:
         return rows
     kept = [(model, fields) for model, fields in rows
