@@ -162,3 +162,55 @@ func TestSponsoredFailureDiagnostics(t *testing.T) {
 		}
 	}
 }
+
+func TestPendingRoutedReservation(t *testing.T) {
+	for _, tc := range []struct {
+		name         string
+		costMicro    string
+		reserveMicro string
+		wantMicro    int64
+		wantKey      string
+		wantStderr   string
+	}{
+		{"reserve only", "", "34000", 34000, "reserved_micro", "reserved up to $0.034"},
+		{"both headers", "500", "2500", 500, "reserved_micro", "reserved up to $0.0005"},
+		{"cost only settled", "100", "", 100, "charged_micro", "charged $0.0001"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := http.Header{
+				"Content-Type":    {"application/json"},
+				"X-Treg-Call-Id":  {"local"},
+				"X-Treg-Async":    {`{"task_id":"sample"}`},
+			}
+			if tc.costMicro != "" {
+				h.Set("X-Treg-Cost-Micro", tc.costMicro)
+			}
+			if tc.reserveMicro != "" {
+				h.Set("X-Treg-Reserved-Micro", tc.reserveMicro)
+			}
+			body := `{"_treg":{"outcome":"pending"}}`
+			r := &api.Response{Status: 202, Header: h, Body: []byte(body), Path: "/call/treg.people.email.find"}
+
+			meta := envelope(r, "application/json").Treg
+			if got := meta.Value(tc.wantKey); got != tc.wantMicro {
+				t.Errorf("%s: envelope %s = %v, want %d", tc.name, tc.wantKey, got, tc.wantMicro)
+			}
+			otherKey := "charged_micro"
+			if tc.wantKey == "charged_micro" {
+				otherKey = "reserved_micro"
+			}
+			if got := meta.Value(otherKey); got != nil {
+				t.Errorf("%s: envelope %s should be nil, got %v", tc.name, otherKey, got)
+			}
+
+			var stdout, stderr bytes.Buffer
+			p := &Printer{Out: &stdout, Err: &stderr}
+			if err := p.ShowCall(r); err != nil {
+				t.Fatalf("ShowCall failed: %v", err)
+			}
+			if !strings.Contains(stderr.String(), tc.wantStderr) {
+				t.Errorf("%s: stderr %q lacks %q", tc.name, stderr.String(), tc.wantStderr)
+			}
+		})
+	}
+}
