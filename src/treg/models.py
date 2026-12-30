@@ -2899,6 +2899,34 @@ class ArchiveObjectPending(SQLModel, table=True):
     attempts: int = Field(default=0, sa_column=Column(Integer, nullable=False, server_default="0"))
 
 
+class CallObjectPending(SQLModel, table=True):
+    """Work on one call's object that is still to do: a `put` that holds the frame's bytes, or a
+    `delete`. Written only by `domain.governance.call_object_jobs`
+    (docs/context/architecture/archive.md, "Call objects"). `org_id` has no foreign key: a delete
+    outlives its team."""
+
+    __table_args__ = (
+        UniqueConstraint("org_id", "call_ref", name="uq_callobjectpending_org_id_call_ref"),
+        Index("ix_callobjectpending_due_at", "due_at"),
+        # SQLite gives the id of a deleted last row to the next one; a late worker would take it for its own.
+        {"sqlite_autoincrement": True},
+    )
+
+    id: int | None = Field(default=None, sa_column=Column(
+        BigInteger().with_variant(Integer(), "sqlite"), primary_key=True))
+    org_id: int
+    call_ref: str
+    action: str                                   # "put" | "delete"
+    body: bytes | None = None                     # the frame of a put; a delete has none
+    called_at: NaiveUTC | None = None             # when the call of a put began
+    version: int = Field(default=0, sa_column=Column(BigInteger, nullable=False, server_default="0"))
+    due_at: NaiveUTC | None = None                # NULL: parked, no worker takes it
+    again_at: NaiveUTC | None = None              # a delete that runs once more, from then
+    attempts: int = Field(default=0, sa_column=Column(Integer, nullable=False, server_default="0"))
+    failed: str | None = None                     # why it is parked
+    created_at: NaiveUTC = Field(default_factory=_now)
+
+
 class ArchiveEndpointStat(SQLModel, table=True):
     """The archive report's running totals, one row per endpoint — maintained by the recorder
     through batched per-endpoint deltas (archive.flush_stats), so the panel reads 50 tiny rows instead of walking
