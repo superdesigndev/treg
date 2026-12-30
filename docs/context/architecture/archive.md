@@ -10,6 +10,10 @@ sources:
   - tests/test_archive_batch.py
   - tests/test_archive_batch_postgres.py
   - src/treg/archive_bodies.py
+  - src/treg/call_frames.py
+  - tests/test_call_frames.py
+  - src/treg/domain/governance/call_object_jobs.py
+  - tests/test_call_object_jobs.py
   - src/treg/config.py
   - src/treg/infra/object_store.py
   - src/treg/alembic/versions/0032_archive_body_storage.py
@@ -670,10 +674,12 @@ answers by size and time could show a team another team's answer, or undo an era
 
 `archive_bodies` owns body preparation, object reads, the upload queue and storage observations;
 `archive.py` owns keys, snapshots, transactions, learning and pruning.
-`infra.object_store.ObjectStore` exposes put, get, head and delete. Every object name is the raw
+`infra.object_store.ObjectStore` exposes put, get, head and delete. An archive body's name is the raw
 body's SHA-256 with no prefix; PUT sends a SHA256 checksum and GET verifies size and the full hash
-before returning bytes. `ArchiveSnapshot.body_storage` is `db`, `both` or `r2`; NULL is the legacy
-DB path and does not promise bytes were retained. R2-only snapshots have no `body_of`.
+before returning bytes. The bucket also holds named objects, such as hosted media and call objects
+(below), whose name is not the hash of their bytes, so a read cannot verify them by name.
+`ArchiveSnapshot.body_storage` is `db`, `both` or `r2`; NULL is the legacy DB path and does not
+promise bytes were retained. R2-only snapshots have no `body_of`.
 
 | Setting (`TREG_` prefix) | Values | Default |
 |---|---|---|
@@ -718,6 +724,40 @@ from its configured source, each in one attempt) is sent at `TREG_ARCHIVE_BODY_E
 (default 1); a timeout, failure, drop, retry or fallback is always sent. A record timeout is
 expected shedding and logs a warning, not an error: its `archive_body_stored` event is the record.
 Per-process counters reset on restart and are not fleet totals.
+
+## Call objects
+
+The parts of a second way to keep a call: one object per call, `calls/<org id>/<call ref>`. Nothing
+writes or reads these objects yet.
+
+- **A name is written once.** `create_call` stores only under a free name, so a call's object never
+  changes under a reader. The same bytes already there are a success (an upload that timed out may
+  have been stored); other bytes raise `conflict` and stay as they are.
+- **A team is listed by its exact prefix**, `calls/7/` and never `calls/70/`, so a team's objects
+  can be deleted without a row that names them.
+- **A frame proves whose it is.** `call_frames` packs the call's facts, request and answer into one
+  byte string and reads it back only for the org and ref it names, with both hashes checked. A body
+  left out keeps its size and hash; one never read has neither; an empty one is kept.
+- **Its limits are fixed, not settings**: a lower archive limit must not make a stored frame
+  unreadable. The store that reads frames is built with `call_frames.MAX_FRAME_BYTES`, since a frame
+  is larger than the answer in it.
+- **A frame can hold a credential** that a provider echoed on an unmarked row, as an archived body
+  can. A reader masks it, and no log or error quotes it.
+
+`callobjectpending` holds the work still to do, at most one row per call: a put with the frame's
+bytes, or a delete. `domain/governance/call_object_jobs.py` is its only writer.
+
+- **A worker holds no session during the upload or delete.** It claims rows for a lease, commits,
+  works, and then finishes, retries or parks each one. Each of these names the version it claimed
+  and does nothing when the row moved, so a slow worker cannot finish a job that is no longer its.
+- **A delete replaces a put, never the reverse.** It drops the put's bytes at once and moves the
+  version. An upload already running can still land after that delete, so a worker whose `finish`
+  returns false after an upload must check whether the call was deleted, and delete again.
+- **A delete can be promised once more** (`again_at`): object storage may still store an upload that
+  timed out, after the first delete found nothing. The row stays until a delete began after that time.
+  A later request can move the time further away, never nearer, and no delete before it ends the job.
+- **A database error on a put is replaced** (`NotQueued`): the original can quote the frame.
+- **What can never succeed is parked**, with a reason and no due time. A parked put stays readable.
 
 ## The running totals
 
