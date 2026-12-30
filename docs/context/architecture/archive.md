@@ -813,7 +813,9 @@ endpoints in `TREG_CALL_STORE_ENDPOINTS`: exact ids, `capability:<prefix>` or `*
 - **An uploaded call is asked about once more** (`_check_landed`), since an erasure can commit during the upload.
 - **A call is in memory for less than two minutes**, waits and tries included. `UPLOADED_WITHIN` and
   `DELETE_AGAIN_AFTER` must stay above that.
-- **A stopping process** uploads for some seconds, then hands over what is left (`drain`, after audit's).
+- **A stopping process** uploads for some seconds, then hands over what is left (`drain`, after audit's). The archive,
+  the call events and the analytics drain after it, so it ends within `_DRAIN_UPLOADS_S` + `_DRAIN_REST_S` even when
+  neither storage nor the database answers.
 - **Counts** are per process: one log line a minute (`treg.call_object_counts`) while there is something new, and
   `call_objects` in `GET /admin/archive`, whose `pending` is the shared queue. They name no team, call or endpoint.
 - **`treg-worker archive check-call-objects --endpoint ID`** reads the objects of an endpoint's newest calls and says how

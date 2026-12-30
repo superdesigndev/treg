@@ -605,6 +605,21 @@ async def test_shutdown_ends_though_nothing_answers(team, bucket, monkeypatch):
     assert writer.counts()["outcomes"] == {"lost": 1} and writer.counts()["waiting"] == 0
 
 
+async def test_shutdown_does_not_wait_out_an_upload_that_hangs(team, bucket, monkeypatch):
+    assert writer._DRAIN_UPLOADS_S + writer._DRAIN_REST_S <= 8      # the budget of the whole drain
+    monkeypatch.setattr(writer, "_ATTEMPT_S", 60.0)
+    monkeypatch.setattr(writer, "_DRAIN_UPLOADS_S", 0.05)
+    monkeypatch.setattr(writer, "_LAST_TRY_S", 0.05)
+
+    async def hangs(step):
+        await asyncio.sleep(60)
+    bucket.during = hangs
+    for n in range(20):
+        record(n)
+    await writer.drain()
+    assert writer.counts()["outcomes"] == {"queued": 20} and len(await pending()) == 20
+
+
 async def test_the_app_drains_the_writer_when_it_stops(team, bucket, monkeypatch):
     app = bootstrap.create_app("control")
     async with app.router.lifespan_context(app):

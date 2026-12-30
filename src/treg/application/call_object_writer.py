@@ -38,7 +38,8 @@ _ATTEMPTS, _ATTEMPT_S = 2, 4.0
 _WAIT_S = 60.0                  # for a place to upload
 _HAND_OVER_S = 30.0             # for the database, the wait for a turn included
 PAUSE_AFTER, PAUSE_S = 5, 30.0
-_DRAIN_UPLOADS_S, _DRAIN_REST_S = 10.0, 20.0
+_DRAIN_UPLOADS_S, _DRAIN_REST_S = 3.0, 5.0     # a stopping process has other drains to do after this one
+_LAST_TRY_S = 1.0               # for the uploads under way when the first of these ends
 _CHECKED_AT_ONCE = 500
 _COUNTS_EVERY_S = 60.0
 _NO_SECOND_TRY = {"conflict", "too_large", "permission_denied", "store_unavailable"}
@@ -147,6 +148,7 @@ _pending: set[asyncio.Task] = set()
 _waiting = _waiting_bytes = 0
 _landed: list[tuple[int, str, datetime]] = []
 _closing = False
+_tries: set[asyncio.Timeout] = set()
 _gates: tuple | None = None
 _counts_task: asyncio.Task | None = None
 
@@ -250,13 +252,17 @@ async def _upload(name: str, data: bytes) -> str | None:
         try:
             if (bucket := call_objects.store(timeout_s=_ATTEMPT_S)) is None:
                 break
-            async with asyncio.timeout(_ATTEMPT_S):
-                await bucket.create_call(name, data)
+            async with asyncio.timeout(_ATTEMPT_S) as limit:
+                _tries.add(limit)
+                try:
+                    await bucket.create_call(name, data)
+                finally:
+                    _tries.discard(limit)
             reason = None
             break
         except Exception as exc:  # noqa: BLE001 - every failure ends in the queue
             reason = object_store.failure_reason(exc)
-        if reason in _NO_SECOND_TRY:
+        if _closing or reason in _NO_SECOND_TRY:
             break
     took = (time.monotonic() - began) * 1000
     _upload_ms.update(n=_upload_ms["n"] + 1, sum=_upload_ms["sum"] + took, max=max(_upload_ms["max"], took))
@@ -347,7 +353,10 @@ async def drain() -> None:
             while _pending and (left_s := deadline - time.monotonic()) > 0:
                 done, _ = await asyncio.wait(set(_pending), timeout=left_s)
                 _pending.difference_update(done)
-            _closing = True
+            if not _closing:
+                _closing, end = True, asyncio.get_running_loop().time() + _LAST_TRY_S
+                for limit in _tries:
+                    limit.reschedule(min(limit.when(), end))
         left = list(_pending)
         for one in left:
             one.cancel()
