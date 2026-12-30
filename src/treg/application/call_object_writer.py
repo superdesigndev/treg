@@ -118,10 +118,13 @@ class _Pause:
     def __init__(self):
         self.failed, self.until, self.trying = 0, None, False
 
+    def on(self) -> bool:
+        return self.until is not None and time.monotonic() < self.until
+
     def enter(self) -> str:
         if self.until is None:
             return "upload"
-        if self.trying or time.monotonic() < self.until:
+        if self.trying or self.on():
             return "skip"
         self.trying = True
         return "try"
@@ -309,7 +312,7 @@ def counts() -> dict:
     n = _upload_ms["n"]
     return {"outcomes": dict(outcomes), "failures": dict(failures), "uploads": n,
             "upload_ms_mean": round(_upload_ms["sum"] / n, 1) if n else None, "upload_ms_max": round(_upload_ms["max"], 1),
-            "waiting": _waiting, "waiting_bytes": _waiting_bytes, "paused": _pause.until is not None}
+            "waiting": _waiting, "waiting_bytes": _waiting_bytes, "paused": _pause.on()}
 
 
 def _arm_counts() -> None:

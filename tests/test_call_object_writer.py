@@ -491,6 +491,15 @@ async def test_one_upload_tries_while_the_others_wait_for_its_answer(team, bucke
     assert [pause.enter(), pause.enter()] == ["upload", "upload"]
 
 
+async def test_a_pause_that_is_over_is_not_reported_though_no_call_came(team, bucket, monkeypatch):
+    clock = Clock(monkeypatch)
+    for _ in range(writer.PAUSE_AFTER):
+        writer._pause.broke("upload")
+    assert writer.counts()["paused"]
+    clock.now += writer.PAUSE_S
+    assert not writer.counts()["paused"]
+
+
 async def test_failures_count_only_in_a_row(team, bucket):
     bucket.fails = ([ObjectStoreError("permission_denied")] * (writer.PAUSE_AFTER - 1) + [None]) * 2
     for n in range(2 * writer.PAUSE_AFTER):
