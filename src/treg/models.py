@@ -317,6 +317,8 @@ class User(SQLModel, table=True):
     # The tool that started this person's signup when it named itself (`treg login --github --source
     # <slug>`), set once when the user is created; empty otherwise. Sponsor pools can be limited to it.
     signup_source: str = Field(default="", sa_column=Column(String, nullable=False, server_default=""))
+    # When this person said not to be offered reviews (`application.review_offers`). Appended last.
+    review_offers_off_at: NaiveUTC | None = Field(default=None)
 
 
 class PeopleSuppression(SQLModel, table=True):

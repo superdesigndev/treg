@@ -10,7 +10,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlmodel import select
 
 from .. import audit, ratestore
-from . import end_users, old_calls, review_targets
+from . import end_users, old_calls, review_offers, review_targets
 from ..domain import feedback, money
 from ..domain.feedback import marks, reviews, verdicts
 from ..domain.governance.access import pinned_tag_predicates
@@ -80,6 +80,10 @@ class ReviewIn(BaseModel):
     # basis defaults to the reviewer's impression: a review is a judgement after use, not a check.
     rows: list[MarkItem] = Field(default_factory=list, max_length=200)
     basis: MarkBasis = "impression"
+
+
+class StopAskingIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
 
 
 class MarkIn(BaseModel):
@@ -484,10 +488,17 @@ async def review_from(caller: Caller, body: ReviewIn, *, client: str, end_user: 
         raise Refused(429, "Too many marks; nothing was saved. Retry later, or review without rows.") from None
     except SponsoredCallNamed as exc:
         raise Refused(400, exc.message) from None
+    if inserted:
+        await review_offers.answered(caller.user.id)
     out = {"review_id": review_id, "status": "received" if inserted else "already_reviewed"}
     if mark_id is not None:
         out["mark_id"] = mark_id
     return out, inserted
+
+
+async def stop_asking(caller: Caller, _body: StopAskingIn) -> dict:
+    await review_offers.set_enabled(caller.user.id, False)
+    return {"status": "offers_off"}
 
 
 async def mark_from(caller: Caller, body: MarkIn, *, client: str, end_user: str | None) -> tuple[dict, bool]:

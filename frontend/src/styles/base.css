@@ -850,8 +850,6 @@ main.flush,.redesign main.flush{padding:0;max-width:none}
   font-variant-numeric:tabular-nums}
 .td-rev-legend span{display:inline-flex;align-items:center;gap:6px}
 .td-rev-legend i{width:8px;height:8px;border-radius:2px;display:inline-block}
-.td-rev-v{font-size:10.5px;font-weight:500;white-space:nowrap}
-.td-rev-v.useful{color:var(--green)} .td-rev-v.partly{color:var(--amber)} .td-rev-v.not_useful{color:var(--red)}
 /* ---- Catalog shelf, comparison and provider tool pages (PlatformPage, ToolDrawer, ProviderPage) ----
    The landing page's rules (usecase.css): no accent colour, emphasis is ink; sans everywhere, mono
    only for identifiers, commands and counts; Geist Pixel on the h1 only; cards are surfaces lifted
@@ -1139,7 +1137,6 @@ main.flush,.redesign main.flush{padding:0;max-width:none}
 /* A review label reads like Steam's: blue when positive, amber when mixed, red when negative. */
 .c-rev{display:block;font-size:13.5px;font-weight:550;white-space:nowrap}
 .c-rev.pos,.rev.pos{color:var(--teal)} .c-rev.mixed,.rev.mixed{color:var(--amber)} .c-rev.neg,.rev.neg{color:var(--red)}
-.c-rev.early,.rev.early{color:var(--muted)}   /* quotes, no score yet: a neutral word, not a verdict */
 .td-stats b.rev{font-family:var(--sans);font-size:14.5px;font-weight:600;line-height:1.35;margin-top:5px}
 .td-rev-sum{margin:0 0 10px;font-size:13.5px;color:var(--muted)}
 .c-n{display:block;margin-top:1px;font-size:11px;color:var(--muted2)}
@@ -1199,10 +1196,6 @@ a.td-prov:hover{color:var(--ink);text-decoration:underline;text-underline-offset
 .td-byok{margin:22px 0 0;padding:14px 16px;border-radius:12px;background:var(--panel2);font-size:13px;line-height:1.55;color:var(--muted)}
 .td-json pre{margin:0;max-height:none;padding:16px;border-radius:12px;background:#0f0f0f;color:#e8e8e2;font-family:var(--mono);
   font-size:12px;line-height:1.55;overflow:auto;white-space:pre}
-.td-quotes{list-style:none;margin:18px 0 0;padding:0;display:flex;flex-direction:column;gap:12px}
-.td-quotes li{padding:14px 16px;border-radius:12px;background:var(--panel2)}
-.td-quotes p{margin:6px 0;font-size:13.5px;line-height:1.55;color:var(--ink)}
-.td-qm{font-size:11.5px;color:var(--muted2)}
 
 @media(max-width:760px){
   .pl-hero{padding:8px 0 32px}

@@ -2885,8 +2885,7 @@ async def test_catalog_get_preserves_sibling_order_and_comparison_evidence(clien
         return {key: observations[key] for key in ids if key in observations}
 
     async def verdicts():
-        return {"olostep.web.scrape": reviews, "anyapi.web.scrape": reviews,
-                "exa.web.contents.get": {"teams": 0, "samples": [{"reason": "early quote"}]}}
+        return {"olostep.web.scrape": reviews, "anyapi.web.scrape": reviews}
 
     monkeypatch.setattr(app.state.endpoint_observation_reader, "get_many", get_many)
     monkeypatch.setattr(catalog.feedback_app, "endpoint_verdicts", verdicts)
@@ -2915,7 +2914,7 @@ async def test_catalog_get_preserves_sibling_order_and_comparison_evidence(clien
     assert "params" not in top
     assert top["observed"] == {"samples": 10_000, "decided": 1_000, "ok_rate": 0.985, "p50_ms": 1100,
                                "p95_ms": 1900, "last_ok_days": 0, "hit_rate": 0, "hit_samples": 50}
-    assert out["siblings"][2]["reviews"] == {"teams": 0}
+    assert "reviews" not in out["siblings"][2]
     assert out["siblings"][3]["reviews"] == reviews
 
 

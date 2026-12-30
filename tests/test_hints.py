@@ -233,6 +233,7 @@ async def test_review_budget_caps_a_team_per_hour_and_every_invitation_is_an_eve
     monkeypatch.setattr(get_settings(), 'review_sample_rate', 1)
     monkeypatch.setattr(get_settings(), 'feedback_hint_rate', 0)
     monkeypatch.setattr(get_settings(), 'review_budget_per_hour', 2)
+    monkeypatch.setattr(get_settings(), 'review_offer_gap_days', ())
     events = []
     monkeypatch.setattr(analytics, 'capture', lambda *args, **kw: events.append((args, kw)))
     kinds = []
@@ -258,6 +259,7 @@ async def test_budget_is_per_team(clients, monkeypatch):
     _platform_call(monkeypatch)
     monkeypatch.setattr(get_settings(), 'review_sample_rate', 1)
     monkeypatch.setattr(get_settings(), 'review_budget_per_hour', 1)
+    monkeypatch.setattr(get_settings(), 'review_offer_gap_days', ())
     assert (await clients.get('/call/example.search')).headers.get('X-Treg-Hint') == 'review'
     assert (await clients.get('/call/example.search')).headers.get('X-Treg-Hint') is None
     # Another team's budget is untouched: its key has never been taken.
@@ -464,7 +466,7 @@ async def test_review_and_feedback_carry_server_words(clients, monkeypatch, kind
     clients.headers["X-Treg-Client"] = "claude-code"  # an agent runtime: an unnamed caller is never asked
     _platform_call(monkeypatch)
     for field, value in {'review_sample_rate': int(kind == 'review'), 'mark_hint_rate': 0,
-                         'feedback_hint_rate': 1}.items():
+                         'feedback_hint_rate': 1, 'review_offer_gap_days': ()}.items():
         monkeypatch.setattr(get_settings(), field, value)
     from treg import analytics
     events = []
@@ -539,6 +541,7 @@ async def test_an_unnamed_caller_is_never_asked_for_a_review_and_spends_no_budge
     _platform_call(monkeypatch)
     monkeypatch.setattr(get_settings(), 'review_sample_rate', 1)
     monkeypatch.setattr(get_settings(), 'review_budget_per_hour', 1)
+    monkeypatch.setattr(get_settings(), 'review_offer_gap_days', ())
     assert invite.accepted_kinds(None) == invite.UNNAMED_KINDS
     assert invite.accepted_kinds(None, 'claude-code') == invite.LEGACY_KINDS
     assert (await clients.get('/call/example.search')).headers.get('X-Treg-Hint') is None

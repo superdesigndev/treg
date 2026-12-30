@@ -293,6 +293,7 @@ _CONTROL_ROUTE_KEYS: frozenset[RouteKey] = frozenset({
     ('/images/staging/{key:path}', ('GET',), 'staged_image'),
     ('/media-files/{key:path}', ('GET',), 'public_image'),
     ('/me/avatar', ('PUT',), 'set_my_avatar'),
+    ('/me/review-offers', ('PUT',), 'set_review_offers'),
     ('/orgs/{org_id}/avatar', ('PUT',), 'set_team_avatar'),
     ('/treg-router', ('GET',), 'legacy_treg_router_page'),
     ('/smart-router', ('GET',), 'treg_router_page'),

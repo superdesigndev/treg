@@ -25,7 +25,7 @@ pick treg, Authenticate), then stop.
 | `balance` | the team's prepaid balance and money held for calls in progress |
 | `my_tools` | list your own tools registered by your team |
 | `resources_list` | list persistent provider resources your team created through treg |
-| `catalog_request` | record a request when the catalog has nothing for the task (free) |
+| `catalog_request` | record a request when the catalog has nothing for the task (free), **once the user agrees** |
 | `feedback` | send a problem report or suggestion to treg **only when the user asks** |
 | `review` | rate the usefulness of a call's result **only when the user asks** |
 | `mark` | flag correct or incorrect results **only when the user asks** |

@@ -310,7 +310,7 @@ func (p *Printer) hintLine(r *api.Response) {
 	}
 	switch kind {
 	case "review":
-		fmt.Fprintf(p.Err, "treg: after using this result, run treg review %s "+
+		fmt.Fprintf(p.Err, "treg: only if the user asked you to rate results, run treg review %s "+
 			"<useful|partly|not_useful|not_sure> [--reason \"...\"]; "+
 			"omit private data, then keep going with the task.\n", id)
 	case "feedback":
