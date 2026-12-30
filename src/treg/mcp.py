@@ -4554,7 +4554,7 @@ def _reverse_routed_inputs(
                                  if isinstance(last, str) and last.strip() else first.strip())
 
     for field_name, expr in (adapter.in_read or {}).items():
-        if field_name in specs and field_name not in given:
+        if field_name in specs:  # wins over the value inferred above
             try:
                 v = routing_paths.evaluate(expr, doc)
             except (TypeError, ValueError, AttributeError, IndexError):
