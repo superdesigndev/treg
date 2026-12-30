@@ -32,8 +32,9 @@ from sqlalchemy.types import Integer
 # - HOLD_GUARD, the allowance charge writer's (a team has one allowance hold): exclusive by
 #   whatever may delete that hold, before it locks the hold row or claims a queued charge, so a
 #   writer holding it shared never waits on a row the deleter has locked.
-# - ERASURE_GUARD, the `callrecord` writers' too: exclusive by an erasure of a team that stays, before it
-#   locks any `callrecord` row. A batch waits for it, where AUDIT_GUARD would have it drop the rows.
+# - ERASURE_GUARD, the `callrecord` writers' too: exclusive by an erasure of a team that stays. A batch waits
+#   for it, where AUDIT_GUARD would have it drop the rows. An erasure takes AUDIT_GUARD shared, then this,
+#   then the copy lock (`call_record_partitions.wait_for_copy_batches`), then rows, `callobjectpending` last.
 TEAM_GUARD = 0x7465616D  # "team"
 AUDIT_GUARD = 0x61756474  # "audt"
 HOLD_GUARD = 0x686F6C64  # "hold"

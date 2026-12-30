@@ -612,6 +612,9 @@ async def execute(org_id: int, call_ids: list[str], fingerprint: str, *,
         await _bounded(db)
         # Before any row is locked: a deletion of the team locks the same rows in another order.
         await team_guard.share(db, org_id, guard=team_guard.AUDIT_GUARD)
+        # Every audit batch in flight ends first, and a later one sees this erasure: a call that was
+        # recorded since the plan is known below. Another erasure of the team waits here, with no row locked.
+        await team_guard.exclusive(db, org_id, guard=team_guard.ERASURE_GUARD)
         # Another team may have paid for a question since the plan: its key then stays. Its body
         # may already be gone, which reads back as "bytes not on file" (archive.md).
         key_ids = await still_unshared(db, org_id, plan.archive_key_ids)
@@ -634,9 +637,6 @@ async def execute(org_id: int, call_ids: list[str], fingerprint: str, *,
             return ExecuteResult(org_id=org_id, archive_objects_deleted=result.archive_objects_deleted,
                                  errors=[_name_too(ref) for ref in late])
         result.replays_lost = late
-        # Every audit batch in flight ends first, and a later one sees this erasure: a call that was
-        # recorded since the plan is known now.
-        await team_guard.exclusive(db, org_id, guard=team_guard.ERASURE_GUARD)
         newer = sorted(set(await _children(db, org_id, await _made_at(db, org_id, plan.call_refs, []), []))
                        - set(full))
         if newer and not names_deleted:

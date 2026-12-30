@@ -131,9 +131,9 @@ async def erase_for_calls(db: AsyncSession, org_id: int, *, evidence: list[str],
     and trimmed calls from `callrecordremoval`, written here too."""
     if not (evidence or unlink or trim):
         return 0, 0, 0
-    await call_record_partitions.wait_for_copy_batches(db)
     # Every audit batch in flight ends first and its rows are erased below; a later one sees the removals.
     await team_guard.exclusive(db, org_id, guard=team_guard.ERASURE_GUARD)
+    await call_record_partitions.wait_for_copy_batches(db)
     counts = await _erase_in(db, CallRecord.__table__, org_id, evidence, unlink, trim)
     # Read after the statements above took their lock on `callrecord`: the tables cannot trade
     # names between them and the ones below.
