@@ -1,0 +1,20 @@
+{
+  "platform": "taobao",
+  "action": "search",
+  "count": 19,
+  "results": [
+    {
+      "id": "939462383960",
+      "title": "【新年礼物】JICCSI极萃师小满配GT1意式咖啡机半自动大满配家用",
+      "price": 998.75,
+      "currency": "CNY",
+      "price_basis": "promotion",
+      "shop_name": "Example store",
+      "original_price": 2699.0,
+      "is_tmall": true,
+      "search_rank": 1,
+      "free_shipping": true,
+      "platform": "taobao"
+    }
+  ]
+}

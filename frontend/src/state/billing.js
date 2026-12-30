@@ -42,6 +42,11 @@ money(micro){ const m=Math.round(Number(micro)||0), s=m<0?'-':'', a=Math.abs(m);
     // wants the dollars; the exact figure is on hover and on the Billing tab.
     moneyGlance(micro){ const m=Math.round(Number(micro)||0);
       return m>0 && m<10000 ? '<$0.01' : this.money(Math.trunc(m/10000)*10000); },
+// The team's free calls left today, over every tool. A failed or numberless answer shows no count.
+async loadFreeCalls(){ if(!this.dailyFree || !this.activeOrgId) return;
+      const live=this.ticket('freeCalls');
+      const answer=await this.api('/catalog/daily-free').catch(()=>null);
+      if(live()) this.freeCalls=answer && answer.left!=null && answer.limit ? answer : null; },
 async loadBilling(){ if(!this.canAdmin || !this.activeOrgId){ this.billing=null; return; }
       this.autoOpen=false; this.autoConsent=false; this.autoErr='';
       const live=this.ticket('billing'), org=this.activeOrgId;
@@ -59,9 +64,13 @@ async loadBilling(){ if(!this.canAdmin || !this.activeOrgId){ this.billing=null;
       // The daily cap lives beside the balance for the user even though it is an org setting.
       const capCfg=await this.api(`/orgs/${org}/settings`).catch(()=>null);
       if(!live()) return;
-      this.capCfg=capCfg;
-      if(this.capCfg){ this.capUsd=this.capCfg.daily_cap_micro ? (this.capCfg.daily_cap_micro/1e6).toFixed(2) : '';
-        this.memberCapUsd=this.usdField(this.capCfg.member_daily_spend_cap_micro);
+      // An answer that lands while someone types a limit must not clear it: Save would then store no limit.
+      const before=this.capOrgId===org ? this.capCfg : null;
+      const typedCap=before && this.capUsd!==this.usdField(before.daily_cap_micro||null);
+      const typedMemberCap=before && this.memberCapUsd!==this.usdField(before.member_daily_spend_cap_micro);
+      this.capCfg=capCfg; this.capOrgId=org;
+      if(this.capCfg){ if(!typedCap) this.capUsd=this.usdField(this.capCfg.daily_cap_micro||null);
+        if(!typedMemberCap) this.memberCapUsd=this.usdField(this.capCfg.member_daily_spend_cap_micro);
         const k=await this.api(`/orgs/${org}/tag-keys`).catch(()=>null);
         if(!live()) return;
         this.budDims=[...new Set([...((k&&k.seen)||[]), ...(this.capCfg.budget_dims||[])])];
@@ -117,7 +126,7 @@ async saveCap(){ this.capBusy=true; this.capErr='';
         this.capCfg=await this.api(`/orgs/${this.activeOrgId}/settings`,
           {method:'PATCH', headers:{'content-type':'application/json'},
            body:JSON.stringify({daily_cap_micro:micro})});
-        this.capUsd=this.capCfg.daily_cap_micro ? (this.capCfg.daily_cap_micro/1e6).toFixed(2) : '';
+        this.capUsd=this.usdField(this.capCfg.daily_cap_micro||null);
       }catch(e){
         this.capErr=this._errMsg(e, 'could not save that limit');
       }finally{ this.capBusy=false; } },

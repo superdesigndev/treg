@@ -1,0 +1,228 @@
+{
+  "partial": false,
+  "brand": {
+    "name": "Stripe",
+    "domain": "stripe.com",
+    "description": "Stripe is a financial services platform that provides businesses of all sizes with payments and financial tools. Its offerings include global online and in-person payments, flexible billing models, fraud prevention, card issuing, business banking, money movement, stablecoin and crypto access, and embedded payments for platforms. Stripe’s infrastructure is designed to support businesses from their first transaction through large-scale global operations.",
+    "logo": {
+      "light": {
+        "url": "https://media.brand.dev/34b2b21d-8341-4698-ac40-126285337f8a.svg",
+        "width": 60,
+        "height": 25
+      },
+      "dark": null
+    },
+    "icon": {
+      "light": null,
+      "dark": {
+        "url": "https://media.brand.dev/8018fc14-975a-41d5-91df-38b1c101de3d.svg",
+        "width": 512,
+        "height": 512
+      }
+    },
+    "colors": {
+      "primary": "#533afd",
+      "background": "#ffffff",
+      "text": "#000eff",
+      "palette": [
+        {
+          "hex": "#533afd",
+          "name": "Meteor Shower",
+          "source": "site"
+        },
+        {
+          "hex": "#ae9cfc",
+          "name": "Shy Moment",
+          "source": "logo"
+        },
+        "… 1 more item(s) truncated"
+      ]
+    },
+    "fonts": [
+      {
+        "family": "sohne-var",
+        "source": "custom",
+        "used_for": [
+          "h1",
+          "h2",
+          "… 4 more item(s) truncated"
+        ],
+        "faces": [
+          {
+            "url": "https://media.brand.dev/fonts/2228fee8f2931671a4690c35ec3a6746216f8d7fba4f51adc91f9b58a6b28f89.woff2",
+            "style": "normal",
+            "weight": "1 1000",
+            "width": null,
+            "unicode_range": null
+          }
+        ]
+      }
+    ],
+    "styleguide": {
+      "mode": "light",
+      "typography": {
+        "h1": {
+          "font_family": "sohne-var",
+          "font_fallbacks": [
+            "sohne-var",
+            "SF Pro Display",
+            "… 1 more item(s) truncated"
+          ],
+          "font_size": "48px",
+          "font_weight": 300,
+          "line_height": "55.2px",
+          "letter_spacing": "-0.96px"
+        },
+        "h2": {
+          "font_family": "sohne-var",
+          "font_fallbacks": [
+            "sohne-var",
+            "SF Pro Display",
+            "… 1 more item(s) truncated"
+          ],
+          "font_size": "32px",
+          "font_weight": 300,
+          "line_height": "35.2px",
+          "letter_spacing": "-0.64px"
+        },
+        "h3": {
+          "font_family": "sohne-var",
+          "font_fallbacks": [
+            "sohne-var",
+            "SF Pro Display",
+            "… 1 more item(s) truncated"
+          ],
+          "font_size": "26px",
+          "font_weight": 300,
+          "line_height": "29.12px",
+          "letter_spacing": "-0.26px"
+        },
+        "h4": {
+          "font_family": "sohne-var",
+          "font_fallbacks": [
+            "sohne-var",
+            "SF Pro Display",
+            "… 1 more item(s) truncated"
+          ],
+          "font_size": "16px",
+          "font_weight": 300,
+          "line_height": "22.4px",
+          "letter_spacing": "0px"
+        },
+        "p": {
+          "font_family": "sohne-var",
+          "font_fallbacks": [
+            "sohne-var",
+            "SF Pro Display",
+            "… 1 more item(s) truncated"
+          ],
+          "font_size": "14px",
+          "font_weight": 300,
+          "line_height": "22.4px",
+          "letter_spacing": "0px"
+        }
+      },
+      "spacing": {
+        "xs": "6px",
+        "sm": "14px",
+        "md": "24px",
+        "lg": "36px",
+        "xl": "80px"
+      },
+      "shadows": {
+        "sm": "rgba(23, 23, 23, 0.06) 0px 3px 6px 0px",
+        "md": "rgba(50, 50, 93, 0.12) 0px 16px 32px 0px",
+        "lg": null,
+        "xl": null,
+        "inner": null
+      },
+      "components": {
+        "button": {
+          "primary": {
+            "background_color": "#533afd",
+            "color": "#ffffff",
+            "border_color": "transparent",
+            "border_radius": "4px",
+            "border_width": "1px",
+            "border_style": "solid",
+            "padding": "15.5px 24px 16.5px",
+            "box_shadow": "none",
+            "css": "box-sizing: border-box; display: inline-block; min-width: 141px; min-height: 48px; background-color: #533afd; color: #ffffff; border: 1px solid transparent; border-radius: 4px; padding: 15.5px 24px 16.5px; font-size: 16px; font-weight: 400; font-family: sohne-var, \"SF Pro Display\", sans-serif; text-decoration: none;",
+            "font_family": "sohne-var",
+            "font_fallbacks": [
+              "sohne-var",
+              "SF Pro Display",
+              "… 1 more item(s) truncated"
+            ],
+            "font_size": "16px",
+            "font_weight": 400,
+            "min_width": "141px",
+            "min_height": "48px",
+            "text_decoration": "none",
+            "text_decoration_color": null
+          },
+          "secondary": {
+            "background_color": "#ffffff",
+            "color": "#533afd",
+            "border_color": "#b9b9f9",
+            "border_radius": "4px",
+            "border_width": "1px",
+            "border_style": "solid",
+            "padding": "15.5px 24px 16.5px",
+            "box_shadow": "none",
+            "css": "box-sizing: border-box; display: inline-block; min-width: 141px; min-height: 48px; background-color: #ffffff; color: #533afd; border: 1px solid #b9b9f9; border-radius: 4px; padding: 15.5px 24px 16.5px; font-size: 16px; font-weight: 400; font-family: sohne-var, \"SF Pro Display\", sans-serif; text-decoration: none;",
+            "font_family": "sohne-var",
+            "font_fallbacks": [
+              "sohne-var",
+              "SF Pro Display",
+              "… 1 more item(s) truncated"
+            ],
+            "font_size": "16px",
+            "font_weight": 400,
+            "min_width": "141px",
+            "min_height": "48px",
+            "text_decoration": "none",
+            "text_decoration_color": null
+          },
+          "link": {
+            "background_color": "transparent",
+            "color": "#533afd",
+            "border_color": "transparent",
+            "border_radius": "0px",
+            "border_width": "0px",
+            "border_style": "none",
+            "padding": "0px",
+            "box_shadow": "none",
+            "css": "color: #533afd; font-size: 16px; font-weight: 400; font-family: sohne-var, \"SF Pro Display\", sans-serif; text-decoration: none;",
+            "font_family": "sohne-var",
+            "font_fallbacks": [
+              "sohne-var",
+              "SF Pro Display",
+              "… 1 more item(s) truncated"
+            ],
+            "font_size": "16px",
+            "font_weight": 400,
+            "min_width": "0px",
+            "min_height": "0px",
+            "text_decoration": "none",
+            "text_decoration_color": null
+          }
+        },
+        "card": {
+          "background_color": "#ffffff",
+          "color": "#061b31",
+          "border_color": "#e5edf5",
+          "border_radius": "6px",
+          "border_width": "1px",
+          "border_style": "solid",
+          "padding": "20px",
+          "box_shadow": "none",
+          "css": "background-color: #ffffff; color: #061b31; border: 1px solid #e5edf5; border-radius: 6px; padding: 20px;"
+        }
+      }
+    }
+  },
+  "key_metadata": {
+    "credits_consumed": 10
+  }
+}

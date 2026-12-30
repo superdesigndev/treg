@@ -360,7 +360,7 @@ ended, does not block, and is not listed: it keeps that copy unless it is named.
   a key another team has also paid for stays, and only this team's `ArchiveKeyOrg` marks go;
 - object bodies go before rows, and only bodies no other key's snapshot points at
   (`archive_bodies_only_under`); a failed object delete stops before any row changes;
-- a finished `IdempotentCall` on the calls keeps its money but answers a retry with 410 `erased`,
+- an `IdempotentCall` on the calls, finished or still storing its answer, keeps its money but answers a retry with 410 `erased`,
   never an empty success or the erased archive answer;
 - the team's reviews and marks on the calls, comparisons with the calls on either side, and any
   `--review`/`--mark` named go.

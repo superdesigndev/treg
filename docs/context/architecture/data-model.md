@@ -34,6 +34,7 @@ sources:
   - src/treg/alembic/versions/0099_idempotentcall_archive_link.py
   - src/treg/alembic/versions/0100_idempotentcall_archive_live_index.py
   - src/treg/alembic/versions/0156_idempotentcall_route_variant.py
+  - src/treg/alembic/versions/0175_idempotentcall_response_object.py
   - src/treg/alembic/versions/0122_archive_retention_cursor.py
   - src/treg/alembic/versions/0054_callrecord_org_id_id.py
   - src/treg/alembic/versions/0061_remove_redundant_unique_indexes.py
@@ -77,7 +78,7 @@ sources:
   - src/treg/alembic/versions/0169_call_record_swap.py
   - src/treg/alembic/versions/0171_org_first_free_call_at.py
   - src/treg/alembic/versions/0172_endpoint_refusals.py
-  - src/treg/alembic/versions/0175_team_config_version.py
+  - src/treg/alembic/versions/0176_team_config_version.py
   - src/treg/infra/team_config_version.py
   - src/treg/application/call_record_partitions.py
   - src/treg/domain/governance/call_removals.py
@@ -800,10 +801,27 @@ explicitly and the FK cascades as a backstop, so token revocation never 500s on 
   (`idempotency_response_lost` with the charge when the ledger shows one, else
   `idempotency_outcome_unknown`). The key never runs again: a lapsed lease does not prove its
   owner stopped. Rows without a `call_ref` answer 409 until they expire.
-- A completed 2xx with NULL `response_body` and no archive pointer looks up its
+- A completed 2xx with NULL `response_body`, no archive pointer and no `response_object` looks up its
   [answer copy](media.md#private-answer-copies) by `call_ref`. A real empty body is stored as
   zero bytes. Missing copies return 410. A charged spool without a copy keeps a 410 receipt,
   as does an answer over `archive_max_body_bytes` with no copy.
+- A 2xx answer of `TREG_IDEMPOTENCY_OBJECT_MIN_BYTES` or more (0, the default, turns it off) goes to
+  the archive's bucket as `retry-answers/<random>/<sha256>`, and `response_object` (Alembic 0175)
+  names it with `response_body` NULL: a few large answers are most of the bytes this table writes.
+  The response does not wait for the upload (`idempotency._start_storing`, drained at shutdown),
+  whose row write takes the background pool.
+  Until the row is finished the claim stays `pending`, so a retry meanwhile gets the 409, and a
+  process killed first leaves a stale claim, closed with the 410 above. A failed upload, or more
+  than `_STORING_MAX_BYTES` waiting, keeps the answer in the row.
+- A replay reads that object after its session closes and checks its hash: a missing or altered one
+  answers 410 `idempotency_response_lost`; a store that does not answer, 503
+  `idempotency_response_unavailable`, since a retry with the same key can still succeed. Each object
+  belongs to one row, so a call erasure deletes it at once, and closes a claim whose upload is still
+  running so that the upload's own object is deleted when it ends. A delete the store refuses leaves
+  an object no row names to the lifecycle rule. **Expired rows and deleted teams leave
+  theirs to the bucket's lifecycle rule: give it one that deletes `retry-answers/` after 2 days.** Turn it on only once every web and
+  worker process has 0175: an older one answers such a retry with a 410, and its call erasure misses
+  an answer still being uploaded.
 - The per-call expired-label sweep deletes at most `IDEMPOTENCY_SWEEP_BATCH` rows with
   `FOR UPDATE SKIP LOCKED`, so a member's concurrent calls never queue on each other.
 - `treg-worker idempotency prune` (hourly) deletes expired completed rows for every team, leaving a row
@@ -1114,12 +1132,21 @@ Team `call`, `catalog_search` and `catalog_get` always encode dictionary replies
 text. Discovery events measure `response_bytes` as the compact UTF-8 size of the answer before
 `structuredContent` padding and MCP framing.
 
+With `mcp_free_handoff=handoff`, team MCP catalog notes and [free call stops](mcp-oauth.md#team-mcp-at-mcp)
+ask for user approval before switching to a paid call. Both active arms queue one unsampled,
+personless `mcp_free_handoff_evaluated` per eligible stop on `call` or `call_media`. It records
+`arm`, `stop_kind` (`endpoint`, `team` or `free_call_max`), `tool`, catalog `endpoint_id`, `call_ref`,
+`http_status` and whether the handoff hint was shown (`hint_shown`). Replays, concurrency limits
+and limits without a recognized scope are excluded.
+
 `mcp_answer_rendered` measures the complete serialized MCP response before gzip in `payload_bytes`.
 `body_bytes` measures the original answer before lifting files or projecting fields. Both arms check
 `lift_eligible` by client, copy policy, embedded file signature and size before the arm decides delivery.
-Answers of at least 224 KiB, eligible answers, downloads, binary or generated media and errors
-stay in full. Other answers use `TREG_MCP_ANSWER_RENDERED_SAMPLE_PERCENT` (default 1, 100 keeps all),
-keyed by the base call reference. Sum `sample_weight` to estimate counts.
+Eligible answers, downloads, binary or generated media, upstream failures, intake saturation,
+`call_media` errors and file-copy delivery errors stay in full. Other answers of at least 224 KiB use
+`TREG_MCP_ANSWER_RENDERED_LARGE_SAMPLE_PERCENT` (default 10, floored at the routine rate); remaining
+answers, including routine non-2xx `call` responses, use `TREG_MCP_ANSWER_RENDERED_SAMPLE_PERCENT`
+(default 1, 100 keeps all), keyed by the base call reference. Sum `sample_weight` to estimate counts.
 
 The price factors in `routers/views/prices.py` apply to the CLI and team MCP.
 `routed_price_v2` replaces `routed_price`; enabling both invalidates the configuration. Control

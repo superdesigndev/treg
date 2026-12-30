@@ -6,7 +6,7 @@
     "apollo": "Apollo",
     "aviato": "Aviato",
     "blitzapi": "BlitzAPI",
-    "branddev": "Brand.dev",
+    "branddev": "Context",
     "companyenrich": "CompanyEnrich",
     "contactout": "ContactOut",
     "crustdata": "Crustdata",
@@ -2941,7 +2941,7 @@
               "n": 650
             },
             {
-              "e": "branddev.brand.retrieve",
+              "e": "contextdev.brand.retrieve",
               "v": "branddev",
               "s": 80.8,
               "c": 0.0257,

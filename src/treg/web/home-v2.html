@@ -758,7 +758,7 @@ const FILMS = [
 $("films").innerHTML = FILMS.map(([name, img, price, post, ask], k) => `<a class="film" href="https://x.com/${post}" target="_blank" rel="noopener" style="--k:${k}"><span class="fshot"><img src="/media/home-v2/launch/${img}.jpg" alt="${name} launch film" loading="lazy"><em>${price}</em></span><b>${name}<svg class="ar"><use href="#arr"/></svg></b><small>${ask}</small></a>`).join("");
 
 // ---- the agent benchmark: 63 LessieAI questions, Claude Code with each toolset (November 2026) ----
-const ARMS = [["treg", "logos/treg.svg", 78.5, 1], ["Deepline", "b/deepline.png", 64.6, 1], ["context.dev", "b/contextdev.png", 60.6, 1], ["Firecrawl", "p/firecrawl.svg", 59.4], ["Composio", "b/composio.png", 58.7, 1], ["Orthogonal", "b/orthogonal.png", 53.4, 1], ["Clay", "v/clay.png", 52.1], ["Claude Code alone", "v/claude-code.png", 44.5, 1]];
+const ARMS = [["treg", "logos/treg.svg", 78.5, 1], ["Deepline", "b/deepline.png", 64.6, 1], ["Context", "b/contextdev.png", 60.6, 1], ["Firecrawl", "p/firecrawl.svg", 59.4], ["Composio", "b/composio.png", 58.7, 1], ["Orthogonal", "b/orthogonal.png", 53.4, 1], ["Clay", "v/clay.png", 52.1], ["Claude Code alone", "v/claude-code.png", 44.5, 1]];
 $("groupsBox").innerHTML = ARMS.map(([n, img, sc, full], k) => `<span class="bcol" style="--h:${sc};--k:${k}"><i class="bbar${k ? "" : " win"}"></i><em${k ? "" : ' class="win"'}>${sc.toFixed(1)}</em><img class="bico${full ? " full" : ""}" src="/media/home-v2/${img}" alt=""><small>${n}</small></span>`).join("");
 
 // ---- reveal each block as it scrolls in ----

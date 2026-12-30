@@ -27,6 +27,7 @@ var helpGroups = []struct {
 		{"skill", "Install treg's skill and your team's skills into your coding agents."},
 		{"secret", "Manage stored credentials (encrypted server-side, never returned)."},
 		{"connections", "Your connected accounts: connect providers, health, expiry."},
+		{"dm", "Read and reply to X and Instagram direct messages."},
 		{"mcp", "Register treg's MCP server with your coding agents."},
 	}},
 	{"BULK UPLOAD", [][2]string{
@@ -44,7 +45,7 @@ var helpGroups = []struct {
 		{"login", "Sign in (browser, --email code, or --token for agents/CI)."},
 		{"logout", "Clear stored credentials for this machine."},
 		{"whoami", "Who this CLI acts as: account, team and role, registry."},
-		{"update", "Upgrade the treg CLI in place."},
+		{"update", "Upgrade the treg CLI and your agents' treg skills."},
 		{"version", "Print the installed treg version."},
 	}},
 }

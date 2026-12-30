@@ -401,9 +401,9 @@ async def _balance(ctx):
     return {"house": policy.PoolBalance(left=221, limit=300)}
 
 
-def _sponsor_registry(*, admission=_grant, finish=_done, balance=_balance) -> policy.PolicyRegistry:
+def _sponsor_registry(*, admission=_grant, finish=_done, balance=_balance, total=None) -> policy.PolicyRegistry:
     registry = policy.PolicyRegistry()
-    registry.on_sponsor(pools=[HOUSE, BRAND], admission=admission, finish=finish, balance=balance)
+    registry.on_sponsor(pools=[HOUSE, BRAND], admission=admission, finish=finish, balance=balance, total=total)
     return registry
 
 
@@ -644,6 +644,34 @@ async def test_a_failing_balance_shows_no_numbers(monkeypatch, caplog, faults, h
         assert await _sponsor_registry(balance=handler).sponsor_balance(TEAM) == {}
     _assert_failed(caplog, faults, "sponsor_balance", error, "empty", 10)
     assert "rule-name-123" not in caplog.text + repr(faults)
+
+
+async def test_the_total_is_the_extensions_own_number_and_none_without_one():
+    paused = policy.PoolBalance(312, 400, unavailable_until=datetime(2030, 1, 1, 15, tzinfo=UTC))
+    assert await _sponsor_registry(total=_balances(paused)).sponsor_total(TEAM) == paused
+    assert await _sponsor_registry(total=_balances(None)).sponsor_total(TEAM) is None
+    assert await _sponsor_registry().sponsor_total(TEAM) is None
+    assert await policy.PolicyRegistry().sponsor_total(TEAM) is None
+
+
+@pytest.mark.parametrize(("handler", "error"), [
+    (_slow_balance, "TimeoutError"), (_raises, "ValueError"),
+    (_balances(policy.PoolBalance(3, 2)), "BadOutcome"), (_balances({"left": 1, "limit": 2}), "BadOutcome")])
+async def test_a_failing_total_shows_no_number(monkeypatch, caplog, faults, handler, error):
+    monkeypatch.setattr(policy, "SPONSOR_BALANCE_BUDGET_S", 0.01)
+    with caplog.at_level(logging.WARNING, logger="treg"):
+        assert await _sponsor_registry(total=handler).sponsor_total(TEAM) is None
+    _assert_failed(caplog, faults, "sponsor_total", error, "empty", 10)
+
+
+async def test_a_total_that_raised_rests_with_the_balance_and_both_return_after_it(monkeypatch, faults):
+    now = [1000.0]
+    monkeypatch.setattr(policy, "_clock", lambda: now[0])
+    registry = _sponsor_registry(total=_raises)
+    assert await registry.sponsor_total(TEAM) is None
+    assert await registry.sponsor_balance(TEAM) == {}
+    now[0] += policy.SPONSOR_BALANCE_REST_S
+    assert await registry.sponsor_balance(TEAM) == {"house": policy.PoolBalance(221, 300)}
 
 
 async def test_a_failing_finish_is_reported_and_swallowed(monkeypatch, caplog, faults):

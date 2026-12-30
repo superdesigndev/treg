@@ -1,5 +1,5 @@
 {
- "version": 30,
+ "version": 31,
  "providers": [
   {
    "provider": "Google Ads",
@@ -664,6 +664,17 @@
     "shape": "api_key_header",
     "header": "x-api-key"
    }
+  },
+  {
+   "provider": "EveryInfra",
+   "tokens": [
+    "EVERYINFRA"
+   ],
+   "base_url": "https://api.everyinfra.com",
+   "auth": {
+    "shape": "bearer"
+   },
+   "probe": "api/v1/account"
   },
   {
    "provider": "Virlo",

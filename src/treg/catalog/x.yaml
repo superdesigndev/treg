@@ -26,7 +26,7 @@
 # directly and is never metered.
 #
 # Scopes granted: tweet.read, users.read, offline.access (+ tweet.write, media.write, bookmark.read and
-# bookmark.write on the `write` capability).
+# bookmark.write on `write`). The optional `messages` capability adds dm.read and dm.write.
 provider: x
 source:
   docs: https://docs.x.com/x-api

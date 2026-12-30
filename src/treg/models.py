@@ -390,9 +390,7 @@ class Membership(SQLModel, table=True):
     # This member's daily spend limit on treg's keys, in micro-USD. NULL = follow the team default
     # (`Org.member_daily_spend_cap_micro`), -1 = no limit, 0 or more = this limit.
     daily_spend_cap_micro: int | None = Field(default=None, sa_type=BigInteger)
-    # Per-member tool ACL: NULL = ALL tools in the org (the default — no restriction, no regression); a
-    # JSON list of tool NAMES = the ONLY tools this member may call or run. See
-    # governance.access.require_tool_access.
+    # NULL grants all tools. A list grants only named team tools, skills and catalog entries.
     tool_access: list | None = Field(default=None, sa_column=Column("tool_access", JSON, nullable=True))
     # Per-member PROJECT scope: NULL = the whole org (the default); a JSON list of project IDS = the
     # only projects whose tools this member may use. IDs, not slugs, so the hot-path check stays a pure
@@ -581,7 +579,7 @@ class Invite(SQLModel, table=True):
     invited_by: str = Field(default="")  # inviter email (audit)
     expires_at: NaiveUTC | None = Field(default=None)  # one-time AND time-bounded; None = never
     # Access to seed onto the membership when this invite is accepted (requirement: set access at invite
-    # time, modify later). NULL tool_access = all tools; a list = the allowed tool names.
+    # time, modify later). NULL grants all tools. A list grants team names and catalog entries.
     tool_access: list | None = Field(default=None, sa_column=Column("tool_access", JSON, nullable=True))
     # NULL = the whole org; a list of project IDS = the projects to scope them to (see Membership).
     project_access: list | None = Field(default=None, sa_column=Column("project_access", JSON, nullable=True))
@@ -2089,6 +2087,9 @@ class IdempotentCall(SQLModel, table=True):
     # reads them from there, instead of the same answer being stored twice.
     archive_key_hash: str | None = Field(default=None)
     archive_content_hash: str | None = Field(default=None)
+    # The object holding a large answer (`idempotency_object_min_bytes`); `response_body` is then
+    # NULL. It is this row's alone. Expired rows leave it to the bucket's lifecycle rule.
+    response_object: str | None = Field(default=None)
 
 
 class Feedback(SQLModel, table=True):
@@ -3065,7 +3066,8 @@ class EndpointStatCursor(SQLModel, table=True):
 class LifecycleEmail(SQLModel, table=True):
     """One lifecycle email to one person: which flow and step, for which team, and Resend's id once
     it was accepted. Written by `application.lifecycle_email` alone; the row is claimed before the
-    send, so a row without `message_id` is a send whose outcome is unknown and is never retried."""
+    send, so a row without `message_id` is a send whose outcome is unknown and is never retried. Step 0 is
+    no email: the person's team is in the comparison group of that flow."""
 
     __table_args__ = (UniqueConstraint("user_id", "flow", "step", name="uq_lifecycleemail_user_flow_step"),)
 

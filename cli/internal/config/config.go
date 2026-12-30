@@ -23,6 +23,8 @@ type Config struct {
 	Channel string
 	// NoAutoUpdate turns off background updates for this machine.
 	NoAutoUpdate bool
+	// NoSkillNotice turns off the notice that a newer skill is ready to install.
+	NoSkillNotice bool
 
 	// file is the config as read, so a save keeps the fields this version does not know, where
 	// they were, and a newer writer's additions survive.
@@ -79,6 +81,7 @@ func Load() *Config {
 	cfg.ActiveOrg = file.String("active_org")
 	cfg.Channel = file.String("channel")
 	cfg.NoAutoUpdate = file.Value("auto_update") == false
+	cfg.NoSkillNotice = file.Value("skill_notice") == false
 	if orgs, ok := file.Value("orgs").(*ojson.Object); ok {
 		// The legacy multi-org format: the active org's token becomes the one bearer.
 		active, _ := orgs.Value(cfg.ActiveOrg).(*ojson.Object)

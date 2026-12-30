@@ -893,15 +893,16 @@ _BASE_INSTRUCTIONS = (
     "plus your team's own tools. Start with catalog_search and describe what you want to do. "
     f"{_SEARCH_CALL_GUIDANCE}"
 )
-_DAILY_FREE_NOTE = (
+_DAILY_FREE_TEMPLATE = (
     'While daily_free calls remain, use endpoint_id "<id>:free". The call_template includes :free '
-    "unless own_key is set, which keeps the plain id for your team's key. "
-    "Once used up, call without :free at the listed price."
+    "unless own_key is set, which keeps the plain id for your team's key."
 )
+_DAILY_FREE_NOTE = _DAILY_FREE_TEMPLATE + " Once used up, call without :free at the listed price."
 _DAILY_FREE_USED_UP_NOTE = (
     'Daily free calls for these rows are currently used up. Try "<id>:free" after reset '
     "or call the plain id at its listed price."
 )
+_DAILY_FREE_APPROVAL = "Ask the user once for approval before calling without :free at the listed price."
 _REVIEW_INSTRUCTION = (
     "If a call result invites a review, rate that one call with review(call_id, usefulness, "
     "reason?) after using it, then continue. If you later learn a result was wrong (a bounce, "
@@ -1859,7 +1860,7 @@ async def _call_grant(token: str, method: str, endpoint_id: str, *, ctx: Context
             mcp_calls.REQUESTS.build_request(method, url), exc,
             client=_client_info(token, client_name="mcp"))
         out = {**_call_receipt(endpoint_id, reply), "body": _body(reply.response)}
-        _measure_answer(ctx, None, reply, out, _Delivery("error"))
+        _measure_answer(ctx, None, reply, out, _Delivery("error", keep=True))
         return out
     if problem:
         refused("org_lookup_failed", org_problem=problem)
@@ -2364,10 +2365,16 @@ def _mark_daily_free(out: TeamSearchOut, offered: daily_free.Offers, looked_up: 
             row["call_template"] = _mcp_call_template(
                 ep, variant=call_variant.SPONSORED, response_fields=_template_response_fields(cat, ep, arms))
             sponsored_templates += 1
+    handoff = arms.get("mcp_free_handoff") == "handoff"
     if paused:
-        out["daily_free_note"] = catalog_views.DAILY_FREE_PAUSED_NOTE
+        out["daily_free_note"] = (
+            "Use :free where available. Paused rows resume at the UTC time shown. " + _DAILY_FREE_APPROVAL
+            if handoff else catalog_views.DAILY_FREE_PAUSED_NOTE)
         if available:
             out["daily_free_note"] += " An own_key template keeps the plain id for your team's key."
+    elif marked and handoff:
+        note = _DAILY_FREE_TEMPLATE if available else 'Daily free calls are used up. Try "<id>:free" after reset.'
+        out["daily_free_note"] = f"{note} {_DAILY_FREE_APPROVAL}"
     elif marked:
         out["daily_free_note"] = _DAILY_FREE_NOTE if available else _DAILY_FREE_USED_UP_NOTE
     if free and marked and not available:
@@ -3531,11 +3538,17 @@ async def _catalog_get_impl(
         shown = catalog_views.endpoint_prices(out, arms, costs, limit=limit)
     # The route's `daily_free` carries the CLI's call line; MCP says it as `call_template` instead.
     offer = ep.pop("daily_free", None) if isinstance(ep, dict) else None
+    handoff = arms.get("mcp_free_handoff") == "handoff"
     if isinstance(offer, dict):
         ep["daily_free"] = {key: offer[key] for key in ("left", "limit", "sponsored_by", "call_max_usd",
                                                          "unavailable_until") if key in offer}
-        out["daily_free"] = catalog_views.daily_free_terms(
-            offer, shown.row_price(ep["id"], catalog_views.cost_usd(ep.get("cost"))))
+        price = shown.row_price(ep["id"], catalog_views.cost_usd(ep.get("cost")))
+        if handoff:
+            out["daily_free"] = catalog_views.daily_free(offer, price)
+            if (cap := offer.get("call_max_usd")) is not None:
+                out["daily_free"] += f". Free calls cover up to ${cap:g} per request."
+        else:
+            out["daily_free"] = catalog_views.daily_free_terms(offer, price)
     if isinstance(ep, dict):
         # Same quote catalog_search already leads with, so an agent that inspects by id
         # does not fall back to the per-record `cost.usd` slice on a grouped credit.
@@ -3574,7 +3587,15 @@ async def _catalog_get_impl(
                     out["siblings_total"] = total
             out["siblings"] = _compact_siblings(siblings, cat)
         hints = _mcp_catalog_hints(out, raw_ep) if raw_ep is not None and "call_template" in out else []
-        if isinstance(offer, dict) and offer.get("unavailable_until"):
+        if isinstance(offer, dict) and handoff:
+            if until := offer.get("unavailable_until"):
+                note = f":free is paused until {until[11:16]} UTC."
+            elif daily_free.used_up(offer):
+                note = "Daily free calls are used up. The call_template is paid."
+            else:
+                note = f'Use endpoint_id "{raw_ep["id"]}:free" while daily free calls remain.'
+            hints.insert(0, f"{note} {_DAILY_FREE_APPROVAL}")
+        elif isinstance(offer, dict) and offer.get("unavailable_until"):
             hints.insert(0, catalog_views.pause_hint(offer))
         elif isinstance(offer, dict) and daily_free.used_up(offer):
             hints.append("No daily free calls are available right now, so its call_template is the paid call: "
@@ -4150,6 +4171,7 @@ async def _call_impl(endpoint_id: str, params: dict | list | None = None,
                     "reason": None if rendered else (reason or "error"),
                 }, source="mcp", team_slug=slug, host=None if ctx else ("", ""))
     _call_refusal_guidance(out, reply, ep)
+    _free_handoff_guidance(out, r, ep, tool="call", token=token, slug=slug)
     recovery = _call_recovery_guidance(out, r, ep, variant=asked_variant)
     if recovery is not None and ep is not None:
         error_code, slot_kind, has_reason = recovery
@@ -4638,6 +4660,67 @@ def _call_refusal_guidance(out: dict[str, Any], reply: mcp_calls.Reply, ep: dict
             body["detail"] = "\n".join(line for line in detail.splitlines() if not any(cmd in line for cmd in commands))
         if not r.headers.get("X-Treg-Idempotent-Replay") and ep is not None:
             out["hint"] = _credential_missing_hint(ep, reply.outcome.get("own_tool_names") or frozenset())
+
+
+def _free_stop_kind(out: dict[str, Any], r: httpx.Response) -> str | None:
+    """Only fresh treg refusals and sponsored route stops can offer a paid continuation."""
+    if out.get("replayed") or r.headers.get("X-Treg-Idempotent-Replay"):
+        return None
+    body = out.get("body")
+    if r.is_success and is_sponsored_call_id(out.get("call_id")):
+        stopped = r.headers.get("X-Treg-Route-Stopped")
+        if stopped == "free_call_max":
+            return "free_call_max"
+        if stopped != "free_call_limit":
+            return None
+        detail = body.get("_treg") if isinstance(body, dict) else None
+    elif out.get("whose_error") == "treg":
+        code = r.headers.get("X-Treg-Error-Code")
+        if r.status_code == 400 and code == "sponsored_over_cap":
+            return "free_call_max"
+        if r.status_code != 429 or code != "sponsored_refused":
+            return None
+        detail = body.get("detail") if isinstance(body, dict) else None
+    else:
+        return None
+    scope = detail.get("limit_scope") if isinstance(detail, dict) else None
+    return scope if scope in ("endpoint", "team") else None
+
+
+def _free_handoff_guidance(out: dict[str, Any], r: httpx.Response, ep: dict | None, *,
+                           tool: str, token: str, slug: str | None) -> None:
+    if not (kind := _free_stop_kind(out, r)):
+        return
+    routed = ep is not None and ep.get("kind") == "routed"
+    if r.is_success and not routed:
+        return  # only a route stops early; a provider's own copy of the header is not treg's word
+    arm = output_experiments.arms(token).get("mcp_free_handoff")
+    if not arm:
+        return
+    if arm == "handoff":
+        if kind == "endpoint":
+            stop = "Do not retry this :free endpoint before reset."
+        elif kind == "team":
+            stop = "Do not retry any sponsored :free tool before reset. $0 tools still run."
+        elif r.is_success:
+            stop = 'Free coverage stopped before a more expensive provider. This does not mean "no match".'
+        else:
+            stop = ("This request costs more than a free call covers, so nothing ran. "
+                    "If the message suggests fewer results, try that with :free first.")
+        # Only a route that already asked someone has providers to skip.
+        retry = "If approved, retry without :free" + (
+            ", with the paid_retry headers (X-Treg-Route-Exclude) to skip providers already asked." if r.is_success else ".")
+        if routed:
+            retry += f" A plain routed ID runs {call_variant.NAMES[call_variant.DEFAULT_ROUTE]}."
+        ceiling = ("max_cost_usd" if tool == "call" else
+                   "X-Treg-Route-Max-Cost in headers (max_cost_usd on call)")
+        _add_hint(out, f"{stop} To continue now, ask the user once for approval. {retry} "
+                       f"Pass {ceiling} to cap spend. Existing balance or credit is used first.")
+    _capture_mcp_event("mcp_free_handoff_evaluated", token, {
+        "arm": arm, "stop_kind": kind, "tool": tool,
+        "endpoint_id": ep["id"] if ep is not None else None,
+        "call_ref": out.get("call_id"), "http_status": r.status_code, "hint_shown": arm == "handoff",
+    }, team_slug=slug)
 
 
 def _format_alternative_price(cost: dict | None) -> str | None:
@@ -5233,10 +5316,11 @@ async def _call_media_impl(
     _apply_async_receipt(metadata, response, document, cat, ep)
     _apply_opted_out_receipt(metadata, response)
     metadata["body"] = document
-    delivery = _Delivery("error")
+    delivery = _Delivery("error", keep=True)
     if response.is_success:
         delivery = await _answer_files(metadata, reply, ctx=ctx, token=token)
     _call_refusal_guidance(metadata, reply, ep)
+    _free_handoff_guidance(metadata, response, cat.by_id.get(path), tool="call_media", token=token, slug=grant.team)
     metadata["body"] = metadata.pop("body")
     _measure_answer(ctx, grant.team, reply, metadata, delivery)
     return CallToolResult(
@@ -5360,6 +5444,7 @@ def _add_hint(out: dict, hint: str) -> None:
 class _Delivery(NamedTuple):
     mode: str
     lift_eligible: bool = False
+    keep: bool = False
 
 
 def _measure_answer(ctx: Context, slug: str | None, reply: mcp_calls.Reply,
@@ -5372,13 +5457,19 @@ def _measure_answer(ctx: Context, slug: str | None, reply: mcp_calls.Reply,
         files = len(out.get("downloads") or [])
         ref = out.get("call_id")
         ep = catalog_store.load().by_id.get(out["endpoint_id"].partition("?")[0])
-        keep = (body_bytes >= _CHAT_RESULT_ENVELOPE_BYTES or delivery.lift_eligible or files
-                or delivery.mode == "error" or out.get("upstream_failed")
+        settings = get_settings()
+        keep = (delivery.keep or delivery.lift_eligible or files or out.get("upstream_failed")
+                or reply.outcome.get("local_saturated") is True
                 or reply.binary_size is not None or isinstance(out.get("body"), _Binary)
                 or mcp_calls.binary_mime(_response_mime(r))
                 or (ep or {}).get("platform") in catalog_store.GENERATED_MEDIA_PLATFORMS)
-        weight = 1.0 if keep else analytics.sample_weight(
-            get_settings().mcp_answer_rendered_sample_percent, key=ref.partition(":")[0] if ref else None)
+        if keep:
+            weight = 1.0
+        else:
+            percent = settings.mcp_answer_rendered_sample_percent
+            if body_bytes >= _CHAT_RESULT_ENVELOPE_BYTES:
+                percent = max(percent, settings.mcp_answer_rendered_large_sample_percent)
+            weight = analytics.sample_weight(percent, key=ref.partition(":")[0] if ref else None)
         if weight is None:
             return
         # The stateless MCP transport runs the handler and the ASGI sender in separate tasks.
@@ -5426,7 +5517,7 @@ async def _answer_files(out: dict, reply: mcp_calls.Reply, *, ctx: Context | Non
             row = await asyncio.wait_for(asyncio.shield(copy), timeout=mcp_files.COPY_WAIT_S)
         except TimeoutError:
             _add_hint(out, f"Still saving. Check call_result(call_id={call_id!r}) for the download link.")
-            return _Delivery("error", eligible)
+            return _Delivery("error", eligible, keep=True)
         except Exception:  # noqa: BLE001 - losing a download must not lose the paid answer
             row = None
         if row is not None:
@@ -5436,7 +5527,7 @@ async def _answer_files(out: dict, reply: mcp_calls.Reply, *, ctx: Context | Non
     if binary:
         _add_hint(out, "Could not save the file. No download link was created." if copy is not None else
                   "File storage is unavailable or disabled for this call. Use the CLI or HTTP for raw bytes.")
-    return _Delivery("error" if binary or copy is not None else "inline", eligible)
+    return _Delivery("error", eligible, keep=True) if binary or copy is not None else _Delivery("inline", eligible)
 
 
 def _large_answer_hint(out: dict, r: httpx.Response, ctx: Context | None) -> None:
@@ -5778,7 +5869,7 @@ async def _call_result_impl(call_id: str, limit: int, ctx: Context, *, offset: i
             if stored is False and body.get("note") == "not stored yet: the async task is still pending":
                 candidate = _task_submission_id(body.get("call_ref") or call_id)
                 if candidate:
-                    task = await tasks_app.find(candidate, caller.org_id, caller.membership.pinned_tags, end_user)
+                    task = await tasks_app.find(candidate, caller, end_user)
                     if task is not None and tasks_app.pollable(task):
                         body["note"] += f". Call task_status(call_id={candidate!r}) to check it."
             response = (body.get("response") or {}) if stored else {}

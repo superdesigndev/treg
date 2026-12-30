@@ -258,7 +258,7 @@ before it times out.
 
 `TREG_TEAM_CONFIG_CACHE` trusts every process to move a team's version in the commit that changes its
 setup ([multi-tenancy](../architecture/multi-tenancy.md#the-team-snapshot)). A build before alembic
-`0175` does not, and its changes would reach calls only when a snapshot is read again
+`0176` does not, and its changes would reach calls only when a snapshot is read again
 (`team_config.KEEP_S`). So the release and the switch are two steps.
 
 **Turning it on:**
@@ -270,7 +270,7 @@ setup ([multi-tenancy](../architecture/multi-tenancy.md#the-team-snapshot)). A b
    one line to stderr when it starts (`infra.db.announce_process`), which an older build does not:
    `event=process_started role=<role> build=<commit> schema=<this build's head> team_config_cache=off`.
    Search the log of each service, and of the last run of each scheduled job, for it: `schema` must be
-   `0175` or later in all of them, and no process that started before the release may still run (an
+   `0176` or later in all of them, and no process that started before the release may still run (an
    old web process draining, a long worker run).
    Do not skip this step. While an older process still changes setups, a call can for up to 60 seconds
    go through that a new deny rule should stop, or be charged on the platform's key although the
@@ -1171,6 +1171,10 @@ Unlike active commands, `treg-worker compare collect` remains a compatibility no
   card and auto top-up off (same document); run it hourly with the same settings and
   `TREG_LIFECYCLE_BALANCE_REFUSED_ENABLED=true`. `--dry-run` prints the counts and sends nothing.
   `TREG_BALANCE_REFUSED_BANNER_ENABLED=true` on the web service shows the matching dashboard banner.
+- **`lifecycle second-day`** emails the owners of new teams that called on one day and stopped (same
+  document); run it every five minutes at `2-57/5 * * * *` with the same settings and
+  `TREG_LIFECYCLE_SECOND_DAY_ENABLED=true`. `--dry-run` counts a day's teams per group and sends nothing;
+  `lifecycle second-day-results` compares the groups after a week.
 - **`db long-queries`** prints one JSON line: `longest_s` and the client statements running longer
   than `--min-seconds`, and `oldest_xact_s` and the client transactions open longer than that,
   idle ones included (each 0 when none). Run it every minute against the primary and alert on both:

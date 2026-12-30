@@ -2871,7 +2871,7 @@ async def test_catalog_get_preserves_sibling_order_and_comparison_evidence(clien
 
     observations = {
         "anyapi.web.scrape": {"samples": 10_000, "ok_rate": 0.4, "p50_ms": 100},
-        "branddev.web.scrape": {"samples": 10_000, "decided": 1, "ok_rate": 1.0, "p50_ms": 100},
+        "contextdev.web.scrape": {"samples": 10_000, "decided": 1, "ok_rate": 1.0, "p50_ms": 100},
         "exa.web.contents.get": {"samples": 10_000, "ok_rate": 0.999, "p50_ms": 1400},
         "olostep.web.scrape": {"samples": 10_000, "ok_rate": 0.998, "p50_ms": 1400},
         "linkup.web.fetch": {
@@ -2904,7 +2904,7 @@ async def test_catalog_get_preserves_sibling_order_and_comparison_evidence(clien
     ids = [row["id"] for row in out["siblings"]]
     assert ids == [row["id"] for row in rest["siblings"]]
     assert ids[:4] == ["treg.web.extract", "linkup.web.fetch", "exa.web.contents.get", "olostep.web.scrape"]
-    assert ids.index("branddev.web.scrape") < ids.index("anyapi.web.scrape")
+    assert ids.index("contextdev.web.scrape") < ids.index("anyapi.web.scrape")
     for hints in (rest["hints"], out["hints"]):
         assert "treg.web.extract" in hints[-1] and "falls back automatically" in hints[-1]
     cli, hints = cli_catalog.endpoint(rest, access=None, pinned=lambda _: None, limit=None, base_url="http://registry")
@@ -4043,14 +4043,14 @@ async def test_routed_call_template_keeps_catalog_guidance_when_inputs_cannot_ma
     ("tikhub.bilibili-web-fetch-comment-reply", {}, ("Required", "params.bv_id", "params.rpid")),
     ("perplexity.web.research.status", {}, ("Required: params.id.",)),
     ("perplexity.web.research.status", {"params": {"id": "%2e%2e"}}, ("params.id", "path segment")),
-    ("branddev.web.map", {}, ("Required: params.domain, params.maxLinks.",)),
-    ("branddev.web.map", {"params": {"domain": "example.org", "maxLinks": "private-input"}},
+    ("contextdev.web.map", {}, ("Required: params.domain, params.maxLinks.",)),
+    ("contextdev.web.map", {"params": {"domain": "example.org", "maxLinks": "private-input"}},
      ("params.maxLinks", "10, 25, 50, 100")),
-    ("branddev.web.map", {"params": {"domain": ["private-input", "private-input"]}},
+    ("contextdev.web.map", {"params": {"domain": ["private-input", "private-input"]}},
      ("params.domain", "once")),
-    ("branddev.web.map", {"params": {"unknown": "private-input"}},
+    ("contextdev.web.map", {"params": {"unknown": "private-input"}},
      ("Undeclared", "params.unknown", "Accepted", "params.domain", "params.maxLinks")),
-    ("branddev.web.map", {"params": {"--query private-input": "private-input"}},
+    ("contextdev.web.map", {"params": {"--query private-input": "private-input"}},
      ("Undeclared", "Accepted", "params.domain")),
     ("justoneapi.douyin-hot-search-v1", {"params": {"contentType": "private-input"}},
      ("params.contentType", "ALL", "FASHION")),

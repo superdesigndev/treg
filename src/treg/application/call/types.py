@@ -23,6 +23,7 @@ FAILURE_KINDS: dict[str, tuple[Blame, str]] = {
     "metadata_pin_mismatch": ("caller", "caller_input"),
     "idempotency_mismatch": ("caller", "caller_input"),
     "idempotency_in_progress": ("treg", "treg_capacity"),
+    "idempotency_response_unavailable": ("treg", "treg_error"),
     "invalid_target": ("caller", "caller_input"),
     "tool_access_denied": ("caller", "caller_policy"),
     "target_not_found": ("caller", "not_found"),
@@ -480,6 +481,8 @@ class CallInput:
     child_of: str | None = None
     # Set on every child call of a routed call.
     routed_child: bool = False
+    # Server-only root routed endpoint ID, distinct from the caller's routing options.
+    route: str | None = None
     # Set on the one child an own-key fallback sends: it resolves on treg's key only.
     own_key_fallback: bool = False
     # Set on a sponsored call: treg's key only, no money moved, nothing recorded but its call event.
@@ -628,6 +631,8 @@ class IdempotentReplay:
     # `(key_hash, content_hash)` when the row dropped its own copy: the bytes are read by
     # `idempotency.resolve_archived_replay` AFTER the request's session closes (non-negotiable 3).
     archive: tuple[str, str] | None = None
+    # The object holding a large answer, read by the same function at the same point.
+    object_name: str | None = None
     # A completed row without inline or archive bytes points to the copy by call_ref.
     answer_copy: bool = False
     # The first answer's `X-Treg-Route-Variant`, restated on replay.

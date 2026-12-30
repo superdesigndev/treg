@@ -3,6 +3,10 @@ title: Multi-tenancy - orgs, memberships, invites, per-org scoping
 status: shipped
 sources:
   - src/treg/domain/governance/access.py
+  - src/treg/domain/catalog/grants.py
+  - src/treg/application/call/authorize.py
+  - src/treg/application/call/access.py
+  - tests/test_tool_access_catalog.py
   - src/treg/domain/tools/names.py
   - src/treg/alembic/versions/0042_pinned_read_scope.py
   - tests/test_pinned_read_scope.py
@@ -29,7 +33,7 @@ sources:
   - tests/test_identity_changes.py
   - src/treg/application/call/team_config.py
   - src/treg/infra/team_config_version.py
-  - src/treg/alembic/versions/0175_team_config_version.py
+  - src/treg/alembic/versions/0176_team_config_version.py
   - tests/test_team_config.py
   - tests/test_team_config_version.py
   - tests/team_config_guard.py
@@ -203,7 +207,7 @@ again after `KEEP_S` (60 s) whatever its number says, which bounds a write nobod
 `MAX_TEAM_BYTES` is not kept: its calls read the tables as before and it is tried again after
 `KEEP_S`. A failed version read fails the call as a failed table read did.
 
-**Turning it on, and back.** A build before alembic 0175 changes the rows without moving the version,
+**Turning it on, and back.** A build before alembic 0176 changes the rows without moving the version,
 so the order matters: [deploy](../ops/deploy.md#the-team-snapshot). Who the caller is has no part in
 this: suspensions, removed members and revoked keys keep the caller cache's own 60 s (above).
 
@@ -212,24 +216,39 @@ this: suspensions, removed members and revoked keys keep the caller cache's own 
 - **Roles.** Admin and owner manage any resource in the org; a member only what it created
   (`resource.owner == caller.email`). Another org's resource is 404, a failed role gate 403. A viewer
   may call and list only (`require_can_register`). A tool name containing a dot is the shape of a
-  catalog or hub id, and an own tool of that name answers every call to the id in the team, so
-  choosing one needs admin or owner (`_require_admin_for_dotted_names`, on `POST /tools` and skill
+  catalog or hub id. Named calls try the team's own tool first, so choosing a dotted name
+  needs admin or owner (`_require_admin_for_dotted_names`, on `POST /tools` and skill
   registration); an OAuth connection name, like a rename, must pass `_valid_tool_name`. Any other
   name a team chooses for a tool, secret or skill is 1-128 characters with no control or invisible
-  characters, and a tool name has no `:`, which starts a call variant (`<name>:free`)
+  characters. Tool and skill names exclude `:`, reserved for variants and catalog grants
   (`domain/tools/names.py`); names stored before the rule are not rechecked.
 - **The roster is admin-only** (`list_members`); any member may read the team's human owners and
   admins (`list_admins`, email and role only) so a member out of credit knows whom to ask.
-- **Two ACL axes, ANDed** (`tool_usable` = `_tool_allowed` and `_project_allowed`). Both are
-  NULL-means-everything, and the owner is exempt from both. An all-selected list collapses back to
-  NULL so the member keeps getting new tools; a customized list is an explicit allow-list that does
-  not. `project_access` stores ids, not slugs, so the hot path is a set test and a rename cannot strand
-  it. `project_access=[X]` with `tool_access=NULL` means every tool in X, including later ones.
-  Deleting a project frees its tools to org-wide and removes its id from every member's scope, storing
-  an emptied list as `[]`, never NULL: NULL would grant every other project's tools.
+- **Team tools** require both the tool name and project scope. Owners always have full access.
+  `project_access` stores IDs so renaming a project preserves access. With `project_access=[X]`
+  and `tool_access=null` a member can use all tools in X, including future tools, and org-wide tools.
+  Deleting a project frees its tools to the whole team and removes the ID from each member's scope.
+  An emptied project list stays `[]`.
+- **Tool access** defaults to `null`, which includes current and future team and catalog tools.
+  An explicit list (up to 500 entries) stays restricted even when it names every team tool and skill.
+  An empty list grants nothing. Member edits and agent rotations preserve omitted settings.
+  Existing deleted or retired entries can be kept. New catalog entries must be live.
+- **Catalog entries** can name one endpoint (`exa.web.search`), all current and future tools
+  from a provider (`catalog:exa`), or the entire catalog (`catalog:all`). Former IDs still match
+  and are saved under the current ID. A catalog ID takes precedence over an identical team name
+  in a grant. Rename a colliding team tool or skill to grant it separately.
+- **Credentials** keep their normal priority. Catalog grants apply to treg's keys and anonymous
+  calls. A registered tool requires its own grant. Bare team credentials and end-user OAuth
+  connections require unrestricted tool access. A direct denial never triggers paid fallback.
+  A routed call skips withheld credentials and can use another authorized candidate.
+- **Routed tools** such as `treg.companies.search` authorize their own catalog children, including
+  checks, only inside that route. A grant for an individual child also lets a route use that child.
+  Arena legs need independent access. An async starter also grants its declared poll and result
+  readers, subject to the usual task ownership checks. See [tasks](tasks.md).
 - `_require_local_run` gates the local tier on `local_run_enabled`. Server-side CLI execution is
   disabled for every caller, owners included.
-- ACL refusals originate as `AccessPolicyError` and every HTTP surface translates them to the same 403.
+- Calls refused for tool access return 403 `tool_access_denied`. A restricted caller must still
+  have access to replay an idempotent response. Denial preserves the saved answer.
 
 ### Agents
 

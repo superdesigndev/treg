@@ -1,0 +1,33 @@
+{
+  "platform": "douyin",
+  "action": "search",
+  "count": 19,
+  "pagination": {
+    "page": 1,
+    "has_more": true,
+    "stop_reason": null
+  },
+  "next_page_token": "example-page-token",
+  "results": [
+    {
+      "id": "1000000000000000000",
+      "text": "Example post",
+      "media_type": "video",
+      "like_count": 0,
+      "comment_count": 0,
+      "share_count": 0,
+      "collect_count": 0,
+      "author_is_verified": false,
+      "video_width": 720,
+      "video_height": 1280,
+      "has_watermark": false,
+      "duration_sec": 41,
+      "posted_at": "2026-12-25T07:39:32+00:00",
+      "title": "Example post",
+      "is_pinned": false,
+      "platform": "douyin",
+      "search_rank": 1,
+      "duration_seconds": 41
+    }
+  ]
+}

@@ -94,7 +94,8 @@ app = catalog_pages_router
 # /catalog/endpoints/… and /catalog/examples/… keep matching first. Registration order alone is a
 # thin guarantee, so the reserved names are also refused explicitly below, and the comparison page's
 # convertor (`_ShelfSlug`) never matches them. Every `/catalog/<segment>` API prefix belongs here.
-_CATALOG_RESERVED = frozenset({"pricing", "platforms", "search", "find", "endpoints", "examples", "call", "providers"})
+_CATALOG_RESERVED = frozenset({"pricing", "platforms", "search", "find", "endpoints", "examples", "call", "providers",
+                               "daily-free"})
 
 _GH = "https://github.com/superdesigndev/treg"
 # The brand mark: same geometry as web/favicon.svg and the dashboard's BrandMark.vue, so it follows
@@ -3515,7 +3516,7 @@ def _dashboard_asset(directory: Path, name: str) -> FileResponse:
               if p.is_file() and p.resolve().is_relative_to(root)}
     asset = assets.get(name)
     if asset is None:
-        raise HTTPException(404)
+        raise HTTPException(404, headers={"Cache-Control": "no-store"})
     return FileResponse(asset, headers={"Cache-Control": "public, max-age=31536000, immutable"})
 
 

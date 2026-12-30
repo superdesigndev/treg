@@ -71,8 +71,8 @@ hub in every team they act for; unlisted teammates do not.
   `/skill.md` and `/llms.txt`, and the MCP tools `hub_create`, `hub_update`, `hub_mine`
   (`mcp._HubToolsGate`) resolve the key or session the request carries
   (`routers/hub_gate.reader`) and ask `hub_app.visible_to`. A reader with no team sees the hub only
-  when no list is set. `treg skill bootstrap` sends the key so a listed reader's agents get the
-  hub sections; the static plugin files never carry them (`build_plugin.py`). The publishing guide
+  when no list is set. `treg --skill` sends the key so a listed reader's agent gets the hub sections;
+  the static plugin files and the skill the binary CLI installs never carry them (`build_plugin.py`). The publishing guide
   `/hub.md` is the exception: it follows `hub_enabled` alone, because an agent opens the skill's link
   without a token.
 - `hub_gate.remember` caches who a credential is for a short TTL, keyed by a hash of key, session

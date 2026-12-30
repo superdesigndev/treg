@@ -106,23 +106,90 @@ async def test_render_sampling_uses_pre_lift_size_and_base_call_ref(clients, mon
 
     def draw(percent, key):
         draws.append((percent, key))
-        return None if percent == 1 else 5.0
+        return None if percent == 1 else 100 / percent
 
     monkeypatch.setattr(mcp.analytics, "sample_weight", draw)
     monkeypatch.setattr(get_settings(), "mcp_answer_rendered_sample_percent", 1)
+    monkeypatch.setattr(get_settings(), "mcp_answer_rendered_large_sample_percent", 10)
     for size in (threshold - 1, threshold):
         stub_mcp_calls(monkeypatch, lambda _, n=size: httpx.Response(200, text="x" * n, headers=headers))
         await _invoke(clients)
     monkeypatch.setattr(get_settings(), "mcp_answer_rendered_sample_percent", 20)
     stub_mcp_calls(monkeypatch, lambda _: httpx.Response(200, json={"value": 1}, headers=headers))
     await _invoke(clients)
+    stub_mcp_calls(monkeypatch, lambda _: httpx.Response(200, text="x" * threshold, headers=headers))
+    await _invoke(clients)
     monkeypatch.setitem(store.load().by_id[EP], "platform", "image-gen")
     await _invoke(clients)
-    assert draws == [(1, ref), (20, ref)]
-    large, sampled, generated = [e["properties"] for e in await posthog_events("mcp_answer_rendered")]
-    assert large["body_bytes"] == threshold and large["sample_weight"] == 1.0
+    assert draws == [(1, ref), (10, ref), (20, ref), (20, ref)]
+    large, sampled, large_floored, generated = [e["properties"] for e in await posthog_events("mcp_answer_rendered")]
+    assert large["body_bytes"] == threshold and large["sample_weight"] == 10.0
     assert sampled["sample_weight"] == 5.0 and sampled["lift_eligible"] is False
+    assert large_floored["body_bytes"] == threshold and large_floored["sample_weight"] == 5.0
     assert generated["sample_weight"] == 1.0
+
+
+async def test_render_sampling_samples_routine_call_errors_but_keeps_upstream_failures(
+        clients, monkeypatch, posthog_events):
+    ref = "b" * 32
+    headers = {"X-Treg-Call-Id": ref + ":r1"}
+    draws = []
+
+    def draw(percent, key):
+        draws.append((percent, key))
+        return None if percent <= 0 else 100 / percent
+
+    monkeypatch.setattr(mcp.analytics, "sample_weight", draw)
+    monkeypatch.setattr(get_settings(), "mcp_answer_rendered_sample_percent", 0)
+    monkeypatch.setattr(get_settings(), "mcp_answer_rendered_large_sample_percent", 0)
+    stub_mcp_calls(monkeypatch, lambda _: httpx.Response(404, json={"detail": "missing"}, headers=headers))
+    await _invoke(clients)
+    monkeypatch.setattr(get_settings(), "mcp_answer_rendered_sample_percent", 20)
+    stub_mcp_calls(monkeypatch, lambda _: httpx.Response(429, json={"detail": "rate limited"}, headers=headers))
+    await _invoke(clients)
+
+    monkeypatch.setattr(get_settings(), "mcp_answer_rendered_sample_percent", 0)
+    stub_mcp_calls(monkeypatch, lambda _: httpx.Response(
+        200, json={"error": "bad"}, headers={**headers, "X-Treg-Upstream-Failed": "expect_failed"}))
+    await _invoke(clients)
+
+    stub_mcp_calls(monkeypatch, lambda _: (
+        httpx.Response(503, json={"detail": "busy", "treg_saturated": True}, headers=headers),
+        {"local_saturated": True},
+    ))
+    await _invoke(clients)
+
+    assert draws == [(0, ref), (20, ref)]
+    sampled_err, upstream_err, saturated_err = [e["properties"] for e in await posthog_events("mcp_answer_rendered")]
+    assert sampled_err["delivery_mode"] == "error" and sampled_err["sample_weight"] == 5.0
+    assert upstream_err["delivery_mode"] == "inline" and upstream_err["sample_weight"] == 1.0
+    assert saturated_err["delivery_mode"] == "error" and saturated_err["sample_weight"] == 1.0
+
+
+@pytest.mark.parametrize("mode", ["failed", "timeout"])
+async def test_render_sampling_keeps_large_json_copy_failure_when_sampling_is_off(
+        clients, platform_on, monkeypatch, streamed, posthog_events, mode):
+    keep, resume = media.keep_answer, asyncio.Event()
+
+    async def upload(**kwargs):
+        if mode == "failed":
+            raise media.MediaUnavailable()
+        await resume.wait()
+        return await keep(**kwargs)
+
+    monkeypatch.setattr(media, "keep_answer", upload)
+    monkeypatch.setattr(mcp_files, "COPY_WAIT_S", .01)
+    monkeypatch.setattr(get_settings(), "mcp_answer_rendered_sample_percent", 0)
+    monkeypatch.setattr(get_settings(), "mcp_answer_rendered_large_sample_percent", 0)
+    _paid_upstream(monkeypatch, spooled=False, body=json.dumps({"value": "a" * (2 * MB)}).encode())
+    try:
+        await _invoke(clients)
+    finally:
+        resume.set()
+        await media.drain()
+    event, = await posthog_events("mcp_answer_rendered")
+    p = event["properties"]
+    assert p["delivery_mode"] == "error" and p["sample_weight"] == 1.0 and p["files"] == 0
 
 
 @pytest.mark.parametrize("status,mime,mode", [(200, "audio/mpeg", "inline"), (502, "text/plain", "error")])

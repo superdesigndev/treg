@@ -5,6 +5,7 @@ import controller from '../src/state/controller.js'
 import { credentialIssueComputed } from '../src/state/credentialIssues.js'
 import keys from '../src/state/keys.js'
 import team from '../src/state/team.js'
+import { parseToolAccess } from '../src/toolAccess'
 
 const stored = vi.hoisted(() => new Map<string, string>())
 vi.hoisted(() => {
@@ -32,11 +33,11 @@ function dashboard() {
     elements: markRaw({}), credentialIssues: {}, activeSlug: 'team', sessionMode: true,
     view: 'orgs', canAdmin: true, orgTab: 'members',
     agents: [{ user_id: 3, connected: true }],
-    agentName: 'bot', agentCap: -1, agentRole: 'member', agentAccessMode: 'all',
+    agentName: 'bot', agentCap: -1, agentRole: 'member', agentAccess: parseToolAccess(null, []),
     projects: [], accessNames: [], agentProjSel: {},
     api: vi.fn().mockResolvedValue({ connected: false }),
     loadOrgAdmin: vi.fn().mockResolvedValue(undefined), loadApiKeys: vi.fn().mockResolvedValue(undefined),
-    loadAll: vi.fn(), intercomUpdate: vi.fn(), resetRenameForm: vi.fn(), connected: () => true,
+    loadAll: vi.fn(), loadPlatforms: vi.fn(), intercomUpdate: vi.fn(), resetRenameForm: vi.fn(), connected: () => true,
     get activeSlugNow() { return this.activeSlug },
     get activeOrg() { return { slug: this.activeSlug, org_id: this.activeSlug === 'team' ? 1 : 2 } },
     get activeOrgId() { return this.activeOrg.org_id },
@@ -232,7 +233,7 @@ const responseFor = (action: IssueAction, id = 8) => action !== 'create'
   ? { id, state: 'active', secret: `test-secret-${id}` }
   : { ...issued(id), token: `test-secret-${id}` }
 function issue(vm: any, action: IssueAction, keyId = 7) {
-  vm.agentAccessMode = 'all'; vm.agentName = 'bot'
+  vm.agentAccess = parseToolAccess(null, []); vm.agentName = 'bot'
   if (action === 'rotate' && !vm.apiKeys.length) vm.apiKeys = [{ ...key }]
   return action === 'create' ? vm.createAgent() : action === 'rotate'
     ? vm.rotateAgent(agent, { org_id: vm.activeOrgId, user_id: 3, key_id: 7, state: 'active' }) : vm.keyAction({ ...key, id: keyId }, 'rotate')

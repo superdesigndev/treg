@@ -59,7 +59,9 @@ them**. An end user never signs in to treg; the team names them with its own id 
 `governance/access.require_end_user`, on every `/end-users` route and every call with the header:
 a key with pinned tags (`Membership.pinned_tags`) and a public demo team reach none; the team's server
 uses a key without pins. A member's tool list (`tool_access`) must name the provider
-for a connect link or a disconnect (every connected provider, to remove the end user), and the catalog tool's id for a call (`authorize.py`).
+for a connect link or a disconnect (every connected provider to remove the end user).
+Calls using an end user's OAuth connection require unrestricted tool access. Even an exact
+catalog ID leaves that connection closed to a restricted caller.
 
 ## Connect
 

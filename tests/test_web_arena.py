@@ -70,7 +70,7 @@ def test_diffbot_page_url_is_available_to_search_quality_check():
 def test_fetch_reads_nested_markdown_and_markdown_content_from_catalog_adapters():
     adapters = catalog_store.load().adapters
     examples = (
-        ("branddev.web.scrape", {"url": "https://example.com", "markdown": {
+        ("contextdev.web.scrape", {"url": "https://example.com", "markdown": {
             "requested": True, "success": True, "data": "# Example Domain"}}),
         ("olostep.web.scrape", {"result": {"markdown_content": "# Example Domain"}}),
         ("parallel.web.extract", {"results": [{"url": "https://example.com", "excerpts": ["Example"],

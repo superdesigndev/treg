@@ -1,0 +1,12 @@
+{
+  "platform": "shopee",
+  "action": "search_suggest",
+  "count": 12,
+  "results": [
+    {
+      "keyword": "Example keyword",
+      "rank": 1,
+      "platform": "shopee"
+    }
+  ]
+}

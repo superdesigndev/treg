@@ -580,6 +580,35 @@ async def test_fetchin_capacity_uses_free_subscription_balance(monkeypatch):
     assert "account limit 5 requests/s" in row["note"]
 
 
+@pytest.mark.parametrize("total", [12.345, 0])
+async def test_everyinfra_reads_total_usd_from_free_account_route(monkeypatch, total):
+    def probe(request):
+        assert request.method == "GET"
+        assert request.url == "https://api.everyinfra.com/api/v1/account"
+        assert request.headers["authorization"] == "Bearer test-key"
+        return httpx.Response(200, json={
+            "object": "account", "currency": "USD",
+            "balance": {"total_usd": total, "paid_usd": 10 if total else 0,
+                        "bonus_usd": 2.345 if total else 0, "bonus_expiring": []},
+        })
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(probe)) as client:
+        row = await _balance(monkeypatch, "everyinfra", client, "test-key")
+    assert row == {"value": total, "unit": "USD", "note": ""}
+    account = policy.default_policy("everyinfra", has_key=True)
+    assert (account.capacity_type, account.source) == ("cash", "api")
+
+
+@pytest.mark.parametrize("balance", [None, "12.345", {"paid_usd": 10}, {"total_usd": False},
+                                     {"total_usd": -1}, {"total_usd": "unknown"}])
+async def test_everyinfra_invalid_total_is_unknown(monkeypatch, balance):
+    def probe(request):
+        return httpx.Response(200, json={"object": "account", "currency": "USD", "balance": balance})
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(probe)) as client:
+        _refused(await _balance(monkeypatch, "everyinfra", client, "test-key"), "EveryInfra")
+
+
 async def test_orbisearch_capacity_uses_free_credits_route(monkeypatch):
     def probe(request):
         assert request.method == "GET"

@@ -288,7 +288,7 @@ def test_the_server_sends_no_hand_written_change_to_these_tables():
         source = path.read_text()
         if "alembic" in path.parts:
             revision = path.name[:4]
-            if revision.isdigit() and int(revision) > 175 and guard.WRITE.search(source) \
+            if revision.isdigit() and int(revision) > 176 and guard.WRITE.search(source) \
                     and "MOVE_EVERY_TEAM" not in source:
                 offenders.append(f"{path.name}: run team_config_version.MOVE_EVERY_TEAM in the revision")
         elif re.search(r"\b(Tool|Secret|CapabilityPin|DenyRule)\.__table__|\.bulk_(save|insert|update)_", source) or re.search(
@@ -326,7 +326,7 @@ async def test_every_worker_command_says_which_build_it_runs(capsys, monkeypatch
     monkeypatch.setattr(get_settings(), "build", "abc123")
     monkeypatch.setattr(get_settings(), "team_config_cache", on)
     head = infra_db._schema_info()[0]
-    assert int(head) >= 175
+    assert int(head) >= 176
 
     async def command(_args) -> int:
         return 0
@@ -343,7 +343,7 @@ async def test_the_revision_can_be_undone_and_redone_beside_running_processes():
     from alembic.migration import MigrationContext
     from alembic.operations import Operations
 
-    revision = import_module("treg.alembic.versions.0175_team_config_version")
+    revision = import_module("treg.alembic.versions.0176_team_config_version")
     await reset_db()
     await seed_teams(1)
 

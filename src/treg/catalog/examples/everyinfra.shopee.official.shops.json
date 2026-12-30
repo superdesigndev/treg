@@ -1,0 +1,20 @@
+{
+  "platform": "shopee",
+  "action": "official_shops",
+  "count": 100,
+  "pagination": {
+    "page": 1,
+    "has_more": true,
+    "stop_reason": null
+  },
+  "next_page_token": "example-page-token",
+  "results": [
+    {
+      "shop_id": 123456,
+      "url": "https://example.com/item/123456",
+      "country": "id",
+      "username": "Example username",
+      "platform": "shopee"
+    }
+  ]
+}

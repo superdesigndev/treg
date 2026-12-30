@@ -1,0 +1,52 @@
+{
+  "code": 0,
+  "data": {
+    "site": "TW",
+    "market": "Taiwan",
+    "data": {
+      "data": {
+        "shop_categories": [
+          {
+            "shop_category_id": 278322791,
+            "display_name": "🍎 單件5折｜iPhone 保護貼/鏡頭貼/手錶殼｜ANANK",
+            "image": "tw-11134207-7ra0t-mbrgb2vbwtbd2e",
+            "is_generated": false,
+            "category_type": 1,
+            "total": 8,
+            "is_adult": false,
+            "collection_type": 1,
+            "rule": ""
+          },
+          {
+            "shop_category_id": 276701213,
+            "display_name": "🚀 iPhone 18 全系列配件！快速出貨！",
+            "image": "tw-11134207-820lg-mua3p3hzrnr507",
+            "is_generated": false,
+            "category_type": 9,
+            "total": 138,
+            "is_adult": false,
+            "collection_type": 9,
+            "rule": ""
+          },
+          "… 18 more item(s) truncated"
+        ],
+        "total": 112,
+        "has_more": true,
+        "all_products_cover": {
+          "image": "",
+          "is_adult": false
+        },
+        "ab_test": {
+          "fashion_shop_improvement": "control"
+        },
+        "deco_layout": 1,
+        "tier": 1,
+        "dynamic_translation_status": 0
+      },
+      "error": 0,
+      "error_msg": ""
+    }
+  },
+  "message": null,
+  "recordTime": "2026-12-28T23:20:05.150287184"
+}
