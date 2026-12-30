@@ -577,6 +577,9 @@ class Settings(BaseSettings):
     # Seconds a direct primary pool keeps connections beyond its recent peak use before closing
     # them (`infra.db.trim_idle_connections`). 0 keeps them open.
     db_pool_idle_s: float = Field(default=15.0, ge=0)
+    # Seconds after its last clean use during which a direct pool hands a connection out without
+    # testing it first (`infra.db._test_unless_just_used`). 0 tests on every checkout.
+    db_test_idle_s: float = Field(default=0.5, ge=0)
 
     # Keep each team's tools, credential metadata, pins and deny rules in memory, checked against the
     # team's version row on every call (multi-tenancy.md, "The team snapshot"). Turn it on only once
