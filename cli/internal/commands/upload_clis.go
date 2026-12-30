@@ -300,6 +300,9 @@ func titleCase(s string) string {
 // addCLI registers an installed CLI the catalog does not know, and prints the catalog entry to
 // share so it can be added for everyone.
 func (e *Env) addCLI(f uploadFlags) error {
+	if f.status || f.dryRun {
+		return output.Fail("--add registers a tool; it cannot be combined with --status, --dry-run, or scan.")
+	}
 	bin := strings.TrimSpace(f.add)
 	if !onPath(bin) {
 		return output.Fail("'%s' is not on your PATH - install it first (or check the name).", bin)
