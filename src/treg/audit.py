@@ -331,7 +331,7 @@ async def _write_batch(rows: list[tuple[type, dict]]) -> bool:
                     call_removals.erase_from(record, trim=removed.get(call, False))
             await _insert(session, records)
             await mark_dirty(session, dirty)
-            await commit_loss_tolerant(session)
+            await (session.commit() if erased else commit_loss_tolerant(session))   # a delete may not be lost
         return True
     except Exception as exc:  # noqa: BLE001 - see below
         # Swallowed on purpose, but neither silent nor local: the row is lost — that is the

@@ -258,6 +258,23 @@ async def test_a_batch_that_waits_long_for_an_erasure_says_so(team, monkeypatch,
     assert ("for an erasure" in caplog.text) is (text is not None)
 
 
+@pytest.mark.parametrize("erased", [True, False])
+async def test_a_batch_that_queues_a_delete_does_not_commit_loss_tolerantly(team, monkeypatch, erased):
+    real, tolerant = audit.commit_loss_tolerant, []
+
+    async def commit(session):
+        tolerant.append(session)
+        await real(session)
+    monkeypatch.setattr(audit, "commit_loss_tolerant", commit)
+    if erased:
+        async with session_maker() as s:
+            await audit.call_removals.record_calls(s, 1, unlinked=[REF], trimmed=[REF])
+            await s.commit()
+    _call(REF)
+    await audit.drain()
+    assert (await _deletes(), len(tolerant)) == (({REF: True}, 0) if erased else ({}, 1))
+
+
 async def test_the_calls_that_wait_for_their_delete_are_bounded(team, monkeypatch, caplog):
     monkeypatch.setattr(audit, "_MAX_ROWLESS", 1)
     monkeypatch.setattr(audit, "_MAX_PENDING", 0)
