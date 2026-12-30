@@ -2996,7 +2996,12 @@ adapters:
     additional_capabilities: [companies.jobs]
     accepts: [[domain]]
     in:  {domain: pathParams.company_id_or_domain}
-    in_expr: {queryParams.limit: "at_most(limit, 500)", queryParams.location: "country_name(country)"}
+    in_expr:
+      queryParams.limit: "at_most(limit, 500)"
+      # One field for a country or a US state, never a city.
+      queryParams.location: "coalesce(us_state(location), country_name(country))"
+      queryParams.first_seen_at_from: "days_ago(posted_within_days)"
+    in_read: {country: "choose(us_state(queryParams.location) == null, queryParams.location, 'US')", location: "us_state(queryParams.location)"}
     const: {queryParams.active_only: "true"}
     out: {jobs: data}
   # threads.user.profile / post.detail, tiktok.music.videos, x.trending.topics, weibo.search.posts (tikhub alone;

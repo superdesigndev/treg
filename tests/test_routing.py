@@ -9,7 +9,7 @@ from copy import deepcopy
 import json
 import logging
 import re
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from unittest import mock
 
@@ -1055,6 +1055,14 @@ def test_every_shipped_adapter_round_trips_its_fixture():
     assert b == {"firstName": "Patrick", "lastName": "Collison", "companyDomain": "stripe.com"} and q == {}
     assert ad.from_upstream({"email": "p@stripe.com", "status": "succeeded"}) == {"email": "p@stripe.com"}
     assert ad.is_miss({"email": None}) and not ad.is_miss({"email": "x"})
+
+
+def test_a_us_state_and_a_first_day_for_a_provider_that_takes_no_place_or_age():
+    assert [P.us_state(x) for x in ("Texas", " new  jersey ", "Austin, TX", "TX", "New York", "Georgia", None)] == [
+        "Texas", "new  jersey", None, None, None, None, None]
+    today = datetime.now(UTC).date()
+    assert P.days_ago(7) in {(today - timedelta(days=n)).isoformat() for n in (6, 7)}  # midnight may pass in between
+    assert [P.days_ago(x) for x in (None, True, "7", -1)] == [None] * 4
 
 
 def test_every_adapter_const_passes_its_child_body_allowlist():
