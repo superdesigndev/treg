@@ -18,7 +18,7 @@ from sqlalchemy.exc import DBAPIError
 
 from treg import audit, worker
 from treg.application import call_record_partitions as partitions
-from treg.application import evidence_retention
+from treg.application import call_data_erasure, evidence_retention
 from treg.config import get_settings
 from treg.domain.catalog import stats
 from treg.domain.governance import teams
@@ -126,6 +126,34 @@ async def test_an_erasure_reaches_a_week_that_is_half_dropped(five_weeks, state,
         await session.commit()
         left = (await session.execute(text(f"SELECT path, error_request FROM {_name(-5)} WHERE call_ref = 'ref-3'"))).all()
     assert left == ([("https://a.example.test", "<erased>")] if erase == "calls" else [])
+
+
+async def test_a_search_and_an_erasure_do_not_answer_while_a_week_is_half_dropped(five_weeks, monkeypatch):
+    """They would say that its calls are not there. A drop that begins during a long search counts too."""
+    await _run("UPDATE callrecord SET error_request = 'secret' WHERE call_ref = 'ref-3'")
+
+    async def answers() -> list:
+        plan = await call_data_erasure.dry_run(five_weeks, ["ref-3"])
+        done = await call_data_erasure.execute(five_weeks, ["ref-3"], plan.fingerprint or "none")
+        return [await call_data_erasure.find_calls(five_weeks, ["secret"], days=60), plan.to_json(), done.to_json()]
+    replaced = call_data_erasure._replaced_pages
+
+    async def after_a_detach(*args):
+        await _hide(_name(-5), "pending")
+        async for page in replaced(*args):
+            yield page
+    found = await call_data_erasure.find_calls(five_weeks, ["secret"], days=60)
+    assert found["call_refs"] == ["ref-3"]
+    monkeypatch.setattr(call_data_erasure, "_replaced_pages", after_a_detach)
+    assert "being dropped" in (await call_data_erasure.find_calls(five_weeks, ["secret"], days=60))["error"]
+    monkeypatch.setattr(call_data_erasure, "_replaced_pages", replaced)
+    found, plan, done = await answers()
+    assert "being dropped" in found["error"] and "call_refs" not in found
+    assert [plan["errors"], done["errors"]] == [[found["error"]]] * 2 and not plan["fingerprint"]
+    assert await _scalar(f"SELECT error_request FROM {_name(-5)} WHERE call_ref = 'ref-3'") == "secret"
+    assert await _drop() == _name(-5)
+    found, plan, done = await answers()
+    assert found["call_refs"] == [] and "not found" in plan["errors"][0]
 
 
 async def _whole_from() -> datetime | None:
