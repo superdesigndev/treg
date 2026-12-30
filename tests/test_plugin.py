@@ -498,6 +498,22 @@ def test_every_edition_states_the_same_spending_rule():
         assert "before the first paid call" not in text and "before paid calls" not in text, readme
 
 
+def test_copilot_and_mcp_distinguish_billed_oauth_connections():
+    """An OAuth connection using treg's managed app can be metered when the deployment bills that
+    provider — `test_read_settles_per_resource_returned` proves X is one. The guidance must not
+    promise that every team-registered tool is free, only their own API keys."""
+    from treg.mcp import mcp
+
+    m365 = " ".join((ROOT / "plugins/m365-copilot/appPackage/instructions.txt").read_text(encoding="utf-8").split())
+    call_desc = " ".join((mcp._tool_manager.get_tool("call").description or "").split())
+    my_tools_desc = " ".join((mcp._tool_manager.get_tool("my_tools").description or "").split())
+    for name, text in (("m365", m365), ("mcp.call", call_desc), ("mcp.my_tools", my_tools_desc)):
+        lower = text.lower()
+        assert "own key" in lower or "own api key" in lower, f"{name}: should mention own keys"
+        assert "managed" in lower or "oauth" in lower.replace("oauth-only", ""), (
+            f"{name}: should mention that managed OAuth/connections can differ")
+
+
 def test_hermes_reporting_is_opt_in_only_in_the_portable_package():
     skill = COPILOT_SKILL.read_text()
     hermes, copilot = skill.split("### Hermes\n", 1)[1].split("### GitHub Copilot only\n", 1)
