@@ -1,0 +1,51 @@
+"""Calls kept in the archive's tables, as nearly all are: their erasures work as they did before any call was
+kept as an object, with a bucket configured and without."""
+
+from __future__ import annotations
+
+import argparse
+import json
+
+import pytest
+from sqlalchemy import select
+
+from treg import audit, worker
+from treg.application import call_data_erasure
+from treg.infra.db import session_maker
+from treg.models import ArchiveKey, ArchiveKeyOrg, ArchiveSnapshot, CallRecord
+from test_call_data_erasure_old_calls import answers_on_file, keys_left, removals
+from test_call_objects import bucket, no_bucket  # noqa: F401
+from test_old_calls import call, clickhouse_login, store, team  # noqa: F401
+
+A = "a" * 32
+CHILD = f"{A}:fallback"
+ASKED = "https://api.example.test/p?q=1"
+
+
+@pytest.fixture(params=[True, False], ids=["bucket", "no-bucket"], autouse=True)
+def with_or_without_a_bucket(request):
+    request.getfixturevalue("bucket" if request.param else "no_bucket")
+
+
+async def erase(org: int, *refs: str) -> None:
+    plan = await call_data_erasure.dry_run(org, list(refs))
+    assert plan.errors == []
+    assert (await call_data_erasure.execute(org, list(refs), plan.fingerprint)).errors == []
+
+
+async def late_row(org: int, ref: str, key_hash: str) -> None:
+    audit.record_call(org_id=org, user_email="a", tool_name="x", method="GET", path=ASKED, status_code=200, telemetry={
+        "call_ref": ref, "endpoint_id": "serp.0", "params_hash": "p", "archive_key_hash": key_hash,
+        "archive_content_hash": f"body-{key_hash}", "error_request": "asked"})
+    await audit.drain()
+
+
+async def test_what_a_deleted_team_left_in_the_archive_can_be_erased(clients, team, capsys):
+    gone = team + 1000
+    key = ArchiveKey(key_hash="k", endpoint_id="serp.0", provider="serp", policy="cache", scope="org")
+    await store(key)
+    await store(ArchiveSnapshot(key_id=key.id, version=1, content_hash="c", size_bytes=1, origin_org_id=gone))
+    for dry_run in (True, False):
+        assert await worker._admin_erase_archive(argparse.Namespace(org=gone, dry_run=dry_run)) == 0
+        assert json.loads(capsys.readouterr().out.splitlines()[-1])["keys"] == 1
+    assert await keys_left() == []

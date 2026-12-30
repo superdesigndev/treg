@@ -27,7 +27,7 @@ from ..infra.object_store import CallObject, CallObjectStore, ObjectStoreError
 from ..models import CallRecord, Org
 from ..timeutil import utcnow_naive
 from . import call_data_erasure, call_objects, evidence_retention, old_calls
-from .archive_erasure import NotOptedOut
+from .archive_erasure import NotOptedOut, opted_out
 
 log = logging.getLogger("treg.call_objects")
 
@@ -51,11 +51,13 @@ class Refused(ValueError):
 
 
 async def erase_archive(org_id: int, *, progress: Callable[[dict], None] | None = None) -> int | None:
-    """-> how many calls lost what was kept of them, or None where no call can be kept so. The objects
+    """-> how many calls lost what was kept of them, or None where no call can be kept so or the team is gone. The objects
     are still to be deleted, by the worker. Raises `NotOptedOut` and `Refused` before any change."""
     async with session_maker() as db:
         team = await _opted_out_team(db, org_id)
     if team is None:
+        if await opted_out(org_id, session_maker):
+            return None     # the team is gone, and its deletion left a cutoff
         raise NotOptedOut(f"org {org_id} is still in the archive; opt it out first")
     walked_at = utcnow_naive()
     if (refs := await kept(org_id)) is None:
