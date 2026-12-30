@@ -3094,6 +3094,31 @@ SEARCH1API = OAuthProvider(
     probe_path="/usage",
 )
 
+AIMLAPI = OAuthProvider(
+    service="aimlapi",
+    display_name="AI/ML API Toolbox",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="Your AI/ML API key",
+    setup_url="https://aimlapi.com/app/keys",
+    setup_action_label="Get your AI/ML API key",
+    setup_steps=(
+        "Sign in to AI/ML API and open API Keys.",
+        "Create or copy a key for Toolbox.",
+    ),
+    setup_note="Finding tools and checking their inputs and prices is free. Tool runs use your AI/ML API balance.",
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="SEO",
+    summary="Find tools for web research and check their inputs and prices before running them.",
+    base_url="https://tools.aimlapi.com",
+    docs_url="https://docs.aimlapi.com/quickstart/toolbox",
+    probe_path="/v1/tools/inspect",
+    probe_method="POST",
+    probe_json={"tool": "web/search"},
+)
+
 TAVILY = OAuthProvider(
     service="tavily",
     display_name="Tavily",
@@ -5178,7 +5203,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         TIKHUB, GETXAPI, BRIGHTDATA, SEMRUSH, JUSTONEAPI, EVERYINFRA,
         SCRAPECREATORS, VIRLOAI,
         # SEO API-key providers
-        DATAFORSEO, SERANKING, MOZ, MAJESTIC, SERPSTAT, EXA, SEARCH1API, TAVILY, OCTEN, LINKUP, PARALLEL, YOU, VALYU, KEENABLE, OLOSTEP, FIRECRAWL, CRAWL4AI, SPIDERCLOUD, PERPLEXITY,
+        DATAFORSEO, SERANKING, MOZ, MAJESTIC, SERPSTAT, EXA, SEARCH1API, AIMLAPI, TAVILY, OCTEN, LINKUP, PARALLEL, YOU, VALYU, KEENABLE, OLOSTEP, FIRECRAWL, CRAWL4AI, SPIDERCLOUD, PERPLEXITY,
         SCRAPEGRAPHAI, SERPER, SEARCHAPI, BRAVESEARCH, TASTELABS, LITESCRAPE, CLORO, LOCALFALCON,
         # more Enrichment API-key providers
         LUSHA, CORESIGNAL, DIFFBOT, THECOMPANIESAPI, LEADMAGIC, ENRICHLAYER, FIBER_AI, CRUSTDATA, THEIRSTACK, JOBSPIPE, AVIATO,

@@ -1,0 +1,150 @@
+provider: aimlapi
+source:
+  docs: https://docs.aimlapi.com/quickstart/toolbox
+  curated: '2026-12-28'
+pricing_url: https://docs.aimlapi.com/quickstart/toolbox#pricing-limits-and-safety
+defaults:
+  provenance: {source: docs, source_url: 'https://docs.aimlapi.com/quickstart/toolbox#pricing-limits-and-safety', checked: '2026-12-28', confidence: documented}
+proposed_capabilities:
+  web.tool.status: Check a tool run and retrieve its output
+  web.tool.search: Find API tools by task
+  web.tool.detail: Get a tool's input schema and price
+proposed_people_data:
+  web.tool.status: true
+  web.tool.search: false
+  web.tool.detail: false
+endpoints:
+  - id: aimlapi.web.tool.search
+    capability: web.tool.search
+    scope: any_account
+    method: POST
+    path: /v1/tools/search
+    name: Find Toolbox tools
+    summary: Find tools for a task and compare their descriptions and prices.
+    input:
+      bodyType: json
+      body:
+        query: {type: string, required: true, example: "web search"}
+        limit: {type: integer, required: false, example: 5}
+    test_request:
+      body: {query: "web search", limit: 1}
+    price: {value: '0', currency: USD, unit: call}
+    docs_url: https://docs.aimlapi.com/quickstart/toolbox
+    added: '2026-12-28'
+  - id: aimlapi.web.tool.detail
+    capability: web.tool.detail
+    scope: any_account
+    method: POST
+    path: /v1/tools/inspect
+    name: Inspect a Toolbox tool
+    summary: Check a tool's input schema and price before running it.
+    input:
+      bodyType: json
+      body:
+        tool: {type: string, required: true, example: "web/search"}
+    test_request:
+      body: {tool: "web/search"}
+    price: {value: '0', currency: USD, unit: call}
+    docs_url: https://docs.aimlapi.com/quickstart/toolbox
+    added: '2026-12-28'
+  - id: aimlapi.web.tool.status
+    capability: web.tool.status
+    kind: utility
+    scope: own_account
+    method: GET
+    path: /v1/tools/runs/{id}
+    name: Check a Toolbox run
+    summary: Check whether a queued run has finished and retrieve its output and actual cost.
+    input:
+      pathParams:
+        id: {type: string, required: true, example: "7lC_vqHA6L8m2TloNMJZQ"}
+    untestable: Requires a run ID from the same account.
+    price: {value: '0', currency: USD, unit: call}
+    docs_url: https://docs.aimlapi.com/quickstart/toolbox
+    added: '2026-12-28'
+  - id: aimlapi.web.search
+    capability: web.search
+    scope: any_account
+    method: POST
+    path: /v1/tools/run
+    platform_blocked: "Connect your own AI/ML API key until the empty-result adapter is verified for shared-key calls."
+    name: Search the web
+    summary: Find pages matching a query and return titles, URLs and snippets.
+    body_allowlist: true
+    input:
+      bodyType: json
+      body:
+        tool: {type: string, required: true, enum: ["web/search"], example: "web/search"}
+        input:
+          type: object
+          required: true
+          example: {query: "Python documentation", max_results: 1}
+          note: "Pass a nonempty query. Optional max_results ranges from 1 to 20 (default 5). Use include_domains to restrict results to a list of domains."
+        max_cost_usd: {type: number, required: true, min: 0, max: 0.0221, example: 0.0091}
+        wait_ms: {type: integer, required: false, example: 30000}
+        idempotency_key: {type: string, required: false, note: "Reuse only when retrying the same request."}
+    test_request:
+      body:
+        tool: web/search
+        input: {query: "Python documentation", max_results: 1}
+        max_cost_usd: 0.0091
+        wait_ms: 30000
+    price: {value: '0.0091', currency: USD, unit: call, note: "Tiered pricing from $0.0091 to $0.0221 per run. Set max_cost_usd to cap the charge. The response reports the actual cost."}
+    provenance: {source: observed, source_url: 'https://docs.aimlapi.com/quickstart/toolbox#pricing-limits-and-safety', checked: '2026-12-28', confidence: verified}
+    reserve: {money: {param: body.max_cost_usd, max: '0.0221'}}
+    settle: {reported: {path: response.cost.actual_usd, unit: usd}, worst_case: '0.0221'}
+    error: {when: {path: response.is_error, op: equals, value: true}}
+    async:
+      id_from: id
+      terminal_on_submission: true
+      poll:
+        endpoint: aimlapi.web.tool.status
+        param: {in: pathParams, name: id}
+      status: {path: status, success: [completed], failure: [failed, stopped, timed_out]}
+      result: {path: output}
+      interval: 5
+    docs_url: https://docs.aimlapi.com/quickstart/toolbox
+    added: '2026-12-28'
+  - id: aimlapi.web.extract
+    capability: web.extract
+    scope: any_account
+    method: POST
+    path: /v1/tools/run
+    platform_blocked: "Connect your own AI/ML API key until the empty-result adapter is verified for shared-key calls."
+    name: Read web pages with Octen
+    summary: Extract Markdown or plain text from public URLs, optionally highlighting passages relevant to a query.
+    body_allowlist: true
+    input:
+      bodyType: json
+      body:
+        tool: {type: string, required: true, enum: ["octen/extract"], example: "octen/extract"}
+        input:
+          type: object
+          required: true
+          example: {urls: ["https://example.com/"]}
+          note: "Pass urls with 1 to 20 URLs. Optional format is markdown or text. Add query for relevant highlights."
+        max_cost_usd: {type: number, required: true, min: 0, max: 0.01, example: 0.01}
+        wait_ms: {type: integer, required: false, example: 30000}
+        idempotency_key: {type: string, required: false, note: "Reuse only when retrying the same request."}
+    test_request:
+      body:
+        tool: octen/extract
+        input: {urls: ["https://example.com/"]}
+        max_cost_usd: 0.01
+        wait_ms: 30000
+    price: {value: '0.0013', currency: USD, unit: call, note: "Single-URL example only. Cost varies by request. The caller must supply max_cost_usd, capped here at $0.01 per run."}
+    provenance: {source: observed, source_url: 'https://docs.aimlapi.com/quickstart/toolbox#pricing-limits-and-safety', checked: '2026-12-28', confidence: verified}
+    reserve: {money: {param: body.max_cost_usd, max: '0.01'}}
+    settle: {reported: {path: response.cost.actual_usd, unit: usd}, worst_case: '0.01'}
+    error: {when: {path: response.is_error, op: equals, value: true}}
+    async:
+      id_from: id
+      terminal_on_submission: true
+      poll:
+        endpoint: aimlapi.web.tool.status
+        param: {in: pathParams, name: id}
+      status: {path: status, success: [completed], failure: [failed, stopped, timed_out]}
+      result: {path: output}
+      interval: 5
+    docs_url: https://docs.aimlapi.com/quickstart/toolbox
+    added: '2026-12-28'
