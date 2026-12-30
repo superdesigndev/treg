@@ -1,0 +1,1439 @@
+# FSOME: verified B2B contacts, companies, funding rounds, acquisitions, investments and news.
+# Pricing for this listing (per record returned, USD): contacts $0.04 (work email and mobile),
+# companies $0.005, founder/executive/investor profiles, funding rounds, acquisitions,
+# investments and news $0.01. Empty results and 404 lookups are free; counts, usage and
+# metadata are free. The response reports records returned as credits_used: {pool, count}.
+provider: fsome
+source:
+  docs: https://fsome.com/api-docs
+  openapi: https://fsome.com/api/v2/openapi.json
+  curated: '2026-12-17'
+limits: Trial 60, Starter 300, Growth 1,500 and Enterprise 6,000 requests a minute; counts 30 a minute; records
+  per page up to 100
+pricing_url: https://fsome.com/pricing
+proposed_capabilities:
+  companies.employees: List a company's employees
+  companies.funding.detail: Get one funding round by ID
+  companies.acquisitions.feed: Browse recent company acquisition announcements
+  companies.investments: List investments received by a company
+  companies.news.feed: Browse the latest company news events across all companies
+proposed_people_data:
+  companies.employees: true
+  companies.funding.detail: false
+  companies.acquisitions.feed: false
+  companies.investments: false
+  companies.news.feed: false
+defaults:
+  provenance:
+    source: docs
+    source_url: https://fsome.com/pricing
+    checked: '2026-12-17'
+    confidence: documented
+endpoints:
+- id: fsome.people.search
+  added: '2026-12-17'
+  capability: people.search
+  domain: contacts
+  scope: any_account
+  method: POST
+  path: /contacts/search
+  name: Search contacts
+  summary: Search verified B2B contacts by title, seniority, department, location, company, industry, size and funding,
+    returning work email, mobile and LinkedIn URL
+  input:
+    bodyType: json
+    body:
+      filters:
+        type: object
+        required: false
+        properties:
+          keyword:
+            type: string
+            note: Matches name, job title, company name or domain.
+          name:
+            type: string
+            note: Exact full name.
+          job_titles:
+            type: array
+            items:
+              type: string
+            maxItems: 20
+            note: Job titles to include, any of them (each matched as "contains" unless title_match is "exact").
+          job_titles_exclude:
+            type: array
+            items:
+              type: string
+            maxItems: 20
+            note: Job titles to leave out (e.g. "assistant", "intern").
+          title_match:
+            type: string
+            enum: &id001
+            - contains
+            - exact
+            note: '"contains" (default) or "exact" (the whole title).'
+          levels:
+            type: array
+            items:
+              type: string
+            note: 'Seniority levels, any of them. One of: board, c_level, vp, director, manager, staff.'
+          departments:
+            type: array
+            items:
+              type: string
+            maxItems: 20
+            note: 'Departments or "Department: Sub-department" (e.g. "Sales", "IT: Cybersecurity").'
+          skills:
+            type: string
+            note: A skill (matched through related job titles), e.g. "python".
+          person_countries:
+            type: array
+            items:
+              type: string
+            maxItems: 20
+            note: Countries the person is in (names, e.g. "Germany").
+          person_regions:
+            type: array
+            items:
+              type: string
+            maxItems: 20
+            note: States or regions the person is in (e.g. "California", "TX").
+          has_email:
+            type: boolean
+            note: Has a verified work email.
+          has_personal_email:
+            type: boolean
+            note: Has a personal email.
+          has_mobile:
+            type: boolean
+            note: Has a mobile number.
+          has_work_mobile:
+            type: boolean
+            note: Has a work mobile number.
+          company_names:
+            type: array
+            items:
+              type: string
+            maxItems: 20
+            note: Company names, exact, any of them.
+          company_names_exclude:
+            type: array
+            items:
+              type: string
+            maxItems: 20
+            note: Company names to leave out.
+          company_domains:
+            type: array
+            items:
+              type: string
+            maxItems: 20
+            note: Company web domains (e.g. "stripe.com"), any of them.
+          company_domains_exclude:
+            type: array
+            items:
+              type: string
+            maxItems: 20
+            note: Company domains to leave out.
+          company_keywords:
+            type: array
+            items:
+              type: string
+            maxItems: 20
+            note: Keywords in the company description, any of them (e.g. "fintech").
+          company_countries:
+            type: array
+            items:
+              type: string
+            maxItems: 20
+            note: Countries of the company's headquarters.
+          company_regions:
+            type: array
+            items:
+              type: string
+            maxItems: 20
+            note: States or regions of the company's headquarters.
+          industries:
+            type: array
+            items:
+              type: string
+            maxItems: 20
+            note: FSOME industry or sub-industry names, any of them (e.g. "Software & Internet", "Data & AI").
+          naics:
+            type: array
+            items:
+              type: string
+            maxItems: 30
+            note: NAICS codes or prefixes (2-6 digits), any of them.
+          employees:
+            type: object
+            note: 'Number of employees: {"min": 51, "max": 200}.'
+          revenue_usd:
+            type: object
+            note: 'Annual revenue in US dollars: {"min": 10000000, "max": 50000000}.'
+          founded:
+            type: object
+            note: 'Founded between these dates.'
+          last_funding_types:
+            type: array
+            items:
+              type: string
+            maxItems: 20
+            note: Type of the last funding round, any of them (e.g. "series_a", "seed").
+          last_funding_within:
+            type: string
+            enum: &id002
+            - past30
+            - past90
+            - past1y
+            - past2y
+            - past5y
+            note: Last funding round announced within this period.
+          total_funding_usd:
+            type: object
+            note: Total funding raised in US dollars.
+          valuation_usd:
+            type: object
+            note: 'Company valuation in US dollars (the latest round''s post-money when no other valuation is known):
+              {"min": 1000000000}.'
+          momentum:
+            type: array
+            items:
+              type: string
+            note: 'FSOME Momentum: how fast attention on the company changed over the last 30 days. surging = the
+              top ~1.5% of companies, rising = the next ~7%, cooling = attention falling. One of: surging, rising,
+              cooling.'
+          highlights:
+            type: array
+            items:
+              type: string
+            note: 'Company highlights, any of them: unicorn ($1B+ and private), decacorn ($10B+), emerging_unicorn
+              (on track to $1B), exited_unicorn (a former unicorn that went public or was acquired), pledge_1pct
+              (a Pledge 1% member). One of: unicorn, decacorn, emerging_unicorn, exited_unicorn, pledge_1pct.'
+          investor_types:
+            type: array
+            items:
+              type: string
+            note: What kind of investor the company is, any of them (to find investors as prospects). Allowed values
+              are listed at https://fsome.com/api-docs.
+          investor_stages:
+            type: array
+            items:
+              type: string
+            note: Stages an investor company backs, any of them. Allowed values are listed at https://fsome.com/api-docs.
+          went_public_within:
+            type: string
+            enum: &id003
+            - past30
+            - past90
+            - past1y
+            - past2y
+            - past5y
+            note: Went public (IPO) within this period.
+        note: 'Unknown filter names and wrong value types are refused with 400, so a typo never returns unfiltered
+          rows. Up to 25 filters per request. Full list: GET /api/v2/meta/filters.'
+        example:
+          company_domains:
+          - stripe.com
+          levels:
+          - c_level
+      limit: &id004
+        type: integer
+        required: false
+        default: 25
+        min: 1
+        max: 100
+        note: records per page, 1-100, default 25
+      cursor: &id005
+        type: string
+        required: false
+        note: next_cursor from the previous page, sent with the same filters
+      include_total: &id006
+        type: boolean
+        required: false
+        default: false
+        note: also count every match (uses the counts budget of 30 counts a minute)
+    note: Page with next_cursor until has_more is false. Run fsome.people.search.count first to size the search
+      for free.
+  test_request:
+    body:
+      filters:
+        company_domains:
+        - stripe.com
+        levels:
+        - c_level
+      limit: 1
+  reserve:
+    rows:
+      param: body.limit
+      default:
+        value: 25
+        source: docs
+      max: 100
+  price:
+    value: '0.04'
+    currency: USD
+    per: 1
+    unit: record
+    note: $0.04 per contact returned (work email and mobile); an empty page is free.
+  settle:
+    count:
+      path: response.data
+  miss:
+    when:
+      path: response.data
+      op: empty
+  docs_url: https://fsome.com/api-docs
+- id: fsome.people.search.count
+  added: '2026-12-17'
+  capability: people.search.count
+  domain: contacts
+  scope: any_account
+  kind: utility
+  method: POST
+  path: /contacts/count
+  name: Count matching contacts
+  summary: Count the contacts a contacts search would return, without returning records (free)
+  input:
+    bodyType: json
+    body:
+      filters:
+        type: object
+        required: false
+        properties:
+          keyword:
+            type: string
+            note: Matches name, job title, company name or domain.
+          name:
+            type: string
+            note: Exact full name.
+          job_titles:
+            type: array
+            items:
+              type: string
+            maxItems: 20
+            note: Job titles to include, any of them (each matched as "contains" unless title_match is "exact").
+          job_titles_exclude:
+            type: array
+            items:
+              type: string
+            maxItems: 20
+            note: Job titles to leave out (e.g. "assistant", "intern").
+          title_match:
+            type: string
+            enum: *id001
+            note: '"contains" (default) or "exact" (the whole title).'
+          levels:
+            type: array
+            items:
+              type: string
+            note: 'Seniority levels, any of them. One of: board, c_level, vp, director, manager, staff.'
+          departments:
+            type: array
+            items:
+              type: string
+            maxItems: 20
+            note: 'Departments or "Department: Sub-department" (e.g. "Sales", "IT: Cybersecurity").'
+          skills:
+            type: string
+            note: A skill (matched through related job titles), e.g. "python".
+          person_countries:
+            type: array
+            items:
+              type: string
+            maxItems: 20
+            note: Countries the person is in (names, e.g. "Germany").
+          person_regions:
+            type: array
+            items:
+              type: string
+            maxItems: 20
+            note: States or regions the person is in (e.g. "California", "TX").
+          has_email:
+            type: boolean
+            note: Has a verified work email.
+          has_personal_email:
+            type: boolean
+            note: Has a personal email.
+          has_mobile:
+            type: boolean
+            note: Has a mobile number.
+          has_work_mobile:
+            type: boolean
+            note: Has a work mobile number.
+          company_names:
+            type: array
+            items:
+              type: string
+            maxItems: 20
+            note: Company names, exact, any of them.
+          company_names_exclude:
+            type: array
+            items:
+              type: string
+            maxItems: 20
+            note: Company names to leave out.
+          company_domains:
+            type: array
+            items:
+              type: string
+            maxItems: 20
+            note: Company web domains (e.g. "stripe.com"), any of them.
+          company_domains_exclude:
+            type: array
+            items:
+              type: string
+            maxItems: 20
+            note: Company domains to leave out.
+          company_keywords:
+            type: array
+            items:
+              type: string
+            maxItems: 20
+            note: Keywords in the company description, any of them (e.g. "fintech").
+          company_countries:
+            type: array
+            items:
+              type: string
+            maxItems: 20
+            note: Countries of the company's headquarters.
+          company_regions:
+            type: array
+            items:
+              type: string
+            maxItems: 20
+            note: States or regions of the company's headquarters.
+          industries:
+            type: array
+            items:
+              type: string
+            maxItems: 20
+            note: FSOME industry or sub-industry names, any of them (e.g. "Software & Internet", "Data & AI").
+          naics:
+            type: array
+            items:
+              type: string
+            maxItems: 30
+            note: NAICS codes or prefixes (2-6 digits), any of them.
+          employees:
+            type: object
+            note: 'Number of employees: {"min": 51, "max": 200}.'
+          revenue_usd:
+            type: object
+            note: 'Annual revenue in US dollars: {"min": 10000000, "max": 50000000}.'
+          founded:
+            type: object
+            note: 'Founded between these dates.'
+          last_funding_types:
+            type: array
+            items:
+              type: string
+            maxItems: 20
+            note: Type of the last funding round, any of them (e.g. "series_a", "seed").
+          last_funding_within:
+            type: string
+            enum: *id002
+            note: Last funding round announced within this period.
+          total_funding_usd:
+            type: object
+            note: Total funding raised in US dollars.
+          valuation_usd:
+            type: object
+            note: 'Company valuation in US dollars (the latest round''s post-money when no other valuation is known):
+              {"min": 1000000000}.'
+          momentum:
+            type: array
+            items:
+              type: string
+            note: 'FSOME Momentum: how fast attention on the company changed over the last 30 days. surging = the
+              top ~1.5% of companies, rising = the next ~7%, cooling = attention falling. One of: surging, rising,
+              cooling.'
+          highlights:
+            type: array
+            items:
+              type: string
+            note: 'Company highlights, any of them: unicorn ($1B+ and private), decacorn ($10B+), emerging_unicorn
+              (on track to $1B), exited_unicorn (a former unicorn that went public or was acquired), pledge_1pct
+              (a Pledge 1% member). One of: unicorn, decacorn, emerging_unicorn, exited_unicorn, pledge_1pct.'
+          investor_types:
+            type: array
+            items:
+              type: string
+            note: What kind of investor the company is, any of them (to find investors as prospects). Allowed values
+              are listed at https://fsome.com/api-docs.
+          investor_stages:
+            type: array
+            items:
+              type: string
+            note: Stages an investor company backs, any of them. Allowed values are listed at https://fsome.com/api-docs.
+          went_public_within:
+            type: string
+            enum: *id003
+            note: Went public (IPO) within this period.
+        note: 'Unknown filter names and wrong value types are refused with 400, so a typo never returns unfiltered
+          rows. Up to 25 filters per request. Full list: GET /api/v2/meta/filters.'
+        example:
+          company_domains:
+          - stripe.com
+          levels:
+          - c_level
+  test_request:
+    body:
+      filters:
+        company_domains:
+        - stripe.com
+        levels:
+        - c_level
+  price: &id009
+    value: '0'
+    currency: USD
+    unit: call
+  note: Limited to 30 counts a minute per account.
+  docs_url: https://fsome.com/api-docs
+- id: fsome.people.contact.get
+  added: '2026-12-17'
+  capability: people.contact.get
+  domain: contacts
+  scope: any_account
+  method: GET
+  path: /contacts/{id}
+  name: Get one contact
+  summary: 'Get one contact by its FSOME contact id: name, title, work and personal email, mobile numbers, location,
+    LinkedIn URL and company'
+  input:
+    pathParams:
+      id:
+        type: integer
+        required: true
+        note: FSOME contact id from a contacts search
+        example: 28282812
+  test_request:
+    pathParams:
+      id: 28282812
+  price:
+    value: '0.04'
+    currency: USD
+    per: 1
+    unit: record
+    note: $0.04 for the contact (work email and mobile); a 404 not_found is not charged.
+  miss:
+    status:
+    - 404
+    means: no contact with this id; not charged
+  docs_url: https://fsome.com/api-docs
+- id: fsome.companies.search
+  added: '2026-12-17'
+  capability: companies.search
+  domain: companies
+  scope: any_account
+  method: POST
+  path: /companies/search
+  name: Search companies
+  summary: Search companies by name, keyword, industry, location, size, revenue, funding, valuation and momentum,
+    returning firmographics and funding details
+  input:
+    bodyType: json
+    body:
+      filters:
+        type: object
+        required: false
+        properties:
+          keyword:
+            type: string
+            note: Matches company name or domain.
+          name:
+            type: string
+            note: Company name (starts with).
+          keywords:
+            type: array
+            items:
+              type: string
+            maxItems: 20
+            note: Keywords in the company description, any of them.
+          countries:
+            type: array
+            items:
+              type: string
+            maxItems: 20
+            note: Headquarters countries.
+          regions:
+            type: array
+            items:
+              type: string
+            maxItems: 20
+            note: Headquarters states or regions.
+          ipo_status:
+            type: array
+            items:
+              type: string
+            note: 'IPO status. One of: public, private, delisted.'
+          industries:
+            type: array
+            items:
+              type: string
+            maxItems: 20
+            note: FSOME industry or sub-industry names, any of them (e.g. "Software & Internet", "Data & AI").
+          naics:
+            type: array
+            items:
+              type: string
+            maxItems: 30
+            note: NAICS codes or prefixes (2-6 digits), any of them.
+          employees:
+            type: object
+            note: 'Number of employees: {"min": 51, "max": 200}.'
+          revenue_usd:
+            type: object
+            note: 'Annual revenue in US dollars: {"min": 10000000, "max": 50000000}.'
+          founded:
+            type: object
+            note: 'Founded between these dates.'
+          last_funding_types:
+            type: array
+            items:
+              type: string
+            maxItems: 20
+            note: Type of the last funding round, any of them (e.g. "series_a", "seed").
+          last_funding_within:
+            type: string
+            enum: &id007
+            - past30
+            - past90
+            - past1y
+            - past2y
+            - past5y
+            note: Last funding round announced within this period.
+          total_funding_usd:
+            type: object
+            note: Total funding raised in US dollars.
+          valuation_usd:
+            type: object
+            note: 'Company valuation in US dollars (the latest round''s post-money when no other valuation is known):
+              {"min": 1000000000}.'
+          momentum:
+            type: array
+            items:
+              type: string
+            note: 'FSOME Momentum: how fast attention on the company changed over the last 30 days. surging = the
+              top ~1.5% of companies, rising = the next ~7%, cooling = attention falling. One of: surging, rising,
+              cooling.'
+          highlights:
+            type: array
+            items:
+              type: string
+            note: 'Company highlights, any of them: unicorn ($1B+ and private), decacorn ($10B+), emerging_unicorn
+              (on track to $1B), exited_unicorn (a former unicorn that went public or was acquired), pledge_1pct
+              (a Pledge 1% member). One of: unicorn, decacorn, emerging_unicorn, exited_unicorn, pledge_1pct.'
+          investor_types:
+            type: array
+            items:
+              type: string
+            note: What kind of investor the company is, any of them (to find investors as prospects). Allowed values
+              are listed at https://fsome.com/api-docs.
+          investor_stages:
+            type: array
+            items:
+              type: string
+            note: Stages an investor company backs, any of them. Allowed values are listed at https://fsome.com/api-docs.
+          went_public_within:
+            type: string
+            enum: &id008
+            - past30
+            - past90
+            - past1y
+            - past2y
+            - past5y
+            note: Went public (IPO) within this period.
+        note: 'Unknown filter names and wrong value types are refused with 400, so a typo never returns unfiltered
+          rows. Up to 25 filters per request. Full list: GET /api/v2/meta/filters.'
+        example:
+          name: Stripe
+      limit: *id004
+      cursor: *id005
+      include_total: *id006
+  test_request:
+    body:
+      filters:
+        name: Stripe
+      limit: 1
+  reserve:
+    rows:
+      param: body.limit
+      default:
+        value: 25
+        source: docs
+      max: 100
+  price:
+    value: '0.005'
+    currency: USD
+    per: 1
+    unit: record
+    note: $0.005 per company returned; an empty page is free.
+  settle:
+    count:
+      path: response.data
+  miss:
+    when:
+      path: response.data
+      op: empty
+  docs_url: https://fsome.com/api-docs
+- id: fsome.companies.search.count
+  added: '2026-12-17'
+  capability: companies.search.count
+  domain: companies
+  scope: any_account
+  kind: utility
+  method: POST
+  path: /companies/count
+  name: Count matching companies
+  summary: Count the companies a company search would return, without returning records (free)
+  input:
+    bodyType: json
+    body:
+      filters:
+        type: object
+        required: false
+        properties:
+          keyword:
+            type: string
+            note: Matches company name or domain.
+          name:
+            type: string
+            note: Company name (starts with).
+          keywords:
+            type: array
+            items:
+              type: string
+            maxItems: 20
+            note: Keywords in the company description, any of them.
+          countries:
+            type: array
+            items:
+              type: string
+            maxItems: 20
+            note: Headquarters countries.
+          regions:
+            type: array
+            items:
+              type: string
+            maxItems: 20
+            note: Headquarters states or regions.
+          ipo_status:
+            type: array
+            items:
+              type: string
+            note: 'IPO status. One of: public, private, delisted.'
+          industries:
+            type: array
+            items:
+              type: string
+            maxItems: 20
+            note: FSOME industry or sub-industry names, any of them (e.g. "Software & Internet", "Data & AI").
+          naics:
+            type: array
+            items:
+              type: string
+            maxItems: 30
+            note: NAICS codes or prefixes (2-6 digits), any of them.
+          employees:
+            type: object
+            note: 'Number of employees: {"min": 51, "max": 200}.'
+          revenue_usd:
+            type: object
+            note: 'Annual revenue in US dollars: {"min": 10000000, "max": 50000000}.'
+          founded:
+            type: object
+            note: 'Founded between these dates.'
+          last_funding_types:
+            type: array
+            items:
+              type: string
+            maxItems: 20
+            note: Type of the last funding round, any of them (e.g. "series_a", "seed").
+          last_funding_within:
+            type: string
+            enum: *id007
+            note: Last funding round announced within this period.
+          total_funding_usd:
+            type: object
+            note: Total funding raised in US dollars.
+          valuation_usd:
+            type: object
+            note: 'Company valuation in US dollars (the latest round''s post-money when no other valuation is known):
+              {"min": 1000000000}.'
+          momentum:
+            type: array
+            items:
+              type: string
+            note: 'FSOME Momentum: how fast attention on the company changed over the last 30 days. surging = the
+              top ~1.5% of companies, rising = the next ~7%, cooling = attention falling. One of: surging, rising,
+              cooling.'
+          highlights:
+            type: array
+            items:
+              type: string
+            note: 'Company highlights, any of them: unicorn ($1B+ and private), decacorn ($10B+), emerging_unicorn
+              (on track to $1B), exited_unicorn (a former unicorn that went public or was acquired), pledge_1pct
+              (a Pledge 1% member). One of: unicorn, decacorn, emerging_unicorn, exited_unicorn, pledge_1pct.'
+          investor_types:
+            type: array
+            items:
+              type: string
+            note: What kind of investor the company is, any of them (to find investors as prospects). Allowed values
+              are listed at https://fsome.com/api-docs.
+          investor_stages:
+            type: array
+            items:
+              type: string
+            note: Stages an investor company backs, any of them. Allowed values are listed at https://fsome.com/api-docs.
+          went_public_within:
+            type: string
+            enum: *id008
+            note: Went public (IPO) within this period.
+        note: 'Unknown filter names and wrong value types are refused with 400, so a typo never returns unfiltered
+          rows. Up to 25 filters per request. Full list: GET /api/v2/meta/filters.'
+        example:
+          name: Stripe
+  test_request:
+    body:
+      filters:
+        name: Stripe
+  price: *id009
+  note: Limited to 30 counts a minute per account.
+  docs_url: https://fsome.com/api-docs
+- id: fsome.companies.enrich
+  added: '2026-12-17'
+  capability: companies.enrich
+  domain: companies
+  scope: any_account
+  method: GET
+  path: /companies/{id}
+  name: Get one company
+  summary: 'Get one company profile by its FSOME company id: firmographics, funding totals and stage, valuation,
+    IPO status, momentum and counts of funding rounds and acquisitions'
+  input:
+    pathParams:
+      id:
+        type: integer
+        required: true
+        note: FSOME company id from a company or contacts search
+        example: 26234
+  test_request:
+    pathParams:
+      id: 26234
+  price:
+    value: '0.005'
+    currency: USD
+    per: 1
+    unit: record
+    note: $0.005 for the company profile; a 404 not_found is not charged.
+  miss:
+    status:
+    - 404
+    means: no company with this id; not charged
+  docs_url: https://fsome.com/api-docs
+- id: fsome.companies.employees
+  added: '2026-12-17'
+  capability: companies.employees
+  domain: contacts
+  scope: any_account
+  people_data: true
+  method: POST
+  path: /companies/{id}/contacts
+  name: Contacts at one company
+  summary: List the verified contacts at one company by its FSOME company id, optionally filtered by seniority,
+    title or department
+  input:
+    pathParams:
+      id:
+        type: integer
+        required: true
+        note: FSOME company id from a company or contacts search
+        example: 26234
+    bodyType: json
+    body:
+      filters:
+        type: object
+        required: false
+        properties:
+          keyword:
+            type: string
+            note: Matches name, job title, company name or domain.
+          job_titles:
+            type: array
+            items:
+              type: string
+            maxItems: 20
+            note: Job titles to include, any of them (each matched as "contains" unless title_match is "exact").
+          job_titles_exclude:
+            type: array
+            items:
+              type: string
+            maxItems: 20
+            note: Job titles to leave out (e.g. "assistant", "intern").
+          title_match:
+            type: string
+            enum: *id001
+            note: '"contains" (default) or "exact" (the whole title).'
+          levels:
+            type: array
+            items:
+              type: string
+            note: 'Seniority levels, any of them. One of: board, c_level, vp, director, manager, staff.'
+          departments:
+            type: array
+            items:
+              type: string
+            maxItems: 20
+            note: 'Departments or "Department: Sub-department" (e.g. "Sales", "IT: Cybersecurity").'
+          person_countries:
+            type: array
+            items:
+              type: string
+            maxItems: 20
+            note: Countries the person is in (names, e.g. "Germany").
+          person_regions:
+            type: array
+            items:
+              type: string
+            maxItems: 20
+            note: States or regions the person is in (e.g. "California", "TX").
+          has_email:
+            type: boolean
+            note: Has a verified work email.
+          has_personal_email:
+            type: boolean
+            note: Has a personal email.
+          has_mobile:
+            type: boolean
+            note: Has a mobile number.
+          has_work_mobile:
+            type: boolean
+            note: Has a work mobile number.
+        note: Contacts filters that narrow the people at this company, such as levels, job_titles, departments or
+          has_email.
+      limit: *id004
+      cursor: *id005
+  test_request:
+    pathParams:
+      id: 26234
+    body:
+      filters:
+        levels:
+        - c_level
+      limit: 1
+  reserve:
+    rows:
+      param: body.limit
+      default:
+        value: 25
+        source: docs
+      max: 100
+  price:
+    value: '0.04'
+    currency: USD
+    per: 1
+    unit: record
+    note: $0.04 per contact returned (work email and mobile); an empty page is free.
+  settle:
+    count:
+      path: response.data
+  miss:
+    when:
+      path: response.data
+      op: empty
+  docs_url: https://fsome.com/api-docs
+- id: fsome.people.search.profiles
+  added: '2026-12-17'
+  capability: people.search
+  domain: people
+  scope: any_account
+  people_data: true
+  method: POST
+  path: /people/search
+  name: Search founders, executives and investors
+  summary: Search founder, executive, board member and investor profiles by name, title, current company, country
+    or role, returning careers, founded companies and investments
+  input:
+    bodyType: json
+    body:
+      filters:
+        type: object
+        required: false
+        properties:
+          name:
+            type: string
+            note: Name (starts with).
+          title:
+            type: string
+            note: Current title contains.
+          current_company:
+            type: string
+            note: Name of the current company (starts with).
+          countries:
+            type: array
+            items:
+              type: string
+            maxItems: 20
+            note: Countries the person is in.
+          role_types:
+            type: array
+            items:
+              type: string
+            note: 'Current role types, any of them. One of: executive, board_member, advisor, employee, board_observer.'
+          multi_company:
+            type: boolean
+            note: Holds current roles at 2 or more companies.
+          founders:
+            type: boolean
+            note: Has founded at least one company.
+          investors:
+            type: boolean
+            note: Has made at least one investment.
+        note: 'Unknown filter names and wrong value types are refused with 400, so a typo never returns unfiltered
+          rows. Up to 25 filters per request. Full list: GET /api/v2/meta/filters.'
+        example:
+          current_company: Stripe
+      limit: *id004
+      cursor: *id005
+      include_total: *id006
+  test_request:
+    body:
+      filters:
+        current_company: Stripe
+      limit: 1
+  reserve:
+    rows:
+      param: body.limit
+      default:
+        value: 25
+        source: docs
+      max: 100
+  price:
+    value: '0.01'
+    currency: USD
+    per: 1
+    unit: record
+    note: $0.01 per profile returned; an empty page is free.
+  settle:
+    count:
+      path: response.data
+  miss:
+    when:
+      path: response.data
+      op: empty
+  docs_url: https://fsome.com/api-docs
+- id: fsome.people.enrich
+  added: '2026-12-17'
+  capability: people.enrich
+  domain: people
+  scope: any_account
+  people_data: true
+  method: GET
+  path: /people/{id}
+  name: Get one founder, executive or investor profile
+  summary: 'Get one founder, executive or investor profile by its FSOME person id: current roles, companies founded,
+    investments, exits and bio'
+  input:
+    pathParams:
+      id:
+        type: integer
+        required: true
+        note: FSOME person id from a people search
+        example: 3826521
+  test_request:
+    pathParams:
+      id: 3826521
+  price:
+    value: '0.01'
+    currency: USD
+    per: 1
+    unit: record
+    note: $0.01 for the profile; a 404 not_found is not charged.
+  miss:
+    status:
+    - 404
+    means: no person with this id; not charged
+  docs_url: https://fsome.com/api-docs
+- id: fsome.companies.funding.feed
+  added: '2026-12-17'
+  capability: companies.funding.feed
+  domain: funding
+  scope: any_account
+  method: POST
+  path: /funding_rounds/search
+  name: Search funding rounds
+  summary: Search funding rounds by company, round type, announced date, amount and company country, returning amount,
+    post-money valuation and lead investors
+  input:
+    bodyType: json
+    body:
+      filters:
+        type: object
+        required: false
+        properties:
+          company_name:
+            type: string
+            note: Funded company name (starts with).
+          investment_types:
+            type: array
+            items:
+              type: string
+            maxItems: 20
+            note: Round types, any of them (e.g. "seed", "series_a").
+          announced:
+            type: object
+            note: Announced between these dates.
+          announced_within:
+            type: string
+            enum:
+            - past30
+            - past90
+            - past1y
+            - past2y
+            - past5y
+            note: Announced within this period.
+          amount_usd:
+            type: object
+            note: Money raised in US dollars.
+          company_countries:
+            type: array
+            items:
+              type: string
+            maxItems: 20
+            note: Countries of the funded company.
+        note: 'Unknown filter names and wrong value types are refused with 400, so a typo never returns unfiltered
+          rows. Up to 25 filters per request. Full list: GET /api/v2/meta/filters.'
+        example:
+          investment_types:
+          - series_a
+          announced_within: past30
+      limit: *id004
+      cursor: *id005
+      include_total: *id006
+    note: Results are newest first.
+  test_request:
+    body:
+      filters:
+        investment_types:
+        - series_a
+        announced_within: past30
+      limit: 1
+  reserve:
+    rows:
+      param: body.limit
+      default:
+        value: 25
+        source: docs
+      max: 100
+  price:
+    value: '0.01'
+    currency: USD
+    per: 1
+    unit: record
+    note: $0.01 per funding round returned; an empty page is free.
+  settle:
+    count:
+      path: response.data
+  miss:
+    when:
+      path: response.data
+      op: empty
+  docs_url: https://fsome.com/api-docs
+- id: fsome.companies.funding.detail
+  added: '2026-12-17'
+  capability: companies.funding.detail
+  domain: funding
+  scope: any_account
+  method: GET
+  path: /funding_rounds/{id}
+  name: Get one funding round
+  summary: 'Get one funding round by its FSOME funding round id: company, round type, amount, announced date, post-money
+    valuation and lead investors'
+  input:
+    pathParams:
+      id:
+        type: integer
+        required: true
+        note: FSOME funding round id from a funding rounds search
+        example: 21293575
+  test_request:
+    pathParams:
+      id: 21293575
+  price:
+    value: '0.01'
+    currency: USD
+    per: 1
+    unit: record
+    note: $0.01 for the funding round; a 404 not_found is not charged.
+  miss:
+    status:
+    - 404
+    means: no funding round with this id; not charged
+  docs_url: https://fsome.com/api-docs
+- id: fsome.companies.acquisitions.feed
+  added: '2026-12-17'
+  capability: companies.acquisitions.feed
+  domain: funding
+  scope: any_account
+  method: POST
+  path: /acquisitions/search
+  name: Search acquisitions
+  summary: Search acquisitions by buyer, acquired company, deal type, status, announced date, price and buyer country,
+    returning buyer, target, price and dates
+  input:
+    bodyType: json
+    body:
+      filters:
+        type: object
+        required: false
+        properties:
+          acquirer_name:
+            type: string
+            note: Buyer name (starts with).
+          acquiree_name:
+            type: string
+            note: Acquired company name (starts with).
+          types:
+            type: array
+            items:
+              type: string
+            maxItems: 20
+            note: Acquisition types (e.g. "acquisition", "merge", "lbo", "acquihire").
+          status:
+            type: array
+            items:
+              type: string
+            note: 'Deal status. One of: complete, pending.'
+          announced:
+            type: object
+            note: Announced between these dates.
+          announced_within:
+            type: string
+            enum:
+            - past30
+            - past90
+            - past1y
+            - past2y
+            - past5y
+            note: Announced within this period.
+          price_usd:
+            type: object
+            note: Price in US dollars.
+          acquirer_countries:
+            type: array
+            items:
+              type: string
+            maxItems: 20
+            note: Countries of the buyer.
+        note: 'Unknown filter names and wrong value types are refused with 400, so a typo never returns unfiltered
+          rows. Up to 25 filters per request. Full list: GET /api/v2/meta/filters.'
+        example:
+          announced_within: past30
+      limit: *id004
+      cursor: *id005
+      include_total: *id006
+    note: Results are newest first.
+  test_request:
+    body:
+      filters:
+        announced_within: past30
+      limit: 1
+  reserve:
+    rows:
+      param: body.limit
+      default:
+        value: 25
+        source: docs
+      max: 100
+  price:
+    value: '0.01'
+    currency: USD
+    per: 1
+    unit: record
+    note: $0.01 per acquisition returned; an empty page is free.
+  settle:
+    count:
+      path: response.data
+  miss:
+    when:
+      path: response.data
+      op: empty
+  docs_url: https://fsome.com/api-docs
+- id: fsome.companies.investments
+  added: '2026-12-17'
+  capability: companies.investments
+  domain: funding
+  scope: any_account
+  method: POST
+  path: /investments/search
+  name: Search investments
+  summary: Search investments by investor, funded company, round type, lead flag and announced date, returning investor,
+    company, round and lead flag
+  input:
+    bodyType: json
+    body:
+      filters:
+        type: object
+        required: false
+        properties:
+          investor_name:
+            type: string
+            note: Investor name (starts with).
+          company_name:
+            type: string
+            note: Funded company name (starts with).
+          investment_types:
+            type: array
+            items:
+              type: string
+            maxItems: 20
+            note: Round types, any of them.
+          lead_only:
+            type: boolean
+            note: Only investments where the investor led the round.
+          announced:
+            type: object
+            note: Announced between these dates.
+          announced_within:
+            type: string
+            enum:
+            - past30
+            - past90
+            - past1y
+            - past2y
+            - past5y
+            note: Announced within this period.
+        note: 'Unknown filter names and wrong value types are refused with 400, so a typo never returns unfiltered
+          rows. Up to 25 filters per request. Full list: GET /api/v2/meta/filters.'
+        example:
+          announced_within: past30
+      limit: *id004
+      cursor: *id005
+      include_total: *id006
+    note: Results are newest first.
+  test_request:
+    body:
+      filters:
+        announced_within: past30
+      limit: 1
+  reserve:
+    rows:
+      param: body.limit
+      default:
+        value: 25
+        source: docs
+      max: 100
+  price:
+    value: '0.01'
+    currency: USD
+    per: 1
+    unit: record
+    note: $0.01 per investment returned; an empty page is free.
+  settle:
+    count:
+      path: response.data
+  miss:
+    when:
+      path: response.data
+      op: empty
+  docs_url: https://fsome.com/api-docs
+- id: fsome.companies.news.feed
+  added: '2026-12-17'
+  capability: companies.news.feed
+  domain: companies
+  scope: any_account
+  people_data: false
+  method: POST
+  path: /news/search
+  name: Search company news
+  summary: Search news articles that mention companies by headline words, publisher, published date or FSOME company
+    id, returning title, publisher, author, date and URL
+  input:
+    bodyType: json
+    body:
+      filters:
+        type: object
+        required: false
+        properties:
+          title:
+            type: string
+            note: Words in the headline.
+          publisher:
+            type: string
+            note: Publisher (starts with).
+          published:
+            type: object
+            note: Published between these dates.
+          published_within:
+            type: string
+            enum:
+            - past30
+            - past90
+            - past1y
+            - past2y
+            - past5y
+            note: Published within this period.
+          company_id:
+            type: integer
+            note: Articles that mention this company (FSOME company id).
+        note: 'Unknown filter names and wrong value types are refused with 400, so a typo never returns unfiltered
+          rows. Up to 25 filters per request. Full list: GET /api/v2/meta/filters.'
+        example:
+          published_within: past30
+      limit: *id004
+      cursor: *id005
+      include_total: *id006
+    note: Results are newest first.
+  test_request:
+    body:
+      filters:
+        published_within: past30
+      limit: 1
+  reserve:
+    rows:
+      param: body.limit
+      default:
+        value: 25
+        source: docs
+      max: 100
+  price:
+    value: '0.01'
+    currency: USD
+    per: 1
+    unit: record
+    note: $0.01 per news record returned; an empty page is free.
+  settle:
+    count:
+      path: response.data
+  miss:
+    when:
+      path: response.data
+      op: empty
+  docs_url: https://fsome.com/api-docs
+- id: fsome.people.search.filters
+  added: '2026-12-17'
+  capability: people.search.filters
+  domain: search
+  scope: any_account
+  kind: utility
+  method: GET
+  path: /meta/filters
+  name: List every table and filter
+  summary: List the seven FSOME tables with their filters, filter types and allowed values (public, no key needed)
+  test_request:
+    queryParams: {}
+  price: *id009
+  docs_url: https://fsome.com/api-docs
+- id: fsome.account.usage
+  added: '2026-12-17'
+  capability: account.usage
+  domain: account
+  scope: own_account
+  kind: account
+  method: GET
+  path: /usage
+  name: Get limits and usage
+  summary: Read the account's rate limits, page size and usage status (free)
+  test_request:
+    queryParams: {}
+  price: *id009
+  docs_url: https://fsome.com/api-docs
