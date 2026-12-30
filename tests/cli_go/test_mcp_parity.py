@@ -224,6 +224,16 @@ def test_mcp_headers_go_only_to_the_logins_own_registry(tmp_path, live, team, go
         assert got.returncode == 1 and got.stdout == "" and team.token not in got.stderr, got
 
 
+def test_mcp_helper_keeps_the_config_it_was_installed_from_go(tmp_path, live, team, go_bin):
+    """Another login in the default config, on the same registry, is never handed out instead."""
+    m = machine(tmp_path, "go", registry=live.url, token="another-login")
+    _install_agents(m, live.url)
+    work = m.write("work dir/treg.json", json.dumps({"base_url": live.url, "token": team.token, "active_org": team.slug}))
+    assert run_in(m, [str(go_bin)], ["mcp", "install"], env={"TREG_CONFIG": str(work)}).code == 0
+    got = _headers(m, _claude_entry(m)[1], TREG_CONFIG="")
+    assert json.loads(got.stdout) == {"Authorization": f"Bearer {team.token}"}, got
+
+
 def test_mcp_install_signed_out_go(tmp_path, live, go_bin):
     """No login is needed: Claude Code's helper prints nothing until there is one."""
     m = machine(tmp_path, "go", registry=live.url)
@@ -259,7 +269,7 @@ def test_mcp_helper_names_a_path_that_survives_an_upgrade_go(tmp_path, live, tea
     _install_agents(m, live.url)
     (m.bin / "treg").symlink_to(go_bin)
     assert run_in(m, [str(go_bin)], ["mcp", "install"]).code == 0
-    assert _claude_entry(m)[1]["headersHelper"] == f"{m.bin / 'treg'} __mcp-headers"
+    assert _claude_entry(m)[1]["headersHelper"].startswith(f"{m.bin / 'treg'} __mcp-headers")
     (m.bin / "treg").unlink()
 
     odd = tmp_path / "it's here"

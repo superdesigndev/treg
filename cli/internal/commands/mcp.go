@@ -5,6 +5,7 @@ import (
 	"encoding/json/v2"
 	"fmt"
 	"os"
+	"path/filepath"
 	"regexp"
 	"runtime"
 	"slices"
@@ -15,6 +16,7 @@ import (
 
 	"github.com/superdesigndev/treg/cli/internal/agents"
 	"github.com/superdesigndev/treg/cli/internal/api"
+	"github.com/superdesigndev/treg/cli/internal/config"
 	"github.com/superdesigndev/treg/cli/internal/ojson"
 	"github.com/superdesigndev/treg/cli/internal/output"
 	"github.com/superdesigndev/treg/cli/internal/term"
@@ -84,10 +86,20 @@ func mcpCmd(env *Env) *cobra.Command {
 // mcpHeadersCmd is what Claude Code runs for its Authorization header at each connection. Printing
 // nothing makes Claude Code offer its own OAuth sign-in, so every refusal is an exit status.
 func mcpHeadersCmd(env *Env) *cobra.Command {
-	return &cobra.Command{
+	var from string
+	cmd := &cobra.Command{
 		Use:    "__mcp-headers",
 		Hidden: true,
 		Args:   cobra.NoArgs,
+		PersistentPreRunE: func(cmd *cobra.Command, _ []string) error {
+			if from != "" {
+				if err := os.Setenv("TREG_CONFIG", from); err != nil {
+					return err
+				}
+				env.Cfg = config.Load()
+			}
+			return env.useOrgOnce(cmd)
+		},
 		RunE: func(*cobra.Command, []string) error {
 			token := env.token()
 			if token == "" || tokenClaim(token, "scp") == "bootstrap" {
@@ -101,9 +113,12 @@ func mcpHeadersCmd(env *Env) *cobra.Command {
 			return nil
 		},
 	}
+	cmd.Flags().StringVar(&from, "config", "", "the config file that holds the login")
+	return cmd
 }
 
-// mcpHeadersCommand is the shell line that runs mcpHeadersCmd for the team this install is for.
+// mcpHeadersCommand is the shell line that runs mcpHeadersCmd for the login and team this install
+// is for: Claude Code can start without the TREG_CONFIG or TREG_ORG set here.
 func (e *Env) mcpHeadersCommand() (string, error) {
 	exe, err := update.InstalledPath()
 	if err != nil {
@@ -113,7 +128,15 @@ func (e *Env) mcpHeadersCommand() (string, error) {
 	if org := cmp.Or(e.once.org, e.requestedOrg()); org != "" {
 		line += " --org " + shellWord(org)
 	}
-	return line + " __mcp-headers", nil
+	line += " __mcp-headers"
+	if os.Getenv("TREG_CONFIG") != "" {
+		path, err := filepath.Abs(config.Path())
+		if err != nil {
+			return "", err
+		}
+		line += " --config " + shellWord(path)
+	}
+	return line, nil
 }
 
 var plainWord = regexp.MustCompile(`^[\w@%+=:,./\\-]+$`)
