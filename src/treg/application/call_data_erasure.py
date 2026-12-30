@@ -31,6 +31,7 @@ from sqlalchemy import column, func, or_, select, table, text
 from .. import archive, archive_bodies, audit
 from ..config import get_settings
 from ..domain.feedback import comparisons, marks, reviews
+from ..domain.governance import call_removals
 from ..domain.governance.teams import (
     CALL_RECORD_COPIES, ErasedArchive, finish_archive_erasure,
     archive_bodies_only_under, archive_keys_of_questions, archive_snapshots_under,
@@ -205,7 +206,7 @@ async def _old_calls_around(org_id: int, call_ids: list[str], session_factory) -
             found[call.id], named[call.id] = call, call.call_ref
     refs |= {ref for ref in named.values() if ref}
     calls, at = await _old_family(scope, line, sorted(refs), session_factory)
-    for call in calls + (await _old_family(scope, line, sorted(_ancestors(refs)), session_factory, at))[0]:
+    for call in calls + (await _old_family(scope, line, sorted(call_removals.ancestors(refs)), session_factory, at))[0]:
         found[call.id] = call
     return list(found.values())
 
@@ -282,14 +283,10 @@ async def _resolve(db, org_id: int, call_ids: list[str],
     return refs, errors
 
 
-def _ancestors(refs: Iterable[str]) -> set[str]:
-    return {":".join(ref.split(":")[:n]) for ref in refs for n in range(1, ref.count(":") + 1)}
-
-
 async def _parents(db, org_id: int, refs: list[str], old: Sequence[CallRecord]) -> list[str]:
     """The calls `refs` were made on behalf of (`a` and `a:r0` for `a:r0:p1`): a routed parent
     keeps its own replay of the child's answer."""
-    wanted = sorted(_ancestors(refs) - set(refs))
+    wanted = sorted(call_removals.ancestors(refs) - set(refs))
     if not wanted:
         return []
     audited = (await db.execute(select(CallRecord.call_ref).where(
@@ -438,7 +435,7 @@ async def _plan(org_id: int, call_ids: list[str], review_ids: list[int], mark_id
             plan.old_call_refs = sorted({c.call_ref for c in old} & answered)
         touched = sorted(set(full) | set(plan.parent_call_refs))
         # Of a parent whose row was shed too: what its other children point at has to stay.
-        above = sorted(_ancestors(refs) - set(full))
+        above = sorted(call_removals.ancestors(refs) - set(full))
         siblings = [r for r in await _children(
             db, org_id, _near_children(above, at) | await _made_at(db, org_id, above, old), old) if r not in touched]
         if full:
