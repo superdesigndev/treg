@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Literal
 
-from sqlalchemy import case, delete, select, update
+from sqlalchemy import case, delete, func, select, update
 from sqlalchemy.exc import StatementError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -150,6 +150,16 @@ async def park(db: AsyncSession, job: Job, *, reason: str) -> bool:
     """It can never succeed: no worker takes the row again, and a put keeps its bytes readable. Only
     a delete queued for the call moves it -> whether the row was still this worker's."""
     return await _change(db, job, due_at=None, failed=reason)
+
+
+async def open_counts(db: AsyncSession) -> dict[str, int]:
+    """The rows still to do, by kind: `put`, `delete` and, of either, `parked`."""
+    row = CallObjectPending
+    counts = dict.fromkeys(("put", "delete", "parked"), 0)
+    for action, parked, n in (await db.execute(select(row.action, row.due_at.is_(None), func.count())
+                                               .group_by(row.action, row.due_at.is_(None)))).all():
+        counts["parked" if parked else action] += n
+    return counts
 
 
 async def queued_frame(db: AsyncSession, *, org_id: int, call_ref: str) -> bytes | None:

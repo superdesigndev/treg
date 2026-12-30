@@ -5,6 +5,7 @@
     treg-worker overflow verify [--all] [--max-usd 0.02]   # weekly re-verify of enabled routes
     treg-worker idempotency prune [--dry-run]       # expired completed replay answers
     treg-worker archive retain [--dry-run]           # delete archive questions no one asked for in N days
+    treg-worker archive call-objects [--max-seconds 600]   # upload and delete the call objects still to do (every few minutes)
     treg-worker asynctasks settle [--limit 50]       # complete deferred metered-call holds
     treg-worker agentpay reconcile [--limit 50]      # resolve agent payments whose settlement went unanswered
     treg-worker agentpay stripe-address --network tempo|base   # one-time setup for settlement `stripe`
@@ -785,6 +786,19 @@ async def _admin_purge_ad_clicks(args) -> int:
     return 0
 
 
+async def _archive_call_objects(args) -> int:
+    """Upload and delete the call objects still to do (application/call_object_worker). `open` counts
+    what is left: an erasure is complete only once its deletes are not in it. 1 if a step failed,
+    or if there is work and no bucket."""
+    from .application import call_object_worker
+    from .infra.db import verify_db
+
+    await verify_db()
+    result = await call_object_worker.run(max_seconds=args.max_seconds)
+    print(json.dumps(result, sort_keys=True))
+    return int(bool(result["failed"] or result.get("error")))
+
+
 async def _admin_erase_archive(args) -> int:
     """Erase what one opted-out team stored in the archive (application/archive_erasure): the
     answer to an erasure request. Refuses a team still in the archive; opt it out first.
@@ -1465,6 +1479,10 @@ def main(argv: list[str] | None = None) -> int:
                         help="keys deleted per run at most; default TREG_ARCHIVE_RETENTION_MAX_KEYS (200000)")
     retain.add_argument("--after", type=int, help="start after this key id instead of the saved cursor")
     retain.set_defaults(fn=_archive_retain)
+    objects = archsub.add_parser("call-objects", help="upload and delete the call objects still to do")
+    objects.add_argument("--max-seconds", type=_positive_int, default=600, help="start nothing new after this long")
+    objects.set_defaults(fn=_archive_call_objects)
+
     idem = sub.add_parser("idempotency", help="expired replay-cache maintenance")
     idemsub = idem.add_subparsers(dest="cmd", required=True)
     prune = idemsub.add_parser("prune", help="delete completed answers past their 24-hour window")

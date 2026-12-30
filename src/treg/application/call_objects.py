@@ -31,7 +31,7 @@ _TRANSIENT = {"timeout", "rate_limited", "upstream_error", "store_error"}
 _FACTS = {"called_at", "endpoint_id", "key_hash", "method", "url", "status_code", "media_type", "fetched_at"}
 
 _store_override: object_store.CallObjectStore | None = None
-_store_cache: tuple[tuple, object_store.CallObjectStore | None] | None = None
+_stores: dict[tuple, object_store.CallObjectStore] = {}
 
 
 class Unreachable(Exception):
@@ -44,20 +44,21 @@ def use_store(store: object_store.CallObjectStore | None) -> None:
     _store_override = store
 
 
-def store() -> object_store.CallObjectStore | None:
+def store(*, timeout_s: float | None = None) -> object_store.CallObjectStore | None:
     """The bucket, or None while none is configured. Opened whenever one is, whatever says which calls
-    are written there: those already written must stay readable."""
-    global _store_cache
+    are written there: those already written must stay readable. `timeout_s` bounds each request, by
+    default as long as a reader waits."""
     if _store_override is not None:
         return _store_override
     s = get_settings()
+    if not object_store.configured(s):
+        return None
+    timeout_s = timeout_s or s.archive_r2_read_timeout_s
     made_of = (s.archive_object_store_endpoint, s.archive_object_store_bucket,
-               s.archive_object_store_access_key_id, s.archive_r2_read_timeout_s)
-    if _store_cache is None or _store_cache[0] != made_of:
-        _store_cache = made_of, (
-            object_store.build_r2(s, max_body_bytes=call_frames.MAX_FRAME_BYTES, timeout_s=s.archive_r2_read_timeout_s)
-            if object_store.configured(s) else None)
-    return _store_cache[1]
+               s.archive_object_store_access_key_id, timeout_s)
+    if made_of not in _stores:
+        _stores[made_of] = object_store.build_r2(s, max_body_bytes=call_frames.MAX_FRAME_BYTES, timeout_s=timeout_s)
+    return _stores[made_of]
 
 
 def may_still_come(created_at: datetime) -> bool:

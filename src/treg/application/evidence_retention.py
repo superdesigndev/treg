@@ -146,6 +146,16 @@ async def erase_for_calls(db: AsyncSession, org_id: int, *, evidence: list[str],
     return counts
 
 
+async def erase_late(db: AsyncSession, org_id: int, call_ref: str) -> None:
+    """Once more for a call that an erasure named, in case its row was written after (no commit)."""
+    # Before any row is locked, as every erasure does.
+    await team_guard.share(db, org_id, guard=team_guard.AUDIT_GUARD)
+    trimmed = (await call_removals.removed(db, [(org_id, call_ref)])).get((org_id, call_ref))
+    if trimmed is not None:
+        whole = [call_ref] if trimmed else []
+        await erase_for_calls(db, org_id, evidence=whole, unlink=[call_ref], trim=whole)
+
+
 async def _erase_in(db: AsyncSession, calls, org_id: int, evidence: list[str],
                     unlink: list[str], trim: list[str]) -> tuple[int, int, int]:
     c = calls.c

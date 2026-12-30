@@ -129,6 +129,8 @@ EXPECTED_MAKERS: dict[str, set[str]] = {
     "application/review_answers.py": {API},
     # One lookup by key before and after the object read of a single call, closed around that read.
     "application/call_objects.py": {API},
+    # Runs only inside `treg-worker`; same reasoning as `worker.py`. No session is open around storage.
+    "application/call_object_worker.py": {API},
     # Runs only inside `treg-worker reviews body-audit`; same reasoning as `worker.py`.
     "application/review_body_audit.py": {API},
     # Runs only inside `treg-worker spend rollup`; same reasoning as `worker.py`.

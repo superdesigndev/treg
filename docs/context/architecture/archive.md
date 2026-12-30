@@ -17,6 +17,8 @@ sources:
   - src/treg/domain/governance/call_object_cutoffs.py
   - tests/test_call_object_cutoffs.py
   - src/treg/application/call_objects.py
+  - src/treg/application/call_object_worker.py
+  - tests/test_call_object_worker.py
   - tests/test_call_objects.py
   - src/treg/config.py
   - src/treg/infra/object_store.py
@@ -763,6 +765,18 @@ bytes, or a delete. `domain/governance/call_object_jobs.py` is its only writer.
   A later request can move the time further away, never nearer, and no delete before it ends the job.
 - **A database error on a put is replaced** (`NotQueued`): the original can quote the frame.
 - **What can never succeed is parked**, with a reason and no due time. A parked put stays readable.
+
+**The worker** (`treg-worker archive call-objects`, `application/call_object_worker.py`) does this work. Several
+may run at once.
+
+- **It asks about an erasure before and after an upload**, and turns the job into a delete. After, too:
+  the erasure can commit while the bytes are on their way.
+- **Each delete also erases the row once more** (`evidence_retention.erase_late`), by the rules of the erasure
+  that named the call.
+- **A queued frame is read before its upload**, and parked as `unreadable` when it is damaged.
+- **A failure waits longer each time**, up to an hour. One that no later try can change is parked.
+- **`open` in its output is the honest state**: an erasure is complete when its deletes are not in it. The
+  second delete is no proof that a timed-out upload never lands, but no row leads to such an object.
 
 **Erased calls.** `call_removals.erased` is the one answer to "may anything be kept of this call":
 
