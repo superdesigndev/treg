@@ -20,6 +20,7 @@ sources:
   - src/treg/application/call_object_worker.py
   - src/treg/application/call_object_erasure.py
   - tests/test_call_object_worker.py
+  - tests/test_call_object_erasure.py
   - tests/test_call_objects.py
   - src/treg/config.py
   - src/treg/infra/object_store.py
@@ -377,7 +378,17 @@ ended, does not block, and is not listed: it keeps that copy unless it is named.
 - an `IdempotentCall` on the calls, finished or still storing its answer, keeps its money but answers a retry with 410 `erased`,
   never an empty success or the erased archive answer;
 - the team's reviews and marks on the calls, comparisons with the calls on either side, and any
-  `--review`/`--mark` named go.
+  `--review`/`--mark` named go;
+- an object of its own ("Call objects") is unreadable at once and queued for deletion, now and again after
+  `DELETE_AGAIN_AFTER`. `call_object_deletes_open` counts these: **the erasure is complete when
+  `treg-worker archive call-objects` reports no open delete**, not when this command ends.
+
+**Calls kept as one object.** The hash on such a row leads to other calls' copies of the same question only, so
+it neither deletes a key of the archive's tables nor keeps one. A call with no row and no task can be named by
+its own reference while its object or queued upload exists; its children are looked for around the moment the
+frame says it began. `call_objects` in the plan also lists, where a bucket is configured, calls whose row does
+not say how they are kept (`TREG_OLD_CALLS_REQUEST_TEXT` off). When storage does not answer a question the plan
+needs, it is an error and nothing is erased.
 
 **Old calls.** Where old call records are read from ClickHouse ([old-calls](old-calls.md)), the plan
 asks there too, by the same line, before it opens its own session: for the named calls, the calls
@@ -795,7 +806,8 @@ may run at once.
   its call was kept: the hashes and `request_text` go, and for a call or parent erased whole also the path, the params
   hash and the error evidence. It queues a delete of its object, which the erasure may not have known.
 - **An erasure and the audit batches never overlap** (`team_guard.ERASURE_GUARD`, exclusive against shared): the
-  erasure finds the row of a batch that was first, and a later batch sees the erasure.
+  erasure finds the row of a batch that was first, and a later batch sees the erasure. An erasure of
+  named calls looks for their children once more under it, and refuses when there is a new one.
 - **A cutoff row stays for good** and its moments never move back. `due_at` says that a pass over the team's
   objects is still to do; the last one begins after `again_at`, for uploads that landed late.
 - **A deleted team** gets a cutoff in `cascade_delete_org`, so on every way a team goes, and loses its queue.

@@ -108,6 +108,16 @@ async def queue_deletes(db: AsyncSession, *, org_id: int, call_refs: Collection[
                   "version": CallObjectPending.version + 1, "attempts": 0, "failed": None}))
 
 
+async def with_work(db: AsyncSession, org_id: int, call_refs: Collection[str]) -> set[str]:
+    """Which of these calls have an upload or a delete still to do, parked work included."""
+    ordered, found = sorted(set(call_refs)), set()
+    for start in range(0, len(ordered), _REFS_PER_STATEMENT):
+        found |= set((await db.execute(select(CallObjectPending.call_ref).where(
+            CallObjectPending.org_id == org_id,
+            CallObjectPending.call_ref.in_(ordered[start:start + _REFS_PER_STATEMENT])))).scalars())
+    return found
+
+
 async def drop_team(db: AsyncSession, org_id: int) -> None:
     """The team is being deleted. Its cutoff has every object of it deleted, whatever was queued."""
     await db.execute(delete(CallObjectPending).where(CallObjectPending.org_id == org_id))

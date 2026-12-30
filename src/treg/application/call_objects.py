@@ -114,6 +114,24 @@ def began_at(frame: Frame) -> datetime:
     raise FrameError("malformed")
 
 
+async def began(org_id: int, call_ref: str, *, session_factory: Callable = session_maker) -> datetime | None:
+    """When the call began whose frame is on file, for one that has no row; None when there is none.
+    Raises `Unreachable`."""
+    call = CallRecord(org_id=org_id, call_ref=call_ref)
+    if queued := await _queued(call, session_factory):
+        data = queued.body
+    elif store() is None:
+        return None
+    else:
+        data = await _stored(call)
+    if data is None:
+        return None
+    try:
+        return began_at(await asyncio.to_thread(call_frames.unpack, data, org_id=org_id, call_ref=call_ref))
+    except FrameError:
+        return datetime.min.replace(year=1970)   # it is there, and that is all it can say
+
+
 async def _queued(call: CallRecord, session_factory: Callable) -> call_object_jobs.Queued | None:
     async with session_factory() as db:
         return await call_object_jobs.queued(db, call.org_id, call.call_ref)

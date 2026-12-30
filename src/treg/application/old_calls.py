@@ -177,7 +177,8 @@ async def by_ref(scope: Scope, line: datetime, call_ref: str, *, request_text: b
     return None
 
 
-async def by_refs(scope: Scope, line: datetime, call_refs: list[str]) -> list[CallRecord]:
+async def by_refs(scope: Scope, line: datetime, call_refs: list[str], *,
+                  request_text: bool = False) -> list[CallRecord]:
     """Every old call with one of these references, by id. More than one row can have the same: an
     overflow answer and its direct attempt.
 
@@ -192,14 +193,16 @@ async def by_refs(scope: Scope, line: datetime, call_refs: list[str]) -> list[Ca
             params |= {f"since{i}": since, f"until{i}": until}
         near = " OR ".join(f"created_at BETWEEN {{since{i}:DateTime64(6, 'UTC')}} AND {{until{i}:DateTime64(6, 'UTC')}}"
                            for i in range(len(windows)))
-        for call in await _read_whole(scope, line, [f"call_ref IN ({names})", near], params, since=windows[0][0]):
+        for call in await _read_whole(scope, line, [f"call_ref IN ({names})", near], params, since=windows[0][0],
+                                      columns=_columns(request_text)):
             found[call.id] = call
             if abs(call.created_at - entries[call.call_ref]) <= _NEAR_LEDGER - audit.CHILD_ROWS_MAX:
                 settled.add(call.call_ref)
     rest = [ref for ref in possible if ref not in settled]
     for start in range(0, len(rest), _REFS):
         names, params = _refs(rest[start:start + _REFS])
-        found |= {c.id: c for c in await _read_whole(scope, line, [f"call_ref IN ({names})"], params)}
+        found |= {c.id: c for c in await _read_whole(scope, line, [f"call_ref IN ({names})"], params,
+                                                      columns=_columns(request_text))}
     return [found[call_id] for call_id in sorted(found)]
 
 
