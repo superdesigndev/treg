@@ -18,7 +18,7 @@ from treg import archive, audit, bootstrap
 from treg.application import call_object_worker, call_object_writer as writer, call_objects
 from treg.application.call import service as call_service
 from treg.call_frames import unpack
-from treg.config import get_settings
+from treg.config import Settings, get_settings
 from treg.domain.catalog import store as catalog_store
 from treg.domain.governance import call_object_cutoffs
 from treg.infra import db as infra_db
@@ -677,6 +677,12 @@ async def test_shutdown_goes_on_though_an_upload_runs_out_of_time_in_that_moment
     record()
     await writer.drain()
     assert writer.counts()["outcomes"] == {"queued": 1} and not writer._tries
+
+
+def test_the_queues_limit_is_at_least_one():
+    with pytest.raises(ValueError):
+        Settings(call_store_queue_max_bytes=0)
+    assert Settings(call_store_queue_max_bytes=1).call_store_queue_max_bytes == 1
 
 
 async def test_the_app_drains_the_writer_when_it_stops(team, bucket, monkeypatch):

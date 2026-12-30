@@ -1215,7 +1215,7 @@ class Settings(BaseSettings):
     call_store_endpoints: str = ""
     # What the frames of calls whose upload failed may take in the database (`callobjectpending`), over all
     # processes. Past it a call is not kept, so that an outage of storage cannot fill the primary.
-    call_store_queue_max_bytes: int = Field(default=5 * 1024**3, ge=0)
+    call_store_queue_max_bytes: int = Field(default=5 * 1024**3, gt=0)
     # What a metered REPEAT hit costs, as a percentage of the live price: a team's first call on a
     # question pays full price whether the vendor or the archive answered it; from its second call
     # on, a hit pays this share. 100 restores "a hit bills exactly like a live call".
