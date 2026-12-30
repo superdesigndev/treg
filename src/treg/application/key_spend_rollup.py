@@ -34,7 +34,9 @@ primary. The position is read before the batch locks the cursor, because the loc
 its own, which an idle primary may not flush while the batch holds it; under the lock the batch
 checks no other run moved the cursor since it read the entries, and reads again if one did. A
 replica still short of it stops the run before anything is folded (`replica_behind`), and the
-next run retries. An idle primary moves no WAL, so a caught-up replica always passes.
+next run retries. An idle primary moves no WAL, so a caught-up replica always passes. The recount
+reads days that are over, so it waits once per run, for the position the primary had when the run
+began it.
 
 This module is the only writer of `apikeyspendday` and `apikeyspendcursor` (team deletion clears a
 team's rows with the team). It reads `ledgerentry` and `callrecord`, never holds a session longer
@@ -347,6 +349,7 @@ async def recount(session_factory=session_maker, *, now: datetime | None = None,
         await db.commit()
     days = [_day(first + timedelta(days=i)) for i in range((today - first).days)]
     async with session_factory() as db:
+        lsn = None if read_session_factory is session_factory else await _primary_lsn(db)
         # The teams that spent on those days, as folded. A team every one of whose charges the fold
         # missed is not found here; that needs each of them to commit later than the lag.
         orgs = (await db.execute(select(ApiKeySpendDay.org_id).where(
@@ -359,7 +362,8 @@ async def recount(session_factory=session_maker, *, now: datetime | None = None,
             break
         try:
             result = await _recount_team(session_factory, int(org_id), first, today, days, at, batch_rows,
-                                         owner=owner, clock=clock, read_factory=read_session_factory)
+                                         owner=owner, clock=clock, read_factory=read_session_factory,
+                                         primary_lsn=lsn)
         except ReplicaBehind as exc:
             log.warning("spend rollup recount paused: the read replica has not replayed to %s", exc.args[0])
             break
@@ -382,11 +386,12 @@ async def recount(session_factory=session_maker, *, now: datetime | None = None,
 
 async def _recount_team(session_factory, org_id: int, first: datetime, until: datetime,
                         days: list[str], at: datetime, batch_rows: int, *, owner: str,
-                        clock, read_factory) -> list[dict] | None:
+                        clock, read_factory, primary_lsn: int | None) -> list[dict] | None:
     """One team's recount: read its settle entries over `(org_id, created_at)` in batches, each in
     its own session, then replace its rows for `days` in one short transaction that holds the
     cursor row, checks this run still owns the lease, and marks the team done. None if the lease
-    was lost: nothing is written."""
+    was lost: nothing is written. `primary_lsn` is the run's, not the batch's: a replica that has
+    replayed to it once passes every later check at once."""
     buckets: dict[Bucket, list[int]] = {}
     after: tuple[datetime, str] = (first, "")
     while True:
@@ -397,8 +402,7 @@ async def _recount_team(session_factory, org_id: int, first: datetime, until: da
                 .where(LedgerEntry.org_id == org_id, LedgerEntry.kind == _SETTLE,
                        LedgerEntry.created_at < until, *_after(*after))
                 .order_by(LedgerEntry.created_at, LedgerEntry.id).limit(batch_rows))).all()
-            lsn = None if read_factory is session_factory else await _primary_lsn(db)
-        await _fold_into(read_factory, [row[:5] for row in rows], buckets, lsn)
+        await _fold_into(read_factory, [row[:5] for row in rows], buckets, primary_lsn)
         if len(rows) < batch_rows:
             break
         after = (rows[-1][4], rows[-1][5])

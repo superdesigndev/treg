@@ -365,6 +365,36 @@ async def test_a_replica_short_of_the_batch_stops_the_fold_and_resumes_once_repl
     assert await _rows(org_id) == {("2026-10-05", 1, "exa.search"): (1_000, 1)}
 
 
+async def test_a_recount_waits_for_one_wal_position_per_run(clients, monkeypatch):
+    """The recount's days are over: a replica that holds what the primary had when the run began it
+    is enough for every team, however far the primary has moved since."""
+    from contextlib import asynccontextmanager
+
+    orgs = await _three_teams(clients)
+    position, asked = 100, []
+
+    async def primary_lsn(db):
+        nonlocal position
+        position += 1
+        return position
+
+    async def replica_replayed(db, lsn):
+        asked.append(lsn)
+        return lsn <= 102      # the fold's one batch, then the recount's position
+
+    @asynccontextmanager
+    async def replica():
+        async with session_maker() as db:
+            yield db
+    monkeypatch.setattr(rollup, "_primary_lsn", primary_lsn)
+    monkeypatch.setattr(rollup, "_replayed", replica_replayed)
+    monkeypatch.setattr(rollup, "MAX_REPLAY_WAIT", 0.0)
+    result = await rollup.refresh(session_maker, now=datetime(2026, 10, 9, 1), read_session_factory=replica)
+    assert result["recounted"] == 3 and set(asked) == {102}   # the fold's batch was empty: no lookup
+    for org_id in orgs:
+        assert sum(v[0] for v in (await _rows(org_id)).values()) == 105
+
+
 async def test_a_batch_reads_its_entries_then_the_wal_position_then_locks(clients, monkeypatch):
     """The position is read after the batch's ledger entries, so the replica must hold every
     audit row committed before they were read, and before the cursor lock, whose own WAL an idle

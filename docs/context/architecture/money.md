@@ -1996,8 +1996,9 @@ calls). The fold:
   reads its entries and that position before it locks the cursor, because the lock writes WAL of
   its own, which an idle primary may not flush while the batch holds it; under the lock it
   checks no other run moved the cursor in between, and reads again if one did. Short of it the run stops before folding the batch (`replica_behind` in its
-  output) and the recount pauses the same way, keeping its place. An idle primary moves no WAL,
-  so a caught-up replica always passes.
+  output). The recount reads days that are over, so it waits once per run, for the position the
+  primary had when the run began it; short of that it pauses, keeping its place. An idle primary
+  moves no WAL, so a caught-up replica always passes.
 
 Once a UTC day, the last two complete days are recounted per team from the ledger and REPLACE that
 team's rows (late settles and late audit rows); a difference is logged. The recount is a lease on the
