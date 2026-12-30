@@ -27,7 +27,7 @@
 # NOTE: this block must stay ABOVE `rates_to_usd:` -- catalog_fx_update.py rewrites the file
 # from the text before that key, so anything below it is discarded on the next FX refresh.
 credit_rates_usd:
-  stayapi: {usd: 0.032667, basis: "Basic monthly plan: $49 / 1,500 credits = $0.032667 per credit; every endpoint is 1 credit per call", source: "https://stayapi.com/pricing", checked: "2026-12-28"}
+  stayapi: {usd: 0.009, basis: "StayAPI catalog rate for Treg: $0.009 per credit; every endpoint is 1 credit per call", source: "StayAPI, vendor-supplied rate for Treg", checked: "2026-12-29"}
   theswarm: {usd: 0.10, basis: "Premium 50 overage rate: $0.10 per API credit; the plan itself is $99 / 1,000 credits", source: "https://help.theswarm.com/en/articles/14121950-plans-billing-connector-limits-api-credits", checked: "2026-12-15"}
   searchapi: {usd: 0.004, basis: "Developer plan: $40 / 10,000 searches a month = $0.004 per search; one search is one credit", source: "https://www.searchapi.io/pricing", checked: "2026-12-11"}
   computesdk: {usd: 1.05, basis: "One credit is $1 of compute at the listed rates; buying credit adds a 5% fee", source: "https://docs.computesdk.com/platform/billing.md", checked: "2026-12-23"}
