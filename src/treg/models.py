@@ -801,6 +801,8 @@ class CallRecordRemoval(SQLModel, table=True):
     only by `domain/governance/call_removals.py` in the transaction of the removal. `org_id` has no
     foreign key: the rows outlive their team."""
 
+    __table_args__ = (Index("ix_callrecordremoval_org_id_call_ref", "org_id", "call_ref"),)
+
     id: int | None = Field(default=None, sa_column=Column(
         BigInteger().with_variant(Integer(), "sqlite"), primary_key=True))
     created_at: NaiveUTC = Field(default_factory=_now)
@@ -2935,6 +2937,19 @@ class CallObjectPending(SQLModel, table=True):
     attempts: int = Field(default=0, sa_column=Column(Integer, nullable=False, server_default="0"))
     failed: str | None = None                     # why it is parked
     created_at: NaiveUTC = Field(default_factory=_now)
+
+
+class CallObjectCutoff(SQLModel, table=True):
+    """A team whose call objects are erased up to a moment: it erased its archive, or was deleted.
+    Written only by `domain.governance.call_object_cutoffs` (docs/context/architecture/archive.md,
+    "Call objects"). The row stays for good, and `org_id` has no foreign key: it outlives its team."""
+
+    org_id: int = Field(sa_column=Column(Integer, primary_key=True, autoincrement=False))
+    before: NaiveUTC                              # a call that began earlier is erased
+    due_at: NaiveUTC | None = None                # NULL: all that was stored is deleted
+    again_at: NaiveUTC                            # done only once a pass began after this
+    position: str | None = None                   # the object after which an unfinished pass goes on
+    pass_began_at: NaiveUTC | None = None
 
 
 class ArchiveEndpointStat(SQLModel, table=True):

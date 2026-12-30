@@ -14,6 +14,8 @@ sources:
   - tests/test_call_frames.py
   - src/treg/domain/governance/call_object_jobs.py
   - tests/test_call_object_jobs.py
+  - src/treg/domain/governance/call_object_cutoffs.py
+  - tests/test_call_object_cutoffs.py
   - src/treg/application/call_objects.py
   - tests/test_call_objects.py
   - src/treg/config.py
@@ -761,6 +763,16 @@ bytes, or a delete. `domain/governance/call_object_jobs.py` is its only writer.
   A later request can move the time further away, never nearer, and no delete before it ends the job.
 - **A database error on a put is replaced** (`NotQueued`): the original can quote the frame.
 - **What can never succeed is parked**, with a reason and no due time. A parked put stays readable.
+
+**Erased calls.** `call_removals.erased` is the one answer to "may anything be kept of this call":
+
+- **The team is gone**, or has a row in `callobjectcutoff` whose `before` is later than the call's start.
+  `CallRecord.created_at` does not say when a call began: the audit writer sets it.
+- **The call is in `callrecordremoval`**, or a call it was made on behalf of is there as `trimmed`: that
+  one was erased whole. A parent that only lost its answer leaves its other children alone.
+- **It sees committed rows only.** Whoever stores something of a call asks again afterwards.
+- **A cutoff row stays for good** and its moments never move back. `due_at` says that a pass over the team's
+  objects is still to do; the last one begins after `again_at`, for uploads that landed late.
 
 **Reading** (`application/call_objects.py`) begins at a call row the reader may see, never at a name that
 somebody gave.

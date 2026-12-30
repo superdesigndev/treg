@@ -80,6 +80,7 @@ sources:
   - src/treg/alembic/versions/0172_endpoint_refusals.py
   - src/treg/alembic/versions/0176_team_config_version.py
   - src/treg/alembic/versions/0177_call_object_pending.py
+  - src/treg/alembic/versions/0179_call_object_cutoff.py
   - src/treg/alembic/versions/0178_callrecord_request_text.py
   - tests/test_callrecord_request_text.py
   - src/treg/infra/team_config_version.py
@@ -186,6 +187,7 @@ Single writers (AGENTS.md lists the money, audit and showcase ones):
 | `ArchiveRetentionCursor` | `application/archive_retention.py` (`treg-worker archive retain`) |
 | `ArchiveObjectPending` | `domain/governance/archive_objects.py`, for row retention (`treg-worker archive retain`) and every erasure of archive rows; the recorder locks the row of the hash it is about to name, and reopens it when a delete had started |
 | `CallObjectPending` | `domain/governance/call_object_jobs.py`; nothing calls it yet; rows outlive their team ([archive](archive.md), "Call objects") |
+| `CallObjectCutoff` | `domain/governance/call_object_cutoffs.py`; rows outlive their team ([archive](archive.md), "Call objects") |
 | `CallRecordRemoval` | `domain/governance/call_removals.py`, called by `cascade_delete_org` and `evidence_retention.erase_for_calls`; rows outlive their team ("Removals of call records") |
 | `Media` | `application.media` ([media](media.md)) |
 | `Feedback` | `domain.feedback` inserts, `application.feedback` commits ([feedback](feedback.md)) |
@@ -564,7 +566,7 @@ For a reader of the table:
 
 - Match on `(org_id, call_ref)`; a team row covers every call of the team, with all its fields.
 - Keep applying every row, also to call records copied later: a queued audit row can commit after
-  the erasure. A call can be listed more than once, and is trimmed if any of its rows says so.
+  the erasure. A call is listed again when it is trimmed later, and is trimmed if any of its rows says so.
 - A listed call loses `request_text`, `archive_key_hash`, `archive_content_hash` and
   `served_content_hash`; a trimmed
   one also loses `params_hash` and all of `path` but its origin.
