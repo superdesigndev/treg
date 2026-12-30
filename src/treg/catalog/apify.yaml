@@ -339,21 +339,21 @@ endpoints:
     scope: any_account
     method: POST
     path: /actors/herus13~google-maps-scraper/run-sync-get-dataset-items
-    name: "Search Google Maps businesses by keyword and location"
-    summary: "Scrape Google Maps for businesses matching a keyword in a place — name, address, phone, website, rating, review_count, categories, hours and coordinates, with email and social-profile enrichment from each business site included in the result price"
+    name: "Find Google Maps businesses and emails from their websites"
+    summary: "Search Google Maps for local businesses by keyword and location. Website contact extraction adds emails and social links when available. Place details include phone, address, rating and hours."
     input:
       queryParams:
-        maxItems: {type: integer, required: false, note: "optional row cap; pay-per-event actors that take the row count from their own input ignore it, so maxTotalChargeUsd is the spend limit", example: 100}
-        maxTotalChargeUsd: {type: number, required: false, note: "the spend cap Apify enforces on every event this run bills, in dollars. treg's key requires it, above 0 and at most 1, and holds it for the call", example: 0.5}
-        memory: {type: integer, required: false, note: "MB of run memory. treg's key requires 1024, which fixes the actor-start charge; your own key may set any size", example: 1024}
-        timeout: {type: integer, required: false, note: "run timeout in seconds. treg's key requires 90 so the run and its rows arrive before any wait gives up; a larger pull should use your own key and the async web.scrape.job.* pair above", example: 90}
+        maxItems: {type: integer, required: false, note: "Optional positive integer. Use the body limits to cap places because the actor can ignore maxItems.", example: 100}
+        maxTotalChargeUsd: {type: number, required: false, note: "Required on treg's key. Send a plain decimal from 0.01805 to 1 USD inclusive. The full cap is held for the run, including the actor start. Leave room above the expected cost to avoid an aborted run.", example: 0.5}
+        memory: {type: integer, required: false, note: "Required on treg's key at 1024 MB to fix the actor start charge.", example: 1024}
+        timeout: {type: integer, required: false, note: "Required on treg's key at 90 seconds for this synchronous run.", example: 90}
       body:
         searchStringsArray: {type: array, items: {type: string}, required: true, note: "keywords to search, one per entry (dentist, plumber, coffee shop); each is searched inside locationQuery and every business becomes one row", example: ["coffee shop"]}
         locationQuery: {type: string, required: false, note: "where to search, as typed into Google Maps: 'Austin, TX', 'London, UK', or a whole country. Omit to let each term carry its own location", example: "Austin, TX"}
         maxCrawledPlacesPerSearch: {type: integer, required: false, note: "max businesses per search term, 1-500, counted AFTER filters; default 100", example: 20}
         maxCrawledPlaces: {type: integer, required: false, note: "total businesses across all terms; 0 = no ceiling. You pay per business returned, so set this to cap the bill", example: 100}
         language: {type: string, required: false, note: "result language, e.g. en|es|fr|de|ja|zh-CN|vi; default en", example: "en"}
-        scrapeContacts: {type: boolean, required: false, note: "look up each business site for emails and social links (emails, email_type, social_links). Default true — these fields are part of the result price, not an add-on", example: true}
+        scrapeContacts: {type: boolean, required: false, note: "Set to true to look for emails and social links on each business website. The actor defaults to true. The call template and the Google Maps route set it to false. A site may yield no contacts.", example: true}
         scrapePlaceDetailPage: {type: boolean, required: false, note: "has no effect: every row already carries the full place detail, so leave it out; default false", example: false}
         maxReviews: {type: integer, required: false, note: "reviews to attach per business, 0-500; default 0 (none). A place page holds roughly the first 8", example: 0}
         placeMinimumStars: {type: string, required: false, note: "keep only businesses rated at or above '1'|'2'|'3'|'4'|'4.5'; empty keeps all. Filtered-out places are not returned, not charged", example: ""}
@@ -362,7 +362,7 @@ endpoints:
         geo_split: {type: boolean, required: false, note: "split a wide area into a grid and search each cell to get past Google's ~120-per-view ceiling. Default false; turn on for anything wider than a city", example: false}
         proxyUrls: {type: array, items: {type: string}, required: false, note: "leave empty to use the residential proxy included in the run price; or pass your own gateway URLs (http://user:pass@host:port)"}
       bodyType: json
-      note: "the response is the dataset items array directly — no run envelope, no polling. Each row carries place_id, name, address, phone, website, rating, review_count, categories, hours, latitude, longitude, google_maps_url, and (when scrapeContacts is on) emails and social_links. Cap every call with maxTotalChargeUsd, the spend limit Apify enforces; the body row limit sets how many rows run. Filters (placeMinimumStars, website, skipClosedPlaces) drop places before they are returned or charged"
+      note: "On treg's key, send memory=1024, timeout=90 and maxTotalChargeUsd in the query. These are optional with your own key. Send searchStringsArray in the JSON body. The response is an array of places. With scrapeContacts enabled, check each place's emails array, email_type and social_links object."
     platform_request: {queryParams.memory: 1024, queryParams.timeout: 90}
     test_request:
       queryParams: {maxItems: 1, memory: 1024, maxTotalChargeUsd: 0.08, timeout: 90}
