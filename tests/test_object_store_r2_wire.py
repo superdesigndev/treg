@@ -1,10 +1,10 @@
 """The real SDK against a local server with R2's documented and observed S3 behavior."""
 import base64
 import hashlib
+import re
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, unquote, urlsplit
-from xml.etree import ElementTree
 
 import obstore.store
 import pytest
@@ -54,7 +54,7 @@ class _Handler(BaseHTTPRequestHandler):
         if "delete" in query:
             if self.server.delete_status != 200:
                 return self._answer(self.server.delete_status)
-            key = ElementTree.fromstring(body).findtext(".//{*}Key")
+            key = re.search(rb"<Key>([^<]+)</Key>", body)[1].decode()
             self.server.objects.pop(f"{path}/{key}", None)
             return self._answer(body=f"<DeleteResult><Deleted><Key>{key}</Key></Deleted></DeleteResult>".encode())
         if "uploads" in query:
