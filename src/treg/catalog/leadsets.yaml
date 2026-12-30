@@ -1,0 +1,160 @@
+# Leadsets (https://www.leadsets.ai): B2B contact data API, Austin, Texas, United States.
+# Bring-your-own-key only: every row is platform_blocked because Leadsets terms do not allow
+# reselling its data or sharing one key across companies.
+# Prices are estimates derived from the public Solo plan limits ($29/mo flat), not per-record charges.
+provider: leadsets
+source:
+  docs: "https://www.leadsets.ai/docs"
+  openapi: "https://www.leadsets.ai/openapi.json"
+  curated: 2026-12-30
+limits: "Solo ($29/mo): 1,000 enrichment records and 500 search records per rolling 8 hours; 5,000 enrichment records and 2,500 search records per rolling 7 days; request limits are five times the record allowances; 3 concurrent searches. Higher plans publish higher limits on the pricing page."
+pricing_url: "https://www.leadsets.ai/pricing"
+defaults: {provenance: {source: docs, source_url: 'https://www.leadsets.ai/pricing', checked: '2026-12-30', confidence: documented}}
+endpoints:
+  - id: leadsets.people.search
+    added: '2026-12-30'
+    capability: people.search
+    scope: any_account
+    platform_blocked: "Leadsets is listed for teams that connect their own Leadsets key. Leadsets terms do not allow reselling its data or sharing one key across companies, so treg does not serve it on treg's own key."
+    method: POST
+    path: "/people/search"
+    name: Search people
+    summary: "Search people by job title, seniority, function, company, industry and country; return matching profiles with match reasons"
+    domain: contacts
+    people_data: true
+    input:
+      body:
+        title: {type: "array", items: {type: "string"}, required: false, note: "Fuzzy-matched job titles.", example: ["VP Sales"]}
+        match_headline: {type: "boolean", required: false, note: "Also match title words against the LinkedIn headline.", example: true}
+        seniority: {type: "array", items: {type: "string", enum: ["c_level", "vp", "head", "director", "manager", "ic"]}, required: false, example: ["vp"]}
+        function: {type: "array", items: {type: "string", enum: ["revenue", "marketing", "engineering", "product", "ops", "finance", "hr"]}, required: false, example: ["revenue"]}
+        company_domain: {type: "array", items: {type: "string"}, required: false, note: "Only people at these companies.", example: ["stripe.com"]}
+        company_linkedin_url: {type: "string", required: false, note: "With priorities: the company by its LinkedIn page, instead of company_domain.", example: "https://www.linkedin.com/company/stripe", format: "url", maxLength: 300}
+        company_keywords: {type: "array", items: {type: "string"}, required: false, note: "Whole words in the company name, description and specialties; any keyword matches.", example: ["payments"]}
+        exclude_company_keywords: {type: "array", items: {type: "string"}, required: false, note: "Leave out people whose company mentions any of these.", example: ["agency"]}
+        employees: {type: "string", required: false, note: "Company headcount range.", example: "50-200", maxLength: 40}
+        industry: {type: "array", items: {type: "string"}, required: false, note: "Leadsets industry slugs.", example: ["saas"]}
+        country: {type: "array", items: {type: "string"}, required: false, note: "ISO 3166-1 alpha-2 country codes.", example: ["US"]}
+        has_verified_email: {type: "boolean", required: false, note: "Only people with a verified work email. Turns on include_emails.", example: true}
+        include_company: {type: "boolean", required: false, default: true, note: "Default true adds the company as one more search record per person. false returns people only.", example: false}
+        include_emails: {type: "boolean", required: false, default: false, note: "Each returned work email uses 1 enrichment record.", example: false}
+        priorities: {type: "array", items: {type: "object"}, required: false, minItems: 1, maxItems: 10, note: "Best contacts at one company. Pass one company_domain or company_linkedin_url and 1-10 groups, best first; groups take title, exclude_title, seniority, function, country and match_headline. limit is then 1-25 (default 5), no cursor.", example: [{title: ["founder", "ceo"]}]}
+        max_age_days: {type: "integer", required: false, min: 1, max: 3650, note: "Only records refreshed within this many days.", example: 90}
+        exclude_stale: {type: "boolean", required: false, note: "Leave out records due for a refresh.", example: true}
+        count_only: {type: "boolean", required: false, note: "Return only count and count_capped (capped at 10,000), with no records. Uses no records.", example: false}
+        limit: {type: "integer", required: false, min: 1, max: 100, default: 25, note: "Default 25. Free plan: at most 10 per call.", example: 1}
+        cursor: {type: "string", required: false, note: "Take this value from next_cursor of the previous page; omit it on the first page.", maxLength: 3000}
+        prompt: {type: "string", required: false, note: "Optional plain-language request; stored in the request log.", example: "Find prospects in the US", maxLength: 1000}
+    test_request: {body: {title: ["CEO"], company_domain: ["stripe.com"], limit: 1, include_company: false, include_emails: false}}
+    price: {value: '0.0029', currency: "USD", per: 1, unit: "record", note: "Estimate from public plan limits, not a per-record charge: Solo $29/mo allows 2,500 search records a week, about 10,000 in four weeks; $29 / 10,000 = $0.0029. 1 search record per person, plus 1 per included company; each returned work email uses 1 enrichment record. count_only uses no records."}
+    reserve: {rows: {param: "body.limit", default: {value: 25, source: "docs"}, max: 100}}
+    settle: {count: {path: "response.items"}}
+    bill: {free_when: {path: "body.count_only", op: "equals", value: true}}
+    miss: {when: {path: "response.items", op: "empty"}}
+    docs_url: "https://www.leadsets.ai/docs/api/people-search"
+
+  - id: leadsets.companies.search
+    added: '2026-12-30'
+    capability: companies.search
+    scope: any_account
+    platform_blocked: "Leadsets is listed for teams that connect their own Leadsets key. Leadsets terms do not allow reselling its data or sharing one key across companies, so treg does not serve it on treg's own key."
+    method: POST
+    path: "/companies/search"
+    name: Search companies
+    summary: "Search companies by keywords, industry, headcount, country and technology; return company profiles with match reasons"
+    domain: companies
+    people_data: false
+    input:
+      body:
+        keywords: {type: "array", items: {type: "string"}, required: false, note: "Whole words or phrases in the company name, description and specialties; any keyword matches.", example: ["payments"]}
+        exclude_keywords: {type: "array", items: {type: "string"}, required: false, note: "Leave out companies matching these keywords.", example: ["agency"]}
+        industry: {type: "array", items: {type: "string"}, required: false, note: "Leadsets industry slugs.", example: ["saas"]}
+        employees: {type: "string", required: false, note: "Headcount range: \"50-200\", \"1000+\" or \"<50\".", example: "50-200", maxLength: 40}
+        country: {type: "array", items: {type: "string"}, required: false, note: "ISO 3166-1 alpha-2 country codes.", example: ["US"]}
+        technology: {type: "array", items: {type: "string"}, required: false, note: "Technologies the company uses; any match.", example: ["hubspot"]}
+        domain: {type: "array", items: {type: "string"}, required: false, note: "Only these companies, up to 100 domains or URLs.", example: ["stripe.com"], maxItems: 100}
+        max_age_days: {type: "integer", required: false, min: 1, max: 3650, note: "Only records refreshed within this many days.", example: 90}
+        exclude_stale: {type: "boolean", required: false, note: "Leave out records due for a refresh.", example: true}
+        count_only: {type: "boolean", required: false, note: "Return only count and count_capped (capped at 10,000), with no records. Uses no records.", example: false}
+        limit: {type: "integer", required: false, min: 1, max: 100, default: 25, note: "Default 25. Free plan: at most 10 per call.", example: 1}
+        cursor: {type: "string", required: false, note: "Take this value from next_cursor of the previous page; omit it on the first page.", maxLength: 3000}
+        prompt: {type: "string", required: false, note: "Optional plain-language request; stored in the request log.", example: "Find prospects in the US", maxLength: 1000}
+    test_request: {body: {domain: ["stripe.com"], limit: 1}}
+    price: {value: '0.0029', currency: "USD", per: 1, unit: "record", note: "Estimate from public plan limits, not a per-record charge: Solo $29/mo allows 2,500 search records a week, about 10,000 in four weeks; $29 / 10,000 = $0.0029. 1 search record per company returned; empty searches and count_only use no records."}
+    reserve: {rows: {param: "body.limit", default: {value: 25, source: "docs"}, max: 100}}
+    settle: {count: {path: "response.items"}}
+    bill: {free_when: {path: "body.count_only", op: "equals", value: true}}
+    miss: {when: {path: "response.items", op: "empty"}}
+    docs_url: "https://www.leadsets.ai/docs/api/companies-search"
+
+  - id: leadsets.people.enrich
+    added: '2026-12-30'
+    capability: people.enrich
+    scope: any_account
+    platform_blocked: "Leadsets is listed for teams that connect their own Leadsets key. Leadsets terms do not allow reselling its data or sharing one key across companies, so treg does not serve it on treg's own key."
+    method: POST
+    path: "/people/enrich"
+    name: Enrich a person
+    summary: "Enrich a person from a LinkedIn URL, work email, or name and company domain with current role, company and work email"
+    domain: contacts
+    people_data: true
+    input:
+      body:
+        linkedin_url: {type: "string", required: false, note: "LinkedIn profile URL; the strongest identifier.", example: "https://www.linkedin.com/in/mayachen", format: "url", maxLength: 300}
+        email: {type: "string", required: false, note: "A known work email.", example: "support@leadsets.ai", format: "email", maxLength: 320}
+        full_name: {type: "string", required: false, note: "Full name; use with company_domain.", example: "Patrick Collison", maxLength: 200}
+        first_name: {type: "string", required: false, note: "Instead of full_name, with last_name and company_domain.", example: "Patrick", maxLength: 100}
+        last_name: {type: "string", required: false, note: "Instead of full_name, with first_name and company_domain.", example: "Collison", maxLength: 100}
+        company_domain: {type: "string", required: false, note: "Company domain; use with a name.", example: "stripe.com", maxLength: 253}
+        include_personal_email: {type: "boolean", required: false, note: "Also return a personal email (US) when available on paid plans; one more enrichment record if returned.", example: false}
+        prompt: {type: "string", required: false, note: "Optional plain-language request; stored in the request log.", example: "Find prospects in the US", maxLength: 1000}
+    test_request: {body: {full_name: "Patrick Collison", company_domain: "stripe.com", include_personal_email: false}}
+    price: {value: '0.00145', currency: "USD", per: 1, unit: "record", note: "Estimate from public plan limits, not a per-record charge: Solo $29/mo allows 5,000 enrichment records a week, about 20,000 in four weeks; $29 / 20,000 = $0.00145. 1 enrichment record when found, plus 1 if a requested personal email comes back; a miss is free."}
+    note: "Pass linkedin_url, email, or a name with company_domain. linkedin_url takes precedence, then email."
+    miss: {status: [404], means: "no matching record for this input"}
+    docs_url: "https://www.leadsets.ai/docs/api/people-enrich"
+
+  - id: leadsets.companies.enrich
+    added: '2026-12-30'
+    capability: companies.enrich
+    scope: any_account
+    platform_blocked: "Leadsets is listed for teams that connect their own Leadsets key. Leadsets terms do not allow reselling its data or sharing one key across companies, so treg does not serve it on treg's own key."
+    method: POST
+    path: "/companies/enrich"
+    name: Enrich a company
+    summary: "Enrich a company from its domain or LinkedIn page with industry, NAICS, headcount, revenue range, location and technologies"
+    domain: companies
+    people_data: false
+    input:
+      body:
+        domain: {type: "string", required: false, note: "Company domain or website URL.", example: "stripe.com", maxLength: 300}
+        linkedin_url: {type: "string", required: false, note: "LinkedIn company page URL, when there is no domain.", example: "https://www.linkedin.com/company/stripe", format: "url", maxLength: 300}
+        prompt: {type: "string", required: false, note: "Optional plain-language request; stored in the request log.", example: "Find prospects in the US", maxLength: 1000}
+    test_request: {body: {domain: "stripe.com"}}
+    price: {value: '0.00145', currency: "USD", per: 1, unit: "record", note: "Estimate from public plan limits, not a per-record charge: Solo $29/mo allows 5,000 enrichment records a week, about 20,000 in four weeks; $29 / 20,000 = $0.00145. 1 enrichment record when data comes back; misses are free."}
+    note: "Pass domain or linkedin_url; domain takes precedence."
+    miss: {status: [404], means: "no matching record for this input"}
+    docs_url: "https://www.leadsets.ai/docs/api/companies-enrich"
+
+  - id: leadsets.people.email.verify
+    added: '2026-12-30'
+    capability: people.email.verify
+    scope: any_account
+    platform_blocked: "Leadsets is listed for teams that connect their own Leadsets key. Leadsets terms do not allow reselling its data or sharing one key across companies, so treg does not serve it on treg's own key."
+    method: POST
+    path: "/emails/verify"
+    name: Verify emails
+    summary: "Check one to 100 email addresses and return verified, catch_all, unknown or invalid status with confidence and checked date"
+    domain: contacts
+    people_data: true
+    input:
+      body:
+        email: {type: "string", required: false, note: "One email to verify.", example: "support@leadsets.ai", format: "email", maxLength: 320}
+        emails: {type: "array", items: {type: "string", format: "email"}, required: false, note: "Up to 100 emails; duplicates are checked once.", example: ["support@leadsets.ai", "hello@leadsets.ai"], minItems: 1, maxItems: 100}
+    test_request: {body: {emails: ["support@leadsets.ai"]}}
+    price: {value: '0.00145', currency: "USD", per: 1, unit: "record", note: "Estimate from public plan limits, not a per-record charge: Solo $29/mo allows 5,000 enrichment records a week, about 20,000 in four weeks; $29 / 20,000 = $0.00145. 1 enrichment record per checked email, including invalid addresses; unchecked emails are free."}
+    note: "Pass email, emails or both, at most 100 different addresses."
+    reserve: {entities: {from: "body.emails", max: 100}}
+    settle: {count: {path: "response.results"}}
+    miss: {when: {path: "response.results", op: "empty"}}
+    docs_url: "https://www.leadsets.ai/docs/api/emails-verify"

@@ -1867,6 +1867,29 @@ LIMADATA = OAuthProvider(
     probe_reject_statuses=(401, 403),
 )
 
+LEADSETS = OAuthProvider(
+    service="leadsets", display_name="Leadsets", auth_kind="key",
+    token_label="API key", token_placeholder="ls_live_…",
+    token_header="Authorization", token_format="Bearer {secret}",
+    setup_url="https://www.leadsets.ai/app/keys",
+    setup_action_label="Get your Leadsets API key",
+    setup_steps=(
+        "Sign up or sign in at https://www.leadsets.ai/signup.",
+        "Open API keys, click New key, and choose data access.",
+        "Copy the key; it is shown once.",
+    ),
+    setup_note=("Paid plans are flat monthly with fair-use limits. Records count only when data comes back. "
+                "The connection check is free. Connect your own Leadsets key: Leadsets is not served on treg's key."),
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Enrichment",
+    summary="Search and enrich B2B people and companies, and verify work emails.",
+    base_url="https://api.leadsets.ai/v1",
+    docs_url="https://www.leadsets.ai/docs",
+    probe_path="/usage",
+)
+
 GETLEADSIO = OAuthProvider(
     service="getleadsio", display_name="GetLeads.io", auth_kind="key",
     token_label="API key", token_placeholder="your GetLeads.io API key",
@@ -5172,7 +5195,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         LINKEDIN, POSTIZ, SLACK, X, TIKTOK, FACEBOOK, INSTAGRAM, META_ADS,
         # API-key providers
         AIRSCALE, ANYAPI, APOLLO, PDL, THESWARM, AKTA, HUNTER, MOBIUSENGINE_JOBS, GREENHOUSE, SUMBLE, MOLTSETS, OPENMART, HARVESTAPI, FETCHINIO, SIXTYFOUR, LEADOCEAN, BLITZAPI, DROPLEADS, ASHBY, WORKABLE, SMARTRECRUITERS, HIREBASE, LEVER,
-        QUICKENRICH, PROSPEO, AIARK, WIZA, LIMADATA, GETLEADSIO, SCRUBBY, ZEROBOUNCE, DATAGMA,
+        QUICKENRICH, PROSPEO, AIARK, WIZA, LIMADATA, LEADSETS, GETLEADSIO, SCRUBBY, ZEROBOUNCE, DATAGMA,
         TRYKITT, CONTACTOUT, CONTACTOUT_HASHED, MILLIONVERIFIER, ORBISEARCH, BOUNCEBAN, CRUNCHBASE, MINIMAX, FISHAUDIO,
         OPENROUTER, NAREV,
         TYPESAFE,
