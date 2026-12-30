@@ -37,9 +37,12 @@ export default {
     accessAction() {
       const missing = this.a.c.missing_capabilities || []
       if (!missing.length) return ''
-      if (missing.length > 1) return 'Add access'
-      if (this.a.service === 'x' && missing[0] === 'messages') return 'Add DM access'
-      return 'Add ' + this.capLabel(missing[0], { provider: this.a.p, conn: this.a.c })
+      if (this.a.service === 'x') {
+        if (missing.length > 1) return 'Add access'
+        if (missing[0] === 'messages') return 'Add DM access'
+      }
+      const ask = { provider: this.a.p, conn: this.a.c }
+      return 'Add ' + missing.map(cap => this.capLabel(cap, ask)).join(' + ')
     },
   },
 }
@@ -112,6 +115,7 @@ export default {
     <button v-else-if="a.st.key==='choose' || (!manage && a.c.supports_discovery)" class="pl-btn sm" :class="{ghost:a.st.key!=='choose'}"
             @click="openResources(a.c)">Choose {{a.c.resource_label||'account'}}</button>
     <button v-if="!manage && a.p && accessAction" class="pl-btn sm ghost" :disabled="connBusy"
+            :title="a.service === 'x' ? undefined : 'Ask for '+a.c.missing_capabilities.join(', ')+' as well'"
             @click="startConnect(a.p, a.c)">{{accessAction}}</button>
     <span class="cn-links">
       <a v-if="manage" :href="'/app/marketplace/'+encodeURIComponent(a.service)" @click.prevent="openProvider(a.service)">Manage</a>

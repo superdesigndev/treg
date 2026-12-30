@@ -464,3 +464,31 @@ async def test_x_media_omission_preserves_access_on_connect_and_renewal(
         reported = original
     unchanged, = (await clients.get("/connections")).json()
     assert unchanged["id"] == row["id"] and unchanged["scopes"] == row["scopes"]
+
+
+async def test_legacy_x_posting_access_still_needs_bookmark_consent(clients, all_apps, monkeypatch):
+    from treg.application import connect
+
+    async def lookup(*args):
+        return "101", "work"
+
+    monkeypatch.setattr(connect, "_record_connected_identity", lookup)
+    legacy = ["tweet.read", "tweet.write", "users.read", "offline.access"]
+    with monkeypatch.context() as patch:
+        patch.setitem(P.REGISTRY, "x", replace(
+            P.X, token_uri="http://upstream/token", scopes={"write": legacy},
+        ))
+        start = (await clients.post("/oauth/start", json={"provider": "x", "capability": "write"})).json()
+        callback = await clients.get(f"/oauth/callback?code=AUTHCODE&state={start['state']}")
+        assert callback.status_code == 200
+
+    row, = (await clients.get("/connections")).json()
+    assert row["scopes"] == legacy
+    assert row["capabilities"] == ["read"]
+    assert set(row["missing_capabilities"]) == {"write", "messages"}
+    renewal = (await clients.post("/oauth/start", json={
+        "provider": "x", "capability": "write", "connection_id": row["id"],
+    })).json()
+    requested = set(_q(renewal)["scope"][0].split())
+    assert {"bookmark.read", "bookmark.write", "media.write"} <= requested
+    assert requested.isdisjoint({"dm.read", "dm.write"})

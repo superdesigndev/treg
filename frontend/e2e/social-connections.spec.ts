@@ -84,3 +84,15 @@ test('X shows bookmark and DM access separately and offers one upgrade action', 
   await expect(dialog.getByRole('button', { name: 'Choose' })).toHaveCount(1)
   await expect(dialog).toContainText('read and send DMs')
 })
+
+test('YouTube retains the names and tooltip for both access upgrades', async ({ page }) => {
+  await signIn(page, 'youtube-access')
+  await page.route(url => url.pathname === '/connections', route => route.fulfill(json([{
+    id: 1, name: 'channel', kind: 'oauth', provider: 'youtube', health: 'ok',
+    capabilities: ['read'], missing_capabilities: ['manage', 'post'],
+  }])))
+  await page.goto('about:blank')
+  await page.goto('/app/marketplace/youtube')
+  const upgrade = page.locator('.cn-card').getByRole('button', { name: 'Add Full access + Read and publish', exact: true })
+  await expect(upgrade).toHaveAttribute('title', 'Ask for manage, post as well')
+})
