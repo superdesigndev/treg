@@ -2,6 +2,7 @@ package commands
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -137,20 +138,11 @@ func unknownInArgs(cmd *cobra.Command, args []string) bool {
 			continue
 		}
 		for _, c := range cmd.Commands() {
-			if c.Name() == arg || contains(c.Aliases, arg) {
+			if c.Name() == arg || slices.Contains(c.Aliases, arg) {
 				return false
 			}
 		}
 		return true
-	}
-	return false
-}
-
-func contains(slice []string, s string) bool {
-	for _, v := range slice {
-		if v == s {
-			return true
-		}
 	}
 	return false
 }
