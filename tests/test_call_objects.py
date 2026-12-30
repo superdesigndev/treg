@@ -9,10 +9,10 @@ import time
 from datetime import timedelta
 
 import pytest
-from sqlalchemy import update
+from sqlalchemy import select, update
 
 from treg import archive
-from treg.application import call_objects
+from treg.application import call_objects, review_answers
 from treg.application.call import suppression
 from treg.call_frames import MAX_ANSWER_BYTES, Body, Frame, pack
 from treg.config import get_settings
@@ -20,7 +20,7 @@ from treg.domain.governance import call_object_jobs as jobs
 from treg.infra import object_store
 from treg.infra.db import session_maker
 from treg.infra.object_store import ObjectStoreError, call_name
-from treg.models import ArchiveKey, ArchiveSnapshot, CallRecord
+from treg.models import ArchiveKey, ArchiveSnapshot, CallRecord, CallReview
 from treg.timeutil import utcnow_naive
 from test_marketplace_call import _seed_answer, platform_on  # noqa: F401
 from test_old_calls import (  # noqa: F401
@@ -375,3 +375,19 @@ async def test_an_old_call_is_read_from_its_object(clients, org, ch, bucket, mon
         COPIED.remove("request_text")
         _admin(f"REVOKE SELECT(request_text) ON {ch}.callrecord FROM {ch}")
         _admin("ALTER TABLE callrecord DROP COLUMN request_text", ch)
+
+
+# --- the other readers ----------------------------------------------------------------------------
+
+
+async def test_a_review_is_judged_by_the_object_and_waits_while_there_is_none(clients, org, bucket):
+    await in_old_tables()
+    await add(row(org), CallReview(org_id=org, user_email="a@example.test", call_id=REF, endpoint_id="apollo.people.search",
+                                   usefulness="partly", reason="why", primary_code="WRONG", codebook_version="1"))
+    async with session_maker() as db:
+        review = (await db.execute(select(CallReview))).scalar_one()
+    assert (await review_answers.answer_of(review)).state == "unreadable"
+    bucket.objects[call_name(org, REF)] = pack(frame(org))
+    answer = await review_answers.answer_of(review)
+    assert answer.state == "read" and answer.found["response"]["body_text"] == ANSWER.decode()
+    assert answer.found["request"]["body_text"] == '{"q":1}'
