@@ -142,6 +142,14 @@ class R2ObjectStore:
         except Exception as exc:  # noqa: BLE001 - wrap every storage failure; from None keeps keys out
             raise self._failure(exc) from None
 
+    async def _delete(self, key: str) -> None:
+        try:
+            await self._client.delete_async(key)
+        except FileNotFoundError:
+            return
+        except Exception as exc:  # noqa: BLE001 - wrap every storage failure; from None keeps keys out
+            raise self._failure(exc) from None
+
     async def head(self, content_hash: str) -> ObjectInfo | None:
         key = _key(content_hash)
         try:
@@ -164,13 +172,7 @@ class R2ObjectStore:
         alone (application/archive_erasure.py): a content-addressed object may carry bytes for
         several snapshots, so the caller proves no row still points at it before calling.
         A missing object is already deleted, not an error."""
-        key = _key(content_hash)
-        try:
-            await self._client.delete_async(key)
-        except FileNotFoundError:
-            return
-        except Exception as exc:  # noqa: BLE001 - wrap every storage failure; from None keeps keys out
-            raise self._failure(exc) from None
+        await self._delete(_key(content_hash))
 
     async def put_named(self, name: str, body: bytes) -> None:
         """A named object has no content address to verify on read: its body must carry its own
@@ -266,13 +268,7 @@ class R2ObjectStore:
 
     async def delete_named(self, name: str) -> None:
         """A missing object is already deleted, not an error."""
-        key = _named_key(name)
-        try:
-            await self._client.delete_async(key)
-        except FileNotFoundError:
-            return
-        except Exception as exc:  # noqa: BLE001 - wrap every storage failure; from None keeps keys out
-            raise self._failure(exc) from None
+        await self._delete(_named_key(name))
 
     def _failure(self, exc):
         reason, status = failure_reason(exc), None
