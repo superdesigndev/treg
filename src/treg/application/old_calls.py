@@ -99,6 +99,11 @@ class Scope:
         return cls(caller.org_id, caller.org.created_at, caller.membership.pinned_tags, end_user)
 
 
+def _columns(request_text: bool) -> tuple[str, ...]:
+    """What is read of a call. What was asked only where a caller wants it and the table there has it."""
+    return (*COLUMNS, "request_text") if request_text and get_settings().old_calls_request_text else COLUMNS
+
+
 def line() -> datetime | None:
     """The moment that splits the two sources: a call made at or after it is read from this database
     only, an earlier one from ClickHouse only. None when no ClickHouse is configured."""
@@ -145,11 +150,12 @@ async def oldest_by_time(scope: Scope, line: datetime, *, limit: int, since: dat
                        columns=_SEARCHED)
 
 
-async def by_id(scope: Scope, line: datetime, call_id: int) -> CallRecord | None:
-    return next(iter(await _read(scope, line, ["id = {id:Int64}"], {"id": call_id}, order="id", limit=1)), None)
+async def by_id(scope: Scope, line: datetime, call_id: int, *, request_text: bool = False) -> CallRecord | None:
+    return next(iter(await _read(scope, line, ["id = {id:Int64}"], {"id": call_id}, order="id", limit=1,
+                                      columns=_columns(request_text))), None)
 
 
-async def by_ref(scope: Scope, line: datetime, call_ref: str) -> CallRecord | None:
+async def by_ref(scope: Scope, line: datetime, call_ref: str, *, request_text: bool = False) -> CallRecord | None:
     """The call with this reference. Looked for near its ledger entry first, which reads a few days
     instead of the team's history, then everywhere: the entry can be missing, and a settlement can
     come any time after its call."""
@@ -162,7 +168,7 @@ async def by_ref(scope: Scope, line: datetime, call_ref: str) -> CallRecord | No
         windows.insert(0, (entry - _NEAR_LEDGER, min(line, entry + _NEAR_LEDGER)))
     for since, until in windows:
         if found := await _read(scope, until, ["call_ref = {ref:String}"], {"ref": call_ref},
-                                order="id", limit=1, since=since):
+                                order="id", limit=1, since=since, columns=_columns(request_text)):
             return found[0]
     return None
 
@@ -248,7 +254,7 @@ async def _can_be_old(scope: Scope, line: datetime, call_refs: list[str]) -> dic
 
 
 async def children(scope: Scope, line: datetime, parent: CallRecord, since: datetime,
-                   margin: timedelta = timedelta(0)) -> list[CallRecord]:
+                   margin: timedelta = timedelta(0), *, request_text: bool = False) -> list[CallRecord]:
     """The old children of a routed call, by id: the attempts and polls whose reference extends its.
     With `margin`, also one whose row was written that long after the parent's."""
     if not parent.call_ref:
@@ -256,7 +262,8 @@ async def children(scope: Scope, line: datetime, parent: CallRecord, since: date
     return await _read_whole(scope, line, ["startsWith(call_ref, {prefix:String})",
                                            "created_at <= {until:DateTime64(6, 'UTC')}"],
                              {"prefix": f"{parent.call_ref}:", "until": parent.created_at + margin},
-                             since=max(since, parent.created_at - audit.CHILD_ROWS_MAX))
+                             since=max(since, parent.created_at - audit.CHILD_ROWS_MAX),
+                             columns=_columns(request_text))
 
 
 async def upstream_by_day(scope: Scope, line: datetime, *, since: datetime, api_key_id: int | None,
@@ -277,8 +284,9 @@ async def upstream_by_day(scope: Scope, line: datetime, *, since: datetime, api_
 
 
 async def _read_whole(scope: Scope, line: datetime, where: list[str], params: dict, *,
-                      since: datetime | None = None) -> list[CallRecord]:
-    found = await _read(scope, line, where, params, order="id", limit=_MAX_WHOLE + 1, since=since)
+                      since: datetime | None = None,
+                      columns: tuple[str, ...] = COLUMNS) -> list[CallRecord]:
+    found = await _read(scope, line, where, params, order="id", limit=_MAX_WHOLE + 1, since=since, columns=columns)
     if len(found) > _MAX_WHOLE:
         raise OldCallsUnavailable
     return found
