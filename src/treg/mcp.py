@@ -2057,8 +2057,9 @@ def _dead_mcp_key_problem() -> dict:
 
     A static Authorization header written by `treg mcp install` survives `treg login` and session-
     secret rotation. Agents that only see "not signed in" then re-login the CLI and get nowhere.
-    Point them at `treg mcp install --oauth`, which rewrites every managed client to URL-only so the
-    client can authorize itself (Claude Code `/mcp`, Codex `codex mcp login`, Cursor/opencode OAuth).
+    With a live CLI login, `treg mcp install` writes that login's team key over the dead one. Without
+    one, `treg mcp install --oauth` rewrites every managed client to URL-only so the client can
+    authorize itself (Claude Code `/mcp`, Codex `codex mcp login`, Cursor/opencode OAuth).
     A key the user set by hand (dsh's `TREG_TOKEN`, a hand-written entry) is out of the installer's
     reach, so the hint also says to replace it. This hint is the one place the repair is documented.
     """
@@ -2066,9 +2067,13 @@ def _dead_mcp_key_problem() -> dict:
         "error": _DEAD_KEY_ERROR,
         "hint": (
             "Do not retry treg MCP tools in this session. CLI login cannot refresh this live "
-            "connection. Ask the user to re-authenticate and restart the MCP client. "
+            "connection. "
             "This MCP server holds its own saved key, separate from the CLI login, and that key is "
-            "no longer valid. Run `treg update`, then `treg mcp install --oauth` (needs no login), "
+            "no longer valid. If the `treg` CLI is signed in on this machine (`treg balance` works), "
+            "run `treg mcp install`, which saves the key of the CLI's current team for MCP, and ask "
+            "the user to restart the MCP client; no new sign-in is needed. Otherwise ask the user to "
+            "re-authenticate and restart the MCP client: run `treg update`, then "
+            "`treg mcp install --oauth` (needs no login), "
             "restart the agent, then authorize treg in the client (Claude Code: `/mcp`, then "
             "Authenticate; Codex: `codex mcp login treg`; Cursor/opencode: follow the client's "
             "sign-in prompt). If you set this key yourself (for example the `TREG_TOKEN` "

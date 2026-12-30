@@ -868,12 +868,14 @@ are reported with the exact manual step, never written.
   on a 401, and treg returns 200 for a valid header. The key carries its team and needs no second
   header. `curl {BASE}/install.sh | sh -s -- --token <key>` installs, signs in and runs
   `treg mcp install` in one paste.
-- **`treg mcp install --oauth` repairs a dead saved header.** Session-secret rotation,
+- **A dead saved header has two repairs; `_resolve_org` names both.** Session-secret rotation,
   `revoke-tokens` and Default-key rotation kill the bearer written into each agent while the CLI
   recovers with `treg login`, and Claude Code and Codex refuse OAuth fallback while
-  `headers.Authorization` is set. `--oauth` needs no valid token: it rewrites every managed entry to
-  the URL only (Claude without `--header`, JSON without `headers`, Codex without `http_headers`) and
-  says how each client authorizes. MCP recommends this repair for a revoked or invalid key.
+  `headers.Authorization` is set. When the CLI still works, `treg mcp install` (no flag) writes the
+  key of the CLI's current team over the dead one, with no new authorization. When there is no valid
+  login, `treg mcp install --oauth` needs no token: it rewrites every managed entry to the URL only
+  (Claude without `--header`, JSON without `headers`, Codex without `http_headers`) and says how
+  each client authorizes. MCP recommends these repairs for a revoked or invalid key.
   A disabled key needs a team admin to enable it in Team > API Keys. Signing in again leaves
   that key disabled.
 
