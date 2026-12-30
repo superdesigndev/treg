@@ -1,0 +1,38 @@
+provider: letry
+source:
+  docs: https://letry.dev/docs
+  openapi: https://letry.dev/openapi.json
+  curated: 2026-12-29
+pricing_url: https://letry.dev/pricing
+defaults:
+  provenance: {source: docs, source_url: 'https://letry.dev/pricing', checked: '2026-12-29', confidence: documented}
+proposed_capabilities:
+  people.email.write: "Write one sales email to one person, from facts about them and past exchanges"
+proposed_people_data:
+  people.email.write: true
+endpoints:
+  - id: letry.people.email.write
+    added: '2026-12-29'
+    capability: people.email.write
+    scope: any_account
+    method: POST
+    path: /v1/write_email
+    name: "Write a sales email"
+    summary: "Write one sales email to one person (subject and body): a first email, a follow-up or a reply, worked out from the history sent"
+    note: "Returns text only: send the email with your own tool. Nothing from earlier calls is read when `brand` is sent, so send the whole history each time."
+    input:
+      body:
+        brand: {type: object, required: true, note: "who the email speaks for, any fields: name, what it sells, to whom, proof, what it gives for free, who signs; at most 50,000 characters", example: {name: "Tidewell", sells: "staff rota software for clinics", signer: "Ana Ruiz"}}
+        lead: {type: object, required: true, note: "everything known about the person and their company, any fields", example: {name: "Maya Chen", title: "Head of Operations", company: "Northlake Clinics"}}
+        history: {type: array, items: {type: string}, required: false, note: "past exchanges and events with this person, newest last; only the newest 50,000 tokens are read", example: ["2 Dec, Maya: Ask me again in March."]}
+        brief: {type: string, required: false, maxLength: 20000, note: "what this email should achieve, its tone, what to avoid", example: "Book a 15 minute call."}
+        signature: {type: string, required: false, maxLength: 2000, note: "added word for word", example: "Ana Ruiz, Tidewell"}
+    test_request:
+      body:
+        brand: {name: "Tidewell", sells: "staff rota software for clinics", signer: "Ana Ruiz"}
+        lead: {name: "Maya Chen", title: "Head of Operations", company: "Northlake Clinics"}
+        history: ["2 Dec, Maya: Ask me again in March."]
+        brief: "Book a 15 minute call."
+    price: {value: '0.02', currency: USD, per: 1, unit: call, note: "charged only when an email is returned"}
+    settle: {reported: {path: response.charged_before_discount, unit: usd}}
+    docs_url: https://letry.dev/docs/write_email
