@@ -512,6 +512,8 @@ class CallContext:
     answer_copy: Awaitable[Media | None] | None = None
     answer_files_allowed: bool = False
     streaming_free_result: bool = False
+    # The team's setup this call resolves and authorizes with (`team_config.TeamConfig`), when kept.
+    team: Any = None
     target: Any = None
     marketplace: Any = None
     credentials: dict[int, Any] | None = None

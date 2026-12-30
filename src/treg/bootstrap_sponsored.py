@@ -26,7 +26,7 @@ from .config import get_settings
 from .domain.capacity import rate_observe
 from .ids import new_sponsored_call_id
 from .infra import kv, org_endpoint_quota, org_traffic, process_memory, provider_rate, request_cpu
-from .infra.db import DB_BUSY_ERRORS, DB_BUSY_WRAPPERS, log_connection_budget, trim_idle_connections, verify_db
+from .infra.db import DB_BUSY_ERRORS, DB_BUSY_WRAPPERS, announce_process, log_connection_budget, trim_idle_connections, verify_db
 from .infra.loop_stall import start_loop_stall_watch, stop_loop_stall_watch
 from .routers import call as call_routes
 from .routers import sponsored as sponsored_routes
@@ -54,6 +54,7 @@ async def _lifespan(app: FastAPI):
         log = logging.getLogger("treg")
         await verify_db()
         log_connection_budget()
+        announce_process(ROLE)
         if kv.configured() and not await kv.store().ping():
             log.warning("kv configured but unreachable at startup")
         await route_rules_app.warm()

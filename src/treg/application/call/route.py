@@ -170,6 +170,7 @@ from . import suppression_answer
 from . import route_health
 from . import route_rules as route_rules_app
 from . import cost as call_cost
+from .team_config import TeamConfig
 from .intake import _tag_telemetry
 from .resolve import (CAPACITY_RETRY_AFTER_S, CatalogCredentials, QueryValues, _anonymous_offer,
                       _anonymous_refusal, _body_refusal, _host_of, _own_key_providers, catalog_own_target,
@@ -1281,7 +1282,7 @@ def quote_child(cat, ep: dict, adapter, variant, identity: dict | None = None) -
 
 
 async def build_plan(ep: dict, identity_given: dict, caller, options: RouteOptions, *,
-                     probe: bool = False, credentials: CatalogCredentials | None = None,
+                     probe: bool = False, credentials: CatalogCredentials | TeamConfig | None = None,
                      sponsored: tuple[str, ...] | None = None,
                      rule_decision: "RuleDecision | None" = None, route: str | None = None,
                      end_user: bool = False) -> Plan:
@@ -2233,7 +2234,9 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
     await capacity_view.load()
     if get_settings().overflow_mode != "off":
         await overflow_routes_view.load()
-    plan = await build_plan(ep, given, parent.input.caller, options, probe=True,
+    if parent.team is not None:
+        await parent.team.recheck()   # the request body was read since
+    plan = await build_plan(ep, given, parent.input.caller, options, probe=True, credentials=parent.team,
                             sponsored=(sponsored_call.routed_children(ep, sponsored.pins, source=sponsored.source)
                                        if sponsored else None),
                             rule_decision=rule_decision, route=parent.input.route or ep["id"],

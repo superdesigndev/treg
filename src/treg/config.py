@@ -580,6 +580,12 @@ class Settings(BaseSettings):
     # testing it first (`infra.db._test_unless_just_used`). 0 tests on every checkout.
     db_test_idle_s: float = Field(default=0.5, ge=0)
 
+    # Keep each team's tools, credential metadata, pins and deny rules in memory, checked against the
+    # team's version row on every call (multi-tenancy.md, "The team snapshot"). Turn it on only once
+    # every running process, workers and scheduled jobs included, moves the version (alembic 0176 or
+    # later), and off before one that does not runs again: deploy.md, "The team snapshot".
+    team_config_cache: bool = False
+
     # `python -m treg upgrade` on PostgreSQL (docs/context/ops/deploy.md "PostgreSQL lock
     # queueing"). The lock wait stays above PostgreSQL's default `deadlock_timeout` (1 s): that is
     # when a waiting ALTER makes an ordinary autovacuum give up its lock, so a wait of exactly 1 s

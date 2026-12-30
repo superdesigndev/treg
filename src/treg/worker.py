@@ -1121,8 +1121,11 @@ async def _idempotency_prune(args) -> int:
 async def _run_command(args) -> int:
     from . import analytics
     from .infra import kv
+    from .infra.db import announce_process
     from .infra.money_admission_reporting import emit_snapshot
     from .infra.money_trace_runner import money_trace_lifespan
+
+    announce_process("worker")
 
     # In particular, async hold settlement runs here without any web application's lifespan.
     try:
