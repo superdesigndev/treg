@@ -2036,6 +2036,10 @@ class Settings(BaseSettings):
         return frozenset(p.strip().lower() for p in self.oauth_billed_providers.split(",") if p.strip())
 
     @property
+    def otp_retry_first_domains_set(self) -> frozenset[str]:
+        return frozenset(d.strip().lower() for d in self.otp_retry_first_domains.split(",") if d.strip())
+
+    @property
     def end_user_paused_set(self) -> frozenset[str]:
         return frozenset(p.strip().lower() for p in self.end_user_paused_providers.split(",") if p.strip())
 
@@ -2089,6 +2093,9 @@ class Settings(BaseSettings):
     # key is read only with a From; empty = `resend_api_key`, which must be allowed that domain.
     otp_retry_from: str = ""
     otp_retry_resend_api_key: str = ""
+    # Comma-separated recipient domains, matched exactly, whose first code also goes from
+    # `otp_retry_from`. Empty = only a retry does.
+    otp_retry_first_domains: str = ""
     # The owner email of `treg-worker billing autotopup-blocked` (application/autotopup_notice.py):
     # its own From, Reply-To and Resend key. An empty From sends no such email. Resend refuses a key
     # for a domain it is not allowed to send from, so a From outside treg.to needs its own key; the
