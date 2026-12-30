@@ -236,3 +236,49 @@ def test_a_pass_records_counts_and_skill_names_only(box):
     p = event["properties"]
     assert (p["trigger"], p["outcome"], p["skills"], p["installed"], p["failed"]) == ("install", "ok", "treg,recruit", 6, 0)
     assert str(box.m.home) not in json.dumps(p)
+
+
+def test_the_spending_limit_is_written_into_installed_copies_and_stays(box):
+    box.run("skill", "bootstrap", "--skills", "recruit")
+    box.path(".codex").unlink()
+    r = box.run("config", "--ask-above", "0.05")
+    assert r.code == 0 and "treg skill: updated in Claude Code, Cursor" in r.err
+    assert not box.path(".codex").exists() and box.backups() == []
+    assert box.current(".claude", "recruit")
+    box.run("update")
+    box.run("skill", "bootstrap")
+    for agent in AGENTS:
+        text = box.path(agent).read_text()
+        assert "Before any call over $0.05 " in text and "price of $0.05 or less" in text
+    r = box.run("config", "--ask-above", "0.01")
+    assert r.code == 0 and all(box.current(a) for a in AGENTS)
+
+
+def test_the_spending_limit_saves_an_edited_copy_and_installs_nothing(box):
+    r = box.run("config", "--ask-above", "0")
+    assert r.code == 0 and "treg skill" not in r.err and not box.path(".claude").exists()
+    box.run("skill", "bootstrap")
+    assert "Before any call over $0 " in box.path(".claude").read_text()
+    edited = box.path(".claude").read_text() + "my note\n"
+    box.path(".claude").write_text(edited)
+    r = box.run("config", "--ask-above", "0.2")
+    assert r.code == 0 and box.backups() == [edited] and "was saved to" in r.err
+    assert "Before any call over $0.2 " in box.path(".claude").read_text()
+
+
+def test_a_project_copy_keeps_the_default_limit(box):
+    box.run("config", "--ask-above", "0.05")
+    project = box.m.home / "project"
+    project.mkdir()
+    run_in(box.m, [str(box.go_bin)], ["skill", "bootstrap", "--project"], cwd=project)
+    copies = list(project.rglob("treg/SKILL.md"))
+    assert copies and all(p.read_text() == box.carried() for p in copies)
+
+
+def test_the_spending_limit_leaves_a_copy_from_elsewhere_alone(box):
+    store = (ROOT / "plugins" / "clawhub" / "skills" / "treg" / "SKILL.md").read_text()
+    box.path(".claude").parent.mkdir(parents=True)
+    box.path(".claude").write_text(store)
+    r = box.run("config", "--ask-above", "0.05")
+    assert r.code == 0 and "kept your own copy in Claude Code" in r.err
+    assert box.path(".claude").read_text() == store

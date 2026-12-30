@@ -19,9 +19,15 @@ $Dir = if ($env:TREG_INSTALL_DIR) { $env:TREG_INSTALL_DIR } else { Join-Path $en
 $Bin = Join-Path $Dir 'treg.exe'
 
 # Each step is reported to the registry's /cli/events, which forwards it without the address, as the
-# shell installer does: TREG_TELEMETRY=0|false|off or DO_NOT_TRACK=1 turn it off.
-$Telemetry = ($env:TREG_TELEMETRY -notin @('0', 'false', 'off')) -and ($env:DO_NOT_TRACK -ne '1')
+# shell installer does, only when the user already agreed: TREG_TELEMETRY=1|true|on, or
+# `treg config --telemetry on` before a reinstall. TREG_TELEMETRY=0|false|off or DO_NOT_TRACK=1 win.
 $ConfigDir = if ($env:TREG_CONFIG) { Split-Path -Parent $env:TREG_CONFIG } else { Join-Path $env:USERPROFILE '.treg' }
+$ConfigFile = if ($env:TREG_CONFIG) { $env:TREG_CONFIG } else { Join-Path $ConfigDir 'config.json' }
+$Agreed = $env:TREG_TELEMETRY -in @('1', 'true', 'on')
+if (-not $env:TREG_TELEMETRY) {
+  try { $Agreed = (Get-Content -Raw $ConfigFile | ConvertFrom-Json).telemetry -eq $true } catch {}
+}
+$Telemetry = $Agreed -and ($env:DO_NOT_TRACK -ne '1')
 function Get-InstallId {
   $File = Join-Path $ConfigDir 'analytics-id'
   try {

@@ -734,15 +734,6 @@ async def test_weekly_trigger_asks_a_team_once_whatever_the_work(words_at, monke
     assert [w for w in heard if w] == ['SEO in 2 of the last 3 weeks']
 
 
-@pytest.mark.parametrize('audience,header', [('user', 'user'), ('agent', None)])
-async def test_a_campaign_says_who_its_words_are_for(clients, monkeypatch, audience, header):
-    _platform_call(monkeypatch)
-    _campaign_only(monkeypatch, _campaign(audience=audience))
-    response = await clients.get('/call/example.search', headers=TEAM_MCP)
-    assert response.headers['X-Treg-Hint'] == 'custom'
-    assert response.headers.get('X-Treg-Hint-Audience') == header
-
-
 async def test_an_excluded_agent_is_not_asked_and_its_days_do_not_count(words_at, monkeypatch):
     _campaign_only(monkeypatch, _weekly(exclude_agents=['(SDK-']))
     headless = {'X-Treg-Mcp-User-Agent': 'claude-code/2.1.312 (sdk-cli)'}

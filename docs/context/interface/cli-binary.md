@@ -238,11 +238,15 @@ again, on the channel its config names, and never falls back to the Python CLI.
   from the controlling terminal, the auto top-up consent. Without a terminal a pasted-key connect
   needs `--key-stdin` and the consent is no, even for a `y` piped in. No command reads an agent's
   idle pipe.
+- **Settings only the binary has.** `treg config --ask-above <usd>` saves the price above which the
+  agent asks before a call (`ask_above_usd`; bare `treg` prints it) and writes it into the installed
+  treg skill ([skill](skill.md), "Updating installed copies"), and `--telemetry on|off` the
+  consent. `treg config` shows `null` for one the user has not answered. The threshold is guidance the
+  agent follows, not a limit: nothing in the CLI or server refuses a call over it.
 - **Commands only the binary has.** `treg mark` and `treg review --rows`
   ([feedback](../architecture/feedback.md), "Call marks" and "Call reviews"). The binary sends
-  `X-Treg-Hints: review,mark,feedback,notice`. It prints the registry's `X-Treg-Hint-Text` when sent
-  (under `--json`, `_treg.hint_text`), as `user_notice: ...` when `X-Treg-Hint-Audience` is `user`
-  (`_treg.user_notice`), and uses built-in review and feedback lines otherwise.
+  `X-Treg-Hints: review,mark,feedback`. It prints the registry's `X-Treg-Hint-Text` when sent
+  (under `--json`, `_treg.hint_text`) and uses built-in review and feedback lines otherwise.
   The frozen Python CLI sends no declaration and prints its own review and feedback lines.
 - **`treg --skill` (binary only)** prints the registry's current `/skill.md` and writes nothing, for an
   agent with no copy or an old one: an installed copy changes only through the installer, `treg update`
@@ -395,7 +399,7 @@ that a newer skill is ready.
 ## Usage events
 
 The binary records the Python CLI's `cli_command_completed` (same vocabulary and opt-outs, [cli](cli.md)
-"Anonymous CLI analytics"; the command name is the Python handler's, so one command keeps one name)
+"CLI usage data"; the command name is the Python handler's, so one command keeps one name)
 plus `arch` and `channel`. A `usage_error` also names the command it happened in (`in_command`) and
 a word it refused as a subcommand: a Python CLI command this binary lacks, or a program
 `treg <program>` runs there, as that command's name from the fixed table in `app.go`
@@ -421,6 +425,10 @@ Each pass over the agents' skill folders records `cli_skills_synced`: what start
 `updated`, `current`, `kept`, `backed_up` and `failed`. No path is sent. A command that printed the
 newer-skill notice carries `skill_notice: shown`.
 
+Nothing below happens until the user agreed ([cli](cli.md)). While telemetry is off a command deletes
+any queued events, so none recorded before the answer is ever sent; `treg config --telemetry off` also
+deletes `analytics-id`.
+
 At the end of a command the event is appended to `telemetry-queue.jsonl` beside the config; a later
 command sends the queue to its registry's `/cli/events` on a goroutine while it works, through the
 command's own connection pool (one per process, `api.Transport`), so no command waits on analytics
@@ -442,7 +450,7 @@ successful calls are relayed at `TREG_CLI_CALL_EVENT_SAMPLE_PERCENT` (default 10
 `cli_command_completed` in full, each with its `sample_weight`. A registry without a
 PostHog key drops them, so a self-hosted CLI reports nowhere else. `install-bin.sh` and
 `install.ps1` send `cli_install_step` the same way (`started`, then `installed` or `failed` with a
-reason), under the same opt-outs. Each says where the archive came from (`source`: `primary` or
+reason), under the same consent, so a first install reports nothing. Each says where the archive came from (`source`: `primary` or
 `mirror`) and, when the first source failed, why (`detail`: curl's exit code as `curl_<n>`; in
 PowerShell the HTTP status as `http_<n>`, `stalled`, `timeout`, or in snake case the socket error,
 else Windows PowerShell's WebException status or PowerShell 7's HttpRequestError; for a mismatch

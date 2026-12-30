@@ -184,14 +184,12 @@ async def _campaign(context: CallContext, state: AnswerState) -> bool:
     return False
 
 
-def campaign_words(context: CallContext) -> tuple[int, str, bool]:
-    """(variant, text, whether it is written for the person) of the custom invitation `_campaign`
-    chose for this call."""
+def campaign_words(context: CallContext) -> tuple[int, str]:
+    """(variant, text) of the custom invitation `_campaign` chose for this call."""
     campaign_id, host, _ = context.hint_campaign
     campaign = next(c for c in get_settings().hint_campaigns if c.id == campaign_id)
-    variant, text = hints.campaign_text(campaign, host, context.input.caller.org_id, context.call_ref,
-                                        context.hint_campaign_facts)
-    return variant, text, campaign.audience == "user"
+    return hints.campaign_text(campaign, host, context.input.caller.org_id, context.call_ref,
+                               context.hint_campaign_facts)
 
 
 async def _earlier_days(campaign: HintCampaign, org_id: int, capability: str) -> tuple[int, ...]:

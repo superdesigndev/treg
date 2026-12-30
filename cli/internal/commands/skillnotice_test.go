@@ -12,7 +12,8 @@ import (
 	"github.com/superdesigndev/treg/cli/internal/skills"
 )
 
-func noticeEnv(t *testing.T, revision int) (*Env, string) {
+// noticeEnv installs the shipped skills, then has the binary carry a treg skill `ahead` revisions newer.
+func noticeEnv(t *testing.T, ahead int) (*Env, string) {
 	t.Helper()
 	home := t.TempDir()
 	for k, v := range map[string]string{"HOME": home, "USERPROFILE": home, "TREG_CONFIG": filepath.Join(home, ".treg", "config.json"),
@@ -30,7 +31,7 @@ func noticeEnv(t *testing.T, revision int) (*Env, string) {
 	carried := carriedSkills
 	carriedSkills = func() []skills.Skill {
 		main := skills.Main()
-		main.Revision = revision
+		main.Revision += ahead
 		return append(skills.Optional(), main)
 	}
 	t.Cleanup(func() { carriedSkills = carried })
@@ -53,7 +54,7 @@ func noticeFrom(t *testing.T, e *Env, command string) string {
 }
 
 func TestSkillNoticeOnceAWeek(t *testing.T) {
-	e, _ := noticeEnv(t, 2)
+	e, _ := noticeEnv(t, 1)
 	if got := noticeFrom(t, e, "treg call"); got != "" {
 		t.Errorf("a command that prints JSON said %q", got)
 	}
@@ -74,26 +75,26 @@ func TestSkillNoticeOnceAWeek(t *testing.T) {
 
 func TestNoSkillNotice(t *testing.T) {
 	for name, tc := range map[string]struct {
-		revision int
-		change   func(e *Env, path string) error
+		ahead  int
+		change func(e *Env, path string) error
 	}{
-		"same revision": {1, func(*Env, string) error { return nil }},
-		"json":          {2, func(e *Env, _ string) error { e.JSON = true; return nil }},
-		"turned off": {2, func(e *Env, _ string) error {
+		"same revision": {0, func(*Env, string) error { return nil }},
+		"json":          {1, func(e *Env, _ string) error { e.JSON = true; return nil }},
+		"turned off": {1, func(e *Env, _ string) error {
 			err := os.WriteFile(config.Path(), []byte(`{"skill_notice": false}`), 0o600)
 			e.Cfg = config.Load()
 			return err
 		}},
-		"updated": {2, func(_ *Env, path string) error {
+		"updated": {1, func(_ *Env, path string) error {
 			raw, err := os.ReadFile(path)
 			if err != nil {
 				return err
 			}
-			text := strings.Replace(string(raw), "\n---", "\nmetadata:\n  revision: 2\n---", 1)
+			text := strings.Replace(string(raw), "revision: ", "revision: 9", 1)
 			return os.WriteFile(path, []byte(text), 0o600)
 		}},
-		"removed by the user": {2, func(_ *Env, path string) error { return os.Remove(path) }},
-		"someone else's": {2, func(_ *Env, path string) error {
+		"removed by the user": {1, func(_ *Env, path string) error { return os.Remove(path) }},
+		"someone else's": {1, func(_ *Env, path string) error {
 			if err := os.Remove(skillLedgerPath()); err != nil {
 				return err
 			}
@@ -101,7 +102,7 @@ func TestNoSkillNotice(t *testing.T) {
 		}},
 	} {
 		t.Run(name, func(t *testing.T) {
-			e, path := noticeEnv(t, tc.revision)
+			e, path := noticeEnv(t, tc.ahead)
 			if err := tc.change(e, path); err != nil {
 				t.Fatal(err)
 			}

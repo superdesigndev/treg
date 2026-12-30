@@ -64,12 +64,13 @@ provider call, run `catalog_get` with `endpoint_id: "treg.web.search"`.
 Calls on your own tools are free of treg charges, except X connections on treg's own X app, where
 X bills per call.
 
-- **Agree on a budget before the first paid call of a task.** Tell the human which tool you plan
-  to use, its fixed price, billing unit or cap, and the expected total. Wait for agreement.
-  Tell the human the price or cap before any call over $0.01 or a batch loop.
+- For a single call with a clear price of $0.01 or less, call at the listed price and report what it
+  cost.
+- Before any call over $0.01 or a batch loop, tell the human the price or cap and wait for a yes. For a
+  batch loop, agree on the total once. If they name another amount than $0.01, use theirs.
 - Cap each metered call with `max_cost_usd` or `X-Treg-Route-Max-Cost`. Track the running `cost_usd`,
   counting each charge once. Check one or two sample calls before a bulk loop and ask before
-  exceeding the agreed budget.
+  exceeding the agreed total.
 - Get explicit approval before any write call that changes provider state. Tell the human what
   it will change.
 - Never attempt to add funds. On `insufficient_balance` or `funds_required`, check `balance` and

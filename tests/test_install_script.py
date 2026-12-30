@@ -1,4 +1,4 @@
-"""install.sh's anonymous install telemetry, run as a real shell script against stand-in installers.
+"""install.sh's install telemetry, run as a real shell script against stand-in installers.
 
 The script is fetched from the route so the templating is part of what runs. Stand-in `uv`, `treg`
 and `curl` live in a PATH that holds nothing else but the POSIX tools the script uses, so a host's
@@ -87,7 +87,7 @@ def _run(script: str, tmp_path: Path, bin_dir: Path, **env: str) -> tuple[int, l
         env={"PATH": str(bin_dir), "HOME": str(tmp_path / "home"), "CURL_LOG": str(log),
              "FAKE_TREG_SRC": str(tmp_path / "treg-src"), "TREG_BIN_DIR": str(bin_dir),
              "FAKE_BIN_INSTALLER": str(tmp_path / "bin-installer"), "RUN_LOG": str(tmp_path / "run.log"),
-             "TREG_FAKE_VERSION": "9.9.9", **env})
+             "TREG_FAKE_VERSION": "9.9.9", "TREG_TELEMETRY": "1", **env})
     events = [json.loads(line) for line in log.read_text().splitlines()] if log.exists() else []
     return result.returncode, events
 
@@ -146,12 +146,21 @@ async def test_no_installer_reports_why(clients: AsyncClient, posthog_on, tmp_pa
     assert events[-1]["properties"]["reason"] == "no_installer"
 
 
-@pytest.mark.parametrize("opt_out", [{"DO_NOT_TRACK": "1"}, {"TREG_TELEMETRY": "OFF"}])
-async def test_opting_out_sends_nothing_and_writes_no_id(clients: AsyncClient, posthog_on, tmp_path, opt_out):
+@pytest.mark.parametrize("opt_out", [{"DO_NOT_TRACK": "1"}, {"TREG_TELEMETRY": "OFF"}, {"TREG_TELEMETRY": ""}])
+async def test_without_consent_an_install_sends_nothing_and_writes_no_id(clients: AsyncClient, posthog_on, tmp_path, opt_out):
     script = (await clients.get("/install.sh")).text
     code, events = _run(script, tmp_path, _bin(tmp_path, uv_exit=0), **opt_out)
     assert code == 0 and events == []
     assert not (tmp_path / "home" / ".treg" / "analytics-id").exists()
+
+
+@pytest.mark.parametrize(("saved", "steps"), [("true", ["started", "installed"]), ("false", [])])
+async def test_a_reinstall_follows_the_saved_answer(clients: AsyncClient, posthog_on, tmp_path, saved, steps):
+    (tmp_path / "home" / ".treg").mkdir(parents=True)
+    (tmp_path / "home" / ".treg" / "config.json").write_text('{\n  "telemetry": %s\n}\n' % saved)
+    script = (await clients.get("/install.sh")).text
+    _, events = _run(script, tmp_path, _bin(tmp_path, uv_exit=0), TREG_TELEMETRY="")
+    assert [e["properties"]["install_step"] for e in events] == steps
 
 
 async def test_the_cli_reads_the_id_the_installer_wrote(clients: AsyncClient, posthog_on, tmp_path):

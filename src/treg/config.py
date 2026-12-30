@@ -77,7 +77,6 @@ class HintCampaign(BaseModel):
     window_days: int = Field(default=30, ge=1, le=90)
     require_answer: bool = False
     exclude_agents: tuple[str, ...] = ()
-    audience: Literal["agent", "user"] = "agent"
 
     @model_validator(mode="after")
     def _repeat_facts(self) -> "HintCampaign":

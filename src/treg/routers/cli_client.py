@@ -1,5 +1,5 @@
 """What the binary CLI asks the registry about itself: where its releases are (`/cli/latest`,
-decided by `application/cli_releases.py`) and where its anonymous usage events go (`/cli/events`).
+decided by `application/cli_releases.py`) and where its usage events go (`/cli/events`).
 
 Usage events carry no token and no identity: the relay accepts a fixed vocabulary per event, drops
 anything else, forwards without the caller's address (no geolocation) and limits each address.
@@ -177,7 +177,7 @@ def _clean(raw: Any) -> tuple[str, str, dict, str, str | None] | None:
 
 @app.post("/cli/events", status_code=204)
 async def cli_events(request: Request) -> Response:
-    """Anonymous CLI usage, batched by the CLI. Always 204 for a well-formed request: an event the
+    """CLI usage, once the user agreed, batched by the CLI. Always 204 for a well-formed request: an event the
     vocabulary does not know is dropped, never reported back."""
     if not _admit(client_ip.of(request)):
         raise HTTPException(status_code=429, detail="too many telemetry requests")

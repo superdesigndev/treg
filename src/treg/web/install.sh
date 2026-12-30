@@ -51,14 +51,13 @@ SRC="tools-registry[proxy]"
 # (or downloading) a compatible Python. With the constraint, uv fetches one if none is installed.
 PYREQ=">=3.12,<3.14"
 
-# Anonymous install telemetry, the CLI's own rules (docs/context/interface/cli.md): only a registry
-# that sets a PostHog key sends, TREG_TELEMETRY=0|false|off or DO_NOT_TRACK=1 turn it off, and a
+# Install telemetry, the CLI's own rules (docs/context/interface/cli.md): only a registry that sets a
+# PostHog key sends, and only when the user already agreed (TREG_TELEMETRY=1|true|on, or `"telemetry":
+# true` in the config of an earlier install). TREG_TELEMETRY=0|false|off or DO_NOT_TRACK=1 win, and a
 # failed send never changes the install. The id is the CLI's `analytics-id`, written here when it is
 # missing, so a later command joins the install that produced it.
 PH_KEY="{POSTHOG_KEY}"
 PH_HOST="{POSTHOG_HOST}"
-case "$(printf '%s' "${TREG_TELEMETRY:-}" | tr '[:upper:]' '[:lower:]')" in 0|false|off) PH_KEY="" ;; esac
-[ "${DO_NOT_TRACK:-}" = "1" ] && PH_KEY=""
 BINARY_PERCENT="{BINARY_PERCENT}"
 MIGRATE_PERCENT="{MIGRATE_PERCENT}"
 CHANNEL=stable
@@ -86,6 +85,9 @@ config_file() {
     *) printf '%s' "$TREG_CONFIG" ;;
   esac
 }
+case "$(printf '%s' "${TREG_TELEMETRY:-}" | tr '[:upper:]' '[:lower:]')" in 1|true|on) ;; 0|false|off) PH_KEY="" ;;
+  *) grep -qE '"telemetry": *true' "$(config_file)" 2>/dev/null || PH_KEY="" ;; esac
+[ "${DO_NOT_TRACK:-}" = "1" ] && PH_KEY=""
 install_id() {
   dir=$(dirname "$(config_file)")
   file="$dir/analytics-id"

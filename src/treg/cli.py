@@ -109,6 +109,12 @@ def _save_config(cfg: dict) -> None:
     if "_org_once" in cfg:
         kept = cfg.pop("_org_once")
         cfg = {**cfg, **kept}
+    # The binary CLI shares this file: keep the settings only it knows.
+    try:
+        saved = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
+        cfg = {**{k: v for k, v in saved.items() if k not in ("orgs", "admin_token")}, **cfg}
+    except (OSError, ValueError, AttributeError):
+        pass
     CONFIG_PATH.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     # Write-then-rename so an interrupted save (kill / full disk) can't leave a truncated,
     # unparseable config that bricks every subsequent command.
@@ -303,7 +309,7 @@ def _registry_url(cfg: dict) -> str:
 def _client(cfg: dict, *, auth: bool = True) -> httpx.Client:
     headers = {"ngrok-skip-browser-warning": "1", "X-Treg-Client": _detect_runtime(),
                "X-Treg-Client-Version": cli_version(), "X-Treg-Key-Protocol": "1"}
-    if cli_analytics.enabled():
+    if cli_analytics.enabled(CONFIG_PATH):
         session = cli_session.current(CONFIG_PATH)
         headers |= {"X-Treg-Session": session.id, "X-Treg-Agent": session.agent}
     # TREG_TOKEN (+ optional TREG_ORG) beats the config file: per-PROCESS identity, so each coding

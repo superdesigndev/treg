@@ -21,9 +21,8 @@ is your Gateway.
 
 ## What the agent does
 
-The bundled `treg` skill tells the agent to search the catalog by the job, read the price, agree a
-budget with you before the first paid call of a task, and send feedback or reviews to treg only when
-you ask. Package scanning does not certify the remote service or complete OAuth consent.
+The bundled `treg` skill tells the agent to search the catalog by the job, read the price, ask you
+before any call over $0.01 or a batch loop, and send feedback or reviews to treg only when you ask. Package scanning does not certify the remote service or complete OAuth consent.
 
 - Catalog and prices: https://treg.to/catalog
 - Privacy: https://treg.to/privacy
