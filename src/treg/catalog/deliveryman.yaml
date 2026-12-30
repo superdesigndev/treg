@@ -1,0 +1,27 @@
+provider: deliveryman
+source:
+  docs: https://docs.deliveryman.ai/introduction
+  openapi: null
+  curated: 2026-12-22
+limits: "Verify Email: 20 requests a minute per account, across all of its keys. Over it, 429 with a Retry-After header."
+pricing_url: https://deliveryman.ai/pricing/
+endpoints:
+  - id: deliveryman.people.email.verify
+    added: '2026-12-22'
+    capability: people.email.verify
+    domain: contacts
+    scope: any_account
+    method: POST
+    path: /api/v2/verify-email/
+    name: "Verify an email address"
+    summary: "Check whether an email address exists and accepts mail, with catch-all, disposable, full-inbox and webmail flags"
+    note: "On a catch-all domain `deliverable` is true for every address, even one that does not exist: read `status`, which says `catchall`. The check talks to the recipient's mail server, so allow up to 60 seconds."
+    input:
+      body:
+        email: {type: string, required: true, note: "one address; a malformed one gets a 400", example: "support@deliveryman.ai"}
+    test_request:
+      body: {email: "support@deliveryman.ai"}
+    price: {value: '0', currency: USD, unit: call, note: "unlimited on every paid plan (from $49 a month); uses no email credits"}
+    platform_blocked: "Deliveryman AI sells flat monthly plans with no per-call price; connect your own Deliveryman AI key."
+    provenance: {source: docs, source_url: 'https://deliveryman.ai/pricing/', checked: '2026-12-22', confidence: documented}
+    docs_url: https://docs.deliveryman.ai/api-reference/email-verification/verify-email
