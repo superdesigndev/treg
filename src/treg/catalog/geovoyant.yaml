@@ -79,8 +79,7 @@ endpoints:
       queryParams:
         rights: {type: string, required: false, note: "Comma-separated source rights labels.", example: cleared}
     test_request: {queryParams: {rights: cleared}}
-    price: {value: '10', currency: credit, unit: call, note: "Free with your own Geovoyant key."}
-    settle: {reported: {header: x-geovoyant-charged-credits, unit: credit, missing: 0, ok_only: true}}
+    price: {value: '0', currency: USD, unit: call}
     docs_url: https://docs.geovoyant.com/build-with-parcels
 
   - id: geovoyant.places.site.report
