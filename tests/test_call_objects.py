@@ -6,13 +6,14 @@ from __future__ import annotations
 import asyncio
 import json
 import time
+import weakref
 from datetime import timedelta
 
 import pytest
 from sqlalchemy import select, update
 
 from treg import archive
-from treg.application import call_objects, review_answers
+from treg.application import arena_insights, call_objects, evidence_retention, review_answers
 from treg.application.call import suppression
 from treg.call_frames import MAX_ANSWER_BYTES, Body, Frame, pack
 from treg.config import get_settings
@@ -391,3 +392,64 @@ async def test_a_review_is_judged_by_the_object_and_waits_while_there_is_none(cl
     answer = await review_answers.answer_of(review)
     assert answer.state == "read" and answer.found["response"]["body_text"] == ANSWER.decode()
     assert answer.found["request"]["body_text"] == '{"q":1}'
+
+
+async def test_evidence_comes_from_the_object_or_the_tables_never_from_the_other(clients, org, bucket):
+    refs = {n: f"{n}" * 32 for n in "abcde"}
+    await in_old_tables()
+    await add(*(row(org, ref, request_text=None if n == "e" else MARKER) for n, ref in refs.items()))
+    left_out = {"a": {}, "b": {"answer": Body.omitted(ANSWER)}, "c": {"request": Body.omitted(b"{}")}}
+    for n, parts in left_out.items():
+        bucket.objects[call_name(org, refs[n])] = pack(frame(org, refs[n], **parts))
+    async with session_maker() as db:
+        records = (await db.execute(select(CallRecord).where(CallRecord.org_id == org))).scalars().all()
+    found = await arena_insights._evidence(records)
+    named = {r.call_ref[0]: found.get(r.id) for r in records}
+    asked = ({"q": MARKER}, {"q": 1})
+    assert named == {"a": (*asked, json.loads(ANSWER)), "b": (*asked, None), "c": None, "d": None,
+                     "e": ({}, {}, json.loads(ANSWER))}
+
+
+@pytest.mark.parametrize("marker", [MARKER, None], ids=["object", "tables"])
+async def test_a_call_erased_after_the_batch_was_read_gives_no_evidence(clients, org, bucket, marker):
+    """Another call's copy of the same question and answer is still in the tables."""
+    await in_old_tables()
+    await add(row(org, request_text=marker))
+    bucket.objects[call_name(org, REF)] = pack(frame(org))
+    async with session_maker() as db:
+        records = (await db.execute(select(CallRecord).where(CallRecord.org_id == org))).scalars().all()
+        db.expunge_all()
+    assert len(await arena_insights._evidence(records)) == 1
+    async with session_maker() as db:
+        await evidence_retention.erase_for_calls(db, org, evidence=[], unlink=[REF], trim=[REF])
+        await db.commit()
+    assert await arena_insights._evidence(records) == {}
+
+
+async def test_a_batch_does_not_hold_the_frames_it_has_read(clients, org, bucket, monkeypatch):
+    refs = [f"{n:032x}" for n in range(1, 41)]
+    await add(*(row(org, ref) for ref in refs))
+    bucket.objects |= {call_name(org, ref): pack(frame(org, ref)) for ref in refs}
+    held, most = [], 0
+
+    async def watched(*args, real=call_objects.read, **kwargs):
+        nonlocal most
+        found = await real(*args, **kwargs)
+        held.append(weakref.ref(found))
+        most = max(most, sum(frame() is not None for frame in held))
+        return found
+    monkeypatch.setattr(call_objects, "read", watched)
+    async with session_maker() as db:
+        records = (await db.execute(select(CallRecord).where(CallRecord.org_id == org))).scalars().all()
+    assert len(await arena_insights._evidence(records)) == 40 and most <= 9
+
+
+async def test_unreachable_storage_leaves_the_other_evidence(clients, org, bucket):
+    async def fail():
+        raise ObjectStoreError("timeout")
+    bucket.before = fail
+    await in_old_tables()
+    await add(row(org), row(org, "e" * 32, request_text=None))
+    async with session_maker() as db:
+        records = (await db.execute(select(CallRecord).where(CallRecord.org_id == org))).scalars().all()
+    assert [json.loads(ANSWER)] == [answer for _, _, answer in (await arena_insights._evidence(records)).values()]

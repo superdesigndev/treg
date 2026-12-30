@@ -780,6 +780,9 @@ somebody gave.
   answer, `expired` when it is nowhere, and `hash-only` when the answer was left out of the frame.
 - **The review judge** (`review_answers.answer_of`) treats a call it cannot find as unreadable now, and
   tries again later.
+- **The shadow run's evidence** (`arena_insights._evidence`) leaves out a call whose object or question
+  it cannot read. It reads each row again first: one erased since the batch was read is left out, since
+  its old hashes could lead to another call's copy. `_evidence_pointers` alone knows only the archive's tables.
 - **The bucket is opened whenever one is configured**, whatever the archive's switches say, so a call
   stays readable after its endpoint went back to the old way.
 
