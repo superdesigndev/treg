@@ -1009,11 +1009,11 @@ async def _platform_call(clients, monkeypatch, endpoint, body, answer, status=20
 
 
 @pytest.mark.parametrize(("endpoint", "body", "answer", "charged"), [
-    ("theirstack.jobs.search", {"limit": 2, "posted_at_max_age_days": 30}, {"data": [{}, {}]}, 40_000),
-    ("theirstack.companies.search", {"limit": 1, "company_domain_or": ["a.com"]}, {"data": [{}]}, 60_000),
+    ("theirstack.jobs.search", {"limit": 2, "posted_at_max_age_days": 30}, {"data": [{}, {}]}, 18_000),
+    ("theirstack.companies.search", {"limit": 1, "company_domain_or": ["a.com"]}, {"data": [{}]}, 27_000),
     ("theirstack.companies.search", {"limit": 1, "company_domain_or": ["a.com"]}, {"data": []}, 0),
-    ("theirstack.jobs.search", {"limit": 2, "posted_at_max_age_days": 30}, {"data": {}}, 40_000),
-    ("theirstack.companies.technologies", {"company_domain": "a.com"}, {"data": [{}, {}]}, 60_000),
+    ("theirstack.jobs.search", {"limit": 2, "posted_at_max_age_days": 30}, {"data": {}}, 18_000),
+    ("theirstack.companies.technologies", {"company_domain": "a.com"}, {"data": [{}, {}]}, 27_000),
     ("theirstack.companies.buying_intents", {"company_domain": "a.com"}, {"data": []}, 0),
 ])
 async def test_theirstack_settles_returned_rows_or_one_company_lookup(
