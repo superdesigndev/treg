@@ -214,9 +214,9 @@ on treg's own platform key and to routed calls; sampled calls print an invitatio
 Own-key catalog calls can still be reviewed uninvited. When the result was partly or not useful,
 `--rows 2/email:wrong,5:missing` names the 0-based rows you found wrong (binary CLI). `not_sure` is
 fine when you cannot tell. For the optional reason, the registry trims whitespace, rejects blank
-text and keeps up to 200 characters. Omit private data and raw payloads. Use `feedback` for anything
-confusing or wrong, then keep going with the task. The receipt contains `review_id` and `status`
-(`received` or `already_reviewed`).
+text and keeps up to 200 characters. Omit private data and raw payloads. If treg itself
+got in the way, ask the user whether to send `feedback`, then keep going with the task. The receipt
+contains `review_id` and `status` (`received` or `already_reviewed`).
 If the call record is not written yet, retry shortly with the same call ID.
 
 ## Mark a result you checked

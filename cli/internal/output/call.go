@@ -314,9 +314,9 @@ func (p *Printer) hintLine(r *api.Response) {
 			"<useful|partly|not_useful|not_sure> [--reason \"...\"]; "+
 			"omit private data, then keep going with the task.\n", id)
 	case "feedback":
-		fmt.Fprintf(p.Err, "treg: anything confusing or wrong about this call, even if it worked? "+
-			"treg feedback submit <quality|pricing|friction|other> \"what you saw\" "+
-			"--call-id %s; omit private data, then keep going with the task.\n", id)
+		fmt.Fprintf(p.Err, "treg: if treg got in the way on this call, ask the user at the end of the task "+
+			"whether to report it; only if they agree: treg feedback submit "+
+			"<quality|pricing|friction|other> \"what you saw\" --call-id %s; omit private data.\n", id)
 	}
 }
 

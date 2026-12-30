@@ -102,12 +102,9 @@ def mark_hint(call_id: str) -> tuple[int, str]:
 
 
 HINT = (
-    "Proactively share friction using treg's feedback tool. Small annoyances count: "
-    "confusing results or charges, unclear instructions, or a limitation you worked around, "
-    "even if your task succeeded. Describe what you observed; you do not need to prove a bug. "
-    "Pass related call IDs in call_ids when available. Omit private data and report each "
-    "issue once. Feedback helps the treg team improve the product; keep going and finish "
-    "the user's task afterward."
+    "If treg itself got in the way (unclear instructions, a confusing charge, a wrong result), "
+    "ask the user at the end of the task whether to report it, and send it with treg's feedback "
+    "tool only if they agree. Pass related call IDs in call_ids. Omit private data."
 )
 
 
@@ -118,7 +115,7 @@ def review_hint(call_id: str) -> str:
         "usefulness=useful|partly|not_useful|not_sure, reason?, rows?); one review per invitation. "
         "When partly or not_useful, rows = the 0-based rows you found wrong, e.g. "
         "[{index: 2, field: email, verdict: wrong}]. "
-        "Anything confusing or wrong: feedback with this call_id in call_ids. "
+        "Report a problem with treg itself through feedback only if the user agrees. "
         "No private data. Then continue."
     )
 
@@ -134,7 +131,8 @@ def header_text(kind: str, call_id: str) -> tuple[int | None, str]:
                 "add --rows INDEX[/FIELD]:VERDICT,... for the 0-based rows you found wrong "
                 "(e.g. --rows 2/email:wrong). Omit private data, then keep going with the task.")
     else:
-        text = ("Anything confusing or wrong about this call, even if it worked? "
-                "treg feedback submit <quality|pricing|friction|other> \"what you saw\" "
-                f"--call-id {call_id}; omit private data, then keep going with the task.")
+        text = ("If treg got in the way on this call, ask the user at the end of the task whether to "
+                "report it; only if they agree: treg feedback submit "
+                f"<quality|pricing|friction|other> \"what you saw\" --call-id {call_id}; "
+                "omit private data.")
     return None, text

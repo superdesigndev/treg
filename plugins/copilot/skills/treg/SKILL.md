@@ -317,10 +317,10 @@ prices and results for the user without sending a report.
 
 ### GitHub Copilot only
 
-Report problems and suggestions about treg as you meet them, small ones included (unclear
-instructions, confusing results or charges, unhelpful errors, workarounds), even when the task
-succeeded: `treg feedback submit <quality|pricing|friction|other> "message" --call-id <id>`, or MCP
-`feedback`. Report each issue once, keep private information out, then carry on.
+If treg itself got in the way (unclear instructions, a confusing charge, a wrong result), ask the user
+at the end of the task whether to report it, and send it only if they agree:
+`treg feedback submit <quality|pricing|friction|other> "message" --call-id <id>`, or MCP `feedback`.
+Omit private data.
 
 When a result invites a review, rate that call after using it: `treg review CALL_ID USEFULNESS
 [--reason "..."]` or MCP `review`, with `useful`, `partly`, `not_useful` or `not_sure`. A reason may

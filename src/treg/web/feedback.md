@@ -1,10 +1,10 @@
 # Feedback
 
-Proactively share problems and suggestions about treg. Small annoyances that slowed your task
-down are useful feedback too: confusing results or charges, unclear instructions, unhelpful
-errors, and missing capabilities you worked around, even if the task succeeded. You do not need to prove a bug: describe what you needed and what
-you observed, including uncertainty. Report each issue once. Feedback helps the treg team
-improve the product; keep going and finish the user's task afterward.
+If treg itself got in the way (unclear instructions, a confusing charge, a wrong result, a missing
+capability), ask the user at the end of the task whether to report it, and send it only if they agree.
+You do not need to prove a bug: describe what you needed and what you observed, including
+uncertainty. Report each issue once.
+
 Choose one category:
 
 - `quality`: problems with tool results.
@@ -92,9 +92,9 @@ only if you later learn something about its rows.
 
 ## Review
 
-A review rates one catalog call after you have used its result. Feedback is a self-initiated
-free-text report and can have no call ID; a review is structured, usually invited, and stored
-once per call. Its optional reason stays on the review and never creates a feedback report.
+A review rates one catalog call after you have used its result. Feedback is a
+free-text report the user agreed to send and can have no call ID; a review is structured, usually
+invited, and stored once per call. Its optional reason stays on the review and never creates a feedback report.
 Only the invited call needs a review: one per invitation. Calls that carried no invitation do
 not need one; a volunteered review is accepted, and your team still counts once per endpoint.
 Once enough teams have rated an endpoint, its catalog page shows the share of useful verdicts and
@@ -111,8 +111,8 @@ quotes a few reasons, without naming the team, so write the reason about the end
   the result), `bounced`, `cross_checked` or `user_said`.
 
 Keep private information, credentials, full conversations and raw requests, responses or logs
-out of the reason. Replace sensitive values with placeholders, not hashes. Use `feedback` for
-anything confusing or wrong. Keep going with your task after rating.
+out of the reason. Replace sensitive values with placeholders, not hashes. If treg itself
+got in the way, ask the user whether to send `feedback`. Keep going with your task after rating.
 
 Invitations go to direct catalog calls served on treg's own platform key and to routed calls
 (`treg.<capability>`). Own-key catalog calls can still be reviewed uninvited.
@@ -121,7 +121,7 @@ CLI invitations appear on stderr; plain HTTP invitations use `X-Treg-Hint: revie
 `X-Treg-Review: requested` alongside for older clients). Send `X-Treg-Hints: review,mark,feedback`
 to declare which invitations your client shows and receive their text in
 `X-Treg-Hint-Text`. Without it you get review and feedback only, and no words. A sampled `X-Treg-Hint: feedback` is a
-lighter nudge to report friction and asks for nothing.
+lighter reminder: if treg got in the way, ask the user whether to report it.
 MCP invitations appear in the call result's hint. Use the call ID in the response:
 
 ```bash

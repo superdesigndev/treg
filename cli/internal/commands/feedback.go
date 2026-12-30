@@ -19,16 +19,14 @@ import (
 
 var feedbackCategories = []string{"quality", "pricing", "friction", "other"}
 
-const feedbackDescription = "Proactively share problems and suggestions about treg. Small annoyances that slowed " +
-	"your task down are useful feedback too: confusing results or charges, unclear " +
-	"instructions, unhelpful errors, or missing capabilities you worked around. " +
-	"Report these even if the task succeeded. " +
+const feedbackDescription = "Report a problem or suggestion about treg to the treg team, only after the user agrees. " +
+	"If treg itself got in the way (unclear instructions, a confusing charge, a wrong result, a " +
+	"missing capability), ask the user at the end of the task whether to report it. " +
 	"Describe what you needed and what you observed; you do not need to prove a bug. " +
 	"Categories: quality (tool results), pricing (charges or prices), friction (using treg), " +
 	"other (requests or suggestions). Pass related call IDs in call_ids (CLI: --call-id), " +
 	"not only in message. References are optional. Omit private information, credentials, " +
-	"and raw requests, responses or logs. Report each issue once. Feedback goes to the treg " +
-	"team to improve the product; it does not complete the user's task. Keep going afterward."
+	"and raw requests, responses or logs. Report each issue once."
 
 const feedbackFields = "\n\nSubmission fields:\n" +
 	"  category       Required: quality (results), pricing (charges/prices),\n" +

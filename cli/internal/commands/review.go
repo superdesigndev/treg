@@ -15,8 +15,9 @@ var reviewUsefulness = []string{"useful", "partly", "not_useful", "not_sure"}
 
 const reviewDescription = "Rate a catalog call after you have used its result; not_sure is fine when you cannot tell. " +
 	"The reason may be quoted on the endpoint's catalog page without naming your team, so write " +
-	"about the endpoint. Use feedback for anything confusing or wrong, omit private information, " +
-	"credentials and raw requests, responses or logs, and keep going with the task afterward. " +
+	"about the endpoint. If treg itself got in the way, ask the user whether to send feedback. Omit " +
+	"private information, credentials and raw requests, responses or logs, and keep going with the " +
+	"task afterward. " +
 	"When it was partly or not useful, add --rows with the 0-based rows you found wrong, e.g. " +
 	"--rows 2/email:wrong,5:missing (INDEX[/FIELD]:VERDICT; FIELD:VERDICT or VERDICT alone for the " +
 	"whole result). Only rows you looked at."
