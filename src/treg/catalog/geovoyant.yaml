@@ -37,7 +37,7 @@ endpoints:
     note: "Check outcome and match_method before selecting a lot. Missing zoning means unknown. Preserve source attribution and credit Geovoyant on Free."
     input:
       queryParams:
-        q: {type: string, required: false, note: "US street address, APN with county and state, or latitude and longitude. Omit when using lat and lon.", example: "APN 0787001, San Francisco County, CA"}
+        q: {type: string, required: false, minLength: 1, maxLength: 300, note: "US street address, APN with county and state, or latitude and longitude. Omit when using lat and lon.", example: "APN 0787001, San Francisco County, CA"}
         lat: {type: number, required: false, min: -90, max: 90, note: "WGS 84 latitude. Supply with lon instead of q.", example: 37.7793}
         lon: {type: number, required: false, min: -180, max: 180, note: "WGS 84 longitude. Supply with lat.", example: -122.4192}
         q_type: {type: string, required: false, enum: [any, address], example: any}
@@ -82,7 +82,7 @@ endpoints:
     note: "Sources can overlap. The rights summary covers the whole snapshot even when filtered."
     input:
       queryParams:
-        rights: {type: string, required: false, note: "Comma-separated source rights labels.", example: cleared}
+        rights: {type: string, required: false, maxLength: 200, note: "Comma-separated source rights labels.", example: cleared}
     test_request: {queryParams: {rights: cleared}}
     price: {value: '0', currency: USD, unit: call}
     docs_url: https://docs.geovoyant.com/build-with-parcels
@@ -164,7 +164,7 @@ endpoints:
         lat: {type: number, required: true, min: -90, max: 90, note: "WGS 84 latitude.", example: 37.7793}
         lon: {type: number, required: true, min: -180, max: 180, note: "WGS 84 longitude.", example: -122.4192}
         travel_mode: {type: string, enum: [car, bike, foot], required: false, default: car, example: car}
-        durations_s: {type: array, items: {type: integer}, minItems: 1, maxItems: 4, required: true, note: "One to four travel times in seconds, 60 to 7200 each.", example: [900]}
+        durations_s: {type: array, items: {type: integer, min: 60, max: 7200}, minItems: 1, maxItems: 4, required: true, note: "One to four travel times in seconds, 60 to 7200 each.", example: [900]}
     test_request: {body: {lat: 37.7793, lon: -122.4192, durations_s: [900]}}
     price: {value: '2', currency: credit, unit: result, note: "Two credits per delivered travel-time contour."}
     reserve: {entities: {from: body.durations_s.*, max: 4}}
@@ -200,20 +200,31 @@ endpoints:
     path: /v1/sites/screen
     name: "Screen US development sites"
     summary: "Rank parcels in a small US area for housing, industrial, data center or solar and storage projects."
-    note: "Use a box up to 25 square kilometers and 5,000 candidates. The spending cap must cover candidate evaluation before filtering. Review missing criteria and source coverage."
+    note: "Requires Pro or higher. Use a box up to 25 square kilometers and 5,000 candidates. The spending cap must cover candidate evaluation before filtering. Review missing criteria and source coverage."
     body_allowlist: true
     input:
       queryParams:
+        count_only: {type: string, required: false, enum: ['true', 'false'], example: 'true', note: "Set true for a free preview. Read meta.quoted_credits and meta.stats before authorizing a ranked page."}
         max_cost_credits: {type: integer, required: true, min: 1, max: 11250, example: 100, note: "Maximum Geovoyant credits to authorize for this page, including optional buildability."}
         cursor: {type: string, minLength: 1, maxLength: 512, required: false, note: "Continuation token from the preceding page."}
       body:
         bbox: {type: array, items: {type: number}, minItems: 4, maxItems: 4, required: true, note: "West, south, east, north in WGS 84 degrees.", example: [-122.42, 37.779, -122.419, 37.78]}
         project_type: {type: string, enum: [residential, industrial, data_center, solar_bess], required: true, example: residential}
-        limit: {type: integer, min: 1, max: 100, default: 25, required: false, example: 5}
+        limit: {type: integer, min: 1, max: 100, default: 25, required: false, example: 1}
         buildability_top_n: {type: integer, min: 0, max: 25, required: true, example: 0, note: "Choose 0 for ranking alone. Each billable buildability assessment adds 250 credits."}
         missing_data: {type: string, enum: [keep_flagged, exclude], required: false, example: keep_flagged}
-    test_request: {queryParams: {max_cost_credits: 100}, body: {bbox: [-122.42, 37.779, -122.419, 37.78], project_type: residential, limit: 5, buildability_top_n: 0}}
-    price: {value: '1', currency: credit, unit: result, note: "One credit per delivered ranked match plus 250 per billable buildability assessment. Hold the requested credit cap."}
+    test_request: {queryParams: {max_cost_credits: 100}, body: {bbox: [-122.42, 37.779, -122.419, 37.78], project_type: residential, limit: 1, buildability_top_n: 0}}
+    price:
+      currency: credit
+      unit: result
+      note: "Free preview with count_only=true. Otherwise hold the cap and pay one credit per delivered ranked match plus 250 per billable buildability assessment."
+      table:
+        - {when: [{path: query.count_only, op: equals, value: 'true'}], value: '0'}
+      fallback: {value: '1', note: "Ranked results use the requested credit cap."}
+    miss:
+      when:
+        - {path: response.data, op: empty}
+        - {path: response.meta.count_only, op: absent}
     reserve: {rows: {param: query.max_cost_credits, max: 11250}}
     settle: {reported: {header: x-geovoyant-charged-credits, unit: credit, missing: 0, ok_only: true}}
     docs_url: https://api.geovoyant.com/v1/openapi.json
@@ -260,8 +271,8 @@ endpoints:
         destinations: {type: array, items: {type: object, properties: {lat: {type: number, min: -90, max: 90, required: true}, lon: {type: number, min: -180, max: 180, required: true}}}, required: false, minItems: 1, maxItems: 25, note: "Objects with numeric lat and lon.", example: [{lat: 37.795, lon: -122.393}]}
         category: {type: string, required: false, enum: [data_center, dam, hospital, airport, fire_station, school, grocery, fuel, substation], example: hospital}
         radii: {type: array, items: {type: number, min: 50, max: 200000}, required: false, minItems: 1, maxItems: 5, note: "One to five radii from 50 to 200000 meters for counts.", example: [1000, 5000]}
-        limit: {type: integer, min: 1, max: 25, required: false, note: "Nearest results per origin.", example: 3}
-    test_request: {body: {mode: nearest, origins: [{lat: 37.7793, lon: -122.4192}], category: hospital, limit: 3}}
+        limit: {type: integer, min: 1, max: 25, required: false, note: "Nearest results per origin. Omit outside nearest mode.", example: 1}
+    test_request: {body: {mode: nearest, origins: [{lat: 37.7793, lon: -122.4192}], category: hospital, limit: 1}}
     price:
       currency: credit
       unit: result
