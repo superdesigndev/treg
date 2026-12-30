@@ -353,7 +353,7 @@ endpoints:
         maxCrawledPlacesPerSearch: {type: integer, required: false, note: "max businesses per search term, 1-500, counted AFTER filters; default 100", example: 20}
         maxCrawledPlaces: {type: integer, required: false, note: "total businesses across all terms; 0 = no ceiling. You pay per business returned, so set this to cap the bill", example: 100}
         language: {type: string, required: false, note: "result language, e.g. en|es|fr|de|ja|zh-CN|vi; default en", example: "en"}
-        scrapeContacts: {type: boolean, required: false, note: "Set to true to look for emails and social links on each business website. The actor defaults to true. The call template and the Google Maps route set it to false. A site may yield no contacts.", example: true}
+        scrapeContacts: {type: boolean, required: false, note: "Set to true to look for emails and social links on each business website. The actor defaults to true. The call template and the Google Maps route set it to false.", example: true}
         scrapePlaceDetailPage: {type: boolean, required: false, note: "has no effect: every row already carries the full place detail, so leave it out; default false", example: false}
         maxReviews: {type: integer, required: false, note: "reviews to attach per business, 0-500; default 0 (none). A place page holds roughly the first 8", example: 0}
         placeMinimumStars: {type: string, required: false, note: "keep only businesses rated at or above '1'|'2'|'3'|'4'|'4.5'; empty keeps all. Filtered-out places are not returned, not charged", example: ""}
