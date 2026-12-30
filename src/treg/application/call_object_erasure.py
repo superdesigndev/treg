@@ -70,7 +70,9 @@ async def _erase_archive(org_id: int, progress: Callable[[dict], None] | None) -
     if team is None:
         if await opted_out(org_id, session_maker):
             return None     # the team is gone, and its deletion left a cutoff
-        raise NotOptedOut(f"org {org_id} is still in the archive; opt it out first")
+        finished = await _finish(org_id, progress)
+        raise NotOptedOut(f"org {org_id} is still in the archive; opt it out first" + (
+            f" ({finished} calls that an earlier run had left were cleared now, nothing newer)" if finished else ""))
     walked_at = utcnow_naive()
     if (refs := await kept(org_id)) is None:
         return None
@@ -89,7 +91,18 @@ async def _erase_archive(org_id: int, progress: Callable[[dict], None] | None) -
         await call_object_jobs.drop_team(db, org_id)
         await call_object_cutoffs.erase_before(db, org_id, now, again_at=now + call_object_jobs.DELETE_AGAIN_AFTER)
         await db.commit()
-    refs = sorted({*refs, *late})
+    return await _clear_all(org_id, sorted({*refs, *late}), progress)
+
+
+async def _finish(org_id: int, progress: Callable[[dict], None] | None) -> int:
+    """Clear the rows that a run left when it broke off after its cutoff -> how many. A row is made after its
+    call began, and one made after the cutoff for a call from before was written without its request."""
+    async with session_maker() as db:
+        before = await call_object_cutoffs.before(db, org_id)
+    return await _clear_all(org_id, await kept(org_id, until=before) or [], progress) if before else 0
+
+
+async def _clear_all(org_id: int, refs: list[str], progress: Callable[[dict], None] | None) -> int:
     for start in range(0, len(refs), _CLEAR_BATCH):
         await _clear(org_id, refs[start:start + _CLEAR_BATCH])
         if progress:
@@ -110,8 +123,8 @@ def old_calls_not_asked() -> bool:
     return old_calls.line() is not None and not get_settings().old_calls_request_text
 
 
-async def kept(org_id: int) -> list[str] | None:
-    """The team's calls whose row says that they are kept as objects, here and in ClickHouse. None where
+async def kept(org_id: int, *, until: datetime = datetime.max) -> list[str] | None:
+    """The team's calls whose row, made before `until`, says that they are kept as objects, here and in ClickHouse. None where
     there is no bucket and no such call. Raises `Refused` when an erasure could not be complete.
     Object storage is not asked: a registry that keeps no call so may not let it be listed."""
     line = old_calls.line()
@@ -131,17 +144,18 @@ async def kept(org_id: int) -> list[str] | None:
                           f"reads whole, over the {LISTED_MAX} it may take; it needs removals by team and time first; "
                           "nothing was erased")
 
-    while first is not None and first <= last:
+    while first is not None and first <= last and first < until:
         async with session_maker() as db:
             add(set((await db.execute(select(CallRecord.call_ref).where(
-                CallRecord.org_id == org_id, CallRecord.created_at >= first, CallRecord.created_at < first + _WALK,
+                CallRecord.org_id == org_id, CallRecord.created_at >= first,
+                CallRecord.created_at < min(first + _WALK, until),
                 CallRecord.request_text.is_not(None), CallRecord.call_ref != "")
                 .limit(LISTED_MAX + 1 if line is not None else None))).scalars()))
         first += _WALK
         await asyncio.sleep(_PAUSE_S)
     if line is not None and not old_calls_not_asked():
         try:
-            async for more in _kept_in_clickhouse(org_id, line):
+            async for more in _kept_in_clickhouse(org_id, min(line, until)):
                 add(more)
         except old_calls.OldCallsUnavailable:
             raise Refused(call_data_erasure.OLD_CALLS_UNREADABLE) from None

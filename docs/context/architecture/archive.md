@@ -822,7 +822,8 @@ may run at once.
 - **"Erase what you stored of us", and the team stays** (`erase-archive`, `call_object_erasure.erase_archive`): the
   cutoff commits first, so nothing is readable from then on; then the rows are cleared in batches, each call
   listed in `callrecordremoval`; the worker deletes the objects. Opting in again does not remove the cutoff.
-  A run that broke off is started again. The command never says that the objects are gone.
+  A run that broke off is started again; when the team has opted in meanwhile it is still refused, but first
+  clears the rows from before the cutoff that exists. The command never says that the objects are gone.
 - **It refuses before any change** when it could not be complete: calls kept as objects and no bucket here, or
   ClickHouse without `TREG_OLD_CALLS_REQUEST_TEXT`; more than `LISTED_MAX` removals in all where ClickHouse has
   old calls, since its copy reads the whole list each time (so one run at a time there); or a team that opted in or was deleted meanwhile.

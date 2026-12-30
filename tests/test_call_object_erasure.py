@@ -477,3 +477,28 @@ async def test_two_teams_are_not_erased_at_once_where_removals_are_counted(clien
     assert await call_object_erasure.erase_archive(team) == 1 and len(second) == 1
     monkeypatch.setattr(call_object_erasure, "_clear", clear)
     assert await call_object_erasure.erase_archive(team) == 0
+
+
+async def test_a_run_that_broke_off_is_finished_though_the_team_opted_in_again(clients, team, bucket, capsys, monkeypatch):
+    """Up to its cutoff only: a call made since belongs to the team that is back."""
+    await opt_out(team)
+    await store(kept_as_object(team, 5, A, "q=1"))
+    keep(bucket, team, A)
+    clear = call_object_erasure._clear
+
+    async def breaks(*_):
+        raise RuntimeError("gone")
+    monkeypatch.setattr(call_object_erasure, "_clear", breaks)
+    with pytest.raises(RuntimeError):
+        await call_object_erasure.erase_archive(team)
+    monkeypatch.setattr(call_object_erasure, "_clear", clear)
+    await opt_out(team, False)
+    await store(kept_as_object(team, 0, B, "q=2", created_at=utcnow_naive()))
+    keep(bucket, team, B, called_at=utcnow_naive())
+    for finished in (True, False):
+        status, result = await command(team, capsys)
+        assert status == 1 and "opt it out first" in result["error"]
+        assert ("1 calls that an earlier run had left" in result["error"]) is finished
+        assert set(await texts()) == {B} and await removals() == [(A, False)]
+    await call_object_worker.run(max_seconds=20)
+    assert set(bucket.objects) == {call_name(team, B)}

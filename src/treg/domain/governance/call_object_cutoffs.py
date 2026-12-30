@@ -38,6 +38,11 @@ async def erase_before(db: AsyncSession, org_id: int, before: datetime, *, again
         "again_at": later(row.again_at, statement.excluded.again_at), "position": None, "pass_began_at": None}))
 
 
+async def before(db: AsyncSession, org_id: int) -> datetime | None:
+    """The team's calls that began before this are erased."""
+    return (await db.execute(select(CallObjectCutoff.before).where(CallObjectCutoff.org_id == org_id))).scalar_one_or_none()
+
+
 async def due(db: AsyncSession) -> list[Cutoff]:
     """The teams with something still to delete, the longest waiting first."""
     row = CallObjectCutoff
