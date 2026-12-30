@@ -535,7 +535,7 @@ place before it.
 ## The request on a call's row
 
 `callrecord.request_text` is for a call whose record is one object in storage ([archive](archive.md),
-"Call objects"): the query and body it was made with, cut to a bound. Nothing writes it yet.
+"Call objects"): the query and body it was made with, cut to a bound (`call_object_writer.request_text`).
 
 - **It also says where the call is kept.** NULL: in the archive's tables, or nowhere. Not NULL, also
   `''`: in an object. So `''` and NULL must stay apart in every copy.

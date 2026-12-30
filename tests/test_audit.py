@@ -21,6 +21,7 @@ _DRAINS = [
     ("treg.archive_bodies", "_pending", "drain"),
     ("treg.domain.identity.api_keys", "_last_used_tasks", "drain_last_used"),
     ("treg.application.call.idempotency", "_storing", "drain"),
+    ("treg.application.call_object_writer", "_pending", "drain"),
 ]
 
 

@@ -1145,7 +1145,10 @@ Unlike active commands, `treg-worker compare collect` remains a compatibility no
 - **`archive call-objects`** uploads and deletes the call objects still to do ([archive](../architecture/archive.md),
   "Call objects"). Run it every few minutes with the settings of the bucket: until it has run, an erasure
   has hidden a call but not deleted its object. `open` in its output is what is left, `parked` what needs a
-  person. It fails when a step failed, or when there is work and no bucket.
+  person. It fails when a step failed, or when there is work and no bucket. Schedule it before
+  `TREG_CALL_STORE_ENDPOINTS` names an endpoint: calls whose upload failed wait in the database for it.
+  Taking an endpoint out of that setting sends its next calls the old way; the calls already kept stay readable, so
+  the bucket, `TREG_OLD_CALLS_REQUEST_TEXT` and this command stay. A build from before call objects cannot read them.
 - **`tagspend rollup`** rolls closed UTC days of settled tag spend into `TagSpendDay`, which the
   monthly tag spend cap reads instead of the month's tag rows. Run it hourly. Its first run starts at
   the first day of the current month; `--max-days` caps one run. A run rolls nothing while a client

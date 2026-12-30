@@ -76,7 +76,7 @@ BACKGROUND_CONSUMERS: dict[str, int] = {
     "archive._store/_touch": 2,   # bounded by archive._MAX_CONCURRENT_WRITES (one shared semaphore)
     "adsconv.worker": 1,          # holds its slot across two Google round trips
     "archive.prune_worker": 1,    # holds one across a whole sweep
-    "archive.refresh_worker": 1,
+    "call_object_writer": 1,      # one write or check at a time (call_object_writer.MAX_WRITES)
     "catalog observation refresh": 1,   # singleflight, one task per process
     "api_keys last used": 1,      # throttled best-effort managed-key display metadata
     "allowance_sweep.worker": 2,  # one fold or idle close, and the lane beside it (_fold_behind)

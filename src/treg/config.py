@@ -1208,6 +1208,11 @@ class Settings(BaseSettings):
     archive_serve_endpoints: str = "*"
     # Stable team/endpoint cohorts; 0 disables serving, 100 includes every team.
     archive_serve_percent: int = 100
+    # Endpoints whose archived calls are each kept as one object in the archive's bucket
+    # (docs/context/architecture/archive.md, "Call objects"), not in the archive's tables. The same
+    # entries as above; empty, the default, is none. An endpoint that `archive_serve_endpoints` names
+    # too stays in the tables, so with its "*" no endpoint is kept this way.
+    call_store_endpoints: str = ""
     # What a metered REPEAT hit costs, as a percentage of the live price: a team's first call on a
     # question pays full price whether the vendor or the archive answered it; from its second call
     # on, a hit pays this share. 100 restores "a hit bills exactly like a live call".

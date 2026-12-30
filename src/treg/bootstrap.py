@@ -26,7 +26,7 @@ from starlette.routing import BaseRoute, Mount
 
 from . import adsconv, analytics, archive, audit, call_events
 from .application.call import route as routed_call
-from .application import arena, find_index, images, media
+from .application import arena, call_object_writer, find_index, images, media
 from .application.call import idempotency
 from .application.old_calls import OldCallsUnavailable
 from . import bootstrap_handlers, page_media, policy
@@ -956,6 +956,7 @@ def _lifespan(role: AppRole):
                     archive_object_store(getattr(app.state, "archive_object_store", None))):
             media.validate_configuration()
             idempotency.validate_configuration()
+            call_object_writer.validate_configuration()
             await verify_db()
             log_connection_budget()
             announce_process(role)
@@ -1076,6 +1077,7 @@ def _lifespan(role: AppRole):
                     await audit.drain()
                     await media.drain()
                     await idempotency.drain()
+                    await call_object_writer.drain()
                     await archive.drain()
                     await call_events.drain()
                     if gauge_task is not None:

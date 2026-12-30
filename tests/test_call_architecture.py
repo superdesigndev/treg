@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 
 from treg import archive, archive_bodies
-from treg.application import billing, asynctasks as task_app, media
+from treg.application import billing, asynctasks as task_app, call_object_writer, media
 from treg.application import team_accounts as team_accounts_app
 from treg.application.hub import runner as hub_runner
 from treg.application.call import allowance as call_allowance
@@ -53,6 +53,14 @@ _DATAPLANE_DERIVED_WRITES = {
         (service._execute_call, "archive.record"),
         (archive._store, "archive_bodies.prepare"),
         (archive_bodies.prepare, "_store.put"),
+    ),
+    # A call kept as an object of its own: handed over where its row is queued, uploaded off the
+    # request, and left in the queue table when storage fails.
+    "call_object": (
+        (service._execute_call, "call_object_writer.record"),
+        (call_object_writer._upload, "bucket.create_call"),
+        (call_object_writer._handed_over, "call_object_jobs.queue_put"),
+        (call_object_writer._delete, "call_object_jobs.queue_deletes"),
     ),
     "auto_topup_task": (
         (reserve._platform_reserve, "billing.maybe_schedule_autotopup"),
@@ -290,6 +298,7 @@ _EXPECTED_DATAPLANE_WRITES = frozenset({
     "org_endpoint_quota",
     "money_admission_lease",
     "archive_body_object",
+    "call_object",
     "answer_copy",
     "auto_topup_task",
     "end_user_call_slot",
@@ -394,6 +403,7 @@ _DERIVED_WRITE_FILES = {
         "rate_observe.observe",
         "rate_observe.release",
         "archive.record",
+        "call_object_writer.record",
         "media_app.start_answer_copy",
         "async_task_app.observe_owned_poll",
         "async_task_app.withhold_owned_poll",
@@ -484,6 +494,8 @@ _EXPECTED_DERIVED_WRITE_SITES = {
     ("application/hub/runner.py", "_close_price", "money_admission.admit"),
     ("application/call/service.py", "_archive_answer", "archive.record"),
     ("application/call/service.py", "_execute_call", "archive.record"),
+    ("application/call/service.py", "_audit", "call_object_writer.record"),
+    ("application/call/service.py", "_execute_call", "call_object_writer.record"),
     ("application/call/service.py", "_offer_answer_copy", "media_app.start_answer_copy"),
     ("application/call/service.py", "keep", "media_app.start_answer_copy"),
     ("archive.py", "_store", "archive_bodies.prepare"),

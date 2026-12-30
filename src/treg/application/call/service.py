@@ -30,6 +30,7 @@ from ...domain import provider_resources
 from ...infra import credential_cipher, money_admission, org_endpoint_quota, own_key_credit
 from ...infra.db import answers_db_busy, session_maker
 from ...models import Secret
+from ...timeutil import utcnow_naive
 from ...domain.capacity import marks as capacity_marks
 from ...domain.capacity import rate_observe
 from ...domain.capacity import signatures as capacity_signatures
@@ -45,6 +46,7 @@ from ...infra.upstream import relay as relay_module
 from ...infra import org_traffic
 from .. import asynctasks as async_task_app
 from .. import call_events as call_event_app
+from .. import call_object_writer
 from .. import media as media_app
 from .. import team_accounts as team_accounts_app
 from ...domain import asynctasks as asynctasks_rules
@@ -1548,6 +1550,9 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
     # archive records or serves; kept on the audit row so `/calls/{id}/result` can find it.
     archive_key_hash: str | None = None
     archive_content_hash: str | None = None
+    # That answer and its question, where they are kept as an object: handed over with the call's row.
+    keep_as_object: dict | None = None
+    called_at = utcnow_naive()
     recording_shed = False  # the recorder dropped this call's answer before writing it
     smoothed: list[str] = []  # what burst smoothing did (`wait=<ms>`, `retry=1`) - set on the relay path
     mk: MarketplaceCall | None = None
@@ -1923,18 +1928,25 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
 
     def _archive_answer(answer: bytes, *, origin_org_id: int | None) -> None:
         """Hand a live 2xx answer to the archive's recorder, which never raises and never waits."""
-        nonlocal archive_key_hash, archive_content_hash, recording_shed
+        nonlocal archive_key_hash, archive_content_hash, recording_shed, keep_as_object
+        url = archive.key_url(upstream_url, list(request.query_params.multi_items()), drop_params or set())
+        headers = {k: request.headers.get(k, "") for k in ("accept", "accept-language")}
+        media_type = next((v.decode("latin-1") for k, v in response.raw_headers if k.lower() == b"content-type"), "")
+        if as_object:
+            archive_key_hash = archive.cache_key(
+                request.method, mk.endpoint_id, url, caller_body, headers, scope=cache_scopes[0])
+            archive_content_hash = archive.content_hash(answer)
+            keep_as_object = dict(
+                org_id=audit_org_id, call_ref=call_ref, called_at=called_at,
+                endpoint_id=mk.endpoint_id, key_hash=archive_key_hash, method=request.method, url=url,
+                status_code=response.status, media_type=media_type, request=caller_body, answer=answer)
+            return
         observation = archive.archive_bodies.StorageReport(
             call_ref=call_ref, emit=lambda props: analytics.capture(
                 audit_email, "archive_body_stored", props, groups={"team": audit_slug}))
         archive_key_hash, archive_content_hash = archive.record(
             method=request.method, endpoint_id=mk.endpoint_id, provider=mk.provider,
-            url=archive.key_url(upstream_url, list(request.query_params.multi_items()), drop_params or set()),
-            caller_body=caller_body,
-            headers={k: request.headers.get(k, "") for k in ("accept", "accept-language")},
-            status_code=response.status,
-            media_type=next((v.decode("latin-1") for k, v in response.raw_headers
-                             if k.lower() == b"content-type"), ""),
+            url=url, caller_body=caller_body, headers=headers, status_code=response.status, media_type=media_type,
             body=answer, observation=observation, origin_org_id=origin_org_id, scope=cache_scopes[0],
             response_headers=response.raw_headers)
         recording_shed = observation.dropped
@@ -1996,6 +2008,7 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
         `defer_analytics`: then the props come back for the caller to `_capture` once it knows
         whether overflow turned this attempt into an answer. `forget_request` (an opt-out
         refusal) keeps only the provider's origin as the path, no params hash and no call event."""
+        nonlocal keep_as_object
         # Audit the attempt too — failures are results worth recording. A marketplace call additionally
         # carries its telemetry (which endpoint, which credential tier, what it cost): still
         # fire-and-forget, because the money itself already landed synchronously in the ledger.
@@ -2030,6 +2043,9 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                 **({"archive_key_hash": archive_key_hash,
                     "archive_content_hash": archive_content_hash} if archive_key_hash else {}),
             }
+        if keep_as_object is not None:
+            telemetry["request_text"] = call_object_writer.record(**keep_as_object)
+            keep_as_object = None
         # Failed own-key and own-tool calls retain the same redacted, admin-only evidence as
         # marketplace failures. Successes remain empty and `/calls` never exposes these columns.
         if (error_request or error_response) and not _retention_forbidden():
@@ -2041,7 +2057,7 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                 status_code=status_code,
                 client=_client_name(request), refused_by=refused_by, telemetry=telemetry,
                 api_key_id=caller.api_key_id, api_key_name=caller.api_key_name,
-                api_key_prefix=caller.api_key_prefix, async_submission=async_submission,
+                api_key_prefix=caller.api_key_prefix, async_submission=async_submission, called_at=called_at,
             )
         call_errors.emit(
             status_code, org_id=audit_org_id, call_ref=call_ref,
@@ -2453,6 +2469,7 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
             # connection on an `own_account` endpoint, by keying it. The tags are the scopes this
             # caller may READ, most specific first; the first is where its answer is recorded.
             own_credential = mk is not None and mk.tier in ("tool", "credential")
+            as_object = mk is not None and call_object_writer.selected(mk.endpoint_id)
             cache_scopes = archive.scope_tags(
                 archive.sharing(catalog_store.load().by_id.get(mk.endpoint_id) if mk else None,
                                 own_credential=own_credential),
@@ -2929,7 +2946,7 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                     # move, and the mark is then retention's only sign the question was just paid
                     # for, which keeps an older identical answer this call's result points at.
                     archive_use=((caller.org_id, archive_key_hash)
-                                 if archive_key_hash and 200 <= response.status < 300
+                                 if archive_key_hash and not as_object and 200 <= response.status < 300
                                  and (recording_shed or archive.markable(
                                      catalog_store.load().by_id.get(mk.endpoint_id),
                                      mk.endpoint_id))

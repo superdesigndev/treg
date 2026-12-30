@@ -17,7 +17,7 @@ from sqlmodel import select
 
 from .. import oauth_providers, reconcile
 from ..application.call_record_partitions import whole_from
-from ..application import account_deletion, evidence_retention, referrals as referral_app
+from ..application import account_deletion, call_object_writer, evidence_retention, referrals as referral_app
 from ..application import promo_campaigns as promo_campaign_app
 from ..domain.identity import promotions
 from ..config import get_settings
@@ -27,6 +27,7 @@ from ..domain import money, referrals as referral_domain
 from ..models import ArchiveEndpointStat, ArchiveSnapshot, Bundle, CallRecord, EndpointDayStat, LedgerEntry, Membership, Org, Referral, Secret, Tool, User
 from ..timeutil import utcnow_naive as _utcnow_naive
 from ..domain.identity.access import require_superadmin, staff_actor
+from ..domain.governance import call_object_jobs
 from ..domain.governance.teams import cascade_delete_org
 
 
@@ -574,7 +575,8 @@ async def admin_archive(
     hit = _archive_report_cache.get(top)
     if hit and _time.monotonic() - hit[0] < _ARCHIVE_REPORT_TTL_S:
         return hit[1] | {"change_outcomes": dict(archive_mod.change_outcomes),
-                         "body_outcomes": dict(archive_mod.archive_bodies.outcomes)}
+                         "body_outcomes": dict(archive_mod.archive_bodies.outcomes),
+                         "call_objects": hit[1]["call_objects"] | call_object_writer.counts()}
 
     stats = (await db.execute(
         select(ArchiveEndpointStat)
@@ -616,6 +618,8 @@ async def admin_archive(
     report = {"mode": archive_mod.mode(),
               "change_outcomes": dict(archive_mod.change_outcomes),
               "body_outcomes": dict(archive_mod.archive_bodies.outcomes),
+              # This process's counts; `pending` is the queue every process shares.
+              "call_objects": {"pending": await call_object_jobs.open_counts(db), **call_object_writer.counts()},
               "comparison_mode": "json",
               "ttl_policy": "adaptive",
               "serve_endpoints": sorted(archive_mod.serve_endpoints()),
