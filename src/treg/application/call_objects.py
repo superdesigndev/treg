@@ -14,7 +14,7 @@ from datetime import datetime, timedelta
 from .. import call_frames
 from ..call_frames import Frame, FrameError
 from ..config import get_settings
-from ..domain.governance import call_object_jobs
+from ..domain.governance import call_object_jobs, call_removals
 from ..infra import object_store
 from ..infra.db import session_maker
 from ..models import CallRecord
@@ -28,7 +28,7 @@ UPLOADED_WITHIN = timedelta(minutes=10)
 _ATTEMPTS = 2   # within the one read timeout
 _TRANSIENT = {"timeout", "rate_limited", "upstream_error", "store_error"}
 # What a reader takes from a frame's facts; its writer sets them all.
-_FACTS = {"endpoint_id", "key_hash", "method", "url", "status_code", "media_type", "fetched_at"}
+_FACTS = {"called_at", "endpoint_id", "key_hash", "method", "url", "status_code", "media_type", "fetched_at"}
 
 _store_override: object_store.CallObjectStore | None = None
 _store_cache: tuple[tuple, object_store.CallObjectStore | None] | None = None
@@ -85,8 +85,7 @@ async def read(call: CallRecord, *, session_factory: Callable = session_maker) -
         return None
     try:
         frame = await asyncio.to_thread(call_frames.unpack, data, org_id=call.org_id, call_ref=call.call_ref)
-        if _FACTS - frame.facts.keys():
-            raise FrameError("malformed")
+        began_at = _began_at(frame)
     except FrameError as exc:
         log.error("call object cannot be used: %s", exc.reason)
         return None
@@ -94,7 +93,20 @@ async def read(call: CallRecord, *, session_factory: Callable = session_maker) -
             call.endpoint_id, call.archive_key_hash, call.archive_content_hash):
         log.error("call object cannot be used: another question or answer than its row names")
         return None
-    return frame
+    # Last, so that an erasure that committed during the reads above counts.
+    async with session_factory() as db:
+        gone = await call_removals.erased(db, [(call.org_id, call.call_ref, began_at)])
+    return None if gone else frame
+
+
+def _began_at(frame: Frame) -> datetime:
+    """When the call began, of a frame that has every fact a reader takes."""
+    try:
+        if _FACTS <= frame.facts.keys() and (at := datetime.fromisoformat(frame.facts["called_at"])).tzinfo is None:
+            return at
+    except (TypeError, ValueError):
+        pass
+    raise FrameError("malformed")
 
 
 async def _queued(call: CallRecord, session_factory: Callable) -> call_object_jobs.Queued | None:

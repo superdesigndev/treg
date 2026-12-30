@@ -17,7 +17,7 @@ from treg.application import arena_insights, call_objects, evidence_retention, r
 from treg.application.call import idempotency, suppression
 from treg.call_frames import MAX_ANSWER_BYTES, Body, Frame, pack
 from treg.config import get_settings
-from treg.domain.governance import call_object_jobs as jobs
+from treg.domain.governance import call_object_cutoffs, call_object_jobs as jobs
 from treg.infra import object_store
 from treg.infra.db import session_maker
 from treg.infra.object_store import ObjectStoreError, call_name
@@ -73,7 +73,8 @@ def frame(org_id: int, ref: str = REF, *, answer: Body | bytes = ANSWER, request
           **facts) -> Frame:
     return Frame(org_id, ref, {"method": "POST", "url": f"https://api.example.test/find?q={MARKER}", "status_code": 200,
                                "media_type": "application/json", "fetched_at": "2026-01-02T03:04:05",
-                               "endpoint_id": "apollo.people.search", "key_hash": "k", **facts},
+                               "endpoint_id": "apollo.people.search", "key_hash": "k",
+                               "called_at": "2026-01-02T03:04:04", **facts},
                  request if isinstance(request, Body) else Body.kept(request),
                  answer if isinstance(answer, Body) else Body.kept(answer))
 
@@ -234,8 +235,10 @@ def test_the_store_is_open_whenever_a_bucket_is_configured_and_takes_a_whole_fra
     lambda org: pack(Frame(org, REF, {"url": MARKER}, Body.kept(b""), Body.kept(ANSWER))),
     lambda org: pack(frame(org, endpoint_id="apollo.people.match")),
     lambda org: pack(frame(org, key_hash="another")),
+    lambda org: pack(frame(org, called_at="yesterday")),
+    lambda org: pack(frame(org, called_at="2026-01-02T03:04:04+00:00")),
 ], ids=["damaged", "another-team", "another-call", "another-answer", "facts-missing", "another-endpoint",
-        "another-question"])
+        "another-question", "no-moment", "moment-with-an-offset"])
 async def test_an_object_that_is_not_this_rows_is_never_shown_or_logged(clients, org, bucket, caplog, stored):
     await add(row(org))
     bucket.objects[call_name(org, REF)] = stored(org)
@@ -243,6 +246,46 @@ async def test_an_object_that_is_not_this_rows_is_never_shown_or_logged(clients,
     assert (shown["stored"], shown["request"], shown["response"]) == (False, None, None)
     assert shown["note"].startswith("expired:")
     assert "call object cannot be used" in caplog.text and MARKER not in caplog.text
+
+
+@pytest.mark.parametrize("how", ["cutoff", "erasure"])
+@pytest.mark.parametrize("queued", [True, False], ids=["queued", "stored"])
+async def test_a_call_erased_during_the_read_is_not_returned(clients, org, bucket, monkeypatch, how, queued):
+    """Its row was read before the erasure, and the bytes were on their way."""
+    async def erase():
+        async with session_maker() as db:
+            if how == "cutoff":
+                now = utcnow_naive()
+                await call_object_cutoffs.erase_before(db, org, now, again_at=now)
+            else:
+                await evidence_retention.erase_for_calls(db, org, evidence=[], unlink=[REF], trim=[REF])
+                await jobs.queue_deletes(db, org_id=org, call_refs=[REF])
+            await db.commit()
+    await add(row(org))
+    if queued:
+        await in_queue(org, frame(org))
+    else:
+        bucket.objects[call_name(org, REF)] = pack(frame(org))
+    assert (await result(clients))["stored"] is True
+
+    async def unpack_after_erasure(function, *args, **kwargs):
+        await erase()
+        return function(*args, **kwargs)
+    if queued:
+        monkeypatch.setattr(call_objects.asyncio, "to_thread", unpack_after_erasure)
+    else:
+        bucket.before = erase
+    shown = await result(clients)
+    assert (shown["stored"], shown["response"]) == (False, None)
+
+
+async def test_a_call_that_began_after_the_cutoff_is_still_read(clients, org, bucket):
+    now = utcnow_naive()
+    async with session_maker() as db:
+        await call_object_cutoffs.erase_before(db, org, now, again_at=now)
+        await db.commit()
+    bucket.objects[call_name(org, REF)] = pack(frame(org, called_at=now.isoformat()))
+    assert await read(org) is not None
 
 
 # --- what a customer reads ------------------------------------------------------------------------

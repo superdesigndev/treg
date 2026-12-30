@@ -785,8 +785,9 @@ somebody gave.
   uploads another one still has in hand. Storage that does not answer raises `Unreachable`, never None.
 - **A frame counts only if it is this call's**: the org, the ref, both hashes, and the row's
   `endpoint_id`, `archive_key_hash` and `archive_content_hash`. Any other is logged by its reason alone and reads as none.
-- **A frame's facts must hold** `endpoint_id`, `key_hash` (the row's `archive_key_hash`), `method`, `url`,
-  `status_code`, `media_type` and `fetched_at`.
+- **A frame's facts must hold** `endpoint_id`, `key_hash` (the row's `archive_key_hash`), `called_at` (when the
+  call began, UTC with no offset), `method`, `url`, `status_code`, `media_type` and `fetched_at`.
+- **An erased call reads as none**, asked last, so an erasure that commits during the read counts.
 - **`GET /calls/{id}/result`** answers from it as from the archive, a routed call's served child too.
   Its note says `not stored yet` while the call may still come, `unreachable` when storage did not
   answer, `expired` when it is nowhere, and `hash-only` when the answer was left out of the frame.
