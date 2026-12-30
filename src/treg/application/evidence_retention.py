@@ -20,6 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..domain.governance import call_removals
 from ..domain.governance.teams import CALL_RECORD_COPIES, call_record_copies
+from ..infra import team_guard
 from ..infra.db import only_one_run, session_maker
 from ..models import CallRecord
 from ..timeutil import utcnow_naive
@@ -131,6 +132,8 @@ async def erase_for_calls(db: AsyncSession, org_id: int, *, evidence: list[str],
     if not (evidence or unlink or trim):
         return 0, 0, 0
     await call_record_partitions.wait_for_copy_batches(db)
+    # Every audit batch in flight ends first and its rows are erased below; a later one sees the removals.
+    await team_guard.exclusive(db, org_id, guard=team_guard.ERASURE_GUARD)
     counts = await _erase_in(db, CallRecord.__table__, org_id, evidence, unlink, trim)
     # Read after the statements above took their lock on `callrecord`: the tables cannot trade
     # names between them and the ones below.

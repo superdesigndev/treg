@@ -32,9 +32,12 @@ from sqlalchemy.types import Integer
 # - HOLD_GUARD, the allowance charge writer's (a team has one allowance hold): exclusive by
 #   whatever may delete that hold, before it locks the hold row or claims a queued charge, so a
 #   writer holding it shared never waits on a row the deleter has locked.
+# - ERASURE_GUARD, the `callrecord` writers' too: exclusive by an erasure of a team that stays, before it
+#   locks any `callrecord` row. A batch waits for it, where AUDIT_GUARD would have it drop the rows.
 TEAM_GUARD = 0x7465616D  # "team"
 AUDIT_GUARD = 0x61756474  # "audt"
 HOLD_GUARD = 0x686F6C64  # "hold"
+ERASURE_GUARD = 0x65726173  # "eras"
 
 
 def _postgres(db: AsyncSession) -> bool:
@@ -68,6 +71,13 @@ async def try_share(db: AsyncSession, org_ids: Iterable[int], *,
         .bindparams(bindparam("ids", type_=ARRAY(Integer))),
         {"ids": wanted, "ns": guard})
     return set(rows.scalars())
+
+
+async def share_all(db: AsyncSession, org_ids: Iterable[int], *, guard: int) -> None:
+    """`share` for several teams, in the order of their ids."""
+    if (wanted := sorted(set(org_ids))) and _postgres(db):
+        await db.execute(text("SELECT pg_advisory_xact_lock_shared(:ns, id) FROM unnest(:ids) AS t(id)")
+                         .bindparams(bindparam("ids", type_=ARRAY(Integer))), {"ids": wanted, "ns": guard})
 
 
 async def exclusive(db: AsyncSession, org_id: int, *, guard: int = TEAM_GUARD) -> None:

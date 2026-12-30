@@ -771,6 +771,11 @@ bytes, or a delete. `domain/governance/call_object_jobs.py` is its only writer.
 - **The call is in `callrecordremoval`**, or a call it was made on behalf of is there as `trimmed`: that
   one was erased whole. A parent that only lost its answer leaves its other children alone.
 - **It sees committed rows only.** Whoever stores something of a call asks again afterwards.
+- **A late audit row** gets what the erasure would have done to it (`call_removals.erase_from`), whichever way
+  its call was kept: the hashes and `request_text` go, and for a call or parent erased whole also the path, the params
+  hash and the error evidence. It queues a delete of its object, which the erasure may not have known.
+- **An erasure and the audit batches never overlap** (`team_guard.ERASURE_GUARD`, exclusive against shared): the
+  erasure finds the row of a batch that was first, and a later batch sees the erasure.
 - **A cutoff row stays for good** and its moments never move back. `due_at` says that a pass over the team's
   objects is still to do; the last one begins after `again_at`, for uploads that landed late.
 

@@ -17,6 +17,8 @@ from ...models import CallObjectPending
 from ...timeutil import utcnow_naive
 
 _REFS_PER_STATEMENT = 1_000
+# An upload that timed out can still be stored for a while: a delete is done once one began after this.
+DELETE_AGAIN_AFTER = timedelta(minutes=15)
 
 
 @dataclass(frozen=True)
