@@ -145,6 +145,7 @@ async def kept(org_id: int, *, until: datetime = datetime.max) -> list[str] | No
                           "nothing was erased")
 
     while first is not None and first <= last and first < until:
+        began = time.monotonic()
         async with session_maker() as db:
             add(set((await db.execute(select(CallRecord.call_ref).where(
                 CallRecord.org_id == org_id, CallRecord.created_at >= first,
@@ -152,7 +153,7 @@ async def kept(org_id: int, *, until: datetime = datetime.max) -> list[str] | No
                 CallRecord.request_text.is_not(None), CallRecord.call_ref != "")
                 .limit(LISTED_MAX + 1 if line is not None else None))).scalars()))
         first += _WALK
-        await asyncio.sleep(_PAUSE_S)
+        await asyncio.sleep(min(_PAUSE_S, time.monotonic() - began))
     if line is not None and not old_calls_not_asked():
         try:
             async for more in _kept_in_clickhouse(org_id, min(line, until)):
