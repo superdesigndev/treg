@@ -6,6 +6,7 @@
     treg-worker idempotency prune [--dry-run]       # expired completed replay answers
     treg-worker archive retain [--dry-run]           # delete archive questions no one asked for in N days
     treg-worker archive call-objects [--max-seconds 600]   # upload and delete the call objects still to do (every few minutes)
+    treg-worker archive check-call-objects --endpoint ID [--since T] [--until T] [--limit 1000]   # compare calls with their objects (read-only)
     treg-worker asynctasks settle [--limit 50]       # complete deferred metered-call holds
     treg-worker agentpay reconcile [--limit 50]      # resolve agent payments whose settlement went unanswered
     treg-worker agentpay stripe-address --network tempo|base   # one-time setup for settlement `stripe`
@@ -799,6 +800,24 @@ async def _archive_call_objects(args) -> int:
     return int(bool(result["failed"] or result.get("error")))
 
 
+async def _archive_check_call_objects(args) -> int:
+    """Read the objects of one endpoint's newest calls and compare them with their rows
+    (application/call_object_check). Counts only. 1 when an object is missing or not its row's."""
+    from datetime import timedelta
+
+    from .application import call_object_check, call_objects
+    from .infra.db import verify_db
+    from .timeutil import utcnow_naive
+
+    await verify_db()
+    # A younger call may still be on its way in another process.
+    until = args.until or utcnow_naive() - call_objects.UPLOADED_WITHIN
+    result = await call_object_check.run(
+        args.endpoint, since=args.since or until - timedelta(hours=1), until=until, limit=args.limit)
+    print(json.dumps(result, sort_keys=True))
+    return int(bool(result["failed"] or result.get("error")))
+
+
 async def _admin_erase_archive(args) -> int:
     """Erase what one opted-out team stored in the archive (application/archive_erasure): the
     answer to an erasure request. Refuses a team still in the archive; opt it out first.
@@ -1066,6 +1085,14 @@ def _answer_budget(value: str) -> int:
     if n < MIN_BUDGET:
         raise argparse.ArgumentTypeError(f"must be >= {MIN_BUDGET}")
     return n
+
+
+def _utc_moment(value: str):
+    """An ISO time as UTC with no offset, the form the database holds."""
+    from datetime import UTC, datetime
+
+    at = datetime.fromisoformat(value)
+    return at if at.tzinfo is None else at.astimezone(UTC).replace(tzinfo=None)
 
 
 def _positive_int(value: str) -> int:
@@ -1495,6 +1522,12 @@ def main(argv: list[str] | None = None) -> int:
     objects = archsub.add_parser("call-objects", help="upload and delete the call objects still to do")
     objects.add_argument("--max-seconds", type=_positive_int, default=600, help="start nothing new after this long")
     objects.set_defaults(fn=_archive_call_objects)
+    check = archsub.add_parser("check-call-objects", help="compare one endpoint's calls with their objects (read-only)")
+    check.add_argument("--endpoint", required=True, help="an exact endpoint id")
+    check.add_argument("--since", type=_utc_moment, help="ISO time, UTC; default: an hour before --until")
+    check.add_argument("--until", type=_utc_moment, help="ISO time, UTC; default: ten minutes ago")
+    check.add_argument("--limit", type=_positive_int, default=1000, help="the newest calls, one object read each")
+    check.set_defaults(fn=_archive_check_call_objects)
 
     idem = sub.add_parser("idempotency", help="expired replay-cache maintenance")
     idemsub = idem.add_subparsers(dest="cmd", required=True)

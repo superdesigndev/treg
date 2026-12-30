@@ -17,6 +17,8 @@ sources:
   - src/treg/domain/governance/call_object_cutoffs.py
   - tests/test_call_object_cutoffs.py
   - src/treg/application/call_objects.py
+  - src/treg/application/call_object_check.py
+  - tests/test_call_object_check.py
   - src/treg/application/call_object_writer.py
   - tests/test_call_object_writer.py
   - src/treg/application/call_object_worker.py
@@ -814,6 +816,8 @@ endpoints in `TREG_CALL_STORE_ENDPOINTS`: exact ids, `capability:<prefix>` or `*
 - **A stopping process** uploads for some seconds, then hands over what is left (`drain`, after audit's).
 - **Counts** are per process: one log line a minute (`treg.call_object_counts`) while there is something new, and
   `call_objects` in `GET /admin/archive`, whose `pending` is the shared queue. They name no team, call or endpoint.
+- **`treg-worker archive check-call-objects --endpoint ID`** reads the objects of an endpoint's newest calls and says how
+  many are there and of the question and answer their rows name. It changes nothing and names no call.
 - **Startup refuses the setting** without a bucket, and without `TREG_OLD_CALLS_REQUEST_TEXT` where old calls are read
   from ClickHouse.
 

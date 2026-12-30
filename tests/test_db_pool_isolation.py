@@ -132,6 +132,7 @@ EXPECTED_MAKERS: dict[str, set[str]] = {
     # Runs only inside `treg-worker`; same reasoning as `worker.py`. No session is open around storage.
     "application/call_object_worker.py": {API},
     "application/call_object_erasure.py": {API},
+    "application/call_object_check.py": {"read_session_maker", API},
     # Off-request: the queue for uploads that failed, and the check of those that landed.
     "application/call_object_writer.py": {BACKGROUND},
     # Runs only inside `treg-worker reviews body-audit`; same reasoning as `worker.py`.
