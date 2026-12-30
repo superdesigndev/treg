@@ -783,6 +783,10 @@ bytes, or a delete. `domain/governance/call_object_jobs.py` is its only writer.
 - **A database error on a put is replaced** (`NotQueued`): the original can quote the frame.
 - **What can never succeed is parked**, with a reason and no due time. A parked put stays readable.
 
+**A call without a row.** When the audit writer drops the row of such a call, under back-pressure, because the
+database refused it or because its team is being deleted (which can still fail), it queues a delete of the object (`audit._rowless`): nothing would lead to it. When that fails
+too, it waits for the next audit row; what still waits at shutdown is logged and stays in the bucket until the team goes.
+
 **The worker** (`treg-worker archive call-objects`, `application/call_object_worker.py`) does this work. Several
 may run at once.
 

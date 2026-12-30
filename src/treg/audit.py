@@ -42,6 +42,10 @@ _MAX_CONCURRENT_WRITES = 1
 _MAX_PENDING = 5000          # shed load past this: drop the audit row rather than grow unbounded
 _BATCH = 200                 # queued operations per batch; a failed batch retries one by one
 _queue: deque[tuple[type, dict]] = deque()
+# (org, call ref) of dropped rows whose call is kept as an object: nothing leads to it without its row,
+# so it must be deleted (docs/context/architecture/archive.md, "Call objects").
+_rowless: deque[tuple[int, str]] = deque()
+_MAX_ROWLESS = 20_000
 
 
 class _AsyncHitUpdate:
@@ -185,6 +189,7 @@ def _enqueue(model, fields: dict) -> None:
     where rows wait now; `_pending` holds at most the one writer task."""
     if len(_queue) >= _MAX_PENDING:
         _shed_one()
+        _delete_object_of(model, fields)
         return
     _queue.append((model, fields))
     if not _pending:
@@ -200,6 +205,29 @@ def _shed_one() -> None:
             _shed, _MAX_PENDING)
 
 
+def _delete_object_of(model, fields: dict) -> None:
+    if model is not CallRecord or fields.get("request_text") is None or fields["org_id"] is None:
+        return
+    if len(_rowless) >= _MAX_ROWLESS:
+        logging.getLogger("treg.audit").error("a call object without a row stays: too many wait to be deleted")
+        return
+    _rowless.append((fields["org_id"], fields["call_ref"]))
+
+
+async def _delete_rowless() -> bool:
+    """Queue the deletes of `_rowless` -> False when the database refused; they wait for the next run."""
+    calls = [_rowless.popleft() for _ in range(min(_BATCH, len(_rowless)))]
+    try:
+        async with background_session_maker() as session:
+            await _delete_objects(session, set(calls))
+            await session.commit()
+        return True
+    except Exception as exc:  # noqa: BLE001 - tried again by the next run
+        _rowless.extendleft(reversed(calls))
+        logging.getLogger("treg.audit").error("deletes of %d call objects not queued: %s", len(calls), _why(exc))
+        return False
+
+
 async def _flush() -> None:
     """Drain the queue in batches until it is empty, then exit. One connection for the whole run.
 
@@ -208,11 +236,15 @@ async def _flush() -> None:
     burst is exactly what such a burst must not take down with it.
     """
     async with _get_sem():
-        while _queue:
+        deleting = True
+        while _queue or (_rowless and deleting):
+            if _rowless and deleting:
+                deleting = await _delete_rowless()
             batch = [_queue.popleft() for _ in range(min(_BATCH, len(_queue)))]
-            if not await _write_batch(batch):
+            if batch and not await _write_batch(batch):
                 for row in batch:
-                    await _write_batch([row])
+                    if not await _write_batch([row]):
+                        _delete_object_of(*row)
 
 
 async def _insert(session, records: list) -> None:
@@ -256,7 +288,7 @@ async def _write_batch(rows: list[tuple[type, dict]]) -> bool:
                 (fields["org_id"], fields["call_ref"], fields.get("_called_at")) for model, fields in rows
                 if model is CallRecord and fields.get("request_text") is not None])
             removed = await call_removals.removed(session, erased)
-            await _delete_late_objects(session, erased)
+            await _delete_objects(session, erased)
             records = []
             dirty: set[tuple[str, str]] = set()
             for model, fields in rows:
@@ -307,11 +339,11 @@ async def _write_batch(rows: list[tuple[type, dict]]) -> bool:
         return False
 
 
-async def _delete_late_objects(session, erased: set[tuple[int, str]]) -> None:
-    """The object of a call whose row comes after its erasure: the erasure may not have known the call."""
-    for org_id in sorted({org_id for org_id, _ in erased}):
+async def _delete_objects(session, calls: set[tuple[int, str]]) -> None:
+    """The objects of calls that were erased before their row came, or that lost it: nothing else may know them."""
+    for org_id in sorted({org_id for org_id, _ in calls}):
         await call_object_jobs.queue_deletes(
-            session, org_id=org_id, call_refs=[ref for org, ref in erased if org == org_id],
+            session, org_id=org_id, call_refs=[ref for org, ref in calls if org == org_id],
             again_at=utcnow_naive() + call_object_jobs.DELETE_AGAIN_AFTER)
 
 
@@ -354,6 +386,9 @@ async def _rows_of_teams_still_there(session, rows: list[tuple[type, dict]]) -> 
     logging.getLogger("treg.audit").info(
         "audit rows of %d team(s) gone or being deleted left out: %d row(s)",
         len(named - there), len(rows) - len(kept))
+    for model, fields in rows:
+        if fields.get("org_id") in named - there:
+            _delete_object_of(model, fields)        # the deletion can still fail, and the team stay
     return kept
 
 
@@ -364,6 +399,11 @@ async def drain() -> None:
             await asyncio.gather(*tasks, return_exceptions=True)
             _pending.difference_update(tasks)
             continue
-        if not _queue:
-            return
-        await _flush()
+        if _queue:
+            await _flush()
+            continue
+        if _rowless:
+            await _flush()
+            if _rowless:
+                logging.getLogger("treg.audit").error("%d call objects without a row stay", len(_rowless))
+        return
