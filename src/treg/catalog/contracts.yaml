@@ -915,7 +915,7 @@ contracts:
     # Strict filters: a job row whose own place or posting date breaks the one sent leaves output.
     row_filters:
       location: {test: place, field: [location, location_raw, locations_derived]}
-      posted_within_days: {test: within_days, field: [date_posted, date_first_seen]}
+      posted_within_days: {test: within_days, field: [date_posted, date_first_seen, posted, attributes.first_seen_at]}
 
   companies.jobs:
     summary: "One company's current open job postings: from its own job board when you name it (ats + board), else from job indexes by name or domain — provider-native job rows in `jobs`"
