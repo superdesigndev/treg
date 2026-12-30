@@ -67,9 +67,9 @@ do not grant consent. Keep private data, credentials and raw payloads out of rep
 
 ## When something goes wrong
 
-- For a provider 4xx other than 429, read the error and fix the request.
-- For a provider 429 or 5xx on a read, check `catalog_get` for another provider and tell the human
-  which one.
+- For a provider 4xx other than 424 and 429, read the error and fix the request.
+- For a provider 424, 429 or 5xx on a read, check `catalog_get` for another provider and tell the
+  human which one. Only a 424 may have been charged.
 - After a timeout or dropped connection, check `call_result` before retrying. If the original
   request had an `idempotency_key`, reuse it for the same request. Use a new key for new work.
 - When treg itself refuses a call, tell the human why. Take a next step its `message` names only when

@@ -83,8 +83,9 @@ Use a fresh key for new work.
 
 ## Errors and feedback
 
-- For a provider 4xx other than 429, read the error and fix the request before retrying with that
-  provider.
-- For a provider 429 or 5xx, try another provider from `catalog_get` within the agreed budget.
+- For a provider 4xx other than 424 and 429, read the error and fix the request before retrying with
+  that provider.
+- For a provider 424, 429 or 5xx, try another provider from `catalog_get` within the agreed budget.
+  Only a 424 may have been charged.
 - If treg refuses for insufficient balance, check `balance` and tell the human.
 - Keep private data, credentials, and raw responses out of `feedback`.

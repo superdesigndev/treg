@@ -225,3 +225,25 @@ async def test_setup_asks_with_the_clients_question_tool(clients):
     body = " ".join((await clients.get("/llms.txt")).text.split())
     assert "(`AskUserQuestion` in Claude Code), you must use it, not plain text" in body
     assert "together in one call" in body
+
+
+CONNECTOR_SKILLS = sorted(
+    p for p in REPO.glob("plugin*/**/treg/SKILL.md")
+    if "workflow" not in str(p) and "template" not in str(p)
+)
+
+
+@pytest.mark.parametrize("path", CONNECTOR_SKILLS, ids=lambda p: str(p.relative_to(REPO)))
+def test_connector_skills_treat_424_like_429_not_like_other_4xx(path):
+    """HTTP 424 (Failed Dependency) can be charged and allows switching providers, like 429 and 5xx.
+    calling.md documents this, test_mcp_provider_424_charge_wording_follows_settlement confirms it,
+    and connector skills must guide agents the same way. gh#3285."""
+    text = path.read_text(encoding="utf-8")
+    if "4xx" not in text:
+        pytest.skip("skill does not mention 4xx errors")
+    if "other than 429" in text and "other than 424" not in text:
+        raise AssertionError(
+            f"{path.relative_to(REPO)}: says 'other than 429' but not 'other than 424'. "
+            "A provider 424 allows switching providers (like 429/5xx), not fixing the request (like other 4xx). "
+            "Change to 'other than 424 and 429'."
+        )
