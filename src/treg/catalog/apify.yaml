@@ -700,5 +700,164 @@ endpoints:
     example_response: examples/apify.capterra.product.reviews.json
     docs_url: https://apify.com/azzouzana/capterra-reviews-scraper
 
+  - id: apify.domains.status.check
+    added: '2026-12-30'
+    capability: domains.status.check
+    scope: any_account
+    people_data: false
+    method: POST
+    path: /actors/pvalyou~website-liveness-check/run-sync-get-dataset-items
+    name: "Check whether a website is live, parked, redirected or dead"
+    summary: "Check whether each domain's website is live, parked, redirected or dead, with the evidence: HTTP status, final URL, registration and certificate dates, email provider, hosting, page tech and social links"
+    input:
+      queryParams:
+        maxTotalChargeUsd: {type: number, required: false, note: "the spend cap Apify enforces on every event this run bills, in dollars. treg's key requires it, above 0 and at most 1, and holds it for the call", example: 0.02}
+        memory: {type: integer, required: false, note: "MB of run memory. treg's key requires 256, the actor's default", example: 256}
+        timeout: {type: integer, required: false, note: "run timeout in seconds. treg's key requires 90 so the run and its rows arrive before any wait gives up", example: 90}
+      body:
+        domains: {type: array, items: {type: string}, required: true, minItems: 1, maxItems: 10, note: "domains, website URLs or email addresses (the domain part is used), one per entry; each one answered is one domain_check event", example: ["stripe.com"]}
+        registration: {type: boolean, required: false, note: "registrar, creation and expiry dates, domain age, status codes, name servers and DNSSEC, at no extra charge. Default true", example: true}
+        profile: {type: boolean, required: false, note: "email provider, SPF and DMARC, hosting, page tech, DNS-verified services, meta, organization record and social links, at no extra charge. Default true", example: true}
+        links: {type: boolean, required: false, note: "the homepage's links to pricing, about, team, contact and careers, at no extra charge. Default true", example: true}
+      bodyType: json
+      note: "The response is the dataset items array directly, one row per input: `state` is LIVE, PARKED, REDIRECTED, DEAD_DNS or another verdict, with `score` and `reason`. An unregistered domain is a verdict (DEAD_DNS) and is charged; an input that is no domain comes back as a row of type error, uncharged."
+    platform_request: {queryParams.memory: 256, queryParams.timeout: 90}
+    test_request:
+      queryParams: {memory: 256, maxTotalChargeUsd: 0.02, timeout: 90}
+      body: {domains: ["stripe.com"]}
+    price: {value: '0.001', base: '0.00005', currency: USD, unit: domain, note: "pay-per-event, TIERED by the caller's Apify plan: domain_check FREE/BRONZE 0.001 (the value here), SILVER 0.0008, GOLD 0.0007 per domain answered, plus one apify-actor-start (0.00005) per run"}
+    provenance: {source: rate_card_api, source_url: 'https://api.apify.com/v2/acts/pvalyou~website-liveness-check', checked: '2026-12-30', confidence: verified}
+    settle: {count: {path: 'response[charged=True]'}, hold_within_units: 2}
+    error: {when: {any: [{path: response.error, op: present}, {path: 'response[charged=True]', op: absent}]}, means: "an Apify error envelope in place of the dataset, or no input was a domain"}
+    docs_url: https://apify.com/pvalyou/website-liveness-check
+
+  - id: apify.companies.registry.profile
+    added: '2026-12-30'
+    capability: companies.registry.profile
+    scope: any_account
+    people_data: false
+    method: POST
+    path: /actors/pvalyou~company-registry-lookup/run-sync-get-dataset-items
+    name: "Get a company's record from 40+ official registers"
+    summary: "Get a company's official register record by registration number, from Companies House, the Israeli register, EU and US state registers and others: legal name, number, status, incorporation and dissolution dates, registered address, and officers and filings where published"
+    input:
+      queryParams:
+        maxTotalChargeUsd: {type: number, required: false, note: "the spend cap Apify enforces on every event this run bills, in dollars. treg's key requires it, above 0 and at most 1, and holds it for the call", example: 0.02}
+        memory: {type: integer, required: false, note: "MB of run memory. treg's key requires 256, the actor's default", example: 256}
+        timeout: {type: integer, required: false, note: "run timeout in seconds. treg's key requires 90 so the run and its rows arrive before any wait gives up", example: 90}
+      body:
+        queries: {type: array, items: {type: object}, required: true, minItems: 1, maxItems: 1, note: "one lookup: {query: the registration number, jurisdiction: a two-letter country code, or us-xx for a US state}. A company name in query runs a name search instead, billed as one registry_search event of 0.15", example: [{"query": "00445790", "jurisdiction": "gb"}]}
+      bodyType: json
+      note: "The response is the dataset items array directly. A number the register does not know comes back as a row with `status: no_match`, uncharged. `source_url` and `source_as_of` say which register page was read and when."
+    platform_request: {queryParams.memory: 256, queryParams.timeout: 90}
+    test_request:
+      queryParams: {memory: 256, maxTotalChargeUsd: 0.02, timeout: 90}
+      body: {queries: [{query: "00445790", jurisdiction: "gb"}]}
+    price: {value: '0.005', currency: USD, unit: record, note: "pay-per-event, TIERED by the caller's Apify plan: registry_record FREE/BRONZE 0.005 (the value here), SILVER 0.004, GOLD 0.003 per record found. No start event"}
+    provenance: {source: rate_card_api, source_url: 'https://api.apify.com/v2/acts/pvalyou~company-registry-lookup', checked: '2026-12-30', confidence: verified}
+    settle: {count: {path: 'response[charged=True]'}, hold_within_units: 2}
+    miss: {when: [{path: response, op: present}, {path: 'response[charged=True]', op: absent}]}
+    docs_url: https://apify.com/pvalyou/company-registry-lookup
+
+  - id: apify.companies.funding_rounds
+    added: '2026-12-30'
+    capability: companies.funding_rounds
+    scope: any_account
+    people_data: false
+    method: POST
+    path: /actors/pvalyou~startup-funding/run-sync-get-dataset-items
+    name: "Get a startup's funding rounds, investors and exits"
+    summary: "Get a company's funding rounds with date, type, amount, valuation where published, lead and other investors and sources, its total equity raised, and its acquisition or IPO, by website or LinkedIn company URL"
+    input:
+      queryParams:
+        maxTotalChargeUsd: {type: number, required: false, note: "the spend cap Apify enforces on every event this run bills, in dollars. treg's key requires it, above 0 and at most 1, and holds it for the call", example: 0.02}
+        memory: {type: integer, required: false, note: "MB of run memory. treg's key requires 256, the actor's default", example: 256}
+        timeout: {type: integer, required: false, note: "run timeout in seconds. treg's key requires 90 so the run and its rows arrive before any wait gives up", example: 90}
+      body:
+        companies: {type: array, items: {type: string}, required: true, minItems: 1, maxItems: 1, note: "one company website, domain or LinkedIn company URL; one per call, because a company read live needs most of the 90 seconds", example: ["honeybook.com"]}
+      bodyType: json
+      note: "The response is the dataset items array directly. `source` is catalogue for a company on file and researched_now for one read live from public sources during the call. A company with no round found comes back with an empty `rounds`, uncharged."
+    platform_request: {queryParams.memory: 256, queryParams.timeout: 90}
+    test_request:
+      queryParams: {memory: 256, maxTotalChargeUsd: 0.02, timeout: 90}
+      body: {companies: ["honeybook.com"]}
+    price: {value: '0.005', base: '0.00005', currency: USD, unit: record, note: "pay-per-event, the same on every Apify plan: company_funding 0.005 per company answered, plus one apify-actor-start (0.00005) per run"}
+    provenance: {source: rate_card_api, source_url: 'https://api.apify.com/v2/acts/pvalyou~startup-funding', checked: '2026-12-30', confidence: verified}
+    settle: {count: {path: 'response[charged=True]'}, hold_within_units: 2}
+    miss: {when: [{path: response, op: present}, {path: 'response[charged=True]', op: absent}]}
+    docs_url: https://apify.com/pvalyou/startup-funding
+
+  - id: apify.companies.patents
+    added: '2026-12-30'
+    capability: companies.patents
+    scope: any_account
+    people_data: false
+    method: POST
+    path: /actors/pvalyou~patent-lookup/run-sync-get-dataset-items
+    name: "List a company's patents"
+    summary: "List the patents a company owns, matched to the company itself, from USPTO, EPO and WIPO publications: number, title, abstract, inventors, applicant, priority, filing and publication dates, grant, CPC classes and family"
+    input:
+      queryParams:
+        maxTotalChargeUsd: {type: number, required: false, note: "the spend cap Apify enforces on every event this run bills, in dollars. treg's key requires it, above 0 and at most 1, and holds it for the call", example: 0.02}
+        memory: {type: integer, required: false, note: "MB of run memory. treg's key requires 256, the actor's default", example: 256}
+        timeout: {type: integer, required: false, note: "run timeout in seconds. treg's key requires 90 so the run and its rows arrive before any wait gives up", example: 90}
+      body:
+        queries: {type: array, items: {type: string}, required: true, minItems: 1, maxItems: 1, note: "one company name; one per call, because the base carries one patent_search event", example: ["Mobileye Vision Technologies Ltd"]}
+        max_results: {type: integer, required: false, note: "patents to return, each one billed as a patent_record event; default 100", example: 1}
+        granted_only: {type: boolean, required: false, note: "keep granted patents only; default false", example: false}
+        one_per_family: {type: boolean, required: false, note: "one row per patent family; default false", example: false}
+        countries: {type: array, items: {type: string}, required: false, note: "keep publications of these offices only: US, EP, WO, CN, JP, KR, IL, DE, GB and others"}
+      bodyType: json
+      note: "The response is the dataset items array directly: a first row of type search_summary with the matched company and `total_available`, then one row of type patent each. A name that matches no company comes back as the summary alone with `status: no_match`, uncharged."
+    platform_request: {queryParams.memory: 256, queryParams.timeout: 90}
+    test_request:
+      queryParams: {memory: 256, maxTotalChargeUsd: 0.02, timeout: 90}
+      body: {queries: ["Mobileye Vision Technologies Ltd"], max_results: 1}
+    price: {value: '0.0015', base: '0.00205', currency: USD, unit: record, note: "pay-per-event, TIERED by the caller's Apify plan: patent_record FREE/BRONZE 0.0015 (the value here), SILVER 0.0012, GOLD 0.001 per patent; per call one apify-actor-start (0.00005) and one patent_search (0.002), together the base"}
+    provenance: {source: rate_card_api, source_url: 'https://api.apify.com/v2/acts/pvalyou~patent-lookup', checked: '2026-12-30', confidence: verified}
+    settle: {count: {path: 'response[type=patent]'}, hold_within_units: 2}
+    bill: {miss: free, error: charged}
+    miss: {when: [{path: response, op: present}, {path: 'response[charged=True]', op: absent}]}
+    docs_url: https://apify.com/pvalyou/patent-lookup
+
+  - id: apify.markets.size
+    added: '2026-12-30'
+    capability: markets.size
+    scope: any_account
+    people_data: false
+    method: POST
+    path: /actors/pvalyou~market-size-by-name/run-sync-get-dataset-items
+    name: "Get size and growth estimates for a named market"
+    summary: "Get research firms' estimates for a market named in plain words (embedded insurance, RPA, AI agents): size by year, forecast and CAGR, each with its firm and URL, their median and range, and the market's leaders, drivers and headwinds"
+    input:
+      queryParams:
+        maxTotalChargeUsd: {type: number, required: false, note: "the spend cap Apify enforces on every event this run bills, in dollars. treg's key requires it, above 0 and at most 1, and holds it for the call", example: 0.02}
+        memory: {type: integer, required: false, note: "MB of run memory. treg's key requires 256, the actor's default", example: 256}
+        timeout: {type: integer, required: false, note: "run timeout in seconds. treg's key requires 90 so the run and its rows arrive before any wait gives up", example: 90}
+      body:
+        markets: {type: array, items: {type: string}, required: true, minItems: 1, maxItems: 1, note: "one market in plain words", example: ["embedded insurance"]}
+      bodyType: json
+      note: "The response is the dataset items array directly. `estimates` holds one entry per research firm and `consensus` their median and range. Words that match no sized market come back with `matched: false` and near names in `did_you_mean`, uncharged."
+    platform_request: {queryParams.memory: 256, queryParams.timeout: 90}
+    test_request:
+      queryParams: {memory: 256, maxTotalChargeUsd: 0.02, timeout: 90}
+      body: {markets: ["embedded insurance"]}
+    price: {value: '0.01', base: '0.00005', currency: USD, unit: record, note: "pay-per-event, the same on every Apify plan: market_by_name 0.01 per market answered, plus one apify-actor-start (0.00005) per run"}
+    provenance: {source: rate_card_api, source_url: 'https://api.apify.com/v2/acts/pvalyou~market-size-by-name', checked: '2026-12-30', confidence: verified}
+    settle: {count: {path: 'response[charged=True]'}, hold_within_units: 2}
+    miss: {when: [{path: response, op: present}, {path: 'response[charged=True]', op: absent}]}
+    docs_url: https://apify.com/pvalyou/market-size-by-name
+
 proposed_capabilities:
   lazada.search.products: "Search Lazada products by keyword across Southeast Asia (SG, MY, VN, TH, PH, ID)"
+  domains.status.check: "Check whether a website is live, parked, redirected or dead"
+  companies.registry.profile: "Get a company's official register record: legal name, number, status, address and legal form"
+  companies.funding_rounds: "List a company's funding rounds"
+  companies.patents: "List a company's patents"
+  markets.size: "Get size and growth estimates for an industry's market"
+proposed_people_data:
+  domains.status.check: false
+  companies.registry.profile: false
+  companies.funding_rounds: false
+  companies.patents: false
+  markets.size: false
