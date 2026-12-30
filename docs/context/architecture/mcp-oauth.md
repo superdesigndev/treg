@@ -846,9 +846,18 @@ client surfaces as a shrug.
 
 ## Two ways to authenticate: OAuth, or a header
 
-OAuth is the click-to-connect path. The headless path, and the installer's default, is a team-pinned
-key as an `Authorization: Bearer` header. `treg mcp install` (`mcp_install.py`) registers the server
-into each supported agent with that header: Claude Code via `claude mcp add --scope user` (user-global;
+OAuth is the click-to-connect path. The headless path is a team-pinned key as an
+`Authorization: Bearer` header.
+
+The binary CLI's `treg mcp install`, which the installer runs, writes no key into another tool's
+config. Claude Code's entry holds the URL and a `headersHelper`, the hidden `treg __mcp-headers`,
+which Claude Code runs at each connection: it prints the header from the CLI's own login, so a new
+login or another team needs no rewrite. It prints nothing when signed out, which makes Claude Code
+offer OAuth, or for a server that is not the login's registry. The other agents get the URL only and
+sign in once each over OAuth; the command prints how.
+
+`--with-token`, and the frozen Python CLI's plain `treg mcp install` (`mcp_install.py`), register the
+server into each supported agent with the header instead: Claude Code via `claude mcp add --scope user` (user-global;
 it owns its format and redacts the token), Cursor and opencode via their documented JSON, Codex as one
 `[mcp_servers.treg]` table in `~/.codex/config.toml`, and (binary CLI only) GitHub Copilot as an
 `mcpServers` entry in its user `mcp-config.json` ([cli-binary](../interface/cli-binary.md)). The stdlib has no TOML writer, so
@@ -860,14 +869,15 @@ are reported with the exact manual step, never written.
   `bearer_token_env_var`: a Codex app restarted without the variable gets a 401 and silently drops
   every treg tool. An `X-Treg-Token` header does not work there (the MCP surface answers 401 and starts
   OAuth).
-- **The token is verified against `/auth/me` before anything is written**, as `treg login --token`
-  does. Otherwise a bad token fans out into every agent and surfaces later as provider-looking errors,
+- **A token the CLI holds is verified against `/auth/me` before anything is written**, as `treg login
+  --token` does. Otherwise a bad token fans out into every agent and surfaces later as provider-looking errors,
   because catalog reads still work. A signed `scp=bootstrap` token is recognized locally and refused
   without writes (the server stays authoritative). `install_mcp(only=[])` means none, not all.
 - **Why a header works although treg advertises OAuth:** a client falls back to OAuth discovery only
   on a 401, and treg returns 200 for a valid header. The key carries its team and needs no second
   header. `curl {BASE}/install.sh | sh -s -- --token <key>` installs, signs in and runs
-  `treg mcp install` in one paste.
+  `treg mcp install` in one paste. On a machine with no browser, `treg mcp install --with-token` then
+  connects the agents that would ask for a sign-in.
 - **`treg mcp install --oauth` repairs a dead saved header.** Session-secret rotation,
   `revoke-tokens` and Default-key rotation kill the bearer written into each agent while the CLI
   recovers with `treg login`, and Claude Code and Codex refuse OAuth fallback while

@@ -287,19 +287,24 @@ whose `claude` records its arguments, and compares every file left in HOME, mode
   binary alone: it installs the skills it carries, where the Python one downloads them, stops at the
   first folder it cannot write and exits 0 for a skill it could not find.
 - **MCP.** The server written is `<registry>/mcp/`, the registry this CLI talks to (`TREG_URL`
-  included, where the Python CLI wrote the configured base URL), never the binary's path. Files
+  included, where the Python CLI wrote the configured base URL). By default no entry holds the key,
+  which is the Python CLI's behaviour and here `--with-token`'s; the parity suite compares those two.
+  Claude Code's entry then names this binary, by the path that survives an upgrade: the `treg` on PATH
+  when it is this binary, never a versioned package path or an installer's staged copy
+  ([why](../architecture/mcp-oauth.md#two-ways-to-authenticate-oauth-or-a-header)). Files
   holding a token are replaced atomically and are `0600` from the first byte. Codex's table is cut
   and appended as text, as the Python CLI does, and must parse before it lands. In an existing JSON
   config (Cursor, opencode, Copilot) the binary rewrites only its own entry's bytes, in the file's
   indentation and line endings, and keeps an entry's headers when one names a value from the agent's
-  environment (`{env:X}`, `${...}`), so a user's token reference is never replaced with the token.
+  environment (`{env:X}`, `${...}`) unless `--oauth`, so a user's token reference is never replaced
+  with the token.
   The frozen Python CLI rewrites the whole file and writes the token; both hold the same values
   otherwise, which is what the parity suite compares.
 - **GitHub Copilot** is an MCP target of the binary only. Its user file is
   `$COPILOT_HOME/mcp-config.json` (`~/.copilot/mcp-config.json` when unset; `COPILOT_HOME` replaces
   the directory), read by Copilot CLI and by Copilot in VS Code alike. The entry sits under
   `mcpServers` as `type: "http"`, `url`, `headers` and `tools: ["*"]`, merged like Cursor's, the header
-  dropped under `--oauth`. It is written when that directory exists or `copilot` is on PATH. The
+  present only under `--with-token`. It is written when that directory exists or `copilot` is on PATH. The
   frozen Python CLI does not write it; `test_mcp_install_writes_github_copilot_go` holds the difference.
 - **Copilot as a runtime** is named by the binary only. Copilot CLI sets `COPILOT_CLI=1` and
   `COPILOT_AGENT_SESSION_ID` on the shell its tool runs, under a process named `copilot`;

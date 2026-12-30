@@ -2049,7 +2049,8 @@ def _read_tool_with_org_hint(*, description: str):
 def _dead_mcp_key_problem() -> dict:
     """The saved MCP bearer is dead - CLI login does not refresh it. Name the cause and the repair.
 
-    A static Authorization header written by `treg mcp install` survives `treg login` and session-
+    A static Authorization header written by `treg mcp install --with-token` (the Python CLI's and older
+    binaries' plain `treg mcp install`) survives `treg login` and session-
     secret rotation. Agents that only see "not signed in" then re-login the CLI and get nowhere.
     Point them at `treg mcp install --oauth`, which rewrites every managed client to URL-only so the
     client can authorize itself (Claude Code `/mcp`, Codex `codex mcp login`, Cursor/opencode OAuth).
