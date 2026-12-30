@@ -3,15 +3,19 @@ PostgreSQL only.
 """
 from __future__ import annotations
 
+import asyncio
+from contextlib import contextmanager
 from datetime import datetime, timedelta
 
 import pytest
-from sqlalchemy import select, text
+from sqlalchemy import event, func, select, text
+from sqlalchemy.engine import Engine
 from sqlalchemy.exc import DBAPIError
 
 from treg import audit
 from treg.application import call_record_partitions as partitions
 from treg.application import evidence_retention
+from treg.domain.governance import teams
 from treg.domain.governance.teams import cascade_delete_org
 from treg.infra import db
 from treg.models import CallRecord, Org
@@ -70,6 +74,7 @@ async def five_weeks(monkeypatch):
                 FROM generate_series(0, 1000) n WHERE CAST(:first AS timestamp) + n * interval '6 hours' < :now"""),
                 {"org_id": org_id, "first": _monday(-WEEKS), "now": utcnow_naive() - timedelta(minutes=5)})
             await session.commit()
+        monkeypatch.setattr(partitions, "DROP_PAUSE_SECONDS", 0)
         yield org_id
     finally:
         await audit.drain()
@@ -106,3 +111,171 @@ async def test_an_erasure_reaches_a_week_that_is_half_dropped(five_weeks, state,
         await session.commit()
         left = (await session.execute(text(f"SELECT path, error_request FROM {_name(-5)} WHERE call_ref = 'ref-3'"))).all()
     assert left == ([("https://a.example.test", "<erased>")] if erase == "calls" else [])
+
+
+async def _whole_from() -> datetime | None:
+    async with db.session_maker() as session:
+        return await partitions.whole_from(session)
+
+
+@contextmanager
+def _statements(seen=lambda statement: None):
+    """Hand every statement to `seen` before it is sent."""
+    def hook(connection, cursor, statement, *args):
+        seen(statement)
+    event.listen(Engine, "before_cursor_execute", hook)
+    try:
+        yield
+    finally:
+        event.remove(Engine, "before_cursor_execute", hook)
+
+
+class _Stopped(Exception):
+    pass
+
+
+async def _stop_at(step: str) -> None:
+    """A run that dies as it sends the first statement with `step` in it."""
+    def stop(statement):
+        if step in statement:
+            raise _Stopped
+    with _statements(stop), pytest.raises(_Stopped):
+        await partitions.drop_expired(8)
+
+
+async def test_a_run_drops_the_oldest_week_whole_and_no_other(five_weeks):
+    calls = await _calls()
+    assert await partitions.drop_expired(0) is None and await _whole_from() is None
+    for gone in (-5, -4, -3):
+        assert await partitions.drop_expired(8) == _name(gone)
+        assert await _scalar("SELECT to_regclass(:name)", name=_name(gone)) is None
+        assert await _whole_from() == _monday(gone + 1)
+        assert await _calls() == {i: at for i, at in calls.items() if at >= _monday(gone + 1)}
+
+
+async def test_a_week_stays_while_retention_covers_one_of_its_days(five_weeks, monkeypatch):
+    sunday = _monday(-1) + timedelta(days=6, hours=23, minutes=59)
+    monkeypatch.setattr(partitions, "utcnow_naive", lambda: sunday)      # 14 days: from a Sunday on
+    assert [await partitions.drop_expired(14) for _ in range(3)] == [_name(-5), _name(-4), None]
+    monkeypatch.setattr(partitions, "utcnow_naive", lambda: sunday + timedelta(minutes=1))
+    assert await partitions.drop_expired(14) == _name(-3)
+
+
+async def test_the_files_go_a_few_at_a_time(five_weeks, monkeypatch):
+    """The detach, each index that goes first and the table are statements of their own, with a pause after each
+    but the last."""
+    indexes = await _scalar("SELECT count(*) FROM pg_index WHERE indrelid = to_regclass(:name)", name=_name(-5))
+    steps = []
+
+    async def pause(seconds):
+        steps.append("pause")
+    monkeypatch.setattr(partitions.asyncio, "sleep", pause)
+    with _statements(lambda sql: steps.append(sql.split(_name(-5))[0].strip()) if sql.startswith(("ALTER", "DROP")) else None):
+        assert await partitions.drop_expired(8) == _name(-5)
+    assert steps[:2] == ["ALTER TABLE callrecord DETACH PARTITION", "pause"] and steps[-1] == "DROP TABLE"
+    assert indexes > 5 and steps[2:-1] == ["DROP INDEX", "pause"] * (indexes - 3)
+
+
+async def test_an_erasure_finds_its_rows_by_an_index_until_the_table_goes(five_weeks):
+    await _stop_at("DROP TABLE")
+    async with db.session_maker() as session:
+        left = (await session.execute(text("SELECT substring(indexdef FROM '\\(.*') FROM pg_indexes WHERE tablename = :name"),
+                                      {"name": _name(-5)})).scalars().all()
+    assert sorted(left) == ["(call_ref)", "(id, created_at)", "(org_id, id)"]
+
+
+async def test_the_last_step_has_a_time_limit_too(five_weeks):
+    """It holds locks that erasures and team deletions wait for."""
+    limits = []
+
+    def ask(connection, cursor, statement, *args):
+        if statement.startswith("DROP TABLE"):
+            limits.append(connection.exec_driver_sql("SHOW statement_timeout").scalar())
+    event.listen(Engine, "before_cursor_execute", ask)
+    try:
+        assert await partitions.drop_expired(8) == _name(-5)
+    finally:
+        event.remove(Engine, "before_cursor_execute", ask)
+    assert limits == ["1min"]
+
+
+@pytest.mark.parametrize("state", ["pending", "detached"])
+@pytest.mark.parametrize("days", [0, 365])
+async def test_a_drop_that_has_begun_is_finished_whatever_retention_says_now(five_weeks, state, days):
+    await _stop_at("DETACH PARTITION")
+    assert await partitions.drop_expired(days) is None        # only noted: it has not begun
+    await _hide(_name(-4), "detached")                         # by hand
+    await _hide(_name(-5), state)
+    assert await partitions.drop_expired(days) == _name(-5)
+    assert await partitions.drop_expired(days) is None
+    assert await _scalar("SELECT to_regclass(:name)::text", name=_name(-4)) == _name(-4)
+
+
+@pytest.mark.parametrize("state", ["pending", "detached"])
+async def test_old_evidence_goes_from_a_half_dropped_week_too(five_weeks, state):
+    await _run("UPDATE callrecord SET error_request = 'secret' WHERE call_ref IN ('ref-3', 'ref-30')")
+    await _hide(_name(-5), state)
+    evidence = f"SELECT error_request FROM {_name(-5)} WHERE call_ref = 'ref-3'"
+    async with partitions.only_one_run(partitions.DROP_LOCK_KEY):       # a drop runs: the table can go at any moment
+        assert (await evidence_retention.purge())["error"] is None and await _scalar(evidence) == "secret"
+    out = await evidence_retention.purge()
+    assert (out["error"], await _scalar(evidence)) == (None, evidence_retention.ERROR_EVIDENCE_EXPIRED)
+
+
+@pytest.mark.parametrize("step", ["DETACH PARTITION", "DROP INDEX", "DROP TABLE"])
+async def test_a_run_that_stops_leaves_no_unnoted_gap_and_the_next_goes_on(five_weeks, step):
+    calls = await _calls()
+    await _stop_at(step)
+    whole, left = await _whole_from(), await _calls()
+    assert whole == _monday(-4) and all(at < whole for i, at in calls.items() if i not in left)
+    assert await _scalar("SELECT to_regclass(:name)::text", name=_name(-5)) == _name(-5)
+    assert await partitions.drop_expired(8) == _name(-5)
+    assert await _whole_from() == _monday(-4)
+
+
+async def test_nobody_waits_while_a_drop_waits_for_an_open_transaction(five_weeks, monkeypatch, caplog):
+    monkeypatch.setattr(partitions, "LOCK_TIMEOUT", "2s")
+    async with db.session_maker() as reader:
+        await reader.execute(text("SELECT count(*) FROM callrecord"))
+        run = asyncio.create_task(partitions.drop_expired(8))
+        while not run.done():
+            async with asyncio.timeout(1), db.session_maker() as session:
+                session.add(CallRecord(org_id=five_weeks, user_email="a@example.test", tool_name="t",
+                                       method="GET", path="/", status_code=200))
+                await session.commit()
+                assert (await session.execute(select(func.count()).select_from(CallRecord))).scalar_one() > 100
+            await asyncio.sleep(0.01)
+        assert await run is None and "the next run goes on" in caplog.text
+        assert await _whole_from() == _monday(-4)
+        assert await _scalar("SELECT inhdetachpending FROM pg_inherits WHERE inhrelid = to_regclass(:name)", name=_name(-5))
+        assert await partitions.drop_expired(8) is None       # still open
+    assert await partitions.drop_expired(8) == _name(-5)
+
+
+@pytest.mark.parametrize("erase", ["calls", "team"])
+async def test_no_week_vanishes_under_an_erasure_that_has_found_it(five_weeks, monkeypatch, erase):
+    monkeypatch.setattr(partitions, "LOCK_TIMEOUT", "300ms")
+    await _stop_at("DROP TABLE")
+    find, found = teams.call_record_copies, []
+
+    async def then_a_drop_runs(session):
+        weeks = await find(session)
+        found.append((weeks, await partitions.drop_expired(8)))
+        return weeks
+    monkeypatch.setattr(teams, "call_record_copies", then_a_drop_runs)
+    monkeypatch.setattr(evidence_retention, "call_record_copies", then_a_drop_runs)
+    async with db.session_maker() as session:
+        if erase == "calls":
+            await evidence_retention.erase_for_calls(session, five_weeks, evidence=["ref-3"], unlink=[], trim=[])
+        else:
+            await cascade_delete_org(await session.get(Org, five_weeks), session)
+        await session.commit()
+    assert found == [([_name(-5)], None)]
+    assert await partitions.drop_expired(8) == _name(-5)
+
+
+async def test_two_runs_at_once_drop_one_week(five_weeks):
+    outs = await asyncio.gather(*(partitions.drop_expired(8) for _ in range(3)))
+    assert _name(-5) in outs and set(outs) <= {_name(-5), _name(-4), None}
+    async with partitions.only_one_run(partitions.DROP_LOCK_KEY):
+        assert await partitions.drop_expired(8) is None

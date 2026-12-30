@@ -456,7 +456,7 @@ async def test_a_recount_under_way_when_the_table_is_swapped_keeps_the_keys(befo
 
 async def test_retention_is_refused_on_the_partitioned_table(before_swap, monkeypatch):
     monkeypatch.setattr(get_settings(), "callrecord_retention_days", 14)
-    assert (await partitions.maintain())["dropped"] == []       # a plain table has nothing to drop
+    assert (await partitions.maintain())["dropped"] is None       # a plain table has nothing to drop
     await _trade_names()
     async with db.session_maker() as session:
         assert await partitions.whole_from(session) is None                    # no call was left out
@@ -469,8 +469,8 @@ async def test_retention_is_refused_on_the_partitioned_table(before_swap, monkey
 async def test_without_partitions_every_step_is_a_no_op():
     """SQLite, and a PostgreSQL database built from the models (as the other tests use)."""
     await db.reset_db()
-    assert await partitions.maintain() == {"created": [], "dropped": [], "analyzed": False}
-    assert await partitions.drop_expired(1) == []
+    assert await partitions.maintain() == {"created": [], "dropped": None, "analyzed": False}
+    assert await partitions.drop_expired(1) is None
     assert (await partitions.backfill(30))["copied"] == 0
     async with db.session_maker() as session:
         session.add(CallRecord(user_email="a@example.test", tool_name="echo", method="GET",

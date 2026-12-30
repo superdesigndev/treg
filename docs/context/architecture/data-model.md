@@ -602,17 +602,21 @@ analyzed by the swap).
 
 **Retention** is `TREG_CALLRECORD_RETENTION_DAYS`, 0 by default, which keeps every week. It must stay 0
 for now: `maintain()` refuses it until a dropped week moves `whole_from` too. With `N`, `drop_expired`
-detaches (`DETACH PARTITION ... CONCURRENTLY`) and drops each partition whose rows are
-all older than `N` days, so the last `N` days are always whole. It does so on a connection of its
-own to `TREG_DATABASE_URL`: a transaction pooler refuses the settings that bound the detach. What goes with a week: its rows in
+drops the oldest partition whose rows are all older than `N` days, so the last `N` days are always whole.
+One week per run, in steps that the next run continues: it notes the new `whole_from`, detaches the
+week (`DETACH PARTITION ... CONCURRENTLY`, on a connection of its own to `TREG_DATABASE_URL`, since a
+transaction pooler refuses the settings that bound it), and drops its indexes one by one and then the
+table with those that an erasure needs, with a pause after each, because removing a large week's files at once holds up other writes. A
+step that waits too long for a lock is left to the next run. A drop whose detach has begun is always finished, also
+with `N` back at 0. What goes with a week: its rows in
 Activity and `/calls`, the link behind `GET /calls/{id}/result`, and its failure evidence. What
 stays: the rollups (`CallUsageDay`, `EndpointDayStat`, `ApiKeySpendDay`) and the ledger. The
 rollups read forward from a cursor and lose nothing once they have caught up.
 
-**`callrecord` can begin later than the registry did**, once the swap has left older calls out.
+**`callrecord` can begin later than the registry did**, once the swap or a drop has left older calls out.
 `call_record_partitions.whole_from` says from which UTC day on it holds every call, or None when no
 call was ever left out, as in a plain table. The swap notes the day in the table's comment, in its own
-transaction. It is never guessed from the lowest row: a young database begins late too, and its days
+transaction, and a drop before the week goes out of sight. It is never guessed from the lowest row: a young database begins late too, and its days
 are whole. What replaces or starts a stored count asks, because a wrong one would stay. It asks in the
 transaction that writes, after it read the calls: asked before, the table could be replaced in between.
 
@@ -743,7 +747,7 @@ only the three late values above. An erasure of call data
 come back when the copy becomes the table readers read. The copies are `callrecord_partitioned`
 before the swap and `callrecord_legacy` after it, where the values would only stay on disk, and a week
 that retention has begun to drop, which `callrecord` no longer shows (a team
-deletion reaches them all too). It
+deletion and the purge of old evidence reach them all too). It
 and each copy batch (`_copy_ids`) take
 the transaction advisory lock `ERASURE_LOCK_KEY` (`wait_for_copy_batches`): without it a batch
 that read the live rows before an open erasure committed would copy what the erasure removes.

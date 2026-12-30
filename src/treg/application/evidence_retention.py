@@ -20,8 +20,8 @@ from sqlalchemy import case, column, func, or_, select, table, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..domain.governance import call_removals
-from ..domain.governance.teams import call_record_copies
-from ..infra.db import session_maker
+from ..domain.governance.teams import CALL_RECORD_COPIES, call_record_copies
+from ..infra.db import only_one_run, session_maker
 from ..models import CallRecord
 from ..timeutil import utcnow_naive
 from . import call_record_partitions
@@ -63,6 +63,12 @@ async def purge(batch_size: int = 5000, session_factory=session_maker) -> dict:
                     await call_record_partitions.wait_for_copy_batches(db)
                     await db.commit()
             await _purge_table(name, limit, batch_size, session_factory, out)
+        # Last, the weeks that `callrecord` no longer shows. While a drop runs, theirs is as good as gone.
+        async with only_one_run(call_record_partitions.DROP_LOCK_KEY) as no_drop_runs:
+            async with session_factory() as db:
+                weeks = set(await call_record_copies(db)) - set(CALL_RECORD_COPIES) if no_drop_runs else set()
+            for name in sorted(weeks):
+                await _purge_table(name, limit, batch_size, session_factory, out)
     except Exception as exc:  # noqa: BLE001 — reported, and the worker exits non-zero on it
         logging.getLogger("treg").warning("error-evidence purge failed: %s", exc)
         out["error"] = str(exc)
