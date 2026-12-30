@@ -97,9 +97,9 @@ def test_a_body_left_out_can_be_larger_than_any_that_is_kept():
     (_raw(request=b"", request__kept=False, request__sha256="0" * 63), "malformed"),
     (_raw(answer__sha256="0" * 64), "hash_mismatch"),
     (_raw(request__size=4, answer__size=4), "hash_mismatch"),
-    (gzip.compress(_raw())[:-9], "malformed"),
-    (gzip.compress(_raw()) + b"!", "malformed"),
-    (gzip.compress(_raw()) + gzip.compress(b"!"), "malformed"),
+    (gzip.compress(_raw(), mtime=0)[:-9], "malformed"),
+    (gzip.compress(_raw(), mtime=0) + b"!", "malformed"),
+    (gzip.compress(_raw(), mtime=0) + gzip.compress(b"!", mtime=0), "malformed"),
     (b"\x1f\x8bnot gzip", "malformed")])
 def test_a_damaged_frame_is_refused(data, reason):
     with pytest.raises(FrameError) as refused:
