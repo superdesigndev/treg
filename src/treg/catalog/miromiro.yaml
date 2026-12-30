@@ -1,0 +1,290 @@
+provider: miromiro
+source:
+  docs: https://miromiro.app/api/docs/quickstart
+  openapi: https://miromiro.app/api/openapi.json
+  curated: 2026-12-25
+# Every answer reports its own charge in `usage.creditsSpent`: 0 for an answer served from the
+# 24-hour cache, the full price otherwise. Errors carry no charge.
+limits: "60 requests a minute per key on the entry paid plan (120 and 300 on the higher ones)"
+pricing_url: https://miromiro.app/api/pricing
+defaults:
+  provenance: {source: observed, source_url: 'https://miromiro.app/api/pricing', checked: '2026-12-25', confidence: verified}
+  settle: {reported: {path: response.usage.creditsSpent, unit: credit}}
+endpoints:
+  - id: miromiro.companies.brand.assets
+    added: '2026-12-25'
+    capability: companies.brand.assets
+    domain: companies
+    people_data: true
+    scope: any_account
+    method: GET
+    path: /brand
+    name: "Brand identity of a website: logo, colors, fonts"
+    summary: "Read a website's brand: logo files for light and dark backgrounds, color roles, palette, fonts, share image and social links"
+    input:
+      queryParams:
+        url: {type: string, required: true, note: "a domain or a full public URL", example: "miromiro.app"}
+        fresh: {type: boolean, required: false, default: false, note: "true skips the 24-hour cache and reads the live page again", example: false}
+        fields: {type: string, required: false, note: "comma-separated answer fields to return; the price stays the same", example: "colors,logo,fonts"}
+    test_request:
+      queryParams: {url: "miromiro.app"}
+    price: {value: '10', currency: credit, per: 1, unit: call, note: "an answer from the 24-hour cache is free"}
+    miss:
+      status: [400]
+      when: {path: response.message, op: contains, value: "resolve the host"}
+      means: "the domain does not exist"
+    docs_url: https://miromiro.app/api/docs/brand
+
+  - id: miromiro.companies.brand.styleguide
+    added: '2026-12-25'
+    capability: companies.brand.styleguide
+    domain: companies
+    people_data: false
+    scope: any_account
+    method: GET
+    path: /design-md
+    name: "Website design system as a DESIGN.md file"
+    summary: "Write a website's design system as a DESIGN.md file for coding agents: color roles, type scale, spacing, radii, shadows and component styles"
+    note: "`designMd` holds the whole file as text, ready to save as DESIGN.md. A site with one color scheme returns that scheme for either `theme`: read `theme` in the answer."
+    input:
+      queryParams:
+        url: {type: string, required: true, note: "a domain or a full public URL", example: "miromiro.app"}
+        theme: {type: string, required: false, enum: [light, dark], default: light, note: "the color scheme to describe", example: "light"}
+        fresh: {type: boolean, required: false, default: false, note: "true skips the 24-hour cache and reads the live page again", example: false}
+    test_request:
+      queryParams: {url: "miromiro.app"}
+    price: {value: '20', currency: credit, per: 1, unit: call, note: "an answer from the 24-hour cache is free"}
+    miss:
+      status: [400]
+      when: {path: response.message, op: contains, value: "resolve the host"}
+      means: "the domain does not exist"
+    docs_url: https://miromiro.app/api/docs/design-md
+
+  - id: miromiro.companies.brand.styleguide.tokens
+    added: '2026-12-25'
+    capability: companies.brand.styleguide
+    domain: companies
+    people_data: false
+    scope: any_account
+    method: GET
+    path: /extract
+    name: "Design tokens of a web page, with usage counts"
+    summary: "List every design token in a page's stylesheets with its usage count: colors, type, spacing, radii, shadows, gradients, motion and breakpoints"
+    note: "The full answer for a large site lists hundreds of tokens: pass `fields` to keep only the groups you need, or `colorRoles` for the four main colors."
+    input:
+      queryParams:
+        url: {type: string, required: true, note: "a domain or a full public URL", example: "miromiro.app"}
+        merge: {type: boolean, required: false, default: false, note: "true folds near-identical colors into the most used one", example: true}
+        fresh: {type: boolean, required: false, default: false, note: "true skips the 24-hour cache and reads the live page again", example: false}
+        fields: {type: string, required: false, note: "comma-separated answer fields to return; the price stays the same", example: "colorRoles,fontSizes,spacing"}
+    test_request:
+      queryParams: {url: "miromiro.app", fields: "colorRoles,fontSizes"}
+    price: {value: '10', currency: credit, per: 1, unit: call, note: "an answer from the 24-hour cache is free"}
+    miss:
+      status: [400]
+      when: {path: response.message, op: contains, value: "resolve the host"}
+      means: "the domain does not exist"
+    docs_url: https://miromiro.app/api/docs/design-tokens
+
+  - id: miromiro.companies.brand.fonts
+    added: '2026-12-25'
+    capability: companies.brand.fonts
+    domain: companies
+    people_data: false
+    scope: any_account
+    method: GET
+    path: /fonts
+    name: "Fonts a website loads, with the file per weight"
+    summary: "List the fonts a website loads: family, weight, format and font file URL, plus Google Fonts links"
+    input:
+      queryParams:
+        url: {type: string, required: true, note: "a domain or a full public URL", example: "miromiro.app"}
+        fresh: {type: boolean, required: false, default: false, note: "true skips the 24-hour cache and reads the live page again", example: false}
+    test_request:
+      queryParams: {url: "miromiro.app"}
+    price: {value: '5', currency: credit, per: 1, unit: call, note: "a page that loads no font files is charged too; an answer from the 24-hour cache is free"}
+    bill: {miss: charged}
+    miss: {when: {path: response.count, op: equals, value: 0}}
+    docs_url: https://miromiro.app/api/docs/fonts
+
+  - id: miromiro.web.extract.code
+    added: '2026-12-25'
+    capability: web.extract.code
+    domain: extract
+    people_data: true
+    scope: any_account
+    method: GET
+    path: /code
+    name: "Page section as component code"
+    summary: "Turn one section of a live page into component code (Tailwind, HTML, JSX, Vue, Elementor or Shopify) with its CSS, assets and a preview link"
+    note: "Without `section` or `selector` the main section is picked; `sections` in the answer lists the others with a selector for each. `summary.truncated` is true when the section was cut: ask again with `full`."
+    input:
+      queryParams:
+        url: {type: string, required: true, note: "a domain or a full public URL", example: "miromiro.app"}
+        section: {type: string, required: false, enum: [hero, header, footer, pricing, features, testimonials, faq, cta], note: "a part of the page by name", example: "footer"}
+        selector: {type: string, required: false, note: "a CSS selector, best taken from `sections` in an earlier answer", example: "footer"}
+        framework: {type: string, required: false, enum: [tailwind, html, jsx, vue, elementor, shopify], default: tailwind, note: "the kind of code to return", example: "jsx"}
+        theme: {type: string, required: false, enum: [light, dark], default: light, note: "the color scheme to read", example: "light"}
+        full: {type: boolean, required: false, default: false, note: "true returns up to 1,500 elements instead of 400, at the same price", example: false}
+        fresh: {type: boolean, required: false, default: false, note: "true skips the 24-hour cache and reads the live page again", example: false}
+    test_request:
+      queryParams: {url: "miromiro.app", section: "footer"}
+    price: {value: '10', currency: credit, per: 1, unit: call, note: "an answer from the 24-hour cache is free"}
+    miss: {status: [404], means: "the page has no such section, or no element matches the selector"}
+    docs_url: https://miromiro.app/api/docs/code
+
+  - id: miromiro.web.extract.code.page
+    added: '2026-12-25'
+    capability: web.extract.code
+    domain: extract
+    people_data: true
+    scope: any_account
+    method: GET
+    path: /site/page
+    name: "Whole web page as code, section by section"
+    summary: "Turn a whole live page into code, every section from top to bottom, with one preview link for the full page"
+    note: "Allow about a minute: a page with ten sections took 45 seconds. Needs a key on a paid plan or a credit pack; a free key gets a 402."
+    input:
+      queryParams:
+        url: {type: string, required: true, note: "the page to read, for example one listed by /site/pages", example: "miromiro.app/api/pricing"}
+        framework: {type: string, required: false, enum: [tailwind, html, jsx, vue, elementor, shopify], default: tailwind, note: "the kind of code to return for every section", example: "tailwind"}
+        theme: {type: string, required: false, enum: [light, dark], default: light, note: "the color scheme to read", example: "light"}
+        full: {type: boolean, required: false, default: false, note: "true returns up to 1,500 elements a section instead of 400, at the same price", example: false}
+    test_request:
+      queryParams: {url: "miromiro.app/api/pricing"}
+    price: {value: '30', currency: credit, per: 1, unit: page, note: "one price for the page, whatever its number of sections; an address that shows a 'not found' page is read and charged like any other; an answer from the 24-hour cache is free"}
+    docs_url: https://miromiro.app/api/docs/site-page
+
+  - id: miromiro.web.map
+    added: '2026-12-25'
+    capability: web.map
+    domain: extract
+    scope: any_account
+    method: GET
+    path: /site/pages
+    name: "Pages of a website, grouped by layout"
+    summary: "List a website's pages, grouped by layout, with a short selection that covers each layout once"
+    input:
+      queryParams:
+        url: {type: string, required: true, note: "a domain or a full public URL", example: "miromiro.app"}
+    test_request:
+      queryParams: {url: "miromiro.app"}
+    price: {value: '0', currency: USD, unit: call}
+    settle: null
+    docs_url: https://miromiro.app/api/docs/site-pages
+
+  - id: miromiro.web.extract.images
+    added: '2026-12-25'
+    capability: web.extract.images
+    domain: extract
+    people_data: false
+    scope: any_account
+    method: GET
+    path: /images
+    name: "Image URLs of a web page"
+    summary: "List every image a page declares, with where each was found: img tags, responsive sources, CSS backgrounds and share images"
+    input:
+      queryParams:
+        url: {type: string, required: true, note: "a domain or a full public URL", example: "miromiro.app"}
+        fresh: {type: boolean, required: false, default: false, note: "true skips the 24-hour cache and reads the live page again", example: false}
+    test_request:
+      queryParams: {url: "miromiro.app"}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: "a page without images is charged too; an answer from the 24-hour cache is free"}
+    bill: {miss: charged}
+    miss: {when: {path: response.count, op: equals, value: 0}}
+    docs_url: https://miromiro.app/api/docs/images
+
+  - id: miromiro.web.extract.svgs
+    added: '2026-12-25'
+    capability: web.extract.svgs
+    domain: extract
+    people_data: false
+    scope: any_account
+    method: GET
+    path: /svg
+    name: "SVG icons and logos of a web page"
+    summary: "List a page's SVGs: inline ones as code, external ones as file URLs"
+    input:
+      queryParams:
+        url: {type: string, required: true, note: "a domain or a full public URL", example: "miromiro.app"}
+        fresh: {type: boolean, required: false, default: false, note: "true skips the 24-hour cache and reads the live page again", example: false}
+    test_request:
+      queryParams: {url: "miromiro.app"}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: "a page without SVGs is charged too; an answer from the 24-hour cache is free"}
+    bill: {miss: charged}
+    miss: {when: {path: response.count, op: equals, value: 0}}
+    docs_url: https://miromiro.app/api/docs/svgs
+
+  - id: miromiro.web.extract.videos
+    added: '2026-12-25'
+    capability: web.extract.videos
+    domain: extract
+    people_data: false
+    scope: any_account
+    method: GET
+    path: /videos
+    name: "Video files and embeds of a web page"
+    summary: "List the videos in a page's HTML: video files, og:video and player embeds"
+    input:
+      queryParams:
+        url: {type: string, required: true, note: "a domain or a full public URL", example: "https://www.w3schools.com/html/html5_video.asp"}
+        fresh: {type: boolean, required: false, default: false, note: "true skips the 24-hour cache and reads the live page again", example: false}
+    test_request:
+      queryParams: {url: "https://www.w3schools.com/html/html5_video.asp"}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: "a page without videos is charged too; an answer from the 24-hour cache is free"}
+    bill: {miss: charged}
+    miss: {when: {path: response.count, op: equals, value: 0}}
+    docs_url: https://miromiro.app/api/docs/videos
+
+  - id: miromiro.web.extract.audio
+    added: '2026-12-25'
+    capability: web.extract.audio
+    domain: extract
+    people_data: false
+    scope: any_account
+    method: GET
+    path: /audio
+    name: "Audio files of a web page"
+    summary: "List the audio files in a page's HTML: audio tags, linked files, og:audio and podcast enclosures"
+    input:
+      queryParams:
+        url: {type: string, required: true, note: "a domain or a full public URL", example: "https://www.thisamericanlife.org/1/new-beginnings"}
+        fresh: {type: boolean, required: false, default: false, note: "true skips the 24-hour cache and reads the live page again", example: false}
+    test_request:
+      queryParams: {url: "https://www.thisamericanlife.org/1/new-beginnings"}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: "a page without audio is charged too; an answer from the 24-hour cache is free"}
+    bill: {miss: charged}
+    miss: {when: {path: response.count, op: equals, value: 0}}
+    docs_url: https://miromiro.app/api/docs/audio
+
+  - id: miromiro.web.extract.lottie
+    added: '2026-12-25'
+    capability: web.extract.lottie
+    domain: extract
+    people_data: false
+    scope: any_account
+    method: GET
+    path: /lottie
+    name: "Lottie animations of a web page"
+    summary: "List the Lottie animations in a page's HTML as .json and .lottie file URLs"
+    input:
+      queryParams:
+        url: {type: string, required: true, note: "a domain or a full public URL", example: "lottiefiles.com"}
+        fresh: {type: boolean, required: false, default: false, note: "true skips the 24-hour cache and reads the live page again", example: false}
+    test_request:
+      queryParams: {url: "lottiefiles.com"}
+    price: {value: '3', currency: credit, per: 1, unit: call, note: "a page without animations is charged too; an answer from the 24-hour cache is free"}
+    bill: {miss: charged}
+    miss: {when: {path: response.count, op: equals, value: 0}}
+    docs_url: https://miromiro.app/api/docs/lottie
+
+proposed_capabilities:
+  # The first two repeat branddev.yaml's proposals word for word.
+  companies.brand.assets: "Logos, brand colors and imagery for a company domain"
+  companies.brand.fonts: "Detect the fonts a company's website uses"
+  web.extract.code: "Turn a web page or one of its sections into component code"
+  web.extract.images: "List the images on a web page"
+  web.extract.svgs: "List the SVG icons and logos on a web page"
+  web.extract.videos: "List the videos on a web page"
+  web.extract.audio: "List the audio files on a web page"
+  web.extract.lottie: "List the Lottie animations on a web page"

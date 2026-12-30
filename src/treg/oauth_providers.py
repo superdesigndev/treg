@@ -4289,6 +4289,33 @@ BRANDDEV = OAuthProvider(
 )
 
 
+MIROMIRO = OAuthProvider(
+    service="miromiro",
+    display_name="MiroMiro",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="mm_live_…",
+    # token_header / token_format default to Authorization: Bearer {secret}, which is what it wants.
+    setup_url="https://miromiro.app/api/dashboard",
+    setup_action_label="Get your MiroMiro API key",
+    setup_steps=(
+        "Sign in to MiroMiro and open the API dashboard.",
+        "Create an API key and copy it.",
+    ),
+    setup_note="Calls spend credits, and every answer reports what it spent in usage.creditsSpent. "
+               "Failed and cached calls are free. The account check is free.",
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Enrichment",
+    summary="Turn a public web page into design data: brand colors, logo and fonts, design tokens, "
+            "a DESIGN.md file, media files, and page sections as component code.",
+    base_url="https://miromiro.app/api/v1",
+    docs_url="https://miromiro.app/api/docs/quickstart",
+    probe_path="/account",  # free; an invalid key gets a 401 here
+)
+
+
 ICYPEAS = OAuthProvider(
     service="icypeas",
     display_name="Icypeas",
@@ -5214,7 +5241,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         SCRAPEGRAPHAI, SERPER, SEARCHAPI, BRAVESEARCH, TASTELABS, LITESCRAPE, CLORO, LOCALFALCON,
         # more Enrichment API-key providers
         LUSHA, CORESIGNAL, DIFFBOT, THECOMPANIESAPI, LEADMAGIC, ENRICHLAYER, FIBER_AI, CRUSTDATA, THEIRSTACK, JOBSPIPE, AVIATO,
-        COMPANYENRICH, FUNDABLE, CORPOAPI, OCEANIO, ADYNTEL, TOMBA, TRESTLEIQ, HLRLOOKUP, FORAGER, PREDICTLEADS, FINDYMAIL, MILLIONPHONES, DESCOVO, DATALEGION, UPCELL, SURFE, ANYMAILFINDER, ENROW, FILTRAT, FILTRAT_FINDER, DROPCONTACT, BRANDDEV, ICYPEAS, LEADSFORGE, MAPSDATA, FIRMABLE,
+        COMPANYENRICH, FUNDABLE, CORPOAPI, OCEANIO, ADYNTEL, TOMBA, TRESTLEIQ, HLRLOOKUP, FORAGER, PREDICTLEADS, FINDYMAIL, MILLIONPHONES, DESCOVO, DATALEGION, UPCELL, SURFE, ANYMAILFINDER, ENROW, FILTRAT, FILTRAT_FINDER, DROPCONTACT, BRANDDEV, MIROMIRO, ICYPEAS, LEADSFORGE, MAPSDATA, FIRMABLE,
         INFLUENCERSCLUB, LEEWOU, VILLAGE,
         # Places: intent-scored local search
         ATLY,
