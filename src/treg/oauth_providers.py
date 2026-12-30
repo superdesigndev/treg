@@ -3953,6 +3953,30 @@ FORAGER = OAuthProvider(
 )
 
 
+CONFERENCEGRID = OAuthProvider(
+    service="conferencegrid",
+    display_name="ConferenceGrid",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="your ConferenceGrid API key",
+    token_format="Bearer {secret}",
+    setup_url="https://conferencegrid.com/dashboard/settings#api-keys",
+    setup_action_label="Get your ConferenceGrid API key",
+    setup_steps=(
+        "Sign in to ConferenceGrid and open Settings, then API keys.",
+        "Name the key, click Create key, and copy it at once.",
+    ),
+    setup_note="Billed per conference returned; empty answers and the key check are free.",
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Enrichment",
+    summary="Which conferences a company sponsors, exhibits at or speaks at, and which events take sponsors or speakers now.",
+    base_url="https://conferencegrid.com/api/v1",
+    docs_url="https://conferencegrid.com/developers/api",
+    probe_path="/account",  # free; an invalid key gets a 401 here
+)
+
 PREDICTLEADS = OAuthProvider(
     service="predictleads",
     display_name="PredictLeads",
@@ -5214,7 +5238,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         SCRAPEGRAPHAI, SERPER, SEARCHAPI, BRAVESEARCH, TASTELABS, LITESCRAPE, CLORO, LOCALFALCON,
         # more Enrichment API-key providers
         LUSHA, CORESIGNAL, DIFFBOT, THECOMPANIESAPI, LEADMAGIC, ENRICHLAYER, FIBER_AI, CRUSTDATA, THEIRSTACK, JOBSPIPE, AVIATO,
-        COMPANYENRICH, FUNDABLE, CORPOAPI, OCEANIO, ADYNTEL, TOMBA, TRESTLEIQ, HLRLOOKUP, FORAGER, PREDICTLEADS, FINDYMAIL, MILLIONPHONES, DESCOVO, DATALEGION, UPCELL, SURFE, ANYMAILFINDER, ENROW, FILTRAT, FILTRAT_FINDER, DROPCONTACT, BRANDDEV, ICYPEAS, LEADSFORGE, MAPSDATA, FIRMABLE,
+        COMPANYENRICH, FUNDABLE, CORPOAPI, OCEANIO, ADYNTEL, TOMBA, TRESTLEIQ, HLRLOOKUP, FORAGER, PREDICTLEADS, CONFERENCEGRID, FINDYMAIL, MILLIONPHONES, DESCOVO, DATALEGION, UPCELL, SURFE, ANYMAILFINDER, ENROW, FILTRAT, FILTRAT_FINDER, DROPCONTACT, BRANDDEV, ICYPEAS, LEADSFORGE, MAPSDATA, FIRMABLE,
         INFLUENCERSCLUB, LEEWOU, VILLAGE,
         # Places: intent-scored local search
         ATLY,
