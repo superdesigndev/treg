@@ -122,8 +122,8 @@ endpoints:
       body:
         lat: {type: number, required: true, min: -90, max: 90, note: "WGS 84 latitude.", example: 37.7793}
         lon: {type: number, required: true, min: -180, max: 180, note: "WGS 84 longitude.", example: -122.4192}
-        radius_m: {type: integer, min: 1, max: 160934, required: true, note: "Requested radius in meters.", example: 1000}
-    test_request: {body: {lat: 37.7793, lon: -122.4192, radius_m: 1000}}
+        radius: {type: integer, min: 1, max: 160934, required: true, note: "Requested radius in meters.", example: 1000}
+    test_request: {body: {lat: 37.7793, lon: -122.4192, radius: 1000}}
     price: {value: '20', currency: credit, unit: call}
     settle: {reported: {header: x-geovoyant-charged-credits, unit: credit, missing: 0, ok_only: true}}
     docs_url: https://api.geovoyant.com/v1/openapi.json
@@ -259,7 +259,7 @@ endpoints:
         origins: {type: array, items: {type: object, properties: {lat: {type: number, min: -90, max: 90, required: true}, lon: {type: number, min: -180, max: 180, required: true}}}, required: true, minItems: 1, maxItems: 25, note: "Objects with numeric lat and lon in WGS 84 degrees.", example: [{lat: 37.7793, lon: -122.4192}]}
         destinations: {type: array, items: {type: object, properties: {lat: {type: number, min: -90, max: 90, required: true}, lon: {type: number, min: -180, max: 180, required: true}}}, required: false, minItems: 1, maxItems: 25, note: "Objects with numeric lat and lon.", example: [{lat: 37.795, lon: -122.393}]}
         category: {type: string, required: false, enum: [data_center, dam, hospital, airport, fire_station, school, grocery, fuel, substation], example: hospital}
-        radii_m: {type: array, items: {type: number, min: 50, max: 200000}, required: false, minItems: 1, maxItems: 5, note: "One to five radii from 50 to 200000 meters for counts.", example: [1000, 5000]}
+        radii: {type: array, items: {type: number, min: 50, max: 200000}, required: false, minItems: 1, maxItems: 5, note: "One to five radii from 50 to 200000 meters for counts.", example: [1000, 5000]}
         limit: {type: integer, min: 1, max: 25, required: false, note: "Nearest results per origin.", example: 3}
     test_request: {body: {mode: nearest, origins: [{lat: 37.7793, lon: -122.4192}], category: hospital, limit: 3}}
     price:
