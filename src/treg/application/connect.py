@@ -771,9 +771,17 @@ async def complete_oauth_connection(
             return _outcome("turned_off", pending)
         try:
             requested = pending.scopes.split(pending.scope_separator or " ")
+            retained = set(requested)
             if protect_existing and reported_scope is not None:
                 granted = set(reported_scope.replace(",", " ").split())
                 granted.update(profile.consent_only_scopes)
+                missing = retained.difference(granted, profile.unreported_scopes)
+                if missing:
+                    logging.getLogger("treg").warning(
+                        "OAuth response omitted requested permissions: provider=%s count=%d",
+                        profile.service, len(missing),
+                    )
+                    retained.difference_update(missing)
                 requested = [scope for scope in requested if scope in granted]
             scopes = " ".join(filter(None, requested))
             secret = None
@@ -797,7 +805,7 @@ async def complete_oauth_connection(
                 if secret is None:
                     raise ConnectError("account_conflict", "This connection was removed. Start again.")
             if protect_existing and secret is not None:
-                if not set(secret.granted_scopes.split()).issubset(scopes.split()):
+                if not retained.issuperset(secret.granted_scopes.split()):
                     raise ConnectError(
                         "account_conflict",
                         "This would remove existing permissions. Reconnect with at least the current access.",

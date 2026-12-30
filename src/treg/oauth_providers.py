@@ -181,6 +181,7 @@ class OAuthProvider:
     client_id_param: str = "client_id"  # TikTok: "client_key"
     scope_separator: str = " "  # TikTok: ","
     consent_only_scopes: tuple[str, ...] = ()
+    unreported_scopes: tuple[str, ...] = ()
     # Meta hands back a ~1-2 HOUR user token from the authorization-code exchange and never issues
     # a refresh_token. Left alone, every Meta connection would be dead before the user finished
     # reading the success page. A second call — grant_type=fb_exchange_token — swaps it for a
@@ -498,7 +499,7 @@ class OAuthProvider:
         Providers do not backfill scopes onto an issued grant, so adding a capability later means
         re-consenting. Comparing what was granted against what each capability needs is how we know
         to prompt for that instead of letting the call fail with an opaque 403."""
-        have = set(granted)
+        have = set(granted).union(self.unreported_scopes)
         return [cap for cap, needed in sorted(self.scopes.items()) if set(needed) <= have]
 
     def scopes_for(self, capability: str) -> list[str]:
@@ -910,6 +911,8 @@ X = OAuthProvider(
     display_name="X (Twitter)",
     auth_uri="https://x.com/i/oauth2/authorize",
     token_uri="https://api.x.com/2/oauth2/token",
+    # X can omit media.write from the token response even when media uploads succeed.
+    unreported_scopes=("media.write",),
     # offline.access is what makes the credential auto-refreshable; without it every connection
     # becomes a manual-reconnect chore in ~2 hours.
     default_capability_name="write",

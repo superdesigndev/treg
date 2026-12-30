@@ -57,3 +57,30 @@ for (const separate of [false, true]) {
     })
   })
 }
+
+test('X shows bookmark and DM access separately and offers one upgrade action', async ({ page }) => {
+  await signIn(page, 'x-access')
+  const read = ['tweet.read', 'users.read', 'offline.access']
+  const write = [...read, 'tweet.write', 'bookmark.read', 'bookmark.write']
+  const account = { kind: 'oauth', provider: 'x', health: 'ok', authorization_method: 'default' }
+  await page.route(url => url.pathname === '/connections', route => route.fulfill(json([
+    { ...account, id: 1, name: 'reader', scopes: read, capabilities: ['read'], missing_capabilities: ['messages', 'write'] },
+    { ...account, id: 2, name: 'writer', scopes: write, capabilities: ['read', 'write'], missing_capabilities: ['messages'] },
+    { ...account, id: 3, name: 'inbox', scopes: [...write, 'dm.read', 'dm.write'], capabilities: ['messages', 'read', 'write'], missing_capabilities: [] },
+  ])))
+  await page.goto('about:blank')
+  await page.goto('/app/marketplace/x')
+  const card = (name: string) => page.locator('.cn-card').filter({ hasText: name })
+  await expect(card('writer')).toContainText('Read and write · Manage bookmarks')
+  await expect(card('writer').getByRole('button', { name: 'Add DM access' })).toBeVisible()
+  await expect(card('inbox')).toContainText('Read and write · Manage bookmarks · Read and send DMs')
+  await expect(card('inbox')).not.toContainText('Read only')
+  await card('reader').getByRole('button', { name: 'Add access', exact: true }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog).toContainText('manage bookmarks. No DM access.')
+  await expect(dialog.getByRole('button', { name: 'Choose' })).toHaveCount(2)
+  await dialog.getByRole('button', { name: 'Cancel' }).click()
+  await card('writer').getByRole('button', { name: 'Add DM access' }).click()
+  await expect(dialog.getByRole('button', { name: 'Choose' })).toHaveCount(1)
+  await expect(dialog).toContainText('read and send DMs')
+})
