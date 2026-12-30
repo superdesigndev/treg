@@ -40,6 +40,10 @@ class Unreachable(Exception):
     """Object storage did not say whether the call is there."""
 
 
+class OtherCall(Exception):
+    """A whole frame, but not of the question and the answer that the row names."""
+
+
 def use_store(store: object_store.CallObjectStore | None) -> None:
     """Tests: read from `store` (None restores the configured one)."""
     global _store_override
@@ -67,6 +71,18 @@ def may_still_come(created_at: datetime) -> bool:
     return created_at > utcnow_naive() - UPLOADED_WITHIN
 
 
+async def usable(call: CallRecord, data: bytes) -> tuple[Frame, datetime]:
+    """The frame that is of this row's call, and when that began. Raises `FrameError` or `OtherCall`."""
+    frame = await asyncio.to_thread(call_frames.unpack, data, org_id=call.org_id, call_ref=call.call_ref)
+    if _FACTS - frame.facts.keys():
+        raise FrameError("malformed")
+    at = began_at(frame)
+    if (frame.facts["endpoint_id"], frame.facts["key_hash"], frame.answer.sha256) != (
+            call.endpoint_id, call.archive_key_hash, call.archive_content_hash):
+        raise OtherCall("another question or answer than its row names")
+    return frame, at
+
+
 async def read(call: CallRecord, *, session_factory: Callable = session_maker) -> Frame | None:
     """The frame of the call that this row is of, or None when there is none that can be used. Raises
     `Unreachable`."""
@@ -87,16 +103,9 @@ async def read(call: CallRecord, *, session_factory: Callable = session_maker) -
             raise unreachable
         return None
     try:
-        frame = await asyncio.to_thread(call_frames.unpack, data, org_id=call.org_id, call_ref=call.call_ref)
-        if _FACTS - frame.facts.keys():
-            raise FrameError("malformed")
-        at = began_at(frame)
-    except FrameError as exc:
-        log.error("call object cannot be used: %s", exc.reason)
-        return None
-    if (frame.facts["endpoint_id"], frame.facts["key_hash"], frame.answer.sha256) != (
-            call.endpoint_id, call.archive_key_hash, call.archive_content_hash):
-        log.error("call object cannot be used: another question or answer than its row names")
+        frame, at = await usable(call, data)
+    except (FrameError, OtherCall) as exc:
+        log.error("call object cannot be used: %s", exc)
         return None
     # Last, so that an erasure that committed during the reads above counts.
     async with session_factory() as db:
