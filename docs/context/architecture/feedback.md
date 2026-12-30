@@ -91,8 +91,9 @@ sync or public feed. `Feedback` is in `ORG_SCOPED_MODELS`.
 
 The team `/mcp/` exposes `feedback` (relays to the same HTTP intake).
 `skill.md` links `{BASE}/feedback.md`, the one document with
-syntax and privacy guidance; CLI help and MCP share `FEEDBACK_DESCRIPTION`. Self-hosted submissions
-stay on the configured registry.
+syntax and privacy guidance; CLI help and MCP share `FEEDBACK_DESCRIPTION`. Both tell the agent to
+ask the user at the end of the task and send only if they agree. Self-hosted submissions stay on the
+configured registry.
 
 ## Internal handling storage
 
@@ -253,7 +254,8 @@ no-match guidance ahead of the rendered invitation text.
   `hint_attached` records the `variant`. The binary CLI prints the text and the team `/mcp/`
   renders it, so copy changes need no release; the frozen Python CLI ignores the kind.
 - **Feedback**: any other successful, non-replayed, non-cached call that samples in at
-  `feedback_hint_rate`, own tools included. It asks for nothing, so it has no budget.
+  `feedback_hint_rate`, own tools included. It asks the agent to check with the user
+  before it reports, and has no budget.
 - **Custom**: a configured campaign (`hint_campaigns`, a JSON list of `config.HintCampaign`, checked
   at startup) on a successful, non-replayed, non-cached catalog call, never an own tool. A campaign
   names its `clients` (`X-Treg-Client` values, default `mcp`), its `hosts` (each matched on the MCP

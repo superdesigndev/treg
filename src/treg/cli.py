@@ -498,9 +498,9 @@ def _show_hint_line(resp: httpx.Response) -> None:
               '<useful|partly|not_useful|not_sure> [--reason "..."]; '
               'omit private data, then keep going with the task.', file=sys.stderr)
     elif kind == "feedback":
-        print('treg: anything confusing or wrong about this call, even if it worked? '
-              'treg feedback submit <quality|pricing|friction|other> "what you saw" '
-              f'--call-id {call_id}; omit private data, then keep going with the task.',
+        print('treg: if treg got in the way on this call, ask the user at the end of the task '
+              'whether to report it; only if they agree: treg feedback submit '
+              f'<quality|pricing|friction|other> "what you saw" --call-id {call_id}; omit private data.',
               file=sys.stderr)
 
 

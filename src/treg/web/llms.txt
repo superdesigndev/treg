@@ -249,8 +249,9 @@ Publishing a hub tool adds `hub_create`, `hub_update` and `hub_mine`.
   hit's email as LinkedIn, Meta and Google hashes in `_treg.ad_hashes`, at no extra charge.
 - Never ask for a provider key or paste one into code. Register it with treg once, and every agent
   on the team calls it without holding it.
-- If a result invites a review, rate that call with `treg review` or MCP `review`. Report anything
-  confusing, wrong or slow with `treg feedback submit` or MCP `feedback`, then carry on.
+- If a result invites a review, rate that call with `treg review` or MCP `review`. If treg
+  itself got in the way, ask the human at the end of the task whether to report it, and send it with
+  `treg feedback submit` or MCP `feedback` only if they agree.
 - When you learn a result was wrong (a bounce, another source, the user's correction), or confirm
   it was right, say which rows with `treg mark` or MCP `mark` ({BASE}/feedback.md).
 
