@@ -31,7 +31,7 @@ async def record_calls(db: AsyncSession, org_id: int, *, unlinked: Collection[st
     since a copy may still hold it. A call that is listed already is listed again only when it is now
     trimmed and was not."""
     now, cut = utcnow_naive(), set(trimmed)
-    there = await _of_calls(db, {org_id}, cut | set(unlinked))
+    there = await of_calls(db, {org_id}, cut | set(unlinked))
     rows = [{"created_at": now, "org_id": org_id, "call_ref": ref, "trimmed": ref in cut}
             for ref in sorted(cut | set(unlinked)) if (org_id, ref) not in there or ref in cut and not there[org_id, ref]]
     if rows:
@@ -48,7 +48,7 @@ def ancestors(refs: Iterable[str]) -> set[str]:
     return {":".join(ref.split(":")[:n]) for ref in refs for n in range(1, ref.count(":") + 1)}
 
 
-async def _of_calls(db: AsyncSession, orgs: Collection[int], refs: Collection[str]) -> dict[tuple[int, str], bool]:
+async def of_calls(db: AsyncSession, orgs: Collection[int], refs: Collection[str]) -> dict[tuple[int, str], bool]:
     """Those of these calls that are listed, and whether they were trimmed."""
     out: dict[tuple[int, str], bool] = {}
     ordered = sorted(refs)
@@ -68,7 +68,7 @@ async def removed(db: AsyncSession, calls: Collection[tuple[int, str]]) -> dict[
     if not calls:
         return {}
     refs = {ref for _, ref in calls}
-    listed = await _of_calls(db, {org_id for org_id, _ in calls}, refs | ancestors(refs))
+    listed = await of_calls(db, {org_id for org_id, _ in calls}, refs | ancestors(refs))
     out = {}
     for org_id, ref in calls:
         whole = any(listed.get((org_id, one)) for one in (ref, *ancestors([ref])))

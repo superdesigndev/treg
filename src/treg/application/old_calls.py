@@ -403,12 +403,14 @@ def _call(row: list, columns: tuple[str, ...]) -> CallRecord:
 async def _apply_removals(org_id: int, calls: list[CallRecord]) -> None:
     """An erasure reaches ClickHouse later than it is recorded here, so it is applied to what was
     read. The row of a deleted team is left out: its id can be another team's now, whose reads
-    begin after it (`Scope.team_since`)."""
+    begin after it (`Scope.team_since`). Only a call kept as an object goes with a call it was made for: the
+    hashes of any other lead to what is still stored of it."""
     refs = {call.call_ref for call in calls if call.call_ref}
     if not refs:
         return
     async with session_maker() as db:
-        removed = await call_removals.removed(db, [(org_id, ref) for ref in refs])
+        removed = await call_removals.of_calls(db, {org_id}, refs) | await call_removals.removed(
+            db, {(org_id, call.call_ref) for call in calls if call.call_ref and call.request_text is not None})
     for call in calls:
         if (org_id, call.call_ref) in removed:
             call_removals.erase_from(call, trim=removed[org_id, call.call_ref])

@@ -12,12 +12,14 @@ from sqlalchemy import select
 from treg import audit, worker
 from treg.application import call_data_erasure, call_object_worker
 from treg.infra.db import session_maker
-from treg.models import ArchiveKey, ArchiveKeyOrg, ArchiveSnapshot, AsyncTaskRecord, CallRecord
+from treg.models import ArchiveKey, ArchiveKeyOrg, ArchiveSnapshot, AsyncTaskRecord, CallRecord, CallRecordRemoval
 from treg.timeutil import utcnow_naive
 from test_call_data_erasure_old_calls import answers_on_file, keys_left
 from test_call_object_worker import bucket  # noqa: F401
 from test_call_objects import no_bucket  # noqa: F401
-from test_old_calls import call, clickhouse_login, store, team  # noqa: F401
+from test_old_calls import (  # noqa: F401
+    call, ch, clickhouse_login, copy, drop_old_calls, needs_clickhouse, store, team, text_column,
+)
 
 A = "a" * 32
 CHILD = f"{A}:fallback"
@@ -85,4 +87,14 @@ async def test_the_delete_of_an_object_that_never_was_leaves_a_late_row_alone(cl
     await answers_on_file(team, "late")
     assert (await call_object_worker.run(max_seconds=20))["deleted"] == 1
     await erase(team, A)
+    assert await keys_left() == []
+
+
+@needs_clickhouse
+async def test_a_late_row_is_as_whole_when_only_clickhouse_has_it(clients, team, ch, text_column):
+    await store(call(team, -60, call_ref=CHILD, archive_key_hash="late"), CallRecordRemoval(org_id=team, call_ref=A, trimmed=True))
+    await answers_on_file(team, "late")
+    await copy(ch)
+    await drop_old_calls()
+    await erase(team, CHILD)
     assert await keys_left() == []
