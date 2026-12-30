@@ -67,12 +67,19 @@ const rootExamples = "Examples:\n" +
 	"\n`treg <command> -h` for details.\n" +
 	"Agent without treg's skill loaded? Run: treg --skill\n"
 
-// frontPage is the root's help; every other command keeps cobra's own.
+// frontPage is the root's help; every other command keeps cobra's own, wrapped to suppress help
+// when args name an unknown subcommand.
 func frontPage(root *cobra.Command) func(*cobra.Command, []string) {
 	fallback := root.HelpFunc()
 	return func(cmd *cobra.Command, args []string) {
 		if cmd != root {
+			if unknownInArgs(cmd, args) {
+				return
+			}
 			fallback(cmd, args)
+			return
+		}
+		if unknownInArgs(cmd, args) {
 			return
 		}
 		known := map[string]bool{}
@@ -104,4 +111,46 @@ func frontPage(root *cobra.Command) func(*cobra.Command, []string) {
 		b.WriteString("\n" + rootExamples)
 		fmt.Fprint(cmd.OutOrStdout(), b.String())
 	}
+}
+
+// unknownInArgs returns true when args contains a word that should be a subcommand of cmd but
+// isn't. When --help is present for an unknown command, cobra calls the help function with the
+// unknown word in args instead of returning an error; this lets the help function skip output.
+func unknownInArgs(cmd *cobra.Command, args []string) bool {
+	if !cmd.HasSubCommands() {
+		return false
+	}
+	path := strings.Fields(cmd.CommandPath())
+	if len(path) > 0 {
+		path = path[1:]
+	}
+	pathIdx := 0
+	for _, arg := range args {
+		if arg == "--" {
+			return false
+		}
+		if strings.HasPrefix(arg, "-") {
+			continue
+		}
+		if pathIdx < len(path) && arg == path[pathIdx] {
+			pathIdx++
+			continue
+		}
+		for _, c := range cmd.Commands() {
+			if c.Name() == arg || contains(c.Aliases, arg) {
+				return false
+			}
+		}
+		return true
+	}
+	return false
+}
+
+func contains(slice []string, s string) bool {
+	for _, v := range slice {
+		if v == s {
+			return true
+		}
+	}
+	return false
 }
