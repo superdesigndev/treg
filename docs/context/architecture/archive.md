@@ -775,6 +775,9 @@ somebody gave.
   `endpoint_id`, `archive_key_hash` and `archive_content_hash`. Any other is logged by its reason alone and reads as none.
 - **A frame's facts must hold** `endpoint_id`, `key_hash` (the row's `archive_key_hash`), `method`, `url`,
   `status_code`, `media_type` and `fetched_at`.
+- **`GET /calls/{id}/result`** answers from it as from the archive, a routed call's served child too.
+  Its note says `not stored yet` while the call may still come, `unreachable` when storage did not
+  answer, `expired` when it is nowhere, and `hash-only` when the answer was left out of the frame.
 - **The bucket is opened whenever one is configured**, whatever the archive's switches say, so a call
   stays readable after its endpoint went back to the old way.
 

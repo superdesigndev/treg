@@ -4,20 +4,23 @@ each finding says to a customer, and that no reader falls back to the archive's 
 from __future__ import annotations
 
 import asyncio
+import json
 import time
 from datetime import timedelta
 
 import pytest
+from sqlalchemy import update
 
 from treg import archive
 from treg.application import call_objects
+from treg.application.call import suppression
 from treg.call_frames import MAX_ANSWER_BYTES, Body, Frame, pack
 from treg.config import get_settings
 from treg.domain.governance import call_object_jobs as jobs
 from treg.infra import object_store
 from treg.infra.db import session_maker
 from treg.infra.object_store import ObjectStoreError, call_name
-from treg.models import CallRecord
+from treg.models import ArchiveKey, ArchiveSnapshot, CallRecord
 from treg.timeutil import utcnow_naive
 from test_marketplace_call import _seed_answer, platform_on  # noqa: F401
 from test_old_calls import (  # noqa: F401
@@ -73,6 +76,12 @@ def frame(org_id: int, ref: str = REF, *, answer: Body | bytes = ANSWER, request
                  answer if isinstance(answer, Body) else Body.kept(answer))
 
 
+async def add(*rows) -> None:
+    async with session_maker() as db:
+        db.add_all(rows)
+        await db.commit()
+
+
 def row(org_id: int, ref: str = REF, *, answer: bytes = ANSWER, age: timedelta = OLD, **fields) -> CallRecord:
     return CallRecord(**{
         "org_id": org_id, "user_email": "a@example.test", "tool_name": "x", "method": "POST", "path": "https://api.example.test",
@@ -88,8 +97,24 @@ async def in_queue(org_id: int, made: Frame) -> None:
         await db.commit()
 
 
+async def in_old_tables(answer: bytes = ANSWER, key_hash: str = "k") -> None:
+    """The same question and the same answer, on file in the archive's tables."""
+    async with session_maker() as db:
+        db.add(key := ArchiveKey(key_hash=key_hash, endpoint_id="apollo.people.search", req_method="POST", req_url="u"))
+        await db.flush()
+        db.add(ArchiveSnapshot(key_id=key.id, version=1, content_hash=archive.content_hash(answer), body=answer,
+                               size_bytes=len(answer), body_storage="db"))
+        await db.commit()
+
+
 def read(org_id: int, answer: bytes = ANSWER):
     return call_objects.read(row(org_id, answer=answer))
+
+
+async def result(clients, ref: str = REF, **headers) -> dict:
+    r = await clients.get(f"/calls/{ref}/result", headers=headers)
+    assert r.status_code == 200, r.text
+    return r.json()
 
 
 # --- where it is looked for -----------------------------------------------------------------------
@@ -125,13 +150,14 @@ async def test_a_call_to_be_deleted_is_gone_at_once(clients, org, bucket):
 
 
 async def test_no_database_connection_is_held_while_storage_answers(clients, org, bucket, connections_held_here):
+    await add(row(org))
     bucket.objects[call_name(org, REF)] = pack(frame(org))
     held = []
 
     async def look():
         held.append(connections_held_here())
     bucket.before = look
-    assert await read(org) is not None
+    assert (await result(clients))["stored"] is True
     assert held == [0]
 
 
@@ -209,6 +235,143 @@ def test_the_store_is_open_whenever_a_bucket_is_configured_and_takes_a_whole_fra
 ], ids=["damaged", "another-team", "another-call", "another-answer", "facts-missing", "another-endpoint",
         "another-question"])
 async def test_an_object_that_is_not_this_rows_is_never_shown_or_logged(clients, org, bucket, caplog, stored):
+    await add(row(org))
     bucket.objects[call_name(org, REF)] = stored(org)
-    assert await read(org) is None
+    shown = await result(clients)
+    assert (shown["stored"], shown["request"], shown["response"]) == (False, None, None)
+    assert shown["note"].startswith("expired:")
     assert "call object cannot be used" in caplog.text and MARKER not in caplog.text
+
+
+# --- what a customer reads ------------------------------------------------------------------------
+
+
+async def test_a_direct_result_is_the_objects_question_and_answer(clients, org, bucket):
+    await add(row(org))
+    bucket.objects[call_name(org, REF)] = pack(frame(org))
+    shown = await result(clients)
+    assert shown["stored"] is True and shown["note"] is None
+    assert shown["request"] == {"method": "POST", "url": f"https://api.example.test/find?q={MARKER}", "body_text": '{"q":1}'}
+    assert shown["response"] == {"status_code": 200, "media_type": "application/json", "size_bytes": len(ANSWER),
+                                 "fetched_at": "2026-01-02T03:04:05", "origin": "caller", "version": 1,
+                                 "body_text": ANSWER.decode()}
+
+
+async def test_an_empty_request_text_also_means_an_object(clients, org, bucket):
+    await add(row(org, request_text=""))
+    bucket.objects[call_name(org, REF)] = pack(frame(org))
+    assert (await result(clients))["stored"] is True
+
+
+async def test_an_object_is_shown_as_the_archive_shows_an_answer(clients, org, bucket, monkeypatch):
+    """The same answer from either place: treg's key masked."""
+    monkeypatch.setenv("TREG_PLATFORM_KEY_APOLLO", "PLATFORM-APOLLO-KEY-9f2c71d0")
+    get_settings.cache_clear()
+    quoting = b'{"next":"https://api.example.test/?api_key=PLATFORM-APOLLO-KEY-9f2c71d0"}'
+    await in_old_tables(quoting)
+    await add(row(org, answer=quoting), row(org, "f" * 32, answer=quoting, request_text=None))
+    bucket.objects[call_name(org, REF)] = pack(frame(org, answer=quoting))
+    shown, old_way = [(await result(clients, ref))["response"]["body_text"] for ref in (REF, "f" * 32)]
+    assert shown == old_way and "PLATFORM-APOLLO-KEY" not in shown
+
+
+async def test_an_object_that_names_an_opted_out_person_is_withheld(clients, org, bucket, suppression_on, monkeypatch):
+    await suppression.warm()
+    monkeypatch.setattr(get_settings(), "suppression_answer_mode", "enforce")
+    await _block("email", "ada@example.com")
+    answer = json.dumps({"data": {"email": "ada@example.com", "first_name": "Ada"}}).encode()
+    await add(row(org, answer=answer, endpoint_id="hunter.people.email.find", provider="hunter"))
+    bucket.objects[call_name(org, REF)] = pack(frame(org, answer=answer, endpoint_id="hunter.people.email.find"))
+    shown = await result(clients)
+    assert shown["stored"] is False and shown["note"].startswith("withheld:") and "ada@example.com" not in str(shown)
+
+
+async def test_an_answer_that_was_left_out_says_so_and_keeps_the_question(clients, org, bucket):
+    await add(row(org))
+    bucket.objects[call_name(org, REF)] = pack(frame(org, answer=Body.omitted(ANSWER), request=Body.unread()))
+    shown = await result(clients)
+    assert shown["stored"] is False and shown["note"].startswith("hash-only:")
+    assert shown["request"]["body_omitted"] == {"sha256": None, "size_bytes": None}
+    assert (shown["response"]["body_text"], shown["response"]["size_bytes"]) == (None, len(ANSWER))
+
+
+@pytest.mark.parametrize("age, says", [(timedelta(minutes=9), "not stored yet:"), (OLD, "expired:")])
+async def test_a_call_that_is_nowhere_never_shows_the_archives_copy(clients, org, bucket, age, says):
+    """The tables hold the very same answer: another call's, which its own team may erase."""
+    await in_old_tables()
+    await add(row(org, age=age))
+    shown = await result(clients)
+    assert (shown["stored"], shown["response"]) == (False, None) and shown["note"].startswith(says)
+    async with session_maker() as db:
+        await db.execute(update(CallRecord).values(request_text=None))
+        await db.commit()
+    assert (await result(clients))["stored"] is True
+
+
+async def test_storage_that_fails_asks_to_try_again(clients, org, bucket):
+    async def fail():
+        raise ObjectStoreError("upstream_error")
+    bucket.before = fail
+    await add(row(org))
+    shown = await result(clients)
+    assert shown["stored"] is False and shown["note"].startswith("unreachable:") and "try again" in shown["note"]
+
+
+async def test_another_team_and_an_erased_row_lead_to_no_object(clients, org, bucket):
+    await add(row(org, request_text=None, archive_key_hash=None, archive_content_hash=None))
+    bucket.objects[call_name(org, REF)] = pack(frame(org))
+    assert (await result(clients))["stored"] is False and bucket.asked == []
+
+
+def routed(org_id: int, **child) -> list[CallRecord]:
+    return [row(org_id, f"{REF}:r0", **child),
+            row(org_id, endpoint_id="treg.people.search", provider="treg", credential_tier="routed", request_text=None,
+                archive_key_hash=None, archive_content_hash=None, served_call_ref=f"{REF}:r0",
+                served_content_hash=archive.content_hash(ANSWER))]
+
+
+async def test_a_routed_result_reads_the_object_of_the_child_that_answered(clients, org, bucket):
+    await add(*routed(org))
+    bucket.objects[call_name(org, f"{REF}:r0")] = pack(frame(org, f"{REF}:r0"))
+    shown = await result(clients)
+    assert shown["stored"] is True and shown["served_call_ref"] == f"{REF}:r0"
+    assert shown["response"]["body_text"] == ANSWER.decode()
+    assert [c["has_result"] for c in shown["children"]] == [True] and MARKER not in str(shown["children"])
+    bucket.objects.clear()
+    assert (await result(clients))["note"].startswith("expired: the served child's")
+
+
+async def test_a_routed_result_is_not_another_answer_than_the_one_delivered(clients, org, bucket):
+    other = b'{"another":"answer"}'
+    await add(*routed(org, answer=other))
+    bucket.objects[call_name(org, f"{REF}:r0")] = pack(frame(org, f"{REF}:r0", answer=other))
+    shown = await result(clients)
+    assert shown["stored"] is False and "another" not in str(shown["response"])
+
+
+@needs_clickhouse
+@pytest.mark.parametrize("asks", [True, False], ids=["with-the-setting", "without"])
+async def test_an_old_call_is_read_from_its_object(clients, org, ch, bucket, monkeypatch, asks):
+    """Its row is in ClickHouse only. Without the setting it looks like a call of the old way."""
+    from treg.models import Org
+    async with session_maker() as db:
+        await db.execute(update(Org).values(created_at=LINE - timedelta(days=9)))
+        await db.commit()
+    monkeypatch.setattr(get_settings(), "old_calls_request_text", asks)
+    made = call(org, -60, id=5, call_ref=REF, credential_tier="platform", archive_key_hash="k",
+                endpoint_id="apollo.people.search",
+                archive_content_hash=archive.content_hash(ANSWER))
+    _admin("SYSTEM START MERGES callrecord", ch)
+    _admin("ALTER TABLE callrecord ADD COLUMN request_text Nullable(String)", ch)
+    _admin(f"GRANT SELECT(request_text) ON {ch}.callrecord TO {ch}")
+    COPIED.append("request_text")
+    try:
+        _insert(ch, [{**{c: getattr(made, c) for c in COPIED[:-1]}, "cached": False, "budget_dim": "", "budget_val": "",
+                      "client": "", "request_text": ""}], LINE)
+        bucket.objects[call_name(org, REF)] = pack(frame(org))
+        for name in (REF, "5"):
+            assert (await result(clients, name))["stored"] is asks
+    finally:
+        COPIED.remove("request_text")
+        _admin(f"REVOKE SELECT(request_text) ON {ch}.callrecord FROM {ch}")
+        _admin("ALTER TABLE callrecord DROP COLUMN request_text", ch)
