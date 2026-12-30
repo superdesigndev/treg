@@ -6,6 +6,7 @@ sources:
   - src/treg/infra/request_cpu.py
   - src/treg/infra/structured_logging.py
   - src/treg/bootstrap.py
+  - src/treg/bootstrap_sponsored.py
   - src/treg/routers/call.py
   - src/treg/routers/table.py
   - src/treg/mcp.py
@@ -13,6 +14,7 @@ sources:
   - src/treg/application/call/types.py
   - src/treg/application/call/service.py
   - tests/test_org_traffic.py
+  - tests/test_access_log.py
   - tests/test_request_cpu.py
   - tests/test_org_concurrency.py
 related:
@@ -38,6 +40,26 @@ loggers a plain stderr handler only when they have none, so MCP's root console f
 wraps nor duplicates them. Levels stay inherited and root logging is untouched, which means root
 handlers, filters and formatting do not apply to these streams: customize them on the named
 loggers, and keep each JSON record on one physical line.
+
+## The server's own lines
+
+`TREG_ACCESS_LOG=false` (on by default) stops two lines: Uvicorn's access line, and the MCP SDK's
+"Terminating session", one per MCP request because the transport is stateless. For calls they
+duplicate the `request` line, and on a host that limits log lines they can crowd out others. Uvicorn's
+start, stop and error lines stay, as does everything else the MCP SDK logs.
+`structured_logging.apply_access_log` runs in the lifespan of the main and the sponsored service, so
+it holds in every worker however the server is started; a change needs a restart.
+
+With it off, these answers leave no line in the app's log, so keep the access log or a proxy's
+request log where they matter:
+
+- everything outside `/call/` and `/table/`: pages, the dashboard, sign-in, the management API,
+  health checks. An unhandled error there still logs its traceback.
+- an MCP request that is neither a call tool's nor a 401: `tools/list`, a search, a 405.
+- the client address of any request.
+
+A call has its `request` line when auth refuses it, when it fails with an unhandled error, and when
+the client leaves before the answer; the access log has no line for that last case.
 
 ## What a request line may carry
 

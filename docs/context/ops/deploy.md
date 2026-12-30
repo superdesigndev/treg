@@ -63,6 +63,10 @@ ARN, startup also reads that secret, a JSON object keyed by the same `TREG_*` na
 win over the environment; a secret that cannot be read stops startup. The region is the ARN's, and
 boto3 takes credentials from the standard `AWS_*` variables.
 
+`TREG_ACCESS_LOG=false` stops the web server's line per request, which for calls duplicates the
+app's own `request` line and can crowd out other lines on a host with a log limit. What then has no
+line is in [organization traffic logs](../architecture/org-traffic.md#the-servers-own-lines).
+
 Stored credentials move to KMS in three deploys ([auth & secrets](../architecture/auth-secrets.md),
 Encryption): `TREG_KMS_KEY_ID` on every process that reads credentials, then `TREG_KMS_ENCRYPT_NEW`
 on all of them, then `treg-worker admin reencrypt-credentials` (`--dry-run` first) until it reports
