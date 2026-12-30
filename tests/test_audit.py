@@ -58,7 +58,7 @@ def test_drain_exits_when_a_finished_task_lingers_in_the_pending_set(module, pen
 # loss - on the queue, where rows wait now.
 
 from treg.infra.db import reset_db, session_maker  # noqa: E402
-from treg.models import SearchMiss  # noqa: E402
+from treg.models import CallRecord, SearchMiss  # noqa: E402
 
 
 async def _misses() -> list[str]:
@@ -108,6 +108,20 @@ async def test_a_refused_row_costs_only_itself(clean_audit, monkeypatch):
         audit.record_search_miss(query=f"ok{i}", source="test")
     await audit.drain()
     assert await _misses() == [f"ok{i}" for i in range(9)]
+
+
+async def test_a_dropped_row_is_reported_without_what_it_holds(clean_audit, caplog):
+    """SQLAlchemy quotes the parameters of a failed statement and PostgreSQL the whole failing row."""
+    marker = "asked-by-a-customer"
+    audit._enqueue(CallRecord, dict(org_id=None, user_email=None, tool_name="x", method="GET", path=marker,
+                                    status_code=200, call_ref="r", request_text=marker, error_request=marker))
+    audit._enqueue(CallRecord, dict(nothing_of_the_kind=marker, call_ref="r"))
+    audit._enqueue(SearchMiss, dict(query=None, source=marker))
+    await audit.drain()
+    dropped = [r for r in caplog.records if r.name == "treg.audit" and r.levelname == "ERROR"]
+    assert any("CallRecord: IntegrityError" in r.getMessage() and "audit.py:" in r.getMessage() for r in dropped)
+    assert any("SearchMiss: IntegrityError" in r.getMessage() for r in dropped)
+    assert marker not in caplog.text and not any(r.exc_info for r in dropped)
 
 
 async def test_rows_past_the_queue_bound_are_shed_not_queued(clean_audit, monkeypatch):

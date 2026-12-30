@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import traceback
 from collections import deque
 from datetime import datetime, timedelta
 
@@ -295,14 +296,14 @@ async def _write_batch(rows: list[tuple[type, dict]]) -> bool:
             await mark_dirty(session, dirty)
             await commit_loss_tolerant(session)
         return True
-    except Exception:
+    except Exception as exc:  # noqa: BLE001 - see below
         # Swallowed on purpose, but neither silent nor local: the row is lost — that is the
         # contract — and ERROR is what puts that loss in front of someone. At WARNING it stayed
         # in the container's stdout, below the fault handler's threshold, so the only way to
         # learn that audit was dropping rows was to already suspect it and go grep.
         if len(rows) == 1:
             logging.getLogger("treg.audit").error(
-                "audit write dropped for %s", rows[0][0].__name__, exc_info=True)
+                "audit write dropped for %s: %s", rows[0][0].__name__, _why(exc))
         return False
 
 
@@ -312,6 +313,19 @@ async def _delete_late_objects(session, erased: set[tuple[int, str]]) -> None:
         await call_object_jobs.queue_deletes(
             session, org_id=org_id, call_refs=[ref for org, ref in erased if org == org_id],
             again_at=utcnow_naive() + call_object_jobs.DELETE_AGAIN_AFTER)
+
+
+def _why(exc: Exception) -> str:
+    """The kind of failure and where it came from. Not the exception itself: the database's message
+    and SQLAlchemy's both quote the row, which holds what a customer asked."""
+    driver = getattr(exc, "orig", None)
+    driver = getattr(driver, "__cause__", None) or driver
+    named = [type(e).__name__ for e in (exc, driver) if e is not None]
+    named += [f"{key}={value}" for key in ("sqlstate", "constraint_name", "column_name")
+              if (value := getattr(driver, key, None))]
+    ours = [f for f in traceback.extract_tb(exc.__traceback__) if "/treg/" in f.filename]
+    named += [f"{f.filename.rpartition('/treg/')[2]}:{f.lineno}" for f in ours[-1:]]
+    return " ".join(named)
 
 
 async def _rows_of_teams_still_there(session, rows: list[tuple[type, dict]]) -> list[tuple[type, dict]]:
