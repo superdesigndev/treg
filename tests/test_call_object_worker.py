@@ -180,7 +180,7 @@ async def test_a_delete_clears_a_row_that_was_written_while_the_erasure_committe
         listed = (await db.execute(select(CallRecordRemoval.call_ref))).scalars().all()
     gone, kept = (None, None, "https://api.example.test", None, "<erased>"), ("q=1", "k", asked, "p", "e")
     assert [tuple(row) for row in rows] == [(org, REF, *gone)] * 2 + [(org + 1, REF, *kept), (org, "b" * 32, *kept)]
-    assert listed == [REF]
+    assert listed == [REF, REF]
 
 
 @pytest.mark.parametrize("step", ["create", "delete"])

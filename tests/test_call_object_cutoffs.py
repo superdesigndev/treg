@@ -41,12 +41,12 @@ async def test_an_erased_call_takes_its_children_and_an_unlinked_one_only_itself
         (org, ref) for ref in [A, f"{A}:r0", f"{A}:r0:p1", f"{A}:fallback", B]}
 
 
-async def test_a_call_is_listed_once_unless_it_now_loses_its_request_too(org):
+async def test_each_erasure_lists_its_calls_and_one_with_the_request_counts(org):
     for unlinked, trimmed in (([A, B], []), ([A, B], []), ([A], [A]), ([A, B], [A]), ([A], [])):
         await _do(call_removals.record_calls, org, unlinked=unlinked, trimmed=trimmed)
     async with session_maker() as db:
         rows = (await db.execute(select(CallRecordRemoval.call_ref, CallRecordRemoval.trimmed))).all()
-    assert sorted(map(tuple, rows)) == [(A, False), (A, True), (B, False)]
+    assert sorted(map(tuple, rows)) == [(A, False)] * 3 + [(A, True)] * 2 + [(B, False)] * 3
     asked = [(org, A), (org, f"{A}:fallback"), (org, B), (org, f"{B}:r0"), (org + 1, A)]
     assert await _do(call_removals.removed, asked) == {(org, A): True, (org, f"{A}:fallback"): True, (org, B): False}
 

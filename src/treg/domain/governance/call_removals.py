@@ -28,12 +28,10 @@ async def record_calls(db: AsyncSession, org_id: int, *, unlinked: Collection[st
                        trimmed: Collection[str]) -> None:
     """An erasure cleared the archive pointers of the `unlinked` calls and the stored request of
     the `trimmed` ones: one row per call ref, whether or not a call record held anything to clear,
-    since a copy may still hold it. A call that is listed already is listed again only when it is now
-    trimmed and was not."""
+    since a copy may still hold it."""
     now, cut = utcnow_naive(), set(trimmed)
-    there = await of_calls(db, {org_id}, cut | set(unlinked))
     rows = [{"created_at": now, "org_id": org_id, "call_ref": ref, "trimmed": ref in cut}
-            for ref in sorted(cut | set(unlinked)) if (org_id, ref) not in there or ref in cut and not there[org_id, ref]]
+            for ref in sorted(cut | set(unlinked))]
     if rows:
         await db.execute(insert(CallRecordRemoval.__table__), rows)   # one executemany
 

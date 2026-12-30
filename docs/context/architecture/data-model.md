@@ -566,7 +566,7 @@ For a reader of the table:
 
 - Match on `(org_id, call_ref)`; a team row covers every call of the team, with all its fields.
 - Keep applying every row, also to call records copied later: a queued audit row can commit after
-  the erasure. A call is listed again when it is trimmed later, and is trimmed if any of its rows says so.
+  the erasure. A call can be listed more than once, and is trimmed if any of its rows says so.
 - A listed call loses `request_text`, `archive_key_hash`, `archive_content_hash` and
   `served_content_hash`; a trimmed
   one also loses `params_hash` and all of `path` but its origin.
