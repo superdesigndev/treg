@@ -1,0 +1,57 @@
+# Two single-number lookups. Every lookup is GET with the number in the path. The same request
+# pool pays for both, and only an HTTP 200 is charged.
+provider: checkleakedwhatsapp
+source:
+  docs: https://whatsapp-proxy.checkleaked.cc/docs
+  openapi: https://whatsapp-proxy.checkleaked.cc/openapi.json
+  curated: '2026-12-24'
+limits: "4 requests per second on a one-time pack."
+pricing_url: https://whatsapp.checkleaked.cc/pricing
+proposed_capabilities:
+  people.whatsapp.check: "Check whether a phone number is on WhatsApp"
+  people.whatsapp.profile: "Get the public WhatsApp profile of a phone number"
+proposed_people_data:
+  people.whatsapp.check: true
+  people.whatsapp.profile: true
+defaults:
+  provenance: {source: docs, source_url: 'https://whatsapp.checkleaked.cc/pricing', checked: '2026-12-24', confidence: documented}
+endpoints:
+  - id: checkleakedwhatsapp.people.whatsapp.check
+    added: '2026-12-24'
+    domain: contacts
+    capability: people.whatsapp.check
+    scope: any_account
+    method: GET
+    path: /number-simple/{number}
+    name: "Check if a number is on WhatsApp"
+    summary: "Check whether a phone number has a WhatsApp account and whether it is a business account"
+    note: "Read `exists`. A number without WhatsApp answers 404 with `code: NUMBER_NOT_FOUND`."
+    input:
+      pathParams:
+        number: {type: string, required: true, example: "31206490787", note: "International format, digits only, without + or leading zeros."}
+    test_request:
+      pathParams: {number: "31206490787"}
+    price: {value: '0.0038', currency: USD, per: 1, unit: call, note: "The 5,000-request pack at $19. Only an HTTP 200 is charged."}
+    miss: {status: [404], means: "the number is not on WhatsApp, or its owner opted out"}
+    docs_url: https://whatsapp-proxy.checkleaked.cc/docs
+
+  - id: checkleakedwhatsapp.people.whatsapp.profile
+    added: '2026-12-24'
+    domain: contacts
+    capability: people.whatsapp.profile
+    scope: any_account
+    method: GET
+    path: /number/{number}
+    name: "Get a WhatsApp profile"
+    summary: "Get the public WhatsApp profile of a phone number: about text, picture, and business description, category, website and hours"
+    note: "`isBusiness` tells a business account from a personal one; `businessProfile` is filled only for a business."
+    input:
+      pathParams:
+        number: {type: string, required: true, example: "31206490787", note: "International format, digits only, without + or leading zeros."}
+      queryParams:
+        cacheTime: {type: number, required: false, min: 0, example: 30, note: "Accept a stored answer up to this many days old. 0 always asks WhatsApp."}
+    test_request:
+      pathParams: {number: "31206490787"}
+    price: {value: '0.0038', currency: USD, per: 1, unit: call, note: "The 5,000-request pack at $19. Only an HTTP 200 is charged."}
+    miss: {status: [404], means: "the number is not on WhatsApp, or its owner opted out"}
+    docs_url: https://whatsapp-proxy.checkleaked.cc/docs
