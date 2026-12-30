@@ -789,7 +789,8 @@ may run at once.
 - **It asks about an erasure before and after an upload**, and turns the job into a delete. After, too:
   the erasure can commit while the bytes are on their way.
 - **Each delete also erases the row once more** (`evidence_retention.erase_late`), by the rules of the erasure
-  that named the call.
+  that named the call, where the row says that the call is kept as an object. A delete is also queued for calls
+  of which nobody knew how they are kept.
 - **A queued frame is read before its upload**, and parked as `unreadable` when it is damaged.
 - **A failure waits longer each time**, up to an hour. One that no later try can change is parked.
 - **`open` in its output is the honest state**: an erasure is complete when its deletes are not in it. The

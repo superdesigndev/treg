@@ -10,11 +10,13 @@ import pytest
 from sqlalchemy import select
 
 from treg import audit, worker
-from treg.application import call_data_erasure
+from treg.application import call_data_erasure, call_object_worker
 from treg.infra.db import session_maker
-from treg.models import ArchiveKey, ArchiveKeyOrg, ArchiveSnapshot, CallRecord
+from treg.models import ArchiveKey, ArchiveKeyOrg, ArchiveSnapshot, AsyncTaskRecord, CallRecord
+from treg.timeutil import utcnow_naive
 from test_call_data_erasure_old_calls import answers_on_file, keys_left
-from test_call_objects import bucket, no_bucket  # noqa: F401
+from test_call_object_worker import bucket  # noqa: F401
+from test_call_objects import no_bucket  # noqa: F401
 from test_old_calls import call, clickhouse_login, store, team  # noqa: F401
 
 A = "a" * 32
@@ -67,4 +69,20 @@ async def test_a_row_after_the_erasure_still_leads_to_its_answer_for_the_next_on
     await erase(team, ref)
     async with session_maker() as db:
         assert (await db.execute(select(ArchiveKeyOrg.key_hash))).all() == []
+    assert await keys_left() == []
+
+
+async def test_the_delete_of_an_object_that_never_was_leaves_a_late_row_alone(clients, team, request):
+    """A call with no row yet may be kept as an object, so where there is a bucket one is deleted."""
+    if "no-bucket" in request.node.name:
+        pytest.skip("nothing is queued")
+    await store(AsyncTaskRecord(call_id=A, org_id=team, endpoint_id="serp.0", provider="serp", reserved_micro=0,
+                                next_check_at=utcnow_naive(), status="settled", settled_micro=0))
+    plan = await call_data_erasure.dry_run(team, [A])
+    assert plan.call_objects == [A]
+    assert (await call_data_erasure.execute(team, [A], plan.fingerprint)).errors == []
+    await late_row(team, A, "late")
+    await answers_on_file(team, "late")
+    assert (await call_object_worker.run(max_seconds=20))["deleted"] == 1
+    await erase(team, A)
     assert await keys_left() == []
