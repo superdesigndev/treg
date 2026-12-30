@@ -670,10 +670,12 @@ answers by size and time could show a team another team's answer, or undo an era
 
 `archive_bodies` owns body preparation, object reads, the upload queue and storage observations;
 `archive.py` owns keys, snapshots, transactions, learning and pruning.
-`infra.object_store.ObjectStore` exposes put, get, head and delete. Every object name is the raw
+`infra.object_store.ObjectStore` exposes put, get, head and delete. An archive body's name is the raw
 body's SHA-256 with no prefix; PUT sends a SHA256 checksum and GET verifies size and the full hash
-before returning bytes. `ArchiveSnapshot.body_storage` is `db`, `both` or `r2`; NULL is the legacy
-DB path and does not promise bytes were retained. R2-only snapshots have no `body_of`.
+before returning bytes. The bucket also holds named objects, such as hosted media and call objects
+(below), whose name is not the hash of their bytes, so a read cannot verify them by name.
+`ArchiveSnapshot.body_storage` is `db`, `both` or `r2`; NULL is the legacy DB path and does not
+promise bytes were retained. R2-only snapshots have no `body_of`.
 
 | Setting (`TREG_` prefix) | Values | Default |
 |---|---|---|
@@ -718,6 +720,17 @@ from its configured source, each in one attempt) is sent at `TREG_ARCHIVE_BODY_E
 (default 1); a timeout, failure, drop, retry or fallback is always sent. A record timeout is
 expected shedding and logs a warning, not an error: its `archive_body_stored` event is the record.
 Per-process counters reset on restart and are not fleet totals.
+
+## Call objects
+
+The parts of a second way to keep a call: one object per call, `calls/<org id>/<call ref>`. Nothing
+writes or reads these objects yet.
+
+- **A name is written once.** `create_call` stores only under a free name, so a call's object never
+  changes under a reader. The same bytes already there are a success (an upload that timed out may
+  have been stored); other bytes raise `conflict` and stay as they are.
+- **A team is listed by its exact prefix**, `calls/7/` and never `calls/70/`, so a team's objects
+  can be deleted without a row that names them.
 
 ## The running totals
 
