@@ -2,7 +2,7 @@ provider: geovoyant
 source:
   docs: https://docs.geovoyant.com/build-with-parcels
   openapi: https://api.geovoyant.com/v1/openapi.json
-  curated: '2026-12-29'
+  curated: '2026-12-30'
 pricing_url: https://geovoyant.com/pricing
 limits: "Free accounts allow 120 requests per minute and 100,000 structured records per UTC day. See https://docs.geovoyant.com/authentication for other plans."
 # Provider request for this integration. Keep live answers out of the shared archive.
@@ -12,13 +12,19 @@ proposed_capabilities:
   places.parcel.lookup: "Find US parcels by address, parcel number or coordinates and check available zoning"
   places.parcel.search: "Find US land parcels in a geographic bounding box"
   places.parcel.coverage: "List US parcel data sources, jurisdiction coverage, rights and freshness"
+  places.site.report: "Screen a location for hazards, environmental constraints and development considerations with cited evidence."
+  places.demographics.report: "Estimate population and market characteristics near US coordinates."
+  places.location.profile: "Check site selection attributes at one location, including available infrastructure and hazard indicators."
+  places.travel.isochrones: "Return polygons reachable by car, bike or foot within one to four travel times."
+  places.power.context: "Find regional US large-load queue totals and nearby data center development pauses for a location."
 defaults:
-  provenance: {source: docs, source_url: 'https://docs.geovoyant.com/account/usage-rates', checked: '2026-12-29', confidence: documented}
+  provenance: {source: docs, source_url: 'https://docs.geovoyant.com/account/usage-rates', checked: '2026-12-30', confidence: documented}
 endpoints:
   - id: geovoyant.places.parcel.lookup
-    added: '2026-12-29'
+    added: '2026-12-30'
     capability: places.parcel.lookup
     scope: any_account
+    own_key_fallback: false
     method: GET
     path: /v1/parcels/lookup
     name: "Look up a US parcel and zoning"
@@ -32,14 +38,16 @@ endpoints:
         q_type: {type: string, required: false, enum: [any, address], example: any}
         exact_only: {type: string, required: false, enum: ['true', 'false'], note: "Require a unique exact match.", example: 'true'}
     test_request: {queryParams: {lat: 37.7793, lon: -122.4192}}
-    price: {value: '0', currency: USD, unit: call}
-    miss: {when: {path: response.data.parcels, op: empty}}
+    price: {value: '10', currency: credit, unit: call, note: "Free with your own Geovoyant key."}
+    settle: {reported: {header: x-geovoyant-charged-credits, unit: credit, missing: 0, ok_only: true}}
+    miss: {when: {path: response.data.items, op: empty}}
     docs_url: https://docs.geovoyant.com/authentication
 
   - id: geovoyant.places.parcel.search
-    added: '2026-12-29'
+    added: '2026-12-30'
     capability: places.parcel.search
     scope: any_account
+    own_key_fallback: false
     method: POST
     path: /v1/parcels/search
     name: "Search US parcels by bounding box"
@@ -51,14 +59,17 @@ endpoints:
         bbox: {type: array, items: {type: number}, minItems: 4, maxItems: 4, required: true, note: "West, south, east, north in WGS 84 degrees.", example: [-122.42, 37.779, -122.419, 37.78]}
         limit: {type: integer, min: 1, max: 100, required: false, default: 20, example: 1}
     test_request: {body: {bbox: [-122.42, 37.779, -122.419, 37.78], limit: 1}}
-    price: {value: '0', currency: USD, unit: call}
-    miss: {when: {path: response.data.matches, op: empty}}
+    price: {value: '1', currency: credit, unit: result, note: "Per returned parcel. Empty pages and basic searches with your own Geovoyant key are free."}
+    reserve: {rows: {param: body.limit, default: {value: 20, source: docs}, max: 100}}
+    settle: {reported: {header: x-geovoyant-charged-credits, unit: credit, missing: 0, ok_only: true}}
+    miss: {when: {path: response.data.items, op: empty}}
     docs_url: https://docs.geovoyant.com/build-with-parcels
 
   - id: geovoyant.places.parcel.coverage
-    added: '2026-12-29'
+    added: '2026-12-30'
     capability: places.parcel.coverage
     scope: any_account
+    own_key_fallback: false
     method: GET
     path: /v1/coverage/parcels
     name: "Check US parcel coverage and source rights"
@@ -68,5 +79,110 @@ endpoints:
       queryParams:
         rights: {type: string, required: false, note: "Comma-separated source rights labels.", example: cleared}
     test_request: {queryParams: {rights: cleared}}
-    price: {value: '0', currency: USD, unit: call}
+    price: {value: '10', currency: credit, unit: call, note: "Free with your own Geovoyant key."}
+    settle: {reported: {header: x-geovoyant-charged-credits, unit: credit, missing: 0, ok_only: true}}
     docs_url: https://docs.geovoyant.com/build-with-parcels
+
+  - id: geovoyant.places.site.report
+    added: '2026-12-30'
+    capability: places.site.report
+    scope: any_account
+    own_key_fallback: false
+    method: POST
+    path: /v1/reports/site
+    name: "Get a US site intelligence report"
+    summary: "Screen a location for hazards, environmental constraints and development considerations with cited evidence."
+    note: "Check the report for data gaps before drawing conclusions."
+    body_allowlist: true
+    input:
+      body:
+        lat: {type: number, required: true, min: -90, max: 90, note: "WGS 84 latitude.", example: 37.7793}
+        lon: {type: number, required: true, min: -180, max: 180, note: "WGS 84 longitude.", example: -122.4192}
+    test_request: {body: {lat: 37.7793, lon: -122.4192}}
+    price: {value: '20', currency: credit, unit: call}
+    settle: {reported: {header: x-geovoyant-charged-credits, unit: credit, missing: 0, ok_only: true}}
+    docs_url: https://api.geovoyant.com/v1/openapi.json
+
+  - id: geovoyant.places.demographics.report
+    added: '2026-12-30'
+    capability: places.demographics.report
+    scope: any_account
+    own_key_fallback: false
+    method: POST
+    path: /v1/reports/demographics
+    name: "Get a demographics report"
+    summary: "Estimate population and market characteristics near US coordinates."
+    note: "Check measured_scope for the area covered by each Census estimate, such as a tract or county."
+    body_allowlist: true
+    input:
+      body:
+        lat: {type: number, required: true, min: -90, max: 90, note: "WGS 84 latitude.", example: 37.7793}
+        lon: {type: number, required: true, min: -180, max: 180, note: "WGS 84 longitude.", example: -122.4192}
+        radius_m: {type: integer, min: 1, max: 160934, required: true, note: "Requested radius in meters.", example: 1000}
+    test_request: {body: {lat: 37.7793, lon: -122.4192, radius_m: 1000}}
+    price: {value: '20', currency: credit, unit: call}
+    settle: {reported: {header: x-geovoyant-charged-credits, unit: credit, missing: 0, ok_only: true}}
+    docs_url: https://api.geovoyant.com/v1/openapi.json
+
+  - id: geovoyant.places.location.profile
+    added: '2026-12-30'
+    capability: places.location.profile
+    scope: any_account
+    own_key_fallback: false
+    method: POST
+    path: /v1/locations/profile
+    name: "Profile a site"
+    summary: "Check site selection attributes at one location, including available infrastructure and hazard indicators."
+    note: "One coordinate pair per call. Check coverage and missing fields."
+    body_allowlist: true
+    input:
+      body:
+        lat: {type: number, required: true, min: -90, max: 90, note: "WGS 84 latitude.", example: 37.7793}
+        lon: {type: number, required: true, min: -180, max: 180, note: "WGS 84 longitude.", example: -122.4192}
+    test_request: {body: {lat: 37.7793, lon: -122.4192}}
+    price: {value: '20', currency: credit, unit: call}
+    settle: {reported: {header: x-geovoyant-charged-credits, unit: credit, missing: 0, ok_only: true}}
+    docs_url: https://api.geovoyant.com/v1/openapi.json
+
+  - id: geovoyant.places.travel.isochrones
+    added: '2026-12-30'
+    capability: places.travel.isochrones
+    scope: any_account
+    own_key_fallback: false
+    method: POST
+    path: /v1/locations/isochrones
+    name: "Map travel-time areas"
+    summary: "Return polygons reachable by car, bike or foot within one to four travel times."
+    note: "Check the reported method. Some areas use radial estimates."
+    body_allowlist: true
+    input:
+      body:
+        lat: {type: number, required: true, min: -90, max: 90, note: "WGS 84 latitude.", example: 37.7793}
+        lon: {type: number, required: true, min: -180, max: 180, note: "WGS 84 longitude.", example: -122.4192}
+        travel_mode: {type: string, enum: [car, bike, foot], required: false, default: car, example: car}
+        durations_s: {type: array, items: {type: integer}, minItems: 1, maxItems: 4, required: true, note: "One to four travel times in seconds, 60 to 7200 each.", example: [900]}
+    test_request: {body: {lat: 37.7793, lon: -122.4192, durations_s: [900]}}
+    price: {value: '2', currency: credit, unit: result, note: "Two credits per delivered travel-time contour."}
+    reserve: {entities: {from: body.durations_s.*, max: 4}}
+    settle: {reported: {header: x-geovoyant-charged-credits, unit: credit, missing: 0, ok_only: true}}
+    docs_url: https://api.geovoyant.com/v1/openapi.json
+
+  - id: geovoyant.places.power.context
+    added: '2026-12-30'
+    capability: places.power.context
+    scope: any_account
+    own_key_fallback: false
+    method: POST
+    path: /v1/grid/large-loads/context
+    name: "Check regional power demand"
+    summary: "Find regional US large-load queue totals and nearby data center development pauses for a location."
+    note: "Missing coverage does not imply zero demand or available interconnection capacity."
+    body_allowlist: true
+    input:
+      body:
+        lat: {type: number, required: true, min: -90, max: 90, note: "WGS 84 latitude.", example: 37.7793}
+        lon: {type: number, required: true, min: -180, max: 180, note: "WGS 84 longitude.", example: -122.4192}
+    test_request: {body: {lat: 37.7793, lon: -122.4192}}
+    price: {value: '20', currency: credit, unit: call}
+    settle: {reported: {header: x-geovoyant-charged-credits, unit: credit, missing: 0, ok_only: true}}
+    docs_url: https://api.geovoyant.com/v1/openapi.json
