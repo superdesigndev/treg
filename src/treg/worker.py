@@ -670,11 +670,13 @@ async def _usage_rollup(args) -> int:
 
     await verify_db()
     # This cron reads `callrecord` every few minutes, so it also keeps the table's coming week
-    # partitions in place. A failure here (a lock timeout) must not stop the fold; the next run
-    # tries again, and the run exits 1 so a scheduler's failure alert names it.
+    # partitions in place and drops the expired ones. A failure here, or an expired week that must
+    # stay, does not stop the fold; the next run tries again, and the run exits 1 so a scheduler's
+    # failure alert names it. A drop that only waited too long for a lock is no failure: it logs a
+    # warning.
     upkeep_failed = False
     try:
-        await call_record_partitions.maintain()
+        upkeep_failed = (await call_record_partitions.maintain())["kept"] is not None
     except Exception:
         import logging
         upkeep_failed = True
@@ -734,8 +736,9 @@ async def _admin_callrecord_partitions(args) -> int:
     from .infra.db import verify_db
 
     await verify_db()
-    print(json.dumps(await call_record_partitions.maintain(), sort_keys=True))
-    return 0
+    result = await call_record_partitions.maintain()
+    print(json.dumps(result, sort_keys=True))
+    return 1 if result["kept"] else 0
 
 
 async def _admin_callrecord_backfill(args) -> int:

@@ -36,6 +36,7 @@ from sqlalchemy.exc import DBAPIError
 from ..config import get_settings
 from ..domain.catalog import stats
 from ..domain.governance.teams import CALL_RECORD_COPY_LOCK_KEY
+from ..infra import clickhouse
 from ..infra.db import only_one_run, own_connection, session_maker
 from ..timeutil import utcnow_naive
 from .tag_spend_rollup import database_now, open_writers
@@ -49,6 +50,9 @@ DETACH_TIMEOUT = "60s"
 DROP_PAUSE_SECONDS = 5.0
 # An erasure and a team deletion find the rows of a half dropped week by these, and by the primary key.
 _ERASURE_INDEXES = r"\((org_id, id|call_ref)\)$"
+LOOK_TIMEOUT = "10s"   # for the search of a week for calls of a day that is not `equal`: no index begins with the time
+_DAY_CHECKS = """SELECT toString(day), argMax(result, (seen_at, checked_at)) FROM day_check
+WHERE day >= {since:Date} AND day < {until:Date} GROUP BY day"""
 # lock_not_available, query_canceled: the message is in the server's language, the code is not.
 _OUT_OF_TIME = ("55P03", "57014")
 # Ids are handed out before their rows commit, so a run copies only up to an id below which no row
@@ -191,6 +195,37 @@ async def _uncounted(db, name: str, end: datetime) -> str | None:
     return None
 
 
+async def _uncompared(session_factory, name: str, week: date) -> str | None:
+    """Why the calls of the week `name` are not known to be in the operator's ClickHouse, or None: each day
+    that has calls must be exactly `equal` in the newest row of its table `day_check`. So must the day after
+    it: that one can only be compared while the calls just before it are here."""
+    if not get_settings().old_calls_url:
+        return None if get_settings().callrecord_retention_without_copy else (
+            "no ClickHouse is configured here (TREG_OLD_CALLS_URL), and TREG_CALLRECORD_RETENTION_WITHOUT_COPY "
+            "does not say that its calls may be lost")
+    end = _week(week, 1)
+    after = end + timedelta(days=1)
+    try:
+        newest = dict(await clickhouse.job_query(_DAY_CHECKS, {"since": week, "until": after}))
+    except clickhouse.ClickHouseUnavailable as exc:
+        return f"ClickHouse did not say whether it has its calls: {exc}"
+    days = [day for day in (week + timedelta(days=n) for n in range(8)) if newest.get(str(day)) != "equal"]
+    if not days:
+        return None
+    try:
+        async with session_factory() as db:
+            await db.execute(text(f"SET LOCAL statement_timeout = '{LOOK_TIMEOUT}'"))
+            day = (await db.execute(text(
+                f"SELECT CAST(created_at AS date) FROM (SELECT created_at FROM {name} UNION ALL SELECT created_at "
+                f"FROM {TABLE} WHERE created_at >= '{end}' AND created_at < '{after}') c "
+                "WHERE CAST(created_at AS date) = ANY(:days) LIMIT 1"), {"days": days})).scalar()
+    except DBAPIError as exc:
+        if getattr(exc.orig, "sqlstate", None) not in _OUT_OF_TIME:
+            raise
+        day = days[0]     # too many rows to look through: taken to have calls
+    return day and f"ClickHouse's day_check says of {day}: {newest.get(str(day), 'nothing')}"
+
+
 async def drop_expired(retention_days: int, *, session_factory=session_maker) -> tuple[str | None, str | None]:
     """Drop the oldest week whose rows are all older than `retention_days` days -> (its name once it is
     gone, why it may not go). One week per run, so that the files of one are removed before the next. 0 days: none.
@@ -223,18 +258,24 @@ async def drop_expired(retention_days: int, *, session_factory=session_maker) ->
         week, begun = min(going or expired), bool(going)
         name, attached, pending = weeks[week]
         end = datetime.combine(_week(week, 1), datetime.min.time())
+        kept = None
         if not begun:
             async with session_factory() as db:
                 kept = await _uncounted(db, name, end)
-            if kept:
-                log.error("callrecord partition %s is past the retention and stays: %s", name, kept)
-                return None, kept
+            kept = kept or await _uncompared(session_factory, name, week)
         try:
-            if not begun:
+            if not (begun or kept):
                 async with session_factory() as db:
                     await db.execute(text(f"SET LOCAL lock_timeout = '{LOCK_TIMEOUT}'"))
                     await _write_note(db, {**await staged_note(db, TABLE),
                                            NOTE_WHOLE_FROM: max(whole or end, end).isoformat()}, TABLE)
+                # That can have waited for a lock, and somebody may have asked for a day again meanwhile. Of a week
+                # that is out of sight already the note says from now on that its drop has begun.
+                if attached and not pending:
+                    kept = await _uncompared(session_factory, name, week)
+            if kept:
+                log.error("callrecord partition %s is past the retention and stays: %s", name, kept)
+                return None, kept
             if attached:
                 await _detach(name, "FINALIZE" if pending else "CONCURRENTLY")
             await _drop_indexes(name)
@@ -275,10 +316,6 @@ async def maintain(*, session_factory=session_maker) -> dict:
     """One pass: the coming partitions exist, and with retention on, the oldest expired one is gone, or
     `kept` says why it may not go."""
     created = await ensure(session_factory=session_factory)
-    async with session_factory() as db:
-        if get_settings().callrecord_retention_days > 0 and await _relkind(db, TABLE) == "p":
-            raise RuntimeError("TREG_CALLRECORD_RETENTION_DAYS must stay 0: dropping a week does not note yet from "
-                               "which day on callrecord is whole, and a recount would replace right counts.")
     dropped, kept = await drop_expired(get_settings().callrecord_retention_days,
                                        session_factory=session_factory)
     analyzed = await analyze_if_stale(session_factory=session_factory)

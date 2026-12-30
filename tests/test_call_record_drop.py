@@ -3,26 +3,32 @@ PostgreSQL only.
 """
 from __future__ import annotations
 
+import argparse
 import asyncio
+import itertools
+import os
 from contextlib import contextmanager
 from datetime import datetime, timedelta
+from urllib.parse import urlsplit
 
 import pytest
 from sqlalchemy import event, func, select, text
 from sqlalchemy.engine import Engine
 from sqlalchemy.exc import DBAPIError
 
-from treg import audit
+from treg import audit, worker
 from treg.application import call_record_partitions as partitions
 from treg.application import evidence_retention
+from treg.config import get_settings
 from treg.domain.catalog import stats
 from treg.domain.governance import teams
 from treg.domain.governance.teams import cascade_delete_org
-from treg.infra import db
+from treg.infra import clickhouse, db
 from treg.models import (ApiKeySpendCursor, CallCharge, CallRecord, CallUsageCursor, EndpointStatCursor, EndpointStatDirty,
                          LedgerEntry, Org)
 from treg.timeutil import utcnow_naive
 from tests.test_alembic_baseline import _drop_everything, _upgrade_to
+from tests.test_old_calls import ADMIN, _admin, needs_clickhouse
 
 WEEKS = 5
 
@@ -77,6 +83,7 @@ async def five_weeks(monkeypatch):
                 {"org_id": org_id, "first": _monday(-WEEKS), "now": utcnow_naive() - timedelta(minutes=5)})
             await session.commit()
         monkeypatch.setattr(partitions, "DROP_PAUSE_SECONDS", 0)
+        monkeypatch.setattr(get_settings(), "callrecord_retention_without_copy", True)
         yield org_id
     finally:
         await audit.drain()
@@ -365,3 +372,134 @@ async def test_a_week_that_somebody_else_detached_is_asked_about(five_weeks):
     assert (await partitions.drop_expired(8))[0] is None
     await _run("DELETE FROM callusagecursor")
     assert await _drop() == _name(-5) and await _whole_from() == _monday(-4)
+
+
+_databases = itertools.count()
+
+
+@pytest.fixture
+async def compared(five_weeks, monkeypatch):
+    """Retention is on, and the operator's ClickHouse has compared nothing yet -> a function that adds what a
+    comparison of a day of the oldest week (0 is its Monday) said."""
+    name, url = f"daycheck_{os.getpid()}_{next(_databases)}", urlsplit(ADMIN)
+    _admin(f"CREATE DATABASE {name}")
+    _admin("CREATE TABLE day_check (day Date, seen_at DateTime64(3, 'UTC'), checked_at DateTime64(3, 'UTC') DEFAULT now64(3), "
+           "replica_rows UInt64, clickhouse_rows UInt64, result String) ENGINE = MergeTree ORDER BY (day, checked_at)", name)
+    _admin(f"CREATE USER {name} IDENTIFIED BY 'reader' DEFAULT DATABASE {name} SETTINGS readonly = 2")
+    _admin(f"GRANT SELECT ON {name}.* TO {name}")
+    for key, value in {"old_calls_url": f"{url.scheme}://{url.hostname}:{url.port}", "old_calls_user": name,
+                       "old_calls_password": "reader", "old_calls_after_days": 2,
+                       "callrecord_retention_days": 8, "callrecord_retention_without_copy": False}.items():
+        monkeypatch.setattr(get_settings(), key, value)
+    monkeypatch.setattr(clickhouse, "JOB_RETRY_S", 0)
+
+    def add(*days: int, result: str = "equal", seen: str = "2026-01-02 00:00:00", checked: str = "2026-01-02 00:00:00"):
+        for day in days:
+            _admin("INSERT INTO day_check (day, seen_at, checked_at, result) VALUES "
+                   f"('{_monday(-5) + timedelta(days=day):%Y-%m-%d}', '{seen}', '{checked}', '{result}')", name)
+    yield add
+    _admin(f"DROP USER {name}")
+    _admin(f"DROP DATABASE {name}")
+
+
+@needs_clickhouse
+async def test_a_week_goes_only_when_every_day_of_it_is_equal_in_clickhouse(compared, caplog):
+    calls = await _calls()
+    compared(0, 1, 2, 3, 4, 5)
+    out = await partitions.maintain()
+    assert out["dropped"] is None and f"{_monday(-5) + timedelta(days=6):%Y-%m-%d}: nothing" in out["kept"]
+    assert [r.levelname for r in caplog.records if out["kept"] in r.getMessage()] == ["ERROR"]
+    assert await _whole_from() is None and await _calls() == calls
+    compared(6)
+    out = await partitions.maintain()       # the Monday after it could not be compared any more without the week
+    assert out["dropped"] is None and f"{_monday(-4):%Y-%m-%d}: nothing" in out["kept"]
+    compared(7)
+    out = await partitions.maintain()
+    assert (out["dropped"], out["kept"]) == (_name(-5), None)
+    out = await partitions.maintain()                          # of the next week no more is known
+    assert out["dropped"] is None and f"{_monday(-4) + timedelta(days=1):%Y-%m-%d}: nothing" in out["kept"]
+
+
+@needs_clickhouse
+async def test_a_day_that_is_asked_for_again_meanwhile_keeps_the_week(compared):
+    """The first answer was `equal`; then the note waited for a lock."""
+    compared(*range(8))
+    calls = await _calls()
+
+    def ask_again(statement):
+        if statement.startswith("COMMENT ON"):
+            compared(3, result="not compared yet, asked for by hand", seen="2026-01-03 00:00:00")
+    with _statements(ask_again):
+        out = await partitions.maintain()
+    assert out["dropped"] is None and "asked for by hand" in out["kept"]
+    assert await _calls() == calls
+    compared(3, seen="2026-01-04 00:00:00")
+    assert (await partitions.maintain())["dropped"] == _name(-5)
+
+
+@needs_clickhouse
+@pytest.mark.parametrize("result", ["not compared yet", "equal, but calls of this day may still change", "Equal", "",
+                                    "SYNC FAULT: 1 missing here"])
+async def test_only_equal_is_equal_and_only_the_newest_row_counts(compared, result):
+    compared(*range(8))
+    compared(3, result=result, seen="2026-01-03 00:00:00", checked="2026-01-01 00:00:00")
+    assert result in (await partitions.maintain())["kept"]
+    compared(3, seen="2026-01-03 00:00:00", checked="2026-01-04 00:00:00")
+    assert (await partitions.maintain())["dropped"] == _name(-5)
+
+
+@needs_clickhouse
+@pytest.mark.parametrize("empty", [2, 7])
+async def test_a_day_without_calls_needs_no_comparison(compared, empty):
+    await _run("DELETE FROM callrecord WHERE created_at >= :since AND created_at < :until",
+               since=_monday(-5) + timedelta(days=empty), until=_monday(-5) + timedelta(days=empty + 1))
+    compared(*set(range(8)) - {empty})
+    compared(empty, result="no rows on either side")
+    assert (await partitions.maintain())["dropped"] == _name(-5)
+
+
+@needs_clickhouse
+async def test_a_day_that_cannot_be_searched_in_time_counts_as_one_with_calls(compared, monkeypatch):
+    """Its week is large. Here the Sunday has no call, and the search for one takes long."""
+    compared(*range(6), 7)
+    week = _monday(-5).date()
+    await _run("DELETE FROM callrecord WHERE created_at >= :since AND created_at < :until",
+               since=_monday(-5) + timedelta(days=6), until=_monday(-4))
+    await _run("CREATE VIEW slow AS SELECT c.* FROM callrecord c WHERE pg_sleep(0.1) IS NOT NULL")
+    try:
+        assert await partitions._uncompared(db.session_maker, _name(-5), week) is None
+        monkeypatch.setattr(partitions, "LOOK_TIMEOUT", "300ms")
+        assert f"{week + timedelta(days=6)}: nothing" in await partitions._uncompared(db.session_maker, "slow", week)
+    finally:
+        await _run("DROP VIEW slow")
+
+
+async def test_a_clickhouse_that_does_not_answer_keeps_the_week(five_weeks, monkeypatch):
+    for key, value in {"old_calls_url": "http://127.0.0.1:1", "old_calls_user": "a", "old_calls_after_days": 2,
+                       "callrecord_retention_days": 8}.items():
+        monkeypatch.setattr(get_settings(), key, value)          # that calls may be lost says nothing here
+    monkeypatch.setattr(clickhouse, "JOB_RETRY_S", 0)
+    out = await partitions.maintain()
+    assert out["dropped"] is None and "ClickHouse did not say" in out["kept"] and await _whole_from() is None
+
+
+@needs_clickhouse
+async def test_a_week_that_began_to_go_needs_no_answer(compared, monkeypatch):
+    """The comparison finds the day empty by then."""
+    compared(*range(8))
+    await _stop_at("DROP INDEX")
+    compared(0, result="SYNC FAULT: 4 that PostgreSQL no longer has", seen="2026-01-03 00:00:00")
+    assert (await partitions.maintain())["dropped"] == _name(-5)
+
+
+async def test_without_clickhouse_a_setting_must_say_that_calls_may_be_lost(five_weeks, monkeypatch, capsys):
+    monkeypatch.setattr(get_settings(), "callrecord_retention_days", 8)
+    monkeypatch.setattr(get_settings(), "callrecord_retention_without_copy", False)
+    args = argparse.Namespace(max_rows=10_000)
+    assert await worker._usage_rollup(args) == 1                 # the fold ran all the same
+    assert '"caught_up": true' in capsys.readouterr().out
+    assert await worker._admin_callrecord_partitions(args) == 1
+    assert _name(-5) in await _scalar("SELECT string_agg(inhrelid::regclass::text, ',') FROM pg_inherits")
+    monkeypatch.setattr(get_settings(), "callrecord_retention_without_copy", True)
+    assert await worker._usage_rollup(args) == 0
+    assert await _whole_from() == _monday(-4)

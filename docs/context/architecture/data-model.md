@@ -600,8 +600,7 @@ never the partitioned parent, so `analyze_if_stale` (in `maintain()`) runs `ANAL
 `callrecord` when its row estimate falls below 90 % of its partitions' (the staged table is
 analyzed by the swap).
 
-**Retention** is `TREG_CALLRECORD_RETENTION_DAYS`, 0 by default, which keeps every week. It must stay 0
-for now: `maintain()` refuses it until a dropped week moves `whole_from` too. With `N`, `drop_expired`
+**Retention** is `TREG_CALLRECORD_RETENTION_DAYS`, 0 by default, which keeps every week. With `N`, `drop_expired`
 drops the oldest partition whose rows are all older than `N` days, so the last `N` days are always whole.
 One week per run, in steps that the next run continues: it notes the new `whole_from`, detaches the
 week (`DETACH PARTITION ... CONCURRENTLY`, on a connection of its own to `TREG_DATABASE_URL`, since a
@@ -611,7 +610,10 @@ step that waits too long for a lock is left to the next run. A drop whose detach
 with `N` back at 0. A week stays, and the reason is logged as an error,
 while a stored count still has to read it (`_uncounted`: the usage and catalog cursors, the days inside the
 catalog window that wait for a repair, and the charges that the spend per key has not read); a count that was never begun holds nothing
-up. A week whose detach has begun is finished without asking again. What goes with a week: its rows in
+up. It stays too unless every day of it that has calls, and the day after it, is exactly `equal` in the operator's
+ClickHouse ([old calls](old-calls.md#before-the-rows-are-dropped-here)), asked again right before the detach; where
+none is configured, `TREG_CALLRECORD_RETENTION_WITHOUT_COPY` must say that the calls may be lost, so that a worker
+that merely lacks the `TREG_OLD_CALLS_*` of the servers drops nothing. A week whose detach has begun is finished without asking again. What goes with a week: its rows in
 Activity and `/calls`, the link behind `GET /calls/{id}/result`, and its failure evidence. What
 stays: the rollups (`CallUsageDay`, `EndpointDayStat`, `ApiKeySpendDay`) and the ledger. The
 rollups read forward from a cursor.
