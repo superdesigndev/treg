@@ -792,7 +792,7 @@ may run at once.
   that named the call, where the row says that the call is kept as an object. A delete is also queued for calls
   of which nobody knew how they are kept.
 - **A queued frame is read before its upload**, and parked as `unreadable` when it is damaged.
-- **A failure waits longer each time**, up to an hour. One that no later try can change is parked.
+- **A failure costs its job or team only**, never the run, and waits longer each time, up to an hour. One that no later try can change is parked.
 - **`open` in its output is the honest state**: an erasure is complete when its deletes are not in it. The
   second delete is no proof that a timed-out upload never lands, but no row leads to such an object.
 

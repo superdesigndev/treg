@@ -51,7 +51,11 @@ async def run(*, max_seconds: float) -> dict:
         for team in teams:
             if time.monotonic() >= deadline:
                 break
-            await _erase_team(bucket, team, done, deadline)
+            try:
+                await _erase_team(bucket, team, done, deadline)
+            except Exception as exc:  # noqa: BLE001 - it stays due, and the other teams have their turn
+                done["failed"] += 1
+                log.error("call objects of a team not deleted: %s", type(exc).__name__)
     async with session_maker() as db:
         out["open"] = {**await call_object_jobs.open_counts(db), "teams": await call_object_cutoffs.open_count(db)}
     if bucket is None and any(out["open"].values()):
@@ -78,6 +82,14 @@ async def _erase_team(bucket: CallObjectStore, team: Cutoff, done: Counter[str],
 
 
 async def _do(bucket: CallObjectStore, job: Job, done: Counter[str]) -> None:
+    try:
+        await _one(bucket, job, done)
+    except Exception as exc:  # noqa: BLE001 - its lease brings it back, and the other jobs go on
+        done["failed"] += 1
+        log.error("call object %s failed: %s", job.action, type(exc).__name__)
+
+
+async def _one(bucket: CallObjectStore, job: Job, done: Counter[str]) -> None:
     try:
         await (_upload if job.action == "put" else _delete)(bucket, job, done)
     except ValueError as exc:       # an ObjectStoreError is one

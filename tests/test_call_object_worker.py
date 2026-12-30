@@ -9,6 +9,7 @@ from types import SimpleNamespace
 
 import pytest
 from sqlalchemy import select, update
+from sqlalchemy.exc import OperationalError
 
 from treg import worker
 from treg.application import call_object_erasure, call_object_worker, call_objects, evidence_retention
@@ -384,3 +385,26 @@ async def test_a_queued_frame_that_cannot_be_read_is_parked_and_not_uploaded(org
     await put(org, body=b"no frame")
     assert (await run())["open"]["parked"] == 1 and bucket.objects == {}
     assert [row.failed for row in await pending()] == ["unreadable"]
+
+
+@pytest.mark.parametrize("breaks", ["job", "team"])
+async def test_a_database_error_costs_one_job_or_team_and_not_the_run(clients, org, bucket, monkeypatch, breaks):
+    other = (await clients.post("/orgs", json={"name": "Other"})).json()["org_id"]
+    for team in (org, other):
+        bucket.objects[call_name(team, REF)] = (frame(team), utcnow_naive() - timedelta(hours=1))
+        await erase(team) if breaks == "job" else await do(
+            call_object_cutoffs.erase_before, team, utcnow_naive(), again_at=utcnow_naive())
+    module, name = (jobs, "finish") if breaks == "job" else (call_object_cutoffs, "finish")
+    real = getattr(module, name)
+
+    async def finish(db, work, **more):
+        if work.org_id == org:
+            raise OperationalError("SELECT 1", {}, Exception("gone"))
+        return await real(db, work, **more)
+    monkeypatch.setattr(module, name, finish)
+    result = await run()
+    assert result["failed"] == 1 and call_name(other, REF) not in bucket.objects
+    monkeypatch.setattr(module, name, real)
+    await minutes_pass(16)
+    assert (await run())["failed"] == 0
+    assert bucket.objects == {} and await pending() == []
