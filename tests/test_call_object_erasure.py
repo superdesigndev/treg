@@ -459,3 +459,21 @@ async def test_nothing_is_changed_while_clickhouse_cannot_be_read(
     status, result = await command(team, capsys)
     assert (status, result["error"]) == (1, call_data_erasure.OLD_CALLS_UNREADABLE)
     assert (set(await texts()), await removals()) == ({A}, [])
+
+
+@on_postgres
+@needs_clickhouse
+async def test_two_teams_are_not_erased_at_once_where_removals_are_counted(clients, team, ch, text_column, bucket, monkeypatch):
+    await opt_out(team)
+    await store(kept_as_object(team, 5, A, "q=1"))
+    clear, second = call_object_erasure._clear, []
+
+    async def meanwhile(*args):
+        with pytest.raises(call_object_erasure.Refused, match="another team") as refused:
+            await call_object_erasure.erase_archive(team)
+        second.append(refused)
+        await clear(*args)
+    monkeypatch.setattr(call_object_erasure, "_clear", meanwhile)
+    assert await call_object_erasure.erase_archive(team) == 1 and len(second) == 1
+    monkeypatch.setattr(call_object_erasure, "_clear", clear)
+    assert await call_object_erasure.erase_archive(team) == 0

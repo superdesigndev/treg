@@ -22,7 +22,7 @@ from ..config import get_settings
 from ..domain.governance import call_object_cutoffs, call_object_jobs, call_removals
 from ..domain.governance.call_object_cutoffs import Cutoff
 from ..infra import object_store, team_guard
-from ..infra.db import session_maker
+from ..infra.db import only_one_run, session_maker
 from ..infra.object_store import CallObject, CallObjectStore, ObjectStoreError
 from ..models import CallRecord, Org
 from ..timeutil import utcnow_naive
@@ -38,6 +38,7 @@ _AT_ONCE = 16
 # 100,000; the margin is for what others list meanwhile. A team with more needs a list by team and time first.
 LISTED_MAX = 90_000
 _CLEAR_BATCH = 500
+RUN_LOCK_KEY = 0x65726F62  # "erob"; one run at a time, or two could pass `LISTED_MAX` together
 _WALK, _OLD_WALK = timedelta(days=1), timedelta(days=7)
 _PAUSE_S = 0.2
 # A row is made this long before it commits, at most: further back, the walk has seen it.
@@ -51,6 +52,17 @@ class Refused(ValueError):
 
 
 async def erase_archive(org_id: int, *, progress: Callable[[dict], None] | None = None) -> int | None:
+    """`_erase_archive`, one at a time where removals are counted."""
+    if old_calls.line() is None:
+        return await _erase_archive(org_id, progress)
+    async with only_one_run(RUN_LOCK_KEY) as alone:
+        if not alone:
+            raise Refused("another team's archive is being erased, and the two together could list too many removals; "
+                          "nothing was erased, run it again after that")
+        return await _erase_archive(org_id, progress)
+
+
+async def _erase_archive(org_id: int, progress: Callable[[dict], None] | None) -> int | None:
     """-> how many calls lost what was kept of them, or None where no call can be kept so or the team is gone. The objects
     are still to be deleted, by the worker. Raises `NotOptedOut` and `Refused` before any change."""
     async with session_maker() as db:

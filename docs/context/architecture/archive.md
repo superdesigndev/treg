@@ -825,7 +825,7 @@ may run at once.
   A run that broke off is started again. The command never says that the objects are gone.
 - **It refuses before any change** when it could not be complete: calls kept as objects and no bucket here, or
   ClickHouse without `TREG_OLD_CALLS_REQUEST_TEXT`; more than `LISTED_MAX` removals in all where ClickHouse has
-  old calls, since its copy reads the whole list each time; or a team that opted in or was deleted meanwhile.
+  old calls, since its copy reads the whole list each time (so one run at a time there); or a team that opted in or was deleted meanwhile.
 - **The cutoff is the moment it is written**, under the erasure guard: rows of the batches before are looked for
   there once more, and any later row sees it.
 - **Neither erasure asks object storage about a call that a row here or in ClickHouse knows**, and a queued delete
