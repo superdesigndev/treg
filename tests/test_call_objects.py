@@ -26,7 +26,7 @@ from treg.timeutil import utcnow_naive
 from test_idempotency_retention import _link
 from test_marketplace_call import _seed_answer, platform_on  # noqa: F401
 from test_old_calls import (  # noqa: F401
-    COPIED, LINE, _admin, _insert, call, ch, clickhouse_login, needs_clickhouse)
+    COPIED, LINE, _admin, _insert, call, ch, clickhouse_login, needs_clickhouse, text_column)
 from test_suppression_call import _block, suppression_on  # noqa: F401
 
 REF = "0123456789abcdef0123456789abcdef"
@@ -396,7 +396,7 @@ async def test_a_routed_result_is_not_another_answer_than_the_one_delivered(clie
 
 @needs_clickhouse
 @pytest.mark.parametrize("asks", [True, False], ids=["with-the-setting", "without"])
-async def test_an_old_call_is_read_from_its_object(clients, org, ch, bucket, monkeypatch, asks):
+async def test_an_old_call_is_read_from_its_object(clients, org, ch, text_column, bucket, monkeypatch, asks):
     """Its row is in ClickHouse only. Without the setting it looks like a call of the old way."""
     from treg.models import Org
     async with session_maker() as db:
@@ -406,20 +406,12 @@ async def test_an_old_call_is_read_from_its_object(clients, org, ch, bucket, mon
     made = call(org, -60, id=5, call_ref=REF, credential_tier="platform", archive_key_hash="k",
                 endpoint_id="apollo.people.search",
                 archive_content_hash=archive.content_hash(ANSWER))
-    _admin("SYSTEM START MERGES callrecord", ch)
-    _admin("ALTER TABLE callrecord ADD COLUMN request_text Nullable(String)", ch)
-    _admin(f"GRANT SELECT(request_text) ON {ch}.callrecord TO {ch}")
-    COPIED.append("request_text")
-    try:
-        _insert(ch, [{**{c: getattr(made, c) for c in COPIED[:-1]}, "cached": False, "budget_dim": "", "budget_val": "",
-                      "client": "", "request_text": ""}], LINE)
-        bucket.objects[call_name(org, REF)] = pack(frame(org))
-        for name in (REF, "5"):
-            assert (await result(clients, name))["stored"] is asks
-    finally:
-        COPIED.remove("request_text")
-        _admin(f"REVOKE SELECT(request_text) ON {ch}.callrecord FROM {ch}")
-        _admin("ALTER TABLE callrecord DROP COLUMN request_text", ch)
+    _insert(ch, [{**{c: getattr(made, c) for c in COPIED[:-1]}, "cached": False, "budget_dim": "", "budget_val": "",
+                  "client": "", "request_text": ""}], LINE)
+    bucket.objects[call_name(org, REF)] = pack(frame(org))
+    for name in (REF, "5"):
+        assert (await result(clients, name))["stored"] is asks
+
 
 
 # --- the other readers ----------------------------------------------------------------------------
