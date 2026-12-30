@@ -4163,7 +4163,7 @@ async def _call_impl(endpoint_id: str, params: dict | list | None = None,
                 }, source="mcp", team_slug=slug, host=None if ctx else ("", ""))
     _call_refusal_guidance(out, reply, ep)
     _free_handoff_guidance(out, r, ep, tool="call", token=token, slug=slug)
-    recovery = _call_recovery_guidance(out, r, ep, variant=asked_variant)
+    recovery = _call_recovery_guidance(out, r, ep, variant=asked_variant, headers=headers)
     if recovery is not None and ep is not None:
         error_code, slot_kind, has_reason = recovery
         try:
@@ -4932,11 +4932,13 @@ def _call_alternatives_guidance(out: dict[str, Any], r: httpx.Response, ep: dict
         return
 
 
-def _recovery_call_template(ep: dict[str, Any], slot_kind: str | None, *, variant: str | None = None) -> str | None:
+def _recovery_call_template(ep: dict[str, Any], slot_kind: str | None, *, variant: str | None = None,
+                            route_header: str | None = None) -> str | None:
     if ep.get("team_label") or ep.get("caller_email") or slot_kind == "headers":
         return None
     try:
-        template = _mcp_call_template(ep, variant=variant or "")
+        example = catalog_store.zero_price_example(ep) if route_header == call_variant.SPONSORED else ep
+        template = _mcp_call_template(example, variant=variant or "")
         args = json.loads(template)
     except (AttributeError, KeyError, TypeError, ValueError):
         return None
@@ -4957,6 +4959,9 @@ def _recovery_call_template(ep: dict[str, Any], slot_kind: str | None, *, varian
     has_body_slot = any(k in args for k in ("body", "form", "uploads")) or (not reads_query and "params" in args)
     if slot_kind == "body" and has_body_decl and not has_body_slot:
         return None
+    if not variant and route_header in call_variant.ROUTE_VALUES:
+        args.setdefault("headers", {})["X-Treg-Route"] = route_header
+        return _json_literal(args)
     return template
 
 
@@ -5118,9 +5123,94 @@ def _parameter_guidance(ep: dict, detail: str | dict, parts: catalog_store.CallT
     return kind, message
 
 
+_ROUTE_OPTION_HEADERS = {
+    "route_verify_unsupported": "X-Treg-Route-Verify",
+    "route_confirm_unsupported": "X-Treg-Route-Confirm",
+    "route_decisive_unsupported": "X-Treg-Route-Decisive",
+    "route_domain_match_unsupported": "X-Treg-Route-Domain-Match",
+    "route_ad_hashes_unsupported": "X-Treg-Route-Ad-Hashes",
+    "route_upgrade_unsupported": "X-Treg-Route-Upgrade",
+}
+
+
+def _no_candidate_hint(detail: dict, variant: str | None, headers: dict) -> tuple[str, str]:
+    message = detail.get("message", "").lower()
+    free_header = headers.get(call_variant.ROUTE_HEADER) == call_variant.SPONSORED
+    if variant == call_variant.SPONSORED or free_header or ":free" in message:
+        by_header = free_header and not variant
+        control = "X-Treg-Route: free" if by_header else ":free"
+        return "headers" if by_header else "other", (
+            "No free provider can serve these inputs. Check `body.detail.dropped` for supported inputs. "
+            f"Only with user approval, remove `{control}` to allow paid providers and cap spend with `max_cost_usd`.")
+
+    dropped = detail.get("dropped", [])
+    strict = next((d.get("why") for d in dropped if d.get("strict")), None)
+    if strict:
+        hint = f"No provider can apply every filter. One provider {strict}. Try a different identity."
+        if "x-treg-route-strict-filters" in strict.lower():
+            return "headers", hint + " Remove `X-Treg-Route-Strict-Filters` only if a looser answer is acceptable."
+        return "body", hint + " Omit the filter only if optional for your task."
+
+    scope = next((d["why"] for d in dropped if d.get("why", "").startswith("cannot scope by ")), None)
+    if scope:
+        hint = f"No provider accepts these keys together. One provider {scope.partition(';')[0]}. Send fewer keys."
+    else:
+        keys = ", ".join(detail.get("identity_variant", []))
+        identity = f"{{{keys}}}" if keys else "this identity"
+        hint = f"No provider can serve {identity}."
+        if needs := next((d["why"] for d in dropped if d.get("why", "").startswith("needs ")), None):
+            hint += f" One provider {needs}."
+        hint += " Use `catalog_get` to find other accepted inputs."
+    if headers.get("x-treg-route-exclude") or "x-treg-route-exclude" in message:
+        return "headers", hint + " Check `X-Treg-Route-Exclude` in `headers` for providers you can allow."
+    return "body", hint
+
+
+def _routed_recovery_hint(ep: dict, detail: dict, variant: str | None, headers: dict) -> tuple[str, str] | None:
+    error = detail["error"]
+    if error == "catalog_parameter_invalid":
+        return _parameter_guidance(ep, detail, catalog_store.call_template_parts(ep, merge_path_params=True))
+    if error == "identity_incomplete":
+        choices = " | ".join("{" + ", ".join(keys) + "}" for keys in detail["variants"])
+        return "body", f"In `params`, supply exactly one of {choices}."
+    if error == "invalid_identity":
+        fields = ", ".join(f"params.{item['field']} ({item['type']})" for item in detail["invalid"])
+        return "body", f"Correct {fields}. Omit fields whose values you don't have. Avoid placeholders."
+    if error == "no_route_candidate":
+        return _no_candidate_hint(detail, variant, headers)
+    if error in ("route_cursor_invalid", "route_paging_unsupported"):
+        action = "Replace the invalid cursor."
+        if error == "route_paging_unsupported":
+            action = "Remove " + ", ".join(f"params.{key}" for key in detail["fields"]) + "."
+        return "body", (f"{action} For the next page, copy the previous answer's `output.next_cursor` exactly "
+                        "into `params.cursor` with the same body otherwise. Stop if it is null.")
+    if error == "route_sponsored_unsupported":
+        return "headers", "To keep `:free`, remove `X-Treg-Route-Verify` and `X-Treg-Route-Upgrade` from `headers`."
+    if header := _ROUTE_OPTION_HEADERS.get(error):
+        hint = f"Remove `{header}` from `headers` to retry without this option."
+        if error == "route_upgrade_unsupported":
+            return "headers", hint + " To upgrade, name an output key the tool accepts on its own as an identity."
+        message = detail.get("message", "")
+        if "x-treg-route-waterfall" in message.lower():
+            return "headers", (f"To use `{header}`, remove `X-Treg-Route-Waterfall: 0` from `headers`. "
+                               f"On a continued page, omit `{header}` instead.")
+        if message:
+            hint += " " + message.removesuffix(" Nothing was charged.")
+        return "headers", hint
+    if error == "route_caller_fault":
+        return "body", "The provider rejected the request. Check `body.detail.provider_response` and correct your inputs."
+    if error == "route_not_found":
+        return "body", "The provider could not find the target. Verify its identifier or URL before retrying."
+
+
 def _recovery_rule(error_code: str, detail: str | dict) -> str:
-    if error_code == "method_mismatch":
-        return "method_mismatch"
+    if error_code in ("method_mismatch", "identity_incomplete", "invalid_identity", "no_route_candidate",
+                      "route_caller_fault", "route_not_found"):
+        return error_code
+    if error_code == "route_cursor_invalid":
+        return "cursor"
+    if error_code in _ROUTE_OPTION_HEADERS or error_code in ("route_paging_unsupported", "route_sponsored_unsupported"):
+        return "unsupported"
     if isinstance(detail, str):
         return "text"
     fields = detail.get("constraint") or detail
@@ -5136,8 +5226,8 @@ def _recovery_rule(error_code: str, detail: str | dict) -> str:
 
 
 def _call_recovery_guidance(out: dict[str, Any], r: httpx.Response, ep: dict | None,
-                            *, variant: str | None = None) -> tuple[str, str, bool] | None:
-    if (r.status_code not in (400, 402) or out.get("whose_error") != "treg"
+                            *, variant: str | None = None, headers: dict | None = None) -> tuple[str, str, bool] | None:
+    if (r.status_code not in (400, 402, 422) or out.get("whose_error") != "treg" or out.get("hint")
             or r.headers.get("X-Treg-Idempotent-Replay")):
         return
     body = out.get("body")
@@ -5150,6 +5240,26 @@ def _call_recovery_guidance(out: dict[str, Any], r: httpx.Response, ep: dict | N
         return
     if ep is None or ep.get("kind") == "hub":
         return
+    if r.status_code == 422:
+        if ep.get("kind") != "routed" or not isinstance(error, str):
+            return
+        controls = {k.lower(): str(v).strip().lower() for k, v in (headers or {}).items()
+                    if k.lower() in (call_variant.ROUTE_HEADER, "x-treg-route-exclude")}
+        try:
+            recovery = _routed_recovery_hint(ep, detail, variant, controls)
+        except (AttributeError, KeyError, TypeError):
+            return
+        if not recovery:
+            return
+        slot_kind, hint = recovery
+        has_reason = bool(hint)
+        if slot_kind == "body" and error in ("identity_incomplete", "invalid_identity", "catalog_parameter_invalid"):
+            if template := _recovery_call_template(ep, slot_kind, variant=variant,
+                                                   route_header=controls.get(call_variant.ROUTE_HEADER)):
+                out["call_template"] = template
+                hint = hint.rstrip(".") + ". Use the input shape from `call_template` and keep your other arguments."
+        out["hint"] = hint or f"Check catalog_get(endpoint_id={call_variant.spell(ep['id'], variant)!r}) for inputs."
+        return error, slot_kind, has_reason
 
     method = ep.get("method") or "GET"
     if isinstance(detail, str) and (detail.startswith(f"{ep['id']} ") or
