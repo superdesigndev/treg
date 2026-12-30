@@ -12,6 +12,8 @@ sources:
   - src/treg/archive_bodies.py
   - src/treg/call_frames.py
   - tests/test_call_frames.py
+  - src/treg/domain/governance/call_object_jobs.py
+  - tests/test_call_object_jobs.py
   - src/treg/config.py
   - src/treg/infra/object_store.py
   - src/treg/alembic/versions/0032_archive_body_storage.py
@@ -741,6 +743,21 @@ writes or reads these objects yet.
   is larger than the answer in it.
 - **A frame can hold a credential** that a provider echoed on an unmarked row, as an archived body
   can. A reader masks it, and no log or error quotes it.
+
+`callobjectpending` holds the work still to do, at most one row per call: a put with the frame's
+bytes, or a delete. `domain/governance/call_object_jobs.py` is its only writer.
+
+- **A worker holds no session during the upload or delete.** It claims rows for a lease, commits,
+  works, and then finishes, retries or parks each one. Each of these names the version it claimed
+  and does nothing when the row moved, so a slow worker cannot finish a job that is no longer its.
+- **A delete replaces a put, never the reverse.** It drops the put's bytes at once and moves the
+  version. An upload already running can still land after that delete, so a worker whose `finish`
+  returns false after an upload must check whether the call was deleted, and delete again.
+- **A delete can be promised once more** (`again_at`): object storage may still store an upload that
+  timed out, after the first delete found nothing. The row stays until a delete began after that time.
+  A later request can move the time further away, never nearer, and no delete before it ends the job.
+- **A database error on a put is replaced** (`NotQueued`): the original can quote the frame.
+- **What can never succeed is parked**, with a reason and no due time. A parked put stays readable.
 
 ## The running totals
 

@@ -2921,7 +2921,7 @@ class CallObjectPending(SQLModel, table=True):
     called_at: NaiveUTC | None = None             # when the call of a put began
     version: int = Field(default=0, sa_column=Column(BigInteger, nullable=False, server_default="0"))
     due_at: NaiveUTC | None = None                # NULL: parked, no worker takes it
-    again_at: NaiveUTC | None = None              # a delete that runs once more, from then
+    again_at: NaiveUTC | None = None              # a delete is done only once one began after this
     attempts: int = Field(default=0, sa_column=Column(Integer, nullable=False, server_default="0"))
     failed: str | None = None                     # why it is parked
     created_at: NaiveUTC = Field(default_factory=_now)
