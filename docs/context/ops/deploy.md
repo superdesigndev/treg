@@ -1047,8 +1047,7 @@ day a step is done on; when the swap moves, S moves, and so do steps 5 and 6. Wh
     `error_request` and `error_response` of the team's rows there by hand for each value that is asked about,
     and add the `call_ref` of each hit to the erasure.
 
-Retention stays off after the last step too: a dropped week does not note yet from when on the table is
-whole, so the partition upkeep refuses it.
+Retention can go on after the last step: "Dropping old call records", below.
 
 **Going back**
 
@@ -1067,6 +1066,32 @@ whole, so the partition upkeep refuses it.
 
   The build of step 1 itself is no such build. Never run the downgrade on a large table: it copies every
   row back under a lock that blocks every audit insert, and fails once an id has passed the 32-bit range.
+
+## Dropping old call records
+
+`TREG_CALLRECORD_RETENTION_DAYS=N` on the worker that runs `usage rollup` drops a week of the partitioned
+`callrecord` once its last day is more than `N` days old, so between `N` and `N + 6` days remain. 0, the
+default, drops nothing. There is no way back from a drop.
+
+- **With ClickHouse** the worker needs the same `TREG_OLD_CALLS_*` as the servers, a login that may read
+  `day_check` ([old calls](../architecture/old-calls.md#before-the-rows-are-dropped-here)), and `N` at least
+  `TREG_OLD_CALLS_AFTER_DAYS` and one more than the days your comparison looks back. Error evidence is not in
+  ClickHouse: with `N` below 14 it is gone before its window ends.
+- **Without ClickHouse** calls older than that are lost: Activity and `/calls` begin later. Allow it with
+  `TREG_CALLRECORD_RETENTION_WITHOUT_COPY=true`; until then every week stays.
+- Every process runs a build that finds a week which is half dropped, before retention goes on: an older one
+  would miss it in an erasure or a team deletion. Where the servers run as another role than the maintenance, that
+  role needs `SELECT`, `UPDATE` and `DELETE` on each week's own table too, also on the coming ones (`ALTER DEFAULT
+  PRIVILEGES`): on `callrecord` alone they reach no week that is detached.
+- Before you mark a day to be compared again by hand, set `N` to 0 and let a running `usage rollup` end: a drop
+  that has begun does not see the mark. The first day that is left can no longer be compared.
+
+A run drops one week at most, in a minute or so, and the fold waits for it. "is past the retention and stays"
+in the log, as an error with the reason, and exit code 1 mean that a week may not go: a day of it, or the Monday
+after it, is not `equal`, ClickHouse did not answer, or a count has not read it or waits for a repair of it. Repair that; nothing is lost meanwhile, and the
+next run looks again. "the next run goes on", a warning, means that a lock was not free in time; look for a
+transaction that stays open if it comes back for an hour. A drop that has begun is
+finished also with `N` = 0. Until then `find-call-data` and `erase-call-data` refuse and say so.
 
 ## Audit, archive and spool back-pressure
 
@@ -1242,8 +1267,8 @@ Unlike active commands, `treg-worker compare collect` remains a compatibility no
   "callrecord partition upkeep failed" as an error and exits 1, so alert on either. The upkeep
   also runs `ANALYZE` on the partitioned table when its row estimate falls below 90 % of its
   partitions' (autovacuum never analyzes a partitioned parent).
-  `admin callrecord-partitions` does only that step. `TREG_CALLRECORD_RETENTION_DAYS`
-  must stay 0 for now: on the partitioned table the same step refuses it. The upgrade that partitions a large table is a procedure of
+  `admin callrecord-partitions` does only that step. With `TREG_CALLRECORD_RETENTION_DAYS` it also drops
+  old weeks: "Dropping old call records", below. The upgrade that partitions a large table is a procedure of
   its own: "Swapping the call record table", below.
 - **`hub check`** runs each live [hub](../architecture/hub.md) tool's `check.json` as its maker
   (spending the maker's balance); health is derived from the last three runs.

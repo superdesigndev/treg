@@ -10,6 +10,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- **Old call records can be dropped (off by default).** With `TREG_CALLRECORD_RETENTION_DAYS=N` on
+  PostgreSQL, `treg-worker usage rollup` drops each week of `callrecord` whose calls are all older than N
+  days. Where old calls are kept in ClickHouse, a week stays until each of its days was compared equal
+  there; without ClickHouse, `TREG_CALLRECORD_RETENTION_WITHOUT_COPY` must allow the loss.
+
 - **Agent payments (off by default).** With `TREG_AGENT_PAYMENTS_ENABLED`, an agent with no treg
   account can pay for a catalog call from a crypto wallet, with MPP on Tempo or x402 on Base. treg
   charges only the real price after the call; the rest stays as that wallet's credit on that
@@ -99,4 +104,4 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   `callrecord_legacy`. A small table is copied during the upgrade. A large one must be copied
   first: the upgrade stops with the command to run (`treg-worker admin callrecord-backfill
   --days N`), then continues when run again. PostgreSQL 14 or newer is required. Leave
-  `TREG_CALLRECORD_RETENTION_DAYS` at 0, its default: old weeks cannot be dropped yet.
+  `TREG_CALLRECORD_RETENTION_DAYS` at 0, its default, until that is done.
