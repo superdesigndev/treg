@@ -19,7 +19,9 @@ UNMEASURED_HIT_PRIOR = 0.5
 
 
 def used_keys(adapter: Adapter) -> set[str]:
-    return set(adapter.in_map) | {n for e in (adapter.in_expr or {}).values() for n in re.findall(r"[A-Za-z_]\w*", e)}
+    # A quoted text is the provider's own field name ('location.country'), never a key.
+    return set(adapter.in_map) | {n for e in (adapter.in_expr or {}).values()
+                                  for n in re.findall(r"[A-Za-z_]\w*", re.sub(r"'[^']*'", "", e))}
 
 
 def ignored_filters(adapter: Adapter, contract: Contract, identity: dict[str, Any],

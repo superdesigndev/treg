@@ -6154,7 +6154,7 @@ def test_a_filter_nested_in_a_larger_value_is_unmappable_when_its_call_yields_no
     planner must see it as not sent (disclosed, strict-dropped), while a nameable code is sent, a
     field literal named like the key does not count, and a key also sent as given is mappable."""
     from treg.domain.catalog.routing import contracts as C
-    from treg.domain.catalog.routing.plan import _unmappable
+    from treg.domain.catalog.routing.plan import _unmappable, used_keys
 
     def adapter(expr):
         return C.parse_adapters({"adapters": {"p.jobs": {
@@ -6169,6 +6169,8 @@ def test_a_filter_nested_in_a_larger_value_is_unmappable_when_its_call_yields_no
     multi = adapter("list(obj('city', city, 'country', country_name(country)))")
     assert _unmappable(multi, "country", {"title": "x", "city": "London", "country": "UK"})
     assert not _unmappable(multi, "country", {"title": "x", "city": "London", "country": "GB"})
+    # a provider's field name is not the caller's key
+    assert "city" not in used_keys(adapter("obj('field', 'city.name', 'value', country)"))
     # the first of several choices: another key's value in its place does not carry it
     either = adapter("coalesce(one_place(city), country_name(country))")
     assert _unmappable(either, "city", {"title": "x", "city": "Austin, TX", "country": "US"})
