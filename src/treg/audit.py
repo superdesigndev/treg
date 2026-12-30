@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import os
 import time
 import traceback
 from collections import deque
@@ -47,6 +48,7 @@ _queue: deque[tuple[type, dict]] = deque()
 # so it must be deleted (docs/context/architecture/archive.md, "Call objects").
 _rowless: deque[tuple[int, str]] = deque()
 _MAX_ROWLESS = 20_000
+_PACKAGE = os.path.dirname(__file__) + os.sep
 _LONG_WAIT_S = 1.0      # for an erasure, while the rows of every team wait behind the batch
 
 
@@ -365,8 +367,9 @@ def _why(exc: Exception) -> str:
     named = [type(e).__name__ for e in (exc, driver) if e is not None]
     named += [f"{key}={value}" for key in ("sqlstate", "constraint_name", "column_name")
               if (value := getattr(driver, key, None))]
-    ours = [f for f in traceback.extract_tb(exc.__traceback__) if "/treg/" in f.filename]
-    named += [f"{f.filename.rpartition('/treg/')[2]}:{f.lineno}" for f in ours[-1:]]
+    # By this package's own directory: a checkout named `treg` has the libraries under `/treg/` too.
+    ours = [f for f in traceback.extract_tb(exc.__traceback__) if f.filename.startswith(_PACKAGE)]
+    named += [f"{f.filename.removeprefix(_PACKAGE)}:{f.lineno}" for f in ours[-1:]]
     return " ".join(named)
 
 

@@ -129,6 +129,17 @@ async def test_a_dropped_row_is_reported_without_what_it_holds(clean_audit, capl
     assert marker not in caplog.text and not any(r.exc_info for r in dropped)
 
 
+def test_the_place_of_a_failure_is_ours_when_the_libraries_lie_under_a_directory_named_treg(monkeypatch):
+    monkeypatch.setattr(audit, "_PACKAGE", "/work/treg/src/treg/")
+    names: dict = {}
+    exec(compile("def execute():\n    raise ValueError('a value')\n",
+                 "/work/treg/.venv/lib/site-packages/driver.py", "exec"), names)
+    exec(compile("def write(execute):\n    execute()\n", "/work/treg/src/treg/audit.py", "exec"), names)
+    with pytest.raises(ValueError) as failed:
+        names["write"](names["execute"])
+    assert audit._why(failed.value) == "ValueError audit.py:2"
+
+
 async def test_rows_past_the_queue_bound_are_shed_not_queued(clean_audit, monkeypatch):
     monkeypatch.setattr(audit, "_MAX_PENDING", 3)
     monkeypatch.setattr(audit, "_schedule", lambda coro: coro.close())   # nothing drains meanwhile
