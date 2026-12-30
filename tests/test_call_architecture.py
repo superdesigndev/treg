@@ -482,6 +482,7 @@ _EXPECTED_DERIVED_WRITE_SITES = {
     ("application/asynctasks.py", "_finish_balance", "money_admission.admit"),
     ("application/hub/runner.py", "_reserve_price", "reserve_admission"),
     ("application/hub/runner.py", "_close_price", "money_admission.admit"),
+    ("application/call/service.py", "_archive_answer", "archive.record"),
     ("application/call/service.py", "_execute_call", "archive.record"),
     ("application/call/service.py", "_offer_answer_copy", "media_app.start_answer_copy"),
     ("application/call/service.py", "keep", "media_app.start_answer_copy"),

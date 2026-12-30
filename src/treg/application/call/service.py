@@ -1921,6 +1921,24 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
         request.answered = suppression_rehearse.Answered(
             mk.endpoint_id if mk is not None else None, upstream_url, request.method, request.query_params, whole)
 
+    def _archive_answer(answer: bytes, *, origin_org_id: int | None) -> None:
+        """Hand a live 2xx answer to the archive's recorder, which never raises and never waits."""
+        nonlocal archive_key_hash, archive_content_hash, recording_shed
+        observation = archive.archive_bodies.StorageReport(
+            call_ref=call_ref, emit=lambda props: analytics.capture(
+                audit_email, "archive_body_stored", props, groups={"team": audit_slug}))
+        archive_key_hash, archive_content_hash = archive.record(
+            method=request.method, endpoint_id=mk.endpoint_id, provider=mk.provider,
+            url=archive.key_url(upstream_url, list(request.query_params.multi_items()), drop_params or set()),
+            caller_body=caller_body,
+            headers={k: request.headers.get(k, "") for k in ("accept", "accept-language")},
+            status_code=response.status,
+            media_type=next((v.decode("latin-1") for k, v in response.raw_headers
+                             if k.lower() == b"content-type"), ""),
+            body=answer, observation=observation, origin_org_id=origin_org_id, scope=cache_scopes[0],
+            response_headers=response.raw_headers)
+        recording_shed = observation.dropped
+
     async def _check_answer(answer: bytes, content_type: str, content_encoding: str = "") -> suppression_answer.Checked | None:
         """The answer checked against the opt-out list: the cut answer when rows or direct result
         links went, else None."""
@@ -2700,24 +2718,9 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                         and catalog_results.fails_expect(mk.endpoint_id, body) is None
                         and not (own_credential and _echoes_own_credential(tool, secrets, body))
                         and not _account_out_2xx(mk, response, body)):
-                    _ct = next((v.decode("latin-1") for k, v in response.raw_headers
-                                if k.lower() == b"content-type"), "")
-                    body_observation = archive.archive_bodies.StorageReport(
-                        call_ref=call_ref, emit=lambda props: analytics.capture(
-                            audit_email, "archive_body_stored", props, groups={"team": audit_slug}))
-                    archive_key_hash, archive_content_hash = archive.record(
-                        method=request.method, endpoint_id=mk.endpoint_id, provider=mk.provider,
-                        url=archive.key_url(upstream_url,
-                                            list(request.query_params.multi_items()),
-                                            drop_params or set()),
-                        caller_body=caller_body,
-                        headers={k: request.headers.get(k, "") for k in ("accept", "accept-language")},
-                        status_code=response.status, media_type=_ct,
-                        body=answer_masks.answer(body, _response_header(response, "content-encoding")),
-                        observation=body_observation,
-                        origin_org_id=caller.org_id if own_credential else None,
-                        scope=cache_scopes[0], response_headers=response.raw_headers)
-                    recording_shed = body_observation.dropped
+                    _archive_answer(
+                        answer_masks.answer(body, _response_header(response, "content-encoding")),
+                        origin_org_id=caller.org_id if own_credential else None)
             elif (served is None and own_key_archivable and 200 <= response.status < 300
                   and cut is None and _identity_encoded(response)):
                 # An own-key answer: read whole when it fits the archive's cap (bounded, before
@@ -2729,21 +2732,7 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                 if (whole is not None and not _echoes_own_credential(tool, secrets, whole)
                         and not _unfinished_submission(mk, whole)):
                     body = whole
-                    _ct = next((v.decode("latin-1") for k, v in response.raw_headers
-                                if k.lower() == b"content-type"), "")
-                    body_observation = archive.archive_bodies.StorageReport(
-                        call_ref=call_ref, emit=lambda props: analytics.capture(
-                            audit_email, "archive_body_stored", props, groups={"team": audit_slug}))
-                    archive_key_hash, archive_content_hash = archive.record(
-                        method=request.method, endpoint_id=mk.endpoint_id, provider=mk.provider,
-                        url=archive.key_url(upstream_url,
-                                            list(request.query_params.multi_items()),
-                                            drop_params or set()),
-                        caller_body=caller_body,
-                        headers={k: request.headers.get(k, "") for k in ("accept", "accept-language")},
-                        status_code=response.status, media_type=_ct, body=body,
-                        observation=body_observation, origin_org_id=caller.org_id,
-                        scope=cache_scopes[0], response_headers=response.raw_headers)
+                    _archive_answer(body, origin_org_id=caller.org_id)
                 if whole is not None:
                     response, task_answer = _mask_answer(response, whole, answer_masks)
             elif served is None and own_key_masked and 200 <= response.status < 300:
