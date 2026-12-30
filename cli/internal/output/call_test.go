@@ -178,9 +178,9 @@ func TestPendingRoutedReservation(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			h := http.Header{
-				"Content-Type":    {"application/json"},
-				"X-Treg-Call-Id":  {"local"},
-				"X-Treg-Async":    {`{"task_id":"sample"}`},
+				"Content-Type":   {"application/json"},
+				"X-Treg-Call-Id": {"local"},
+				"X-Treg-Async":   {`{"task_id":"sample"}`},
 			}
 			if tc.costMicro != "" {
 				h.Set("X-Treg-Cost-Micro", tc.costMicro)
