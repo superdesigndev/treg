@@ -38,6 +38,8 @@ _ATTEMPTS, _ATTEMPT_S = 2, 4.0
 _WAIT_S = 60.0                  # for a place to upload
 _HAND_OVER_S = 30.0             # for the database, the wait for a turn included
 PAUSE_AFTER, PAUSE_S = 5, 30.0
+# How often the queue's size is asked for: after either, so each process can pass the limit by these bytes at most.
+_LOOK_EVERY_S, _LOOK_EVERY_BYTES = 30.0, 64 * 1024 * 1024
 _DRAIN_UPLOADS_S, _DRAIN_REST_S = 3.0, 5.0     # a stopping process has other drains to do after this one
 _LAST_TRY_S = 1.0               # for the uploads under way when the first of these ends
 _CHECKED_AT_ONCE = 500
@@ -139,11 +141,33 @@ class _Pause:
             self.until, self.trying = time.monotonic() + PAUSE_S, False
 
 
+class _Room:
+    """Whether the queue takes another frame, by a look now and then. While it is full only time brings the next look."""
+
+    def __init__(self):
+        self.full, self.look_at, self.written = False, 0.0, 0
+
+    def known_full(self) -> bool:
+        return self.full and time.monotonic() < self.look_at
+
+    async def takes(self, db, size: int) -> bool:
+        if time.monotonic() >= self.look_at or self.written >= _LOOK_EVERY_BYTES:
+            limit = get_settings().call_store_queue_max_bytes
+            full = await call_object_jobs.holds_more_than(db, limit)
+            if full and not self.full:
+                log.error("callobjectpending holds more than %d bytes: calls whose upload fails are not kept", limit)
+            self.full, self.look_at, self.written = full, time.monotonic() + _LOOK_EVERY_S, 0
+        if not self.full:
+            self.written += size
+        return not self.full
+
+
 # Labels are bounded: none names a call, a team or an endpoint.
 outcomes: Counter[str] = Counter()
 failures: Counter[str] = Counter()
 _upload_ms = {"n": 0, "sum": 0.0, "max": 0.0}
 _pause = _Pause()
+_room = _Room()
 _pending: set[asyncio.Task] = set()
 _waiting = _waiting_bytes = 0
 _landed: list[tuple[int, str, datetime]] = []
@@ -272,12 +296,16 @@ async def _upload(name: str, data: bytes) -> str | None:
 async def _handed_over(call: Call) -> str:
     """Leave the frame to `treg-worker archive call-objects`."""
     async with asyncio.timeout(_HAND_OVER_S), _gate("database"):
+        if _room.known_full():
+            return "no_room"
         data = await asyncio.to_thread(call.packed)
         async with background_session_maker() as db:
             if await call_removals.erased(db, [(call.org_id, call.call_ref, call.called_at)]):
                 await _delete(db, call.org_id, [call.call_ref])
                 await db.commit()
                 return "erased"
+            if not await _room.takes(db, len(data)):
+                return "no_room"
             state = await call_object_jobs.queue_put(
                 db, org_id=call.org_id, call_ref=call.call_ref, body=data, called_at=call.called_at)
             await db.commit()

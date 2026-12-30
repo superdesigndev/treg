@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Literal
 
-from sqlalchemy import case, delete, func, select, update
+from sqlalchemy import case, delete, func, select, text, update
 from sqlalchemy.exc import StatementError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -187,13 +187,24 @@ async def park(db: AsyncSession, job: Job, *, reason: str) -> bool:
 
 
 async def open_counts(db: AsyncSession) -> dict[str, int]:
-    """The rows still to do, by kind: `put`, `delete` and, of either, `parked`."""
+    """The rows still to do, by kind: `put`, `delete` and, of either, `parked`; and the `bytes` of their frames."""
     row = CallObjectPending
-    counts = dict.fromkeys(("put", "delete", "parked"), 0)
-    for action, parked, n in (await db.execute(select(row.action, row.due_at.is_(None), func.count())
-                                               .group_by(row.action, row.due_at.is_(None)))).all():
+    counts = dict.fromkeys(("put", "delete", "parked", "bytes"), 0)
+    for action, parked, n, size in (await db.execute(select(
+            row.action, row.due_at.is_(None), func.count(), func.coalesce(func.sum(func.length(row.body)), 0))
+            .group_by(row.action, row.due_at.is_(None)))).all():
         counts["parked" if parked else action] += n
+        counts["bytes"] += int(size)
     return counts
+
+
+async def holds_more_than(db: AsyncSession, limit: int) -> bool:
+    """Whether the frames that wait take more than `limit` bytes. PostgreSQL knows the table's size without
+    reading it, but keeps that size when the frames are gone: a large table alone does not say that it is full."""
+    if db.get_bind().dialect.name == "postgresql" and (await db.execute(
+            text("SELECT pg_total_relation_size('callobjectpending')"))).scalar_one() <= limit:
+        return False
+    return ((await db.execute(select(func.sum(func.length(CallObjectPending.body))))).scalar_one() or 0) > limit
 
 
 def _held(job: Job):

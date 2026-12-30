@@ -110,7 +110,7 @@ async def test_uploads_and_deletes_are_done_and_nothing_is_left(org, bucket):
     for ref in refs:
         await put(org, ref)
     assert await run() == {"uploaded": 20, "deleted": 0, "failed": 0, "unreadable": 0,
-                           "open": {"put": 0, "delete": 0, "parked": 0, "teams": 0}}
+                           "open": {"put": 0, "delete": 0, "parked": 0, "bytes": 0, "teams": 0}}
     assert set(bucket.objects) == {call_name(org, ref) for ref in refs}
     await erase(org, refs[0])
     result = await run()
@@ -206,7 +206,8 @@ async def test_a_failure_waits_longer_each_time_and_keeps_the_job(org, bucket, s
 async def test_another_frame_under_the_name_is_parked_and_stays_readable(org, bucket):
     bucket.objects[call_name(org, REF)] = (b"other", utcnow_naive())
     await put(org)
-    assert (await run())["open"] == {"put": 0, "delete": 0, "parked": 1, "teams": 0}
+    left = (await run())["open"]
+    assert left.pop("bytes") > 0 and left == {"put": 0, "delete": 0, "parked": 1, "teams": 0}
     [row] = await pending()
     assert (row.failed, bucket.objects[call_name(org, REF)][0]) == ("conflict", b"other") and row.body
     assert (await run())["failed"] == 0

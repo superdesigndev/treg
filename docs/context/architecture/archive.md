@@ -807,6 +807,10 @@ endpoints in `TREG_CALL_STORE_ENDPOINTS`: exact ids, `capability:<prefix>` or `*
 - **An upload is tried twice and then left to the queue table**, one insert at a time through the background pool,
   so an outage of storage takes one connection per process and not more. When the database refuses too, the call is `lost`, as
   a recording is.
+- **The queue table has a limit**, `TREG_CALL_STORE_QUEUE_MAX_BYTES`. Over it a call whose upload failed is `no_room`:
+  its row already promises an object, so its result reads as not there yet and later as expired. A process looks
+  every `_LOOK_EVERY_S` or `_LOOK_EVERY_BYTES`. The limit counts the frames that wait and not the table's file, which stays
+  large after an outage and would keep the limit on.
 - **After `PAUSE_AFTER` failed uploads in a row nothing is uploaded for `PAUSE_S`**, then one upload tries. What is
   skipped meanwhile does not extend the pause, so uploads are back within `PAUSE_S` and one try of storage
   answering again, however much traffic there is.

@@ -6,11 +6,12 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import random
 from collections import Counter
 from datetime import timedelta
 
 import pytest
-from sqlalchemy import event, func, select
+from sqlalchemy import delete, event, func, select, text
 
 from conftest import seed_teams
 from treg import archive, audit, bootstrap
@@ -61,6 +62,7 @@ def fresh(monkeypatch):
         monkeypatch.setattr(writer, name, Counter())
     monkeypatch.setattr(writer, "_upload_ms", {"n": 0, "sum": 0.0, "max": 0.0})
     monkeypatch.setattr(writer, "_pause", writer._Pause())
+    monkeypatch.setattr(writer, "_room", writer._Room())
     for name, value in BUCKET_SETTINGS.items():
         monkeypatch.setattr(get_settings(), f"archive_object_store_{name}", value)
 
@@ -544,6 +546,47 @@ async def test_calls_left_to_the_worker_take_one_connection_at_a_time_and_not_fo
     assert most == 1 and writer.counts()["outcomes"] == {"lost": 20}
 
 
+async def test_a_full_queue_takes_no_more_and_takes_again_once_it_was_emptied(team, bucket, monkeypatch, caplog):
+    """Storage stays down and traffic goes on. What the table's file keeps after an outage must not keep it closed."""
+    clock, looks, real = Clock(monkeypatch), [], writer.call_object_jobs.holds_more_than
+    monkeypatch.setattr(writer, "PAUSE_AFTER", 1000)
+    setting(monkeypatch, call_store_queue_max_bytes=100_000)
+    bucket.always = ObjectStoreError("permission_denied")
+
+    async def look(db, limit):
+        looks.append(clock.now)
+        return await real(db, limit)
+    monkeypatch.setattr(writer.call_object_jobs, "holds_more_than", look)
+
+    async def one(n: int) -> dict:
+        before = Counter(writer.outcomes)
+        assert record(n, answer=random.Random(n).randbytes(60_000)) is not None
+        await writer.drain()
+        clock.now += 1
+        return dict(writer.outcomes - before)
+    assert [await one(n) for n in range(2)] == [{"queued": 1}] * 2 and len(looks) == 1
+    clock.now += writer._LOOK_EVERY_S
+    assert [await one(n) for n in range(2, 12)] == [{"no_room": 1}] * 10 and len(looks) == 2
+    assert len(await pending()) == 2 and caplog.text.count("holds more than") == 1
+    async with session_maker() as db:
+        await db.execute(delete(CallObjectPending))
+        await db.commit()
+        if db.get_bind().dialect.name == "postgresql":
+            assert (await db.execute(text("SELECT pg_total_relation_size('callobjectpending')"))).scalar() > 100_000
+    after = [await one(n) for n in range(12, 12 + int(writer._LOOK_EVERY_S))]
+    assert after[-1] == {"queued": 1} and len(looks) == 3
+
+
+async def test_the_queues_size_is_asked_for_again_after_some_bytes(team, bucket, monkeypatch):
+    monkeypatch.setattr(writer, "_LOOK_EVERY_BYTES", 50_000)
+    setting(monkeypatch, call_store_queue_max_bytes=100_000)
+    bucket.always = ObjectStoreError("permission_denied")
+    for n in range(6):
+        record(n, answer=random.Random(n).randbytes(60_000))
+    await writer.drain()
+    assert writer.counts()["outcomes"] == {"queued": 2, "no_room": 4}
+
+
 # --- an erasure -------------------------------------------------------------------------------------
 
 
@@ -648,7 +691,8 @@ async def test_the_admin_report_has_the_counts_and_the_queue(clients, team, buck
     record()
     await writer.drain()
     report = (await clients.get("/admin/archive", headers=headers)).json()["call_objects"]
-    assert report["pending"] == {"put": 1, "delete": 0, "parked": 0} and report["outcomes"] == {"queued": 1}
+    assert report["pending"].pop("bytes") > 0 and report["pending"] == {"put": 1, "delete": 0, "parked": 0}
+    assert report["outcomes"] == {"queued": 1}
     bucket.always = None
     record(1)
     await writer.drain()
