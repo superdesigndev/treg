@@ -28,6 +28,7 @@ from .ids import new_sponsored_call_id
 from .infra import kv, org_endpoint_quota, org_traffic, process_memory, provider_rate, request_cpu
 from .infra.db import DB_BUSY_ERRORS, DB_BUSY_WRAPPERS, announce_process, log_connection_budget, trim_idle_connections, verify_db
 from .infra.loop_stall import start_loop_stall_watch, stop_loop_stall_watch
+from .infra.structured_logging import apply_access_log
 from .routers import call as call_routes
 from .routers import sponsored as sponsored_routes
 
@@ -50,6 +51,7 @@ def _unrecorded(handler: Handler) -> Handler:
 @asynccontextmanager
 async def _lifespan(app: FastAPI):
     settings = get_settings()
+    apply_access_log(settings.access_log)
     async with request_cpu.metering(settings.request_cpu_log):
         log = logging.getLogger("treg")
         await verify_db()

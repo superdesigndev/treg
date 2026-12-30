@@ -1119,6 +1119,9 @@ class Settings(BaseSettings):
     autotopup_default_per_hour: int = 5
     autotopup_max_attempts: int = 3
 
+    # False stops the lines the web server and the MCP SDK write per request, which the app's own
+    # `request` lines duplicate for calls (docs/context/architecture/org-traffic.md, "The server's own lines").
+    access_log: bool = True
     # One `request_cpu` line per web worker and minute: the event loop's CPU by kind of request
     # (infra/request_cpu.py). It times every step of every task, so it is off until someone asks.
     request_cpu_log: bool = False
