@@ -14,15 +14,16 @@ from sqlalchemy import select, update
 
 from treg import archive
 from treg.application import arena_insights, call_objects, evidence_retention, review_answers
-from treg.application.call import suppression
+from treg.application.call import idempotency, suppression
 from treg.call_frames import MAX_ANSWER_BYTES, Body, Frame, pack
 from treg.config import get_settings
 from treg.domain.governance import call_object_jobs as jobs
 from treg.infra import object_store
 from treg.infra.db import session_maker
 from treg.infra.object_store import ObjectStoreError, call_name
-from treg.models import ArchiveKey, ArchiveSnapshot, CallRecord, CallReview
+from treg.models import ArchiveKey, ArchiveSnapshot, CallRecord, CallReview, IdempotentCall
 from treg.timeutil import utcnow_naive
+from test_idempotency_retention import _link
 from test_marketplace_call import _seed_answer, platform_on  # noqa: F401
 from test_old_calls import (  # noqa: F401
     COPIED, LINE, _admin, _insert, call, ch, clickhouse_login, needs_clickhouse)
@@ -453,3 +454,18 @@ async def test_unreachable_storage_leaves_the_other_evidence(clients, org, bucke
     async with session_maker() as db:
         records = (await db.execute(select(CallRecord).where(CallRecord.org_id == org))).scalars().all()
     assert [json.loads(ANSWER)] == [answer for _, _, answer in (await arena_insights._evidence(records)).values()]
+
+
+async def test_a_retry_answer_is_kept_while_the_call_is_in_an_object(clients, platform_on):
+    """The archive has the very same bytes, but another call put them there and can take them away."""
+    row_id = await _seed_answer(clients, "retry", body=ANSWER)
+    await _link(row_id, call_ref=REF, archived=ANSWER)
+    async with session_maker() as db:
+        await db.execute(update(CallRecord).where(CallRecord.call_ref == REF).values(request_text=""))
+        await db.commit()
+    assert (await idempotency.trim_archived_answers(pause_s=0)).trimmed == 0
+    async with session_maker() as db:
+        assert (await db.get(IdempotentCall, row_id)).response_body == ANSWER
+        await db.execute(update(CallRecord).where(CallRecord.call_ref == REF).values(request_text=None))
+        await db.commit()
+    assert (await idempotency.trim_archived_answers(pause_s=0)).trimmed == 1
