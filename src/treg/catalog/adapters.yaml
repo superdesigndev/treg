@@ -2430,8 +2430,11 @@ adapters:
     # A name match is the company's whole posting history; newest first puts live roles on page one.
     accepts: [[name]]
     in:  {name: body.filters.value}
-    in_expr: {body.filters: "obj('field', 'company.basic_info.name', 'type', '=', 'value', name)", body.limit: limit}
-    const: {body.fields: [job_details.title, job_details.url], body.sorts: [{field: metadata.date_added, order: desc}]}
+    in_expr:
+      body.filters: "all_of(items(obj('field', 'company.basic_info.name', 'type', '=', 'value', name), choose(posted_within_days, obj('field', 'metadata.date_added', 'type', '=>', 'value', days_ago(posted_within_days)), null), choose(country, obj('field', 'location.country', 'type', '=', 'value', upper(country)), null)))"
+      body.limit: limit
+    in_read: {name: "coalesce(body.filters.value, key(first(where(body.filters.conditions, 'field', 'company.basic_info.name')), 'value'))"}
+    const: {body.fields: [job_details.title, job_details.url, company.basic_info.name, location, metadata.date_added], body.sorts: [{field: metadata.date_added, order: desc}]}
     out: {jobs: job_listings, count: total_count, next_cursor: next_cursor}
     paging: {cursor: body.cursor}
   # Free employer boards (treg.companies.jobs): each takes only the board the caller named on its
