@@ -2358,6 +2358,31 @@ PIAPI = OAuthProvider(
     probe_path="/account/info",  # free; a bad key answers 401 {"message":"Failed to verify api key"}
 )
 
+VIDMOAT = OAuthProvider(
+    service="vidmoat",
+    display_name="Vidmoat",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="vmk_live_…",
+    token_header="Authorization",
+    token_format="Bearer {secret}",
+    setup_url="https://developer.vidmoat.com/developer/apps",
+    setup_action_label="Get your Vidmoat API key",
+    setup_steps=(
+        "Sign in to Vidmoat and open the Developer Console (Apps).",
+        "Create an app, accept the developer agreement, and mint a live API key (requires Studio plan or above; test keys are free on every plan).",
+        "Copy your API key (shown once).",
+    ),
+    setup_note="Generations spend account AI credits (Studio $49/mo includes 6,000 credits); account, stock search and job-status probes are free.",
+    auth_uri="", token_uri="", scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="AI generation",
+    summary="Living-image animation, AI voiceover speech and music generation, media transcription, stock media search and timeline editor command schema.",
+    base_url="https://api.vidmoat.com/v1",
+    docs_url="https://developer.vidmoat.com/developer/docs",
+    probe_path="/me",  # free; a bad key answers 401 {"error":{"code":"unauthorized",...}}
+)
+
 TINYFISH = OAuthProvider(
     service="tinyfish",
     display_name="TinyFish",
@@ -5206,7 +5231,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         OPENROUTER, NAREV,
         TYPESAFE,
         REPLICATE,
-        REAPI, PIAPI, GOOGLE_AI, TINYFISH,
+        REAPI, PIAPI, VIDMOAT, GOOGLE_AI, TINYFISH,
         TIKHUB, GETXAPI, BRIGHTDATA, SEMRUSH, JUSTONEAPI, EVERYINFRA,
         SCRAPECREATORS, VIRLOAI, UNLIMITEDSCRAPERS,
         # SEO API-key providers

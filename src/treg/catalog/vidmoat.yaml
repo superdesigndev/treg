@@ -1,0 +1,246 @@
+provider: vidmoat
+source:
+  docs: https://developer.vidmoat.com/developer/docs
+  openapi: https://api.vidmoat.com/openapi.json
+  curated: 2026-12-30
+limits: "600 requests a minute per key on Studio (120 Creator, 20 Hobby); 1 video generation job at a time per account; 10 preview frames a minute per key"
+pricing_url: https://www.vidmoat.com/pricing
+defaults:
+  provenance: {source: docs, source_url: 'https://www.vidmoat.com/pricing', checked: '2026-12-30', confidence: documented}
+proposed_capabilities:
+  music-gen.from_text: "Generate an original music track from a text brief"
+  video-understand.transcribe: "Transcribe an audio or video URL into word-level timestamps"
+  video-gen.stock.search: "Search stock videos, photos and CC0 audio tracks by keyword"
+  video-gen.editor.commands.schema: "Get the timeline video editor command schema"
+proposed_people_data:
+  music-gen.from_text: false
+  video-understand.transcribe: false
+  video-gen.stock.search: false
+  video-gen.editor.commands.schema: false
+endpoints:
+  - id: vidmoat.account.identity
+    added: '2026-12-30'
+    capability: account.identity
+    kind: account
+    scope: own_account
+    method: GET
+    path: /me
+    name: "Get the current Vidmoat account"
+    summary: "Return the credential owner's plan, AI credit balance, export limits and granted API scopes"
+    test_request: {queryParams: {}}
+    price: {value: '0', currency: USD, unit: call}
+    provenance: {source: observed, source_url: 'https://www.vidmoat.com/pricing', checked: '2026-12-30', confidence: verified}
+    docs_url: https://developer.vidmoat.com/developer/docs/reference/get-me
+
+  - id: vidmoat.account.usage
+    added: '2026-12-30'
+    capability: account.usage
+    kind: account
+    scope: own_account
+    method: GET
+    path: /usage
+    name: "Get Vidmoat API usage"
+    summary: "Return request counts, error splits and net AI credits spent over the last 1 to 90 days"
+    input:
+      queryParams:
+        days: {type: integer, required: false, default: 30, min: 1, max: 90, note: "window length in days, default 30", example: 7}
+    test_request:
+      queryParams: {days: 7}
+    price: {value: '0', currency: USD, unit: call}
+    provenance: {source: observed, source_url: 'https://www.vidmoat.com/pricing', checked: '2026-12-30', confidence: verified}
+    docs_url: https://developer.vidmoat.com/developer/docs/reference/get-usage
+
+  - id: vidmoat.video-gen.editor.commands.schema
+    added: '2026-12-30'
+    capability: video-gen.editor.commands.schema
+    kind: utility
+    scope: any_account
+    method: GET
+    path: /schema/commands
+    name: "Get Vidmoat editor command schema"
+    summary: "Return the complete timeline command vocabulary, enums and parameter types accepted by Vidmoat projects"
+    test_request: {queryParams: {}}
+    price: {value: '0', currency: USD, unit: call}
+    provenance: {source: observed, source_url: 'https://www.vidmoat.com/pricing', checked: '2026-12-30', confidence: verified}
+    docs_url: https://developer.vidmoat.com/developer/docs/reference/get-command-schema
+
+  - id: vidmoat.video-gen.stock.search
+    added: '2026-12-30'
+    capability: video-gen.stock.search
+    scope: any_account
+    method: GET
+    path: /stock/search
+    name: "Search Vidmoat stock media"
+    summary: "Search stock videos, photos and CC0 audio tracks by keyword, returning download URLs, dimensions, duration and licence metadata"
+    note: "Returns an empty data array on audio misses; Pexels video and image search falls back to related items when a query has no exact match."
+    input:
+      queryParams:
+        query: {type: string, required: false, note: "keywords; required for video and image searches, optional for audio", example: "ocean waves"}
+        type: {type: string, required: false, default: video, enum: [video, image, audio], note: "media library to search", example: video}
+        limit: {type: integer, required: false, default: 12, min: 1, max: 24, note: "results to return, 1 to 24", example: 1}
+    test_request:
+      queryParams: {query: "ocean waves", type: "video", limit: 1}
+    price: {value: '0', currency: USD, unit: call}
+    provenance: {source: observed, source_url: 'https://www.vidmoat.com/pricing', checked: '2026-12-30', confidence: verified}
+    miss: {when: {path: response.data, op: empty}}
+    docs_url: https://developer.vidmoat.com/developer/docs/reference/search-stock
+
+  - id: vidmoat.video-understand.transcribe
+    added: '2026-12-30'
+    capability: video-understand.transcribe
+    scope: any_account
+    method: POST
+    path: /ai/transcriptions
+    name: "Transcribe audio or video"
+    summary: "Transcribe an audio or video URL into word-level timestamps for captions, or distribute known script text across a duration for free"
+    note: "Send src for paid speech-to-text (max 3 hours; YouTube links are refused) or script plus numeric duration for free word timing."
+    input:
+      body:
+        src: {type: string, required: false, note: "public http(s) media URL or Vidmoat upload URL; required unless script and duration are sent", example: "https://api.vidmoat.com/uploads/1798642849452-ai-speech-welcome-to-vidmoat.mp3"}
+        language: {type: string, required: false, note: "ISO language code such as en, zh or yue", example: "en"}
+        chineseScript: {type: string, required: false, enum: [zh-Hans, zh-Hant], note: "target Chinese script when transcribing Chinese speech", example: "zh-Hans"}
+        script: {type: string, required: false, note: "free mode: known text spread evenly across duration with no ASR call", example: "Hello world from Vidmoat"}
+        duration: {type: number, required: false, note: "free mode: seconds to spread script over", example: 3}
+        start: {type: number, required: false, default: 0, note: "free mode: start offset in seconds", example: 0}
+    test_request:
+      body: {src: "https://api.vidmoat.com/uploads/1798642849452-ai-speech-welcome-to-vidmoat.mp3", language: "en"}
+    price: {value: '5', currency: credit, per: 1, unit: call, note: "5 credits per started 5 minutes of media (minimum 5); free in script+duration mode"}
+    provenance: {source: observed, source_url: 'https://www.vidmoat.com/pricing', checked: '2026-12-30', confidence: verified}
+    settle: {reported: {path: response.credits.charged, unit: credit}}
+    docs_url: https://developer.vidmoat.com/developer/docs/reference/create-transcription
+
+  - id: vidmoat.voice-gen.from_text
+    added: '2026-12-30'
+    capability: voice-gen.from_text
+    scope: any_account
+    method: POST
+    path: /ai/speech
+    name: "Generate AI voiceover speech"
+    summary: "Synthesize speech audio from text (up to 1,000 characters) using auto-routed Grok, OpenAI or Cartesia voices, returning an MP3 URL"
+    note: "Set quoteOnly: true to inspect the route and credit cost without generating or spending."
+    input:
+      body:
+        text: {type: string, required: true, maxLength: 1000, note: "text to speak; longer input is cut at 1,000 characters", example: "Welcome to Vidmoat."}
+        provider: {type: string, required: false, default: auto, enum: [auto, grok, openai, cartesia], note: "auto picks the cheapest configured provider", example: "auto"}
+        voiceId: {type: string, required: false, note: "provider voice name or id (e.g. nova, marin, eve, lauren)", example: "lauren"}
+        language: {type: string, required: false, note: "auto or ISO language code", example: "en"}
+        speed: {type: number, required: false, default: 1, min: 0.7, max: 1.5, note: "speech rate multiplier", example: 1}
+        instructions: {type: string, required: false, maxLength: 500, note: "OpenAI only: delivery instructions", example: "warm and concise"}
+        emotion: {type: string, required: false, note: "Cartesia only: named emotion such as calm, excited or sad", example: "calm"}
+        maxCredits: {type: number, required: false, note: "cap credit spend; routes above this are excluded", example: 45}
+        quoteOnly: {type: boolean, required: false, default: false, note: "true returns route and price without generating", example: false}
+    test_request:
+      body: {text: "Welcome to Vidmoat.", provider: "auto"}
+    price:
+      table:
+        - when: [{path: body.provider, op: equals, value: grok}]
+          value: '8'
+        - when: [{path: body.provider, op: equals, value: openai}]
+          value: '15'
+        - when: [{path: body.provider, op: equals, value: cartesia}]
+          value: '45'
+      fallback:
+        value: '45'
+        note: "auto routes to the cheapest active provider (up to 45 credits on Cartesia; Grok 8 and OpenAI 15 when active); actual charge settles from response.credits.charged."
+      currency: credit
+      note: "8 credits Grok, 15 credits OpenAI, 45 credits Cartesia; settles from response.credits.charged."
+    provenance: {source: observed, source_url: 'https://www.vidmoat.com/pricing', checked: '2026-12-30', confidence: verified}
+    settle: {reported: {path: response.credits.charged, unit: credit}}
+    docs_url: https://developer.vidmoat.com/developer/docs/reference/create-speech
+
+  - id: vidmoat.music-gen.from_text
+    added: '2026-12-30'
+    capability: music-gen.from_text
+    scope: any_account
+    method: POST
+    path: /ai/music
+    name: "Generate original AI music"
+    summary: "Generate an original 30-second clip or 2-minute music track from a text brief, returning an MP3 URL"
+    note: "Set quoteOnly: true to check the price without generating. Requires Studio plan or above."
+    input:
+      body:
+        prompt: {type: string, required: true, minLength: 1, maxLength: 2000, note: "musical brief: mood, instruments, tempo and optional lyrics", example: "warm lo-fi beat, soft electric piano, 80 bpm, instrumental"}
+        length: {type: string, required: false, default: clip, enum: [clip, full], note: "clip (~30s) or full (~2min); same price", example: "clip"}
+        durationSec: {type: number, required: false, min: 2, max: 600, note: "optional trim target; adds editor trim commands without changing price", example: 20}
+        quoteOnly: {type: boolean, required: false, default: false, note: "true returns the price without generating", example: false}
+    test_request:
+      body: {prompt: "calm ambient synth pad, 80 bpm, instrumental", length: "clip"}
+    price: {value: '20', currency: credit, per: 1, unit: call, note: "20 credits per generated track (clip or full)"}
+    provenance: {source: observed, source_url: 'https://www.vidmoat.com/pricing', checked: '2026-12-30', confidence: verified}
+    settle: {reported: {path: response.credits.charged, unit: credit}}
+    docs_url: https://developer.vidmoat.com/developer/docs/reference/create-music
+
+  - id: vidmoat.video-gen.from_image
+    added: '2026-12-30'
+    capability: video-gen.from_image
+    scope: any_account
+    method: POST
+    path: /ai/live-images
+    name: "Bring a still image to life"
+    summary: "Start an asynchronous vidmoat-image-live-1 job that animates a still image into a 720p silent video clip with camera parallax, region motion or Wan 2.2 motion"
+    note: "Returns HTTP 202 with id; poll vidmoat.video-gen.task.status until COMPLETED or FAILED. Failed jobs are refunded. Use quoteOnly: true to inspect tier and credits first."
+    input:
+      body:
+        image: {type: object, required: true, note: "object with public image url ({url: 'https://...'}) or account uploadId", example: {url: "https://images.pexels.com/photos/41238365/pexels-photo-41238365.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940"}}
+        prompt: {type: string, required: true, maxLength: 500, note: "desired motion, up to 500 characters", example: "slow gentle camera push in"}
+        durationSec: {type: integer, required: false, default: 5, min: 2, max: 10, note: "whole seconds, 2 to 10 (generative tier: 4 or 5)", example: 2}
+        aspectRatio: {type: string, required: false, default: source, enum: [source, "16:9", "9:16", "1:1", "4:5", "5:4", "4:3", "3:4"], example: "source"}
+        mode: {type: string, required: false, default: auto, enum: [auto, camera, ambient, object, face, body, generative], example: "camera"}
+        move: {type: string, required: false, enum: [push, pull, drift, orbit, pan], note: "camera move for camera mode", example: "push"}
+        loop: {type: boolean, required: false, default: false, note: "seamless loop where supported", example: false}
+        maxCredits: {type: number, required: false, note: "cap credit spend", example: 120}
+        quoteOnly: {type: boolean, required: false, default: false, note: "true returns tier and price without starting a job", example: false}
+    test_request:
+      body: {image: {url: "https://images.pexels.com/photos/41238365/pexels-photo-41238365.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940"}, prompt: "slow gentle camera push in", durationSec: 2, mode: "camera", move: "push"}
+    price:
+      table:
+        - when: [{path: body.mode, op: in, value: [face, body, generative]}]
+          value: '24'
+          times: body.durationSec
+        - when: [{path: body.mode, op: in, value: [camera, ambient, object]}]
+          value: '8'
+          times: body.durationSec
+        - when: [{path: body.durationSec, op: present}]
+          value: '24'
+          times: body.durationSec
+      fallback:
+        value: '240'
+        note: "10 seconds at the 24 credits/s generative rate (240 credits; generative tier caps at 5s = 120 credits); actual charge settles from response.credits.charged."
+      currency: credit
+      note: "8 credits/second for camera parallax and region cinemagraphs (2-10s); 24 credits/second for generative Wan 2.2 tier (4-5s); failed jobs are refunded."
+    provenance: {source: observed, source_url: 'https://www.vidmoat.com/pricing', checked: '2026-12-30', confidence: verified}
+    settle: {reported: {path: response.credits.charged, unit: credit}}
+    async:
+      id_from: id
+      poll:
+        endpoint: vidmoat.video-gen.task.status
+        param: {in: pathParams, name: id}
+      status:
+        path: job.status
+        success: [COMPLETED]
+        failure: [FAILED]
+        progress: [PENDING, PROCESSING, RUNNING]
+      result:
+        path: job.outputUrl
+      interval: 5
+    docs_url: https://developer.vidmoat.com/developer/docs/reference/create-live-image
+
+  - id: vidmoat.video-gen.task.status
+    added: '2026-12-30'
+    capability: video-gen.task.status
+    kind: utility
+    scope: any_account
+    method: GET
+    path: /ai/jobs/{id}
+    name: "Get a Vidmoat generation job"
+    summary: "Poll an async video or live-image generation job until COMPLETED or FAILED, returning outputUrl and credit settlement"
+    resource_ownership:
+      requires: {kind: "poll:vidmoat.video-gen.task.status", param: id}
+    input:
+      pathParams:
+        id: {type: string, required: true, note: "job id returned by vidmoat.video-gen.from_image", example: "cmya9j1qg03q9ad6jz6u0y34d"}
+    test_request:
+      pathParams: {id: "cmya9j1qg03q9ad6jz6u0y34d"}
+    price: {value: '0', currency: USD, unit: call, note: "job status polling is free"}
+    provenance: {source: observed, source_url: 'https://www.vidmoat.com/pricing', checked: '2026-12-30', confidence: verified}
+    docs_url: https://developer.vidmoat.com/developer/docs/reference/get-generation-job
