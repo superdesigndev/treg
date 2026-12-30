@@ -199,6 +199,29 @@ async def test_the_erasure_of_a_call_waits_for_the_audit_batch_in_flight(clients
     assert {row[2:] for row in await stored_of(team)} == {(None, None, None)}
 
 
+async def test_a_child_recorded_after_the_last_look_is_named_though_its_parent_has_no_row_here(
+        clients, team, bucket, monkeypatch):
+    """Its object says when it began, and the look under the lock needs that too."""
+    keep(bucket, team, A, called_at=utcnow_naive())
+    child, real, looks = f"{A}:fallback", call_data_erasure._plan, []
+
+    async def and_then_the_child(*args):
+        plan = await real(*args)
+        looks.append(plan)
+        if len(looks) == 2:
+            keep(bucket, team, child)
+            await store(kept_as_object(team, 0, child, "q=2", created_at=utcnow_naive()))
+        return plan
+    monkeypatch.setattr(call_data_erasure, "_plan", and_then_the_child)
+    plan = await call_data_erasure.dry_run(team, [A])
+    assert plan.errors == [] and plan.child_call_refs == []
+    result = await call_data_erasure.execute(team, [A], plan.fingerprint)
+    assert "was recorded after the dry run" in " ".join(result.errors) and child in result.errors[0]
+    await erase(team, A)
+    await call_object_worker.run(max_seconds=20)
+    assert bucket.objects == {} and await texts() == {}
+
+
 async def stored_of(org: int) -> set[tuple]:
     async with session_maker() as db:
         return {tuple(row) for row in (await db.execute(select(

@@ -95,6 +95,8 @@ class Plan:
     archive_objects: list[str] = field(default_factory=list)
     # The calls that are, or may be, kept as one object each.
     call_objects: list[str] = field(default_factory=list)
+    # When each named call was made, by whatever knows it. Not in the output.
+    made_at: dict[str, datetime] = field(default_factory=dict)
     fingerprint: str = ""
     errors: list[str] = field(default_factory=list)
     # Of the calls that lose what is stored of them, those ClickHouse has. None without one.
@@ -102,6 +104,7 @@ class Plan:
 
     def to_json(self) -> dict:
         out = asdict(self)
+        del out["made_at"]
         if self.old_call_refs is None:
             del out["old_call_refs"]
         out["calls_found"] = len(self.call_refs)
@@ -490,6 +493,7 @@ async def _plan(org_id: int, call_ids: list[str], review_ids: list[int], mark_id
         # Only the named calls bring their descendants: a parent's other children are other
         # questions, with their own answers.
         at = {ref: made for ref, made in shed.items() if ref in refs} | await _made_at(db, org_id, refs, old)
+        plan.made_at = at
         plan.child_call_refs = await _children(db, org_id, at, old)
         full = sorted(set(refs) | set(plan.child_call_refs))
         plan.parent_call_refs = [r for r in await _parents(db, org_id, refs, old) if r not in full]
@@ -637,7 +641,8 @@ async def execute(org_id: int, call_ids: list[str], fingerprint: str, *,
             return ExecuteResult(org_id=org_id, archive_objects_deleted=result.archive_objects_deleted,
                                  errors=[_name_too(ref) for ref in late])
         result.replays_lost = late
-        newer = sorted(set(await _children(db, org_id, await _made_at(db, org_id, plan.call_refs, []), []))
+        made_at = plan.made_at | await _made_at(db, org_id, plan.call_refs, [])
+        newer = sorted(set(await _children(db, org_id, made_at, []))
                        - set(full))
         if newer and not names_deleted:
             await db.rollback()
