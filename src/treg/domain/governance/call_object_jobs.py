@@ -189,13 +189,6 @@ async def open_counts(db: AsyncSession) -> dict[str, int]:
     return counts
 
 
-async def queued_frame(db: AsyncSession, *, org_id: int, call_ref: str) -> bytes | None:
-    """The bytes of a call whose upload is still to do."""
-    return (await db.execute(select(CallObjectPending.body).where(
-        CallObjectPending.org_id == org_id, CallObjectPending.call_ref == call_ref,
-        CallObjectPending.action == "put"))).scalar_one_or_none()
-
-
 def _held(job: Job):
     return CallObjectPending.id == job.id, CallObjectPending.version == job.version
 
