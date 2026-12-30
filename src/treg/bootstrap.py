@@ -43,8 +43,9 @@ from .infra import kv, money_timing, org_traffic, process_memory, request_cpu, t
 from .infra.upstream import ssrf
 from .infra.loop_stall import start_loop_stall_watch, stop_loop_stall_watch
 from .infra.money_trace_runner import start_money_trace, stop_money_trace
+from .infra.structured_logging import apply_access_log
 from .infra.db import (DB_BUSY_ERRORS, DB_BUSY_WRAPPERS, ReportBusy, background_session_maker,
-                       log_connection_budget, verify_db)
+                       announce_process, log_connection_budget, verify_db)
 from .infra.catalog_observations import (
     CachedEndpointObservationReader,
     PostgresEndpointObservationReader,
@@ -950,12 +951,14 @@ def frozen_startup_heap() -> Iterator[None]:
 def _lifespan(role: AppRole):
     @asynccontextmanager
     async def lifespan(app: FastAPI):
+        apply_access_log(get_settings().access_log)
         async with (request_cpu.metering(get_settings().request_cpu_log),
                     archive_object_store(getattr(app.state, "archive_object_store", None))):
             media.validate_configuration()
             idempotency.validate_configuration()
             await verify_db()
             log_connection_budget()
+            announce_process(role)
             if kv.configured() and not await kv.store().ping():
                 # Not fatal: the store's tenants fail closed (infra/kv.py). Loud, because until it
                 # answers no team receives a review invitation. /admin/kv shows the live state.

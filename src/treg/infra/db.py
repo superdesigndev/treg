@@ -6,6 +6,7 @@ import asyncio
 import logging
 import os
 import select as os_select
+import sys
 import time
 from collections import deque
 from collections.abc import AsyncIterator
@@ -27,7 +28,7 @@ from sqlalchemy.util import greenlet_spawn
 from sqlmodel import SQLModel
 
 from ..config import get_settings
-from . import money_trace
+from . import money_trace, team_config_version  # noqa: F401 - installs its listeners on every session
 
 # `expire_on_commit=False` so objects stay usable after commit without a reload round-trip.
 # On a real (non-SQLite) DB, add production pool hygiene: test a connection before it is handed out
@@ -222,6 +223,17 @@ def log_connection_budget() -> None:
         ", ".join(pools.values()), budget["per_process"], budget["workers"], budget["per_instance"],
         budget["retained_per_instance"],
         f"; {pooled}, outside these totals" if pooled else "")
+
+
+def announce_process(role: str) -> None:
+    """One line per process start that names the build it runs. An operator reads it before turning on a
+    setting that needs every process on one build (deploy.md, "The team snapshot"); a build that does
+    not move `teamconfigversion` sends none. Printed, not logged: a worker command configures no
+    logging, and the web process's handler wraps long lines."""
+    from .. import analytics
+
+    print(f"event=process_started role={role} build={analytics.build_id()} schema={_schema_info()[0]} "
+          f"team_config_cache={'on' if get_settings().team_config_cache else 'off'}", file=sys.stderr, flush=True)
 
 
 def _abort_socket_after_close(dialect) -> None:
