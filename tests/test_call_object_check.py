@@ -15,7 +15,7 @@ from treg.call_frames import pack
 from treg.domain.governance import call_object_jobs as jobs, call_removals
 from treg.infra.db import session_maker
 from treg.infra.object_store import ObjectStoreError, call_name
-from treg.models import CallRecord
+from treg.models import CallObjectPending, CallRecord
 from treg.timeutil import utcnow_naive
 from test_call_object_writer import EP, MARKER, REF, bucket, fresh, record, team  # noqa: F401
 from test_call_objects import frame, no_bucket  # noqa: F401
@@ -85,6 +85,25 @@ async def test_a_clean_range_succeeds_and_the_limit_and_the_range_hold(team, buc
     assert (await check(capsys, limit=2))[1]["ok"] == 2
     assert (await check(capsys, since=utcnow_naive()))[1]["ok"] == 0
     assert worker._utc_moment("2026-01-01T02:00:00+02:00") == worker._utc_moment("2026-01-01T00:00:00")
+
+
+async def test_a_range_without_a_call_is_no_success(team, bucket, capsys):
+    status, found = await check(capsys)
+    assert (status, found["failed"]) == (1, 0) and "no call" in found["error"]
+
+
+async def test_a_parked_upload_is_a_failure_and_a_shed_call_counts_as_in_the_tables(team, bucket, capsys, monkeypatch):
+    ref = await kept(0)
+    monkeypatch.setattr(writer, "MAX_WAITING", 0)
+    await kept(1)
+    await written()
+    async with session_maker() as db:
+        await jobs.queue_put(db, org_id=1, call_ref=ref, body=bucket.objects.pop(call_name(1, ref))[0],
+                             called_at=utcnow_naive())
+        await db.execute(update(CallObjectPending).values(due_at=None, failed="conflict"))
+        await db.commit()
+    status, found = await check(capsys)
+    assert (status, found["parked"], found["queued"], found["tables"], found["failed"]) == (1, 1, 0, 1, 1)
 
 
 async def test_an_object_that_arrives_between_the_two_looks_is_there(team, bucket, capsys):

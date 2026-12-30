@@ -20,7 +20,7 @@ from . import call_objects
 _PAGE = 200
 _AT_ONCE = 8
 _REQUEST_TIMEOUT_S = 30.0
-_BAD = ("missing", "unreadable", "differs", "unreachable")
+_BAD = ("parked", "missing", "unreadable", "differs", "unreachable")
 _COLUMNS = (CallRecord.id, CallRecord.created_at, CallRecord.org_id, CallRecord.call_ref, CallRecord.endpoint_id,
             CallRecord.archive_key_hash, CallRecord.archive_content_hash, CallRecord.request_text)
 
@@ -29,13 +29,14 @@ async def run(endpoint_id: str, *, since: datetime, until: datetime, limit: int)
     """The newest `limit` calls to the endpoint from `since` to `until`, one object read each.
 
     `ok`: the object is there and is of the question and the answer that the row names. `queued`: a worker
-    has still to upload it. `erased`: it is to go. `missing`, `unreadable`, `differs` and `unreachable` are
-    failures. `answer_left_out` of the `ok` ones hold no answer, as a hash-only version. `tables` are
-    kept the old way, and `not_kept` nowhere."""
+    has still to upload it. `erased`: it is to go. `parked` (no worker tries it again), `missing`, `unreadable`,
+    `differs` and `unreachable` are failures. `answer_left_out` of the `ok` ones hold no answer, as a hash-only
+    version. `tables` are kept in the archive's tables, or were shed by the writer and are kept nowhere: their
+    rows look the same. `not_kept` have no hash either."""
     if (bucket := call_objects.store(timeout_s=_REQUEST_TIMEOUT_S)) is None:
         return {"error": "no bucket is configured (TREG_ARCHIVE_OBJECT_STORE_*)", "failed": 0}
     found: Counter[str] = Counter(dict.fromkeys(("ok", "queued", "erased", *_BAD, "answer_left_out", "tables", "not_kept"), 0))
-    before, left = (until, None), limit
+    before, left, seen = (until, None), limit, 0
     while left > 0:
         at, row_id = before
         past = CallRecord.created_at < at if row_id is None else (
@@ -46,6 +47,7 @@ async def run(endpoint_id: str, *, since: datetime, until: datetime, limit: int)
                 .where(CallRecord.endpoint_id == endpoint_id, CallRecord.created_at >= since,
                        CallRecord.created_at <= at, past)
                 .order_by(CallRecord.created_at.desc(), CallRecord.id.desc()).limit(min(_PAGE, left)))).scalars().all()
+        seen += len(page)
         in_objects = [call for call in page if call.request_text is not None]
         for call in page:
             if call.request_text is None:
@@ -56,8 +58,9 @@ async def run(endpoint_id: str, *, since: datetime, until: datetime, limit: int)
         if len(page) < _PAGE:
             break
         left, before = left - len(page), (page[-1].created_at, page[-1].id)
-    return {"endpoint": endpoint_id, "since": since.isoformat(), "until": until.isoformat(), **found,
-            "failed": sum(found[bad] for bad in _BAD)}
+    result = {"endpoint": endpoint_id, "since": since.isoformat(), "until": until.isoformat(), **found,
+              "failed": sum(found[bad] for bad in _BAD)}
+    return result if seen else result | {"error": "no call to this endpoint in this time"}
 
 
 async def _judge(bucket: object_store.CallObjectStore, call: CallRecord) -> list[str]:
@@ -81,12 +84,12 @@ async def _judge(bucket: object_store.CallObjectStore, call: CallRecord) -> list
 
 
 async def _why_not_there(call: CallRecord) -> str | None:
-    """`queued` or `erased`, by the primary: the replica can be behind."""
+    """`queued`, `parked` or `erased`, by the primary: the replica can be behind."""
     async with session_maker() as db:
         if await call_removals.erased(db, [(call.org_id, call.call_ref, None)]):
             return "erased"
-        if await call_object_jobs.with_work(db, call.org_id, [call.call_ref]):
-            return "queued"
+        if (waits := await call_object_jobs.waits(db, call.org_id, call.call_ref)) is not None:
+            return waits
         kept = (await db.execute(select(CallRecord.request_text.is_not(None)).where(
             CallRecord.id == call.id, CallRecord.created_at == call.created_at))).scalar()
     return None if kept else "erased"       # a team's own erasure clears the row and lists it later

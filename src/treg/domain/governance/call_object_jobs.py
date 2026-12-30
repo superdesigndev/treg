@@ -125,6 +125,13 @@ async def with_work(db: AsyncSession, org_id: int, call_refs: Collection[str]) -
     return found
 
 
+async def waits(db: AsyncSession, org_id: int, call_ref: str) -> Literal["queued", "parked"] | None:
+    """Whether a worker has still something to do for this call, or no worker ever will."""
+    parked = (await db.execute(select(CallObjectPending.due_at.is_(None)).where(
+        CallObjectPending.org_id == org_id, CallObjectPending.call_ref == call_ref))).scalar_one_or_none()
+    return None if parked is None else "parked" if parked else "queued"
+
+
 async def drop_team(db: AsyncSession, org_id: int) -> None:
     """All of the team's calls so far are erased, by a cutoff that has every object of them deleted. Locks
     the rows in the order of `queue_deletes`."""

@@ -802,7 +802,8 @@ async def _archive_call_objects(args) -> int:
 
 async def _archive_check_call_objects(args) -> int:
     """Read the objects of one endpoint's newest calls and compare them with their rows
-    (application/call_object_check). Counts only. 1 when an object is missing or not its row's."""
+    (application/call_object_check). Counts only. 1 when an object is missing, parked or not its
+    row's, and when there was no call to compare."""
     from datetime import timedelta
 
     from .application import call_object_check, call_objects

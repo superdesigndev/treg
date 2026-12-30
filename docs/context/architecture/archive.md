@@ -817,7 +817,8 @@ endpoints in `TREG_CALL_STORE_ENDPOINTS`: exact ids, `capability:<prefix>` or `*
 - **Counts** are per process: one log line a minute (`treg.call_object_counts`) while there is something new, and
   `call_objects` in `GET /admin/archive`, whose `pending` is the shared queue. They name no team, call or endpoint.
 - **`treg-worker archive check-call-objects --endpoint ID`** reads the objects of an endpoint's newest calls and says how
-  many are there and of the question and answer their rows name. It changes nothing and names no call.
+  many are there and of the question and answer their rows name. It changes nothing and names no call. A call that was
+  shed counts as `tables`: its row looks the same.
 - **Startup refuses the setting** without a bucket, and without `TREG_OLD_CALLS_REQUEST_TEXT` where old calls are read
   from ClickHouse.
 
