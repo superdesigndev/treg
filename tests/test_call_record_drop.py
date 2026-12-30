@@ -128,6 +128,30 @@ async def test_an_erasure_reaches_a_week_that_is_half_dropped(five_weeks, state,
     assert left == ([("https://a.example.test", "<erased>")] if erase == "calls" else [])
 
 
+async def test_an_erasure_and_the_deletion_of_its_team_take_turns(five_weeks, monkeypatch):
+    """A deletion takes the reviews first and a half dropped week last, an erasure the other way round."""
+    plan = await call_data_erasure.dry_run(five_weeks, ["ref-3"])
+    await _hide(_name(-5), "detached")
+    erase, begun = evidence_retention.erase_for_calls, asyncio.Event()
+
+    async def seen(*args, **kwargs):
+        begun.set()
+        return await erase(*args, **kwargs)
+    monkeypatch.setattr(evidence_retention, "erase_for_calls", seen)
+
+    async def planned(*args):
+        return plan
+    monkeypatch.setattr(call_data_erasure, "_plan", planned)
+    async with db.session_maker() as session:
+        await cascade_delete_org(await session.get(Org, five_weeks), session)
+        run = asyncio.create_task(call_data_erasure.execute(five_weeks, ["ref-3"], plan.fingerprint))
+        with pytest.raises(TimeoutError):
+            async with asyncio.timeout(1):
+                await begun.wait()
+        await session.commit()
+    assert (await run).calls_scrubbed == 0
+
+
 async def test_a_search_and_an_erasure_do_not_answer_while_a_week_is_half_dropped(five_weeks, monkeypatch):
     """They would say that its calls are not there. A drop that begins during a long search counts too."""
     await _run("UPDATE callrecord SET error_request = 'secret' WHERE call_ref = 'ref-3'")

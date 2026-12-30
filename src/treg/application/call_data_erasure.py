@@ -35,6 +35,7 @@ from ..domain.governance.teams import (
     archive_bodies_only_under, archive_keys_of_questions, archive_snapshots_under,
     call_record_copies, erase_archive_keys, erase_org_archive_marks_on, still_unshared,
 )
+from ..infra import team_guard
 from ..infra.db import session_maker
 from ..models import ArchiveKey, ArchiveSnapshot, AsyncTaskRecord, CallComparison, CallRecord, IdempotentCall, Org
 from ..timeutil import utcnow_naive
@@ -538,6 +539,8 @@ async def execute(org_id: int, call_ids: list[str], fingerprint: str, *,
     answered = sorted(set(full) | set(plan.parent_answer_refs))
     async with session_factory() as db:
         await _bounded(db)
+        # Before any row is locked: a deletion of the team locks the same rows in another order.
+        await team_guard.share(db, org_id, guard=team_guard.AUDIT_GUARD)
         # Another team may have paid for a question since the plan: its key then stays. Its body
         # may already be gone, which reads back as "bytes not on file" (archive.md).
         key_ids = await still_unshared(db, org_id, plan.archive_key_ids)
