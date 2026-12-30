@@ -21,10 +21,13 @@ at the first UTC day of `HISTORY_DAYS`; a capped run (`max_rows`) stops there, a
 resumes, so the first backfill catches up over several runs.
 
 The safety net: once a UTC day, after the fold has passed midnight, the last `RECOUNT_DAYS`
-complete days are recomputed from the ledger per team and REPLACE the folded rows. It is a lease
-on the cursor row, resumable team by team and capped per run (see `recount`). That repairs a
-settle that committed after the fold had passed its timestamp, and an audit row that arrived after
-the lag. A recount that differs from the fold is logged as a warning.
+complete days are checked per team against the ledger, and a team that needs it is recomputed from
+the ledger, which REPLACES its folded rows. It is a lease on the cursor row, resumable team by team
+and capped per run (see `recount`). That repairs a settle that committed after the fold had passed
+its timestamp (the team's totals differ), and an audit row that arrived after the lag (the team has
+charges on its "not attributed" line). A team with neither has nothing to repair: settle entries are
+only ever added, so equal totals are the same entries. A recount that differs from the fold is
+logged as a warning.
 
 The key lookups (`call_ref IN (...)` over `callrecord`, a random read per ref) go to the read
 session, the replica when one is configured. Each one first waits, at most `MAX_REPLAY_WAIT`,
@@ -52,7 +55,7 @@ import uuid
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta
 
-from sqlalchemy import delete, func, literal_column, or_, select, text
+from sqlalchemy import case, delete, func, literal_column, or_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..infra.db import read_session_maker, session_maker
@@ -68,6 +71,8 @@ BATCH_ROWS = 1_000
 REF_BATCH = 500            # call refs per `call_ref IN (...)` lookup, over its index
 RECOUNT_DAYS = 2
 RECOUNT_SECONDS = 60.0                  # one run's time on the recount; the next run resumes
+RECOUNT_PAGE = 200                      # teams whose folded totals are read at once
+RECOUNT_CHECK_CHARGES = 200_000         # charges summed per ledger query of the check
 RECOUNT_LEASE = timedelta(minutes=15)   # a run that dies holds the recount no longer than this
 MAX_REPLAY_WAIT = 10.0                  # seconds a batch waits for the replica to replay to it
 REPLAY_POLL = 0.5
@@ -306,10 +311,10 @@ async def refresh(session_factory=session_maker, *, max_rows: int = 50_000,
 async def recount(session_factory=session_maker, *, now: datetime | None = None,
                   batch_rows: int = BATCH_ROWS, max_seconds: float = RECOUNT_SECONDS,
                   read_session_factory=read_session_maker) -> list[dict]:
-    """The daily safety net: recompute the last `RECOUNT_DAYS` complete UTC days of every team
-    that spent in them, from the ledger, and replace the folded rows. Runs once per UTC day, after
-    a fold that caught up past midnight. Returns the teams and days whose recount differed from
-    the fold (each also logged).
+    """The daily safety net: check the last `RECOUNT_DAYS` complete UTC days of every team that
+    spent in them against the ledger, and recompute the teams `_to_recount` names. Runs once per UTC
+    day, after a fold that caught up past midnight. Returns the teams and days whose recount
+    differed from the fold (each also logged).
 
     A recount can outlast one cron interval, so it is a lease on the cursor row, taken before any
     team is read: `recount_day` names the day being recounted, `recount_owner` the run holding it
@@ -317,8 +322,9 @@ async def recount(session_factory=session_maker, *, now: datetime | None = None,
     recount. Teams go in id order, and each team's rows are replaced in one transaction that
     re-checks the lease under the row lock and records the team as done (`recount_after_org`), so
     a later run resumes after it and two runs never replace the same team's days. One run spends
-    at most `max_seconds` on it (always at least one team, so a recount always moves), then hands
-    the lease back; a run that dies keeps it only until it expires.
+    at most `max_seconds` on it (always at least one team recounted or one group of teams found
+    right, so a recount always moves), then hands the lease back; a run that dies keeps it only
+    until it expires.
     """
     at = now or utcnow_naive()
     today = _midnight(at)
@@ -350,28 +356,11 @@ async def recount(session_factory=session_maker, *, now: datetime | None = None,
     days = [_day(first + timedelta(days=i)) for i in range((today - first).days)]
     async with session_factory() as db:
         lsn = None if read_session_factory is session_factory else await _primary_lsn(db)
-        # The teams that spent on those days, as folded. A team every one of whose charges the fold
-        # missed is not found here; that needs each of them to commit later than the lag.
-        orgs = (await db.execute(select(ApiKeySpendDay.org_id).where(
-            ApiKeySpendDay.day.in_(days), ApiKeySpendDay.org_id > after_org)
-            .distinct().order_by(ApiKeySpendDay.org_id))).scalars().all()
     differed: list[dict] = []
-    done = 0
-    for org_id in orgs:
-        if done and time.monotonic() - started >= max_seconds:
-            break
-        try:
-            result = await _recount_team(session_factory, int(org_id), first, today, days, at, batch_rows,
-                                         owner=owner, clock=clock, read_factory=read_session_factory,
-                                         primary_lsn=lsn)
-        except ReplicaBehind as exc:
-            log.warning("spend rollup recount paused: the read replica has not replayed to %s", exc.args[0])
-            break
-        if result is None:
-            return differed       # the lease was lost (expired and taken): that run carries on
-        differed += result
-        done += 1
-    finished = done == len(orgs)
+    finished = await _recount_from(
+        after_org, session_factory, first, today, days, at, batch_rows, differed,
+        out_of_time=lambda: time.monotonic() - started >= max_seconds,
+        owner=owner, clock=clock, read_factory=read_session_factory, primary_lsn=lsn)
     async with session_factory() as db:
         state = await _cursor(db, at)
         if state.recount_owner == owner:
@@ -382,6 +371,112 @@ async def recount(session_factory=session_maker, *, now: datetime | None = None,
             db.add(state)
         await db.commit()
     return differed
+
+
+async def _recount_from(after_org: int, session_factory, first: datetime, until: datetime, days: list[str],
+                        at: datetime, batch_rows: int, differed: list[dict], *, out_of_time, owner: str,
+                        clock, read_factory, primary_lsn: int | None) -> bool:
+    """Check every team after `after_org` and recount those that need it, adding what differed to
+    `differed`. True once no team is left; False when the run has to stop first: out of time, the
+    replica behind, or the lease lost. The cursor then holds the last team done."""
+    moved = False
+    while True:
+        async with session_factory() as db:
+            page = await _folded_page(db, days, after_org)
+        for group in _groups(page):
+            if moved and out_of_time():
+                return False
+            async with session_factory() as db:
+                pending = await _to_recount(db, group, first, until)
+            for org_id in pending:
+                if moved and out_of_time():
+                    return False
+                try:
+                    result = await _recount_team(session_factory, org_id, first, until, days, at, batch_rows,
+                                                 owner=owner, clock=clock, read_factory=read_factory,
+                                                 primary_lsn=primary_lsn)
+                except ReplicaBehind as exc:
+                    log.warning("spend rollup recount paused: the read replica has not replayed to %s", exc.args[0])
+                    return False
+                if result is None:
+                    return False
+                differed += result
+                moved = True
+            after_org = group[-1][0]
+            if pending[-1:] != [after_org] and not await _mark_checked(
+                    session_factory, after_org, at, owner=owner, clock=clock):
+                return False
+            moved = True
+        if len(page) < RECOUNT_PAGE:
+            return True
+
+
+Folded = tuple[int, int, int, int]   # (org_id, spent_micro, charges, charges not attributed)
+
+
+async def _folded_page(db: AsyncSession, days: list[str], after_org: int) -> list[Folded]:
+    """The next `RECOUNT_PAGE` teams that spent on `days`, with what the fold holds for them there.
+    A team every one of whose charges the fold missed is not found here; that needs each of them to
+    commit later than the lag. The days are one unbroken run, given as a range: Postgres then walks
+    the primary key in team order and stops at the page, where an `IN` list reads the whole table."""
+    if not days:
+        return []
+    unattributed = case((ApiKeySpendDay.api_key_id == NOT_ATTRIBUTED, ApiKeySpendDay.charges), else_=0)
+    rows = (await db.execute(
+        select(ApiKeySpendDay.org_id, func.sum(ApiKeySpendDay.spent_micro),
+               func.sum(ApiKeySpendDay.charges), func.sum(unattributed))
+        .where(ApiKeySpendDay.org_id > after_org, ApiKeySpendDay.day >= days[0], ApiKeySpendDay.day <= days[-1])
+        .group_by(ApiKeySpendDay.org_id).order_by(ApiKeySpendDay.org_id).limit(RECOUNT_PAGE))).all()
+    return [(int(org_id), int(spent), int(charges), int(loose)) for org_id, spent, charges, loose in rows]
+
+
+def _groups(page: list[Folded]) -> list[list[Folded]]:
+    """`page` in order, cut so one ledger query sums about `RECOUNT_CHECK_CHARGES` charges at most
+    (a larger team is a group of its own)."""
+    groups: list[list[Folded]] = []
+    size = 0
+    for team in page:
+        if not groups or size + team[2] > RECOUNT_CHECK_CHARGES:
+            groups.append([])
+            size = 0
+        groups[-1].append(team)
+        size += team[2]
+    return groups
+
+
+async def _to_recount(db: AsyncSession, group: list[Folded], first: datetime, until: datetime) -> list[int]:
+    """The teams of `group` a recount can change, in order: the ledger's totals for the days are not
+    the folded ones, or some charges have no key yet, whose audit row may have come since. Needs no
+    `callrecord`; the ledger side is a sum over the partial settle index. Postgres plans it with the
+    actual teams and days each time: the generic plan it may otherwise settle on after a few groups
+    reads every team's entries of those days over the `created_at` index."""
+    checked = [team for team in group if not team[3]]
+    totals: dict[int, tuple[int, int]] = {}
+    if checked:
+        if db.get_bind().dialect.name == "postgresql":
+            await db.execute(text("SET LOCAL plan_cache_mode = force_custom_plan"))
+        rows = (await db.execute(
+            select(LedgerEntry.org_id, func.sum(LedgerEntry.amount_micro), func.count())
+            .where(LedgerEntry.org_id.in_([team[0] for team in checked]), LedgerEntry.kind == _SETTLE,
+                   LedgerEntry.amount_micro != 0,      # a zero settle is no charge (`_fold_into`)
+                   LedgerEntry.created_at >= first, LedgerEntry.created_at < until)
+            .group_by(LedgerEntry.org_id))).all()
+        totals = {int(org_id): (-int(amount), int(charges)) for org_id, amount, charges in rows}
+    return [org_id for org_id, spent, charges, loose in group
+            if loose or totals.get(org_id, (0, 0)) != (spent, charges)]
+
+
+async def _mark_checked(session_factory, org_id: int, at: datetime, *, owner: str, clock) -> bool:
+    """Record every team up to `org_id` as done and renew the lease; False if the lease was lost."""
+    async with session_factory() as db:
+        state = await _cursor(db, at)
+        if state.recount_owner != owner:
+            await db.rollback()
+            return False
+        state.recount_after_org, state.recount_lease_until = org_id, clock() + RECOUNT_LEASE
+        db.add(state)
+        await db.commit()
+    return True
 
 
 async def _recount_team(session_factory, org_id: int, first: datetime, until: datetime,
