@@ -50,13 +50,7 @@ start, stop and error lines stay, as does everything else the MCP SDK logs.
 `structured_logging.apply_access_log` runs in the lifespan of the main and the sponsored service, so
 it holds in every worker however the server is started; a change needs a restart.
 
-With it off, these answers leave no line in the app's log, so keep the access log or a proxy's
-request log where they matter:
-
-- everything outside `/call/` and `/table/`: pages, the dashboard, sign-in, the management API,
-  health checks. An unhandled error there still logs its traceback.
-- an MCP request that is neither a call tool's nor a 401: `tools/list`, a search, a 405.
-- the client address of any request.
+Requests other than calls have no app line; keep your proxy's request log.
 
 A call has its `request` line when auth refuses it, when it fails with an unhandled error, and when
 the client leaves before the answer; the access log has no line for that last case.
