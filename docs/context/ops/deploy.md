@@ -501,6 +501,9 @@ meaning is not obvious from the field:
   day while no sign-in used the last one. It is sent with `otp_retry_resend_api_key` (empty uses
   `resend_api_key`). When the provider refuses that send, the code goes from `email_from`; a later
   bounce is not retried. The code email carries no link or image, which could get it refused.
+- `otp_retry_first_domains` lists recipient domains whose first code already goes from
+  `otp_retry_from`, for mail hosts that refuse `email_from`. Subdomains are listed separately. Keep it
+  short: the second sender stays useful only while it carries little mail.
 - `TREG_PLATFORM_PROVIDERS` is the shared-serving allow-list; most providers also need a platform
   key, but a `platform_auth: anonymous` endpoint needs only the allow-list.
 - `TREG_PLATFORM_DAILY_CAP_USD` is the default per-UTC-day shared-provider limit for a team without
