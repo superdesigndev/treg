@@ -384,7 +384,8 @@ async def drain() -> None:
             if not _closing:
                 _closing, end = True, asyncio.get_running_loop().time() + _LAST_TRY_S
                 for limit in _tries:
-                    limit.reschedule(min(limit.when(), end))
+                    if not limit.expired():         # else asyncio refuses the new time
+                        limit.reschedule(min(limit.when(), end))
         left = list(_pending)
         for one in left:
             one.cancel()

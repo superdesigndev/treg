@@ -663,6 +663,22 @@ async def test_shutdown_does_not_wait_out_an_upload_that_hangs(team, bucket, mon
     assert writer.counts()["outcomes"] == {"queued": 20} and len(await pending()) == 20
 
 
+async def test_shutdown_goes_on_though_an_upload_runs_out_of_time_in_that_moment(team, bucket, monkeypatch):
+    monkeypatch.setattr(writer, "_ATTEMPT_S", 0.05)
+    monkeypatch.setattr(writer, "_DRAIN_UPLOADS_S", 0.15)
+
+    async def ends_slowly(step):
+        try:
+            await asyncio.sleep(60)
+        except asyncio.CancelledError:
+            await asyncio.sleep(0.3)        # its limit has expired and it is still under way
+            raise
+    bucket.during = ends_slowly
+    record()
+    await writer.drain()
+    assert writer.counts()["outcomes"] == {"queued": 1} and not writer._tries
+
+
 async def test_the_app_drains_the_writer_when_it_stops(team, bucket, monkeypatch):
     app = bootstrap.create_app("control")
     async with app.router.lifespan_context(app):
