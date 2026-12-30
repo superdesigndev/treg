@@ -234,6 +234,12 @@ async def _insert(session, records: list) -> None:
 async def _write_batch(rows: list[tuple[type, dict]]) -> bool:
     try:
         async with background_session_maker() as session:
+            # For calls kept as objects, until the commit: an erasure of a team that stays waits for this
+            # batch, or is seen by it. Before any row is locked, since the erasure locks task rows too.
+            await team_guard.share_all(session, {
+                fields["org_id"] for model, fields in rows
+                if model is CallRecord and fields.get("request_text") is not None and fields.get("org_id") is not None},
+                guard=team_guard.ERASURE_GUARD)
             # Lock task rows before reading their verdicts. The terminal finalizer holds the
             # same row lock while committing its verdict, so whichever side wins the race,
             # the inserted CallRecord gets the terminal hit or the later update finds it.
@@ -326,11 +332,6 @@ async def _rows_of_teams_still_there(session, rows: list[tuple[type, dict]]) -> 
     guarded = await team_guard.try_share(session, named, guard=team_guard.AUDIT_GUARD)
     there = set((await session.execute(select(Org.id).where(Org.id.in_(sorted(guarded)))))
                 .scalars()) if guarded else set()
-    # For calls kept as objects, held until the commit too: an erasure of a team that stays waits for this
-    # batch, or is seen by it.
-    await team_guard.share_all(session, there & {
-        fields["org_id"] for model, fields in rows if model is CallRecord and fields.get("request_text") is not None},
-        guard=team_guard.ERASURE_GUARD)
     if there == named:
         return rows
     kept = [(model, fields) for model, fields in rows

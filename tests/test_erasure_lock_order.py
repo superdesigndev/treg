@@ -8,11 +8,13 @@ import asyncio
 import pytest
 from sqlalchemy import select
 
+from treg import audit
 from treg.application import call_data_erasure, evidence_retention
 from treg.application.call import idempotency
 from treg.config import get_settings
 from treg.infra.db import session_maker
-from treg.models import CallRecord
+from treg.models import AsyncTaskRecord, CallRecord
+from treg.timeutil import utcnow_naive
 from test_call_object_worker import bucket  # noqa: F401
 from test_call_objects import no_bucket  # noqa: F401
 from test_old_calls import call, clickhouse_login, store, team  # noqa: F401
@@ -51,3 +53,27 @@ async def test_two_erasures_of_a_team(clients, team, request, monkeypatch, with_
     await while_erasing(team, monkeypatch, other)
     async with session_maker() as db:
         assert set((await db.execute(select(CallRecord.archive_key_hash))).scalars()) == {None}
+
+
+async def test_an_erasure_and_an_audit_batch_with_the_calls_task(clients, team, bucket, monkeypatch):
+    """The writer hides a batch that fails, and writes its rows again one by one."""
+    write, written = audit._write_batch, []
+
+    async def seen(rows):
+        written.append((len(rows), await write(rows)))
+        return written[-1][1]
+    monkeypatch.setattr(audit, "_write_batch", seen)
+    await store(call(team, 5, call_ref=A), AsyncTaskRecord(
+        call_id=A, org_id=team, provider="video", endpoint_id="video.make", reserved_micro=5, next_check_at=utcnow_naive(),
+        status="settled", settled_micro=4, settlement_basis={"terms": {"method": "POST", "request": {"prompt": "someone"}}}))
+
+    async def other():
+        for ref, more in ((A, {"async_submission": True}), (B, {"telemetry": {"request_text": "q=1"}})):
+            audit.record_call(org_id=team, user_email="a", tool_name="x", method="GET", path="/", status_code=200,
+                              **{**more, "telemetry": {"call_ref": ref, **more.get("telemetry", {})}})
+        await audit.drain()
+    await while_erasing(team, monkeypatch, other)
+    assert written == [(2, True)]
+    async with session_maker() as db:
+        assert (await db.execute(select(CallRecord.call_ref).where(CallRecord.tool_name == "x"))).scalars().all() == [A, B]
+        assert "someone" not in str((await db.execute(select(AsyncTaskRecord.settlement_basis))).scalar_one())
