@@ -1,0 +1,50 @@
+provider: agentready
+source:
+  docs: https://rapidapi.com/Oculus444/api/agentready-and-linkguard-b2a
+  llms: https://agentready-linkguard-api.oculus-b2a.workers.dev/llms.txt
+  openapi: https://agentready-linkguard-api.oculus-b2a.workers.dev/openapi.json
+  curated: '2026-12-26'
+limits: "PRO plan: 5,000 requests/month ($9/mo = $0.0018/call), then $0.003 per extra call; up to 1,000 requests/hour. Free BASIC plan: 100 requests/month."
+pricing_url: https://rapidapi.com/Oculus444/api/agentready-and-linkguard-b2a/pricing
+defaults:
+  provenance: {source: docs, source_url: 'https://rapidapi.com/Oculus444/api/agentready-and-linkguard-b2a/pricing', checked: '2026-12-26', confidence: documented}
+endpoints:
+  - id: agentready.web.page.audit
+    added: '2026-12-26'
+    capability: web.page.audit
+    scope: any_account
+    method: POST
+    path: /v1/agent-readiness
+    body_allowlist: true
+    name: "Website AI-readiness (MFO) audit"
+    summary: "Audit any website for AI-agent readiness (0-100 score, grade A+-D): checks /llms.txt, Schema.org JSON-LD, robots.txt AI bot policy (GPTBot, OAI-SearchBot, ClaudeBot, PerplexityBot, Google-Extended, CCBot), OpenAPI/MCP signals, visible pricing, SSL, SEO metadata, and tech stack."
+    input:
+      body:
+        url: {type: string, required: true, note: "Target website URL (http/https; private/local IPs blocked via SSRF guard)", example: "https://example.com"}
+    test_request:
+      body: {url: "https://example.com"}
+    price: {value: '0.0018', currency: USD, per: 1, unit: call, note: "Derived from PRO plan $9/mo for 5,000 calls ($0.003 overage)"}
+    docs_url: https://rapidapi.com/Oculus444/api/agentready-and-linkguard-b2a
+
+  - id: agentready.web.extract.batch
+    added: '2026-12-26'
+    capability: web.extract.batch
+    scope: any_account
+    method: POST
+    path: /v1/verify-links
+    body_allowlist: true
+    name: "Parallel batch URL & claim verifier"
+    summary: "Verify up to 15 URLs in parallel in a single call: checks live HTTP status, redirect destination, latency, and optional must_contain text presence to prevent dead or hallucinated links."
+    input:
+      body:
+        links:
+          type: array
+          required: true
+          minItems: 1
+          maxItems: 15
+          note: "List of up to 15 link objects ({url, must_contain?}) to verify in parallel"
+          example: [{url: "https://example.com", must_contain: "Example Domain"}]
+    test_request:
+      body: {links: [{url: "https://example.com", must_contain: "Example Domain"}]}
+    price: {value: '0.0018', currency: USD, per: 1, unit: call, note: "Derived from PRO plan $9/mo for 5,000 calls ($0.003 overage)"}
+    docs_url: https://rapidapi.com/Oculus444/api/agentready-and-linkguard-b2a
