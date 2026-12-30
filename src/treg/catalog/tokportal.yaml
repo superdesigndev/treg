@@ -17,7 +17,6 @@ endpoints:
   - id: tokportal.tiktok.managed_account.countries
     added: '2026-12-08'
     capability: tiktok.managed_account.countries
-    platform: tiktok
     scope: any_account
     method: GET
     path: /countries
@@ -29,7 +28,6 @@ endpoints:
   - id: tokportal.tiktok.managed_account.quote
     added: '2026-12-08'
     capability: tiktok.managed_account.quote
-    platform: tiktok
     scope: own_account
     method: GET
     path: /bundles/account-quote
@@ -46,7 +44,6 @@ endpoints:
   - id: tokportal.tiktok.managed_account.list
     added: '2026-12-08'
     capability: tiktok.managed_account.list
-    platform: tiktok
     scope: own_account
     people_data: true
     method: GET
