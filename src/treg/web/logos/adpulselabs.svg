@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="150" height="150" viewBox="0 0 150 150" role="img" aria-label="AdPulse Labs">
+  <rect width="150" height="150" rx="28" ry="28" fill="#0f172a"/>
+  <path d="M22 82 H48 L60 44 L76 108 L92 58 L104 82 H128" fill="none" stroke="#38bdf8" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="124" cy="82" r="7" fill="#34d399"/>
+</svg>
