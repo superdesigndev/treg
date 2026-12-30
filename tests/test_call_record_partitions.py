@@ -426,6 +426,9 @@ async def test_a_recount_under_way_when_the_table_is_swapped_keeps_the_keys(befo
                                    path="/", status_code=200, call_ref=f"c{age}", api_key_id=7, created_at=at))
             session.add(LedgerEntry(id=f"e{age}", org_id=before_swap, kind="settle", amount_micro=-5,
                                     call_id=f"c{age}", endpoint_id="exa.search", created_at=at))
+        # A charge with no call: what makes this team one the recount recounts.
+        session.add(LedgerEntry(id="keyless", org_id=before_swap, kind="settle", amount_micro=-2,
+                                endpoint_id="exa.search", created_at=today - timedelta(days=1, hours=-9)))
         await session.commit()
     await partitions.ensure([(today - timedelta(days=age)).date() for age in range(4)], parent=partitions.STAGED)
 
@@ -435,6 +438,7 @@ async def test_a_recount_under_way_when_the_table_is_swapped_keeps_the_keys(befo
                     for row in (await session.execute(select(ApiKeySpendDay))).scalars()}
     await key_spend_rollup.refresh(db.session_maker, now=today + timedelta(minutes=1))     # folded, not recounted
     right = {(f"{today - timedelta(days=age):%Y-%m-%d}", 7): 5 for age in (1, 2, 3)}
+    right[(f"{today - timedelta(days=1):%Y-%m-%d}", key_spend_rollup.NOT_ATTRIBUTED)] = 2
     assert await spend() == right
     real, swapped = key_spend_rollup._recount_team, []
 

@@ -1996,13 +1996,19 @@ calls). The fold:
   reads its entries and that position before it locks the cursor, because the lock writes WAL of
   its own, which an idle primary may not flush while the batch holds it; under the lock it
   checks no other run moved the cursor in between, and reads again if one did. Short of it the run stops before folding the batch (`replica_behind` in its
-  output) and the recount pauses the same way, keeping its place. An idle primary moves no WAL,
-  so a caught-up replica always passes.
+  output). The recount reads days that are over, so it waits once per run, for the position the
+  primary had when the run began it; short of that it pauses, keeping its place. An idle primary
+  moves no WAL, so a caught-up replica always passes.
 
-Once a UTC day, the last two complete days are recounted per team from the ledger and REPLACE that
-team's rows (late settles and late audit rows); a difference is logged. The recount is a lease on the
-cursor row: a run finding a live lease skips, each team is replaced in one transaction that re-checks
-the lease and records progress, and `--max-recount-seconds` bounds one run. A day whose calls
+Once a UTC day, the last two complete days are checked per team against the ledger, and a team that
+needs it is recounted from the ledger, which REPLACES its rows; a difference is logged. A team needs
+it when the ledger's settle total or count for the days is not the folded one (a late settle), or when
+it has not-attributed charges there (an audit row may have come late). Any other team is left as it is:
+settle entries are only ever added, so equal totals are the same entries, each with its key. The
+recount is a lease on the cursor row: a run finding a live lease skips, each team is replaced in one
+transaction that re-checks the lease and records progress (a group of teams found right is recorded the
+same way), and `--max-recount-seconds` bounds one run. A settle or audit row that lands while a run is
+under way can be missed by that run; the next day's recount covers yesterday again and repairs it. A day whose calls
 `callrecord` no longer holds whole, or whose day before it does not, is left as it was folded: a
 recount would find no key for its charges ([data-model](data-model.md), "`callrecord` can begin later").
 
