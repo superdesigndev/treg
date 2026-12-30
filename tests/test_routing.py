@@ -1060,6 +1060,10 @@ def test_every_shipped_adapter_round_trips_its_fixture():
 def test_a_us_state_and_a_first_day_for_a_provider_that_takes_no_place_or_age():
     assert [P.us_state(x) for x in ("Texas", " new  jersey ", "Austin, TX", "TX", "New York", "Georgia", None)] == [
         "Texas", "new  jersey", None, None, None, None, None]
+    assert [P.place_pattern(x) for x in ("Austin, TX", "St. Louis", "Georgia", "France", "Scotland", "Lebanon, PA", "(Austin", " ", None)] == [
+        "Austin", r"St\.\ Louis", "Georgia", None, "Scotland", "Lebanon", r"\(Austin", None, None]
+    assert [P.place_country(x) for x in ("Paris, France", "Istanbul, Turkey", "London, UK", "Lebanon, PA", "Atlanta, Georgia", "Austin", None)] == [
+        "FR", "TR", "GB", None, None, None, None]
     today = datetime.now(UTC).date()
     assert P.days_ago(7) in {(today - timedelta(days=n)).isoformat() for n in (6, 7)}  # midnight may pass in between
     assert [P.days_ago(x) for x in (None, True, "7", -1)] == [None] * 4
