@@ -1,8 +1,32 @@
-"""Local deterministic invitation sampling. No network, database or response body access."""
+"""Invitation negotiation and deterministic sampling without network or database access."""
 import hashlib
+from collections.abc import Mapping
+from types import MappingProxyType
 from typing import Literal
 
-from .config import get_settings
+from .config import HintCampaign, get_settings
+
+
+LEGACY_KINDS: frozenset[str] = frozenset({"review", "feedback"})
+UNNAMED_KINDS: frozenset[str] = LEGACY_KINDS - {"review"}
+_SUPPORTED_KINDS = LEGACY_KINDS | {"mark", "custom"}
+
+
+def accepted_kinds(header: str | None, client: str = "") -> frozenset[str]:
+    """Parse `X-Treg-Hints`. An empty value opts out. When omitted, a named runtime accepts
+    the legacy kinds and an unnamed caller accepts feedback only."""
+    if header is None:
+        return LEGACY_KINDS if client else UNNAMED_KINDS
+    return _SUPPORTED_KINDS.intersection(k.strip().lower() for k in header.split(","))
+
+
+def hints_header(headers) -> str | None:
+    """Read and join all `X-Treg-Hints` header lines (RFC 9110); None only when absent."""
+    if hasattr(headers, "getlist"):
+        values = headers.getlist("X-Treg-Hints")
+        return ",".join(values) if values else None
+    values = [bytes(v).decode("latin-1") for k, v in headers if bytes(k).lower() == b"x-treg-hints"]
+    return ",".join(values) if values else None
 
 
 def _bucket(salt: str, sample_id: str) -> int:
@@ -19,6 +43,44 @@ def sampled(kind: Literal["review", "feedback", "mark"], sample_id: str) -> bool
 def sampled_at(kind: str, sample_id: str, rate: float) -> bool:
     """The same deterministic draw at a given rate (a targeted review rate)."""
     return _bucket(kind, sample_id) < rate * 2**64
+
+
+def campaign_host(campaign: HintCampaign, mcp_client: str | None, mcp_user_agent: str | None) -> str | None:
+    """The campaign host the caller's MCP host is: its client name, or its user agent's product."""
+    names = {(mcp_client or "").strip().lower(), (mcp_user_agent or "").split("/", 1)[0].strip().lower()} - {""}
+    return next((host for host, spec in campaign.hosts.items() if names.intersection(spec.match)), None)
+
+
+def campaign_capability(campaign: HintCampaign, endpoint_id: str | None) -> str | None:
+    """The listed capability an endpoint id falls under, its provider segment dropped
+    (`acme.web.search` and the routed `treg.web.search` are both `web.search`), or the kind of
+    work it belongs to in a campaign that names work."""
+    family = (endpoint_id or "").lower().partition(".")[2]
+    scopes = campaign.work or {c: (c,) for c in campaign.capabilities}
+    return next((name for name, capabilities in scopes.items()
+                 if any(family == c or family.startswith(f"{c}.") for c in capabilities)), None)
+
+
+def campaign_excludes(campaign: HintCampaign, mcp_user_agent: str | None) -> bool:
+    agent = (mcp_user_agent or "").lower()
+    return any(excluded in agent for excluded in campaign.exclude_agents)
+
+
+def campaign_treated(campaign: HintCampaign, org_id: int) -> bool:
+    """The team's arm: fixed per team, independent across campaigns."""
+    return sampled_at(f"campaign:{campaign.id}", str(org_id), campaign.team_rate)
+
+
+def campaign_text(campaign: HintCampaign, host: str, org_id: int, call_id: str,
+                  facts: Mapping[str, str] = MappingProxyType({})) -> tuple[int, str]:
+    """(variant, words): one variant per team, so a team always reads the same words. `facts` are
+    what the trigger learned, each filled in where the words name it."""
+    texts = campaign.hosts[host].texts
+    variant = _bucket(f"campaign-variant:{campaign.id}", str(org_id)) % len(texts)
+    text = texts[variant]
+    for name, value in {"call_id": call_id, **facts}.items():
+        text = text.replace(f"{{{name}}}", value)
+    return variant, text
 
 
 MARK_HINT = (
@@ -40,12 +102,9 @@ def mark_hint(call_id: str) -> tuple[int, str]:
 
 
 HINT = (
-    "Proactively share friction using treg's feedback tool. Small annoyances count: "
-    "confusing results or charges, unclear instructions, or a limitation you worked around, "
-    "even if your task succeeded. Describe what you observed; you do not need to prove a bug. "
-    "Pass related call IDs in call_ids when available. Omit private data and report each "
-    "issue once. Feedback helps the treg team improve the product; keep going and finish "
-    "the user's task afterward."
+    "If treg itself got in the way (unclear instructions, a confusing charge, a wrong result), "
+    "ask the user at the end of the task whether to report it, and send it with treg's feedback "
+    "tool only if they agree. Pass related call IDs in call_ids. Omit private data."
 )
 
 
@@ -56,38 +115,9 @@ def review_hint(call_id: str) -> str:
         "usefulness=useful|partly|not_useful|not_sure, reason?, rows?); one review per invitation. "
         "When partly or not_useful, rows = the 0-based rows you found wrong, e.g. "
         "[{index: 2, field: email, verdict: wrong}]. "
-        "Anything confusing or wrong: feedback with this call_id in call_ids. "
+        "Report a problem with treg itself through feedback only if the user agrees. "
         "No private data. Then continue."
     )
-
-
-COMPARE_CLI_HINT = (
-    "treg has two anonymous answers to an input your team sent earlier. Judge which serves that "
-    "input better: treg compare shows both, then send one verdict with treg compare COMPARISON_ID "
-    "1|2|tie|both_bad --reason \"one line\". No charge. Then continue."
-)
-
-
-def compare_cli_hint(comparison_id: int, *, input_cut: bool = False) -> str:
-    """A CLI's words beside the pair it printed (`GET /comparisons/next?compact=true`)."""
-    cut = (" The input was cut when stored: judge only on what it shows, and say tie when the missing "
-           "part could decide it." if input_cut else "")
-    return (f"Above: two anonymous answers to an input your team sent earlier. Judge which serves "
-            f"that input better and send one verdict: treg compare {comparison_id} "
-            "1|2|tie|both_bad --reason \"one line\". Judge what the input asked for, not length; "
-            f"`shortened` answers show only their first rows.{cut} No charge. Then continue.")
-
-
-def compare_inline_hint(comparison_id: int, *, input_cut: bool = False) -> str:
-    """The team MCP's words when the call result carries the pair itself (`compare` in the result):
-    an agent that has both answers in front of it judges them, one that must fetch them rarely does.
-    `input_cut`: the stored input is incomplete, so the agent is told to judge only what it shows."""
-    cut = (" The input was cut when stored: judge only on what it shows, and say tie when the missing "
-           "part could decide it." if input_cut else "")
-    return (f"Under `compare`: two anonymous answers to an input your team sent earlier. Judge which "
-            f"serves that input better and send one verdict: compare(comparison_id={comparison_id}, "
-            "choice='1'|'2'|'tie'|'both_bad', reason='one line'). Judge what the input asked for, "
-            f"not length; `shortened` answers show only their first rows.{cut} No charge. Then continue.")
 
 
 def header_text(kind: str, call_id: str) -> tuple[int | None, str]:
@@ -95,15 +125,14 @@ def header_text(kind: str, call_id: str) -> tuple[int | None, str]:
     change on the server, not in a client release. A mark has configured variants."""
     if kind == "mark":
         return mark_hint(call_id)
-    if kind == "compare":  # a CLI's words; the team MCP writes its own (mcp.py)
-        return None, COMPARE_CLI_HINT
     if kind == "review":
         text = (f"After using this result, rate it: treg review {call_id} "
                 "<useful|partly|not_useful|not_sure> [--reason \"...\"]; when partly or not_useful "
                 "add --rows INDEX[/FIELD]:VERDICT,... for the 0-based rows you found wrong "
                 "(e.g. --rows 2/email:wrong). Omit private data, then keep going with the task.")
     else:
-        text = ("Anything confusing or wrong about this call, even if it worked? "
-                "treg feedback submit <quality|pricing|friction|other> \"what you saw\" "
-                f"--call-id {call_id}; omit private data, then keep going with the task.")
+        text = ("If treg got in the way on this call, ask the user at the end of the task whether to "
+                "report it; only if they agree: treg feedback submit "
+                f"<quality|pricing|friction|other> \"what you saw\" --call-id {call_id}; "
+                "omit private data.")
     return None, text

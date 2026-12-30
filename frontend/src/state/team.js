@@ -1,4 +1,5 @@
 import { storageSet, storageRemove } from './storage.js'
+import { parseToolAccess, serializeToolAccess, toolAccessSummary } from '../toolAccess'
 
 export default {
     async joinByCode(){ const code=(this.joinCode||'').trim(); if(!code){ this.joinErr='Enter the invite code.'; return; } this.joinBusy=true; this.joinErr='';
@@ -8,6 +9,7 @@ export default {
       finally{ this.joinBusy=false; } },
 async createOrg(){ const name=(this.newOrgName||'').trim(); if(!name){ this.orgErr='Enter a team name.'; return; } this.orgBusy=true; this.orgErr='';
       try{ const o=await this.api('/orgs',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({name})});
+        if(o.signup_credit) this.signupCredit=o.signup_credit;
         // Token mode has no session - persist the new org's token (returned once) or switchOrg would
         // pop the "paste a token" modal for a token we just discarded.
         if(!this.sessionMode && o.token){ this.cfg.orgs[o.org]={token:o.token, role:o.role, name:o.name, org_id:o.org_id}; this.save(); }
@@ -18,12 +20,13 @@ async loadOrgAdmin(){ this.orgMembers=[]; this.orgMembersLoaded=false; this.orgI
       // there is told whom to ask instead of meeting a tab that is not theirs.
       this.memberFunds=!this.canAdmin && this.orgTab==='billing';
       if(this.memberFunds) this.loadTeamAdmins();
-      if(!this.canAdmin && !['keys','danger','sso'].includes(this.orgTab)) this.orgTab='keys';
+      if(!this.canAdmin && !['keys','auth','danger','sso'].includes(this.orgTab)) this.orgTab='keys';
       this.orgErr=''; this.confirmDel=''; this.confirmLeave=false; this.confirmRemove=null;
       if(!this.activeOrgId) return; const id=this.activeOrgId, live=this.ticket('orgAdmin');
       const keys=this.loadApiKeys(); this.loadApiKeySpend();
       if(!this.canAdmin){ await keys; return; }
       this.agentErr=''; this.confirmAgent=null;
+      this.loadPlatforms();  // the access dialogs count and list the catalog's providers
       const get=path=>this.api('/orgs/'+id+path);
       // The roster's requests do not depend on each other, so they run together; agents live in
       // the same roster (an agent IS a membership). The optional ones fall back to empty.
@@ -70,25 +73,33 @@ async setSpendCap(m, val){ const t=String(val??'').trim().toLowerCase();
       // typo like "foo bar" becomes a permanently-unacceptable dead invite cluttering the list.
       if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){ this.orgErr='Enter a valid email address.'; return; }
       this.orgBusy=true; this.orgErr='';
-      const chosen=this.accessNames.filter(n=>this.inviteToolSel[n]);
-      const tool_access = !this.inviteCustomize ? null : (chosen.length===this.accessNames.length ? null : chosen);
+      const tool_access=serializeToolAccess(this.inviteAccess);
       try{ this.lastInvite=await this.api('/orgs/'+this.activeOrgId+'/invites',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({email,role:this.inviteRole,tool_access,local_run_enabled:this.inviteLocalRun})});
-        this.inviteEmail=''; this.inviteCustomize=false; this.orgInvites=await this.api('/orgs/'+this.activeOrgId+'/invites'); }
+        this.inviteEmail=''; this.inviteAccess=parseToolAccess(null, this.accessNames); this.showInvite=false;
+        this.orgInvites=await this.api('/orgs/'+this.activeOrgId+'/invites').catch(()=>this.orgInvites); }
       catch(e){ this.orgErr='Invite failed: '+(e.detail||e.status); } finally{ this.orgBusy=false; } },
-openInviteCustomize(){ this.inviteCustomize=true; const d={}; this.accessNames.forEach(n=>d[n]=true); this.inviteToolSel=d; },
+// Inviting, adding an agent and changing someone's access each open a dialog; one is open at a time.
+openInvite(){ this.closeAccessDialogs(); this.loadPlatforms(); this.inviteAccess=parseToolAccess(null, this.accessNames); this.showInvite=true; },
+closeAccessDialogs(){ this.showInvite=false; this.showAddAgent=false; this.editAccess=null; this.accessMember=null; this.orgErr=''; this.agentErr=''; },
+// What the access picker searches. Hub tools are not catalog tools, so a list cannot grant them.
+async searchCatalogTools(q, signal){
+      const r=await this.api('/catalog/search?limit=20&q='+encodeURIComponent(q), {signal});
+      return (r.results||[]).filter(t=>t.id && t.provider && t.kind!=='hub'); },
+accessSummary(m){ return toolAccessSummary(m.tool_access, this.accessNames); },
 openAccess(m){ if(m.role==='owner') return;
-      if(this.editAccess===m.user_id){ this.editAccess=null; return; }
-      this.editAccess=m.user_id; const d={}; this.accessNames.forEach(n=>{ d[n]=(m.tool_access===null || m.tool_access.includes(n)); }); this.accessDraft=d;
+      this.closeAccessDialogs(); this.loadPlatforms();
+      this.editAccess=m.user_id; this.accessMember=m; this.accessDraft=parseToolAccess(m.tool_access, this.accessNames);
       const pd={}; this.projects.forEach(p=>{ pd[p.id]=(m.project_access===null || m.project_access.includes(p.id)); }); this.projDraft=pd; },
-setAllAccess(v){ const d={}; this.accessNames.forEach(n=>d[n]=v); this.accessDraft=d; },
-async saveAccess(m){ const names=this.accessNames.filter(n=>this.accessDraft[n]);
-      const tool_access = (names.length===this.accessNames.length) ? null : names;  // all checked → 'all' (NULL)
+async saveAccess(m){ if(this.accessBusy) return; const tool_access=serializeToolAccess(this.accessDraft); let err='';
+      this.accessBusy=true;
       const picked=this.projects.filter(p=>this.projDraft[p.id]).map(p=>p.id);
       const project_access = (!this.projects.length || picked.length===this.projects.length) ? null : picked;  // all checked → 'all'
-      try{ await this.api('/orgs/'+this.activeOrgId+'/members/'+m.user_id+'/access',{method:'PATCH',headers:{'content-type':'application/json'},body:JSON.stringify({tool_access, project_access, local_run_enabled:m.local_run_enabled})}); this.editAccess=null;
+      try{ await this.api('/orgs/'+this.activeOrgId+'/members/'+m.user_id+'/access',{method:'PATCH',headers:{'content-type':'application/json'},body:JSON.stringify({tool_access, project_access, local_run_enabled:m.local_run_enabled})}); if(this.editAccess===m.user_id) this.editAccess=null;
         if(m.is_agent) this.orgMsg=m.name+' access updated. Its key is unchanged, and the new tool and project permissions apply immediately.'; }
-      catch(e){ this.orgErr='Set access failed: '+(e.detail||e.status); }
-      await this.loadOrgAdmin(); },
+      catch(e){ err='Set access failed: '+(e.detail||e.status); }
+      finally{ this.accessBusy=false; }
+      await this.loadOrgAdmin();
+      if(err) this.orgErr=err; },  // after the reload, which clears orgErr
 async setLocalRun(m, val){
       try{ await this.api('/orgs/'+this.activeOrgId+'/members/'+m.user_id+'/access',{method:'PATCH',headers:{'content-type':'application/json'},body:JSON.stringify({tool_access:m.tool_access, local_run_enabled:val})}); }
       catch(e){ this.orgErr='Set local-run failed: '+(e.detail||e.status); }

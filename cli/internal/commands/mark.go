@@ -5,7 +5,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"unicode/utf8"
 
 	"github.com/spf13/cobra"
 
@@ -37,7 +36,7 @@ func markCmd(env *Env) *cobra.Command {
 	cmd.Flags().StringVar(&basis, "basis", "", "how you know: "+strings.Join(markBases, ", "))
 	cmd.Flags().IntVar(&checked, "checked", 0, "how many rows you looked at")
 	cmd.Flags().StringVar(&evidence, "evidence", "", "the call ID that showed it, such as a verify call")
-	cmd.Flags().StringVar(&note, "note", "", "optional private note, 1-500 characters")
+	cmd.Flags().StringVar(&note, "note", "", "optional private note, shortened to at most 500 characters")
 	cmd.Flags().IntVar(&replaces, "replaces", 0, "an earlier mark ID this one corrects; no items withdraws it")
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
 		if err := choice("basis", basis, markBases...); err != nil {
@@ -76,8 +75,8 @@ func markCmd(env *Env) *cobra.Command {
 		}
 		if changed("note") {
 			note = providers.Strip(note)
-			if n := utf8.RuneCountInString(note); n < 1 || n > 500 {
-				return feedbackError("invalid_note", "Note must contain 1-500 characters after trimming. Omit private data.", nil)
+			if note == "" {
+				return feedbackError("invalid_note", "Note cannot be blank. Omit private data.", nil)
 			}
 			b.Set("note", note)
 		}
@@ -97,10 +96,8 @@ func markCmd(env *Env) *cobra.Command {
 			switch r.Status {
 			case 400:
 				code, message = "not_catalog_call", "Marks require a catalog call, not a team's own tool."
-			case 401:
-				code, message = "authentication_required", "Sign in with `treg login`, or check the configured token."
-			case 403:
-				code, message = "access_denied", "Check the active team and your token's permissions."
+			case 401, 403:
+				return env.receiptAuthError(r)
 			case 404:
 				code, message = "not_found", "Call or replaced mark not found in the active team; a new call may not be written yet. Retry shortly."
 			case 422:

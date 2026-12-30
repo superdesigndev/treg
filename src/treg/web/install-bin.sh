@@ -38,12 +38,11 @@ fail() { printf 'treg install: %s\n' "$*" >&2; report failed "$REASON"; exit 1; 
 # How a path reads to a person: ~/... under the home directory.
 shown() { case "$1" in "$HOME"/*) printf '~/%s' "${1#"$HOME"/}" ;; *) printf '%s' "$1" ;; esac; }
 
-# Anonymous install telemetry under the CLI's rules (docs/context/interface/cli.md), sent to this
-# registry, which forwards it without the address: TREG_TELEMETRY=0|false|off or DO_NOT_TRACK=1
-# turn it off, and a failed send never changes the install.
-TELEMETRY=1
-case "$(printf '%s' "${TREG_TELEMETRY:-}" | tr '[:upper:]' '[:lower:]')" in 0|false|off) TELEMETRY="" ;; esac
-[ "${DO_NOT_TRACK:-}" = "1" ] && TELEMETRY=""
+# Install telemetry under the CLI's rules (docs/context/interface/cli.md), sent to this registry, which
+# forwards it without the address: only when the user already agreed (TREG_TELEMETRY=1|true|on, or
+# `treg config --telemetry on` before a reinstall). TREG_TELEMETRY=0|false|off or DO_NOT_TRACK=1 win,
+# and a failed send never changes the install.
+TELEMETRY=""
 clean() { printf '%s' "$1" | tr -cd 'A-Za-z0-9._+-' | cut -c1-40; }
 new_uuid() {
   if [ -r /proc/sys/kernel/random/uuid ]; then
@@ -63,6 +62,9 @@ config_dir() {
     *) dirname "$TREG_CONFIG" ;;
   esac
 }
+case "$(printf '%s' "${TREG_TELEMETRY:-}" | tr '[:upper:]' '[:lower:]')" in 1|true|on) TELEMETRY=1 ;; 0|false|off) ;;
+  *) grep -qE '"telemetry": *true' "$(config_dir)/$(basename "${TREG_CONFIG:-config.json}")" 2>/dev/null && TELEMETRY=1 ;; esac
+[ "${DO_NOT_TRACK:-}" = "1" ] && TELEMETRY=""
 install_id() {
   dir=$(config_dir)
   file="$dir/analytics-id"
@@ -216,13 +218,23 @@ esac || { REASON=archive; fail "cannot unpack $ARCHIVE"; }
 mkdir -p "$DIR" || { REASON=install_dir; fail "cannot create $DIR"; }
 # Same-directory copy, then rename: an interrupted install never leaves a half-written treg, and
 # a running treg keeps its old file.
-cp "$TMP/x/$EXE" "$DIR/.$EXE.new" && chmod 755 "$DIR/.$EXE.new" && mv -f "$DIR/.$EXE.new" "$BIN" || {
-  REASON=install_command; fail "cannot write $BIN"; }
+cannot_write() { rm -f "$DIR/.$EXE.new"; REASON=install_command; fail "cannot write $BIN"; }
+cp "$TMP/x/$EXE" "$DIR/.$EXE.new" && chmod 755 "$DIR/.$EXE.new" || cannot_write
+RUN=$BIN
+if ! mv -f "$DIR/.$EXE.new" "$BIN" 2>/dev/null; then
+  [ "$OS" = windows ] && [ -e "$BIN" ] || cannot_write
+  # Windows can neither replace nor rename a running treg.exe, such as the Python CLI's during
+  # its `treg update`: setup runs the staged copy, and a detached waiter started at the end moves
+  # it in once the old one exits.
+  RUN="$DIR/.$EXE.new"
+  DETAIL=${DETAIL:-deferred}
+fi
 
-if [ "$(command -v treg 2>/dev/null || true)" = "$BIN" ]; then
+if [ "$RUN" != "$BIN" ] || [ "$(command -v treg 2>/dev/null || true)" = "$BIN" ]; then
   ON_PATH=true
 fi
-"$BIN" config --base-url "$BASE" --channel "$CHANNEL" >/dev/null || {
+export TREG_NO_AUTO_UPDATE=1
+"$RUN" config --base-url "$BASE" --channel "$CHANNEL" >/dev/null || {
   REASON=run; fail "the installed $(shown "$BIN") does not run"; }
 if [ -n "$AD_LINK" ]; then
   dir=$(config_dir)
@@ -234,19 +246,23 @@ if printf '%s' "$REF" | grep -qE '^[a-z0-9][a-z0-9-]{2,31}$'; then
   mkdir -p "$dir" && printf '%s\n' "$REF" > "$dir/ref" || true
 fi
 if [ -n "$SKILLS" ]; then
-  "$BIN" skill bootstrap --skills "$SKILLS" || say "(skill bootstrap failed; run: treg skill bootstrap)"
+  "$RUN" skill bootstrap --skills "$SKILLS" || true
 else
-  "$BIN" skill bootstrap || say "(skill bootstrap failed; run: treg skill bootstrap)"
+  "$RUN" skill bootstrap || true
 fi
 if [ -n "$TOKEN" ]; then
-  TREG_TOKEN="" "$BIN" login --token "$TOKEN" && "$BIN" mcp install || true
+  TREG_TOKEN="" "$RUN" login --token "$TOKEN" && "$RUN" mcp install || true
 fi
 report installed
 
 say ""
-say "Installed treg $VERSION to $(shown "$BIN")"
+if [ "$RUN" = "$BIN" ]; then
+  say "Installed treg $VERSION to $(shown "$BIN")"
+else
+  say "Installed treg $VERSION; it replaces $(shown "$BIN") as soon as the running treg exits"
+fi
 if [ "$ON_PATH" = true ]; then
-  [ -n "$TOKEN" ] || say "Next: treg login"
+  [ -n "$TOKEN" ] || "$RUN" whoami >/dev/null 2>&1 || say "Next: treg login"
 else
   case "${SHELL:-}" in
     */zsh) rc="$HOME/.zshrc" ;;
@@ -271,4 +287,9 @@ else
     say "  echo 'export PATH=\"$entry:\$PATH\"' >> $(shown "$rc") && . $(shown "$rc")"
   fi
   say "Then: treg login"
+fi
+if [ "$RUN" != "$BIN" ]; then
+  # shellcheck disable=SC2016 # expanded by the waiter's own sh
+  nohup sh -c 'i=0; while [ "$i" -lt 600 ]; do mv -f "$1" "$2" 2>/dev/null && exit 0; i=$((i+1)); sleep 1; done; rm -f "$1"' \
+    treg-swap "$RUN" "$BIN" >/dev/null 2>&1 &
 fi

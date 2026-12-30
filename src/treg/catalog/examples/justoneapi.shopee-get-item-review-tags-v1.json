@@ -1,0 +1,16 @@
+{
+  "code": 0,
+  "data": {
+    "site": "TW",
+    "market": "Taiwan",
+    "data": {
+      "error": 0,
+      "data": {
+        "signature": "",
+        "size_filter_count": 0
+      }
+    }
+  },
+  "message": null,
+  "recordTime": "2026-12-28T23:21:26.371176334"
+}

@@ -27,6 +27,7 @@ var helpGroups = []struct {
 		{"skill", "Install treg's skill and your team's skills into your coding agents."},
 		{"secret", "Manage stored credentials (encrypted server-side, never returned)."},
 		{"connections", "Your connected accounts: connect providers, health, expiry."},
+		{"dm", "Read and reply to X and Instagram direct messages."},
 		{"mcp", "Register treg's MCP server with your coding agents."},
 	}},
 	{"BULK UPLOAD", [][2]string{
@@ -40,11 +41,11 @@ var helpGroups = []struct {
 		{"accept", "Accept an invite addressed to your email."},
 	}},
 	{"CONFIG", [][2]string{
-		{"config", "Show or set the registry this CLI talks to."},
+		{"config", "Show or set the registry, spending threshold and telemetry."},
 		{"login", "Sign in (browser, --email code, or --token for agents/CI)."},
 		{"logout", "Clear stored credentials for this machine."},
 		{"whoami", "Who this CLI acts as: account, team and role, registry."},
-		{"update", "Upgrade the treg CLI in place."},
+		{"update", "Upgrade the treg CLI and your agents' treg skills."},
 		{"version", "Print the installed treg version."},
 	}},
 }
@@ -52,6 +53,7 @@ var helpGroups = []struct {
 var globalOptions = [][2]string{
 	{"-h, --help", "Show this help and exit."},
 	{"--version", "Print the treg version and exit."},
+	{"--skill", "Print treg's current skill, the guide for agents, and exit. Installs nothing."},
 	{"--org <slug>", "Run any command in that team instead of the active one."},
 	{"--json", "Table commands print raw JSON; `call` prints one {result, _treg} line on stdout."},
 }
@@ -62,7 +64,8 @@ const rootExamples = "Examples:\n" +
 	"  treg call tikhub.tiktok.user.profile --query uniqueId=tiktok\n" +
 	"  treg balance                                            # what you have, what you spent\n" +
 	"  treg upload                                             # register your own .env + skills\n" +
-	"\n`treg <command> -h` for details.\n"
+	"\n`treg <command> -h` for details.\n" +
+	"Agent without treg's skill loaded? Run: treg --skill\n"
 
 // frontPage is the root's help; every other command keeps cobra's own.
 func frontPage(root *cobra.Command) func(*cobra.Command, []string) {
@@ -79,7 +82,7 @@ func frontPage(root *cobra.Command) func(*cobra.Command, []string) {
 			}
 		}
 		var b strings.Builder
-		b.WriteString("usage: treg [-h] [--version] <command> ...\n\n")
+		b.WriteString("usage: treg [-h] [--version] [--skill] <command> ...\n\n")
 		b.WriteString(rootDescription + "\n")
 		for _, g := range helpGroups {
 			var lines []string
@@ -96,6 +99,8 @@ func frontPage(root *cobra.Command) func(*cobra.Command, []string) {
 		for _, o := range globalOptions {
 			fmt.Fprintf(&b, "    %-16s %s\n", o[0], o[1])
 		}
+		b.WriteString("\nENVIRONMENT\n")
+		fmt.Fprintf(&b, "    %-16s %s\n", "TREG_TELEMETRY=0", "Never share usage data (also false/off, or DO_NOT_TRACK=1). Off unless `treg config --telemetry on`.")
 		b.WriteString("\n" + rootExamples)
 		fmt.Fprint(cmd.OutOrStdout(), b.String())
 	}

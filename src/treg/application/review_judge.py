@@ -328,7 +328,8 @@ async def judge_answers(*, deadline: float) -> dict:
 
 async def run(*, max_seconds: float) -> dict:
     """The passes, sharing `max_seconds`: privacy first (it gates what the catalog may quote), then
-    attribution from reasons, then the upgrade with answers, then praise, with whatever time is left. Off (`{"skipped": "no_judge_key"}`) without a key.
+    attribution from reasons, then the upgrade with answers, then praise. Off
+    (`{"skipped": "no_judge_key"}`) without a key.
 
     No lock: no connection is held across a Jev request (each pass reads its rows in a session it
     closes before asking, and each batch writes in a session of its own), and the writes in `domain.feedback.reviews` keep the first answer. An

@@ -9,17 +9,18 @@ source:
 limits: "Per organization: people and company search 20 a minute and 1,000 a day each; a company's people 120 a minute and 10,000 a day; counts 60 a minute and 10,000 a day; finding emails and phone numbers 60 a minute and 2,000 a day; email checks 60 a minute and 5,000 a day. HTTP 402 when the balance cannot cover a call's most possible cost."
 pricing_url: https://docs.outbound.dev/billing
 defaults:
-  provenance: {source: docs, source_url: 'https://docs.outbound.dev/billing', checked: '2026-11-27', confidence: documented}
+  provenance: {source: docs, source_url: 'https://docs.outbound.dev/billing', checked: '2026-12-30', confidence: documented}
   settle: {reported: {header: x-charged-usd, unit: usd}}
 proposed_capabilities:
   companies.search.filters: "List the accepted values for a company-search filter"
   people.search.autocomplete: "Suggest valid people-search filter values as you type"
+proposed_people_data:
+  people.search.autocomplete: false
 endpoints:
   - id: outbounddev.people.search
     added: '2026-11-27'
     domain: contacts
     capability: people.search
-    platform: people
     scope: any_account
     method: POST
     path: /people/search
@@ -35,7 +36,7 @@ endpoints:
         cursor: {type: string, required: false, note: "pagination.nextCursor from the previous page, sent with the filters that page answered with"}
     test_request:
       body: {query: "chief executive officers at Microsoft", limit: 1}
-    price: {value: '0.001', currency: USD, per: 1, unit: result, note: "per person returned; a page with no one on it costs nothing"}
+    price: {value: '0.002', currency: USD, per: 1, unit: result, note: "per person returned; a page with no one on it costs nothing"}
     reserve: {rows: {param: body.limit, default: {value: 10, source: docs}, max: 100}}
     miss: {when: {any: [{path: response.data, op: absent}, {path: response.data, op: empty}]}}
     docs_url: https://docs.outbound.dev/api-reference/people/search-people
@@ -44,7 +45,6 @@ endpoints:
     added: '2026-11-27'
     domain: contacts
     capability: people.search
-    platform: people
     scope: any_account
     method: POST
     path: /companies/people
@@ -59,7 +59,7 @@ endpoints:
         cursor: {type: string, required: false, note: "pagination.nextCursor from the previous page, sent with the same company and filters"}
     test_request:
       body: {company: {domain: "microsoft.com"}, filters: {job_title_levels: ["cxo"]}, limit: 1}
-    price: {value: '0.001', currency: USD, per: 1, unit: result, note: "per person returned; a company with no match costs nothing"}
+    price: {value: '0.002', currency: USD, per: 1, unit: result, note: "per person returned; a company with no match costs nothing"}
     reserve: {rows: {param: body.limit, default: {value: 10, source: docs}, max: 25}}
     miss: {when: {any: [{path: response.status, op: equals, value: not_found}, {path: response.data, op: empty}]}}
     docs_url: https://docs.outbound.dev/api-reference/companies/list-a-companys-people
@@ -68,7 +68,6 @@ endpoints:
     added: '2026-11-27'
     domain: companies
     capability: companies.search
-    platform: companies
     scope: any_account
     method: POST
     path: /companies/search
@@ -83,7 +82,7 @@ endpoints:
         cursor: {type: string, required: false, note: "pagination.nextCursor from the previous page, sent with the filters that page answered with"}
     test_request:
       body: {query: "software companies headquartered in Seattle", limit: 1}
-    price: {value: '0.001', currency: USD, per: 1, unit: result, note: "per company returned; a page with none on it costs nothing"}
+    price: {value: '0.002', currency: USD, per: 1, unit: result, note: "per company returned; a page with none on it costs nothing"}
     reserve: {rows: {param: body.limit, default: {value: 25, source: docs}, max: 100}}
     miss: {when: {any: [{path: response.data, op: absent}, {path: response.data, op: empty}]}}
     docs_url: https://docs.outbound.dev/api-reference/companies/search-companies
@@ -93,7 +92,6 @@ endpoints:
     domain: contacts
     kind: utility
     capability: people.search.count
-    platform: people
     scope: any_account
     method: POST
     path: /people/count
@@ -115,7 +113,6 @@ endpoints:
     domain: companies
     kind: utility
     capability: companies.search.count
-    platform: companies
     scope: any_account
     method: POST
     path: /companies/count
@@ -137,7 +134,6 @@ endpoints:
     domain: contacts
     kind: utility
     capability: people.search.filters
-    platform: people
     scope: any_account
     method: GET
     path: /people/filters
@@ -157,7 +153,6 @@ endpoints:
     domain: companies
     kind: utility
     capability: companies.search.filters
-    platform: companies
     scope: any_account
     method: GET
     path: /companies/filters
@@ -177,7 +172,6 @@ endpoints:
     domain: contacts
     kind: utility
     capability: people.search.autocomplete
-    platform: people
     scope: any_account
     method: GET
     path: /people/autocomplete
@@ -198,7 +192,6 @@ endpoints:
     domain: companies
     kind: utility
     capability: companies.autocomplete
-    platform: companies
     scope: any_account
     method: GET
     path: /companies/autocomplete
@@ -219,7 +212,7 @@ endpoints:
     added: '2026-11-27'
     domain: companies
     capability: companies.domain.find
-    platform: companies
+    people_data: false
     scope: any_account
     method: POST
     path: /companies/resolve
@@ -242,7 +235,6 @@ endpoints:
     added: '2026-11-27'
     domain: contacts
     capability: people.email.find
-    platform: people
     scope: any_account
     method: POST
     path: /people/enrich
@@ -267,7 +259,6 @@ endpoints:
     added: '2026-11-27'
     domain: contacts
     capability: people.phone.find
-    platform: people
     scope: any_account
     method: POST
     path: /people/enrich
@@ -293,7 +284,6 @@ endpoints:
     added: '2026-11-27'
     domain: contacts
     capability: people.email.verify
-    platform: people
     scope: any_account
     method: POST
     path: /emails/verify

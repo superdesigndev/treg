@@ -1,0 +1,27 @@
+{
+  "platform": "douyin",
+  "action": "comments",
+  "count": 20,
+  "pagination": {
+    "page": 1,
+    "has_more": true,
+    "stop_reason": null
+  },
+  "next_page_token": "example-page-token",
+  "results": [
+    {
+      "id": "1000000000000000000",
+      "text": "Example comment",
+      "like_count": 5,
+      "reply_count": 3,
+      "author_is_verified": false,
+      "liked_by_author": false,
+      "is_pinned": false,
+      "is_hot": true,
+      "is_reply": false,
+      "posted_at": "2024-11-26T09:44:18+00:00",
+      "video_id": "7411423755882253618",
+      "platform": "douyin"
+    }
+  ]
+}

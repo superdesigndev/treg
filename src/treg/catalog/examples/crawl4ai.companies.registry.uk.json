@@ -1,0 +1,102 @@
+{
+  "data": {
+    "meta": {
+      "blocked": [],
+      "elapsed_ms": 0,
+      "from_cache": true,
+      "llm_calls": 0,
+      "pages_fetched": 0,
+      "partial": false,
+      "warnings": []
+    },
+    "recipe": "uk-company",
+    "usage": {
+      "boxes": [
+        "gate"
+      ],
+      "cache": "hit",
+      "engine": "recipe",
+      "lines": [
+        {
+          "about": "the call",
+          "boxes": [
+            "gate"
+          ],
+          "cache": "miss",
+          "call": "recipes",
+          "engine": "gate",
+          "units": 1
+        }
+      ],
+      "units": 1
+    },
+    "version": 1
+  },
+  "next_cursor": null,
+  "request_id": "req_cd8d019072d1c75d",
+  "rows": [
+    {
+      "company_number": "00445790",
+      "name": "TESCO PLC",
+      "legal_form": "Public limited company",
+      "status": "active",
+      "registered": "1947-11-27",
+      "closed": null,
+      "address": "Tesco House, Shire Park, Kestrel Way",
+      "city": "Welwyn Garden City",
+      "region": null,
+      "postal_code": "AL7 1GA",
+      "country": "GB",
+      "industry_code": "47110",
+      "industry": "Retail sale in non-specialised stores with food, beverages or tobacco predominating",
+      "industries": [
+        {
+          "code": "47110",
+          "name": "Retail sale in non-specialised stores with food, beverages or tobacco predominating"
+        }
+      ],
+      "officers": [
+        {
+          "name": "Example Officer 1",
+          "role": "Secretary",
+          "since": "2025-04-14"
+        },
+        {
+          "name": "Example Officer 2",
+          "role": "Director",
+          "since": "2026-11-01"
+        },
+        "… 10 more item(s) truncated"
+      ],
+      "people_with_control": [],
+      "insolvency": [],
+      "url": "https://find-and-update.company-information.service.gov.uk/company/00445790",
+      "register_status": "Active",
+      "jurisdiction": "England and Wales",
+      "previous_names": [
+        "TESCO STORES (HOLDINGS) PUBLIC LIMITED COMPANY",
+        "TESCO STORES (HOLDINGS) LIMITED"
+      ],
+      "matched_previous_name": null,
+      "accounts_filing": {
+        "last_made_up_to": "2026-02-28",
+        "last_type": "Group",
+        "next_due": "2027-08-26",
+        "next_made_up_to": "2027-02-26",
+        "overdue": false
+      },
+      "confirmation_statement": {
+        "last_made_up_to": "2026-06-18",
+        "next_due": "2027-07-02",
+        "next_made_up_to": "2027-06-18",
+        "overdue": false
+      },
+      "charges": true
+    }
+  ],
+  "took_ms": 1,
+  "tool": "uk-company",
+  "usage": {
+    "credits": 0.64
+  }
+}

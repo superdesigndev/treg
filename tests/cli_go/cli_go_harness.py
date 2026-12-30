@@ -60,7 +60,34 @@ def run(argv: list[str], *, home: Path, env: dict[str, str] | None = None, stdin
         timeout: float = 60) -> Run:
     proc = subprocess.run(argv, input=stdin, capture_output=True, env=cli_env(home, env),
                           timeout=timeout, cwd=home)
-    return Run(proc.returncode, proc.stdout, proc.stderr.decode("utf-8", "replace"))
+    result = Run(proc.returncode, proc.stdout, proc.stderr.decode("utf-8", "replace"))
+    return refusal_as_binary(result, argv[len(PYTHON_CLI):]) if argv[:len(PYTHON_CLI)] == PYTHON_CLI else result
+
+
+# A call relays the provider's body, and feedback, review and mark always answer in JSON: their
+# refusals stay on stdout in both modes.
+_REFUSES_ON_STDOUT = {"call", "feedback", "review", "mark"}
+
+
+def refusal_as_binary(py: Run, argv: list[str]) -> Run:
+    """The Python CLI's refusal on the streams the binary uses (cli-binary.md, "Output"): the
+    registry's in text on stderr, before the diagnostics; one the CLI decided under `--json` an
+    object on stdout."""
+    if py.code == 0 or "Traceback" in py.err:
+        return py
+    if "--json" in argv:
+        if py.out or py.code != 1 or not py.err:
+            return py
+        kind = "unreachable" if "could not reach" in py.err else "command_failed"
+        detail = {"code": kind, "error": normalize(py.err.removesuffix("\n"))}
+        return Run(py.code, json.dumps({"detail": detail}, ensure_ascii=False).encode() + b"\n", "")
+    if next((a for a in argv if not a.startswith("-")), "") in _REFUSES_ON_STDOUT:
+        return py
+    before, diagnostics, after = py.err.partition("treg: HTTP ")
+    if not diagnostics and not py.text.startswith("error: "):
+        return py
+    progress = "".join(line for line in py.text.splitlines(True) if line.startswith("  … "))
+    return Run(py.code, progress.encode(), before + py.text.removeprefix(progress) + diagnostics + after)
 
 
 @dataclass
@@ -156,13 +183,22 @@ def _money(m: re.Match) -> str:
     return pad + (f"${value:,.2f}" if value >= 1 else f"${value:.4f}")
 
 
+_SKILL_HINT = re.compile(r"^(?:spending: |skill: treg --skill|treg: `treg --skill`).*\n", re.M)
+
+
+_ESCAPED = re.compile(r"\\u([0-9a-f]{4})")
+
+
 def normalize(text: str) -> str:
     """Each CLI's text in one spelling, so a comparison sees only real differences. These are the
     Go CLI's intentional ones: a plain dash for an em dash, a value quoted as Go quotes it ("x",
     where Python wrote 'x' and a list as ['a', 'b']), the system's reason for a file it cannot read
     instead of Python's errno text and exception name, its own JSON parser's errors, dollars with
-    cents (every micro-dollar under a dollar), JSON in its own spelling (a line holding one value is
-    compared as that value), and no "None" where the Python CLI printed an absent value."""
+    cents (every micro-dollar under a dollar), JSON in its own spelling (non-ASCII unescaped, a line
+    holding one value compared as that value), no "None" where the Python CLI printed an absent value, and the lines
+    naming `treg --skill` and the spending threshold, which only the binary has."""
+    text = _SKILL_HINT.sub("", text)
+    text = _ESCAPED.sub(lambda m: chr(int(m.group(1), 16)), text)
     text = text.replace(" — ", " - ").replace("—", "-")
     text = _ERRNO.sub(lambda m: f"{m.group(2)}: {m.group(1).lower()}", text)
     text = _CRASH.sub("treg: cannot read ", text)

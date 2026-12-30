@@ -5,6 +5,7 @@ sources:
   - cli/.goreleaser.yaml
   - cli/cmd/treg/main.go
   - cli/internal/agents/agents.go
+  - cli/internal/agents/jsonedit.go
   - cli/internal/agents/mcp.go
   - cli/internal/api/client.go
   - cli/internal/api/failure.go
@@ -27,6 +28,7 @@ sources:
   - cli/internal/commands/call.go
   - cli/internal/commands/catalog.go
   - cli/internal/commands/connections.go
+  - cli/internal/commands/dm.go
   - cli/internal/commands/env.go
   - cli/internal/commands/feedback.go
   - cli/internal/commands/ref.go
@@ -58,6 +60,7 @@ sources:
   - cli/internal/config/config.go
   - cli/internal/minisign/minisign.go
   - cli/internal/output/call.go
+  - cli/internal/output/call_test.go
   - cli/internal/output/output.go
   - cli/internal/output/view.go
   - cli/internal/prompt/hidden_other.go
@@ -74,6 +77,8 @@ sources:
   - cli/internal/session/session.go
   - cli/internal/skillscan/cliprofile.go
   - cli/internal/skillscan/skillscan.go
+  - cli/internal/telemetry/lock_unix.go
+  - cli/internal/telemetry/lock_windows.go
   - cli/internal/telemetry/telemetry.go
   - cli/internal/term/term.go
   - cli/internal/update/detach_unix.go
@@ -106,21 +111,63 @@ what it prints for the same registry answers, exits with the same statuses and r
 same files. It is not the default install yet: `/install.sh` installs the Python CLI and
 `/install.sh?channel=beta` installs the binary. `TREG_CLI_BINARY_INSTALL_PERCENT` sends that share
 of new installs (no working `treg` on the machine) to the binary instead, bucketed by `cksum` of the
-`analytics-id` so a retry lands the same way; a `treg update` is never moved.
+`analytics-id` so a retry lands the same way. `TREG_CLI_BINARY_MIGRATE_PERCENT` does the same for
+a run over a Python CLI (a `0.x` `treg --version`), which is what its `treg update` does; the binary
+then removes the Python package (`update/legacy.go`). A run over the binary installs the binary
+again, on the channel its config names, and never falls back to the Python CLI.
 
 ## Compatibility with the Python CLI
+
+- **Connections.** The Go CLI adds `connections connect --connection-id`, `--add-account` and
+  `dm list|reply`. Messaging resolves the selected connection to its named tool. The
+  optional `--inbound` view is local to the CLI. The proxy continues to relay the provider response.
 
 - **Config.** `config.Load` / `Save` read and write `config.json` in the Python layout (atomic
   write, `0600`, empty as `null`, a corrupt file reads as fresh, the legacy multi-org format
   migrates). Fields this version does not know are kept in their order, so a newer writer's
-  additions survive; `channel` and `auto_update` are the binary's own. `ad-link` beside it is the
-  Python CLI's file too.
+  additions survive; `channel`, `auto_update` and `skill_notice` are the binary's own. `admin_token`, the retired
+  admin command's secret, is removed on save. `ad-link` beside it is the Python CLI's file too.
+- **Sign-in (binary only).** The frozen Python CLI saves before its best-effort team lookup.
+  The binary verifies `--token` with `/auth/me` and uses only the fresh credential or session
+  throughout login. Email and GitHub select an explicit `--org` from `/orgs` before the active
+  team and exchange the new session cookie for its Default key. A missing or inaccessible
+  target leaves the saved login unchanged, including under `--source`. Only a successful empty
+  list without a target saves a teamless credential.
+- **Browser pairing (binary only).** Poll until the pairing expires (ten minutes by default),
+  once a second for three minutes, then every three seconds. A token pinned to the approved
+  team is ready to save. Refuse conflicting claims or an explicit `--org` for a different
+  team. Legacy credentials still use `/auth/cli-token`, keeping the polled token on a 404.
+- **Team selection (binary only).** `--org` and `TREG_ORG` select a team for one command.
+  Check an Additional or Agent key's own team with `/auth/me` before acting, including before
+  MCP installation. Keep a temporary Default key and canonical team slug in memory only.
+  Account changes such as logout and team creation bypass that exchange. `org use` saves the
+  canonical slug after a rename and `org ls` honors the registry's active marker. A disabled
+  destination key leaves the old login intact whether the exchange returns 200 or 409.
+  `TREG_TOKEN` never inherits the saved team. With it, `org use` refuses and `org create`
+  leaves the local login alone. Explicit login still saves the newly authenticated identity.
+- **Identity and refusals (binary only).** `whoami` trusts `/auth/me`, including an agent's
+  team and role, consulting `/orgs` only for a missing team. A failed lookup never displays
+  cached identity. `feedback`, `review` and `mark` keep a single JSON error line and add
+  recovery advice for recognized key, SSO and suspension refusals.
+- **Uploads and OAuth (binary only).** A registry 401 or 403 stops a batch immediately.
+  Failed uploads exit 1 and are excluded from the registered items. Existing items skipped
+  on conflict are not failures. Both OAuth connection paths stop polling on a 4xx except
+  429, and retry pending responses and transient server errors.
 - **Affiliate partner code (binary only).** `treg login --ref`, `treg org create --ref`, `TREG_REF`
   and the `ref` file beside the config (left by `install.sh --ref` or `install-bin.sh --ref`) exist
   only in the binary; the frozen Python CLI has none of them. `commands/ref.go` validates the code,
   the saved file wins over `TREG_REF` (an explicit `--ref` outranks an environment default), `treg org create` sends it as `ref` and removes the file once the team
   exists, a sign-in that lands in a team removes it, and the browser sign-in carries it as `&ref=`.
   `tests/cli_go` checks it against the binary alone.
+- **Daily free filter (binary only).** `treg catalog search --free [words]` sends `free=1` instead of
+  the agent engine; the frozen Python CLI has no filter. The marks themselves are the registry's
+  text, so the binary prints them at any version; the Python CLI renders search and get from the
+  JSON and shows `daily_free` only under `--json`.
+- **GitHub device sign-in (binary only).** `treg login --github [--source NAME]` exists only in the
+  binary; it prints GitHub's code, opens `github.com/login/device` and polls at GitHub's interval.
+  With `--source`, a person still without a team gets a first one, named after their email, or "My
+  team" when the registry refuses that name as reserved: the tool that started the sign-in copies
+  the saved token, and a token without a team cannot call.
 - **Requests.** `api/url.go` reproduces httpx's encoding, the only one the registry and every
   upstream behind `/call/` have seen: dot segments resolved after the path joins the base URL,
   existing `%XX` kept, everything outside httpx's `PATH_SAFE` percent-encoded; the query is
@@ -129,10 +176,15 @@ of new installs (no working `treg` on the machine) to the binary instead, bucket
   request, the login, MCP and telemetry ones included. The proxy is httpx's: the `*_proxy`
   environment variables when any is set, else the macOS or Windows system proxy with its
   exceptions (`api/proxy.go`); a loopback host is never proxied.
-- **Output.** stdout carries the answer and treg's lines go to stderr, as in [cli](cli.md). Under
-  `--json` stdout is exactly one JSON value and stderr only a note for a person (the large-answer
-  hint, a byte-order mark taken off `--data`) or a failure with no answer to wrap, so a caller
-  reads stdout and the exit status, never whether stderr is empty. A JSON
+- **Output.** stdout carries the answer and treg's lines go to stderr, as in [cli](cli.md). In text
+  a refusal goes to stderr too, whoever decided it (the Python CLI printed the registry's on
+  stdout). Two exceptions keep it on stdout: `call`, whose body is the provider's answer whatever
+  its status, and `feedback`, `review` and `mark`, which always answer in JSON. Under
+  `--json` stdout is one JSON value, on failure as on success: the registry's refusal as sent, or
+  for one the CLI decided (`output.Refuse`) `{"detail": {"code", "error", "hint"}}` with `code`
+  `usage_error`, `unreachable` or `command_failed`. stderr then holds only a note for a person (the
+  large-answer hint, a byte-order mark taken off `--data`) or what followed an answer already
+  printed, so a caller reads stdout and the exit status, never whether stderr is empty. A JSON
   body is re-indented by two spaces like the Python CLI's, but strings and numbers keep the
   upstream's spelling (the Python CLI escapes non-ASCII as `\uXXXX` and normalizes numbers): the
   parsed values are equal, the bytes are not. treg's own lines use a plain dash where the Python
@@ -140,10 +192,25 @@ of new installs (no working `treg` on the machine) to the binary instead, bucket
   read, or a request that got no answer, with the system's reason (`connection refused`, `timed
   out`) rather than Python's errno text or httpx's exception name, write an amount
   (`output.USD`) with cents from a dollar up and every micro-dollar under one, and print nothing (or `-`) where the Python CLI printed an absent value as `None`.
+- **Call guidance.** `output.ShowCall` preserves the provider body and normal diagnostics.
+  A classified miss adds a no-match line. A routed alternative suggests automatic fallback on a
+  miss or provider failure and is a pointer for next time on other successes. The JSON envelope
+  carries `_treg.result_state` and `_treg.routed_alternative`, including on failure. The Go output
+  tests and the call parity suite check both forms.
+  The Go CLI also reports early stops on a 200 free route on stderr. Its outer `--json` envelope
+  adds `_treg.route_stopped` and reports positive `retry_after_seconds` from a stopped route or
+  `Retry-After` on any 429 or 503. The frozen Python CLI reports waits only for saturation.
+  For `sf1_` failures the binary keeps the support ID, omits the call history pointer and skips
+  the skill hint for refusals about the free offer.
 - **Views.** Bare `treg`, `catalog`, `balance` and `feedback get` send `X-Treg-View: 1` and print
   the registry's `text`; `--json` prints its `data` ([api](api.md), "Views"). A registry without
-  views gets its JSON printed and one stderr line saying so. The client prints only what the
+  views gets its JSON printed and one stderr line saying so. Catalog search sends
+  `X-Treg-Catalog-Output` (`text` or `json`) to distinguish which half it will print, and under
+  `--json` without `--full` (binary only) `X-Treg-Catalog-Rows: brief`. The client prints only what the
   registry cannot know: the `treg:` line (version and path) and a `registry:` line off treg.to.
+  The `balance` view prints `signup_credit_note` when the registry sends it (an owner whose account
+  was left without signup credit, on a team with nothing to spend); the frozen Python CLI builds its own text
+  and shows that member only under `--json`.
 - **`call --await`** follows the registry's task (`/tasks/{call_id}`, [tasks](../architecture/tasks.md))
   and never reads `X-Treg-Async` itself; a registry without the task endpoint gets exit 1 naming it and the registry release that has it.
 - **Bodies and files.** JSON is `encoding/json/v2`, and `internal/ojson` the values whose member
@@ -161,19 +228,36 @@ of new installs (no working `treg` on the machine) to the binary instead, bucket
   normalized.
   `treg host` takes the media type from the extension: its own table for the image, audio and video
   formats vendors fetch, else the system's (`mime.TypeByExtension`).
+- **Agent key rotation (`org agent-new`).** Omitted settings take the registry defaults on creation and
+  stay unchanged on rotation. The frozen Python CLI always sends a role, daily call cap, local-run
+  setting and tool access. Without a tool flag, the binary omits `tool_access` on Enter or when
+  there is no terminal. Choosing all tools sends `null`, choosing none sends `[]`, and
+  cancelling stops the command before it creates or rotates a key.
 - **Prompts.** A command asks only where the Python CLI asks, and only a person at a terminal
   (`internal/prompt`): the tool-access checklist of `org agent-new`, a pasted key read without echo
-  from the controlling terminal, the auto top-up consent. Without a terminal the access is every
-  tool, a pasted-key connect needs `--key-stdin`, and the consent is no, even for a `y` piped in;
-  no command reads an agent's idle pipe.
-- **Commands only the binary has.** `treg mark`, `treg review --rows` and `treg compare`
-  ([feedback](../architecture/feedback.md), "Call marks" and "Compare"). The binary sends
-  `X-Treg-Hints: review,mark,feedback,compare`, so it is offered mark and compare invitations; on a
-  compare invitation it prints the waiting pair (`GET /comparisons/next?compact=true`) before the
-  words; the Python CLI sends
-  none and gets review and feedback only. For every invitation the binary prints the registry's
-  `X-Treg-Hint-Text` when sent (under `--json`, `_treg.hint_text`), and its built-in line, the
-  Python CLI's, when not. The Python CLI is frozen and always prints its own lines.
+  from the controlling terminal, the auto top-up consent. Without a terminal a pasted-key connect
+  needs `--key-stdin` and the consent is no, even for a `y` piped in. No command reads an agent's
+  idle pipe.
+- **Settings only the binary has.** `treg config --ask-above <usd>` saves the price above which the
+  agent asks before a call (`ask_above_usd`; bare `treg` prints it) and writes it into the installed
+  treg skill ([skill](skill.md), "Updating installed copies"), and `--telemetry on|off` the
+  consent. `treg config` shows `null` for one the user has not answered. The threshold is guidance the
+  agent follows, not a limit: nothing in the CLI or server refuses a call over it.
+- **Commands only the binary has.** `treg mark` and `treg review --rows`
+  ([feedback](../architecture/feedback.md), "Call marks" and "Call reviews"). The binary sends
+  `X-Treg-Hints: review,mark,feedback`. It prints the registry's `X-Treg-Hint-Text` when sent
+  (under `--json`, `_treg.hint_text`) and uses built-in review and feedback lines otherwise.
+  The frozen Python CLI sends no declaration and prints its own review and feedback lines.
+- **`treg --skill` (binary only)** prints the registry's current `/skill.md` and writes nothing, for an
+  agent with no copy or an old one: an installed copy changes only through the installer, `treg update`
+  or `skill bootstrap`. It sends the key and team, so the page has the sections that team sees, and under `--json` prints
+  `{"skill": <text>}`. The binary itself prints the lines that name it, never the registry, whose text
+  also reaches CLIs without the flag: bare `treg`, `--help`, every usage error, and a call treg refused
+  as a 400, 404 or 422. Other refusals say what to do in their body, and a provider's error is not
+  treg's to explain. `normalize` drops those lines from the parity comparison.
+- **`treg search` (binary only)** is `treg catalog search`, for agents that guess the short form. It is
+  left out of `--help`, `USAGE.md` and the skill on purpose, so treg teaches one spelling. Its usage event
+  is `catalog_search` with `alias: search`.
 - **Crashes.** Where the Python CLI dies with a traceback (a `--file` that does not exist), the
   binary prints the exception's last line and exits 1.
 - **Parity suite.** `tests/cli_go` runs both CLIs against a fake registry (canned status, headers
@@ -199,15 +283,28 @@ whose `claude` records its arguments, and compares every file left in HOME, mode
 - **Where agents live.** `internal/agents` holds both tables: each agent's skill directories
   (honouring `CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `XDG_CONFIG_HOME`) and the MCP writers. Every path
   is under the home directory, which is `%USERPROFILE%` on Windows.
+- **Skill bootstrap differs on purpose** from the frozen Python CLI, so `test_skill_sync.py` runs the
+  binary alone: it installs the skills it carries, where the Python one downloads them, stops at the
+  first folder it cannot write and exits 0 for a skill it could not find.
 - **MCP.** The server written is `<registry>/mcp/`, the registry this CLI talks to (`TREG_URL`
-  included, where the Python CLI wrote the configured base URL), never the binary's path. Files
+  included, where the Python CLI wrote the configured base URL). By default no entry holds the key,
+  which is the Python CLI's behaviour and here `--with-token`'s; the parity suite compares those two.
+  Claude Code's entry then names this binary, by the path that survives an upgrade: the `treg` on PATH
+  when it is this binary, never a versioned package path or an installer's staged copy
+  ([why](../architecture/mcp-oauth.md#two-ways-to-authenticate-oauth-or-a-header)). Files
   holding a token are replaced atomically and are `0600` from the first byte. Codex's table is cut
-  and appended as text, as the Python CLI does, and must parse before it lands.
+  and appended as text, as the Python CLI does, and must parse before it lands. In an existing JSON
+  config (Cursor, opencode, Copilot) the binary rewrites only its own entry's bytes, in the file's
+  indentation and line endings, and keeps an entry's headers when one names a value from the agent's
+  environment (`{env:X}`, `${...}`) unless `--oauth`, so a user's token reference is never replaced
+  with the token.
+  The frozen Python CLI rewrites the whole file and writes the token; both hold the same values
+  otherwise, which is what the parity suite compares.
 - **GitHub Copilot** is an MCP target of the binary only. Its user file is
   `$COPILOT_HOME/mcp-config.json` (`~/.copilot/mcp-config.json` when unset; `COPILOT_HOME` replaces
   the directory), read by Copilot CLI and by Copilot in VS Code alike. The entry sits under
   `mcpServers` as `type: "http"`, `url`, `headers` and `tools: ["*"]`, merged like Cursor's, the header
-  dropped under `--oauth`. It is written when that directory exists or `copilot` is on PATH. The
+  present only under `--with-token`. It is written when that directory exists or `copilot` is on PATH. The
   frozen Python CLI does not write it; `test_mcp_install_writes_github_copilot_go` holds the difference.
 - **Copilot as a runtime** is named by the binary only. Copilot CLI sets `COPILOT_CLI=1` and
   `COPILOT_AGENT_SESSION_ID` on the shell its tool runs, under a process named `copilot`;
@@ -215,8 +312,8 @@ whose `claude` records its arguments, and compares every file left in HOME, mode
   ancestors name no agent. So `X-Treg-Client` is `copilot-cli` or `copilot-vscode`, and the session
   label follows: the `copilot` process, or VS Code's mark when no nearer agent is on the tree. The
   frozen Python CLI sends `cli` for both; `test_only_the_binary_names_copilot` holds the difference.
-- **`skill install <name>`** also installs one of the registry's public skills (its well-known
-  index, what `skill bootstrap --skills` installs) when the team has no skill of that name; the
+- **`skill install <name>`** also installs one of the workflow skills the binary carries (what
+  `skill bootstrap --skills` installs) when the team has no skill of that name; the
   Python CLI refused it as "no skill named ... in this org", which was most `skill install`
   failures, agents asking for `lead-signals` and the like.
 - **Provider catalog.** `internal/providers/catalog.json` is the Python CLI's `providers.CATALOG`
@@ -259,7 +356,9 @@ whose `claude` records its arguments, and compares every file left in HOME, mode
   one and a bad release is held back without a new one; a channel left to GitHub moves with it. `GET /cli/latest/<os>-<arch>[?channel=beta]` is
   the same answer as a redirect to the archive, a download link that never changes.
 - `install-bin.sh` runs as `sh -c` with no arguments, because every older `treg update` runs the
-  served installer that way. `install.sh` runs it with `--channel stable` and its own `--token` and
+  served installer that way. It runs the binary with `TREG_NO_AUTO_UPDATE`: a Python `treg update`
+  imports from its own package as it exits, so the binary removes that package on the next command,
+  not during the install. `install.sh` runs it with `--channel stable` and its own `--token` and
   `--skills` for a new install in the binary's share, falling back to the Python CLI when it does not
   finish, and when its Python install fails on a machine with no working `treg`. It reads `/cli/latest`, checks the archive against the answer's `sha256`, or
   without one the release's `SHA256SUMS` (a shell has no signature tool; the binary verifies
@@ -283,8 +382,9 @@ running file to `.old`; the next run removes it). The signed `SHA256SUMS` names 
 version and platform, so no answer can pass off an older release or another platform's. When the
 first source fails to download (each file has five minutes) or verify, it does the same from the
 answer's mirror, if any. `treg
-update [--channel stable|beta]` does it in the foreground; a Homebrew or npm install is told its
-package manager's command. Switching channels installs that channel's release even when it is
+update [--channel stable|beta]` does it in the foreground, then installs the skills the new binary
+carries ([skill](skill.md), "Updating installed copies"); a Homebrew or npm install is told its
+package manager's command and gets the skills of the binary it has. Switching channels installs that channel's release even when it is
 older, so leaving the beta returns to stable. A channel with no release yet (stable, during the
 beta) is not a failure: the switch is kept, the binary stays as it is, and it takes the channel's
 first release newer than itself.
@@ -296,15 +396,15 @@ package once, and only when the `treg` on PATH is this binary: their uninstaller
 binary run from anywhere else (an archive unpacked in Downloads) would leave no `treg` at all.
 Until that removal has run, a command starts the process once a minute rather than once a day, so
 a burst of commands right after an install starts one. It
-then installs a newer release, re-runs `skill bootstrap` as re-running
-the installer did, leaves its outcome in `update-state.json` and records it as
+then installs a newer release, if there is one, never touches an agent's skill, leaves its outcome in `update-state.json` and records it as
 `cli_update_completed` (below). `TREG_NO_AUTO_UPDATE` or
-`"auto_update": false` turn the background update off.
+`"auto_update": false` turn the background update off. `"skill_notice": false` turns off the notice
+that a newer skill is ready.
 
 ## Usage events
 
 The binary records the Python CLI's `cli_command_completed` (same vocabulary and opt-outs, [cli](cli.md)
-"Anonymous CLI analytics"; the command name is the Python handler's, so one command keeps one name)
+"CLI usage data"; the command name is the Python handler's, so one command keeps one name)
 plus `arch` and `channel`. A `usage_error` also names the command it happened in (`in_command`) and
 a word it refused as a subcommand: a Python CLI command this binary lacks, or a program
 `treg <program>` runs there, as that command's name from the fixed table in `app.go`
@@ -324,19 +424,38 @@ Each background update records `cli_update_completed`: its `outcome` (`updated`,
 `http_<status>`. The process sends nothing itself: the event waits in the queue for the next
 command.
 
+Each pass over the agents' skill folders records `cli_skills_synced`: what started it (`trigger`:
+`install` or `update`; `daily` from CLIs that still refreshed skills in the background), its `outcome` (`ok`, `partial`, `failed`) and first failure's
+`reason`, the public names of the skills present (`skills`) and how many copies were `installed`,
+`updated`, `current`, `kept`, `backed_up` and `failed`. No path is sent. A command that printed the
+newer-skill notice carries `skill_notice: shown`.
+
+Nothing below happens until the user agreed ([cli](cli.md)). While telemetry is off a command deletes
+any queued events, so none recorded before the answer is ever sent; `treg config --telemetry off` also
+deletes `analytics-id`.
+
 At the end of a command the event is appended to `telemetry-queue.jsonl` beside the config; a later
 command sends the queue to its registry's `/cli/events` on a goroutine while it works, through the
 command's own connection pool (one per process, `api.Transport`), so no command waits on analytics
-and none is lost to a process that exits first. A sender claims the queue by renaming it, requeues
-what it could not send, picks up a claim a killed process left after a minute, and drops events for
-a registry without the relay. Each event carries a uuid, so PostHog drops a resend.
+and none is lost to a process that exits first. One process sends at a time, under a lock on
+`telemetry.lock` the operating system drops when its holder exits, so no two senders read one
+event. The sender takes the queue by renaming it, keeps what it could not send in
+`telemetry-pending.jsonl` for the next sender, and drops events for a registry without the relay.
+Every read stops at the queue's limit (256 KiB), so a relay that stays unreachable costs that much
+disk and memory, never more. Each event carries a uuid, so PostHog drops a resend. The per-sender
+claim files of earlier releases (`telemetry-*.sending`) are deleted unread, and
+`cli_telemetry_cleanup` records how many there were (`files`), their size (`bytes`) and the queue's
+(`queue_bytes`).
 
 `POST /cli/events` takes no token: each event's properties are checked against a fixed vocabulary
 and anything else is dropped, the caller's address is never forwarded (`$geoip_disable`), each
-address has an in-memory window, and a well-formed batch is always a 204. A registry without a
+address has an in-memory window, and a well-formed batch is always a 204. A session's first successful
+`call` command is relayed in full, so every session that reached a working call shows one; later
+successful calls are relayed at `TREG_CLI_CALL_EVENT_SAMPLE_PERCENT` (default 10), every other
+`cli_command_completed` in full, each with its `sample_weight`. A registry without a
 PostHog key drops them, so a self-hosted CLI reports nowhere else. `install-bin.sh` and
 `install.ps1` send `cli_install_step` the same way (`started`, then `installed` or `failed` with a
-reason), under the same opt-outs. Each says where the archive came from (`source`: `primary` or
+reason), under the same consent, so a first install reports nothing. Each says where the archive came from (`source`: `primary` or
 `mirror`) and, when the first source failed, why (`detail`: curl's exit code as `curl_<n>`; in
 PowerShell the HTTP status as `http_<n>`, `stalled`, `timeout`, or in snake case the socket error,
 else Windows PowerShell's WebException status or PowerShell 7's HttpRequestError; for a mismatch

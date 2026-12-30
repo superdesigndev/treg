@@ -34,6 +34,8 @@ proposed_capabilities:
   web.scrape.job.cancel: "Cancel a queued or running scraping job"
   # Proposed by CompanyEnrich (companyenrich.account.jobs.list) with this wording.
   account.jobs.list: "List every background job on your account"
+proposed_people_data:
+  web.scrape.job.validate: false
 
 defaults:
   provenance: {source: docs, source_url: 'https://mapsdata.ai/pricing', checked: '2026-11-17', confidence: documented}
@@ -42,9 +44,10 @@ defaults:
 endpoints:
   - id: mapsdata.places.categories.search
     added: '2026-11-17'
+    verified: '2026-11-29'
+    example_response: examples/mapsdata.places.categories.search.json
     kind: utility
     capability: places.categories
-    platform: places
     scope: any_account
     method: GET
     path: /categories
@@ -60,9 +63,10 @@ endpoints:
 
   - id: mapsdata.places.categories.validate
     added: '2026-11-17'
+    verified: '2026-11-29'
+    example_response: examples/mapsdata.places.categories.validate.json
     kind: utility
     capability: places.categories
-    platform: places
     scope: any_account
     method: GET
     path: /categories/validate
@@ -78,9 +82,10 @@ endpoints:
 
   - id: mapsdata.places.areas
     added: '2026-11-17'
+    verified: '2026-11-29'
+    example_response: examples/mapsdata.places.areas.json
     kind: utility
     capability: places.areas
-    platform: places
     scope: any_account
     method: GET
     path: /regions
@@ -95,9 +100,10 @@ endpoints:
 
   - id: mapsdata.account.usage
     added: '2026-11-17'
+    verified: '2026-11-29'
+    example_response: examples/mapsdata.account.usage.json
     kind: account
     capability: account.usage
-    platform: account
     scope: own_account
     method: GET
     path: /usage
@@ -110,9 +116,10 @@ endpoints:
 
   - id: mapsdata.web.scrape.job.validate
     added: '2026-11-17'
+    verified: '2026-11-29'
+    example_response: examples/mapsdata.web.scrape.job.validate.json
     kind: utility
     capability: web.scrape.job.validate
-    platform: web
     scope: any_account
     method: POST
     path: /jobs
@@ -138,8 +145,9 @@ endpoints:
 
   - id: mapsdata.web.scrape.job.start
     added: '2026-11-17'
+    verified: '2026-11-29'
+    example_response: examples/mapsdata.web.scrape.job.start.json
     capability: web.scrape.job.start
-    platform: web
     scope: any_account
     method: POST
     path: /jobs
@@ -198,9 +206,10 @@ endpoints:
 
   - id: mapsdata.web.scrape.job.status
     added: '2026-11-17'
+    verified: '2026-11-29'
+    example_response: examples/mapsdata.web.scrape.job.status.json
     kind: utility
     capability: web.scrape.job.status
-    platform: web
     scope: any_account
     method: GET
     path: /jobs/{job_id}
@@ -218,9 +227,10 @@ endpoints:
 
   - id: mapsdata.web.scrape.job.results
     added: '2026-11-17'
+    verified: '2026-11-29'
+    example_response: examples/mapsdata.web.scrape.job.results.json
     kind: utility
     capability: web.scrape.job.results
-    platform: web
     scope: any_account
     method: GET
     path: /jobs/{job_id}/download
@@ -244,7 +254,6 @@ endpoints:
     added: '2026-11-17'
     kind: action
     capability: web.scrape.job.cancel
-    platform: web
     scope: any_account
     method: POST
     path: /jobs/{job_id}/cancel
@@ -260,9 +269,10 @@ endpoints:
 
   - id: mapsdata.account.jobs.list
     added: '2026-11-17'
+    verified: '2026-11-29'
+    example_response: examples/mapsdata.account.jobs.list.json
     kind: account
     capability: account.jobs.list
-    platform: account
     scope: own_account
     method: GET
     path: /jobs

@@ -1,6 +1,7 @@
 """Targeted review invitations: endpoints short of reviews are invited more often."""
 import asyncio
 import itertools
+from datetime import timedelta
 from types import SimpleNamespace
 
 import pytest
@@ -10,6 +11,7 @@ from treg.application.call import invite
 from treg.config import get_settings
 from treg.infra.db import session_maker
 from treg.models import CallReview, Org
+from treg.timeutil import utcnow_naive
 from test_hints import _platform_call
 from test_marketplace_call import platform_on  # noqa: F401 - pytest fixture
 from test_routing import enrichment_on  # noqa: F401 - pytest fixture
@@ -224,12 +226,14 @@ async def test_a_routed_review_recomputes_invited_with_the_credited_child(client
     from treg.models import CallRecord
     monkeypatch.setattr(targeting, 'review_sample_rate', 0)
     await review_targets.warm()
-    org = await seed(clients, endpoint_id='treg.search', provider='treg', credential_tier='routed')
+    at = utcnow_naive()
+    org = await seed(clients, endpoint_id='treg.search', provider='treg', credential_tier='routed',
+                     created_at=at)
     async with session_maker() as db:
         db.add(CallRecord(org_id=org['org_id'], user_email='tim@superdesign.dev', tool_name='example',
                           method='GET', path='/', call_ref='review-call:r0',
                           status_code=200 if child else 503, endpoint_id='winner.search',
-                          provider='winner'))
+                          provider='winner', created_at=at - timedelta(seconds=1)))
         await db.commit()
     assert (await submit(clients, org)).status_code == 201
     row, = await rows()

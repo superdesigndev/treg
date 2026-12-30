@@ -1,0 +1,22 @@
+{
+  "data": {
+    "audio": "https://example.com/speech.mp3",
+    "status": 2
+  },
+  "extra_info": {
+    "audio_length": 3024,
+    "audio_sample_rate": 32000,
+    "audio_size": 49126,
+    "bitrate": 128000,
+    "word_count": 48,
+    "invisible_character_ratio": 0,
+    "usage_characters": 48,
+    "audio_format": "mp3",
+    "audio_channel": 1
+  },
+  "trace_id": "example",
+  "base_resp": {
+    "status_code": 0,
+    "status_msg": "success"
+  }
+}

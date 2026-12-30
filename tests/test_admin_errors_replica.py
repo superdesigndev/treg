@@ -1,4 +1,4 @@
-"""Failure evidence may lag; authorization and primary pool isolation must not."""
+"""Failure evidence may lag; a refusal and primary pool isolation must not touch it."""
 
 from datetime import timedelta
 
@@ -10,7 +10,6 @@ from sqlmodel import SQLModel
 
 from treg.api import app
 from treg.config import get_settings
-from treg.domain.identity import session as identity_session
 from treg.infra import db as infra_db
 from treg.models import CallRecord, Org, User
 from treg.timeutil import utcnow_naive
@@ -24,15 +23,15 @@ async def error_client(monkeypatch):
     get_settings.cache_clear()
     await infra_db.reset_db()
     async with infra_db.session_maker() as db:
-        db.add(User(id=1, email="admin@example.test", is_superadmin=True))
+        db.add(User(id=1, email="admin@example.test"))
         db.add(Org(id=1, name="Primary", slug="primary-team"))
         await db.flush()
         db.add(CallRecord(id=1, org_id=1, user_email="admin@example.test", tool_name="example",
                           method="POST", path="/example", status_code=500, provider="example",
                           error_response="primary evidence"))
         await db.commit()
-    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://registry") as client:
-        client.cookies.set("treg_session", identity_session.make_session(1))
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://registry",
+                           headers={"X-Treg-Token": "test-admin-errors"}) as client:
         yield client
     get_settings.cache_clear()
 
@@ -44,7 +43,7 @@ async def replica(error_client, tmp_path, monkeypatch, load_database):
     async with writer.begin() as conn:
         await conn.run_sync(SQLModel.metadata.create_all)
         await conn.execute(User.__table__.insert().values(
-            id=1, email="admin@example.test", is_superadmin=True))
+            id=1, email="admin@example.test"))
         await conn.execute(Org.__table__.insert().values(id=1, name="Replica", slug="replica-team"))
         for call_id, age, provider, status, tier in (
             (11, 0, "example", 500, "platform"),
@@ -94,18 +93,24 @@ async def test_replica_retention_order_and_empty_tier_are_preserved(error_client
         assert (await db.get(CallRecord, 13)).error_response == "replica evidence"
 
 
-@pytest.mark.parametrize("field,value", [("is_superadmin", False), ("suspended", True), ("token_version", 1)])
-async def test_revocation_uses_primary_before_opening_replica(error_client, replica, field, value):
-    async with infra_db.session_maker() as db:
-        user = await db.get(User, 1)
-        setattr(user, field, value)
-        await db.commit()
-
+@pytest.mark.parametrize("token,status", [("", 401), ("not-the-admin-token", 403)])
+async def test_a_refused_request_opens_no_database(error_client, replica, token, status):
     @event.listens_for(replica._read_engine.sync_engine, "do_connect")
     def forbid_replica(*args):
         pytest.fail("an unauthorized request opened the read database")
 
-    assert (await error_client.get("/admin/errors")).status_code == 403
+    primary_checkouts = []
+
+    def record_checkout(*args):
+        primary_checkouts.append(args)
+
+    event.listen(infra_db._admin_engine.sync_engine.pool, "checkout", record_checkout)
+    try:
+        response = await error_client.get("/admin/errors", headers={"X-Treg-Token": token})
+    finally:
+        event.remove(infra_db._admin_engine.sync_engine.pool, "checkout", record_checkout)
+    assert response.status_code == status
+    assert primary_checkouts == []
 
 
 async def test_unconfigured_errors_keep_the_admin_pool(error_client, monkeypatch):

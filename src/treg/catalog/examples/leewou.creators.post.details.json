@@ -1,0 +1,38 @@
+{
+  "platform": "youtube",
+  "id": "KTDJiVpSDTI",
+  "url": "https://www.youtube.com/watch?v=KTDJiVpSDTI",
+  "type": "video",
+  "published_at": "2026-11-17T18:39:57Z",
+  "title": "Can You Trust MKBHD?",
+  "caption": "Can you trust MKBHD videos? Part 2.\n\nPart 1: https://www.youtube.com/watch?v=5nLWTVTwOhY\n\nMKBHD Merch: http://shop.MKBHD.com\n\nPlaylist of MKBHD Intro music: https://goo.gl/B3AWV5\n\n~\nhttp://twitter.com/MKBHD\nhttp://instagram.com/MKBHD\nhttp://facebook.com/MKBHD",
+  "duration_seconds": 859,
+  "thumbnail": "https://img.youtube.com/vi/KTDJiVpSDTI/maxresdefault.jpg",
+  "media": [
+    {
+      "type": "video",
+      "url": null,
+      "thumbnail": "https://img.youtube.com/vi/KTDJiVpSDTI/maxresdefault.jpg"
+    }
+  ],
+  "download_url": null,
+  "likes": 95443,
+  "comments": null,
+  "views": 4118399,
+  "shares": null,
+  "saves": null,
+  "is_pinned": null,
+  "is_paid_partnership": false,
+  "hashtags": [],
+  "mentions": [],
+  "collaborators": [],
+  "audio": null,
+  "location": null,
+  "creator": {
+    "username": "mkbhd",
+    "full_name": "Marques Brownlee",
+    "id": "UCBJycsmduvYEL83R_U4JriQ",
+    "picture": "https://yt3.ggpht.com/qu4TmIaYUlS41-dJ9gZ7DUR3nilvmB5_11i6OKSdvNnBNiyOusZP1bMN6ICnuxtjFBb6ioKgRQ=s48-c-k-c0x00ffffff-no-rj",
+    "is_verified": null
+  }
+}

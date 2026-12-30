@@ -29,7 +29,6 @@ endpoints:
   - id: coingecko.simple.price
     domain: crypto
     capability: crypto.price.current
-    platform: crypto
     scope: any_account
     method: GET
     path: /simple/price
@@ -57,7 +56,6 @@ endpoints:
   - id: coingecko.simple.supported-currencies
     domain: crypto
     capability: crypto.price.currencies
-    platform: crypto
     scope: any_account
     method: GET
     path: /simple/supported_vs_currencies
@@ -75,7 +73,6 @@ endpoints:
   - id: coingecko.coins.markets
     domain: crypto
     capability: crypto.market.rankings
-    platform: crypto
     scope: any_account
     method: GET
     path: /coins/markets
@@ -99,7 +96,6 @@ endpoints:
   - id: coingecko.coins.get
     domain: crypto
     capability: crypto.coin.profile
-    platform: crypto
     scope: any_account
     method: GET
     path: /coins/{coin_id}
@@ -123,7 +119,6 @@ endpoints:
   - id: coingecko.coins.market-chart
     domain: crypto
     capability: crypto.price.history
-    platform: crypto
     scope: any_account
     method: GET
     path: /coins/{coin_id}/market_chart
@@ -145,7 +140,6 @@ endpoints:
   - id: coingecko.coins.history
     domain: crypto
     capability: crypto.price.history
-    platform: crypto
     scope: any_account
     method: GET
     path: /coins/{coin_id}/history
@@ -166,7 +160,6 @@ endpoints:
   - id: coingecko.coins.ohlc
     domain: crypto
     capability: crypto.price.ohlc
-    platform: crypto
     scope: any_account
     method: GET
     path: /coins/{coin_id}/ohlc
@@ -187,7 +180,6 @@ endpoints:
   - id: coingecko.search
     domain: crypto
     capability: crypto.search
-    platform: crypto
     scope: any_account
     method: GET
     path: /search
@@ -206,7 +198,6 @@ endpoints:
   - id: coingecko.search.trending
     domain: crypto
     capability: crypto.market.trending
-    platform: crypto
     scope: any_account
     method: GET
     path: /search/trending
@@ -224,7 +215,6 @@ endpoints:
   - id: coingecko.global
     domain: crypto
     capability: crypto.market.global
-    platform: crypto
     scope: any_account
     method: GET
     path: /global
@@ -242,7 +232,6 @@ endpoints:
   - id: coingecko.exchanges
     domain: crypto
     capability: crypto.exchanges.list
-    platform: crypto
     scope: any_account
     method: GET
     path: /exchanges

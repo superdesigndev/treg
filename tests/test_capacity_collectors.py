@@ -62,6 +62,35 @@ async def test_upcell_balance_reads_the_free_usage_route(monkeypatch):
         _refused(await _balance(monkeypatch, "upcell", client, "test-key"), "no credit balance")
 
 
+async def test_surfe_balance_reads_the_mobile_credits(monkeypatch):
+    def probe(request):
+        assert (request.method, str(request.url)) == ("GET", "https://api.surfe.com/v1/credits")
+        assert request.headers["authorization"] == "Bearer test-key"
+        return httpx.Response(200, json={"totalEmail": 519, "totalMobile": 6391, "totalSearch": 990})
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(probe)) as client:
+        row = await _balance(monkeypatch, "surfe", client, "test-key")
+    assert row == {"value": 6391, "unit": "credits", "note": "mobile credits"}
+    async with httpx.AsyncClient(transport=httpx.MockTransport(
+            lambda _: httpx.Response(200, json={"totalEmail": 519}))) as client:
+        _refused(await _balance(monkeypatch, "surfe", client, "test-key"), "no mobile credit balance")
+
+
+async def test_leewou_balance_reads_the_free_credits_route(monkeypatch):
+    def probe(request):
+        assert (request.method, str(request.url)) == ("GET", "https://api.leewou.com/v1/account/credits")
+        assert request.headers["authorization"] == "Bearer test-key"
+        return httpx.Response(200, json={"charged": True, "balance": 407900, "reserved": 80, "plan": None,
+                                         "grants": [{"source": "postpaid", "credits": 408163, "remaining": 407900}]})
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(probe)) as client:
+        row = await _balance(monkeypatch, "leewou", client, "test-key")
+    assert row == {"value": 407900, "unit": "credits", "note": "80 reserved for running jobs"}
+    async with httpx.AsyncClient(transport=httpx.MockTransport(
+            lambda _: httpx.Response(200, json={"charged": True, "grants": []}))) as client:
+        _refused(await _balance(monkeypatch, "leewou", client, "test-key"), "no valid balance")
+
+
 async def test_descovo_balance_uses_free_credits_route(monkeypatch):
     def probe(request):
         assert request.method == "GET"
@@ -77,6 +106,23 @@ async def test_descovo_balance_uses_free_credits_route(monkeypatch):
     async with httpx.AsyncClient(transport=httpx.MockTransport(
             lambda _: httpx.Response(200, json={"data": {}}))) as client:
         _refused(await _balance(monkeypatch, "descovo", client, "test-key"), "no credit balance")
+
+
+async def test_getxapi_balance_uses_free_account_route(monkeypatch):
+    def probe(request):
+        assert request.method == "GET"
+        assert str(request.url) == "https://api.getxapi.com/account/me"
+        assert request.headers["authorization"] == "Bearer test-key"
+        return httpx.Response(200, json={"credits_remaining": 50.15, "plan_credits_remaining": 299.96,
+                                         "plan_credits_expires_at": "2027-01-08", "balance_total": 350.11})
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(probe)) as client:
+        row = await _balance(monkeypatch, "getxapi", client, "test-key")
+    assert row == {"value": 350.11, "unit": "credits",
+                   "note": "plan 299.96 (expires 2027-01-08), pay-as-you-go 50.15"}
+    async with httpx.AsyncClient(transport=httpx.MockTransport(
+            lambda _: httpx.Response(200, json={"credits_remaining": 1}))) as client:
+        _refused(await _balance(monkeypatch, "getxapi", client, "test-key"), "no credit balance")
 
 
 async def test_millionphones_balance_uses_free_credits_route(monkeypatch):
@@ -479,7 +525,7 @@ async def test_litescrape_capacity_uses_free_key_status(monkeypatch):
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(probe)) as client:
         row = await _balance(monkeypatch, "litescrape", client, "test")
-    assert row == {"value": 75765, "unit": "calls", "note": "concurrency limit 25"}
+    assert row == {"value": 75765, "unit": "calls", "note": "concurrency limit 25", "concurrency": 25}
     assert not any(word in row["note"].lower() for word in sweep._FORBIDDEN_IN_NOTE), \
         "the sweep withholds a note that looks like a credential"
 
@@ -532,6 +578,35 @@ async def test_fetchin_capacity_uses_free_subscription_balance(monkeypatch):
     assert row["value"] == 51_000
     assert row["unit"] == "credits"
     assert "account limit 5 requests/s" in row["note"]
+
+
+@pytest.mark.parametrize("total", [12.345, 0])
+async def test_everyinfra_reads_total_usd_from_free_account_route(monkeypatch, total):
+    def probe(request):
+        assert request.method == "GET"
+        assert request.url == "https://api.everyinfra.com/api/v1/account"
+        assert request.headers["authorization"] == "Bearer test-key"
+        return httpx.Response(200, json={
+            "object": "account", "currency": "USD",
+            "balance": {"total_usd": total, "paid_usd": 10 if total else 0,
+                        "bonus_usd": 2.345 if total else 0, "bonus_expiring": []},
+        })
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(probe)) as client:
+        row = await _balance(monkeypatch, "everyinfra", client, "test-key")
+    assert row == {"value": total, "unit": "USD", "note": ""}
+    account = policy.default_policy("everyinfra", has_key=True)
+    assert (account.capacity_type, account.source) == ("cash", "api")
+
+
+@pytest.mark.parametrize("balance", [None, "12.345", {"paid_usd": 10}, {"total_usd": False},
+                                     {"total_usd": -1}, {"total_usd": "unknown"}])
+async def test_everyinfra_invalid_total_is_unknown(monkeypatch, balance):
+    def probe(request):
+        return httpx.Response(200, json={"object": "account", "currency": "USD", "balance": balance})
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(probe)) as client:
+        _refused(await _balance(monkeypatch, "everyinfra", client, "test-key"), "EveryInfra")
 
 
 async def test_orbisearch_capacity_uses_free_credits_route(monkeypatch):
@@ -1201,6 +1276,7 @@ def platform_env(monkeypatch):
     ("firecrawl", {"success": True, "data": {"remainingCredits": -250.5}}, -250.5),
     ("hlrlookup", {"Status": "OK", "Credits": "-3.5"}, -3.5),
     ("firecrawl", {"success": True, "data": {"remainingCredits": 0}}, 0),
+    ("upcell", {"endpointUsage": [], "creditBalance": "0"}, 0.0),
 ])
 async def test_overdraft_vendors_read_negative_without_refusing_calls(platform_env, provider, body, value):
     platform_env(**{f"TREG_PLATFORM_KEY_{provider.upper()}": "test-key"})
@@ -1221,6 +1297,7 @@ def test_every_overdraft_vendor_has_a_refusal_signature():
         "cloro": (403, '{"error": {"code": "INSUFFICIENT_CREDITS"}}'),
         "firecrawl": (402, '{"success": false, "error": "Insufficient credits"}'),
         "hlrlookup": (200, '{"results": [{"error": "INSUFFICIENT_CREDIT"}]}'),
+        "upcell": (429, '{"code": 8, "message": "insufficient credits for data enrichment"}'),
     }
     assert set(refusals) == collectors.OVERDRAFT_SERVED
     for provider, (status, body) in refusals.items():
@@ -1266,3 +1343,18 @@ async def test_forager_balance_reads_the_free_current_user():
             lambda _: httpx.Response(200, json={"accounts": []}))) as client:
         with pytest.raises(ValueError, match="no credit balance"):
             await collectors._forager(client, "test-key")
+
+
+async def test_computesdk_balance_reads_the_credit_and_what_running_sandboxes_hold():
+    def probe(request):
+        assert str(request.url) == "https://platform.computesdk.com/api/v1/billing/balance"
+        assert request.headers["authorization"] == "Bearer test-key"
+        return httpx.Response(200, json={"balanceMicroUsd": 24_500_000, "heldMicroUsd": 170_000, "holds": []})
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(probe)) as client:
+        row = await collectors._computesdk(client, "test-key")
+    assert row["value"] == 24.5 and row["unit"] == "USD" and "$0.17" in row["note"]
+    async with httpx.AsyncClient(transport=httpx.MockTransport(
+            lambda _: httpx.Response(200, json={"balanceMicroUsd": None}))) as client:
+        with pytest.raises(ValueError, match="no valid balance"):
+            await collectors._computesdk(client, "test-key")

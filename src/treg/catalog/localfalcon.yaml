@@ -31,7 +31,6 @@ endpoints:
     example_response: examples/localfalcon.google.maps.grid_points.json
     kind: utility
     capability: google.maps.grid_points
-    platform: google
     domain: search
     scope: any_account
     method: GET
@@ -55,7 +54,6 @@ endpoints:
     verified: '2026-11-16'
     example_response: examples/localfalcon.google.serp.maps.places.json
     capability: google.serp.maps
-    platform: google
     domain: search
     scope: any_account
     method: GET
@@ -78,7 +76,6 @@ endpoints:
     verified: '2026-11-16'
     example_response: examples/localfalcon.google.serp.maps.json
     capability: google.serp.maps
-    platform: google
     domain: search
     scope: any_account
     method: GET
@@ -102,7 +99,6 @@ endpoints:
     verified: '2026-11-16'
     example_response: examples/localfalcon.google.maps.rank.json
     capability: google.maps.rank
-    platform: google
     domain: search
     scope: any_account
     method: GET
@@ -127,7 +123,6 @@ endpoints:
     verified: '2026-11-16'
     example_response: examples/localfalcon.google.maps.rank_grid.json
     capability: google.maps.rank_grid
-    platform: google
     domain: search
     scope: any_account
     method: GET
@@ -158,5 +153,6 @@ endpoints:
       fallback: {value: '1.44', note: "The grid 15 price, the largest scan."}
       currency: USD
       unit: call
+      display: {unit: grid point, value: '0.0064'}
       note: "treg's price: $0.0064 per grid point (grid_size squared; one data point per grid point). Local Falcon exposes no per-call meter."
     docs_url: https://docs.localfalcon.com/

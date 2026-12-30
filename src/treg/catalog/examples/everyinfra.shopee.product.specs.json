@@ -1,0 +1,49 @@
+{
+  "platform": "shopee",
+  "action": "product_specs",
+  "results": {
+    "item_id": 123456,
+    "shop_id": 123456,
+    "shop_name": "Example shop name",
+    "url": "https://example.com/item/123456",
+    "country": "sg",
+    "name": "Example name",
+    "description": "Example description",
+    "currency": "SGD",
+    "discount_pct": 24,
+    "in_stock": true,
+    "variations": [
+      {
+        "name": "Example name"
+      }
+    ],
+    "skus": [
+      {
+        "sku_id": "123456",
+        "name": "Example name",
+        "in_stock": true
+      }
+    ],
+    "attributes": [
+      {
+        "name": "Example name"
+      }
+    ],
+    "is_official_shop": false,
+    "free_shipping": false,
+    "shop": {
+      "shop_id": 123456,
+      "shop_name": "Example shop name",
+      "username": "Example username",
+      "url": "https://example.com/item/123456",
+      "country": "sg",
+      "follower_count": 792,
+      "item_count": 102,
+      "rating": 4.85,
+      "rating_scale": 5,
+      "is_official_shop": false,
+      "description": "Example description"
+    },
+    "platform": "shopee"
+  }
+}

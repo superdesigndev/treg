@@ -1,0 +1,27 @@
+{
+  "platform": "shopee",
+  "action": "shop",
+  "count": 20,
+  "pagination": {
+    "page": 1,
+    "has_more": true,
+    "stop_reason": null
+  },
+  "next_page_token": "example-page-token",
+  "results": [
+    {
+      "shop_id": 123456,
+      "item_id": 123456,
+      "name": "Example name",
+      "url": "https://example.com/item/123456",
+      "price": 5650000,
+      "currency": "IDR",
+      "rating": 4.8,
+      "rating_count": 56,
+      "location": "Example location",
+      "is_mall": false,
+      "platform": "shopee",
+      "rating_scale": 5
+    }
+  ]
+}

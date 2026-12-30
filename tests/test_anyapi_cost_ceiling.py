@@ -49,10 +49,8 @@ def test_a_row_ceiling_param_overrides_the_provider_rule(monkeypatch):
     cat = catalog_store.Catalog(
         by_id={
             "demo.one": {"provider": "demo", "cost": {"type": "per_call", "value": 1}},
-            "demo.two": {"provider": "demo", "cost": {
-                "type": "per_call", "value": 1,
-                "ceiling_param": {"in": "query", "name": "cap", "unit": "usd"},
-            }},
+            "demo.two": {"provider": "demo", "cost": {"type": "per_call", "value": 1},
+                         "ceiling_param": {"in": "query", "name": "cap", "unit": "usd"}},
             "other.one": {"provider": "other", "cost": {"type": "per_call", "value": 1}},
         },
         ceiling_params={"demo": {"in": "query", "name": "max_cost_usd", "unit": "usd"}},
@@ -178,7 +176,7 @@ async def test_routed_max_cost_exceeded_is_a_failed_attempt(clients, monkeypatch
             "code": "max_cost_exceeded",
             "error": "max_cost_exceeded: no source serves this request within $0.01; the cheapest is $0.02 per request (no charge)",
         })],
-        "crawl4ai": [(200, {"results": [{"title": "t", "url": "https://example.com", "snippet": "s"}]})],
+        "crawl4ai": [(200, {"rows": [{"title": "t", "url": "https://example.com", "snippet": "s"}]})],
     }, seen))
     before = await _balance(clients)
     response = await clients.post(

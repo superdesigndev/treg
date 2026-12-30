@@ -19,7 +19,9 @@ from . import oauth, oauth_providers
 from .infra import credential_cipher
 from .config import get_settings
 from .infra.upstream import injectors, pathsegment
-from .infra.upstream.ssrf import AddressLookupTimedOut as AddressLookupTimedOut, host_is_public as host_is_public, host_is_public_async as host_is_public_async, safe_webhook_url, url_host_is_public
+from .infra.upstream.ssrf import AddressLookupTimedOut as AddressLookupTimedOut, host_is_public as host_is_public, host_is_public_async as host_is_public_async, pinned_transport as pinned_transport, safe_webhook_url, url_host_is_public
+from .domain.connections.refresh import connection_detail, connection_health, grant_revoked
+from .domain.connections.team_secrets import select_team_secrets
 from .models import Invite, Membership, PendingOAuth, Secret, Tool, User
 from .timeutil import utcnow_naive
 
@@ -45,8 +47,8 @@ def _view(s: Secret) -> dict:
         "name": s.name,
         "owner": s.owner,
         "kind": s.kind,
-        "status": s.health_status,
-        "detail": s.health_detail,
+        "status": connection_health(s),
+        "detail": connection_detail(s),
         "checked_at": s.health_checked_at.isoformat() if s.health_checked_at else None,
         "provider": s.provider,
         "refreshable": refreshable,
@@ -62,7 +64,7 @@ def needs_reconnect(s: Secret) -> bool:
     Nothing in the probe path catches it — the token is valid until it abruptly isn't."""
     if s.kind != "oauth":
         return False
-    return oauth.expiry_state(s.expires_at, oauth.secret_is_refreshable(s)) in ("expiring", "expired")
+    return grant_revoked(s) or oauth.expiry_state(s.expires_at, oauth.secret_is_refreshable(s)) in ("expiring", "expired")
 
 
 async def _probe(tool: Tool, smap: dict[int, Secret], client: httpx.AsyncClient) -> tuple[str, str]:
@@ -73,6 +75,15 @@ async def _probe(tool: Tool, smap: dict[int, Secret], client: httpx.AsyncClient)
     path_values: dict[str, str] = {}
     try:
         for b in tool.bindings:
+            # A platform binding (Google Ads' developer token) has no secret_id: its value is read
+            # from settings, as on a real call.
+            setting = b.get("platform_setting")
+            if setting:
+                raw = get_settings().platform_credential(setting, b.get("account"))
+                if not raw:
+                    return "invalid", f"injection failed: this server has no {setting} configured"
+                injectors.inject(headers, params, b, raw, path_values=path_values)
+                continue
             s = smap.get(b["secret_id"])  # a dangling binding (secret deleted) → skip, don't KeyError
             if s is None:
                 continue
@@ -134,7 +145,7 @@ async def gc_stale_pending_oauth(db: AsyncSession, org_id: int) -> int:
 
 async def run_all(db: AsyncSession, client: httpx.AsyncClient, org_id: int | None = None) -> dict:
     now = utcnow_naive()
-    secret_q, tool_q = select(Secret), select(Tool)
+    secret_q, tool_q = select_team_secrets(), select(Tool)
     if org_id is not None:  # scope the run to one org (the caller's) — no cross-tenant leakage
         secret_q = secret_q.where(Secret.org_id == org_id)
         tool_q = tool_q.where(Tool.org_id == org_id)

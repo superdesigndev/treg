@@ -10,6 +10,8 @@ from pathlib import Path
 
 import yaml
 
+from ...domain.catalog import store as catalog_store
+from ..call import cost
 from . import differ, engine, fixtures, records
 
 _FENCE = re.compile(r"^```replay-declared[ \t]*\r?\n(.*?)^```", re.MULTILINE | re.DOTALL)
@@ -48,6 +50,7 @@ def main(argv: list[str] | None = None) -> int:
     diff.add_argument("--candidate-fingerprints", type=Path)
     diff.add_argument("--report", type=Path, help="also write the report here")
     args = parser.parse_args(argv)
+    catalog_store.configure_table_price(cost.table_price)
 
     if args.command == "fixtures":
         count = records.write(args.out, fixtures.generate())

@@ -20,7 +20,7 @@ from httpx import ASGITransport, AsyncClient
 from sqlmodel import select
 
 from treg import crypto
-from treg.domain.identity import session as sess
+from treg.domain.identity import api_keys, session as sess
 from treg.api import app
 from treg.config import get_settings
 from treg.infra.db import reset_db, session_maker
@@ -189,6 +189,83 @@ async def test_bad_state_rejected(login):
     await c.get(f"/auth/{provider}", follow_redirects=False)
     cb = await c.get(f"/auth/{provider}/callback?code=abc&state=WRONG", follow_redirects=False)
     assert cb.status_code == 400
+    assert not c.cookies.get("treg_session")
+    assert f'href="/auth/{provider}"' in cb.text
+
+
+_X_IPHONE = ("Mozilla/5.0 (iPhone; CPU iPhone OS 27_2_1 like Mac OS X) AppleWebKit/605.1.15 "
+             "(KHTML, like Gecko) Mobile/24B156 Twitter for iPhone/12.55")
+_X_ANDROID = ("Mozilla/5.0 (Linux; Android 17; Pixel 9 Build/CP4A.261205.008.B2; wv) AppleWebKit/537.36 "
+              "(KHTML, like Gecko) Version/4.0 Chrome/159.0.8154.107 Mobile Safari/537.36 "
+              "TwitterAndroid/12.54.3-prod.01")
+
+
+def _query(response) -> dict:
+    return parse_qs(urlsplit(response.headers["location"]).query)
+
+
+@pytest.mark.parametrize("user_agent", [_X_IPHONE, _X_ANDROID])
+@pytest.mark.parametrize("answer", [{"error": "interaction_required"}, {"code": "from-the-first-trip"}])
+async def test_google_login_from_x_finishes_in_the_browser_x_hands_it_to(monkeypatch, user_agent, answer):
+    async with _oauth_client(monkeypatch, "google") as system_browser:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://registry",
+                               headers={"User-Agent": user_agent}) as x_browser:
+            first = _query(await x_browser.get("/auth/google"))
+        assert first["prompt"] == ["none"]
+
+        restarted = await system_browser.get("/auth/google/callback",
+                                             params={"state": first["state"][0], **answer})
+        assert restarted.status_code == 302
+        assert not system_browser.cookies.get("treg_session")
+        second = _query(restarted)
+        assert second["prompt"] == ["select_account"]
+
+        done = await system_browser.get("/auth/google/callback",
+                                        params={"state": second["state"][0], "code": "abc"})
+        assert done.status_code == 302 and done.headers["location"] == "/app"
+        assert (await system_browser.get("/auth/me")).json()["email"] == "guser@example.com"
+
+
+async def test_google_login_from_x_returns_to_the_page_it_started_on(monkeypatch):
+    page = "/web-arena?run=42&mode=blind"
+    async with _oauth_client(monkeypatch, "google") as client:
+        first = _query(await client.get("/auth/google", params={"return_to": page},
+                                        headers={"User-Agent": _X_IPHONE}))
+        client.cookies.clear()
+        second = _query(await client.get("/auth/google/callback", params={
+            "state": first["state"][0], "error": "interaction_required"}))
+        done = await client.get("/auth/google/callback", params={"state": second["state"][0], "code": "abc"})
+        assert done.headers["location"] == page
+
+
+@pytest.mark.parametrize("target", ["https://evil.example/", "//evil.example/", "/app"])
+async def test_a_forged_handoff_cannot_choose_where_the_login_lands(monkeypatch, target):
+    async with _oauth_client(monkeypatch, "google") as client:
+        second = _query(await client.get("/auth/google/callback", params={"state": f"handoff.{target}"}))
+        done = await client.get("/auth/google/callback", params={"state": second["state"][0], "code": "abc"})
+        assert done.headers["location"] == "/app"
+
+
+async def test_google_login_restarts_once_when_the_browser_keeps_no_cookies(monkeypatch):
+    async with _oauth_client(monkeypatch, "google") as client:
+        first = _query(await client.get("/auth/google", headers={"User-Agent": _X_IPHONE}))
+        second = _query(await client.get("/auth/google/callback", params={
+            "state": first["state"][0], "error": "interaction_required"}))
+        client.cookies.clear()
+        stopped = await client.get("/auth/google/callback",
+                                   params={"state": second["state"][0], "code": "abc"})
+        assert stopped.status_code == 400
+        assert 'href="/auth/google"' in stopped.text
+
+
+async def test_terminal_login_opened_in_x_keeps_its_pairing(monkeypatch):
+    async with _oauth_client(monkeypatch, "google") as client:
+        started = (await client.post("/auth/cli/start")).json()
+        begun = _query(await client.get("/auth/google", params={"cli": started["login_id"]},
+                                        headers={"User-Agent": _X_IPHONE}))
+        assert begun["prompt"] == ["select_account"]
+        done = await client.get("/auth/google/callback", params={"state": begun["state"][0], "code": "abc"})
+        assert done.headers["location"] == f"/login?cli={started['login_id']}"
 
 
 async def test_configured_alias_keeps_social_login_on_its_own_origin(login, monkeypatch):
@@ -254,7 +331,9 @@ async def test_cli_social_callback_storage_failure_uses_the_browser_error_page(l
 
 
 async def test_no_session_no_token_is_401(gc):
-    assert (await gc.get("/auth/me")).status_code == 401
+    for headers in ({}, {"X-Treg-Token": "unknown"}, {"Cookie": f"treg_session={sess.make_session(1, ttl=-1)}"}):
+        refused = await gc.get("/auth/me", headers=headers)
+        assert refused.status_code == 401 and refused.json() == {"detail": "no session"}
     assert (await gc.get("/tools")).status_code == 401
 
 
@@ -298,14 +377,11 @@ async def test_browser_session_securely_exchanges_for_the_selected_default(gc):
     assert (await gc.get("/tools", headers={"X-Treg-Token": token})).status_code == 200
 
 
-async def test_session_superadmin_reaches_admin(gc):
+async def test_a_superadmin_users_session_and_token_never_reach_admin(gc):
     uid, _, _ = await _seed(email="root@x.dev", superadmin=True)
     gc.cookies.set("treg_session", sess.make_session(uid))
-    assert (await gc.get("/admin/stats")).status_code == 200
-    # a non-superadmin session is refused
-    uid2, _, _ = await _seed(email="plain@x.dev", superadmin=False)
-    gc.cookies.set("treg_session", sess.make_session(uid2))
-    assert (await gc.get("/admin/stats")).status_code == 403
+    assert (await gc.get("/admin/stats")).status_code == 401
+    assert (await gc.get("/admin/stats", headers={"X-Treg-Token": "tok-root@x.dev"})).status_code == 403
 
 
 async def test_cli_token_without_a_team_mints_a_restricted_bootstrap(clients):
@@ -320,6 +396,7 @@ async def test_cli_token_without_a_team_mints_a_restricted_bootstrap(clients):
     # Supplying a team header cannot turn this onboarding token into a team credential.
     ok = await clients.get("/tools", headers={"X-Treg-Token": tok, "X-Treg-Org": slug})
     assert ok.status_code == 403 and "temporary login token" in ok.json()["detail"]
+    assert "`treg login`" in ok.json()["detail"]
     exchange = await clients.get(
         "/auth/cli-token", headers={"X-Treg-Token": tok, "X-Treg-Org": slug},
     )
@@ -355,6 +432,32 @@ async def test_cli_token_bakes_the_active_org_and_works_as_a_BARE_bearer(clients
     )
 
 
+async def test_team_key_with_its_own_team_header_reads_the_team_by_slug_once(clients):
+    """A team-scoped key that also sends its own team as X-Treg-Org names one team twice; the
+    request resolves it with one read of the team row, not one per mention."""
+    from sqlalchemy import event
+
+    from treg.infra.db import _engine
+
+    slug = (await clients.get("/orgs")).json()[0]["slug"]
+    baked = (await clients.get("/auth/cli-token", headers={"X-Treg-Org": slug})).json()["token"]
+    slug_reads = []
+
+    def capture(conn, cursor, statement, parameters, context, executemany):
+        flat = " ".join(statement.split())
+        if " FROM org WHERE org.slug = " in flat:
+            slug_reads.append(flat)
+
+    engine = _engine.sync_engine
+    event.listen(engine, "before_cursor_execute", capture)
+    try:
+        ok = await clients.get("/tools", headers={"X-Treg-Token": baked, "X-Treg-Org": slug})
+    finally:
+        event.remove(engine, "before_cursor_execute", capture)
+    assert ok.status_code == 200, ok.text
+    assert len(slug_reads) == 1
+
+
 async def test_orgs_marks_the_team_pinned_tokens_org_active(gc):
     """GET /orgs must mark active the org baked into a team-pinned identity token — that flag is how
     `treg login --token` lands on the right team. Before this, no org was marked active for such a
@@ -369,14 +472,17 @@ async def test_orgs_marks_the_team_pinned_tokens_org_active(gc):
         s.add(second)
         await s.flush()
         s.add(Membership(user_id=u.id, org_id=first.id, role="owner", token_hash=crypto.hash_token("t1")))
-        s.add(Membership(user_id=u.id, org_id=second.id, role="owner", token_hash=crypto.hash_token("t2")))
+        membership = Membership(user_id=u.id, org_id=second.id, role="owner", token_hash=crypto.hash_token("t2"))
+        s.add(membership)
+        await s.flush()
+        default = await api_keys.ensure_default_key(s, membership, u)
         await s.commit()
         uid = u.id
-    pinned = sess.make_identity(uid, org="second-team")
+    pinned = sess.make_identity(uid, org="second-team", key_generation=default.default_generation)
     r = await gc.get("/orgs", headers={"X-Treg-Token": pinned})
     assert r.status_code == 200, r.text
     assert [o["slug"] for o in r.json() if o["active"]] == ["second-team"], r.json()
-    # X-Treg-Org still wins over the claim — the same precedence require_member applies
+    # An unscoped key can still select the active entry in the switcher.
     r = await gc.get("/orgs", headers={"X-Treg-Token": pinned, "X-Treg-Org": "first-team"})
     assert [o["slug"] for o in r.json() if o["active"]] == ["first-team"], r.json()
 
@@ -509,6 +615,21 @@ async def test_a_new_social_address_passes_the_check_with_credit(login, social_w
     assert finished.headers["location"] == "/app"
     assert balance == get_settings().promo_grant_micro > 0
     assert [f["response"] for f in social_widget["forms"]] == ["real-token"]
+
+
+async def test_oauth_signups_stamp_person_email_in_posthog(login, posthog_events):
+    provider, client = login
+    r = await _through_provider(client, provider)
+    assert r.status_code == 302
+    signups = await posthog_events("signup_completed")
+    assert len(signups) == 1
+    expected = _EMAILS[provider]
+    assert signups[0]["distinct_id"] == expected
+    props = signups[0]["properties"]
+    assert props["signup_method"] == provider
+    assert props["$process_person_profile"] is True
+    assert props["$geoip_disable"] is True
+    assert props["$set"] == {"email": expected}
 
 
 @pytest.mark.parametrize("token,answer", [

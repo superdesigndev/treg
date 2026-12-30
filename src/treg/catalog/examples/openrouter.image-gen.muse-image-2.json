@@ -1,0 +1,33 @@
+{
+  "created": 1797847660,
+  "data": [
+    {
+      "url": "https://storage.googleapis.com/openrouter-generated-media-us/v1/example.webp",
+      "media_type": "image/webp"
+    },
+    {
+      "url": "https://storage.googleapis.com/openrouter-generated-media-us/v1/example-2.webp",
+      "media_type": "image/webp"
+    }
+  ],
+  "expires_at": 1797934061,
+  "usage": {
+    "prompt_tokens": 19,
+    "completion_tokens": 7802,
+    "total_tokens": 7821,
+    "cost": 0.02,
+    "is_byok": false,
+    "prompt_tokens_details": {
+      "cached_tokens": 0
+    },
+    "cost_details": {
+      "upstream_inference_cost": 0.02,
+      "upstream_inference_prompt_cost": 0,
+      "upstream_inference_completions_cost": 0.02
+    },
+    "completion_tokens_details": {
+      "reasoning_tokens": 0,
+      "image_tokens": 7802
+    }
+  }
+}

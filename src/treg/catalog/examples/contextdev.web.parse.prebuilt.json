@@ -1,0 +1,19 @@
+{
+  "url": "https://example.com/",
+  "key_metadata": {
+    "credits_consumed": 1
+  },
+  "parsed": {
+    "requested": true,
+    "success": true,
+    "data": {
+      "links": [
+        {
+          "url": "https://iana.org/help/example-domains",
+          "text": "Learn more"
+        }
+      ]
+    },
+    "type": "links"
+  }
+}

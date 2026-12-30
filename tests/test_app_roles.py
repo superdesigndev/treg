@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import gc
 import json
 from pathlib import Path
 
@@ -9,13 +10,12 @@ import pytest
 from fastapi.routing import APIRoute
 from starlette.routing import Mount
 
-from treg import api
+from treg import api, bootstrap
 from treg.bootstrap import create_app
 
 
 _SNAPSHOT = Path(__file__).parent / "snapshots" / "routes.json"
 _CALL_ROUTE = "DELETE,GET,HEAD,OPTIONS,PATCH,POST,PUT /call/{rest:path}"
-_CATALOG_CALL_ROUTE = "DELETE,GET,HEAD,OPTIONS,PATCH,POST,PUT /catalog/call/{rest:path}"
 _TABLE_ROUTE = "DELETE,GET,HEAD,OPTIONS,PATCH,POST,PUT /table/{rest:path}"
 _TASK_ROUTES = ("POST /tasks/{call_id}", "GET,HEAD /tasks/{call_id}")
 
@@ -35,7 +35,6 @@ _ALL_ROUTES = _all_routes()
 # MCP is calling traffic: the dataplane owns its mount and its RFC 9728 resource metadata.
 _DATAPLANE_ONLY = (
     _CALL_ROUTE,
-    _CATALOG_CALL_ROUTE,
     _TABLE_ROUTE,
     *_TASK_ROUTES,
     "GET,HEAD /agentpay/credit",
@@ -43,7 +42,6 @@ _DATAPLANE_ONLY = (
     "GET,HEAD /.well-known/oauth-protected-resource/mcp/",
     "GET,HEAD /.well-known/oauth-protected-resource/mcp/v2",
     "GET,HEAD /.well-known/oauth-protected-resource/mcp/v2/",
-    "MOUNT /mcp/v2",
     "MOUNT /mcp",
 )
 _DATAPLANE_ROUTES = [route for route in _ALL_ROUTES if route in _DATAPLANE_ONLY]
@@ -117,3 +115,15 @@ def test_factory_routes_bind_dependency_overrides_to_the_created_app():
 def test_unknown_role_is_refused():
     with pytest.raises(ValueError, match="unknown app role"):
         create_app("worker")
+
+
+async def test_only_the_outer_lifespan_freezes_the_startup_heap(clients):
+    app = create_app("control")
+    before = gc.get_freeze_count()
+    async with app.router.lifespan_context(app):
+        assert gc.get_freeze_count() > before
+        request = []
+        with bootstrap.frozen_startup_heap():
+            assert any(obj is request for obj in gc.get_objects())
+        assert gc.get_freeze_count() > before
+    assert gc.get_freeze_count() == 0

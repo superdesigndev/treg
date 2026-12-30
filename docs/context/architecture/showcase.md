@@ -13,6 +13,7 @@ sources:
   - src/treg/alembic/versions/0076_showcase_and_avatars.py
   - src/treg/web/showcase.html
   - tests/test_showcase_leaderboard.py
+  - tests/test_showcase_history.py
   - tests/test_images.py
 related:
   - interface/seo.md
@@ -23,7 +24,10 @@ related:
 
 `/showcase` has an editorial gallery written in the page itself ([seo](../interface/seo.md)) and a
 database-driven leaderboard: teams apply, staff review, people upvote, and approved apps show activity
-badges their makers agreed to. Writer ownership is in AGENTS.md. Every showcase route, like the page,
+badges their makers agreed to. `application/showcase.py` is the only writer of `ShowcaseApp`,
+`ShowcaseAppEvent`, `ShowcaseAppKey`, `ShowcaseWeek`, `ShowcaseCursor` and `ShowcaseVote` (team
+deletion removes them with the team, as it does every team's rows), and `application/images.py` the
+only writer of `user.avatar_key` and `org.avatar_key`. Every showcase route, like the page,
 404s on a self-hosted registry.
 
 ## Applying and review
@@ -61,6 +65,13 @@ committed is not skipped. Sources take turns a batch at a time so a busy one nev
 Do not replace this with a per-week query: the `(org_id, created_at)` index does not hold provider or
 tool, so a busy team's week reads a very large number of table rows. Approval counts nothing; an app
 joins the activity boards after the next run, so schedule the command frequently. Upvotes are live.
+
+Where old calls are kept in ClickHouse ([old calls](old-calls.md)), a source without a cursor first gets the calls
+of the window made before the line from there, summed per day, and its cursor in the same transaction.
+They end before the lowest id that the team made at or after the line; every call after the last of them comes from
+`callrecord` as above, also one with an earlier time. When old calls cannot be read, the source gets no cursor and
+waits for the next run (`without_history` in the output), since a start without its history would keep the gap.
+Give the job `TREG_OLD_CALLS_*` before `callrecord` goes back less than the window. Rows already stored are not rebuilt.
 
 ## What leaves the server
 

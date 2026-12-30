@@ -11,7 +11,7 @@ import re
 from collections.abc import Mapping
 
 TYPES = ("string", "integer", "number", "boolean", "array", "object")
-FORMATS = ("url", "email")
+FORMATS = ("url", "email", "date")
 # The range keys each type reads; any other range key on a spec is a validator error.
 RANGES = {"integer": ("min", "max"), "number": ("min", "max"), "string": ("minLength", "maxLength"),
           "array": ("minItems", "maxItems")}
@@ -23,6 +23,18 @@ _ENUM_LISTED = 10
 _DIGITS_MAX = 1000
 _NAMES = {"string": "a string", "integer": "a whole number", "number": "a number",
           "boolean": "true or false", "array": "an array", "object": "a JSON object"}
+
+
+def body_fields(declared: object) -> tuple[dict, dict | None]:
+    """(field specs, the whole-body spec): a body declared field by field, as an object with
+    `properties`, or as one spec for the whole document."""
+    if not isinstance(declared, dict) or not declared:
+        return {}, None
+    if isinstance(declared.get("properties"), dict):
+        return declared["properties"], None
+    if all(isinstance(spec, dict) for spec in declared.values()):
+        return declared, None
+    return {}, declared
 
 
 def types_of(spec: Mapping | None) -> tuple[str, ...]:
@@ -37,6 +49,11 @@ def types_of(spec: Mapping | None) -> tuple[str, ...]:
 
 def takes_list(spec: Mapping | None) -> bool:
     return "array" in types_of(spec)
+
+
+def list_only(spec: Mapping | None) -> bool:
+    """A field that is always a list: one that also takes a single value reads `[x]` as `x`."""
+    return types_of(spec) == ("array",)
 
 
 def sent(value: object) -> bool:
@@ -61,7 +78,7 @@ def wire(value: object) -> str:
     return str(value)
 
 
-def _read(kind: str, value: object, text: bool) -> tuple[bool, object]:
+def read_as(kind: str, value: object, text: bool) -> tuple[bool, object]:
     """(fits, the value as that type). `text` reads a query, path or form string by the type."""
     if text and isinstance(value, str):
         if kind == "string":
@@ -117,11 +134,12 @@ def _in_enum(spec: Mapping, value: object, raw: object) -> bool:
                or (scalar and isinstance(e, str) and e == wire(value)) for e in spec["enum"])
 
 
-def _enum_reason(spec: Mapping) -> str:
-    entries = spec["enum"]
-    if len(entries) <= _ENUM_LISTED:
-        return "must be one of " + ", ".join(wire(e) for e in entries)
-    return "must be one of the declared values"
+def enum_reason(entries: list, *, examples: bool = True) -> str:
+    """Name only catalog values, keeping long lists out of refusal messages."""
+    if len(entries) > _ENUM_LISTED:
+        sample = ", e.g. " + ", ".join(wire(e) for e in entries[:5]) if examples else ""
+        return "must be one of the declared values" + sample
+    return "must be one of " + ", ".join(wire(e) for e in entries)
 
 
 def _range_reason(kind: str, spec: Mapping, value: object) -> str | None:
@@ -153,7 +171,8 @@ def refusal(spec: Mapping | None, value: object, *, text: bool = False) -> str |
     return found[1] if found else None
 
 
-def check(spec: Mapping | None, value: object, *, text: bool = False) -> tuple[str, str] | None:
+def check(spec: Mapping | None, value: object, *, text: bool = False,
+          enum_examples: bool = False) -> tuple[str, str] | None:
     """None when `value` meets `spec`, else (rule, reason): the rule broken (`type`, `repeat`,
     `enum`, `range`, `length`, `array_length`, or `items:<rule>`) and why, in words that name the
     declared rule and never the value. A null or empty value is not sent and meets an optional
@@ -177,16 +196,17 @@ def check(spec: Mapping | None, value: object, *, text: bool = False) -> tuple[s
         kind, read = "array", value
     else:
         for kind in kinds:
-            fits, read = _read(kind, value, text)
+            fits, read = read_as(kind, value, text)
             if fits:
                 break
         else:
             return "type", "must be " + " or ".join(_NAMES.get(k, k) for k in kinds)
     if spec.get("enum") is not None and read is not None and not _in_enum(spec, read, value):
-        return "enum", _enum_reason(spec)
+        return "enum", enum_reason(spec["enum"], examples=enum_examples)
     if kind == "array" and isinstance(spec.get("items"), Mapping):
         for index, item in enumerate(read if isinstance(read, list) else ()):
-            if sent(item) and (inner := check({**spec["items"], "required": False}, item, text=repeated)):
+            if sent(item) and (inner := check({**spec["items"], "required": False}, item, text=repeated,
+                                             enum_examples=enum_examples)):
                 return f"items:{inner[0]}", f"item {index} {inner[1]}"
     reason = _range_reason(kind, spec, read)
     return ({"string": "length", "array": "array_length"}.get(kind, "range"), reason) if reason else None
@@ -199,13 +219,13 @@ _BOUNDS = {"min": ("integer", "number"), "max": ("integer", "number"), "minLengt
 def holds(kind: str, entry: object) -> bool:
     """A value the catalog writes (an enum entry, a pinned value) is a value of the type as
     written, with no reading of a string."""
-    return _read(kind, entry, False)[0] and not (kind != "string" and isinstance(entry, str))
+    return read_as(kind, entry, False)[0] and not (kind != "string" and isinstance(entry, str))
 
 
 def declaration_errors(spec: object, at: str) -> list[str]:
     """Why a parameter declaration is outside the one vocabulary, nested properties and items
     included: a type word or a list of them, `items` on an array, range keys of its type, a
-    `format` on a string, and enum entries its type can hold."""
+    `format` on a string, `linkedin: true` on a string, and enum entries its type can hold."""
     if not isinstance(spec, Mapping):
         return [f"{at}: a parameter spec is a mapping"]
     errors: list[str] = []
@@ -238,6 +258,8 @@ def declaration_errors(spec: object, at: str) -> list[str]:
             errors.append(f"{at}: {low} is above {high}")
     if "format" in spec and (spec["format"] not in FORMATS or "string" not in kinds):
         errors.append(f"{at}: format is one of {', '.join(FORMATS)}, on a string")
+    if "linkedin" in spec and (spec["linkedin"] is not True or "string" not in kinds):
+        errors.append(f"{at}: linkedin is true, on a string")
     entries = spec.get("enum")
     if entries is not None:
         if not isinstance(entries, list) or not entries:

@@ -1,0 +1,8 @@
+{
+  "success": true,
+  "markdown": "```json\n{\"title\":\"Catalog example\"}\n```",
+  "type": "json",
+  "key_metadata": {
+    "credits_consumed": 1
+  }
+}

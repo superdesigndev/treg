@@ -1,5 +1,5 @@
 {
- "version": 28,
+ "version": 31,
  "providers": [
   {
    "provider": "Google Ads",
@@ -666,6 +666,65 @@
    }
   },
   {
+   "provider": "EveryInfra",
+   "tokens": [
+    "EVERYINFRA"
+   ],
+   "base_url": "https://api.everyinfra.com",
+   "auth": {
+    "shape": "bearer"
+   },
+   "probe": "api/v1/account"
+  },
+  {
+   "provider": "Virlo",
+   "tokens": [
+    "VIRLOAI",
+    "VIRLO"
+   ],
+   "base_url": "https://api.virlo.ai/v1",
+   "auth": {
+    "shape": "bearer"
+   },
+   "probe": "account/balance"
+  },
+  {
+   "provider": "Unlimited Scrapers",
+   "tokens": [
+    "UNLIMITEDSCRAPERS"
+   ],
+   "base_url": "https://api.unlimitedscrapers.com/v1",
+   "auth": {
+    "shape": "api_key_header",
+    "header": "x-api-key"
+   },
+   "probe": "usage?days=1"
+  },
+  {
+   "provider": "Taste Labs",
+   "tokens": [
+    "TASTELABS",
+    "TASTE"
+   ],
+   "base_url": "https://api.tastelabs.com/v2",
+   "auth": {
+    "shape": "api_key_header",
+    "header": "X-API-Key"
+   },
+   "probe": "account"
+  },
+  {
+   "provider": "ComputeSDK",
+   "tokens": [
+    "COMPUTESDK"
+   ],
+   "base_url": "https://platform.computesdk.com",
+   "auth": {
+    "shape": "bearer"
+   },
+   "probe": "api/v1/billing/balance"
+  },
+  {
    "provider": "Fetchin",
    "tokens": [
     "FETCHINIO"
@@ -676,6 +735,19 @@
     "header": "X-API-Key"
    },
    "probe": "api/v1/subscription"
+  },
+  {
+   "provider": "Airscale",
+   "tokens": [
+    "AIRSCALE"
+   ],
+   "base_url": "https://api.airscale.io/v1",
+   "auth": {
+    "shape": "bearer"
+   },
+   "required_headers": {
+    "User-Agent": "treg/1.0 (+https://treg.to)"
+   }
   },
   {
    "provider": "OrbiSearch",
@@ -1197,6 +1269,17 @@
     "shape": "api_key_header",
     "header": "X-API-KEY"
    }
+  },
+  {
+   "provider": "SearchApi",
+   "tokens": [
+    "SEARCHAPI"
+   ],
+   "base_url": "https://www.searchapi.io/api/v1",
+   "auth": {
+    "shape": "bearer"
+   },
+   "probe": "me"
   },
   {
    "provider": "SerpAPI",

@@ -150,10 +150,16 @@ def _elapsed(text: str) -> str:
     return re.sub(r"call id [0-9a-f]{32}", "call id <id>", text)
 
 
-def _assert_same(py, go):
+def _until_stopped(text: str) -> str:
+    """How many polls fit before a timeout or Ctrl-C depends on the machine's load, so a run of the
+    same progress line counts as one."""
+    return re.sub(r"(?m)^(async task slow: processing \(Ns elapsed\)\n)\1+", r"\1", _elapsed(text))
+
+
+def _assert_same(py, go, shown=_elapsed):
     assert py.code == go.code, (py, go)
     assert same_stdout(py, go), (py.out, go.out)
-    assert _elapsed(py.err) == _elapsed(go.err), (py.err, go.err)
+    assert shown(py.err) == shown(go.err), (py.err, go.err)
 
 
 EXPECTED_CODES = {"ok": 0, "odd": 0, "unicode": 0, "fail": 2, "billed": 2, "fetched": 0, "nofile": 1,
@@ -171,7 +177,7 @@ def test_await_output(registry, tmp_path, go_bin, name, json_flag):
     live, team = registry
     py = run(PYTHON_CLI + _argv(name, json_flag), home=_home(tmp_path, "py", live, team))
     go = run([str(go_bin)] + _argv(name, json_flag), home=_home(tmp_path, "go", live, team))
-    _assert_same(py, go)
+    _assert_same(py, go, _until_stopped if name == "slow" else _elapsed)
     assert go.code == EXPECTED_CODES[name], go
 
 
@@ -203,7 +209,7 @@ def test_ctrl_c_leaves_the_task_recoverable(registry, tmp_path, go_bin):
     py = _interrupted(PYTHON_CLI + argv, _home(tmp_path, "py", live, team))
     go = _interrupted([str(go_bin)] + argv, _home(tmp_path, "go", live, team))
     assert py[0] == go[0] == 3
-    assert _elapsed(py[1]) == _elapsed(go[1])
+    assert _until_stopped(py[1]) == _until_stopped(go[1])
     assert "waiting interrupted; the upstream task is still recoverable\nresume: " \
            "treg call replicate.predictions.get -p id=slow\n" in go[1]
 
@@ -289,9 +295,28 @@ def test_a_routed_pending_answer_is_followed_to_its_end(fake, tmp_path, go_bin):
     assert py.code == 1 and "does not contain the async task id" in py.err
 
 
+def test_a_settled_submission_is_shown_as_charged(fake, tmp_path, go_bin):
+    """The provider started no job: both CLIs print its answer, and its cost as a charge."""
+    descriptor = json.dumps(json.loads(ASYNC) | {"answered_on_submission": {"path": "state", "in": ["skipped"]}})
+    body = b'{"id":"t1","state":"skipped"}'
+    fake.route("/call/x.submit", Canned(200, {"X-Treg-Async": descriptor, "X-Treg-Call-Id": "c1",
+                                              "X-Treg-Cost-Micro": "26000"}, body))
+    fake.route("/tasks/c1", _task("succeeded", task_id=None, task_shown=None, resume=None, status="skipped",
+                                  status_shown="skipped", response={"source": "submission", "http_status": None,
+                                  "content_type": None, "body": body.decode(), "call_id": "c1", "cost_micro": None}))
+    go = _go_alone(fake, tmp_path, go_bin, ["call", "x.submit", "--await"])
+    home = tmp_path / "py"
+    write_config(home, base_url=fake.url, token="tok-1", active_org="acme", email="a@b.c", identity=False)
+    py = run(PYTHON_CLI + ["call", "x.submit", "--await"], home=home)
+    for ran in (go, py):
+        assert ran.code == 0 and ran.out.strip() == body, ran
+        assert ran.err.splitlines() == ["async task charged: $0.026"]
+
+
 def test_the_registry_overloaded_is_retried_then_recoverable(fake, tmp_path, go_bin):
     fake.route("/call/x.submit", Canned(200, {"X-Treg-Async": ASYNC, "X-Treg-Call-Id": "c1",
-                                              "X-Treg-Cost-Micro": "250000"}, b'{"id":"t1"}'))
+                                              "X-Treg-Cost-Micro": "250000",
+                                              "X-Treg-Reserved-Micro": "250000"}, b'{"id":"t1"}'))
     busy = Canned(503, {}, b'{"treg_saturated":true}')
     fake.route("/tasks/c1", _task("pending"), busy, busy, busy, busy, busy)
     go = _go_alone(fake, tmp_path, go_bin, ["call", "x.submit", "--await"])

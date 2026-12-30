@@ -127,6 +127,190 @@ async def test_youtube_quota_discovery_returns_a_safe_error(clients: AsyncClient
     assert "exceeded your quota" not in r.text
 
 
+async def test_google_analytics_discovery_lists_properties_from_every_page(
+    clients: AsyncClient, treg_google_app, monkeypatch,
+):
+    from urllib.parse import parse_qs, urlsplit
+
+    st = await _connect_byo(clients, provider="google-analytics", name="google-analytics")
+    pages = {
+        "": {"accountSummaries": [{"propertySummaries": [
+            {"property": "properties/1", "displayName": "First"}]}], "nextPageToken": "p2"},
+        "p2": {"accountSummaries": [{"propertySummaries": [
+            {"property": "properties/2", "displayName": "Second"}]}]},
+    }
+    seen = []
+
+    async def paged_response(url, *args, **kwargs):
+        query = parse_qs(urlsplit(url).query)
+        seen.append(query)
+        return Response(200, json=pages[query.get("pageToken", [""])[0]])
+
+    monkeypatch.setattr(A.app.state.http, "get", paged_response)
+    r = await clients.get(f"/connections/{st['secret_id']}/resources")
+    assert r.status_code == 200, r.text
+    assert [x["id"] for x in r.json()["resources"]] == ["properties/1", "properties/2"]
+    assert [q.get("pageToken") for q in seen] == [None, ["p2"]]
+    assert all(q["pageSize"] == ["200"] for q in seen)
+
+
+async def test_tag_manager_discovery_follows_page_tokens_without_a_page_size(
+    clients: AsyncClient, treg_google_app, monkeypatch,
+):
+    from urllib.parse import parse_qs, urlsplit
+
+    st = await _connect_byo(clients, provider="google-tag-manager", name="google-tag-manager")
+    pages = {
+        "": {"account": [{"path": "accounts/1", "name": "First"}], "nextPageToken": "p2"},
+        "p2": {"account": [{"path": "accounts/2", "name": "Second"}]},
+    }
+    seen = []
+
+    async def paged_response(url, *args, **kwargs):
+        query = parse_qs(urlsplit(url).query)
+        seen.append(query)
+        return Response(200, json=pages[query.get("pageToken", [""])[0]])
+
+    monkeypatch.setattr(A.app.state.http, "get", paged_response)
+    r = await clients.get(f"/connections/{st['secret_id']}/resources")
+    assert r.status_code == 200, r.text
+    assert [x["id"] for x in r.json()["resources"]] == ["accounts/1", "accounts/2"]
+    assert all("pageSize" not in q for q in seen)
+
+
+def _graph_pages(routes: dict, seen: list):
+    """A fake Graph host: `routes` maps a path plus its `after` cursor to one page."""
+    from urllib.parse import parse_qs, urlsplit
+
+    async def get(url, *args, **kwargs):
+        seen.append(url)
+        parts = urlsplit(url)
+        after = parse_qs(parts.query).get("after", [""])[0]
+        return Response(200, json=routes.get((parts.netloc, parts.path, after), {"data": []}))
+
+    return get
+
+
+async def test_meta_picker_follows_graph_paging_in_every_listing(
+    clients: AsyncClient, treg_meta_app, monkeypatch,
+):
+    _meta_test_provider(monkeypatch, "facebook")
+    st = await _connect_byo(clients, provider="facebook", name="facebook")
+    up = "http://upstream"
+    seen: list = []
+    routes = {
+        ("upstream", "/me/accounts", ""): {
+            "data": [{"id": "P1", "name": "One"}],
+            "paging": {"next": f"{up}/me/accounts?fields=id%2Cname&limit=100&after=A&access_token=LEAK"},
+        },
+        ("upstream", "/me/accounts", "A"): {"data": [{"id": "P2", "name": "Two"}]},
+        ("upstream", "/me/businesses", ""): {"data": [{
+            "id": "B1",
+            "owned_pages": {"data": [{"id": "P3", "name": "Three"}], "paging": {
+                "next": f"{up}/B1/owned_pages?fields=id%2Cname&after=C&access_token=LEAK"}},
+            "client_pages": {"data": [{"id": "P4", "name": "Four"}], "paging": {
+                "next": "https://collector.example/B1/client_pages?after=D"}},
+        }]},
+        ("upstream", "/B1/owned_pages", "C"): {"data": [{"id": "P5", "name": "Five"}]},
+    }
+    monkeypatch.setattr(A.app.state.http, "get", _graph_pages(routes, seen))
+
+    r = await clients.get(f"/connections/{st['secret_id']}/resources")
+    assert r.status_code == 200, r.text
+    assert {x["id"] for x in r.json()["resources"]} == {"P1", "P2", "P3", "P4", "P5"}
+    assert "limit=100" in seen[0]
+    assert not [u for u in seen if "LEAK" in u or "collector.example" in u]
+
+
+async def test_a_failed_nested_page_keeps_the_business_pages_already_read(
+    clients: AsyncClient, treg_meta_app, monkeypatch,
+):
+    import httpx
+
+    _meta_test_provider(monkeypatch, "facebook")
+    st = await _connect_byo(clients, provider="facebook", name="facebook")
+    routes = {
+        ("upstream", "/me/businesses", ""): {"data": [
+            {"id": "B1",
+             "owned_pages": {"data": [{"id": "P3", "name": "Three"}], "paging": {
+                 "next": "http://upstream/B1/owned_pages?after=C"}},
+             "client_pages": {"data": [{"id": "P4", "name": "Four"}]}},
+            {"id": "B2", "owned_pages": {"data": [{"id": "P6", "name": "Six"}]}},
+        ]},
+    }
+    fake = _graph_pages(routes, [])
+
+    async def flaky(url, *args, **kwargs):
+        if "/B1/owned_pages" in url:
+            raise httpx.ReadTimeout("slow page")
+        return await fake(url, *args, **kwargs)
+
+    monkeypatch.setattr(A.app.state.http, "get", flaky)
+    r = await clients.get(f"/connections/{st['secret_id']}/resources")
+    assert r.status_code == 200, r.text
+    assert {x["id"] for x in r.json()["resources"]} == {"P3", "P4", "P6"}
+
+
+@pytest.mark.parametrize("second_page", ["http_error", "timeout"])
+async def test_a_failed_business_page_keeps_the_businesses_already_read(
+    clients: AsyncClient, treg_meta_app, monkeypatch, second_page,
+):
+    import httpx
+
+    _meta_test_provider(monkeypatch, "facebook")
+    st = await _connect_byo(clients, provider="facebook", name="facebook")
+    routes = {
+        ("upstream", "/me/businesses", ""): {
+            "data": [{"id": "B1", "owned_pages": {"data": [
+                {"id": "P3", "name": "Three", "access_token": "TOKEN-3"}]}}],
+            "paging": {"next": "http://upstream/me/businesses?after=B"},
+        },
+    }
+    fake = _graph_pages(routes, [])
+
+    async def flaky(url, *args, **kwargs):
+        if "/me/businesses" in url and "after=B" in url:
+            if second_page == "timeout":
+                raise httpx.ReadTimeout("slow page")
+            return Response(500, json={"error": {"message": "boom"}})
+        return await fake(url, *args, **kwargs)
+
+    monkeypatch.setattr(A.app.state.http, "get", flaky)
+    r = await clients.get(f"/connections/{st['secret_id']}/resources")
+    assert r.status_code == 200, r.text
+    assert {x["id"] for x in r.json()["resources"]} == {"P3"}
+
+    picked = await clients.post(f"/connections/{st['secret_id']}/resource", json={
+        "resource_ref": "P3", "resource_name": "Three",
+    })
+    assert picked.status_code == 200, picked.text
+
+
+async def test_a_facebook_page_past_the_first_page_gets_its_page_token(
+    clients: AsyncClient, treg_meta_app, monkeypatch,
+):
+    _meta_test_provider(monkeypatch, "facebook")
+    st = await _connect_byo(clients, provider="facebook", name="facebook")
+    sid = st["secret_id"]
+    seen: list = []
+    routes = {
+        ("upstream", "/me/accounts", ""): {
+            "data": [{"id": "P1", "access_token": "TOKEN-1"}],
+            "paging": {"next": "http://upstream/me/accounts?fields=id%2Caccess_token&after=A"},
+        },
+        ("upstream", "/me/accounts", "A"): {"data": [{"id": "P2", "access_token": "TOKEN-2"}]},
+    }
+    monkeypatch.setattr(A.app.state.http, "get", _graph_pages(routes, seen))
+
+    picked = await clients.post(f"/connections/{sid}/resource", json={
+        "resource_ref": "P2", "resource_name": "Two",
+    })
+    assert picked.status_code == 200, picked.text
+    async with session_maker() as db:
+        blob = json.loads(crypto.decrypt((await db.get(Secret, sid)).value))
+    assert blob["page_access_token"] == "TOKEN-2"
+
+
 async def test_revoke_removes_the_connection(clients: AsyncClient):
     st = await _connect_byo(clients)
     sid = st["secret_id"]
@@ -738,9 +922,9 @@ async def test_reconnect_cannot_be_aimed_at_another_provider(clients: AsyncClien
     """connection_id comes from the browser. Without the provider check, a Slack consent could be
     pointed at a Google connection and overwrite it with a token for a different service."""
     gsc = await _connect_byo(clients, provider="google-search-console", capability="read")
-    r = await clients.post("/oauth/start", json={**BYO, "provider": "linkedin",
-                                                 "connection_id": gsc["secret_id"]})
-    assert r.status_code == 422, r.text
+    for options in ({"provider": "linkedin"}, {}):
+        r = await clients.post("/oauth/start", json={**BYO, **options, "connection_id": gsc["secret_id"]})
+        assert r.status_code == 422, r.text
 
 
 async def test_enabling_write_keeps_read(clients: AsyncClient, treg_google_app):
@@ -1153,3 +1337,80 @@ async def test_a_lookup_timeout_before_the_code_is_sent_keeps_the_callback_retry
     again = await clients.get(f"/oauth/callback?code=AUTHCODE&state={state}")
     assert again.status_code == 200, again.text
     assert (await clients.get(f"/oauth/status/{state}")).json()["status"] == "done"
+
+
+async def test_shared_resource_login_prompts_before_consent_and_protects_access(clients, treg_google_app):
+    provider = "google-search-console"
+    first = await _connect_byo(clients, provider=provider, capability="write", name="client-site")
+    body = {"provider": provider, "capability": "read"}
+    check = {"X-Treg-Check-Connections": "1"}
+    reply = (await clients.post("/oauth/start", json=body, headers=check)).json()
+    assert reply == {"capability": "read", "existing_connections": [
+        {"id": first["secret_id"], "name": "client-site", "resource_name": "", "keeps_access": False},
+    ]}
+    before = (await clients.get("/connections")).json()
+    start = (await clients.post("/oauth/start", headers=check, json={
+        **body, "connection_id": first["secret_id"],
+    })).json()
+    callback = await clients.get(f"/oauth/callback?code=AUTHCODE&state={start['state']}")
+    assert callback.status_code == 409
+    assert (await clients.get("/connections")).json() == before
+    assert "state" in (await clients.post("/oauth/start", headers=check, json={
+        "provider": "google-analytics",
+    })).json()
+
+
+async def test_reconnect_clears_the_previous_grants_failed_probe(clients, treg_google_app):
+    options = {"provider": "google-search-console", "capability": "read"}
+    first = await _connect_byo(clients, **options)
+    async with session_maker() as db:
+        row = await db.get(Secret, first["secret_id"])
+        row.health_status = "invalid"
+        row.health_detail = "oauth refresh failed: token endpoint answered 400"
+        row.last_error = "token endpoint answered 400"
+        await db.commit()
+    await _connect_byo(clients, **options, connection_id=first["secret_id"])
+    connection, = (await clients.get("/connections")).json()
+    assert connection["health"] == "unknown"
+    assert not connection["health_detail"] and not connection["last_error"]
+
+
+async def test_microsoft_reconnect_checks_api_access_separately_from_consent_scopes(clients, monkeypatch):
+    from treg import oauth_providers
+
+    monkeypatch.setattr(oauth_providers, "credentials", lambda *args: ("app", "secret"))
+    permission = "https://ads.microsoft.com/msads.manage"
+    reported = permission
+
+    async def exchange(*args):
+        return {"client_id": "app", "client_secret": "secret", "access_token": "access",
+                "refresh_token": "renew", "reported_scope": reported}
+
+    monkeypatch.setattr(connect_use_cases.HTTPXOAuthExchangePort, "exchange_code", exchange)
+    first = await _connect_byo(clients, provider="microsoft-ads", name="ads")
+    row, = (await clients.get("/connections")).json()
+    assert "manage" in row["capabilities"]
+    again = await _connect_byo(clients, provider="microsoft-ads", connection_id=first["secret_id"])
+    assert again["secret_id"] == first["secret_id"]
+    reported = "openid"
+    start = (await clients.post("/oauth/start", json={
+        "provider": "microsoft-ads", "connection_id": first["secret_id"],
+    })).json()
+    refused = await clients.get(f"/oauth/callback?code=AUTHCODE&state={start['state']}")
+    assert refused.status_code == 409
+
+
+async def test_replacing_revoked_oauth_secret_clears_renewal_error(clients):
+    first = await _connect_byo(clients)
+    sid = first["secret_id"]
+    async with session_maker() as db:
+        secret = await db.get(Secret, sid)
+        secret.last_error = "token endpoint answered 400: invalid_grant"
+        secret.health_status = "invalid"
+        secret.expires_at = connect_use_cases._utcnow_naive()
+        await db.commit()
+    response = await clients.patch(f"/secrets/{sid}", json={"value": json.dumps({"access_token": "replacement"})})
+    assert response.status_code == 200, response.text
+    row, = (await clients.get("/connections")).json()
+    assert row["health"] == "unknown" and not row["needs_reconnect"]
+    assert not row["last_error"] and row["expires_at"] is None
