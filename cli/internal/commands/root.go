@@ -70,6 +70,7 @@ func Root(env *Env) *cobra.Command {
 		feedbackCmd(env),
 		skillCmd(env),
 		mcpCmd(env),
+		mcpHeadersCmd(env),
 		hostCmd(env),
 		usageCmd(env),
 		topupCmd(env),

@@ -1,8 +1,12 @@
 package commands
 
 import (
+	"cmp"
 	"encoding/json/v2"
 	"fmt"
+	"os"
+	"regexp"
+	"runtime"
 	"slices"
 	"strings"
 	"time"
@@ -14,6 +18,7 @@ import (
 	"github.com/superdesigndev/treg/cli/internal/ojson"
 	"github.com/superdesigndev/treg/cli/internal/output"
 	"github.com/superdesigndev/treg/cli/internal/term"
+	"github.com/superdesigndev/treg/cli/internal/update"
 )
 
 // setupScreen prints the sectioned human output of the machine-setup commands.
@@ -41,20 +46,23 @@ func mcpCmd(env *Env) *cobra.Command {
 		RunE:    missingSubcommand,
 	}
 	var name string
-	var oauth bool
+	var oauth, withToken bool
 	install := &cobra.Command{
 		Use: "install",
-		Short: "Add treg as a header-authed MCP server in every supported detected agent " +
-			"(or rewrite to OAuth with --oauth).",
+		Short: "Add treg as an MCP server in every supported detected agent, " +
+			"without writing your key into their configs.",
 		Example: "  treg mcp install",
 		Args:    cobra.NoArgs,
 		RunE: func(*cobra.Command, []string) error {
-			return env.mcpInstall(name, oauth)
+			return env.mcpInstall(name, oauth, withToken)
 		},
 	}
 	install.Flags().StringVar(&name, "name", "treg", "the MCP server name to register (default: treg)")
 	install.Flags().BoolVar(&oauth, "oauth", false, "rewrite every managed agent to URL-only (no Authorization) so the client "+
 		"can authorize itself; needs no login - use when the saved MCP key is dead")
+	install.Flags().BoolVar(&withToken, "with-token", false, "write your key into every managed agent's config as an "+
+		"Authorization header - for a machine with no browser to sign in with")
+	install.MarkFlagsMutuallyExclusive("oauth", "with-token")
 	grants := &cobra.Command{
 		Use:     "grants",
 		Short:   "List the MCP connections you've authorised and which team each one spends from.",
@@ -73,8 +81,59 @@ func mcpCmd(env *Env) *cobra.Command {
 	return mcp
 }
 
-// verifiedMCPToken is the token mcp install writes, checked against /auth/me first: a stale or
-// mangled key written into every agent fails days later inside the agent, looking like an outage.
+// mcpHeadersCmd is what Claude Code runs for its Authorization header at each connection. Printing
+// nothing makes Claude Code offer its own OAuth sign-in, so every refusal is an exit status.
+func mcpHeadersCmd(env *Env) *cobra.Command {
+	return &cobra.Command{
+		Use:    "__mcp-headers",
+		Hidden: true,
+		Args:   cobra.NoArgs,
+		RunE: func(*cobra.Command, []string) error {
+			token := env.token()
+			if token == "" || tokenClaim(token, "scp") == "bootstrap" {
+				return output.Fail("treg: not signed in - run `treg login`")
+			}
+			// Claude Code names the server it is connecting to: the key goes to its own registry only.
+			if to := os.Getenv("CLAUDE_CODE_MCP_SERVER_URL"); to != agents.MCPURL(env.Registry()) {
+				return output.Fail("treg: this login is for %s, not %s", env.Registry(), cmp.Or(to, "an unnamed server"))
+			}
+			outln(string(ojson.Compact(map[string]string{"Authorization": "Bearer " + token})))
+			return nil
+		},
+	}
+}
+
+// mcpHeadersCommand is the shell line that runs mcpHeadersCmd for the team this install is for.
+func (e *Env) mcpHeadersCommand() (string, error) {
+	exe, err := update.InstalledPath()
+	if err != nil {
+		return "", err
+	}
+	line := shellWord(exe)
+	if org := cmp.Or(e.once.org, e.requestedOrg()); org != "" {
+		line += " --org " + shellWord(org)
+	}
+	return line + " __mcp-headers", nil
+}
+
+var plainWord = regexp.MustCompile(`^[\w@%+=:,./\\-]+$`)
+
+// shellWord quotes s for the shell Claude Code runs a command in: sh, or cmd.exe on Windows.
+func shellWord(s string) string {
+	if runtime.GOOS == "windows" {
+		if plainWord.MatchString(s) {
+			return s
+		}
+		return `"` + s + `"`
+	}
+	if plainWord.MatchString(s) && !strings.Contains(s, `\`) {
+		return s
+	}
+	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
+}
+
+// verifiedMCPToken is the token the written entries use, checked against /auth/me first: a stale or
+// mangled key fails days later inside the agent, looking like an outage.
 func (e *Env) verifiedMCPToken() (string, error) {
 	token := e.token()
 	if token == "" {
@@ -121,19 +180,28 @@ func (e *Env) verifiedMCPToken() (string, error) {
 	return token, nil
 }
 
-func (e *Env) mcpInstall(name string, oauth bool) error {
-	token := ""
-	if !oauth {
-		t, err := e.verifiedMCPToken()
+func (e *Env) mcpInstall(name string, oauth, withToken bool) error {
+	auth := agents.Auth{OAuth: oauth}
+	if withToken || !oauth && e.token() != "" {
+		token, err := e.verifiedMCPToken()
 		if err != nil {
 			return err
 		}
-		token = t
+		if withToken {
+			auth.Token = token
+		}
+	}
+	if !oauth && !withToken {
+		command, err := e.mcpHeadersCommand()
+		if err != nil {
+			return output.Fail("treg: could not find this binary's path: %v", err)
+		}
+		auth.HeadersCommand = command
 	}
 	if name == "" {
 		name = "treg"
 	}
-	out := agents.InstallMCP(e.Registry(), token, name, oauth)
+	out := agents.InstallMCP(e.Registry(), name, auth)
 	s := setupScreen{e.Colors()}
 	p := s.p
 	title := "Registered " + name
@@ -181,9 +249,37 @@ func (e *Env) mcpInstall(name string, oauth bool) error {
 		return nil
 	}
 	e.kv("agents", fmt.Sprintf("%d registered; restart an agent to pick the server up", ok))
+	if !withToken {
+		s.signIns(out.Results, e.Cfg.Token != "" && e.Registry() == e.Cfg.BaseURL)
+	}
 	s.arrow("in the agent, say \"use the " + name + " MCP\": call, catalog_search, catalog_get, my_tools, balance" +
 		" (and hub_create, hub_update, hub_mine where the hub is on)")
 	return nil
+}
+
+// signIns lists what the human still does in each agent. saved is whether this CLI holds the login
+// Claude Code will ask it for.
+func (s setupScreen) signIns(results []agents.Result, saved bool) {
+	var steps []string
+	for _, r := range results {
+		switch {
+		case r.Status != agents.OK:
+		case r.SignIn != "":
+			steps = append(steps, r.Display+": "+r.SignIn)
+		case r.Display == agents.ClaudeDisplay && saved:
+			s.arrow(r.Display + ": signed in with this CLI's login")
+		case r.Display == agents.ClaudeDisplay:
+			steps = append(steps, r.Display+": `treg login`")
+		}
+	}
+	if len(steps) == 0 {
+		return
+	}
+	outln("  Your key was not written into these agents. The human signs in to treg once in each:")
+	for _, step := range steps {
+		s.arrow(step)
+	}
+	s.dim("  the treg CLI works meanwhile; with no browser here: treg mcp install --with-token")
 }
 
 // clipColumn is one line of at most width characters, whitespace collapsed, cut with "…".

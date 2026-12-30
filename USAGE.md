@@ -67,7 +67,8 @@ treg login --email you@example.com        # emailed 6-digit code (register-or-lo
 
 | Command | What it does |
 |---|---|
-| `treg mcp install` | writes the logged-in team's key as an `Authorization` header into every supported agent (Claude Code, Cursor, Codex, opencode, and with the binary CLI GitHub Copilot). Needs a valid login; restart the agent afterward. |
+| `treg mcp install` | registers treg in every supported agent (Claude Code, Cursor, Codex, opencode, GitHub Copilot) without writing your key into their configs. Claude Code uses the CLI's login; in the others you sign in once, and the command prints how. Restart the agent afterward. |
+| `treg mcp install --with-token` | writes the logged-in team's key as an `Authorization` header into those entries, for a machine with no browser. Needs a valid login. The Python CLI has no such flag: its plain `treg mcp install` does this. |
 | `treg mcp install --oauth` | repairs a dead saved key: rewrites those entries to the URL only so each client can authorize itself. Needs no login; restart each agent, then authorize treg in it. |
 
 ## Teams / orgs
