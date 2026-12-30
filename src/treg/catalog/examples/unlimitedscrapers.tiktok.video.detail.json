@@ -1,0 +1,47 @@
+{
+  "ok": true,
+  "success": true,
+  "data": {
+    "author": {
+      "avatar": "https://p16-common-sign.tiktokcdn-us.com/tos-useast8-avt-0068-tx2/08987e23b94057953fd4f1738694bf5f~tplv-tiktokx-cropcenter-q:100:100:q70.heic?dr=8835&refresh_token=v3_21f01c2a&x-expires=1798700400&x-signature=wtr2DlfSGNorv3mDME1Q1tswEws%3D&t=223449c4&ps=87d6e48a&shp=d05b14bd&shcp=1d1a97fc&idc=useast5&sc=avatar&s=AWEME_DETAIL",
+      "nickname": "Khabane lame",
+      "sec_uid": "MS4wLjABAAAAwAg0rSzO65WQfz4RzQgGv2Xdv108BgPXhRrrmNVIHQZ9PO8-flwwRtEppYTS0OjA",
+      "user_id": "127905465618821121",
+      "username": "khaby.lame",
+      "verified": true
+    },
+    "cover": "https://p19-common-sign.tiktokcdn-us.com/tos-useast8-p-0068-tx2/o0sVfEB2IICimH9OfIAAIEdiII82J0Qe6rLjqj~tplv-tiktokx-cropcenter-q:300:400:q70.heic?dr=8596&refresh_token=v3_98c0ca96&x-expires=1798700400&x-signature=ke6pneTsHLd%2BrF9rS0CoUMD7Qvw%3D&t=bacd0480&ps=933b5bde&shp=d05b14bd&shcp=1d1a97fc&idc=useast5&biz_tag=tt_video&s=AWEME_DETAIL&sc=cover",
+    "create_time": "2026-11-17T17:32:13Z",
+    "desc": "Coach, I’ll be right back… trust me 👀    #learnfromkhaby #comedy #imnotcomingback ",
+    "duration_ms": 27595,
+    "hashtags": [
+      "learnfromkhaby",
+      "comedy",
+      "… 1 more item(s) truncated"
+    ],
+    "id": "7709194461913419038",
+    "is_pinned": false,
+    "music": {
+      "author": "Khabane lame",
+      "id": "7709194927938325278",
+      "title": "original sound - khaby.lame"
+    },
+    "region": "US",
+    "stats": {
+      "comments": 8016,
+      "likes": 446019,
+      "saves": 22703,
+      "shares": 6616,
+      "views": 5630226
+    },
+    "url": "https://www.tiktok.com/@khaby.lame/video/7709194461913419038"
+  },
+  "cursor": null,
+  "has_more": false,
+  "cost_usd": 0.000135,
+  "endpoint": "video",
+  "meta": {
+    "attempts": 1,
+    "duration_ms": 2184
+  }
+}

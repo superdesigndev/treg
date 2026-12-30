@@ -2646,6 +2646,35 @@ VIRLOAI = OAuthProvider(
 )
 
 
+UNLIMITEDSCRAPERS = OAuthProvider(
+    service="unlimitedscrapers",
+    display_name="Unlimited Scrapers",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="usk_...",
+    token_header="x-api-key",
+    token_format="{secret}",
+    setup_url="https://unlimitedscrapers.com/login?next=/dashboard/keys",
+    setup_action_label="Get your Unlimited Scrapers API key",
+    setup_steps=(
+        "Sign in to unlimitedscrapers.com by email and open Dashboard, then Keys.",
+        "Create a key and copy it.",
+    ),
+    setup_note=("Calls are paid from a prepaid USD wallet; the key check is free. A missing, private "
+                "or empty target is charged like any other answer."),
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Social media",
+    summary=("Read public TikTok data: profiles, videos, followers, comments and replies, sounds, "
+             "hashtags, and video, user, hashtag and keyword search."),
+    base_url="https://api.unlimitedscrapers.com/v1",
+    docs_url="https://unlimitedscrapers.com/docs",
+    # Free, even at a zero balance: 200 with the wallet balance for a good key; 401 invalid_api_key otherwise.
+    probe_path="/usage?days=1",
+)
+
+
 DATAFORSEO = OAuthProvider(
     service="dataforseo",
     display_name="DataForSEO",
@@ -5179,7 +5208,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         REPLICATE,
         REAPI, PIAPI, GOOGLE_AI, TINYFISH,
         TIKHUB, GETXAPI, BRIGHTDATA, SEMRUSH, JUSTONEAPI, EVERYINFRA,
-        SCRAPECREATORS, VIRLOAI,
+        SCRAPECREATORS, VIRLOAI, UNLIMITEDSCRAPERS,
         # SEO API-key providers
         DATAFORSEO, SERANKING, MOZ, MAJESTIC, SERPSTAT, EXA, SEARCH1API, TAVILY, OCTEN, LINKUP, PARALLEL, YOU, VALYU, KEENABLE, OLOSTEP, FIRECRAWL, CRAWL4AI, SPIDERCLOUD, PERPLEXITY,
         SCRAPEGRAPHAI, SERPER, SEARCHAPI, BRAVESEARCH, TASTELABS, LITESCRAPE, CLORO, LOCALFALCON,
