@@ -14,7 +14,6 @@ from __future__ import annotations
 
 import logging
 from datetime import timedelta
-from urllib.parse import urlsplit
 
 from sqlalchemy import case, column, func, or_, select, table, update
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -28,7 +27,7 @@ from . import call_record_partitions
 
 ERROR_EVIDENCE_TTL_DAYS = 14
 ERROR_EVIDENCE_EXPIRED = "<expired>"
-ERROR_EVIDENCE_ERASED = "<erased>"
+ERROR_EVIDENCE_ERASED = call_removals.ERROR_EVIDENCE_ERASED
 
 
 def cutoff():
@@ -106,11 +105,6 @@ def _erased(column):
     return case((column.is_(None), None), else_=ERROR_EVIDENCE_ERASED)
 
 
-def _origin(url: str) -> str:
-    parts = urlsplit(url)
-    return f"{parts.scheme}://{parts.netloc}" if parts.netloc else ""
-
-
 # What an erasure rewrites, and what names the rows: enough to address a copy of `callrecord`.
 _ERASURE_COLUMNS = ("id", "org_id", "call_ref", "path", "params_hash", "error_request",
                     "error_response", "archive_key_hash", "archive_content_hash",
@@ -149,15 +143,6 @@ async def erase_for_calls(db: AsyncSession, org_id: int, *, evidence: list[str],
     return counts
 
 
-def erase_from(call: CallRecord, *, trim: bool) -> None:
-    """What `_erase_in` does to an unlinked and, with `trim`, trimmed row, on a call read from a copy
-    outside this database that its removal may not have reached yet."""
-    call.archive_key_hash = call.archive_content_hash = call.served_content_hash = None
-    call.request_text = None
-    if trim:
-        call.path, call.params_hash = _origin(call.path or ""), None
-
-
 async def _erase_in(db: AsyncSession, calls, org_id: int, evidence: list[str],
                     unlink: list[str], trim: list[str]) -> tuple[int, int, int]:
     c = calls.c
@@ -183,7 +168,7 @@ async def _erase_in(db: AsyncSession, calls, org_id: int, evidence: list[str],
     if trim:
         rows = (await db.execute(select(c.id, c.path, c.params_hash).where(*mine(trim)))).all()
         for row_id, path, params_hash in rows:
-            cut = _origin(path or "")
+            cut = call_removals.origin(path or "")
             if cut == (path or "") and params_hash is None:
                 continue
             await db.execute(update(calls).where(c.id == row_id, c.org_id == org_id)

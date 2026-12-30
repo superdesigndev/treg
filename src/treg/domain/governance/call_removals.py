@@ -6,13 +6,15 @@ from __future__ import annotations
 
 from collections.abc import Collection, Iterable
 from datetime import datetime
+from urllib.parse import urlsplit
 
 from sqlalchemy import insert, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ...models import CallObjectCutoff, CallRecordRemoval, Org
+from ...models import CallObjectCutoff, CallRecord, CallRecordRemoval, Org
 from ...timeutil import utcnow_naive
 
+ERROR_EVIDENCE_ERASED = "<erased>"
 _REFS_PER_STATEMENT = 1_000
 
 
@@ -68,6 +70,22 @@ async def removed(db: AsyncSession, calls: Collection[tuple[int, str]]) -> dict[
         if whole or (org_id, ref) in listed:
             out[org_id, ref] = whole
     return out
+
+
+def origin(url: str) -> str:
+    parts = urlsplit(url)
+    return f"{parts.scheme}://{parts.netloc}" if parts.netloc else ""
+
+
+def erase_from(call: CallRecord, *, trim: bool) -> None:
+    """What an erasure does to the row of an unlinked and, with `trim`, trimmed call, on one that it has
+    not reached: written after it, or read from a copy outside this database."""
+    call.archive_key_hash = call.archive_content_hash = call.served_content_hash = None
+    call.request_text = None
+    if trim:
+        call.path, call.params_hash = origin(call.path or ""), None
+        call.error_request = None if call.error_request is None else ERROR_EVIDENCE_ERASED
+        call.error_response = None if call.error_response is None else ERROR_EVIDENCE_ERASED
 
 
 async def erased(db: AsyncSession, calls: Collection[tuple[int, str, datetime | None]]) -> set[tuple[int, str]]:

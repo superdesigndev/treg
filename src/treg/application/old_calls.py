@@ -25,10 +25,11 @@ from ..config import get_settings
 from ..domain.governance.usage import day_start_utc
 from ..ids import is_sponsored_call_id
 from ..infra import clickhouse
+from ..domain.governance import call_removals
 from ..infra.db import session_maker
 from ..domain.identity.access import Caller
-from ..models import CallRecord, CallRecordRemoval, LedgerEntry
-from . import end_users, evidence_retention
+from ..models import CallRecord, LedgerEntry
+from . import end_users
 
 log = logging.getLogger("treg.old_calls")
 
@@ -393,11 +394,7 @@ async def _apply_removals(org_id: int, calls: list[CallRecord]) -> None:
     if not refs:
         return
     async with session_maker() as db:
-        removals = (await db.execute(select(CallRecordRemoval.call_ref, CallRecordRemoval.trimmed).where(
-            CallRecordRemoval.org_id == org_id, CallRecordRemoval.call_ref.in_(refs)))).all()
-    trimmed: dict[str, bool] = {}
-    for ref, trim in removals:   # a call can be listed more than once
-        trimmed[ref] = trim or trimmed.get(ref, False)
+        removed = await call_removals.removed(db, [(org_id, ref) for ref in refs])
     for call in calls:
-        if call.call_ref in trimmed:
-            evidence_retention.erase_from(call, trim=trimmed[call.call_ref])
+        if (org_id, call.call_ref) in removed:
+            call_removals.erase_from(call, trim=removed[org_id, call.call_ref])
