@@ -469,8 +469,8 @@ async def test_retention_is_refused_on_the_partitioned_table(before_swap, monkey
 async def test_without_partitions_every_step_is_a_no_op():
     """SQLite, and a PostgreSQL database built from the models (as the other tests use)."""
     await db.reset_db()
-    assert await partitions.maintain() == {"created": [], "dropped": None, "analyzed": False}
-    assert await partitions.drop_expired(1) is None
+    assert await partitions.maintain() == {"created": [], "dropped": None, "kept": None, "analyzed": False}
+    assert await partitions.drop_expired(1) == (None, None)
     assert (await partitions.backfill(30))["copied"] == 0
     async with db.session_maker() as session:
         session.add(CallRecord(user_email="a@example.test", tool_name="echo", method="GET",

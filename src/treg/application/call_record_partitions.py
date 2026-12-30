@@ -34,6 +34,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 
 from ..config import get_settings
+from ..domain.catalog import stats
 from ..domain.governance.teams import CALL_RECORD_COPY_LOCK_KEY
 from ..infra.db import only_one_run, own_connection, session_maker
 from ..timeutil import utcnow_naive
@@ -164,9 +165,35 @@ async def ensure(weeks: list[date] | None = None, *, parent: str = TABLE,
     return created
 
 
-async def drop_expired(retention_days: int, *, session_factory=session_maker) -> str | None:
-    """Drop the oldest week whose rows are all older than `retention_days` days -> its name once it is gone.
-    One week per run, so that the files of one are removed before the next. 0 days: none.
+async def _uncounted(db, name: str, end: datetime) -> str | None:
+    """Which stored counts still have to read calls of the week `name`, which ends at `end`. A count that
+    was never begun waits for nothing: it starts at `whole_from`."""
+    await db.execute(text(f"SET LOCAL statement_timeout = '{DETACH_TIMEOUT}'"))
+    for cursor, job in (("callusagecursor", "usage rollup"), ("endpointstatcursor", "catalog stats")):
+        if (await db.execute(text(f"SELECT EXISTS (SELECT 1 FROM {cursor} WHERE id = '{TABLE}' AND cursor_id < "
+                                  f"(SELECT max(id) FROM {name}))"))).scalar():
+            return f"`treg-worker {job}` has not counted all of its calls"
+    # Its next run would forget a repair of a day before `whole_from`, whose wrong counts would stay. It makes
+    # none of a day outside its window.
+    if (await db.execute(text(
+            "SELECT EXISTS (SELECT 1 FROM endpointstatdirty WHERE day >= :first AND day < :end) "
+            f"AND EXISTS (SELECT 1 FROM endpointstatcursor WHERE id = '{TABLE}')"),
+            {"first": max(f"{end - timedelta(weeks=1):%Y-%m-%d}", stats.window_days(utcnow_naive())), "end": f"{end:%Y-%m-%d}"})).scalar():
+        return "`treg-worker catalog stats` has not repaired all of its days (repair_pending)"
+    # The spend of a charge goes to the key on its call's row. A call can settle a day after it was made.
+    if (await db.execute(text(
+            "SELECT EXISTS (SELECT 1 FROM apikeyspendcursor c WHERE c.id = 'ledger' AND ("
+            "EXISTS (SELECT 1 FROM callcharge q WHERE q.created_at < :late) OR "
+            "EXISTS (SELECT 1 FROM ledgerentry l WHERE l.kind = 'settle' AND l.created_at >= c.watermark_at "
+            "AND l.created_at < :late AND (l.created_at, l.id) > (c.watermark_at, c.watermark_id))))"),
+            {"late": end + timedelta(days=1)})).scalar():
+        return "a charge of its days waits in the queue or for `treg-worker spend rollup`"
+    return None
+
+
+async def drop_expired(retention_days: int, *, session_factory=session_maker) -> tuple[str | None, str | None]:
+    """Drop the oldest week whose rows are all older than `retention_days` days -> (its name once it is
+    gone, why it may not go). One week per run, so that the files of one are removed before the next. 0 days: none.
 
     A run can stop anywhere. The next one goes on, whatever `retention_days` is by then: what it finds
     detached, or half detached, with a note is only dropped further.
@@ -181,10 +208,10 @@ async def drop_expired(retention_days: int, *, session_factory=session_maker) ->
        step exclude each other, and the indexes it needs go with the table."""
     async with only_one_run(DROP_LOCK_KEY) as alone:
         if not alone:
-            return None
+            return None, None
         async with session_factory() as db:
             if await _relkind(db, TABLE) != "p":
-                return None
+                return None, None
             weeks = await _week_tables(db)
             whole = await whole_from(db)
         oldest_kept = utcnow_naive().date() - timedelta(days=retention_days)
@@ -192,10 +219,16 @@ async def drop_expired(retention_days: int, *, session_factory=session_maker) ->
                  if (pending or not attached) and whole and _week(week, 1) <= whole.date()]
         expired = [week for week in weeks if retention_days > 0 and _week(week, 1) <= oldest_kept]
         if not (going or expired):
-            return None
+            return None, None
         week, begun = min(going or expired), bool(going)
         name, attached, pending = weeks[week]
         end = datetime.combine(_week(week, 1), datetime.min.time())
+        if not begun:
+            async with session_factory() as db:
+                kept = await _uncounted(db, name, end)
+            if kept:
+                log.error("callrecord partition %s is past the retention and stays: %s", name, kept)
+                return None, kept
         try:
             if not begun:
                 async with session_factory() as db:
@@ -210,15 +243,15 @@ async def drop_expired(retention_days: int, *, session_factory=session_maker) ->
                 await db.execute(text(f"SET LOCAL statement_timeout = '{DETACH_TIMEOUT}'"))
                 if not await lock_copy_batch(db):
                     log.warning("callrecord partition %s: a team is being deleted; the next run goes on", name)
-                    return None
+                    return None, None
                 await db.execute(text(f"DROP TABLE {name}"))
                 await db.commit()
         except DBAPIError as exc:
             if getattr(exc.orig, "sqlstate", None) not in _OUT_OF_TIME:
                 raise
             log.warning("callrecord partition %s: %s; the next run goes on", name, exc.orig)
-            return None
-    return name
+            return None, None
+    return name, None
 
 
 async def _detach(name: str, how: str) -> None:
@@ -239,18 +272,19 @@ async def _drop_indexes(name: str) -> None:
 
 
 async def maintain(*, session_factory=session_maker) -> dict:
-    """One pass: the coming partitions exist, and with retention on, the expired ones are gone."""
+    """One pass: the coming partitions exist, and with retention on, the oldest expired one is gone, or
+    `kept` says why it may not go."""
     created = await ensure(session_factory=session_factory)
     async with session_factory() as db:
         if get_settings().callrecord_retention_days > 0 and await _relkind(db, TABLE) == "p":
             raise RuntimeError("TREG_CALLRECORD_RETENTION_DAYS must stay 0: dropping a week does not note yet from "
                                "which day on callrecord is whole, and a recount would replace right counts.")
-    dropped = await drop_expired(get_settings().callrecord_retention_days,
-                                 session_factory=session_factory)
+    dropped, kept = await drop_expired(get_settings().callrecord_retention_days,
+                                       session_factory=session_factory)
     analyzed = await analyze_if_stale(session_factory=session_factory)
     if created or dropped or analyzed:
         log.info("callrecord partitions: created %s, dropped %s, analyzed %s", created, dropped, analyzed)
-    return {"created": created, "dropped": dropped, "analyzed": analyzed}
+    return {"created": created, "dropped": dropped, "kept": kept, "analyzed": analyzed}
 
 
 async def analyze_if_stale(*, session_factory=session_maker) -> bool:

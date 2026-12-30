@@ -608,10 +608,13 @@ week (`DETACH PARTITION ... CONCURRENTLY`, on a connection of its own to `TREG_D
 transaction pooler refuses the settings that bound it), and drops its indexes one by one and then the
 table with those that an erasure needs, with a pause after each, because removing a large week's files at once holds up other writes. A
 step that waits too long for a lock is left to the next run. A drop whose detach has begun is always finished, also
-with `N` back at 0. What goes with a week: its rows in
+with `N` back at 0. A week stays, and the reason is logged as an error,
+while a stored count still has to read it (`_uncounted`: the usage and catalog cursors, the days inside the
+catalog window that wait for a repair, and the charges that the spend per key has not read); a count that was never begun holds nothing
+up. A week whose detach has begun is finished without asking again. What goes with a week: its rows in
 Activity and `/calls`, the link behind `GET /calls/{id}/result`, and its failure evidence. What
 stays: the rollups (`CallUsageDay`, `EndpointDayStat`, `ApiKeySpendDay`) and the ledger. The
-rollups read forward from a cursor and lose nothing once they have caught up.
+rollups read forward from a cursor.
 
 **`callrecord` can begin later than the registry did**, once the swap or a drop has left older calls out.
 `call_record_partitions.whole_from` says from which UTC day on it holds every call, or None when no

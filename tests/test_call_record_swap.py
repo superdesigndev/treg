@@ -330,7 +330,7 @@ async def test_week_partitions_are_created_ahead(before_swap):
     assert await partitions.ensure([old]) == [partitions._name(old)]
     assert await partitions.ensure([old]) == []
     assert {k: v for k, v in (await partitions.maintain()).items() if k != "analyzed"} \
-        == {"created": [], "dropped": None}   # retention is off
+        == {"created": [], "dropped": None, "kept": None}   # retention is off
 
 
 async def test_every_week_has_the_storage_settings_of_the_table_it_replaces(before_swap):
