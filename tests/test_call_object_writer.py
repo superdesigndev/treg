@@ -686,6 +686,24 @@ async def test_the_app_drains_the_writer_when_it_stops(team, bucket, monkeypatch
     assert len(bucket.objects) == 1
 
 
+async def test_a_drain_that_fails_does_not_stop_the_ones_after_it(team, bucket, monkeypatch, caplog):
+    drained = []
+
+    async def fails():
+        raise RuntimeError(MARKER)
+
+    async def drains():
+        drained.append("archive")
+    app = bootstrap.create_app("control")
+    with monkeypatch.context() as patch:
+        patch.setattr(writer, "drain", fails)
+        patch.setattr(archive, "drain", drains)
+        async with app.router.lifespan_context(app):
+            pass
+    assert drained == ["archive"]
+    assert "drain of treg.application.call_object_writer failed: RuntimeError" in caplog.text and MARKER not in caplog.text
+
+
 async def test_the_counts_are_logged_while_there_is_something_new(team, bucket, monkeypatch):
     lines = []
     monkeypatch.setattr(writer, "_COUNTS_EVERY_S", 0.05)

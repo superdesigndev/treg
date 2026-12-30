@@ -1074,12 +1074,11 @@ def _lifespan(role: AppRole):
                     await endpoint_observations.aclose()
                     # analytics LAST: it is the sink the other two report their losses into, and a
                     # drop during their drain is the one most worth hearing about.
-                    await audit.drain()
-                    await media.drain()
-                    await idempotency.drain()
-                    await call_object_writer.drain()
-                    await archive.drain()
-                    await call_events.drain()
+                    for sink in (audit, media, idempotency, call_object_writer, archive, call_events):
+                        try:
+                            await sink.drain()
+                        except Exception as exc:  # noqa: BLE001 - what the others hold must not go with it
+                            logging.getLogger("treg").error("drain of %s failed: %s", sink.__name__, type(exc).__name__)
                     if gauge_task is not None:
                         _emit_money_timings()
                     if rate_task is not None:
