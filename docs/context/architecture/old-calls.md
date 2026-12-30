@@ -58,7 +58,7 @@ GRANT SELECT(id, org_id, user_email, tool_name, method, path, status_code, creat
 
 **`request_text`** ([data model](data-model.md), "The request on a call's row") is read only with
 `TREG_OLD_CALLS_REQUEST_TEXT=true`, off by default, and only where a read of single calls asks for it
-(`request_text=True`): the lists never read it. Turn it on once the table has the column as `Nullable(String)`, the job copies
+(`request_text=True`), and in the search of `find-call-data`: the lists never read it. Turn it on once the table has the column as `Nullable(String)`, the job copies
 it and the login may read it (`GRANT SELECT(request_text)`); until then every such read would fail as
 unavailable. NULL and '' differ here and must stay different, so '' does not stand for NULL in this
 column. With it on, `old-calls-check` compares it too, in the calls it looks up one by one.

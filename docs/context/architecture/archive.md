@@ -324,6 +324,9 @@ pairs, `\/`), so a name an ASCII-only encoder wrote is found, and a comparison i
 searched for the values as such an encoder writes them. Read-only: it
 walks the window by time, reads pages of capped statements with a pause between them, and
 the values never reach the command line or the output: only call refs and where each matched.
+A call kept as an object ("Call objects") is searched by its row's `request_text`, and by its object where
+the text ends with `call_objects.CUT`. When storage does not answer, the search is an error, not a shorter
+list; `searched_in_part` names the calls whose request is nowhere whole.
 
 **Erase.** `treg-worker admin erase-call-data --org <id> --call <ref>... [--review <id>] [--mark <id>]`
 is a dry run that prints what would go and a fingerprint; the same command with
@@ -417,6 +420,8 @@ What the operator sees:
 - `old_call_refs` in the dry run names the calls that lose what is stored of them and that ClickHouse has;
   `old_calls_listed` in the result counts them. `calls_scrubbed`, `calls_unlinked` and `calls_trimmed` count
   rows of this database, so for a call that only ClickHouse has they are 0.
+- `old_request_texts_searched: false` in the search means that `TREG_OLD_CALLS_REQUEST_TEXT` is off: of a
+  call kept as an object that only ClickHouse has, the request was not searched.
 - A dry run's fingerprint does not depend on which side has a call, so it stays valid over midnight.
   It changes when error evidence goes with the rows that are dropped here: run the dry run again.
 - Where `TREG_CALLRECORD_RETENTION_DAYS` equals `TREG_OLD_CALLS_AFTER_DAYS`, run `find-call-data` again if it

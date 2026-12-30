@@ -25,6 +25,8 @@ log = logging.getLogger("treg.call_objects")
 # A process cannot see an upload that another one still has in hand, so a younger call that is not
 # found may still come.
 UPLOADED_WITHIN = timedelta(minutes=10)
+# How a `request_text` ends that was cut to its bound: the whole request is in the object.
+CUT = "...[cut]"
 _ATTEMPTS = 2   # within the one read timeout
 _TRANSIENT = {"timeout", "rate_limited", "upstream_error", "store_error"}
 # What a reader takes from a frame's facts; its writer sets them all.

@@ -47,6 +47,8 @@ COLUMNS = (
 )
 # What a search of a team's whole history reads: a few columns keep each page cheap.
 _SEARCHED = ("id", "org_id", "created_at", "path", "call_ref", "archive_key_hash")
+# And what a call's object is looked for and checked by, where the request itself is searched.
+_SEARCHED_WITH_TEXT = (*_SEARCHED, "endpoint_id", "archive_content_hash", "request_text")
 # The order of the activity feed among rows of one moment (routers/activity.py): a call is above a
 # local run. Audited polling and a local run's report are no rows of it.
 _RANK = "if(kind = 'local_run', 1, 2)"
@@ -138,17 +140,18 @@ async def newest_by_id(scope: Scope, line: datetime, *, limit: int, since: datet
 
 
 async def oldest_by_time(scope: Scope, line: datetime, *, limit: int, since: datetime,
-                         after: tuple[datetime, int] | None = None) -> list[CallRecord]:
+                         after: tuple[datetime, int] | None = None,
+                         request_text: bool = False) -> list[CallRecord]:
     """A page of every old call since `since`, of any kind, oldest first, after `after` (created_at,
     id): the order the rows are stored in, so a page reads little more than itself. Only the
-    `_SEARCHED` columns are set."""
+    `_SEARCHED` columns are set, or `_SEARCHED_WITH_TEXT`."""
     where, params = [], {}
     if after is not None:
         since = max(since, after[0])
         where.append("(created_at, id) > ({at:DateTime64(6, 'UTC')}, {after_id:Int64})")
         params.update(at=after[0], after_id=after[1])
     return await _read(scope, line, where, params, order="created_at, id", limit=limit, since=since,
-                       columns=_SEARCHED)
+                       columns=_SEARCHED_WITH_TEXT if request_text and get_settings().old_calls_request_text else _SEARCHED)
 
 
 async def by_id(scope: Scope, line: datetime, call_id: int, *, request_text: bool = False) -> CallRecord | None:
