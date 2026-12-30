@@ -92,6 +92,11 @@ platforms:
   xianyu: {label: "Xianyu / Goofish (Alibaba second-hand)", category: "E-commerce", summary: "Second-hand listings and search from Xianyu (Goofish)."}
   dewu: {label: "Dewu / Poizon", category: "E-commerce", summary: "Product data from Dewu (Poizon)."}
   beike: {label: "Beike / Lianjia (Chinese property listings)", category: "E-commerce", summary: "Property listings from Beike / Lianjia."}
+  aliexpress: {label: "AliExpress", category: "E-commerce", summary: "Product search, prices, ratings and sellers from AliExpress."}
+  mercadolibre: {label: "Mercado Libre", category: "E-commerce", summary: "Product listings, prices and sellers across Mercado Libre's Latin American sites."}
+  shein: {label: "SHEIN", category: "E-commerce", summary: "Fashion product listings, prices, sizes and ratings from SHEIN."}
+  myntra: {label: "Myntra", category: "E-commerce", summary: "Fashion product listings, prices, discounts and ratings from Myntra in India."}
+  cargurus: {label: "CarGurus", category: "E-commerce", summary: "Used and new car listings, prices, deal ratings and dealers from CarGurus."}
 
   # --- Reviews & Apps: app stores and review sites ---------------------------------------------
   app-store: {label: "Apple App Store", category: "Reviews & Apps", featured: 1, summary: "App listings, rankings and reviews from the Apple App Store."}
@@ -100,6 +105,7 @@ platforms:
   trustpilot: {label: "Trustpilot", category: "Reviews & Apps", featured: 3, summary: "Company profiles and reviews from Trustpilot."}
   g2: {label: "G2", category: "Reviews & Apps", summary: "Software product reviews and ratings from G2."}
   capterra: {label: "Capterra", category: "Reviews & Apps", summary: "Software product reviews and ratings from Capterra."}
+  clutch: {label: "Clutch", category: "Reviews & Apps", summary: "Agency and service-provider profiles and client reviews from Clutch."}
   imdb: {label: "IMDb", category: "Reviews & Apps", featured: 4, summary: "Titles, ratings, cast, box office and reviews from IMDb."}
   tripadvisor: {label: "Tripadvisor", category: "Reviews & Apps", summary: "Hotels, restaurants and reviews from Tripadvisor."}
   douban: {label: "Douban (film, TV and book reviews)", category: "Reviews & Apps", summary: "Movie, TV and book ratings and reviews from Douban."}
@@ -155,7 +161,10 @@ platforms:
   shopify: {label: "Shopify stores", category: "E-commerce", summary: "The product catalog of any Shopify store."}
   steam: {label: "Steam", category: "E-commerce", summary: "Games, prices and reviews from the Steam store."}
   crunchbase: {label: "Crunchbase", category: "Enrichment", summary: "Company profiles from Crunchbase."}
+  importyeti: {label: "ImportYeti (US customs records)", category: "Enrichment", summary: "US importers, their overseas suppliers and shipment records from bills of lading."}
   indeed: {label: "Indeed", category: "Community", summary: "Job search results from Indeed."}
+  foundit: {label: "foundit (Monster India)", category: "Community", summary: "Job postings, salaries and employers from foundit in India, Singapore, Malaysia and Indonesia."}
+  eventbrite: {label: "Eventbrite", category: "Community", summary: "Public events, dates, venues, ticket prices and organizers from Eventbrite."}
   remoteok: {label: "Remote OK", category: "Community", summary: "Remote job listings from Remote OK."}
   weworkremotely: {label: "We Work Remotely", category: "Community", summary: "Remote job listings from We Work Remotely."}
   hackernews: {label: "Hacker News", category: "Community", summary: "Stories, search and who-is-hiring posts from Hacker News."}

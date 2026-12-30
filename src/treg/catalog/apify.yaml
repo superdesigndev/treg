@@ -700,5 +700,392 @@ endpoints:
     example_response: examples/apify.capterra.product.reviews.json
     docs_url: https://apify.com/azzouzana/capterra-reviews-scraper
 
+  - id: apify.aliexpress.search.products
+    capability: aliexpress.search.products
+    scope: any_account
+    method: POST
+    path: /actors/khadinakbar~aliexpress-all-in-one-scraper/run-sync-get-dataset-items
+    body_allowlist: true
+    name: "Search AliExpress products by keyword"
+    summary: "Search AliExpress by keyword and return product cards with current and original price, discount, star rating, order count, images and product URL, filtered by price, rating and shipping"
+    input:
+      queryParams:
+        maxTotalChargeUsd: {type: number, required: false, note: "the spend cap Apify enforces on every event this run bills, in USD. treg's key requires it, above 0 and at most 1, and holds it for the call", example: 0.05}
+        memory: {type: integer, required: false, note: "MB of run memory. treg's key requires 1024, which fixes the actor-start charge; your own key sets any size", example: 1024}
+        timeout: {type: integer, required: false, note: "run timeout in seconds. treg's key requires 90 so the run and its rows arrive before the wait ends; a larger pull uses your own key and the async web.scrape.job.* pair above", example: 90}
+      body:
+        searchQuery: {type: string, required: true, note: "one keyword, up to 500 characters; each matching product card is one row", example: "wireless earbuds"}
+        maxResults: {type: integer, required: false, note: "products to return, 1 to 5000; default 50. Each one is billed", example: 5}
+        sort: {type: string, required: false, enum: [default, orders, price_asc, price_desc], note: "default is best match; orders puts bestsellers first", example: "orders"}
+        minPrice: {type: number, required: false, note: "lowest price, in the ship-to currency"}
+        maxPrice: {type: number, required: false, note: "highest price, in the ship-to currency"}
+        freeShipping: {type: boolean, required: false, note: "keep only products with free shipping; default false"}
+        minRating: {type: number, required: false, note: "lowest star rating to keep, 0 to 5"}
+        site: {type: string, required: false, enum: [aliexpress.com, aliexpress.us, de.aliexpress.com, fr.aliexpress.com, es.aliexpress.com, it.aliexpress.com, pt.aliexpress.com, ru.aliexpress.com], note: "which AliExpress site to search; default aliexpress.com", example: "aliexpress.com"}
+        shipCountry: {type: string, required: false, note: "two-letter ship-to country; sets prices, currency and shipping; default US", example: "US"}
+      bodyType: json
+      note: "the response is the dataset items array directly, one row per product card. Detail, review and seller add-ons bill other events and are not declared here. Cap every call with maxTotalChargeUsd"
+    platform_request: {queryParams.memory: 1024, queryParams.timeout: 90}
+    test_request:
+      queryParams: {memory: 1024, maxTotalChargeUsd: 0.05, timeout: 90}
+      body: {searchQuery: "yoga mat", maxResults: 5, site: "aliexpress.com", shipCountry: "US"}
+    price: {value: '0.002', base: '0.00005', currency: USD, unit: result, note: 'pay-per-event, TIERED by the caller''s Apify plan; one row = one product card, billed as the `result` event: FREE USD 0.002 (the value here), BRONZE USD 0.002, SILVER USD 0.0017, GOLD USD 0.0014. Per call one actor-start event of USD 0.00005 per GB of run memory, the base at the pinned 1024 MB'}
+    provenance: {source: rate_card_api, source_url: 'https://api.apify.com/v2/acts/khadinakbar~aliexpress-all-in-one-scraper', checked: '2026-12-30', confidence: documented}
+    miss: {when: [{path: response, op: present}, {path: response, op: empty}]}
+    added: '2026-12-30'
+    docs_url: https://apify.com/khadinakbar/aliexpress-all-in-one-scraper
+
+  - id: apify.mercadolibre.search.products
+    capability: mercadolibre.search.products
+    scope: any_account
+    method: POST
+    path: /actors/khadinakbar~mercadolibre-all-in-one-scraper/run-sync-get-dataset-items
+    body_allowlist: true
+    name: "Search Mercado Libre products by keyword"
+    summary: "Search Mercado Libre or Mercado Livre in one of 18 Latin American countries and return listings with price, discount, condition, brand, units sold, seller reputation, rating and shipping flags"
+    input:
+      queryParams:
+        maxTotalChargeUsd: {type: number, required: false, note: "the spend cap Apify enforces on every event this run bills, in USD. treg's key requires it, above 0 and at most 1, and holds it for the call", example: 0.05}
+        memory: {type: integer, required: false, note: "MB of run memory. treg's key requires 1024, which fixes the actor-start charge; your own key sets any size", example: 1024}
+        timeout: {type: integer, required: false, note: "run timeout in seconds. treg's key requires 90 so the run and its rows arrive before the wait ends; a larger pull uses your own key and the async web.scrape.job.* pair above", example: 90}
+      body:
+        mode: {type: string, required: true, enum: [search], note: "must be `search` for this entry; it selects search results", example: "search"}
+        searchQuery: {type: string, required: true, note: "keyword to search, up to 500 characters", example: "iphone 15"}
+        country: {type: string, required: false, enum: [MX, BR, AR, CL, CO, PE, UY, EC, DO, BO, PY, GT, SV, CR, PA, HN, NI, VE], note: "marketplace country; sets the site, language and currency. Default MX", example: "MX"}
+        maxResults: {type: integer, required: false, note: "listings to return, 1 to 10000; default 100. Each one is billed", example: 5}
+        sortBy: {type: string, required: false, enum: [relevance, price_asc, price_desc, newest], note: "default relevance"}
+        condition: {type: string, required: false, enum: [any, new, used, refurbished], note: "default any"}
+        minPrice: {type: integer, required: false, note: "lowest price, in local currency"}
+        maxPrice: {type: integer, required: false, note: "highest price, in local currency"}
+        freeShipping: {type: boolean, required: false, note: "keep only listings with free shipping; default false"}
+      bodyType: json
+      note: "the response is the dataset items array directly, one row per search card. Product detail, reviews, questions and seller modes bill the higher detail event and are not declared here. Cap every call with maxTotalChargeUsd"
+    platform_request: {queryParams.memory: 1024, queryParams.timeout: 90}
+    test_request:
+      queryParams: {memory: 1024, maxTotalChargeUsd: 0.05, timeout: 90}
+      body: {mode: "search", searchQuery: "iphone 15", country: "MX", maxResults: 5}
+    price: {value: '0.002', base: '0.00005', currency: USD, unit: result, note: 'pay-per-event, TIERED by the caller''s Apify plan; one row = one search card, billed as the `listing-result` event: FREE USD 0.002 (the value here), BRONZE USD 0.0015, SILVER USD 0.00135, GOLD USD 0.0012. Per call one apify-actor-start event of USD 0.00005 per GB of run memory, the base at the pinned 1024 MB'}
+    provenance: {source: rate_card_api, source_url: 'https://api.apify.com/v2/acts/khadinakbar~mercadolibre-all-in-one-scraper', checked: '2026-12-30', confidence: documented}
+    miss: {when: [{path: response, op: present}, {path: response, op: empty}]}
+    added: '2026-12-30'
+    docs_url: https://apify.com/khadinakbar/mercadolibre-all-in-one-scraper
+
+  - id: apify.pinterest.user.profile
+    capability: pinterest.user.profile
+    people_data: true
+    scope: any_account
+    method: POST
+    path: /actors/khadinakbar~pinterest-profile-scraper/run-sync-get-dataset-items
+    body_allowlist: true
+    name: "Get Pinterest profiles by username"
+    summary: "Public Pinterest profiles by username or URL with no login: follower, following, pin and board counts, bio, website and its verification, badges, monthly views, boards and the most recent pins"
+    input:
+      queryParams:
+        maxTotalChargeUsd: {type: number, required: false, note: "the spend cap Apify enforces on every event this run bills, in USD. treg's key requires it, above 0 and at most 1, and holds it for the call", example: 0.05}
+        memory: {type: integer, required: false, note: "MB of run memory. treg's key requires 1024, which fixes the actor-start charge; your own key sets any size", example: 1024}
+        timeout: {type: integer, required: false, note: "run timeout in seconds. treg's key requires 90 so the run and its rows arrive before the wait ends; a larger pull uses your own key and the async web.scrape.job.* pair above", example: 90}
+      body:
+        usernames: {type: array, items: {type: string}, required: true, note: "usernames, @handles or profile URLs, one per entry; one row per profile", example: ["marthastewart"]}
+        maxItems: {type: integer, required: false, note: "profiles to return, 1 to 10000; default 100", example: 1}
+        includeBoards: {type: boolean, required: false, note: "add up to 50 boards per profile; default true, same price"}
+        includePins: {type: boolean, required: false, note: "add the 25 most recent pins; default true, same price"}
+        onlyCreatedPins: {type: boolean, required: false, note: "keep only pins the profile created, not saves; default false"}
+      bodyType: json
+      note: "the response is the dataset items array directly, one row per profile. A profile that does not exist is returned unbilled. Cap every call with maxTotalChargeUsd"
+    platform_request: {queryParams.memory: 1024, queryParams.timeout: 90}
+    test_request:
+      queryParams: {memory: 1024, maxTotalChargeUsd: 0.05, timeout: 90}
+      body: {usernames: ["marthastewart"], maxItems: 1}
+    price: {value: '0.0025', base: '0.00005', currency: USD, unit: result, note: 'pay-per-event, TIERED by the caller''s Apify plan; one row = one profile, billed as the `profile-scraped` event: FREE USD 0.0025 (the value here), BRONZE USD 0.0025, SILVER USD 0.00225, GOLD USD 0.002. Boards and pins add nothing. Per call one apify-actor-start event of USD 0.00005 per GB of run memory, the base at the pinned 1024 MB'}
+    provenance: {source: rate_card_api, source_url: 'https://api.apify.com/v2/acts/khadinakbar~pinterest-profile-scraper', checked: '2026-12-30', confidence: documented}
+    miss: {when: [{path: response, op: present}, {path: response, op: empty}]}
+    added: '2026-12-30'
+    docs_url: https://apify.com/khadinakbar/pinterest-profile-scraper
+
+  - id: apify.cargurus.search.listings
+    capability: cargurus.search.listings
+    people_data: true
+    scope: any_account
+    method: POST
+    path: /actors/khadinakbar~cargurus-scraper/run-sync-get-dataset-items
+    body_allowlist: true
+    name: "Search CarGurus car listings near a postal code"
+    summary: "Search CarGurus in the US, Canada or UK near a postal code and return car listings with VIN, price, total price, deal rating, price against market, mileage, days on market, specs and dealer"
+    input:
+      queryParams:
+        maxTotalChargeUsd: {type: number, required: false, note: "the spend cap Apify enforces on every event this run bills, in USD. treg's key requires it, above 0 and at most 1, and holds it for the call", example: 0.05}
+        memory: {type: integer, required: false, note: "MB of run memory. treg's key requires 1024, which fixes the actor-start charge; your own key sets any size", example: 1024}
+        timeout: {type: integer, required: false, note: "run timeout in seconds. treg's key requires 90 so the run and its rows arrive before the wait ends; a larger pull uses your own key and the async web.scrape.job.* pair above", example: 90}
+      body:
+        country: {type: string, required: true, enum: [US, CA, UK], note: "which CarGurus site: cargurus.com, cargurus.ca or cargurus.co.uk", example: "US"}
+        postalCode: {type: string, required: false, note: "ZIP or postal code to search around; default 10001", example: "10001"}
+        distance: {type: integer, required: false, note: "search radius, 10 to 500; miles in the US and UK, km in Canada. Default 50", example: 50}
+        make: {type: string, required: false, note: "car make", example: "Toyota"}
+        model: {type: string, required: false, note: "car model, with make", example: "Camry"}
+        minPrice: {type: integer, required: false, note: "lowest price, in local currency"}
+        maxPrice: {type: integer, required: false, note: "highest price, in local currency"}
+        minYear: {type: integer, required: false, note: "oldest model year, 1950 to 2027"}
+        sortBy: {type: string, required: false, enum: [deal_score, price_asc, price_desc, mileage_asc, year_desc, distance], note: "default deal_score, best deals first"}
+        maxResults: {type: integer, required: false, note: "listings to return, 1 to 10000; default 100. Each one is billed", example: 5}
+      bodyType: json
+      note: "the response is the dataset items array directly, one row per car listing. The listing-details add-on bills a second event and is not declared here. Cap every call with maxTotalChargeUsd"
+    platform_request: {queryParams.memory: 1024, queryParams.timeout: 90}
+    test_request:
+      queryParams: {memory: 1024, maxTotalChargeUsd: 0.05, timeout: 90}
+      body: {country: "US", postalCode: "10001", distance: 50, sortBy: "deal_score", maxResults: 5}
+    price: {value: '0.0015', base: '0.00005', currency: USD, unit: result, note: 'pay-per-event, TIERED by the caller''s Apify plan; one row = one car listing, billed as the `listing-scraped` event: FREE USD 0.0015 (the value here), BRONZE USD 0.001, SILVER USD 0.0009, GOLD USD 0.0008. Per call one apify-actor-start event of USD 0.00005 per GB of run memory, the base at the pinned 1024 MB'}
+    provenance: {source: rate_card_api, source_url: 'https://api.apify.com/v2/acts/khadinakbar~cargurus-scraper', checked: '2026-12-30', confidence: documented}
+    miss: {when: [{path: response, op: present}, {path: response, op: empty}]}
+    added: '2026-12-30'
+    docs_url: https://apify.com/khadinakbar/cargurus-scraper
+
+  - id: apify.web.links.broken
+    capability: web.links.broken
+    people_data: true
+    scope: any_account
+    method: POST
+    path: /actors/khadinakbar~broken-link-checker/run-sync-get-dataset-items
+    body_allowlist: true
+    name: "Check a website's links for broken pages"
+    summary: "Crawl a website from a start URL and check every link: HTTP status, problem type (broken, redirect chain, timeout, soft 404, DNS or SSL error), source page, anchor text, redirect path and a suggested fix"
+    input:
+      queryParams:
+        maxTotalChargeUsd: {type: number, required: false, note: "the spend cap Apify enforces on every event this run bills, in USD. treg's key requires it, above 0 and at most 1, and holds it for the call", example: 0.05}
+        memory: {type: integer, required: false, note: "MB of run memory. treg's key requires 1024, which fixes the actor-start charge; your own key sets any size", example: 1024}
+        timeout: {type: integer, required: false, note: "run timeout in seconds. treg's key requires 90 so the run and its rows arrive before the wait ends; a larger pull uses your own key and the async web.scrape.job.* pair above", example: 90}
+      body:
+        mode: {type: string, required: true, enum: [crawl], note: "must be `crawl` for this entry; it crawls the site from startUrl", example: "crawl"}
+        startUrl: {type: string, required: true, note: "the page the crawl starts from", example: "https://crawler-test.com/links/broken_links_internal"}
+        maxLinksToCheck: {type: integer, required: false, note: "links to check, 1 to 10000; default 100. Each checked link is billed", example: 10}
+        maxPages: {type: integer, required: false, note: "pages to crawl, 1 to 5000; default 50", example: 5}
+        maxDepth: {type: integer, required: false, note: "clicks away from startUrl, 0 to 30; default 10"}
+        checkExternalLinks: {type: boolean, required: false, note: "also check links to other sites; default true"}
+        onlyReportBroken: {type: boolean, required: false, note: "true returns only problem links while every checked link is still billed. treg's key requires false, one row per checked link; default true", example: false}
+      bodyType: json
+      note: "the response is the dataset items array directly. The actor bills every link it checks, so onlyReportBroken false keeps rows and charges equal. Cap every call with maxTotalChargeUsd"
+    platform_request: {queryParams.memory: 1024, queryParams.timeout: 90, body.onlyReportBroken: false}
+    test_request:
+      queryParams: {memory: 1024, maxTotalChargeUsd: 0.05, timeout: 90}
+      body: {mode: "crawl", startUrl: "https://crawler-test.com/links/broken_links_internal", maxLinksToCheck: 10, maxPages: 5, onlyReportBroken: false}
+    price: {value: '0.0005', base: '0.002', currency: USD, unit: result, note: 'pay-per-event, TIERED by the caller''s Apify plan; one row = one checked link, billed as the `link-checked` event: FREE USD 0.0005 (the value here), BRONZE USD 0.0004, SILVER USD 0.00035, GOLD USD 0.0003. Per call one flat apify-actor-start event of USD 0.002, the base'}
+    provenance: {source: rate_card_api, source_url: 'https://api.apify.com/v2/acts/khadinakbar~broken-link-checker', checked: '2026-12-30', confidence: documented}
+    miss: {when: [{path: response, op: present}, {path: response, op: empty}]}
+    added: '2026-12-30'
+    docs_url: https://apify.com/khadinakbar/broken-link-checker
+
+  - id: apify.importyeti.search.companies
+    capability: importyeti.search.companies
+    people_data: true
+    scope: any_account
+    method: POST
+    path: /actors/khadinakbar~importyeti-scraper/run-sync-get-dataset-items
+    body_allowlist: true
+    name: "Search US importers and suppliers in customs data"
+    summary: "Search ImportYeti US customs records by company name, product or address: importer and supplier profiles with country, address, total and latest shipments, top partners, HS codes, port lanes and recent bills of lading"
+    input:
+      queryParams:
+        maxTotalChargeUsd: {type: number, required: false, note: "the spend cap Apify enforces on every event this run bills, in USD. treg's key requires it, above 0 and at most 1, and holds it for the call", example: 0.05}
+        memory: {type: integer, required: false, note: "MB of run memory. treg's key requires 1024, which fixes the actor-start charge; your own key sets any size", example: 1024}
+        timeout: {type: integer, required: false, note: "run timeout in seconds. treg's key requires 90 so the run and its rows arrive before the wait ends; a larger pull uses your own key and the async web.scrape.job.* pair above", example: 90}
+      body:
+        searchQueries: {type: array, items: {type: string}, required: true, note: "company names or product keywords, one per entry (address text when searchType is address)", example: ["Patagonia"]}
+        searchType: {type: string, required: false, enum: [name, address], note: "default name: company name or product"}
+        maxResultsPerQuery: {type: integer, required: false, note: "profiles per query, 1 to 500; default 10. Each profile is billed", example: 3}
+        typeFilter: {type: string, required: false, enum: [both, company, supplier], note: "company = US importers, supplier = foreign suppliers; default both"}
+        countryCode: {type: string, required: false, note: "two-letter country of the profile, e.g. CN or VN"}
+        minShipments: {type: integer, required: false, note: "lowest total shipment count to keep; default 0"}
+        enrichProfile: {type: boolean, required: false, note: "add top partners, HS codes, port lanes, carriers and monthly history; default true, same price"}
+        maxShipmentsPerProfile: {type: integer, required: false, note: "recent bills of lading per profile, 0 to 50; default 10"}
+      bodyType: json
+      note: "the response is the dataset items array directly, one row per importer or supplier profile. A row that carries only search-card data is not billed. Cap every call with maxTotalChargeUsd"
+    platform_request: {queryParams.memory: 1024, queryParams.timeout: 90}
+    test_request:
+      queryParams: {memory: 1024, maxTotalChargeUsd: 0.05, timeout: 90}
+      body: {searchQueries: ["Patagonia"], maxResultsPerQuery: 3, typeFilter: "both", enrichProfile: true, maxShipmentsPerProfile: 5}
+    price: {value: '0.0065', base: '0.00005', currency: USD, unit: result, note: 'pay-per-event, TIERED by the caller''s Apify plan; one row = one enriched profile, billed as the `profile-scraped` event: FREE USD 0.0065 (the value here), BRONZE USD 0.0064, SILVER USD 0.0059, GOLD USD 0.0049. Per call one apify-actor-start event of USD 0.00005 per GB of run memory, the base at the pinned 1024 MB'}
+    provenance: {source: rate_card_api, source_url: 'https://api.apify.com/v2/acts/khadinakbar~importyeti-scraper', checked: '2026-12-30', confidence: documented}
+    miss: {when: [{path: response, op: present}, {path: response, op: empty}]}
+    added: '2026-12-30'
+    docs_url: https://apify.com/khadinakbar/importyeti-scraper
+
+  - id: apify.myntra.search.products
+    capability: myntra.search.products
+    scope: any_account
+    method: POST
+    path: /actors/khadinakbar~myntra-product-scraper/run-sync-get-dataset-items
+    body_allowlist: true
+    name: "Search Myntra fashion products by keyword"
+    summary: "Search Myntra in India by keyword and return products with brand, MRP, selling price, best price after coupons, discount, rating, sizes with stock, seller and images"
+    input:
+      queryParams:
+        maxTotalChargeUsd: {type: number, required: false, note: "the spend cap Apify enforces on every event this run bills, in USD. treg's key requires it, above 0 and at most 1, and holds it for the call", example: 0.05}
+        memory: {type: integer, required: false, note: "MB of run memory. treg's key requires 1024, which fixes the actor-start charge; your own key sets any size", example: 1024}
+        timeout: {type: integer, required: false, note: "run timeout in seconds. treg's key requires 90 so the run and its rows arrive before the wait ends; a larger pull uses your own key and the async web.scrape.job.* pair above", example: 90}
+      body:
+        search: {type: string, required: true, note: "keyword to search", example: "nike running shoes"}
+        sort: {type: string, required: false, enum: [relevance, popularity, new, price_low, price_high, discount, rating], note: "default relevance"}
+        gender: {type: string, required: false, enum: ["", men, women, boys, girls], note: "empty keeps all; default empty"}
+        brands: {type: array, items: {type: string}, required: false, note: "keep only these brands"}
+        minPrice: {type: integer, required: false, note: "lowest price in INR"}
+        maxPrice: {type: integer, required: false, note: "highest price in INR"}
+        minDiscount: {type: integer, required: false, note: "lowest discount percent, 10 to 90"}
+        maxItems: {type: integer, required: false, note: "products to return, 1 to 50000; default 100. Each one is billed", example: 5}
+        pincode: {type: string, required: false, note: "Indian delivery pincode for stock and delivery data; default 110001"}
+      bodyType: json
+      note: "the response is the dataset items array directly, one row per product card. Full product-page detail bills a second event and is not declared here. Cap every call with maxTotalChargeUsd"
+    platform_request: {queryParams.memory: 1024, queryParams.timeout: 90}
+    test_request:
+      queryParams: {memory: 1024, maxTotalChargeUsd: 0.05, timeout: 90}
+      body: {search: "nike running shoes", maxItems: 5}
+    price: {value: '0.002', base: '0.00005', currency: USD, unit: result, note: 'pay-per-event, TIERED by the caller''s Apify plan; one row = one product card, billed as the `product-scraped` event: FREE USD 0.002 (the value here), BRONZE USD 0.0019, SILVER USD 0.00171, GOLD USD 0.00152. Per call one apify-actor-start event of USD 0.00005 per GB of run memory, the base at the pinned 1024 MB'}
+    provenance: {source: rate_card_api, source_url: 'https://api.apify.com/v2/acts/khadinakbar~myntra-product-scraper', checked: '2026-12-30', confidence: documented}
+    miss: {when: [{path: response, op: present}, {path: response, op: empty}]}
+    added: '2026-12-30'
+    docs_url: https://apify.com/khadinakbar/myntra-product-scraper
+
+  - id: apify.foundit.search.jobs
+    capability: foundit.search.jobs
+    people_data: true
+    scope: any_account
+    method: POST
+    path: /actors/khadinakbar~foundit-jobs-scraper/run-sync-get-dataset-items
+    body_allowlist: true
+    name: "Search foundit job postings by keyword and place"
+    summary: "Search foundit (formerly Monster India) jobs in India, Singapore, Malaysia or Indonesia: title, company, location, salary range, experience, skills, applicant count, full description and posting time"
+    input:
+      queryParams:
+        maxTotalChargeUsd: {type: number, required: false, note: "the spend cap Apify enforces on every event this run bills, in USD. treg's key requires it, above 0 and at most 1, and holds it for the call", example: 0.05}
+        memory: {type: integer, required: false, note: "MB of run memory. treg's key requires 1024, which fixes the actor-start charge; your own key sets any size", example: 1024}
+        timeout: {type: integer, required: false, note: "run timeout in seconds. treg's key requires 90 so the run and its rows arrive before the wait ends; a larger pull uses your own key and the async web.scrape.job.* pair above", example: 90}
+      body:
+        keywords: {type: string, required: true, note: "job title or skill to search", example: "data engineer"}
+        location: {type: string, required: false, note: "city or place; comma-separated for several; empty searches the whole country", example: "Bengaluru"}
+        country: {type: string, required: false, enum: [india, singapore, malaysia, indonesia], note: "which foundit site; default india", example: "india"}
+        maxResults: {type: integer, required: false, note: "jobs to return, 1 to 2000; default 20. Each one is billed", example: 5}
+        postedWithinDays: {type: string, required: false, enum: [any, '1', '3', '7', '14', '30'], note: "posting age in days, as a string; default '7'", example: "7"}
+        sortBy: {type: string, required: false, enum: [date, relevance], note: "default date, newest first"}
+        employmentType: {type: string, required: false, enum: [any, full-time, contract, internship, part-time], note: "default any"}
+        minExperienceYears: {type: integer, required: false, note: "lowest required experience in years, 0 to 60"}
+      bodyType: json
+      note: "the response is the dataset items array directly, one row per job with its full detail at the same price. Cap every call with maxTotalChargeUsd"
+    platform_request: {queryParams.memory: 1024, queryParams.timeout: 90}
+    test_request:
+      queryParams: {memory: 1024, maxTotalChargeUsd: 0.05, timeout: 90}
+      body: {keywords: "data engineer", location: "Bengaluru", country: "india", maxResults: 5, postedWithinDays: "7"}
+    price: {value: '0.0025', base: '0.00005', currency: USD, unit: result, note: 'pay-per-event, TIERED by the caller''s Apify plan; one row = one job, billed as the `job-found` event: FREE USD 0.0025 (the value here), BRONZE USD 0.0021, SILVER USD 0.0018, GOLD USD 0.0015. Job detail is included. Per call one actor-start event of USD 0.00005 per GB of run memory, the base at the pinned 1024 MB'}
+    provenance: {source: rate_card_api, source_url: 'https://api.apify.com/v2/acts/khadinakbar~foundit-jobs-scraper', checked: '2026-12-30', confidence: documented}
+    miss: {when: [{path: response, op: present}, {path: response, op: empty}]}
+    added: '2026-12-30'
+    docs_url: https://apify.com/khadinakbar/foundit-jobs-scraper
+
+  - id: apify.shein.search.products
+    capability: shein.search.products
+    scope: any_account
+    method: POST
+    path: /actors/khadinakbar~shein-product-scraper/run-sync-get-dataset-items
+    body_allowlist: true
+    name: "Search SHEIN products by keyword"
+    summary: "Search SHEIN by keyword in one of nine storefronts and return priced products with goods ID, title, sale and original price, discount, stock, size variants, images and link"
+    input:
+      queryParams:
+        maxTotalChargeUsd: {type: number, required: false, note: "the spend cap Apify enforces on every event this run bills, in USD. treg's key requires it, above 0 and at most 1, and holds it for the call", example: 0.05}
+        memory: {type: integer, required: false, note: "MB of run memory. treg's key requires 1024, which fixes the actor-start charge; your own key sets any size", example: 1024}
+        timeout: {type: integer, required: false, note: "run timeout in seconds. treg's key requires 90 so the run and its rows arrive before the wait ends; a larger pull uses your own key and the async web.scrape.job.* pair above", example: 90}
+      body:
+        searchQueries: {type: array, items: {type: string}, required: true, note: "keywords, one per entry", example: ["summer dress"]}
+        country: {type: string, required: false, enum: [us, uk, de, il, au, fr, es, it, global], note: "storefront; sets catalogue and currency. Default us", example: "us"}
+        maxItems: {type: integer, required: false, note: "priced products per keyword, 1 to 500; default 10. Each one is billed", example: 5}
+        minPrice: {type: number, required: false, note: "lowest price, in the storefront currency"}
+        maxPrice: {type: number, required: false, note: "highest price, in the storefront currency"}
+        sortBy: {type: string, required: false, enum: [relevance, price_asc, price_desc, rating_desc, discount_desc, newest], note: "default relevance"}
+      bodyType: json
+      note: "the response is the dataset items array directly, one row per priced product card; unpriced cards are left out and not billed. Full product detail bills a second event and is not declared here. Cap every call with maxTotalChargeUsd"
+    platform_request: {queryParams.memory: 1024, queryParams.timeout: 90}
+    test_request:
+      queryParams: {memory: 1024, maxTotalChargeUsd: 0.05, timeout: 90}
+      body: {searchQueries: ["summer dress"], country: "us", maxItems: 5}
+    price: {value: '0.004', base: '0.00005', currency: USD, unit: result, note: 'pay-per-event, TIERED by the caller''s Apify plan; one row = one priced product card, billed as the `search-result` event: FREE USD 0.004 (the value here), BRONZE USD 0.0038, SILVER USD 0.0036, GOLD USD 0.0035. Per call one apify-actor-start event of USD 0.00005 per GB of run memory, the base at the pinned 1024 MB'}
+    provenance: {source: rate_card_api, source_url: 'https://api.apify.com/v2/acts/khadinakbar~shein-product-scraper', checked: '2026-12-30', confidence: documented}
+    miss: {when: [{path: response, op: present}, {path: response, op: empty}]}
+    added: '2026-12-30'
+    docs_url: https://apify.com/khadinakbar/shein-product-scraper
+
+  - id: apify.clutch.company.reviews
+    capability: clutch.company.reviews
+    people_data: false
+    scope: any_account
+    method: POST
+    path: /actors/khadinakbar~clutch-reviews-scraper/run-sync-get-dataset-items
+    body_allowlist: true
+    name: "Clutch client reviews of an agency"
+    summary: "An agency's Clutch client reviews, one row each: overall, quality, schedule, cost and referral scores, reviewer role, company size, industry, location, project budget, length, services and the full feedback"
+    input:
+      queryParams:
+        maxTotalChargeUsd: {type: number, required: false, note: "the spend cap Apify enforces on every event this run bills, in USD. treg's key requires it, above 0 and at most 1, and holds it for the call", example: 0.05}
+        memory: {type: integer, required: false, note: "MB of run memory. treg's key requires 1024, which fixes the actor-start charge; your own key sets any size", example: 1024}
+        timeout: {type: integer, required: false, note: "run timeout in seconds. treg's key requires 90 so the run and its rows arrive before the wait ends; a larger pull uses your own key and the async web.scrape.job.* pair above", example: 90}
+      body:
+        profileUrls: {type: array, items: {type: string}, required: true, note: "Clutch agency profile URLs or slugs, one per entry", example: ["https://clutch.co/profile/wedowebapps"]}
+        maxReviews: {type: integer, required: false, note: "reviews to return, 1 to 5000; default 100. Each one is billed", example: 5}
+        reviewsSince: {type: string, required: false, note: "keep reviews on or after this day, in YYYY-MM-DD form"}
+        minRating: {type: number, required: false, note: "lowest overall rating to keep, 0 to 5"}
+        keyword: {type: string, required: false, note: "keep reviews that mention this word", example: "Shopify"}
+      bodyType: json
+      note: "the response is the dataset items array directly, one row per review. Buyer-lead, agency-email and AI-summary add-ons bill other events and are not declared here. Cap every call with maxTotalChargeUsd"
+    platform_request: {queryParams.memory: 1024, queryParams.timeout: 90}
+    test_request:
+      queryParams: {memory: 1024, maxTotalChargeUsd: 0.05, timeout: 90}
+      body: {profileUrls: ["https://clutch.co/profile/wedowebapps"], maxReviews: 5}
+    price: {value: '0.0022', base: '0.00005', currency: USD, unit: review, note: 'pay-per-event, TIERED by the caller''s Apify plan; one row = one review, billed as the `review-scraped` event: FREE USD 0.0022 (the value here), BRONZE USD 0.0019, SILVER USD 0.0016, GOLD USD 0.0014. Per call one apify-actor-start event of USD 0.00005 per GB of run memory, the base at the pinned 1024 MB'}
+    provenance: {source: rate_card_api, source_url: 'https://api.apify.com/v2/acts/khadinakbar~clutch-reviews-scraper', checked: '2026-12-30', confidence: documented}
+    miss: {when: [{path: response, op: present}, {path: response, op: empty}]}
+    added: '2026-12-30'
+    docs_url: https://apify.com/khadinakbar/clutch-reviews-scraper
+
+  - id: apify.eventbrite.search.events
+    capability: eventbrite.search.events
+    people_data: true
+    scope: any_account
+    method: POST
+    path: /actors/khadinakbar~eventbrite-events-scraper/run-sync-get-dataset-items
+    body_allowlist: true
+    name: "Search Eventbrite events by keyword, place or date"
+    summary: "Search public Eventbrite events by keyword, place, category, date or price with no login: title, start and end times with time zone, venue with coordinates, organizer, ticket tiers and prices, tags and images"
+    input:
+      queryParams:
+        maxTotalChargeUsd: {type: number, required: false, note: "the spend cap Apify enforces on every event this run bills, in USD. treg's key requires it, above 0 and at most 1, and holds it for the call", example: 0.05}
+        memory: {type: integer, required: false, note: "MB of run memory. treg's key requires 1024, which fixes the actor-start charge; your own key sets any size", example: 1024}
+        timeout: {type: integer, required: false, note: "run timeout in seconds. treg's key requires 90 so the run and its rows arrive before the wait ends; a larger pull uses your own key and the async web.scrape.job.* pair above", example: 90}
+      body:
+        searchQuery: {type: string, required: false, note: "free-text search; give this or location", example: "tech conference"}
+        location: {type: string, required: false, note: "Eventbrite place slug such as ny--new-york, united-kingdom--london or online; default united-states", example: "ny--new-york"}
+        category: {type: string, required: false, note: "Eventbrite category slug such as business, science-and-tech or food-and-drink; empty keeps all", example: "business"}
+        dateFilter: {type: string, required: false, enum: ["", today, tomorrow, this-weekend, this-week, next-week, this-month, next-month], note: "empty keeps all dates"}
+        priceFilter: {type: string, required: false, enum: ["", free, paid], note: "empty keeps both"}
+        onlineOnly: {type: boolean, required: false, note: "keep only online events; default false"}
+        maxResults: {type: integer, required: false, note: "events to return, 1 to 10000; default 50. Each one is billed", example: 5}
+      bodyType: json
+      note: "the response is the dataset items array directly, one row per event with its detail fields. The organizer-profile add-on bills another event and is not declared here. Cap every call with maxTotalChargeUsd"
+    platform_request: {queryParams.memory: 1024, queryParams.timeout: 90}
+    test_request:
+      queryParams: {memory: 1024, maxTotalChargeUsd: 0.05, timeout: 90}
+      body: {location: "ny--new-york", category: "business", maxResults: 5}
+    price: {value: '0.005', base: '0.00005', currency: USD, unit: result, note: 'pay-per-event, TIERED by the caller''s Apify plan; one row = one event with detail, billed as the `event-scraped` event: FREE USD 0.005 (the value here), BRONZE USD 0.0045, SILVER USD 0.004, GOLD USD 0.003. Per call one apify-actor-start event of USD 0.00005 per GB of run memory, the base at the pinned 1024 MB'}
+    provenance: {source: rate_card_api, source_url: 'https://api.apify.com/v2/acts/khadinakbar~eventbrite-events-scraper', checked: '2026-12-30', confidence: documented}
+    miss: {when: [{path: response, op: present}, {path: response, op: empty}]}
+    added: '2026-12-30'
+    docs_url: https://apify.com/khadinakbar/eventbrite-events-scraper
+
 proposed_capabilities:
   lazada.search.products: "Search Lazada products by keyword across Southeast Asia (SG, MY, VN, TH, PH, ID)"
+  aliexpress.search.products: "Search AliExpress products by keyword"
+  mercadolibre.search.products: "Search Mercado Libre products by keyword in a Latin American country"
+  pinterest.user.profile: "Get a Pinterest user's public profile and stats"
+  cargurus.search.listings: "Search car listings near a postal code"
+  web.links.broken: "Find broken links and redirect problems across a website"
+  importyeti.search.companies: "Search US importers and their foreign suppliers in customs records"
+  myntra.search.products: "Search Myntra fashion products by keyword"
+  foundit.search.jobs: "Search job postings by keyword and place"
+  shein.search.products: "Search SHEIN products by keyword"
+  clutch.company.reviews: "List an agency's client reviews"
+  eventbrite.search.events: "Search events by keyword, place, category or date"
