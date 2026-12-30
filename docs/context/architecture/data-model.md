@@ -80,6 +80,8 @@ sources:
   - src/treg/alembic/versions/0172_endpoint_refusals.py
   - src/treg/alembic/versions/0176_team_config_version.py
   - src/treg/alembic/versions/0177_call_object_pending.py
+  - src/treg/alembic/versions/0178_callrecord_request_text.py
+  - tests/test_callrecord_request_text.py
   - src/treg/infra/team_config_version.py
   - src/treg/application/call_record_partitions.py
   - src/treg/domain/governance/call_removals.py
@@ -527,6 +529,19 @@ statements ahead of the deploy, one table at a time; `upgrade()` reads `pg_class
 (`_already_set`) and sends no statement, so takes no lock, for a table that already holds every
 value. Downgrade resets what the revision added and keeps `idempotentcall`'s values, which were in
 place before it.
+
+## The request on a call's row
+
+`callrecord.request_text` is for a call whose record is one object in storage ([archive](archive.md),
+"Call objects"): the query and body it was made with, cut to a bound. Nothing writes it yet.
+
+- **It also says where the call is kept.** NULL: in the archive's tables, or nowhere. Not NULL, also
+  `''`: in an object. So `''` and NULL must stay apart in every copy.
+- **It is what a customer asked, so no list, feed, page or export shows it.** The model defers it:
+  `select(CallRecord)` leaves it out and using it unread raises. A reader that needs it names it
+  (`undefer`, `load_only`, or the column itself) and answers for who sees it.
+- **A copy of `callrecord` outside this database must accept the column before a release adds it**
+  ([deploy](../ops/deploy.md)).
 
 ## Removals of call records
 

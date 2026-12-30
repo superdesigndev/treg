@@ -14,6 +14,7 @@ from typing import Annotated
 from pydantic import NaiveDatetime
 from sqlalchemy import BigInteger, Boolean, JSON, CheckConstraint, Column, Index, Integer, String, Text, UniqueConstraint, text
 from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.orm import deferred
 from sqlmodel import Field, SQLModel
 
 # SQLModel 0.0.45+ rejects naive datetime binds unless fields are annotated with NaiveDatetime.
@@ -594,6 +595,9 @@ class Invite(SQLModel, table=True):
 _AUDIT_ID = BigInteger().with_variant(Integer(), "sqlite")
 
 
+_REQUEST_TEXT = Column("request_text", Text, nullable=True)
+
+
 class CallRecord(SQLModel, table=True):
     """Audit: who called which tool, in which org, when, with what result. Written off the
     request path (fire-and-forget) so it never adds latency to a proxied call.
@@ -634,6 +638,9 @@ class CallRecord(SQLModel, table=True):
                       Index("ix_callrecord_org_key_id", "org_id", "api_key_id", "id",
                             postgresql_where=text("api_key_id IS NOT NULL"),
                             sqlite_where=text("api_key_id IS NOT NULL")),)
+
+    # What a customer asked: a read of the row leaves it out, and using it unread raises.
+    __mapper_args__ = {"properties": {"request_text": deferred(_REQUEST_TEXT, raiseload=True)}}
 
     # 64-bit. On PostgreSQL the table is partitioned by week on `created_at` and its primary key
     # is (id, created_at); ids come from one sequence, so `id` alone still names one row.
@@ -783,6 +790,9 @@ class CallRecord(SQLModel, table=True):
     # free archive answer, every charge settled). NULL everywhere else. Folded into
     # `RoutedCostDay`; never read by reliability, which keeps the status rule for routed rows.
     route_cost_hit: bool | None = Field(default=None)
+    # The query and body of a call whose record is one object in storage. '' when it had none; NULL on
+    # every other row. docs/context/architecture/data-model.md, "The request on a call's row".
+    request_text: str | None = Field(default=None, sa_column=_REQUEST_TEXT)
 
 
 class CallRecordRemoval(SQLModel, table=True):
