@@ -86,7 +86,9 @@ async def read(call: CallRecord, *, session_factory: Callable = session_maker) -
         return None
     try:
         frame = await asyncio.to_thread(call_frames.unpack, data, org_id=call.org_id, call_ref=call.call_ref)
-        began_at = _began_at(frame)
+        if _FACTS - frame.facts.keys():
+            raise FrameError("malformed")
+        at = began_at(frame)
     except FrameError as exc:
         log.error("call object cannot be used: %s", exc.reason)
         return None
@@ -96,16 +98,16 @@ async def read(call: CallRecord, *, session_factory: Callable = session_maker) -
         return None
     # Last, so that an erasure that committed during the reads above counts.
     async with session_factory() as db:
-        gone = await call_removals.erased(db, [(call.org_id, call.call_ref, began_at)])
+        gone = await call_removals.erased(db, [(call.org_id, call.call_ref, at)])
     return None if gone else frame
 
 
-def _began_at(frame: Frame) -> datetime:
-    """When the call began, of a frame that has every fact a reader takes."""
+def began_at(frame: Frame) -> datetime:
+    """When the frame's call began."""
     try:
-        if _FACTS <= frame.facts.keys() and (at := datetime.fromisoformat(frame.facts["called_at"])).tzinfo is None:
+        if (at := datetime.fromisoformat(frame.facts["called_at"])).tzinfo is None:
             return at
-    except (TypeError, ValueError):
+    except (KeyError, TypeError, ValueError):
         pass
     raise FrameError("malformed")
 

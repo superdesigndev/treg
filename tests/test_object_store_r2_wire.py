@@ -95,7 +95,7 @@ class _Handler(BaseHTTPRequestHandler):
     def _list(self, query):
         if self.server.list_status != 200:
             return self._answer(self.server.list_status)
-        prefix, after = query["prefix"][0], query.get("continuation-token", [""])[0]
+        prefix, after = query["prefix"][0], query.get("continuation-token", query.get("start-after", [""]))[0]
         self.server.listed.append(after)
         keys = sorted(key for path in self.server.objects
                       if (key := path.removeprefix("/b/")).startswith(prefix) and key > after)
@@ -216,6 +216,8 @@ async def test_listing_a_team_reads_every_page_and_no_other_team(r2):
     assert sorted(item.name for item in found) == sorted(call_name(7, ref) for ref in refs)
     assert {(item.size, item.modified_at.year) for item in found} == {(5, 2026)}
     assert len(server.listed) == 3
+    rest = [item.name async for item in store.list_calls(7, after=call_name(7, refs[1]))]
+    assert rest == [call_name(7, ref) for ref in refs[2:]]
 
 
 async def test_a_listing_that_fails_raises_instead_of_ending_early(r2):

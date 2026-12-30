@@ -108,6 +108,11 @@ async def queue_deletes(db: AsyncSession, *, org_id: int, call_refs: Collection[
                   "version": CallObjectPending.version + 1, "attempts": 0, "failed": None}))
 
 
+async def drop_team(db: AsyncSession, org_id: int) -> None:
+    """The team is being deleted. Its cutoff has every object of it deleted, whatever was queued."""
+    await db.execute(delete(CallObjectPending).where(CallObjectPending.org_id == org_id))
+
+
 async def claim(db: AsyncSession, *, limit: int, lease: timedelta) -> list[Job]:
     """Take the due rows that waited longest. Commit before the upload or delete; a worker that
     dies leaves its rows to the next claim after the lease."""

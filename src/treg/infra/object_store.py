@@ -80,7 +80,7 @@ class CallObjectStore(Protocol):
     async def create_call(self, name: str, body: bytes) -> None: ...
     async def get_call(self, name: str) -> bytes | None: ...
     async def delete_call(self, name: str) -> None: ...
-    def list_calls(self, org_id: int) -> AsyncIterator[CallObject]: ...
+    def list_calls(self, org_id: int, *, after: str | None = None) -> AsyncIterator[CallObject]: ...
 
 
 def call_name(org_id: int, call_ref: str) -> str:
@@ -326,10 +326,10 @@ class R2ObjectStore:
         """A missing object is already deleted, not an error."""
         await self._delete(_call_key(name))
 
-    async def list_calls(self, org_id: int) -> AsyncIterator[CallObject]:
-        """Every call object of one team, whether or not a row names it."""
+    async def list_calls(self, org_id: int, *, after: str | None = None) -> AsyncIterator[CallObject]:
+        """Every call object of one team, whether or not a row names it, by name, from after `after` on."""
         try:
-            async for page in self._client.list(f"calls/{int(org_id)}/", chunk_size=1000):
+            async for page in self._client.list(f"calls/{int(org_id)}/", offset=after, chunk_size=1000):
                 for item in page:
                     yield CallObject(item["path"], int(item["size"]), item["last_modified"])
         except Exception as exc:  # noqa: BLE001 - wrap every storage failure; from None keeps keys out

@@ -18,6 +18,7 @@ sources:
   - tests/test_call_object_cutoffs.py
   - src/treg/application/call_objects.py
   - src/treg/application/call_object_worker.py
+  - src/treg/application/call_object_erasure.py
   - tests/test_call_object_worker.py
   - tests/test_call_objects.py
   - src/treg/config.py
@@ -792,6 +793,15 @@ may run at once.
   erasure finds the row of a batch that was first, and a later batch sees the erasure.
 - **A cutoff row stays for good** and its moments never move back. `due_at` says that a pass over the team's
   objects is still to do; the last one begins after `again_at`, for uploads that landed late.
+- **A deleted team** gets a cutoff in `cascade_delete_org`, so on every way a team goes, and loses its queue.
+  No row leads to its objects any more: the worker lists the team's prefix and deletes them
+  (`call_object_erasure.erase_team`).
+- **A pass that is cut short goes on where it ended** (`position`), after the other teams that are due: what it
+  keeps stays in the listing, and from the start it might never get past it. `pass_began_at` is
+  when its first part began. A cutoff that moves starts from the first object.
+- **An object is judged by when it was stored**, and one stored from a minute before the cutoff to
+  `DELETE_AGAIN_AFTER` after it by the start of its call: it can be of a newer call, also of a new team that
+  SQLite gave the same id. One that cannot be read is counted as `unreadable`, and stays.
 
 **Reading** (`application/call_objects.py`) begins at a call row the reader may see, never at a name that
 somebody gave.

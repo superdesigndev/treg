@@ -11,13 +11,14 @@ from datetime import timedelta
 
 from .. import call_frames
 from ..call_frames import FrameError
-from ..domain.governance import call_object_jobs, call_removals
+from ..domain.governance import call_object_cutoffs, call_object_jobs, call_removals
+from ..domain.governance.call_object_cutoffs import Cutoff
 from ..domain.governance.call_object_jobs import Job
 from ..infra import object_store
 from ..infra.db import session_maker
 from ..infra.object_store import CallObjectStore, ObjectStoreError
 from ..timeutil import utcnow_naive
-from . import call_objects, evidence_retention
+from . import call_object_erasure, call_objects, evidence_retention
 
 log = logging.getLogger("treg.call_objects")
 
@@ -25,13 +26,14 @@ REQUEST_TIMEOUT_S = 60.0
 _LEASE = timedelta(minutes=10)
 _AT_ONCE = 8              # each job of a put holds its whole frame
 _FIRST_WAIT, _LONGEST_WAIT = timedelta(seconds=30), timedelta(hours=1)
+_TEAM_WAIT = timedelta(minutes=10)
 _NEVER = {"conflict", "too_large", "invalid", "unreadable"}
 
 
 async def run(*, max_seconds: float) -> dict:
     """Work until nothing is due or the time is over -> what was done, and what is still open."""
     deadline = time.monotonic() + max_seconds
-    done: Counter[str] = Counter({"uploaded": 0, "deleted": 0, "failed": 0})
+    done: Counter[str] = Counter({"uploaded": 0, "deleted": 0, "failed": 0, "unreadable": 0})
     out: dict = {}
     bucket = call_objects.store(timeout_s=REQUEST_TIMEOUT_S)
     if bucket is not None:
@@ -44,11 +46,35 @@ async def run(*, max_seconds: float) -> dict:
             async with asyncio.TaskGroup() as group:
                 for job in claimed:
                     group.create_task(_do(bucket, job, done))
+        async with session_maker() as db:
+            teams = await call_object_cutoffs.due(db)
+        for team in teams:
+            if time.monotonic() >= deadline:
+                break
+            await _erase_team(bucket, team, done, deadline)
     async with session_maker() as db:
-        out["open"] = await call_object_jobs.open_counts(db)
+        out["open"] = {**await call_object_jobs.open_counts(db), "teams": await call_object_cutoffs.open_count(db)}
     if bucket is None and any(out["open"].values()):
         out["error"] = "no bucket is configured (archive_object_store_*), so nothing was done"
     return {**done, **out}
+
+
+async def _erase_team(bucket: CallObjectStore, team: Cutoff, done: Counter[str], deadline: float) -> None:
+    now = utcnow_naive()
+    began_at = team.pass_began_at or now
+    result = await call_object_erasure.erase_team(bucket, team, deadline=deadline)
+    done["deleted"] += result.deleted
+    done["unreadable"] += result.unreadable
+    if result.failed:
+        done["failed"] += 1
+        log.warning("call objects of a team not deleted: %s", result.failed)
+    async with session_maker() as db:
+        if result.whole:
+            await call_object_cutoffs.finish(db, team, began_at=began_at)
+        else:       # after the teams that are due already, which so get their turn
+            await call_object_cutoffs.set_aside(db, team, position=result.position, began_at=began_at,
+                                                due_at=now + _TEAM_WAIT if result.failed else utcnow_naive())
+        await db.commit()
 
 
 async def _do(bucket: CallObjectStore, job: Job, done: Counter[str]) -> None:

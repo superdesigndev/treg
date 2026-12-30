@@ -5,17 +5,18 @@ from __future__ import annotations
 import argparse
 import json
 from datetime import timedelta
+from types import SimpleNamespace
 
 import pytest
 from sqlalchemy import select, update
 
 from treg import worker
-from treg.application import call_object_worker, call_objects, evidence_retention
+from treg.application import call_object_erasure, call_object_worker, call_objects, evidence_retention
 from treg.call_frames import Body, Frame, pack
-from treg.domain.governance import call_object_cutoffs, call_object_jobs as jobs
+from treg.domain.governance import call_object_cutoffs, call_object_jobs as jobs, teams
 from treg.infra.db import session_maker
 from treg.infra.object_store import CallObject, ObjectStoreError, call_name
-from treg.models import CallObjectPending, CallRecord, CallRecordRemoval
+from treg.models import CallObjectCutoff, CallObjectPending, CallRecord, CallRecordRemoval, Org
 from treg.timeutil import utcnow_naive
 from test_call_objects import no_bucket  # noqa: F401
 
@@ -46,9 +47,10 @@ class Bucket:
         await self._during("delete")
         self.objects.pop(name, None)
 
-    async def list_calls(self, org_id):
-        for name, (body, at) in list(self.objects.items()):
-            if name.startswith(f"calls/{org_id}/"):
+    async def list_calls(self, org_id, *, after=None):
+        await self._during("list")
+        for name, (body, at) in sorted(self.objects.items()):
+            if name.startswith(f"calls/{org_id}/") and name > (after or ""):
                 yield CallObject(name, len(body), at)
 
 
@@ -106,7 +108,8 @@ async def test_uploads_and_deletes_are_done_and_nothing_is_left(org, bucket):
     refs = [f"{n:032x}" for n in range(1, 21)]
     for ref in refs:
         await put(org, ref)
-    assert await run() == {"uploaded": 20, "deleted": 0, "failed": 0, "open": {"put": 0, "delete": 0, "parked": 0}}
+    assert await run() == {"uploaded": 20, "deleted": 0, "failed": 0, "unreadable": 0,
+                           "open": {"put": 0, "delete": 0, "parked": 0, "teams": 0}}
     assert set(bucket.objects) == {call_name(org, ref) for ref in refs}
     await erase(org, refs[0])
     result = await run()
@@ -202,7 +205,7 @@ async def test_a_failure_waits_longer_each_time_and_keeps_the_job(org, bucket, s
 async def test_another_frame_under_the_name_is_parked_and_stays_readable(org, bucket):
     bucket.objects[call_name(org, REF)] = (b"other", utcnow_naive())
     await put(org)
-    assert (await run())["open"] == {"put": 0, "delete": 0, "parked": 1}
+    assert (await run())["open"] == {"put": 0, "delete": 0, "parked": 1, "teams": 0}
     [row] = await pending()
     assert (row.failed, bucket.objects[call_name(org, REF)][0]) == ("conflict", b"other") and row.body
     assert (await run())["failed"] == 0
@@ -232,6 +235,149 @@ async def test_without_a_bucket_open_work_is_an_error(org, capsys):
     assert await worker._archive_call_objects(args) == 1
     assert json.loads(capsys.readouterr().out.splitlines()[-1])["open"]["delete"] == 1
     assert len(await pending()) == 1
+
+
+# --- a whole team ---------------------------------------------------------------------------------
+
+
+async def delete_team(org_id: int):
+    async with session_maker() as db:
+        await teams.cascade_delete_org(await db.get(Org, org_id), db)
+        await db.commit()
+
+
+async def cutoff() -> CallObjectCutoff:
+    async with session_maker() as db:
+        return (await db.execute(select(CallObjectCutoff))).scalar_one()
+
+
+async def time_passes(minutes: int):
+    """For the team's cutoff, and for the objects stored so far."""
+    row, by = await cutoff(), timedelta(minutes=minutes)
+    await do(lambda db: db.execute(update(CallObjectCutoff).values(
+        before=row.before - by, again_at=row.again_at - by, due_at=row.due_at and row.due_at - by)))
+
+
+async def test_a_deleted_team_leaves_no_object_and_no_queue(clients, org, bucket):
+    other = (await clients.post("/orgs", json={"name": "Other"})).json()["org_id"]
+    for org_id in (org, other, int(f"{org}0")):
+        bucket.objects[call_name(org_id, REF)] = (frame(org_id, REF), utcnow_naive())
+    await put(org, "b" * 32)
+    await erase(org, "c" * 32)
+    await put(other, "b" * 32)
+    await delete_team(org)
+    assert [row.org_id for row in await pending()] == [other]
+    result = await run()
+    assert (result["deleted"], result["open"]["teams"]) == (1, 1)
+    assert set(bucket.objects) == {call_name(other, REF), call_name(int(f"{org}0"), REF), call_name(other, "b" * 32)}
+    bucket.objects[call_name(org, "d" * 32)] = (
+        frame(org, "d" * 32, utcnow_naive() - timedelta(minutes=17)), utcnow_naive() - timedelta(minutes=11))
+    await time_passes(16)
+    result = await run()
+    assert (result["deleted"], result["open"]["teams"]) == (1, 0)
+
+
+async def test_an_upload_under_way_while_its_team_is_deleted_goes_too(org, bucket):
+    await put(org)
+
+    async def during(step):
+        if step == "create":
+            bucket.during = None
+            await delete_team(org)
+    bucket.during = during
+    await run()
+    assert bucket.objects == {}
+
+
+@pytest.mark.parametrize("there", [True, False])
+async def test_an_object_goes_by_when_its_call_began_whether_or_not_the_team_is_there(org, bucket, there):
+    """SQLite gives the last id again. Only what the first team's calls left goes, however late it landed."""
+    org = org if there else org + 1000
+    at = utcnow_naive()
+    await do(call_object_cutoffs.erase_before, org, at, again_at=at + timedelta(minutes=15))
+    for ref, began, stored in (("a", -5, -4), ("b", -1, 1), ("c", 1, 2), ("d", 20, 21)):
+        body = frame(org, ref * 32, at + timedelta(minutes=began))
+        bucket.objects[call_name(org, ref * 32)] = (body, at + timedelta(minutes=stored))
+    bucket.objects[call_name(org, "e" * 32)] = (b"no frame", at + timedelta(minutes=1))
+    # Stored in the second of the cutoff, by a clock that knows seconds only.
+    bucket.objects[call_name(org, "f" * 32)] = (frame(org, "f" * 32, at), at - timedelta(milliseconds=500))
+    result = await run()
+    assert (result["deleted"], result["unreadable"]) == (2, 1)
+    assert {name[-1] for name in bucket.objects} == {"c", "d", "e", "f"}
+
+
+async def test_a_teams_objects_are_tried_again_after_a_failure_and_go_on_after_the_time_is_over(org, bucket, monkeypatch):
+    for n in range(1, 41):
+        bucket.objects[call_name(org, f"{n:032x}")] = (b"frame", utcnow_naive() - timedelta(hours=1))
+    await delete_team(org)
+
+    async def fail(_):
+        raise ObjectStoreError("upstream_error")
+    bucket.during = fail
+    result = await run()
+    assert (result["failed"], result["deleted"], result["open"]["teams"]) == (1, 0, 1)
+    assert (await run())["failed"] == 0        # not at once
+    await time_passes(10)
+    clock = iter(range(1000))
+
+    async def slow(_):
+        next(clock)
+    bucket.during = slow
+    monkeypatch.setattr(call_object_erasure, "_over", lambda deadline: next(clock) > 20)
+    result = await run()
+    assert 0 < result["deleted"] < 40 and result["open"]["teams"] == 1
+    assert (await cutoff()).due_at <= utcnow_naive()
+    monkeypatch.undo()
+    await run()
+    assert bucket.objects == {}
+
+
+async def test_a_pass_goes_on_where_it_ended_and_another_team_has_its_turn(clients, org, bucket, monkeypatch):
+    """What a pass keeps stays in the listing: from the start each time it would never get past it."""
+    other = (await clients.post("/orgs", json={"name": "Other"})).json()["org_id"]
+    at = utcnow_naive()
+    refs = [f"{n:032x}" for n in range(1, 49)]
+    for ref in refs[:40]:
+        bucket.objects[call_name(org, ref)] = (frame(org, ref, at + timedelta(seconds=1)), at + timedelta(seconds=1))
+    for ref in refs[40:]:
+        bucket.objects[call_name(org, ref)] = (frame(org, ref), at - timedelta(hours=1))
+    bucket.objects[call_name(other, REF)] = (frame(other), at - timedelta(hours=1))
+    for org_id in (org, other):
+        await do(call_object_cutoffs.erase_before, org_id, at, again_at=at)
+    ends = iter([True, False, True, True, False])      # the first run ends in the first team's first group
+    clock = [0.0]
+
+    def over(deadline):
+        if next(ends, False):
+            clock[0] += 100
+            return True
+        return False
+    monkeypatch.setattr(call_object_erasure, "_over", over)
+    monkeypatch.setattr(call_object_worker, "time", SimpleNamespace(monotonic=lambda: clock[0]))
+    assert (await run())["open"]["teams"] == 2
+    async with session_maker() as db:
+        due = await call_object_cutoffs.due(db)
+    assert [team.org_id for team in due] == [other, org]
+    assert (due[1].position, due[1].pass_began_at is None) == (call_name(org, refs[15]), False)
+    result = await run()                               # the other team is whole, and this one goes on
+    assert call_name(other, REF) not in bucket.objects and result["open"]["teams"] >= 1
+    for _ in range(4):
+        result = await run()
+    assert result["open"]["teams"] == 0
+    assert set(bucket.objects) == {call_name(org, ref) for ref in refs[:40]}
+
+
+async def test_the_last_pass_is_one_that_began_late_enough_over_all_its_parts(org, bucket):
+    at = utcnow_naive()
+    await do(call_object_cutoffs.erase_before, org, at - timedelta(hours=1), again_at=at)
+    async with session_maker() as db:
+        [team] = await call_object_cutoffs.due(db)
+    await do(call_object_cutoffs.set_aside, team, position=call_name(org, "b" * 32), began_at=at - timedelta(minutes=5), due_at=at)
+    bucket.objects[call_name(org, "a" * 32)] = (frame(org, "a" * 32), at - timedelta(hours=2))   # behind the first part
+    result = await run()
+    assert (result["deleted"], result["open"]["teams"]) == (0, 1)
+    result = await run()
+    assert (result["deleted"], result["open"]["teams"]) == (1, 0)
 
 
 async def test_a_queued_frame_that_cannot_be_read_is_parked_and_not_uploaded(org, bucket):
