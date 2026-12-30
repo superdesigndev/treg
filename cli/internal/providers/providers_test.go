@@ -168,6 +168,7 @@ func TestClassifyCLI(t *testing.T) {
 		{"gh", false, true, true, Decision{Status: "not_installed", Action: "brew install gh"}},
 		{"pscale", true, false, false, Decision{Status: "needs_login", Action: "run `pscale auth login`"}},
 		{"az", true, true, true, Decision{Status: "unsupported", Reason: Obj(entry("az"), "cli").String("reason")}},
+		{"az", false, false, false, Decision{Status: "not_installed", Action: Obj(entry("az"), "cli").String("install")}},
 	}
 	for _, c := range cases {
 		if got := ClassifyCLI(entry(c.bin), c.installed, c.secret, c.loggedIn); got != c.want {

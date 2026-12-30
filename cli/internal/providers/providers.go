@@ -284,15 +284,15 @@ func ClassifyCLI(entry Entry, installed, secretPresent, loggedIn bool) Decision 
 	if v, ok := cli.Get("auth_mechanism"); ok {
 		mech, _ = v.(string)
 	}
+	if !installed {
+		return Decision{Status: "not_installed", Action: cli.String("install")}
+	}
 	if Truthy(cli, "unsupported") || mech == "device" {
 		reason := "not automatable"
 		if Truthy(cli, "reason") {
 			reason = cli.String("reason")
 		}
 		return Decision{Status: "unsupported", Reason: reason}
-	}
-	if !installed {
-		return Decision{Status: "not_installed", Action: cli.String("install")}
 	}
 	login := cli.String("login_cmd")
 	if bin := cli.String("bin"); login == "" && bin != "" {

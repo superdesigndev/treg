@@ -286,6 +286,10 @@ whose `claude` records its arguments, and compares every file left in HOME, mode
 - **Skill bootstrap differs on purpose** from the frozen Python CLI, so `test_skill_sync.py` runs the
   binary alone: it installs the skills it carries, where the Python one downloads them, stops at the
   first folder it cannot write and exits 0 for a skill it could not find.
+- **CLI scan installed counts.** The Go CLI counts only CLIs actually on PATH as installed. The
+  frozen Python CLI counts unsupported CLIs (like `az`) as installed even when their binary is
+  absent, because it returns `unsupported` before checking installation. The parity suite
+  normalizes these counts away.
 - **MCP.** The server written is `<registry>/mcp/`, the registry this CLI talks to (`TREG_URL`
   included, where the Python CLI wrote the configured base URL). By default no entry holds the key,
   which is the Python CLI's behaviour and here `--with-token`'s; the parity suite compares those two.
