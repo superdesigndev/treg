@@ -223,14 +223,6 @@ async def ensure_for_release() -> int:
     return len(await ensure())
 
 
-async def copies(db) -> list[str]:
-    """The tables that hold copies of `callrecord` rows now: what must change with a row of
-    `callrecord` that is rewritten long after it was written. None on SQLite."""
-    if db.get_bind().dialect.name != "postgresql":
-        return []
-    return [name for name in (STAGED, LEGACY) if await _relkind(db, name) is not None]
-
-
 async def wait_for_copy_batches(db) -> None:
     """Hold `ERASURE_LOCK_KEY` to the end of `db`'s transaction: the copy batch in flight commits
     first, and none starts before this transaction ends. No-op on SQLite."""

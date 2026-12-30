@@ -20,6 +20,7 @@ from sqlalchemy import case, column, func, or_, select, table, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..domain.governance import call_removals
+from ..domain.governance.teams import call_record_copies
 from ..infra.db import session_maker
 from ..models import CallRecord
 from ..timeutil import utcnow_naive
@@ -41,7 +42,7 @@ async def purge(batch_size: int = 5000, session_factory=session_maker) -> dict:
     whole backlog, and a failure keeps the batches already committed (the next run resumes, because
     purged rows no longer match). Overlapping runs are harmless: the UPDATE is idempotent.
 
-    A copy of `callrecord` (`call_record_partitions.copies`) is blanked with the same cutoff, always
+    A copy of `callrecord` (`governance.teams.call_record_copies`) is blanked with the same cutoff, always
     after the table a backfill copies from: a batch that read a row before it was blanked there
     has committed by then (`wait_for_copy_batches`), and a later one reads it blanked. `purged`
     counts the live table's rows, `batches` every transaction."""
@@ -51,7 +52,7 @@ async def purge(batch_size: int = 5000, session_factory=session_maker) -> dict:
     out = {"purged": 0, "batches": 0, "error": None}
     try:
         async with session_factory() as db:
-            others = await call_record_partitions.copies(db)
+            others = await call_record_copies(db)
         # The replaced table is copied into `callrecord`, `callrecord` into the staged one.
         order = [name for name in (call_record_partitions.LEGACY, call_record_partitions.TABLE,
                                    call_record_partitions.STAGED)
@@ -122,7 +123,7 @@ async def erase_for_calls(db: AsyncSession, org_id: int, *, evidence: list[str],
     params hash goes, as on a call recorded with `forget_request`. The rest of the row is the
     audit trail and stays.
 
-    A copy of `callrecord` (`call_record_partitions.copies`) gets the same statements in the same
+    A copy of `callrecord` (`governance.teams.call_record_copies`) gets the same statements in the same
     transaction, or the erased values would come back when the copy becomes the table readers
     read. The counts are the live table's. Copies kept outside this database learn of the unlinked
     and trimmed calls from `callrecordremoval`, written here too."""
@@ -132,7 +133,7 @@ async def erase_for_calls(db: AsyncSession, org_id: int, *, evidence: list[str],
     counts = await _erase_in(db, CallRecord.__table__, org_id, evidence, unlink, trim)
     # Read after the statements above took their lock on `callrecord`: the tables cannot trade
     # names between them and the ones below.
-    for name in await call_record_partitions.copies(db):
+    for name in await call_record_copies(db):
         await _erase_in(db, table(name, *(column(c) for c in _ERASURE_COLUMNS)),
                         org_id, evidence, unlink, trim)
     await call_removals.record_calls(db, org_id, unlinked=unlink, trimmed=trim)

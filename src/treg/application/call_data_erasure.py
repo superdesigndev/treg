@@ -33,7 +33,7 @@ from ..domain.feedback import comparisons, marks, reviews
 from ..domain.governance.teams import (
     ErasedArchive, finish_archive_erasure,
     archive_bodies_only_under, archive_keys_of_questions, archive_snapshots_under,
-    erase_archive_keys, erase_org_archive_marks_on, still_unshared,
+    call_record_copies, erase_archive_keys, erase_org_archive_marks_on, still_unshared,
 )
 from ..infra.db import session_maker
 from ..models import ArchiveKey, ArchiveSnapshot, AsyncTaskRecord, CallComparison, CallRecord, IdempotentCall, Org
@@ -148,7 +148,7 @@ async def _bounded(db) -> None:
 
 async def _replaced_table(db):
     """The table that `callrecord` replaced, while there is one (`call_record_partitions.LEGACY`)."""
-    if call_record_partitions.LEGACY not in await call_record_partitions.copies(db):
+    if call_record_partitions.LEGACY not in await call_record_copies(db):
         return None
     return table(call_record_partitions.LEGACY, *(column(c) for c in (
         "id", "org_id", "call_ref", "created_at", "error_request", "error_response")))

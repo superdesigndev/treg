@@ -84,6 +84,7 @@ sources:
   - src/treg/domain/governance/call_removals.py
   - tests/test_call_removals.py
   - tests/test_call_record_partitions.py
+  - tests/test_call_record_drop.py
   - tests/test_call_record_swap.py
   - tests/test_org_flow_control_schema.py
   - src/treg/alembic/versions/0096_route_rule_version.py
@@ -738,9 +739,11 @@ deletion of several teams.
 only the three late values above. An erasure of call data
 ([archive](archive.md), "Erasing specific call data") rewrites rows of any age, so
 `evidence_retention.erase_for_calls` runs the same statements on every table
-`call_record_partitions.copies` names, in the same transaction; otherwise the erased values would
+`call_record_copies` (`governance/teams.py`) names, in the same transaction; otherwise the erased values would
 come back when the copy becomes the table readers read. The copies are `callrecord_partitioned`
-before the swap and `callrecord_legacy` after it, where the values would only stay on disk. It
+before the swap and `callrecord_legacy` after it, where the values would only stay on disk, and a week
+that retention has begun to drop, which `callrecord` no longer shows (a team
+deletion reaches them all too). It
 and each copy batch (`_copy_ids`) take
 the transaction advisory lock `ERASURE_LOCK_KEY` (`wait_for_copy_batches`): without it a batch
 that read the live rows before an open erasure committed would copy what the erasure removes.
