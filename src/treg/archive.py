@@ -75,12 +75,16 @@ def serve_endpoints() -> set[str]:
             if value.strip()}
 
 
-def endpoint_served(endpoint_id: str, capability: str = "") -> bool:
-    allowed = serve_endpoints()
-    if SERVE_ALL in allowed or endpoint_id in allowed:
+def listed(entries: set[str], endpoint_id: str, capability: str = "") -> bool:
+    """Whether a list of exact ids, `capability:<prefix>` entries or `*` names this endpoint."""
+    if SERVE_ALL in entries or endpoint_id in entries:
         return True
     return any(v.startswith(CAPABILITY_PREFIX) and capability.startswith(v[len(CAPABILITY_PREFIX):])
-               and len(v) > len(CAPABILITY_PREFIX) for v in allowed)
+               and len(v) > len(CAPABILITY_PREFIX) for v in entries)
+
+
+def endpoint_served(endpoint_id: str, capability: str = "") -> bool:
+    return listed(serve_endpoints(), endpoint_id, capability)
 
 
 def rollout_reason(endpoint_id: str, cohort: str, capability: str = "") -> str:
@@ -418,10 +422,16 @@ def key_url(upstream_url: str, query_items: list[tuple[str, str]], exclude: set[
     return f"{upstream_url}&{q}" if "?" in upstream_url else f"{upstream_url}?{q}"
 
 
-def _write_plan(endpoint_id: str, body: bytes, origin: str) -> archive_bodies.WritePlan:
+def keeps_body(endpoint_id: str, body: bytes) -> bool:
+    """Whether the policy and the size limit let these bytes be kept, not only their hash."""
     from .domain.catalog import store as catalog_store
-    keep = ((origin == "async_terminal" or storable(catalog_store.load().by_id.get(endpoint_id)))
+    return (storable(catalog_store.load().by_id.get(endpoint_id))
             and len(body) <= get_settings().archive_max_body_bytes)
+
+
+def _write_plan(endpoint_id: str, body: bytes, origin: str) -> archive_bodies.WritePlan:
+    keep = (len(body) <= get_settings().archive_max_body_bytes if origin == "async_terminal"
+            else keeps_body(endpoint_id, body))
     return archive_bodies.WritePlan(get_settings().archive_body_write if keep else None,
                                     reason=None if keep else "policy_or_size")
 
