@@ -4280,6 +4280,150 @@ async def test_replayed_parameter_refusal_keeps_the_replay_hint(call_with_routed
     assert "stored answer" in result["hint"] and "call_template" not in result
 
 
+async def _routed_refusal(clients, endpoint, **args):
+    token = clients.headers["X-Treg-Token"]
+    async with mcp_session(clients) as client:
+        out = await _call_tool(client, "call", {"endpoint_id": endpoint, **args}, token)
+    assert out["status"] == 422 and out["whose_error"] == "treg", out
+    return out
+
+
+@pytest.mark.parametrize("endpoint,params,code", [
+    ("treg.people.email.find:flash", {"full_name": "Example"}, "identity_incomplete"),
+    ("treg.people.search:free", {"q": 42, "platform": "private-input"}, "invalid_identity"),
+])
+async def test_routed_422_identity_recovery_keeps_the_variant(clients, endpoint, params, code):
+    out = await _routed_refusal(clients, endpoint, params=params)
+    detail = out["body"]["detail"]
+    assert detail["error"] == code
+    hint = out["hint"]
+    assert "params" in hint and "call_template" in hint
+    template = json.loads(out["call_template"])
+    assert template["endpoint_id"] == endpoint and template["params"]
+    if code == "identity_incomplete":
+        assert "exactly one" in hint
+        assert all("{" + ", ".join(keys) + "}" in hint for keys in detail["variants"])
+    else:
+        assert all(f"params.{item['field']}" in hint and item["type"] in hint for item in detail["invalid"])
+        assert "placeholder" in hint and "omit" in hint.lower()
+        assert "private-input" in json.dumps(detail) and "private-input" not in hint
+
+
+async def test_routed_422_template_keeps_header_only_free_route(clients):
+    from treg import mcp
+
+    endpoint = "treg.companies.jobs"
+    out = await _routed_refusal(clients, endpoint, headers={"x-treg-ROUTE": "free", "X-Extra": "private-input"})
+    template = json.loads(out["call_template"])
+    assert template["endpoint_id"] == endpoint and template["headers"] == {"X-Treg-Route": "free"}
+    ep = mcp.catalog_store.load().by_id[endpoint]
+    assert template["params"] == mcp.catalog_store.zero_price_example(ep)["test_request"]["body"]
+    assert "private-input" not in out["call_template"]
+
+
+@pytest.mark.parametrize("params,code,fields", [
+    ({"cursor": "private-input"}, "route_cursor_invalid", []),
+    ({"offset": 10, "page": 2}, "route_paging_unsupported", ["offset", "page"]),
+])
+async def test_routed_422_paging_recovery(clients, params, code, fields):
+    out = await _routed_refusal(clients, "treg.people.search", params=params)
+    assert out["body"]["detail"]["error"] == code
+    assert all(word in out["hint"] for word in (*fields, "params.cursor", "output.next_cursor", "same", "null"))
+    assert "call_template" not in out and "private-input" not in out["hint"]
+
+
+@pytest.mark.parametrize("option,value,code", [
+    ("Verify", "name", "route_verify_unsupported"),
+    ("Confirm", "true", "route_confirm_unsupported"),
+    ("Decisive", "true", "route_decisive_unsupported"),
+    ("Domain-Match", "strict", "route_domain_match_unsupported"),
+    ("Ad-Hashes", "true", "route_ad_hashes_unsupported"),
+    ("Upgrade", "private-input", "route_upgrade_unsupported"),
+])
+async def test_routed_422_header_recovery(clients, option, value, code):
+    header = f"X-Treg-Route-{option}"
+    out = await _routed_refusal(clients, "treg.web.search", headers={header: value})
+    assert out["body"]["detail"]["error"] == code
+    assert header in out["hint"] and "headers" in out["hint"] and "remove" in out["hint"].lower()
+    assert "private-input" not in out["hint"] and "call_template" not in out
+
+
+@pytest.mark.parametrize("endpoint,option,value", [
+    ("treg.people.phone.find", "Verify", "name"),
+    ("treg.people.email.find", "Verify", "strict"),
+    ("treg.people.email.find", "Confirm", "true"),
+    ("treg.people.email.find", "Domain-Match", "strict"),
+    ("treg.people.email.verify", "Decisive", "true"),
+])
+async def test_routed_422_waterfall_recovery_keeps_the_requested_check(clients, endpoint, option, value):
+    header = f"X-Treg-Route-{option}"
+    headers = {header: value, "X-Treg-Route-Waterfall": "0"}
+    out = await _routed_refusal(clients, endpoint, headers=headers)
+    assert "call_template" not in out
+    assert header in out["hint"] and "X-Treg-Route-Waterfall" in out["hint"] and "remove" in out["hint"].lower()
+
+
+@pytest.mark.parametrize("variant,headers,dropped,expected", [
+    (":free", {}, [], (":free", "approval", "max_cost_usd")),
+    ("", {"X-Treg-Route": "free"}, [], ("X-Treg-Route", "approval")),
+    ("", {}, [{"strict": True, "why": "cannot express country (X-Treg-Route-Strict-Filters)"}],
+     ("country", "X-Treg-Route-Strict-Filters", "looser")),
+    ("", {}, [{"strict": True, "why": "cannot express platform, which the contract requires when sent"}],
+     ("platform", "filter")),
+    ("", {}, [{"why": "cannot scope by title"}], ("title", "fewer")),
+    ("", {"x-treg-route-exclude": "example"}, [{"why": "cannot scope by title"}],
+     ("X-Treg-Route-Exclude", "fewer")),
+    ("", {"X-Treg-Route-Exclude": "example"}, [], ("X-Treg-Route-Exclude",)),
+    ("", {}, [{"why": "needs {work email}"}], ("work email", "catalog_get")),
+    ("", {}, [], ("full_name", "catalog_get")),
+])
+async def test_routed_422_no_candidate_recovery(call_with_routed_reply, variant, headers, dropped, expected):
+    detail = {"error": "no_route_candidate", "identity_variant": ["full_name"], "dropped": dropped}
+    response = httpx.Response(422, json={"detail": detail}, headers={"X-Treg-Error": "1"})
+    out = await call_with_routed_reply(response, endpoint_id="treg.people.search" + variant, headers=headers)
+    assert all(word in out["hint"] for word in expected)
+    if dropped and dropped[0].get("strict") and "looser" not in expected:
+        assert "Strict-Filters" not in out["hint"]
+    assert "call_template" not in out and out["body"]["detail"] == detail
+
+
+@pytest.mark.parametrize("code,expected", [
+    ("route_sponsored_unsupported", (":free", "X-Treg-Route-Verify", "X-Treg-Route-Upgrade")),
+    ("route_caller_fault", ("provider_response", "request")),
+    ("route_not_found", ("target",)),
+])
+async def test_routed_422_recovery_omits_raw_provider_text(call_with_routed_reply, code, expected):
+    detail = {"error": code, "provider_response": "private-input"}
+    response = httpx.Response(422, json={"detail": detail}, headers={"X-Treg-Error": "1"})
+    out = await call_with_routed_reply(response, endpoint_id="treg.people.search")
+    assert all(word in out["hint"] for word in expected)
+    assert "private-input" not in out["hint"] and "call_template" not in out and out["body"]["detail"] == detail
+
+
+@pytest.mark.parametrize("field,rule,reason", [
+    ("title", "array_length", "takes at most 5 titles"), ("limit", "range", "needs limit from 1 to 5"),
+    ("full_name", "type", "must be text"),
+])
+async def test_routed_422_catalog_parameter_recovery(call_with_routed_reply, field, rule, reason):
+    detail = {"error": "catalog_parameter_invalid", "rule": rule, "parameter": f"body.{field}", "message": reason}
+    response = httpx.Response(422, json={"detail": detail}, headers={"X-Treg-Error": "1"})
+    out = await call_with_routed_reply(response, endpoint_id="treg.people.search:free")
+    assert f"params.{field}" in out["hint"] and reason in out["hint"]
+    assert json.loads(out["call_template"])["endpoint_id"] == "treg.people.search:free"
+
+
+@pytest.mark.parametrize("kind,prior", [("hub", None), ("routed", "Keep the free handoff guidance.")])
+def test_routed_422_skips_hubs_and_existing_guidance(kind, prior):
+    from treg import mcp
+
+    out = {"whose_error": "treg", "body": {"detail": {"error": "identity_incomplete", "variants": [["q"]]}}}
+    if prior:
+        out["hint"] = prior
+    ep = {"id": "example.search", "kind": kind, "method": "POST"}
+    assert mcp._call_recovery_guidance(out, httpx.Response(422), ep) is None
+    assert out.get("hint") == prior and "call_template" not in out
+
+
 async def test_routed_call_template_preserves_parameter_recovery(call_with_routed_reply):
     import httpx
 

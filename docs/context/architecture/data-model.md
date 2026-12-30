@@ -1206,11 +1206,12 @@ For `unknown_argument`, `unknown_arguments` holds up to
 ten undeclared top-level names in sorted input order, each capped at 64 printable ASCII characters.
 It is null for other refusals or when no name survives filtering. Values and nested keys are omitted.
 
-`mcp_call_recovery_shown` records fresh treg 400 guidance on `call`. It names the `tool`, receipt's `call_ref` when available, catalog `endpoint_id`,
-`provider`, `capability` and `error_code` (`catalog_parameter_invalid` or `method_mismatch`).
+`mcp_call_recovery_shown` records fresh treg 400 and routed 422 guidance on `call`. It names the
+`tool`, receipt's `call_ref` when available, catalog `endpoint_id`, `provider`, `capability` and
+`error_code` (`catalog_parameter_invalid`, `method_mismatch` or a recognized routed `detail.error`).
 `rule` is a fixed classification of the refusal, with `other` for unrecognized rules.
 `slot_kind` is `url`, `body`, `headers`, `query_only` or `other`. `has_call_template` and `has_reason`
-indicate whether recovery supplied a template and prepended a specific parameter reason.
+indicate whether recovery supplied a template and explained the refusal.
 The event omits parameter names and values, error text, templates and bodies.
 
 Sponsored calls report `funding=sponsored` on `tool_called`,
