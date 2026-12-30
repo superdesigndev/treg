@@ -126,7 +126,12 @@ async def with_work(db: AsyncSession, org_id: int, call_refs: Collection[str]) -
 
 
 async def drop_team(db: AsyncSession, org_id: int) -> None:
-    """All of the team's calls so far are erased, by a cutoff that has every object of them deleted."""
+    """All of the team's calls so far are erased, by a cutoff that has every object of them deleted. Locks
+    the rows in the order of `queue_deletes`."""
+    ref = CallObjectPending.call_ref
+    if db.get_bind().dialect.name == "postgresql":
+        await db.execute(select(CallObjectPending.id).where(CallObjectPending.org_id == org_id)
+                         .order_by(ref.collate("C")).with_for_update())
     await db.execute(delete(CallObjectPending).where(CallObjectPending.org_id == org_id))
 
 

@@ -12,8 +12,9 @@ from treg import audit
 from treg.application import call_data_erasure, evidence_retention
 from treg.application.call import idempotency
 from treg.config import get_settings
+from treg.domain.governance import call_object_jobs as jobs
 from treg.infra.db import session_maker
-from treg.models import AsyncTaskRecord, CallRecord
+from treg.models import AsyncTaskRecord, CallObjectPending, CallRecord
 from treg.timeutil import utcnow_naive
 from test_call_object_worker import bucket  # noqa: F401
 from test_call_objects import no_bucket  # noqa: F401
@@ -77,3 +78,24 @@ async def test_an_erasure_and_an_audit_batch_with_the_calls_task(clients, team, 
     async with session_maker() as db:
         assert (await db.execute(select(CallRecord.call_ref).where(CallRecord.tool_name == "x"))).scalars().all() == [A, B]
         assert "someone" not in str((await db.execute(select(AsyncTaskRecord.settlement_basis))).scalar_one())
+
+
+async def test_the_queue_of_a_team_goes_in_the_order_in_which_deletes_enter_it(clients, team):
+    for ref in (B, A):
+        async with session_maker() as db:
+            await jobs.queue_deletes(db, org_id=team, call_refs=[ref])
+            await db.commit()
+
+    async def drop():
+        async with session_maker() as db:
+            await jobs.drop_team(db, team)
+            await db.commit()
+    async with asyncio.timeout(20), session_maker() as db:
+        await jobs.queue_deletes(db, org_id=team, call_refs=[A])
+        dropping = asyncio.create_task(drop())
+        await asyncio.sleep(0.4)
+        await jobs.queue_deletes(db, org_id=team, call_refs=[B])
+        await db.commit()
+    await dropping
+    async with session_maker() as db:
+        assert (await db.execute(select(CallObjectPending))).first() is None
