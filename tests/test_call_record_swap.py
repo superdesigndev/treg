@@ -13,7 +13,7 @@ import os
 import random
 import threading
 import time
-from datetime import date, datetime, timedelta
+from datetime import datetime, timedelta
 from importlib import import_module
 
 import pytest
@@ -316,7 +316,7 @@ async def test_team_deletion_clears_the_legacy_rows_and_the_table_can_be_dropped
     assert await _scalar("SELECT nextval(pg_get_serial_sequence('callrecord', 'id'))") == 41
 
 
-async def test_week_partitions_are_created_ahead_and_dropped_by_retention(before_swap):
+async def test_week_partitions_are_created_ahead(before_swap):
     await _upgrade_to("head")
     async with db.session_maker() as session:
         assert await partitions.whole_from(session) is None      # every call was copied
@@ -329,17 +329,8 @@ async def test_week_partitions_are_created_ahead_and_dropped_by_retention(before
     old = partitions._week(today, -5)
     assert await partitions.ensure([old]) == [partitions._name(old)]
     assert await partitions.ensure([old]) == []
-    async with db.session_maker() as session:
-        session.add(CallRecord(user_email="a@example.test", tool_name="old", method="GET", path="/",
-                               status_code=200, created_at=datetime(old.year, old.month, old.day)))
-        await session.commit()
-
     assert {k: v for k, v in (await partitions.maintain()).items() if k != "analyzed"} \
-        == {"created": [], "dropped": []}   # retention is off
-    kept = await _scalar("SELECT count(*) FROM callrecord WHERE tool_name <> 'old'")
-    assert await partitions.drop_expired(14) == [partitions._name(old)]
-    assert await _scalar("SELECT to_regclass(:name)", name=partitions._name(old)) is None
-    assert await _scalar("SELECT count(*) FROM callrecord") == kept
+        == {"created": [], "dropped": None, "kept": None}   # retention is off
 
 
 async def test_every_week_has_the_storage_settings_of_the_table_it_replaces(before_swap):
@@ -358,21 +349,6 @@ async def test_every_week_has_the_storage_settings_of_the_table_it_replaces(befo
         weeks = (await session.execute(text(options.format(
             "ANY(SELECT inhrelid FROM pg_inherits WHERE inhparent = 'callrecord'::regclass)")))).scalars().all()
     assert len(legacy) == 6 and len(weeks) > 5 and all(week == legacy for week in weeks)
-
-
-async def test_retention_keeps_every_week_that_still_holds_a_day_it_covers(before_swap, monkeypatch):
-    """A week goes only once its last day is out of the kept days, whatever weekday it is run on."""
-    await _upgrade_to("head")
-    sunday, monday = datetime(2030, 1, 20, 23, 59), datetime(2030, 1, 21)
-    weeks = [date(2029, 12, 31), date(2030, 1, 9), date(2030, 1, 20)]   # any day names its week
-    names = await partitions.ensure(weeks)
-    assert names == ["callrecord_w20291231", "callrecord_w20300107", "callrecord_w20300114"]
-
-    monkeypatch.setattr(partitions, "utcnow_naive", lambda: sunday)
-    dropped = await partitions.drop_expired(14)          # keeps from January 6, a day of the first week
-    assert not set(dropped) & set(names)
-    monkeypatch.setattr(partitions, "utcnow_naive", lambda: monday)
-    assert await partitions.drop_expired(14) == names[:1]
 
 
 _HISTORIES = (

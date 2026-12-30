@@ -1248,9 +1248,11 @@ class Settings(BaseSettings):
     archive_retention_object_grace_s: int = 900
 
     # Call record retention (PostgreSQL, docs/context/architecture/data-model.md): a week partition
-    # of `callrecord` whose rows are all older than this many days is dropped. 0 keeps every week. Not
-    # available yet once `callrecord` is partitioned: the upkeep refuses it.
+    # of `callrecord` whose rows are all older than this many days is dropped, one per run
+    # of `treg-worker usage rollup`. 0 keeps every week. With `old_calls_url`, a week stays until its copy
+    # there is found equal; without, its calls are lost, which the second setting must allow.
     callrecord_retention_days: int = 0
+    callrecord_retention_without_copy: bool = False
 
     # Old call records (docs/context/architecture/old-calls.md): calls made before UTC midnight
     # `old_calls_after_days` days ago are read from a ClickHouse table with the columns of

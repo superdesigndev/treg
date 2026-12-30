@@ -395,6 +395,8 @@ What the operator sees:
 - Calls that `TREG_CALLRECORD_RETENTION_DAYS` dropped, with no legacy table and no ClickHouse, are gone: they are not
   found, and the commands do not say that there were any. Nor do they when an operator's ClickHouse has them
   and only the settings are missing.
+- While a week is being dropped, which takes some minutes, both refuse with "a week of callrecord is being dropped":
+  its calls and their error evidence are out of sight but still there. Run the command again.
 - When ClickHouse is down, slow, busy or answers in part, the output has the one error "the older
   call records in ClickHouse could not be read", no fingerprint, no list of calls and exit status 1. Nothing was erased,
   no object either: run the same command again. The execute reads ClickHouse for its own plan and

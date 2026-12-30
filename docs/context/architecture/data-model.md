@@ -84,6 +84,7 @@ sources:
   - src/treg/domain/governance/call_removals.py
   - tests/test_call_removals.py
   - tests/test_call_record_partitions.py
+  - tests/test_call_record_drop.py
   - tests/test_call_record_swap.py
   - tests/test_org_flow_control_schema.py
   - src/treg/alembic/versions/0096_route_rule_version.py
@@ -599,19 +600,28 @@ never the partitioned parent, so `analyze_if_stale` (in `maintain()`) runs `ANAL
 `callrecord` when its row estimate falls below 90 % of its partitions' (the staged table is
 analyzed by the swap).
 
-**Retention** is `TREG_CALLRECORD_RETENTION_DAYS`, 0 by default, which keeps every week. It must stay 0
-for now: `maintain()` refuses it until a dropped week moves `whole_from` too. With `N`, `drop_expired`
-detaches (`DETACH PARTITION ... CONCURRENTLY`) and drops each partition whose rows are
-all older than `N` days, so the last `N` days are always whole. It does so on a connection of its
-own to `TREG_DATABASE_URL`: a transaction pooler refuses the settings that bound the detach. What goes with a week: its rows in
+**Retention** is `TREG_CALLRECORD_RETENTION_DAYS`, 0 by default, which keeps every week. With `N`, `drop_expired`
+drops the oldest partition whose rows are all older than `N` days, so the last `N` days are always whole.
+One week per run, in steps that the next run continues: it notes the new `whole_from`, detaches the
+week (`DETACH PARTITION ... CONCURRENTLY`, on a connection of its own to `TREG_DATABASE_URL`, since a
+transaction pooler refuses the settings that bound it), and drops its indexes one by one and then the
+table with those that an erasure needs, with a pause after each, because removing a large week's files at once holds up other writes. A
+step that waits too long for a lock is left to the next run. A drop whose detach has begun is always finished, also
+with `N` back at 0. A week stays, and the reason is logged as an error,
+while a stored count still has to read it (`_uncounted`: the usage and catalog cursors, the days inside the
+catalog window that wait for a repair, and the charges that the spend per key has not read); a count that was never begun holds nothing
+up. It stays too unless every day of it that has calls, and the day after it, is exactly `equal` in the operator's
+ClickHouse ([old calls](old-calls.md#before-the-rows-are-dropped-here)), asked again right before the detach; where
+none is configured, `TREG_CALLRECORD_RETENTION_WITHOUT_COPY` must say that the calls may be lost, so that a worker
+that merely lacks the `TREG_OLD_CALLS_*` of the servers drops nothing. A week whose detach has begun is finished without asking again. What goes with a week: its rows in
 Activity and `/calls`, the link behind `GET /calls/{id}/result`, and its failure evidence. What
 stays: the rollups (`CallUsageDay`, `EndpointDayStat`, `ApiKeySpendDay`) and the ledger. The
-rollups read forward from a cursor and lose nothing once they have caught up.
+rollups read forward from a cursor.
 
-**`callrecord` can begin later than the registry did**, once the swap has left older calls out.
+**`callrecord` can begin later than the registry did**, once the swap or a drop has left older calls out.
 `call_record_partitions.whole_from` says from which UTC day on it holds every call, or None when no
 call was ever left out, as in a plain table. The swap notes the day in the table's comment, in its own
-transaction. It is never guessed from the lowest row: a young database begins late too, and its days
+transaction, and a drop before the week goes out of sight. It is never guessed from the lowest row: a young database begins late too, and its days
 are whole. What replaces or starts a stored count asks, because a wrong one would stay. It asks in the
 transaction that writes, after it read the calls: asked before, the table could be replaced in between.
 
@@ -738,9 +748,11 @@ deletion of several teams.
 only the three late values above. An erasure of call data
 ([archive](archive.md), "Erasing specific call data") rewrites rows of any age, so
 `evidence_retention.erase_for_calls` runs the same statements on every table
-`call_record_partitions.copies` names, in the same transaction; otherwise the erased values would
+`call_record_copies` (`governance/teams.py`) names, in the same transaction; otherwise the erased values would
 come back when the copy becomes the table readers read. The copies are `callrecord_partitioned`
-before the swap and `callrecord_legacy` after it, where the values would only stay on disk. It
+before the swap and `callrecord_legacy` after it, where the values would only stay on disk, and a week
+that retention has begun to drop, which `callrecord` no longer shows (a team
+deletion and the purge of old evidence reach them all too). It
 and each copy batch (`_copy_ids`) take
 the transaction advisory lock `ERASURE_LOCK_KEY` (`wait_for_copy_batches`): without it a batch
 that read the live rows before an open erasure committed would copy what the erasure removes.

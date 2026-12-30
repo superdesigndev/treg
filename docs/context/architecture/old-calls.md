@@ -5,6 +5,7 @@ sources:
   - src/treg/application/old_calls.py
   - src/treg/application/old_calls_check.py
   - src/treg/infra/clickhouse.py
+  - src/treg/application/call_record_partitions.py
   - src/treg/config.py
   - src/treg/application/call_history.py
   - src/treg/routers/activity.py
@@ -107,6 +108,13 @@ unexpected, out of order or different by field name, and how many teams have cal
 were made, which no reader would find. Demo teams, whose sample calls are such calls, are left out of
 that count. It never prints a value of a call. It exits 1
 on any difference or failed read.
+
+`TREG_CALLRECORD_RETENTION_DAYS` asks no person. A week is dropped only when the operator's own comparison
+found every day of it that has calls equal: the newest row of the day, by `(seen_at, checked_at)`, in the
+table `day_check` (`day Date, seen_at, checked_at, replica_rows, clickhouse_rows, result String`) beside
+`callrecord` has the `result` exactly `equal`. So has the Monday after the week: a comparison wants calls from just
+before its day, so without the week that Monday could never be compared again. Any other word, no row, or no answer keeps the week
+(`call_record_partitions._uncompared`). The login of the job that runs `usage rollup` needs `SELECT` on it.
 
 The background jobs that look back at calls read this database only, but for `catalog stats` where
 `TREG_CATALOG_STATS_SOURCE` is `clickhouse`, `usage rollup` where `TREG_USAGE_ROLLUP_SOURCE` is, and the

@@ -36,12 +36,13 @@ from datetime import datetime, timedelta
 from sqlalchemy import case, column, delete, func, select, table, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ..domain.governance.teams import call_record_copies
 from ..domain.money.tag_rollup import live_orgs
 from ..infra import team_guard
 from ..infra.db import read_session_maker, session_maker
 from ..models import CallRecord, CallUsageCursor, CallUsageDay, Membership, Org, User
 from ..timeutil import utcnow_naive
-from .call_record_partitions import LEGACY, TABLE, copies, reads_a_replica, whole_from
+from .call_record_partitions import LEGACY, TABLE, reads_a_replica, whole_from
 from .catalog_stats import _first_id_at
 
 CURSOR_ID = "callrecord"
@@ -217,7 +218,7 @@ async def _last_before(db: AsyncSession, of: str, begins: datetime, after: int, 
     no activity since, with when its team was made."""
     if db.get_bind().dialect.name == "postgresql":
         await db.execute(text(f"SET LOCAL statement_timeout = '{LAST_SEEN_TIMEOUT}'"))
-    calls = table(LEGACY if LEGACY in await copies(db) else TABLE,
+    calls = table(LEGACY if LEGACY in await call_record_copies(db) else TABLE,
                   *(column(c.name, c.type) for c in CallRecord.__table__.columns))
     last = select(calls.c.id).where(calls.c.created_at < begins).limit(1)
     if of == "members":
