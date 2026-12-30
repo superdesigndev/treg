@@ -34,6 +34,7 @@ ASKED = "email=somebody%40example.test"
 async def asked(clients, monkeypatch) -> tuple[int, int]:
     """(team, call id) of calls and a failed call that all carry a request."""
     monkeypatch.setattr(get_settings(), "admin_token", "sa-token")
+    monkeypatch.setattr(get_settings(), "archive_object_store_bucket", "")
     org_id = (await clients.get("/orgs")).json()[0]["org_id"]
     async with db.session_maker() as session:
         rows = [CallRecord(org_id=org_id, user_email="member@example.test", tool_name="echo", path="https://api.example.test",
