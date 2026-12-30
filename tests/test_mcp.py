@@ -1792,6 +1792,7 @@ async def test_team_call_tools_keep_transient_retry_after(clients, monkeypatch, 
             out = await _call_tool(c, tool, {"endpoint_id": "exa.web.search", "body": {"query": "treg"}}, token)
             assert out["status"] == status and out["whose_error"] == "treg"
             assert out["retry_after"] == delay
+            assert "hint" not in out and "suggestion" not in out
 
 
 @pytest.mark.parametrize("tool", ["call", "call_media"])
@@ -3249,6 +3250,94 @@ def provider_failure_call(monkeypatch):
                            now=now, observed=observed)
 
 
+def _assert_rate_limit_wait(result, field, delay):
+    guidance = result[field]
+    assert guidance.count("Do not retry the same call immediately") == 1
+    assert "before retrying once" in guidance
+    assert result.get("retry_after") == delay
+    if delay:
+        assert "retry_after" in guidance and "seconds" in guidance
+    else:
+        assert "pause" in guidance.lower() and "retry_after" not in guidance
+    assert ("hint" in result) != ("suggestion" in result)
+
+
+@pytest.mark.parametrize("delay", [None, "17"])
+@pytest.mark.parametrize("fallback", ["routed", "siblings", "none"])
+async def test_provider_rate_limit_recovery(catalog_provider_failure, monkeypatch, fallback, delay):
+    case = catalog_provider_failure
+    if fallback == "routed":
+        monkeypatch.setattr(case.settings, "routed_discovery", "on")
+    elif fallback == "none":
+        monkeypatch.setattr(case.settings, "platform_providers", _FAILING_CATALOG_ENDPOINT.split(".")[0])
+    result = await case.call(status=429, response_headers={"Retry-After": delay} if delay else {})
+    assert len(case.seen) == 1
+    assert result["whose_error"] == "provider" and result["body"] == _PROVIDER_FAILURE_BODY
+    if fallback == "none":
+        _assert_rate_limit_wait(result, "hint", delay)
+        assert "catalog_search" in result["hint"]
+    else:
+        _assert_rate_limit_wait(result, "suggestion", delay)
+        if fallback == "routed":
+            assert json.loads(result["call_template"])["endpoint_id"] == result["routed_tool"]
+            assert "`call_template` directly to `call(...)` for automatic fallback" in result["suggestion"]
+        else:
+            assert "Other providers" in result["suggestion"] and "catalog_get(" in result["suggestion"]
+
+
+@pytest.mark.parametrize("tool", ["call", "call_media"])
+@pytest.mark.parametrize("routed", [False, True])
+async def test_rate_limit_without_a_template(clients, monkeypatch, tool, routed):
+    headers = {"Retry-After": "12"}
+    if routed:
+        headers["X-Treg-Routed-Tool"] = "example.lookup"
+    stub_mcp_calls(monkeypatch, lambda _: httpx.Response(429, headers=headers, json={}))
+    token = clients.headers["X-Treg-Token"]
+    async with mcp_session(clients) as client:
+        result = await _call_tool(client, tool, {"endpoint_id": "example/lookup", "body": {}}, token)
+    assert "call_template" not in result
+    if routed:
+        _assert_rate_limit_wait(result, "suggestion", "12")
+        assert "catalog_get(endpoint_id='example.lookup')" in result["suggestion"]
+    else:
+        _assert_rate_limit_wait(result, "hint", "12")
+        assert "catalog_search" in result["hint"]
+
+
+async def test_treg_rate_limit_without_siblings(provider_failure_call, monkeypatch):
+    case = provider_failure_call
+    monkeypatch.setattr(case.settings, "platform_providers", case.cat.endpoints[0]["provider"])
+    result = await case.run(429, body={"detail": {"error": "provider_rate_limited"}},
+                            headers={"X-Treg-Error": "1"}, reached_provider=False)
+    _assert_rate_limit_wait(result, "hint", None)
+    assert "catalog_search" in result["hint"]
+
+
+@pytest.mark.parametrize("replay", ["true", "1"])
+async def test_rate_limit_replay_keeps_original_guidance(provider_failure_call, replay):
+    result = await provider_failure_call.run(429, headers={"X-Treg-Idempotent-Replay": replay})
+    assert "suggestion" not in result
+    if replay == "true":
+        assert "stored answer" in result["hint"]
+    else:
+        assert "hint" not in result
+
+
+@pytest.mark.parametrize("code", ["org_endpoint_quota_exceeded", "sponsored_refused", "team_backpressure"])
+async def test_other_429_refusals_keep_their_own_message(provider_failure_call, code):
+    body = {"detail": {"error": code}}
+    headers = {"X-Treg-Error": "1", "X-Treg-Error-Code": code, "Retry-After": "7"}
+    result = await provider_failure_call.run(429, body=body, headers=headers, reached_provider=False)
+    assert result["body"] == body and result["retry_after"] == "7"
+    assert "hint" not in result and "suggestion" not in result
+
+
+async def test_rate_limit_preserves_review_guidance(provider_failure_call):
+    review = "Review is pending."
+    result = await provider_failure_call.run(429, headers={"X-Treg-Review-Pending-Text": review}, with_call_id=False)
+    assert result["hint"] == review and "suggestion" not in result
+
+
 @pytest.mark.parametrize("status", [424, 429, 502, 503])
 async def test_provider_failure_suggests_two_distinct_providers_in_observation_order(provider_failure_call, status):
     case = provider_failure_call
@@ -3295,6 +3384,10 @@ async def test_treg_capacity_refusal_suggests_other_providers_before_egress(
     assert result["whose_error"] == "treg" and result["retry_after"] == "7"
     assert result["body"] == body and result["call_id"] == "provider-call"
     suggestion = result["suggestion"]
+    if status == 429:
+        _assert_rate_limit_wait(result, "suggestion", "7")
+    else:
+        assert "retry" not in suggestion and "hint" not in result
     assert suggestion.startswith(f"{reason} (HTTP {status}), and nothing was charged.")
     assert "example.lookup: ashby.lookup.public (free), apollo.lookup.direct (~$0.005/call)" in suggestion
     assert "tomba" not in suggestion and "catalog_get" in suggestion
@@ -3656,6 +3749,9 @@ async def test_mcp_capacity_refusal_preserves_resolution_and_pins(
     assert not case.seen and "body" in result, result
     assert result["body"]["detail"]["error"] == code and result["whose_error"] == "treg"
     assert result["call_id"] and result["retry_after"]
+    if code == "provider_rate_limited":
+        _assert_rate_limit_wait(result, "hint" if pinned else "suggestion", result["retry_after"])
+        assert "catalog_search" not in result.get("hint", "")
     if pinned:
         assert "suggestion" not in result and not case.events
     else:
@@ -3665,8 +3761,11 @@ async def test_mcp_capacity_refusal_preserves_resolution_and_pins(
         assert set(event["suggested_ids"]) == {"anymailfinder.people.email.find", "hunter.people.email.find"}
 
 
+@pytest.mark.parametrize("status", [429, 503])
 @pytest.mark.parametrize("session", ["own-tool", "capability-pin", "end-user"])
-async def test_mcp_provider_failure_skips_alternatives_for_resolved_session(clients, catalog_provider_failure, session):
+async def test_mcp_provider_failure_skips_alternatives_for_resolved_session(
+    clients, catalog_provider_failure, session, status,
+):
     from treg.infra.db import session_maker
     from treg.models import CapabilityPin, EndUser, Org
 
@@ -3686,14 +3785,20 @@ async def test_mcp_provider_failure_skips_alternatives_for_resolved_session(clie
             headers["X-Treg-End-User"] = "example-user"
         await db.commit()
 
-    result = await case.call(headers)
+    result = await case.call(headers, status=status)
     [request] = case.seen
     assert (request.url.host == "upstream") is (session == "own-tool")
-    assert result["status"] == 503
+    assert result["status"] == status
     assert result["whose_error"] == "provider"
     assert result["body"] == _PROVIDER_FAILURE_BODY
     assert result["call_id"]
     assert "suggestion" not in result
+    if status == 429:
+        _assert_rate_limit_wait(result, "hint", None)
+        if session != "own-tool":
+            assert "catalog_search" not in result["hint"]
+    else:
+        assert "hint" not in result
     assert case.events == []
 
 

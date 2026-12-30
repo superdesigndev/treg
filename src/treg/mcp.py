@@ -4186,6 +4186,7 @@ async def _call_impl(endpoint_id: str, params: dict | list | None = None,
             and not (headers or authorization_method or "content" in kw or "files" in kw)):
         _call_routed_guidance(out, r, cat, query_pairs, kw.get("json"), max_cost_usd=max_cost_usd)
     _call_alternatives_guidance(out, r, ep, outcome=outcome, token=token, slug=slug, ctx=ctx)
+    _call_rate_limit_hint(out, reply, ctx=ctx, variant=variant)
     delivery = _Delivery("error")
     if r.is_success:
         delivery = await _answer_files(out, reply, ctx=ctx, token=token)
@@ -4409,6 +4410,22 @@ def _apply_async_receipt(out: dict[str, Any], r: httpx.Response, document: Any,
         out["hint"] = "Pending: do not treat empty output as a miss. " + hint
 
 
+def _rate_limit_advice(out: dict[str, Any], switch: str = "") -> str:
+    wait = "pause"
+    if delay := out.get("retry_after"):
+        wait = "wait `retry_after` seconds" if delay.isdigit() else "wait until `retry_after`"
+    action = f"{switch} Otherwise, {wait}" if switch else wait.capitalize()
+    return f"Do not retry the same call immediately. {action} before retrying once."
+
+
+def _routed_failure_suggestion(out: dict[str, Any], r: httpx.Response, action: str) -> str:
+    if r.status_code != 429:
+        return f"This provider is unavailable. {action}"
+    if not r.headers.get("X-Treg-Idempotent-Replay"):
+        action = _rate_limit_advice(out, action)
+    return f"This provider is rate-limited. {action}"
+
+
 def _call_result_guidance(out: dict[str, Any], r: httpx.Response, ep: dict | None) -> None:
     empty = r.headers.get("X-Treg-Result-State") == "empty"
     if empty:
@@ -4430,9 +4447,8 @@ def _call_result_guidance(out: dict[str, Any], r: httpx.Response, ep: dict | Non
                 "other providers automatically (billed per answer)."
             )
         elif r.status_code >= 400 or r.headers.get("X-Treg-Upstream-Failed"):
-            reason = "rate-limited" if r.status_code == 429 else "unavailable"
-            out["suggestion"] = (
-                f"This provider is {reason}. Check catalog_get(endpoint_id={routed!r}) for its "
+            out["suggestion"] = _routed_failure_suggestion(
+                out, r, f"Check catalog_get(endpoint_id={routed!r}) for its "
                 f"inputs, then call {routed} for automatic fallback."
             )
         else:
@@ -4624,9 +4640,8 @@ def _call_routed_guidance(out: dict[str, Any], r: httpx.Response, cat: catalog_s
                              "`call_template` directly to `call(...)` to try other providers automatically "
                              "(billed per answer).")
     else:
-        reason = "rate-limited" if r.status_code == 429 else "unavailable"
-        out["suggestion"] = (f"This provider is {reason}. Pass `call_template` directly to `call(...)` "
-                             "for automatic fallback.")
+        out["suggestion"] = _routed_failure_suggestion(
+            out, r, "Pass `call_template` directly to `call(...)` for automatic fallback.")
 
 
 def _call_refusal_guidance(out: dict[str, Any], reply: mcp_calls.Reply, ep: dict | None) -> None:
@@ -4837,6 +4852,25 @@ _CAPACITY_REASONS = {
 }
 
 
+def _can_switch_provider(outcome: dict[str, Any], ctx: Context | None) -> bool:
+    return (not outcome.get("capability_pinned") and _caller_end_user.get() is None
+            and (ctx is None or _inbound_end_user(ctx) is None))
+
+
+def _call_rate_limit_hint(out: dict[str, Any], reply: mcp_calls.Reply, *,
+                          ctx: Context | None, variant: str | None) -> None:
+    r, outcome = reply.response, reply.outcome
+    if (r.status_code != 429 or variant == call_variant.SPONSORED
+            or r.headers.get("X-Treg-Idempotent-Replay") or "hint" in out or "suggestion" in out):
+        return
+    if out["whose_error"] == "treg" and _refusal_code(out.get("body")) != "provider_rate_limited":
+        return
+    switch = ""
+    if _can_switch_provider(outcome, ctx) and (out["whose_error"] == "provider" or outcome.get("resolved_endpoint_id")):
+        switch = "Use catalog_search to find another provider."
+    out["hint"] = _rate_limit_advice(out, switch)
+
+
 def _call_alternatives_guidance(out: dict[str, Any], r: httpx.Response, ep: dict | None,
                                 *, outcome: dict[str, Any], token: str,
                                 slug: str | None, ctx: Context | None) -> None:
@@ -4850,10 +4884,7 @@ def _call_alternatives_guidance(out: dict[str, Any], r: httpx.Response, ep: dict
                 or ep is None or ep.get("kind") in ("routed", "utility")
                 or not (capability := ep.get("capability"))):
             return
-        if (_caller_end_user.get() is not None
-                or (ctx is not None and _inbound_end_user(ctx) is not None)):
-            return
-        if not outcome or outcome.get("resolved_endpoint_id") != ep["id"] or outcome.get("capability_pinned"):
+        if not outcome or outcome.get("resolved_endpoint_id") != ep["id"] or not _can_switch_provider(outcome, ctx):
             return
         if out.get("whose_error") == "provider" and outcome.get("reached_provider"):
             reason = "This provider rate-limited the request" if status == 429 else "This provider failed"
@@ -4916,11 +4947,12 @@ def _call_alternatives_guidance(out: dict[str, Any], r: httpx.Response, ep: dict
         charge = (", and nothing was charged"
                   if outcome.get("finalized") is True and r.headers.get("X-Treg-Cost-Micro") == "0"
                   and "reserved_usd" not in out else "")
-        out["suggestion"] = (
-            f"{reason} (HTTP {status}){charge}. "
-            f"Other providers for {capability}: {', '.join(items)}. "
-            "Their inputs differ. Call catalog_get(endpoint_id=...) for exact parameters."
-        )
+        advice = "Their inputs differ. Call catalog_get(endpoint_id=...) for exact parameters."
+        if status == 429 and not is_sponsored_call_id(out["call_id"]):
+            advice = _rate_limit_advice(out, "To switch, call catalog_get(endpoint_id=...) "
+                                            "for the chosen provider's exact parameters.")
+        out["suggestion"] = (f"{reason} (HTTP {status}){charge}. "
+                             f"Other providers for {capability}: {', '.join(items)}. {advice}")
         _capture_mcp_event("mcp_alternatives_suggested", token, {
             "endpoint_id": ep["id"],
             "capability": capability,
@@ -5422,6 +5454,7 @@ async def _call_media_impl(
         delivery = await _answer_files(metadata, reply, ctx=ctx, token=token)
     _call_refusal_guidance(metadata, reply, ep)
     _free_handoff_guidance(metadata, response, cat.by_id.get(path), tool="call_media", token=token, slug=grant.team)
+    _call_rate_limit_hint(metadata, reply, ctx=ctx, variant=variant)
     metadata["body"] = metadata.pop("body")
     _measure_answer(ctx, grant.team, reply, metadata, delivery)
     return CallToolResult(
