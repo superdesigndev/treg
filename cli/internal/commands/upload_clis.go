@@ -55,11 +55,16 @@ func (e *Env) uploadCLIs(f uploadFlags, envPath string) error {
 		}
 		return cmp.Or(os.Getenv(name), envVals[name])
 	}
+	want := selected(f.selectNames)
 	var scanned []scannedCLI
 	stop := prompt.Spin("checking this machine for installed CLIs")
 	for _, entry := range catalog {
 		cli := providers.Obj(entry, "cli")
 		if cli.Len() == 0 || !providers.Truthy(cli, "bin") {
+			continue
+		}
+		bin := strings.ToLower(cli.String("bin"))
+		if f.selectNames != "" && !want[bin] && !want[strings.ReplaceAll(bin, "_", "-")] {
 			continue
 		}
 		loggedIn := false
@@ -71,6 +76,10 @@ func (e *Env) uploadCLIs(f uploadFlags, envPath string) error {
 		scanned = append(scanned, scannedCLI{entry, cli, d, envVar})
 	}
 	stop()
+	if f.selectNames != "" && len(scanned) == 0 {
+		outf("  (no catalog CLI matched --select %s)\n", f.selectNames)
+		return nil
+	}
 	reportOnly := f.status || f.dryRun
 	var ready []scannedCLI
 	for _, s := range scanned {
