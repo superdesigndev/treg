@@ -433,6 +433,12 @@ adapters:
     out: {username: user.uniqueId, user_id: user.id, sec_uid: user.secUid, nickname: user.nickname,
           followers: stats.followerCount, following: stats.followingCount, likes: stats.heartCount,
           videos_count: stats.videoCount, is_verified: user.verified, biography: user.signature}
+  unlimitedscrapers.tiktok.user.profile:
+    accepts: [[username], [user_id]]
+    in:  {username: queryParams.username, user_id: queryParams.user_id}
+    out: {username: data.username, user_id: data.user_id, sec_uid: data.sec_uid, nickname: data.nickname,
+          followers: data.stats.followers, following: data.stats.following, likes: data.stats.likes,
+          videos_count: data.stats.videos, biography: data.bio}
   tikhub.tiktok-analytics-fetch-creator-info-and-milestones:
     accepts: [[user_id]]
     in:  {user_id: queryParams.user_id}
@@ -2055,6 +2061,13 @@ adapters:
     in_expr: {queryParams.count: limit}
     out: {videos: data.itemList, next_cursor: data.cursor, has_more: data.hasMore}
   # tikhub.tiktok-app-v3-fetch-user-post-videos-v3: its example carries no aweme_list — v1/v2 cover the same lookup.
+  unlimitedscrapers.tiktok.user.videos:
+    accepts: [[username]]
+    in:  {username: queryParams.username}
+    in_expr: {queryParams.count: limit}
+    max: {limit: 35}
+    out: {videos: data, next_cursor: cursor, has_more: has_more}
+    paging: {cursor: queryParams.cursor}
 
   # ---- linkedin.user.profile (batch 5) ---------------------------------------------------------
   brightdata.linkedin.user.profile:
@@ -2193,6 +2206,13 @@ adapters:
     accepts: [[url]]
     in:  {url: queryParams.url}
     out: {comments: comments}
+  unlimitedscrapers.tiktok.video.comments:
+    accepts: [[video_id], [url]]
+    in:  {video_id: queryParams.video_id, url: queryParams.url}
+    in_expr: {queryParams.count: limit}
+    max: {limit: 50}
+    out: {comments: data, next_cursor: cursor, has_more: has_more}
+    paging: {cursor: queryParams.cursor}
 
   # ---- tiktok.video.detail (batch 5) -----------------------------------------------------------
   justoneapi.tiktok.video.detail:
@@ -2227,6 +2247,10 @@ adapters:
     accepts: [[url]]
     in:  {url: queryParams.url}
     out: {video: aweme_detail}
+  unlimitedscrapers.tiktok.video.detail:
+    accepts: [[video_id], [url]]
+    in:  {video_id: queryParams.video_id, url: queryParams.url}
+    out: {video: data}
 
   # ---- youtube.channel.profile / search.videos (batch 5) ---------------------------------------
   scrapecreators.youtube.channel.profile:
@@ -2475,6 +2499,10 @@ adapters:
     const: {queryParams.offset: 0, queryParams.count: 5}
     out: {users: data.user_list, next_cursor: data.cursor, has_more: data.has_more}
     paging: {cursor: queryParams.offset}
+  unlimitedscrapers.tiktok.search.users:
+    accepts: [[q]]
+    in:  {q: queryParams.query}
+    out: {users: data, has_more: has_more}
 
   justoneapi.tiktok.search.videos:
     accepts: [[q]]
@@ -2492,6 +2520,11 @@ adapters:
     in_expr: {queryParams.count: limit}
     out: {videos: data.search_item_list, next_cursor: data.cursor, has_more: data.has_more}
     paging: {cursor: queryParams.offset}
+  unlimitedscrapers.tiktok.search.videos:
+    accepts: [[q]]
+    in:  {q: queryParams.query}
+    out: {videos: data, next_cursor: cursor, has_more: has_more}
+    paging: {cursor: queryParams.cursor}
 
   justoneapi.instagram-get-post-comments-v1:
     accepts: [[shortcode]]
@@ -2881,6 +2914,13 @@ adapters:
     in:  {video_id: queryParams.item_id, comment_id: queryParams.comment_id}
     in_expr: {queryParams.count: limit}
     out: {replies: data.comments, count: data.total, next_cursor: data.cursor, has_more: data.has_more}
+    paging: {cursor: queryParams.cursor}
+  unlimitedscrapers.tiktok.comment.replies:
+    accepts: [[video_id, comment_id]]
+    in:  {video_id: queryParams.video_id, comment_id: queryParams.comment_id}
+    in_expr: {queryParams.count: limit}
+    max: {limit: 50}
+    out: {replies: data, next_cursor: cursor, has_more: has_more}
     paging: {cursor: queryParams.cursor}
 
   finnhub.quote:

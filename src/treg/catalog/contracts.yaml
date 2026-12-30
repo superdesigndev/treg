@@ -621,9 +621,10 @@ contracts:
     idempotent: true
 
   tiktok.user.videos:
-    summary: "List a TikTok user's recent videos by secUid — provider-native video objects in `videos`"
+    summary: "List a TikTok user's recent videos by secUid or handle — provider-native video objects in `videos`"
     identity:
       - {sec_uid: string}
+      - {username: string}
     filters:
       limit: {type: integer, default: 10, note: "videos per page where the provider takes a count"}
       cursor: {type: string, default: null, note: "the next page: the previous answer's output.next_cursor, sent with the same body otherwise. The page comes from the provider that served the first one; null there means no next page"}
@@ -1000,6 +1001,8 @@ contracts:
       has_more: {type: boolean}
     miss: "users == []"
     idempotent: true
+    # Best on name-like queries: a topic or niche query can answer an empty first page, charged, and it has no next page.
+    ask_last: [unlimitedscrapers]
     # Shown on every hit (a search has no `verified`): an agent reads it while choosing its next call.
     advice_unverified: "To find a niche's best-known creators, also search influencer directories and list pages: treg.web.search with contents: true ('top fitness influencers Brazil TikTok') returns the names they list."
 

@@ -137,6 +137,8 @@ CATALOG: list[dict] = [
      "auth": {"shape": "bearer"}, "probe": "api/v1/account"},
     {"provider": "Virlo", "tokens": ["VIRLOAI", "VIRLO"], "base_url": "https://api.virlo.ai/v1",
      "auth": {"shape": "bearer"}, "probe": "account/balance"},
+    {"provider": "Unlimited Scrapers", "tokens": ["UNLIMITEDSCRAPERS"], "base_url": "https://api.unlimitedscrapers.com/v1",
+     "auth": {"shape": "api_key_header", "header": "x-api-key"}, "probe": "usage?days=1"},
     {"provider": "Taste Labs", "tokens": ["TASTELABS", "TASTE"], "base_url": "https://api.tastelabs.com/v2",
      "auth": {"shape": "api_key_header", "header": "X-API-Key"}, "probe": "account"},
     {"provider": "ComputeSDK", "tokens": ["COMPUTESDK"], "base_url": "https://platform.computesdk.com",

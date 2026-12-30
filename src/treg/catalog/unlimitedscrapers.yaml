@@ -1,0 +1,519 @@
+provider: unlimitedscrapers
+source:
+  docs: https://unlimitedscrapers.com/docs
+  openapi: https://api.unlimitedscrapers.com/openapi.json
+  llms: https://unlimitedscrapers.com/llms.txt
+  curated: '2026-12-30'
+# Public TikTok data over GET, paid from a prepaid USD wallet at one rate per endpoint. Every answer
+# states its charge in X-Cost-USD and treg settles on it. A completed lookup is charged even when the
+# target is missing, private or hidden (data null or []); a 4xx and a failed scrape (503) are free.
+# The v2 paths return the same items at the same rates in a longer shape and are not listed.
+# Probe: GET /v1/usage is free; a bad or missing key is 401.
+limits: "The vendor's docs (Pricing & limits) state no concurrency or rate limit per key or account. Fast paging of a search can meet TikTok's own limit, a free 503 with retryable true and Retry-After. HTTP 402 insufficient_credits when the wallet is empty."
+pricing_url: https://unlimitedscrapers.com/docs#limits
+defaults:
+  # Every rate below matched the X-Cost-USD charge and the wallet balance change on 2026-12-30.
+  provenance: {source: observed, source_url: 'https://unlimitedscrapers.com/docs.md', checked: '2026-12-30', confidence: verified}
+  settle: {reported: {header: x-cost-usd, unit: usd}}
+  provider_cost: {path: response.cost_usd}
+  bill: {miss: charged}
+endpoints:
+  - id: unlimitedscrapers.tiktok.user.profile
+    verified: '2026-12-30'
+    example_response: examples/unlimitedscrapers.tiktok.user.profile.json
+    added: '2026-12-30'
+    capability: tiktok.user.profile
+    scope: any_account
+    method: GET
+    path: /tiktok/user/profile
+    name: A TikTok user's public profile
+    summary: 'Get one TikTok user''s public profile: handle, ids, nickname, bio, avatar, private flag and follower, following, like and video counts.'
+    note: A missing account answers data null with account_deactivated true.
+    input:
+      queryParams:
+        username: {type: string, required: false, note: the TikTok handle without @; send username or user_id, example: khaby.lame}
+        user_id:
+          type: string
+          required: false
+          note: the numeric TikTok user id; skips the handle lookup
+          example: '127905465618821121'
+    test_request:
+      queryParams: {username: khaby.lame}
+    price:
+      value: '0.000135'
+      currency: USD
+      per: 1
+      unit: call
+      note: per answer, an empty or missing target included; a 4xx or failed scrape is free
+    miss:
+      when: {path: response.data, op: empty}
+    people_data: true
+    docs_url: https://unlimitedscrapers.com/docs
+
+  - id: unlimitedscrapers.tiktok.user.videos
+    verified: '2026-12-30'
+    example_response: examples/unlimitedscrapers.tiktok.user.videos.json
+    added: '2026-12-30'
+    capability: tiktok.user.videos
+    scope: any_account
+    method: GET
+    path: /tiktok/user/posts
+    name: A TikTok user's videos, newest first
+    summary: 'List a TikTok user''s public videos, newest first: caption, views, likes, comments, shares, saves, sound, hashtags, duration and URL, with a cursor for the next page.'
+    note: A private, missing or hidden list answers data [] with account_private, account_deactivated or posts_hidden true.
+    input:
+      queryParams:
+        username: {type: string, required: false, note: the TikTok handle without @; send username or user_id, example: khaby.lame}
+        user_id:
+          type: string
+          required: false
+          note: the numeric TikTok user id; skips the handle lookup
+          example: '127905465618821121'
+        cursor: {type: string, required: false, note: 'the previous answer''s cursor, URL-encoded once; send the same other parameters'}
+        count: {type: integer, required: false, min: 1, max: 35, default: 30, note: 'items per page, 1 to 35'}
+    test_request:
+      queryParams: {username: khaby.lame, count: 5}
+    price:
+      value: '0.000135'
+      currency: USD
+      per: 1
+      unit: call
+      note: per answer, an empty or missing target included; a 4xx or failed scrape is free
+    miss:
+      when: {path: response.data, op: empty}
+    people_data: false
+    docs_url: https://unlimitedscrapers.com/docs
+
+  - id: unlimitedscrapers.tiktok.user.followers
+    verified: '2026-12-30'
+    example_response: examples/unlimitedscrapers.tiktok.user.followers.json
+    added: '2026-12-30'
+    capability: tiktok.user.followers
+    scope: any_account
+    method: GET
+    path: /tiktok/user/followers
+    name: A TikTok user's followers
+    summary: 'List the public followers of a TikTok account: handle, ids, nickname, bio, verified flag, follower, following, like and video counts, with a cursor for the next page.'
+    note: A hidden or private list answers data [] with followers_hidden or account_private true.
+    input:
+      queryParams:
+        username: {type: string, required: false, note: the TikTok handle without @; send username or user_id, example: khaby.lame}
+        user_id:
+          type: string
+          required: false
+          note: the numeric TikTok user id; skips the handle lookup
+          example: '127905465618821121'
+        cursor: {type: string, required: false, note: 'the previous answer''s cursor, URL-encoded once; send the same other parameters'}
+        count: {type: integer, required: false, min: 1, max: 50, default: 30, note: 'items per page, 1 to 50'}
+    test_request:
+      queryParams: {username: khaby.lame, count: 5}
+    price:
+      value: '0.000135'
+      currency: USD
+      per: 1
+      unit: call
+      note: per answer, an empty or missing target included; a 4xx or failed scrape is free
+    miss:
+      when: {path: response.data, op: empty}
+    people_data: true
+    docs_url: https://unlimitedscrapers.com/docs
+
+  - id: unlimitedscrapers.tiktok.user.following
+    verified: '2026-12-30'
+    example_response: examples/unlimitedscrapers.tiktok.user.following.json
+    added: '2026-12-30'
+    capability: tiktok.user.following
+    scope: any_account
+    method: GET
+    path: /tiktok/user/following
+    name: Accounts a TikTok user follows
+    summary: 'List the accounts a public TikTok profile follows: handle, ids, nickname, bio, verified flag and counts, with a cursor for the next page.'
+    note: A hidden or private list answers data [] with following_hidden or account_private true.
+    input:
+      queryParams:
+        username: {type: string, required: false, note: the TikTok handle without @; send username or user_id, example: khaby.lame}
+        user_id:
+          type: string
+          required: false
+          note: the numeric TikTok user id; skips the handle lookup
+          example: '127905465618821121'
+        cursor: {type: string, required: false, note: 'the previous answer''s cursor, URL-encoded once; send the same other parameters'}
+        count: {type: integer, required: false, min: 1, max: 50, default: 30, note: 'items per page, 1 to 50'}
+    test_request:
+      queryParams: {username: khaby.lame, count: 5}
+    price:
+      value: '0.000135'
+      currency: USD
+      per: 1
+      unit: call
+      note: per answer, an empty or missing target included; a 4xx or failed scrape is free
+    miss:
+      when: {path: response.data, op: empty}
+    people_data: true
+    docs_url: https://unlimitedscrapers.com/docs
+
+  - id: unlimitedscrapers.tiktok.video.detail
+    verified: '2026-12-30'
+    example_response: examples/unlimitedscrapers.tiktok.video.detail.json
+    added: '2026-12-30'
+    capability: tiktok.video.detail
+    scope: any_account
+    method: GET
+    path: /tiktok/video
+    name: One TikTok video's details and counts
+    summary: 'Get one TikTok video by id or URL: caption, publish time, views, likes, comments, shares, saves, author, sound, hashtags, duration and URL.'
+    note: A deleted or missing video answers data null with post_deleted or post_unavailable true.
+    input:
+      queryParams:
+        video_id:
+          type: string
+          required: false
+          note: the numeric video id at the end of a video URL; send video_id or url
+          example: '7709194461913419038'
+        url: {type: string, required: false, note: the full video URL instead of video_id; vm.tiktok.com short links work, example: 'https://www.tiktok.com/@khaby.lame/video/7709194461913419038'}
+    test_request:
+      queryParams:
+        video_id: '7709194461913419038'
+    price:
+      value: '0.000135'
+      currency: USD
+      per: 1
+      unit: call
+      note: per answer, an empty or missing target included; a 4xx or failed scrape is free
+    miss:
+      when: {path: response.data, op: empty}
+    people_data: false
+    docs_url: https://unlimitedscrapers.com/docs
+
+  - id: unlimitedscrapers.tiktok.video.comments
+    verified: '2026-12-30'
+    example_response: examples/unlimitedscrapers.tiktok.video.comments.json
+    added: '2026-12-30'
+    capability: tiktok.video.comments
+    scope: any_account
+    method: GET
+    path: /tiktok/video/comments
+    name: Comments on a TikTok video
+    summary: 'List the top-level comments on a TikTok video: text, time, likes, reply count, language and author, with a cursor for the next page.'
+    note: 'Replies are not included: read them with the comment replies tool for a comment whose reply_count is above 0.'
+    input:
+      queryParams:
+        video_id:
+          type: string
+          required: false
+          note: the numeric video id at the end of a video URL; send video_id or url
+          example: '7709194461913419038'
+        url: {type: string, required: false, note: the full video URL instead of video_id; vm.tiktok.com short links work, example: 'https://www.tiktok.com/@khaby.lame/video/7709194461913419038'}
+        cursor: {type: string, required: false, note: 'the previous answer''s cursor, URL-encoded once; send the same other parameters'}
+        count: {type: integer, required: false, min: 1, max: 50, default: 30, note: 'items per page, 1 to 50'}
+    test_request:
+      queryParams:
+        video_id: '7709194461913419038'
+        count: 5
+    price:
+      value: '0.000395'
+      currency: USD
+      per: 1
+      unit: call
+      note: per answer, an empty or missing target included; a 4xx or failed scrape is free
+    miss:
+      when: {path: response.data, op: empty}
+    people_data: false
+    docs_url: https://unlimitedscrapers.com/docs
+
+  - id: unlimitedscrapers.tiktok.comment.replies
+    verified: '2026-12-30'
+    example_response: examples/unlimitedscrapers.tiktok.comment.replies.json
+    added: '2026-12-30'
+    capability: tiktok.comment.replies
+    scope: any_account
+    method: GET
+    path: /tiktok/video/comment/replies
+    name: Replies to a TikTok comment
+    summary: 'List the replies to one comment on a TikTok video: text, time, likes, language and author, with a cursor for the next page.'
+    note: A deleted comment answers data [] with comment_deleted true.
+    input:
+      queryParams:
+        video_id:
+          type: string
+          required: false
+          note: the numeric video id at the end of a video URL; send video_id or url
+          example: '7709194461913419038'
+        url: {type: string, required: false, note: the full video URL instead of video_id; vm.tiktok.com short links work, example: 'https://www.tiktok.com/@khaby.lame/video/7709194461913419038'}
+        comment_id:
+          type: string
+          required: true
+          note: the parent comment's numeric id, from the video's comments
+          example: '7709198209935016724'
+        cursor: {type: string, required: false, note: 'the previous answer''s cursor, URL-encoded once; send the same other parameters'}
+        count: {type: integer, required: false, min: 1, max: 50, default: 30, note: 'items per page, 1 to 50'}
+    test_request:
+      queryParams:
+        video_id: '7709194461913419038'
+        comment_id: '7709198209935016724'
+        count: 5
+    price:
+      value: '0.000135'
+      currency: USD
+      per: 1
+      unit: call
+      note: per answer, an empty or missing target included; a 4xx or failed scrape is free
+    miss:
+      when: {path: response.data, op: empty}
+    people_data: false
+    docs_url: https://unlimitedscrapers.com/docs
+
+  - id: unlimitedscrapers.tiktok.music.detail
+    verified: '2026-12-30'
+    example_response: examples/unlimitedscrapers.tiktok.music.detail.json
+    added: '2026-12-30'
+    capability: tiktok.music.detail
+    scope: any_account
+    method: GET
+    path: /tiktok/music
+    name: One TikTok sound's details
+    summary: 'Get one TikTok song or sound: title, author, album, duration, original flag, cover, play URL and owner.'
+    note: user_count and owner come from a video that uses the sound, so they can be 0 or null.
+    input:
+      queryParams:
+        music_id:
+          type: string
+          required: true
+          note: the numeric sound id, or a TikTok music URL
+          example: '6907877640837793794'
+    test_request:
+      queryParams:
+        music_id: '6907877640837793794'
+    price:
+      value: '0.000135'
+      currency: USD
+      per: 1
+      unit: call
+      note: per answer, an empty or missing target included; a 4xx or failed scrape is free
+    miss:
+      when: {path: response.data, op: empty}
+    people_data: false
+    docs_url: https://unlimitedscrapers.com/docs
+
+  - id: unlimitedscrapers.tiktok.music.videos
+    verified: '2026-12-30'
+    example_response: examples/unlimitedscrapers.tiktok.music.videos.json
+    added: '2026-12-30'
+    capability: tiktok.music.videos
+    scope: any_account
+    method: GET
+    path: /tiktok/music/videos
+    name: TikTok videos using a sound
+    summary: List TikTok videos that use one exact sound, in the video item shape, with a cursor for the next page.
+    note: TikTok sets the page size (about 12 to 14); a page can be empty while has_more is true, so keep paging.
+    input:
+      queryParams:
+        music_id:
+          type: string
+          required: true
+          note: the numeric sound id, or a TikTok music URL
+          example: '6907877640837793794'
+        cursor: {type: string, required: false, note: 'the previous answer''s cursor, URL-encoded once; send the same other parameters'}
+        count: {type: integer, required: false, min: 1, max: 50, default: 30, note: 'accepted, but TikTok sets the page size'}
+        include_similar: {type: boolean, required: false, default: false, note: 'true returns TikTok''s whole sound group: other sounds of the same song too'}
+    test_request:
+      queryParams:
+        music_id: '6907877640837793794'
+    price:
+      value: '0.000135'
+      currency: USD
+      per: 1
+      unit: call
+      note: per answer, an empty or missing target included; a 4xx or failed scrape is free
+    miss:
+      when: {path: response.data, op: empty}
+    people_data: false
+    docs_url: https://unlimitedscrapers.com/docs
+
+  - id: unlimitedscrapers.tiktok.search.suggestions
+    verified: '2026-12-30'
+    example_response: examples/unlimitedscrapers.tiktok.search.suggestions.json
+    added: '2026-12-30'
+    capability: tiktok.search.suggestions
+    scope: any_account
+    method: GET
+    path: /tiktok/search/suggestions
+    name: TikTok search suggestions
+    summary: Get about 10 TikTok autocomplete suggestions for a query, with position, language and score.
+    input:
+      queryParams:
+        query: {type: string, required: true, maxLength: 200, note: 'search text, up to 200 UTF-8 bytes', example: pasta}
+    test_request:
+      queryParams: {query: pasta}
+    price:
+      value: '0.000135'
+      currency: USD
+      per: 1
+      unit: call
+      note: per answer, an empty or missing target included; a 4xx or failed scrape is free
+    miss:
+      when: {path: response.data, op: empty}
+    people_data: false
+    docs_url: https://unlimitedscrapers.com/docs
+
+  - id: unlimitedscrapers.tiktok.search.videos
+    verified: '2026-12-30'
+    example_response: examples/unlimitedscrapers.tiktok.search.videos.json
+    added: '2026-12-30'
+    capability: tiktok.search.videos
+    scope: any_account
+    method: GET
+    path: /tiktok/search/videos
+    name: Search TikTok videos by keyword
+    summary: 'Search TikTok''s Videos tab by keyword, sorted by relevance, likes or date: about 10 videos a page in the video item shape, with a cursor for the next page.'
+    note: 'The cursor carries the search session: pass it back unchanged. Fast paging can answer a free, retryable 503.'
+    input:
+      queryParams:
+        query: {type: string, required: true, maxLength: 200, note: 'search text, up to 200 UTF-8 bytes', example: pasta recipe}
+        cursor: {type: string, required: false, note: 'the previous answer''s cursor, URL-encoded once; send the same other parameters'}
+        sort_by:
+          type: string
+          required: false
+          enum: [relevance, most-liked, date-posted]
+          default: relevance
+          note: send it again on every page
+        date_posted:
+          type: string
+          required: false
+          enum: [all-time, yesterday, this-week, this-month, last-3-months, last-6-months]
+          default: all-time
+          note: send it again on every page
+    test_request:
+      queryParams: {query: pasta recipe}
+    price:
+      value: '0.00027'
+      currency: USD
+      per: 1
+      unit: call
+      note: per answer, an empty or missing target included; a 4xx or failed scrape is free
+    miss:
+      when: {path: response.data, op: empty}
+    people_data: false
+    docs_url: https://unlimitedscrapers.com/docs
+
+  - id: unlimitedscrapers.tiktok.search.users
+    verified: '2026-12-30'
+    example_response: examples/unlimitedscrapers.tiktok.search.users.json
+    added: '2026-12-30'
+    capability: tiktok.search.users
+    scope: any_account
+    method: GET
+    path: /tiktok/search/users
+    name: Search TikTok accounts by keyword
+    summary: 'Find the top TikTok accounts matching a query: handle, ids, nickname, bio, verified flag and counts.'
+    note: First page only. Name-like queries work best; other queries can answer an empty list, charged.
+    input:
+      queryParams:
+        query: {type: string, required: true, maxLength: 200, note: 'search text, up to 200 UTF-8 bytes', example: khaby}
+    test_request:
+      queryParams: {query: khaby}
+    price:
+      value: '0.0005'
+      currency: USD
+      per: 1
+      unit: call
+      note: per answer, an empty or missing target included; a 4xx or failed scrape is free
+    miss:
+      when: {path: response.data, op: empty}
+    people_data: true
+    docs_url: https://unlimitedscrapers.com/docs
+
+  - id: unlimitedscrapers.tiktok.search.hashtags
+    verified: '2026-12-30'
+    example_response: examples/unlimitedscrapers.tiktok.search.hashtags.json
+    added: '2026-12-30'
+    capability: tiktok.search.hashtags
+    scope: any_account
+    method: GET
+    path: /tiktok/hashtag/search
+    name: Search TikTok hashtags by keyword
+    summary: Find TikTok hashtags matching a query, with ids and view, user and use counts, and a cursor for the next page.
+    note: 'TikTok ends the list near 300 results, and later pages can repeat a hashtag: de-duplicate by id.'
+    input:
+      queryParams:
+        query: {type: string, required: true, maxLength: 200, note: 'search text, up to 200 UTF-8 bytes; a leading # is ignored', example: pasta}
+        cursor: {type: string, required: false, note: 'the previous answer''s cursor, URL-encoded once; send the same other parameters'}
+        count: {type: integer, required: false, min: 1, max: 30, default: 30, note: 'items per page, 1 to 30'}
+    test_request:
+      queryParams: {query: pasta, count: 5}
+    price:
+      value: '0.000725'
+      currency: USD
+      per: 1
+      unit: call
+      note: per answer, an empty or missing target included; a 4xx or failed scrape is free
+    miss:
+      when: {path: response.data, op: empty}
+    people_data: false
+    docs_url: https://unlimitedscrapers.com/docs
+
+  - id: unlimitedscrapers.tiktok.hashtag.detail
+    verified: '2026-12-30'
+    example_response: examples/unlimitedscrapers.tiktok.hashtag.detail.json
+    added: '2026-12-30'
+    capability: tiktok.hashtag.detail
+    scope: any_account
+    method: GET
+    path: /tiktok/hashtag
+    name: One TikTok hashtag's stats
+    summary: 'Get one TikTok hashtag by exact name or id: name, description, and view, user and use counts.'
+    note: A name must match exactly; a missing hashtag answers data null with hashtag_not_found true.
+    input:
+      queryParams:
+        hashtag: {type: string, required: false, maxLength: 100, note: 'the exact hashtag name without #, up to 100 UTF-8 bytes; send hashtag or ch_id', example: pasta}
+        ch_id:
+          type: string
+          required: false
+          note: the numeric hashtag id from hashtag search; skips the name lookup
+          example: '20431'
+    test_request:
+      queryParams: {hashtag: pasta}
+    price:
+      value: '0.0005'
+      currency: USD
+      per: 1
+      unit: call
+      note: per answer, an empty or missing target included; a 4xx or failed scrape is free
+    miss:
+      when: {path: response.data, op: empty}
+    people_data: false
+    docs_url: https://unlimitedscrapers.com/docs
+
+  - id: unlimitedscrapers.tiktok.hashtag.videos
+    verified: '2026-12-30'
+    example_response: examples/unlimitedscrapers.tiktok.hashtag.videos.json
+    added: '2026-12-30'
+    capability: tiktok.hashtag.videos
+    scope: any_account
+    method: GET
+    path: /tiktok/hashtag/videos
+    name: TikTok videos under a hashtag
+    summary: List TikTok videos posted under a hashtag, in the video item shape, with a cursor for the next page.
+    note: A missing hashtag answers data [] with hashtag_not_found true.
+    input:
+      queryParams:
+        hashtag: {type: string, required: false, maxLength: 100, note: 'the exact hashtag name without #, up to 100 UTF-8 bytes; send hashtag or ch_id', example: pasta}
+        ch_id:
+          type: string
+          required: false
+          note: the numeric hashtag id from hashtag search; skips the name lookup
+          example: '20431'
+        cursor: {type: string, required: false, note: 'the previous answer''s cursor, URL-encoded once; send the same other parameters'}
+        count: {type: integer, required: false, min: 1, max: 50, default: 30, note: 'items per page, 1 to 50'}
+    test_request:
+      queryParams: {hashtag: pasta, count: 5}
+    price:
+      value: '0.000135'
+      currency: USD
+      per: 1
+      unit: call
+      note: per answer, an empty or missing target included; a 4xx or failed scrape is free
+    miss:
+      when: {path: response.data, op: empty}
+    people_data: false
+    docs_url: https://unlimitedscrapers.com/docs
