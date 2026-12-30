@@ -887,9 +887,10 @@ async def test_data_erased_before_the_swap_does_not_come_back_with_it(before_swa
         await session.execute(_STORED)
         await session.commit()
     await _upgrade_to("0168")
+    await add_later_call_columns()
     await partitions.backfill(35, batch_rows=10, pause=0)
     assert await _erase(before_swap, "ref-40") == (1, 1, 1)
-    await _upgrade_to("head")
+    await _upgrade_to("0169")
     assert await _parts("callrecord", "ref-40") == _GONE
     assert await _parts("callrecord_legacy", "ref-40") == _GONE
     assert (await _parts("callrecord", "ref-39"))[2] == "GET /people?name=someone"
@@ -898,6 +899,7 @@ async def test_data_erased_before_the_swap_does_not_come_back_with_it(before_swa
 async def test_an_erasure_waits_for_the_swap_to_commit_what_it_copied(before_swap, monkeypatch):
     """A row the swap copied in its own transaction is invisible to an erasure until the commit.
     The erasure waits for it, then erases the row in the table readers read."""
+    await add_later_call_columns()
     async with db.session_maker() as session:
         await session.execute(_STORED)
         await session.commit()

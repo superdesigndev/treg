@@ -19,6 +19,7 @@ from sqlalchemy.orm import undefer
 
 from treg import audit
 from treg.application import call_record_partitions as partitions
+from treg.application import evidence_retention
 from treg.config import get_settings
 from treg.infra import db
 from treg.maintenance import _alembic_config
@@ -91,6 +92,79 @@ async def test_the_audit_writer_keeps_empty_apart_from_none(clients, asked_text)
     async with db.session_maker() as session:
         assert (await session.execute(select(CallRecord.request_text).where(
             CallRecord.call_ref == "written"))).scalar_one() == asked_text
+
+
+# --- an erasure --------------------------------------------------------------------------------
+
+
+HASHES = {"archive_key_hash": "k", "archive_content_hash": "c", "served_content_hash": "s"}
+_LEFT = ("SELECT call_ref, request_text, archive_key_hash, archive_content_hash, served_content_hash "
+         "FROM {} WHERE call_ref LIKE 'e-%' ORDER BY call_ref")
+
+
+async def _erase(org_id: int) -> None:
+    async with db.session_maker() as session:
+        await evidence_retention.erase_for_calls(
+            session, org_id, evidence=["e-evidence"], unlink=["e-unlinked", "e-empty", "e-both"], trim=["e-both", "e-trimmed"])
+        await session.commit()
+
+
+async def _store_calls(org_id: int, day=None) -> None:
+    async with db.session_maker() as session:
+        for ref in ("both", "empty", "evidence", "kept", "trimmed", "unlinked"):
+            session.add(CallRecord(org_id=org_id, user_email="a", tool_name="echo", method="GET", path="https://a.example.test",
+                                   status_code=200, call_ref=f"e-{ref}", request_text="" if ref == "empty" else ASKED,
+                                   **HASHES, **({"created_at": day} if day else {})))
+        await session.commit()
+
+
+async def _left(table: str) -> dict[str, bool]:
+    """Which calls still have their request and hashes: all of them, or none."""
+    async with db.session_maker() as session:
+        rows = {ref: parts for ref, *parts in (await session.execute(text(_LEFT.format(table)))).all()}
+    assert all(parts in ([None] * 4, ["" if ref == "e-empty" else ASKED, "k", "c", "s"])
+               for ref, parts in rows.items()), rows
+    return {ref: parts[0] is not None for ref, parts in rows.items()}
+
+
+ERASED = {"e-both": False, "e-empty": False, "e-evidence": True, "e-kept": True, "e-trimmed": False, "e-unlinked": False}
+
+
+async def test_an_erased_call_leads_nowhere(clients):
+    org_id = (await clients.get("/orgs")).json()[0]["org_id"]
+    await _store_calls(org_id)
+    await _erase(org_id + 1)
+    assert (await _left("callrecord"))["e-kept"] is True
+    await _erase(org_id)
+    assert await _left("callrecord") == ERASED
+
+
+@pytest.mark.parametrize("state", ["pending", "detached"])
+async def test_an_erasure_reaches_every_copy_with_and_without_the_column(before, state):
+    """A week that lost its place before the column came, one that lost it after, and the replaced table."""
+    from tests.test_call_record_drop import _hide
+    without, with_it = before[-1], before[-2]
+    async with db.session_maker() as session:
+        await session.execute(text(f"UPDATE {without} SET org_id = 7, call_ref = 'e-unlinked', archive_key_hash = 'k'"))
+        await session.execute(text("CREATE TABLE callrecord_legacy (LIKE callrecord)"))
+        await session.execute(text(f"INSERT INTO callrecord_legacy SELECT * FROM {without}"))
+        await session.commit()
+    try:
+        await _hide(without, "detached")
+        await _upgrade_to("0178")
+        await _store_calls(7, utcnow_naive() - timedelta(weeks=3))
+        await _hide(with_it, state)
+        assert await _left("callrecord") == {}
+        await _erase(7)
+        assert await _left(with_it) == ERASED
+        async with db.session_maker() as session:
+            for name in (without, "callrecord_legacy"):
+                assert (await session.execute(text(
+                    f"SELECT archive_key_hash FROM {name} WHERE call_ref = 'e-unlinked'"))).scalars().all() == [None]
+    finally:
+        async with db.session_maker() as session:
+            await session.execute(text("DROP TABLE callrecord_legacy"))
+            await session.commit()
 
 
 # --- the migration ------------------------------------------------------------------------------
