@@ -10,6 +10,8 @@ sources:
   - tests/test_archive_batch.py
   - tests/test_archive_batch_postgres.py
   - src/treg/archive_bodies.py
+  - src/treg/call_frames.py
+  - tests/test_call_frames.py
   - src/treg/config.py
   - src/treg/infra/object_store.py
   - src/treg/alembic/versions/0032_archive_body_storage.py
@@ -731,6 +733,14 @@ writes or reads these objects yet.
   have been stored); other bytes raise `conflict` and stay as they are.
 - **A team is listed by its exact prefix**, `calls/7/` and never `calls/70/`, so a team's objects
   can be deleted without a row that names them.
+- **A frame proves whose it is.** `call_frames` packs the call's facts, request and answer into one
+  byte string and reads it back only for the org and ref it names, with both hashes checked. A body
+  left out keeps its size and hash; one never read has neither; an empty one is kept.
+- **Its limits are fixed, not settings**: a lower archive limit must not make a stored frame
+  unreadable. The store that reads frames is built with `call_frames.MAX_FRAME_BYTES`, since a frame
+  is larger than the answer in it.
+- **A frame can hold a credential** that a provider echoed on an unmarked row, as an archived body
+  can. A reader masks it, and no log or error quotes it.
 
 ## The running totals
 
