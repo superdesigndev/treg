@@ -302,10 +302,10 @@ async def whole_from(db) -> datetime | None:
     return datetime.fromisoformat(noted) if noted else None
 
 
-async def _write_note(db, note: dict) -> None:
+async def _write_note(db, note: dict, table: str = STAGED) -> None:
     # COMMENT takes no bind parameters; the note is JSON this code wrote, quotes doubled.
     literal = json.dumps(note, sort_keys=True).replace("'", "''")
-    await db.execute(text(f"COMMENT ON TABLE {STAGED} IS '{literal}'"))
+    await db.execute(text(f"COMMENT ON TABLE {table} IS '{literal}'"))
     await db.commit()
 
 
