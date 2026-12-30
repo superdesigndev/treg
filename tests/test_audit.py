@@ -243,6 +243,21 @@ async def test_a_row_left_out_for_a_deletion_that_then_fails_has_its_object_dele
     assert await _deletes() == {REF: True}
 
 
+@pytest.mark.skipif(not get_settings().database_url.startswith("postgresql"), reason="SQLite has no guard")
+@pytest.mark.parametrize("text", ["q=1", None])
+async def test_a_batch_that_waits_long_for_an_erasure_says_so(team, monkeypatch, caplog, text):
+    monkeypatch.setattr(audit, "_LONG_WAIT_S", 0.2)
+    async with session_maker() as erasure:
+        await team_guard.exclusive(erasure, 1, guard=team_guard.ERASURE_GUARD)
+        _call(REF, request_text=text)
+        written = asyncio.create_task(audit.drain())
+        await asyncio.sleep(0.4)
+        assert written.done() is (text is None)         # a call kept in the tables waits for nothing
+        await erasure.rollback()
+    await written
+    assert ("for an erasure" in caplog.text) is (text is not None)
+
+
 async def test_the_calls_that_wait_for_their_delete_are_bounded(team, monkeypatch, caplog):
     monkeypatch.setattr(audit, "_MAX_ROWLESS", 1)
     monkeypatch.setattr(audit, "_MAX_PENDING", 0)

@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import time
 import traceback
 from collections import deque
 from datetime import datetime, timedelta
@@ -46,6 +47,7 @@ _queue: deque[tuple[type, dict]] = deque()
 # so it must be deleted (docs/context/architecture/archive.md, "Call objects").
 _rowless: deque[tuple[int, str]] = deque()
 _MAX_ROWLESS = 20_000
+_LONG_WAIT_S = 1.0      # for an erasure, while the rows of every team wait behind the batch
 
 
 class _AsyncHitUpdate:
@@ -269,10 +271,13 @@ async def _write_batch(rows: list[tuple[type, dict]]) -> bool:
         async with background_session_maker() as session:
             # For calls kept as objects, until the commit: an erasure of a team that stays waits for this
             # batch, or is seen by it. Before any row is locked, since the erasure locks task rows too.
+            began = time.monotonic()
             await team_guard.share_all(session, {
                 fields["org_id"] for model, fields in rows
                 if model is CallRecord and fields.get("request_text") is not None and fields.get("org_id") is not None},
                 guard=team_guard.ERASURE_GUARD)
+            if (waited_s := time.monotonic() - began) >= _LONG_WAIT_S:
+                logging.getLogger("treg.audit").warning("an audit batch waited %.1f s for an erasure", waited_s)
             # Lock task rows before reading their verdicts. The terminal finalizer holds the
             # same row lock while committing its verdict, so whichever side wins the race,
             # the inserted CallRecord gets the terminal hit or the later update finds it.

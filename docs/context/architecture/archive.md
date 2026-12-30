@@ -847,7 +847,8 @@ may run at once.
 - **A late row of a call kept in the tables stays whole** (`request_text` NULL): its hashes are the only way to its
   request, answer and paid mark there, and the next erasure that names it needs them.
 - **An erasure and the audit batches with such calls never overlap** (`team_guard.ERASURE_GUARD`, exclusive against shared): the
-  erasure finds the row of a batch that was first, and a later batch sees the erasure. An erasure of
+  erasure finds the row of a batch that was first, and a later batch sees the erasure. A process has one audit
+  writer, so the rows of all teams wait with such a batch: it logs a wait of `audit._LONG_WAIT_S` or more. An erasure of
   named calls looks for their children once more under it, and refuses when there is a new one.
 - **A cutoff row stays for good** and its moments never move back. `due_at` says that a pass over the team's
   objects is still to do; the last one begins after `again_at`, for uploads that landed late.
