@@ -14,6 +14,8 @@ sources:
   - tests/test_call_frames.py
   - src/treg/domain/governance/call_object_jobs.py
   - tests/test_call_object_jobs.py
+  - src/treg/application/call_objects.py
+  - tests/test_call_objects.py
   - src/treg/config.py
   - src/treg/infra/object_store.py
   - src/treg/alembic/versions/0032_archive_body_storage.py
@@ -727,8 +729,9 @@ Per-process counters reset on restart and are not fleet totals.
 
 ## Call objects
 
-The parts of a second way to keep a call: one object per call, `calls/<org id>/<call ref>`. Nothing
-writes or reads these objects yet.
+A second way to keep a call: one object per call, `calls/<org id>/<call ref>`. A call is kept so when
+its row's `request_text` is not NULL ([data model](data-model.md), "The request on a call's row").
+Nothing writes these objects yet.
 
 - **A name is written once.** `create_call` stores only under a free name, so a call's object never
   changes under a reader. The same bytes already there are a success (an upload that timed out may
@@ -758,6 +761,22 @@ bytes, or a delete. `domain/governance/call_object_jobs.py` is its only writer.
   A later request can move the time further away, never nearer, and no delete before it ends the job.
 - **A database error on a put is replaced** (`NotQueued`): the original can quote the frame.
 - **What can never succeed is parked**, with a reason and no due time. A parked put stays readable.
+
+**Reading** (`application/call_objects.py`) begins at a call row the reader may see, never at a name that
+somebody gave.
+
+- **The queue, then the object, then the queue again**, also when storage failed: an uploader can hand a
+  frame over between the first two looks. A queued delete means the call is gone, though its object may still be there.
+- **It never falls back to the archive's tables.** They can hold the very same bytes, but for another
+  call, and what that call's team erases must not be needed here.
+- **Found nowhere is not gone** while the row is younger than `UPLOADED_WITHIN`: no process sees the
+  uploads another one still has in hand. Storage that does not answer raises `Unreachable`, never None.
+- **A frame counts only if it is this call's**: the org, the ref, both hashes, and the row's
+  `endpoint_id`, `archive_key_hash` and `archive_content_hash`. Any other is logged by its reason alone and reads as none.
+- **A frame's facts must hold** `endpoint_id`, `key_hash` (the row's `archive_key_hash`), `method`, `url`,
+  `status_code`, `media_type` and `fetched_at`.
+- **The bucket is opened whenever one is configured**, whatever the archive's switches say, so a call
+  stays readable after its endpoint went back to the old way.
 
 ## The running totals
 
