@@ -8,7 +8,7 @@ from collections.abc import Collection, Iterable
 from datetime import datetime
 from urllib.parse import urlsplit
 
-from sqlalchemy import insert, select
+from sqlalchemy import func, insert, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ...models import CallObjectCutoff, CallRecord, CallRecordRemoval, Org
@@ -36,6 +36,11 @@ async def record_calls(db: AsyncSession, org_id: int, *, unlinked: Collection[st
             for ref in sorted(cut | set(unlinked)) if (org_id, ref) not in there or ref in cut and not there[org_id, ref]]
     if rows:
         await db.execute(insert(CallRecordRemoval.__table__), rows)   # one executemany
+
+
+async def listed(db: AsyncSession) -> int:
+    """How many removals there are, of all teams. A copy reads them all, again and again."""
+    return (await db.execute(select(func.count()).select_from(CallRecordRemoval))).scalar_one()
 
 
 def ancestors(refs: Iterable[str]) -> set[str]:

@@ -3,20 +3,23 @@ each: with a row here, in ClickHouse only, or with none."""
 
 from __future__ import annotations
 
+import argparse
 import asyncio
+import json
 from datetime import timedelta
+from types import SimpleNamespace
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import select, update
 
-from treg import audit
-from treg.application import call_data_erasure, call_object_worker, call_objects
+from treg import archive, audit, worker
+from treg.application import call_data_erasure, call_object_erasure, call_object_worker, call_objects
 from treg.call_frames import pack
 from treg.config import get_settings
 from treg.domain.governance import call_object_jobs as jobs, call_removals
 from treg.infra.db import session_maker
 from treg.infra.object_store import ObjectStoreError, call_name
-from treg.models import CallRecord
+from treg.models import CallObjectCutoff, CallRecord, Org
 from treg.timeutil import utcnow_naive
 from test_call_data_erasure_old_calls import HOUR, answers_on_file, kept_as_object, keys_left, removals
 from test_call_object_worker import Bucket, bucket, minutes_pass, pending  # noqa: F401
@@ -237,3 +240,200 @@ async def test_the_row_here_says_how_a_call_is_kept_when_its_copy_cannot(clients
     await answers_on_file(team, "k")
     plan, _ = await erase(team, A)
     assert (plan.call_objects, plan.archive_key_ids, await keys_left()) == ([A], [], ["k"])
+
+
+# --- "erase what you stored of us", and the team stays --------------------------------------------
+
+
+async def opt_out(org: int, out: bool = True) -> None:
+    async with session_maker() as db:
+        await db.execute(update(Org).where(Org.id == org).values(archive_opt_out_at=utcnow_naive() if out else None))
+        await db.commit()
+
+
+async def command(org: int, capsys, **args) -> tuple[int, dict]:
+    status = await worker._admin_erase_archive(argparse.Namespace(org=org, **args))
+    return status, json.loads(capsys.readouterr().out.splitlines()[-1])
+
+
+async def shown(clients, ref: str) -> bool:
+    return (await clients.get(f"/calls/{ref}/result")).json()["stored"]
+
+
+@pytest.fixture
+def small_batches(monkeypatch):
+    monkeypatch.setattr(call_object_erasure, "_CLEAR_BATCH", 2)
+    monkeypatch.setattr(call_object_erasure, "_PAUSE_S", 0)
+
+
+@pytest.mark.usefixtures("small_batches")
+async def test_a_team_that_stays_loses_all_calls_so_far_and_no_later_one(clients, bucket, capsys):
+    org = (await clients.get("/orgs")).json()[0]["org_id"]
+    other = (await clients.post("/orgs", json={"name": "Other"})).json()["org_id"]
+    now = utcnow_naive()
+    answered = {"archive_content_hash": archive.content_hash(b"{}")}
+    refs = [f"{n:032x}" for n in range(1, 8)]
+
+    def made(org_id, ref, at, **fields):
+        return kept_as_object(org_id, 0, ref, "q=1", **answered | {"created_at": at} | fields)
+
+    await store(*(made(org, ref, now - timedelta(days=n)) for n, ref in enumerate(refs)), made(other, A, now),
+                made(org, B, now, request_text=None))
+    for ref in refs:
+        bucket.objects[call_name(org, ref)] = (pack(frame(org, ref, answer=b"{}", called_at=now.isoformat())), now)
+    keep(bucket, other, A)
+    keep(bucket, org, "c" * 32)                # its row was shed
+    async with session_maker() as db:
+        await jobs.queue_put(db, org_id=org, call_ref="d" * 32, body=b"frame", called_at=now)
+        await db.commit()
+    assert await shown(clients, refs[0]) is True
+    assert (await command(org, capsys))[0] == 1 and len(await texts()) == 8     # not opted out
+    await opt_out(org)
+    status, counted = await command(org, capsys, dry_run=True)
+    assert (status, counted["call_objects"], len(await texts())) == (0, {"calls": 7}, 8)
+
+    status, result = await command(org, capsys)
+    assert (status, result["call_objects"]["calls"]) == (0, 7) and "still to be deleted" in str(result)
+    assert set(await texts()) == {A} and await pending() == []
+    assert sorted(await removals()) == [(ref, False) for ref in refs]
+    assert await shown(clients, refs[0]) is False and len(bucket.objects) == 9
+
+    await opt_out(org, False)
+    later = utcnow_naive()
+    await store(made(org, "e" * 32, later))
+    bucket.objects[call_name(org, "e" * 32)] = (
+        pack(frame(org, "e" * 32, answer=b"{}", called_at=later.isoformat())), later)
+    done = await call_object_worker.run(max_seconds=20)
+    assert (done["deleted"], done["open"]["teams"]) == (8, 1)
+    assert set(bucket.objects) == {call_name(other, A), call_name(org, "e" * 32)}
+    assert await shown(clients, "e" * 32) is True and set(await texts()) == {A, "e" * 32}
+
+
+@on_postgres
+async def test_the_erasure_of_a_team_waits_for_the_audit_batch_in_flight(clients, team, bucket, monkeypatch):
+    """Its row is made before the cutoff, so the cutoff has to find it: at this very moment, not seconds ahead."""
+    await opt_out(team)
+
+    async def during():
+        assert await call_object_erasure.erase_archive(team) == 1
+    await in_flight(team, during, **late(A, request_text="q=1"))
+    assert await texts() == {} and await removals() == [(A, False)]
+    async with session_maker() as db:
+        [cutoff] = (await db.execute(select(CallObjectCutoff))).scalars()
+    assert cutoff.before < utcnow_naive()
+
+
+@pytest.mark.parametrize("change", ["opted in", "opted in and out again"])
+async def test_nothing_is_erased_when_the_team_opts_in_during_the_walk(clients, team, bucket, monkeypatch, change):
+    await opt_out(team)
+    await store(kept_as_object(team, 5, A, "q=1"))
+    kept = call_object_erasure.kept
+
+    async def then(org):
+        found = await kept(org)
+        await opt_out(org, False)
+        await store(kept_as_object(org, 0, B, "q=2", created_at=utcnow_naive()))
+        if "out" in change:
+            await opt_out(org)
+        return found
+    monkeypatch.setattr(call_object_erasure, "kept", then)
+    with pytest.raises(call_object_erasure.Refused, match="opted in again"):
+        await call_object_erasure.erase_archive(team)
+    assert set(await texts()) == {A, B} and await removals() == []
+    async with session_maker() as db:
+        assert (await db.execute(select(CallObjectCutoff))).first() is None
+
+
+@needs_clickhouse
+@pytest.mark.parametrize("storage", ["denied", "empty"])
+@pytest.mark.parametrize("asks", [False, True], ids=["setting-off", "setting-on"])
+async def test_the_calls_of_today_are_erased_as_before(
+        clients, team, ch, text_column, bucket, monkeypatch, capsys, storage, asks):
+    """No call is kept as an object, no worker runs, and storage may not let anyone ask: neither command asks,
+    and neither is refused."""
+    asked = []
+
+    async def denied(step):
+        asked.append(step)
+        if storage == "denied":
+            raise ObjectStoreError("permission_denied")
+    bucket.during = denied
+    monkeypatch.setattr(get_settings(), "old_calls_request_text", asks)
+    await store(call(team, -60, call_ref=A, archive_key_hash="k"), call(team, -61, call_ref=f"{A}:r0", archive_key_hash="k2"))
+    await copy(ch)
+    await drop_old_calls()
+    await store(call(team, 5, call_ref=B, archive_key_hash="k3"))
+    await answers_on_file(team, "k", "k2", "k3")
+    plan, _ = await erase(team, A, B)
+    assert plan.child_call_refs == [f"{A}:r0"] and await keys_left() == []
+    assert {(A, True), (B, True)} <= set(await removals())
+    await opt_out(team)
+    for args in ({"dry_run": True}, {}):
+        status, result = await command(team, capsys, **args)
+        assert (status, result["call_objects"]["calls"], "not_asked" in result["call_objects"]) == (0, 0, not asks)
+    assert asked == []
+
+
+async def test_a_run_that_breaks_off_hides_everything_and_can_be_started_again(
+        clients, bucket, monkeypatch, small_batches):
+    org = (await clients.get("/orgs")).json()[0]["org_id"]
+    await opt_out(org)
+    now, refs = utcnow_naive(), [f"{n:032x}" for n in range(1, 6)]
+    await store(*(kept_as_object(org, 0, ref, "q=1", created_at=now) for ref in refs))
+    for ref in refs:
+        bucket.objects[call_name(org, ref)] = (pack(frame(org, ref, answer=b"{}", called_at=now.isoformat())), now)
+
+    def stop(_):
+        raise RuntimeError
+    with pytest.raises(RuntimeError):
+        await call_object_erasure.erase_archive(org, progress=stop)
+    assert len(await texts()) == 3 and not any([await shown(clients, ref) for ref in refs])
+    assert await call_object_erasure.erase_archive(org) == 3 and await texts() == {}
+
+
+async def test_a_registry_with_no_bucket_and_no_such_call_is_left_alone(clients, team, capsys):
+    await opt_out(team)
+    status, result = await command(team, capsys)
+    assert status == 0 and "call_objects" not in result
+    async with session_maker() as db:
+        assert (await db.execute(select(CallObjectCutoff))).first() is None
+    await store(kept_as_object(team, 5, A, "q=1"))
+    for args in ({}, {"dry_run": True}):
+        status, result = await command(team, capsys, **args)
+        assert status == 1 and "no bucket is configured" in result["error"]
+    assert set(await texts()) == {A}
+
+
+@needs_clickhouse
+@pytest.mark.usefixtures("small_batches")
+async def test_calls_that_only_clickhouse_has_are_listed_too(
+        clients, team, ch, text_column, bucket, monkeypatch, capsys):
+    await store(kept_as_object(team, -60, A, "q=1"), kept_as_object(team, -50, B, ""), call(team, -40, call_ref="old"),
+                kept_as_object(team, 5, "c" * 32, "q=1"))
+    await copy(ch)
+    await drop_old_calls()
+    await opt_out(team)
+    monkeypatch.setattr(call_object_erasure, "LISTED_MAX", 2)
+    status, result = await command(team, capsys)
+    assert status == 1 and "over 2 calls would join the 0 removals" in result["error"]
+    monkeypatch.setattr(get_settings(), "old_calls_request_text", False)
+    status, result = await command(team, capsys)
+    assert status == 1 and "TREG_OLD_CALLS_REQUEST_TEXT" in result["error"]
+    assert (set(await texts()), await removals()) == ({"c" * 32}, [])
+    monkeypatch.setattr(get_settings(), "old_calls_request_text", True)
+    monkeypatch.setattr(call_object_erasure, "LISTED_MAX", 3)
+    assert (await command(team, capsys))[1]["call_objects"]["calls"] == 3
+    assert sorted(await removals()) == [(ref, False) for ref in (A, B, "c" * 32)]
+
+
+async def test_nothing_is_changed_while_clickhouse_cannot_be_read(
+        clients, team, failing, bucket, monkeypatch, capsys):
+    async def at_once(_):
+        pass
+    monkeypatch.setattr(call_data_erasure, "asyncio", SimpleNamespace(sleep=at_once))
+    monkeypatch.setattr(get_settings(), "old_calls_request_text", True)
+    await opt_out(team)
+    await store(kept_as_object(team, HOUR, A, "q=1"))
+    status, result = await command(team, capsys)
+    assert (status, result["error"]) == (1, call_data_erasure.OLD_CALLS_UNREADABLE)
+    assert (set(await texts()), await removals()) == ({A}, [])

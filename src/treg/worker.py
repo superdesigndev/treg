@@ -803,27 +803,40 @@ async def _admin_erase_archive(args) -> int:
     """Erase what one opted-out team stored in the archive (application/archive_erasure): the
     answer to an erasure request. Refuses a team still in the archive; opt it out first.
     `--dry-run` counts what would go, opted out or not, and touches neither rows nor objects.
+    Calls kept as one object each come first (application/call_object_erasure): the command clears their
+    rows, and `archive call-objects` deletes the objects.
     Progress after each committed batch goes to stderr as one JSON line; the result to stdout."""
     from . import bootstrap
-    from .application import archive_erasure
+    from .application import archive_erasure, call_object_erasure
     from .infra.db import verify_db
 
     await verify_db()
     sole_public = getattr(args, "include_sole_public", False)
+    not_asked = {"not_asked": "calls that only ClickHouse has: TREG_OLD_CALLS_REQUEST_TEXT is off, which is right only "
+                 "where no call was ever kept as an object"} if call_object_erasure.old_calls_not_asked() else {}
     if getattr(args, "dry_run", False):
-        print(json.dumps(await archive_erasure.count_org(args.org, include_sole_public=sole_public),
-                         sort_keys=True))
-        return 0
+        counted = await archive_erasure.count_org(args.org, include_sole_public=sole_public)
+        try:
+            calls = await call_object_erasure.kept(args.org)
+            counted |= {} if calls is None else {"call_objects": {"calls": len(calls), **not_asked}}
+        except call_object_erasure.Refused as exc:
+            counted["error"] = str(exc)
+        print(json.dumps(counted, sort_keys=True))
+        return int("error" in counted)
     def progress(totals: dict) -> None:
         print(json.dumps({"progress": totals}, sort_keys=True), file=sys.stderr, flush=True)
 
     try:
+        cleared = await call_object_erasure.erase_archive(args.org, progress=progress)
         async with bootstrap.archive_object_store():
             result = await archive_erasure.erase_org(args.org, include_sole_public=sole_public,
                                                      progress=progress)
-    except archive_erasure.NotOptedOut as exc:
+    except (archive_erasure.NotOptedOut, call_object_erasure.Refused) as exc:
         print(json.dumps({"error": str(exc)}, sort_keys=True))
         return 1
+    if cleared is not None:
+        result["call_objects"] = {"calls": cleared, "objects": "still to be deleted by `treg-worker archive "
+                                  "call-objects`: done once its `open` has no teams", **not_asked}
     print(json.dumps(result, sort_keys=True))
     return 0
 

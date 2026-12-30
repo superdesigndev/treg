@@ -131,6 +131,7 @@ EXPECTED_MAKERS: dict[str, set[str]] = {
     "application/call_objects.py": {API},
     # Runs only inside `treg-worker`; same reasoning as `worker.py`. No session is open around storage.
     "application/call_object_worker.py": {API},
+    "application/call_object_erasure.py": {API},
     # Runs only inside `treg-worker reviews body-audit`; same reasoning as `worker.py`.
     "application/review_body_audit.py": {API},
     # Runs only inside `treg-worker spend rollup`; same reasoning as `worker.py`.

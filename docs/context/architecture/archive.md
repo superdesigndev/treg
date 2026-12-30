@@ -816,6 +816,19 @@ may run at once.
 - **A pass that is cut short goes on where it ended** (`position`), after the other teams that are due: what it
   keeps stays in the listing, and from the start it might never get past it. `pass_began_at` is
   when its first part began. A cutoff that moves starts from the first object.
+- **"Erase what you stored of us", and the team stays** (`erase-archive`, `call_object_erasure.erase_archive`): the
+  cutoff commits first, so nothing is readable from then on; then the rows are cleared in batches, each call
+  listed in `callrecordremoval`; the worker deletes the objects. Opting in again does not remove the cutoff.
+  A run that broke off is started again. The command never says that the objects are gone.
+- **It refuses before any change** when it could not be complete: calls kept as objects and no bucket here, or
+  ClickHouse without `TREG_OLD_CALLS_REQUEST_TEXT`; more than `LISTED_MAX` removals in all where ClickHouse has
+  old calls, since its copy reads the whole list each time; or a team that opted in or was deleted meanwhile.
+- **The cutoff is the moment it is written**, under the erasure guard: rows of the batches before are looked for
+  there once more, and any later row sees it.
+- **Neither erasure asks object storage about a call that a row here or in ClickHouse knows**, and a queued delete
+  is no sign that a team has calls kept as objects. A registry with none may not let its bucket be read or
+  listed, and its erasures must work as ever. Without `TREG_OLD_CALLS_REQUEST_TEXT` the team's result says
+  `not_asked`, and a named call that only ClickHouse has gets a delete, in case.
 - **An object is judged by when it was stored**, and one stored from a minute before the cutoff to
   `DELETE_AGAIN_AFTER` after it by the start of its call: it can be of a newer call, also of a new team that
   SQLite gave the same id. One that cannot be read is counted as `unreadable`, and stays.

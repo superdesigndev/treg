@@ -108,6 +108,13 @@ async def queue_deletes(db: AsyncSession, *, org_id: int, call_refs: Collection[
                   "version": CallObjectPending.version + 1, "attempts": 0, "failed": None}))
 
 
+async def any_upload_of_team(db: AsyncSession, org_id: int) -> bool:
+    """Whether a call of the team waits to be uploaded. A queued delete is no such sign: it is also
+    asked for where nobody can tell how a call was kept."""
+    return (await db.execute(select(CallObjectPending.id).where(
+        CallObjectPending.org_id == org_id, CallObjectPending.action == "put").limit(1))).first() is not None
+
+
 async def with_work(db: AsyncSession, org_id: int, call_refs: Collection[str]) -> set[str]:
     """Which of these calls have an upload or a delete still to do, parked work included."""
     ordered, found = sorted(set(call_refs)), set()
@@ -119,7 +126,7 @@ async def with_work(db: AsyncSession, org_id: int, call_refs: Collection[str]) -
 
 
 async def drop_team(db: AsyncSession, org_id: int) -> None:
-    """The team is being deleted. Its cutoff has every object of it deleted, whatever was queued."""
+    """All of the team's calls so far are erased, by a cutoff that has every object of them deleted."""
     await db.execute(delete(CallObjectPending).where(CallObjectPending.org_id == org_id))
 
 

@@ -154,6 +154,14 @@ async def oldest_by_time(scope: Scope, line: datetime, *, limit: int, since: dat
                        columns=_SEARCHED_WITH_TEXT if request_text and get_settings().old_calls_request_text else _SEARCHED)
 
 
+async def kept_as_objects(scope: Scope, line: datetime, *, since: datetime, until: datetime, limit: int) -> set[str]:
+    """The references of up to `limit` old calls from `since` to `until` whose row says that they are kept
+    as one object each. Only where the table has `request_text`. A removal is not applied."""
+    rows = await _select(scope, min(line, until), ["call_ref"], ["request_text IS NOT NULL", "call_ref != ''"], {},
+                         tail="GROUP BY call_ref", limit=limit, since=since)
+    return {ref for ref, in rows}
+
+
 async def by_id(scope: Scope, line: datetime, call_id: int, *, request_text: bool = False) -> CallRecord | None:
     return next(iter(await _read(scope, line, ["id = {id:Int64}"], {"id": call_id}, order="id", limit=1,
                                       columns=_columns(request_text))), None)
