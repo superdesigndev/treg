@@ -284,6 +284,8 @@ endpoints:
     price: {value: '0', currency: USD, unit: call, note: "Free."}
 
   - id: forager.jobs.search
+    status: broken
+    status_note: "Forager's job index looks stale: a posting date filter from 2026-05-22 on matches no job at all, with or without a title or company, and jobs asked for as active come back closed (live 2026-12-30). Use hirebase.jobs.search or jobspipe.jobs.search until Forager updates it."
     added: '2026-11-23'
     verified: '2026-11-23'
     example_response: examples/forager.jobs.search.json
@@ -311,6 +313,8 @@ endpoints:
     miss: {when: {path: response.search_results, op: empty}}
 
   - id: forager.jobs.search.count
+    status: broken
+    status_note: "Forager's job index looks stale: a posting date filter from 2026-05-22 on matches no job at all, with or without a title or company, and jobs asked for as active come back closed (live 2026-12-30). Use hirebase.jobs.search.count or jobspipe.jobs.search.count until Forager updates it."
     added: '2026-11-23'
     verified: '2026-11-23'
     example_response: examples/forager.jobs.search.count.json
