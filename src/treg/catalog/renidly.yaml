@@ -1,0 +1,397 @@
+provider: renidly
+source:
+  docs: https://renidly.com/docs
+  openapi: https://renidly.com/specs/dataApi/openapi.yaml   # the email rows: https://renidly.com/specs/emailApi/openapi.yml
+  curated: 2026-12-26
+limits: "Per account, set by its credit balance: 7 requests a minute under 100 credits, 30 under 10,000, 70 under 30,000, rising to 550 at 1,000,000"
+pricing_url: https://renidly.com/pricing
+proposed_capabilities:
+  companies.emails.list: "List every work email found on a company domain"
+proposed_people_data:
+  companies.emails.list: true
+# Every answer states its charge in X-Credits-Consumed: 0 on a cached repeat or a failed request.
+# A lookup that finds nothing is billed unless its row says otherwise.
+defaults:
+  provenance: {source: docs, source_url: 'https://renidly.com/docs/endpoints-cost', checked: '2026-12-26', confidence: documented}
+  settle: {reported: {header: x-credits-consumed, unit: credit}}
+  bill: {miss: charged}
+endpoints:
+  - id: renidly.people.search
+    added: '2026-12-26'
+    domain: contacts
+    capability: people.search
+    scope: any_account
+    method: GET
+    path: /api/data/v1/people/search
+    name: "Search people by role, company, skills and more"
+    summary: "Find professionals by job title, employer, location, skills, education, tenure or recent job change; returns names, headlines, locations and stable ids"
+    note: "Send at least one filter that is not marked as a refinement; refinements alone are refused with a 400. Rows are light profiles: pass an id to renidly.people.enrich for positions, education and skills."
+    input:
+      queryParams:
+        first_name: {type: string, required: false, minLength: 3, note: "partial and typo-tolerant", example: "satya"}
+        last_name: {type: string, required: false, minLength: 3, note: "partial and typo-tolerant", example: "nadella"}
+        headline: {type: string, required: false, minLength: 3, note: "words in the one-line headline under the name", example: "founder"}
+        summary: {type: string, required: false, minLength: 3, note: "words in the About text", example: "angel investor"}
+        title: {type: string, required: false, minLength: 3, note: "job title, partial and typo-tolerant; honors current_only", example: "chief executive officer"}
+        organization_slugs: {type: string, required: false, note: "comma-separated company slugs; matches people at any of them; honors current_only", example: "google,microsoft"}
+        current_only: {type: boolean, required: false, default: false, note: "true limits company, title, industry, size, description and exclude filters to current roles", example: true}
+        geo_country_code: {type: string, required: false, note: "2-letter country code", example: "us"}
+        geo_city: {type: string, required: false, minLength: 3, note: "partial and typo-tolerant", example: "London"}
+        skills: {type: string, required: false, note: "comma-separated normalized names from renidly.people.search.filters", example: "python,machine-learning"}
+        skills_match: {type: string, required: false, enum: [all, any], default: any, note: "whether every skill or at least one must match", example: "all"}
+        last_change_within_days: {type: integer, required: false, min: 1, max: 3650, note: "most recent career move detected within this many days", example: 30}
+        last_change_type: {type: string, required: false, enum: [joined, left, title_change], note: "use with last_change_within_days", example: "joined"}
+        tenure_min_years: {type: integer, required: false, min: 0, max: 60, note: "years at the current company, at least", example: 5}
+        tenure_max_years: {type: integer, required: false, min: 0, max: 60, note: "years at the current company, at most", example: 1}
+        company_count_min: {type: integer, required: false, min: 1, max: 100, note: "number of employers so far, at least", example: 6}
+        company_count_max: {type: integer, required: false, min: 1, max: 100, note: "number of employers so far, at most", example: 2}
+        current_company_count_min: {type: integer, required: false, min: 1, max: 50, note: "concurrent roles, at least", example: 2}
+        is_boomerang: {type: boolean, required: false, note: "true: left a company and later returned to it", example: true}
+        education_level: {type: string, required: false, enum: [phd, master, bachelor, associate], note: "highest level", example: "phd"}
+        degree: {type: string, required: false, minLength: 3, example: "MBA"}
+        field_of_study: {type: string, required: false, minLength: 3, example: "computer science"}
+        institution_ids: {type: string, required: false, note: "comma-separated inst_ ids, up to 20", example: "inst_b344r6rvsd0m6"}
+        certifications: {type: string, required: false, note: "comma-separated certification names, each at least 3 characters", example: "AWS,PMP"}
+        certification_authority: {type: string, required: false, minLength: 3, note: "who issued the certification", example: "Amazon Web Services"}
+        primary_language: {type: string, required: false, note: "the profile's main language", example: "English"}
+        speaks_language: {type: string, required: false, note: "comma-separated languages; matches people who speak any of them", example: "spanish,portuguese"}
+        is_creator: {type: boolean, required: false, note: "true: only profiles flagged as content creators", example: true}
+        is_premium: {type: boolean, required: false, note: "true: only profiles flagged as premium subscribers", example: true}
+        skill_count_min: {type: integer, required: false, min: 0, max: 500, example: 20}
+        skill_count_max: {type: integer, required: false, min: 0, max: 500, example: 50}
+        follower_count_min: {type: integer, required: false, min: 0, note: "refinement", example: 2000}
+        company_size_min: {type: integer, required: false, min: 0, note: "refinement: employer's headcount; honors current_only", example: 1000}
+        company_size_max: {type: integer, required: false, min: 0, note: "refinement: employer's headcount; honors current_only", example: 5000}
+        industry: {type: string, required: false, note: "refinement: up to 20 comma-separated industries, each at least 3 characters", example: "financial services"}
+        experience_min_years: {type: integer, required: false, min: 1, max: 60, note: "refinement: total years of experience", example: 10}
+        function: {type: string, required: false, note: "refinement: up to 20 comma-separated role keywords; needs function_min_years", example: "bdr,business development"}
+        function_min_years: {type: integer, required: false, min: 1, max: 60, note: "years within function; required with it", example: 4}
+        description: {type: string, required: false, minLength: 3, note: "refinement: words in the role descriptions", example: "go-to-market"}
+        exclude_titles: {type: string, required: false, note: "refinement: up to 20 comma-separated title keywords to drop", example: "intern,assistant"}
+        exclude_organization_slugs: {type: string, required: false, note: "refinement: up to 20 comma-separated company slugs to drop", example: "google"}
+        exclude_industries: {type: string, required: false, note: "refinement: up to 20 comma-separated industries to drop", example: "staffing"}
+        cursor: {type: string, required: false, note: "pagination.next_cursor from the previous page"}
+        limit: {type: integer, required: false, min: 1, max: 50, default: 20, note: "people per page; does not change the price", example: 50}
+    test_request:
+      queryParams: {title: "chief executive officer", organization_slugs: "google", current_only: true, limit: 1}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: "1 credit a page of up to 50 people, an empty page included. A cached repeat is free."}
+    miss: {when: {path: response.data, op: empty}}
+    docs_url: https://renidly.com/docs
+
+  - id: renidly.people.enrich
+    added: '2026-12-26'
+    domain: contacts
+    capability: people.enrich
+    scope: any_account
+    method: GET
+    path: /api/data/v1/people/profile
+    name: "Get a person's full professional profile"
+    summary: "Get one person's profile by id or handle: headline, location, positions, education, skills, certifications and languages"
+    note: "Send id or handle. A person Renidly has not stored yet is fetched on the spot, which adds 1 to 2 seconds."
+    input:
+      queryParams:
+        id: {type: string, required: false, note: "Renidly's permanent prsn_ id, from any people row; preferred over handle", example: "prsn_06d0d44dogo2m"}
+        handle: {type: string, required: false, linkedin: true, note: "the person's public profile handle, the last part of their public profile URL; it can change", example: "ryanroslansky"}
+    test_request:
+      queryParams: {handle: "ryanroslansky"}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: "1 credit, also when no person is found. A cached repeat is free."}
+    miss: {when: {path: response.error_code, op: equals, value: "1010"}, means: "no person with this id or handle; Renidly bills 1 credit"}
+    docs_url: https://renidly.com/docs/quickstart
+
+  - id: renidly.people.search.by_company
+    added: '2026-12-26'
+    domain: contacts
+    capability: people.search
+    scope: any_account
+    method: GET
+    path: /api/data/v1/companies/employees
+    name: "List a company's current and former employees"
+    summary: "List the people who work or worked at a company, filtered by title, location or start date and sorted by newest hires, longest tenure or latest departures"
+    note: "Send company_id or slug. An identifier Renidly does not know answers an empty list, not an error."
+    input:
+      queryParams:
+        company_id: {type: string, required: false, note: "Renidly's permanent org_ id; wins over slug", example: "org_5ehe8408s7tme"}
+        slug: {type: string, required: false, minLength: 1, note: "company slug, the last part of its public page URL; it can change", example: "google"}
+        current_only: {type: boolean, required: false, default: false, note: "true leaves out former employees", example: true}
+        title: {type: string, required: false, minLength: 3, note: "partial match on job title", example: "senior software engineer"}
+        geo_country_code: {type: string, required: false, note: "2-letter country code", example: "us"}
+        geo_city: {type: string, required: false, minLength: 3, note: "partial match on current city", example: "London"}
+        start_year: {type: integer, required: false, min: 1900, note: "started in exactly this year", example: 2026}
+        start_month: {type: integer, required: false, min: 1, max: 12, note: "only with start_year", example: 6}
+        sort: {type: string, required: false, enum: [newest, recently_left, oldest], note: "recently_left needs current_only=false", example: "newest"}
+        cursor: {type: string, required: false, note: "pagination.next_cursor from the previous page"}
+        limit: {type: integer, required: false, min: 1, max: 50, default: 20, note: "people per page; does not change the price", example: 50}
+    test_request:
+      queryParams: {slug: "google", title: "chief executive officer", current_only: true, limit: 1}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: "1 credit a page of up to 50 people, an empty page included. A cached repeat is free."}
+    miss: {when: {path: response.data, op: empty}}
+    docs_url: https://renidly.com/docs
+
+  - id: renidly.people.search.filters
+    added: '2026-12-26'
+    kind: utility
+    domain: search
+    capability: people.search.filters
+    scope: any_account
+    method: GET
+    path: /api/data/v1/skills/search
+    name: "Look up skill names for a people search (free)"
+    summary: "Match a word to skills, with the normalized name the skills filter of renidly.people.search takes"
+    input:
+      queryParams:
+        name: {type: string, required: true, minLength: 3, note: "partial match on skill name", example: "python"}
+        page: {type: integer, required: false, min: 1, default: 1, example: 1}
+        limit: {type: integer, required: false, min: 1, max: 50, default: 20, example: 10}
+    test_request:
+      queryParams: {name: "python", limit: 1}
+    price: {value: '0', currency: USD, unit: call, note: "Free."}
+    provenance: null
+    settle: null
+    bill: null
+    docs_url: https://renidly.com/docs
+
+  - id: renidly.people.signals
+    added: '2026-12-26'
+    domain: contacts
+    capability: people.signals
+    scope: any_account
+    method: GET
+    path: /api/data/v1/job-changes/search
+    name: "Search job changes: hires, departures, new titles"
+    summary: "Find people who joined, left or changed title, by company, location, title and recency, each with the person, the company and how fresh the detection is"
+    note: "Freshest detections come first. detection_lag_days is the days between the change and its detection: check it before calling a move recent."
+    input:
+      queryParams:
+        event_type: {type: string, required: false, enum: [joined, left, title_change], example: "joined"}
+        organization_ids: {type: string, required: false, note: "comma-separated org_ ids, up to 50", example: "org_5ehe8408s7tme"}
+        title: {type: string, required: false, minLength: 3, note: "words in the new job title", example: "account executive"}
+        geo_country_code: {type: string, required: false, note: "person's current 2-letter country code", example: "us"}
+        geo_city: {type: string, required: false, minLength: 3, note: "partial match on the person's current city", example: "London"}
+        days_ago: {type: integer, required: false, min: 1, max: 365, note: "detected within this many days; without it, all events", example: 30}
+        page: {type: integer, required: false, min: 1, max: 10000, default: 1, example: 1}
+        limit: {type: integer, required: false, min: 1, max: 50, default: 20, note: "events per page; does not change the price", example: 50}
+    test_request:
+      queryParams: {organization_ids: "org_5ehe8408s7tme", event_type: "joined", limit: 1}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: "1 credit a page of up to 50 events, an empty page included. A cached repeat is free."}
+    miss: {when: {path: response.data, op: empty}}
+    docs_url: https://renidly.com/docs
+
+  - id: renidly.companies.search
+    added: '2026-12-26'
+    domain: companies
+    capability: companies.search
+    scope: any_account
+    method: GET
+    path: /api/data/v1/companies/search
+    name: "Search companies by name, website or ticker"
+    summary: "Find companies by name, website or stock ticker, narrowed by size, industry, headquarters and founding year; returns company records with stable ids"
+    note: "One of name, website or ticker is required: size, industry and location only narrow it."
+    input:
+      queryParams:
+        name: {type: string, required: false, minLength: 3, note: "partial match", example: "stripe"}
+        website: {type: string, required: false, minLength: 3, note: "partial match on the website URL", example: "stripe.com"}
+        ticker: {type: string, required: false, note: "exact; one ticker can exist on several exchanges, so check tickers[].exchange", example: "NVDA"}
+        staff_count_min: {type: integer, required: false, note: "inclusive", example: 1000}
+        staff_count_max: {type: integer, required: false, note: "must be above staff_count_min", example: 50000}
+        follower_count_min: {type: integer, required: false, note: "inclusive", example: 1000}
+        follower_count_max: {type: integer, required: false, note: "must be above follower_count_min", example: 1000000}
+        industries: {type: string, required: false, minLength: 3, note: "partial match", example: "financial services"}
+        industries_v2: {type: string, required: false, minLength: 3, note: "partial match on the updated industry classification", example: "software development"}
+        hq_city: {type: string, required: false, minLength: 3, note: "partial match", example: "San Francisco"}
+        hq_country_code: {type: string, required: false, note: "2-letter country code", example: "US"}
+        founded: {type: integer, required: false, note: "exact year", example: 2010}
+        cursor: {type: string, required: false, note: "pagination.next_cursor from the previous page"}
+        limit: {type: integer, required: false, min: 1, max: 50, default: 20, note: "companies per page; does not change the price", example: 50}
+    test_request:
+      queryParams: {website: "stripe.com", limit: 1}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: "1 credit a page of up to 50 companies, an empty page included. A cached repeat is free."}
+    miss: {when: {path: response.data, op: empty}}
+    docs_url: https://renidly.com/docs
+
+  - id: renidly.companies.enrich
+    added: '2026-12-26'
+    domain: companies
+    capability: companies.enrich
+    scope: any_account
+    method: GET
+    path: /api/data/v1/companies/company
+    name: "Get a company record"
+    summary: "Get one company by id or slug: description, website, headquarters, headcount, industries, specialities, founding year, logo and stock tickers"
+    note: "Send id or slug. With only a website or a name, get the id from renidly.companies.search first."
+    input:
+      queryParams:
+        id: {type: string, required: false, note: "Renidly's permanent org_ id; preferred over slug", example: "org_5ehe8408s7tme"}
+        slug: {type: string, required: false, note: "company slug, the last part of its public page URL; it can change", example: "google"}
+    test_request:
+      queryParams: {slug: "figma"}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: "1 credit, also when no company is found. A cached repeat is free."}
+    miss: {when: {path: response.error_code, op: equals, value: "1020"}, means: "no company with this id or slug; Renidly bills 1 credit"}
+    docs_url: https://renidly.com/docs
+
+  - id: renidly.companies.headcount_trend
+    added: '2026-12-26'
+    domain: companies
+    capability: companies.headcount_trend
+    scope: any_account
+    method: GET
+    path: /api/data/v1/companies/headcount
+    name: "Monthly headcount, hires and departures"
+    summary: "Get a company's monthly headcount, hires and departures since 2010, in total or by department, seniority or country"
+    note: "Send id or slug. The four latest months are marked preliminary and get revised upward: leave them out of a trend. Covers companies with at least 10 current employees in Renidly's data."
+    input:
+      queryParams:
+        id: {type: string, required: false, note: "Renidly's permanent org_ id; preferred over slug", example: "org_7mnq57jcum6v2"}
+        slug: {type: string, required: false, note: "company slug, the last part of its public page URL; it can change", example: "openai"}
+        by: {type: string, required: false, enum: [total, department, seniority, country], default: total, note: "how to split the numbers", example: "department"}
+        keys: {type: string, required: false, note: "comma-separated departments, levels or countries to keep; only when by is not total", example: "engineering,sales"}
+        from: {type: string, required: false, note: "first month, YYYY-MM, 2010 or later; default 23 months before to", example: "2025-01"}
+        to: {type: string, required: false, note: "last month, YYYY-MM; default the current month", example: "2026-08"}
+    test_request:
+      queryParams: {slug: "openai", from: "2026-08", to: "2026-08"}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: "1 credit for any range or split, also when there is no data. A cached repeat is free."}
+    miss: {when: {path: response.error_code, op: in, value: ["1020", "1022"]}, means: "unknown company, or no workforce data for it; Renidly bills 1 credit"}
+    docs_url: https://renidly.com/docs/workforce
+
+  - id: renidly.companies.headcount_trend.metrics
+    added: '2026-12-26'
+    domain: companies
+    capability: companies.headcount_trend
+    scope: any_account
+    method: GET
+    path: /api/data/v1/companies/workforce
+    name: "Growth, attrition and layoff metrics for a company"
+    summary: "Get a company's workforce metrics: 12-month growth, hires, departures, attrition, layoff signal, retention, promotions, tenure, education and AI staff"
+    note: "Send id or slug. The 12-month metrics cover period_12m, which ends four months before data_month. A metric that cannot be computed reliably is left out of the answer."
+    input:
+      queryParams:
+        id: {type: string, required: false, note: "Renidly's permanent org_ id; preferred over slug", example: "org_7mnq57jcum6v2"}
+        slug: {type: string, required: false, note: "company slug, the last part of its public page URL; it can change", example: "openai"}
+    test_request:
+      queryParams: {slug: "openai"}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: "1 credit, also when there is no data. A cached repeat is free."}
+    miss: {when: {path: response.error_code, op: in, value: ["1020", "1022"]}, means: "unknown company, or no workforce data for it; Renidly bills 1 credit"}
+    docs_url: https://renidly.com/docs/workforce
+
+  - id: renidly.people.email.find
+    added: '2026-12-26'
+    domain: contacts
+    capability: people.email.find
+    scope: any_account
+    method: GET
+    path: /api/emails/v1/find
+    name: "Find a work email from a name and domain"
+    summary: "Find a person's work email from their first name, last name and company domain, confirmed with the mail server"
+    note: "confidence is high when the mailbox was confirmed. catch_all true means the domain accepts mail for any address."
+    input:
+      queryParams:
+        first_name: {type: string, required: true, example: "sundar"}
+        last_name: {type: string, required: true, example: "pichai"}
+        domain: {type: string, required: true, note: "bare company domain, no https:// and no @", example: "google.com"}
+    test_request:
+      queryParams: {first_name: "sundar", last_name: "pichai", domain: "google.com"}
+    price: {value: '3', currency: credit, per: 1, unit: call, note: "3 credits, whether or not an email is found. A cached repeat is free."}
+    miss: {when: {path: response.data.found, op: equals, value: false}, means: "no deliverable address found; Renidly bills 3 credits"}
+    docs_url: https://renidly.com/docs/email/finding
+
+  - id: renidly.people.email.find.by_profile_url
+    added: '2026-12-26'
+    domain: contacts
+    capability: people.email.find
+    scope: any_account
+    method: GET
+    path: /api/emails/v1/find/linkedin
+    name: "Find a work email from a profile URL"
+    summary: "Find a person's work email from their public profile URL, with their name, current company and its domain"
+    note: "domain comes back empty, and found false, when the person's company has no website on file."
+    input:
+      queryParams:
+        url: {type: string, required: true, linkedin: true, note: "a LinkedIn profile URL or the bare profile slug; anything else is refused free of charge", example: "https://www.linkedin.com/in/sundarpichai/"}
+    test_request:
+      queryParams: {url: "https://www.linkedin.com/in/sundarpichai/"}
+    price: {value: '5', currency: credit, per: 1, unit: call, note: "5 credits, whether or not an email is found. A cached repeat is free."}
+    miss: {when: {path: response.data.found, op: equals, value: false}, means: "no deliverable address found; Renidly bills 5 credits"}
+    docs_url: https://renidly.com/docs/email/finding
+
+  - id: renidly.people.email.verify
+    added: '2026-12-26'
+    domain: contacts
+    capability: people.email.verify
+    scope: any_account
+    method: GET
+    path: /api/emails/v1/verify
+    name: "Verify an email address"
+    summary: "Check whether an email address can receive mail, with the reason: accepted, rejected, catch-all, risky, disposable, relay or no mail server"
+    note: "Read deliverable and reason: a 200 only means the address was checked. A check that cannot finish answers 503, free of charge and safe to retry."
+    input:
+      queryParams:
+        email: {type: string, required: true, example: "support@renidly.com"}
+    test_request:
+      queryParams: {email: "support@renidly.com"}
+    price: {value: '2', currency: credit, per: 1, unit: call, note: "2 credits for any verdict. A cached repeat is free."}
+    docs_url: https://renidly.com/docs/email/verification
+
+  - id: renidly.people.identity.resolve
+    added: '2026-12-26'
+    domain: contacts
+    capability: people.identity.resolve
+    scope: any_account
+    method: GET
+    path: /api/emails/v1/reverse
+    name: "Find the person and company behind a work email"
+    summary: "Resolve a work email to the person behind it, with title, experience and education, and to their current company"
+    note: "found false with a current_company means only the company was identified, at full price. Role (info@), disposable and relay addresses are refused with a 422, free of charge."
+    input:
+      queryParams:
+        email: {type: string, required: true, note: "a named person's work address", example: "jordan.avery@example.com"}
+    test_request:
+      queryParams: {email: "zach@renidly.com"}
+    price: {value: '5', currency: credit, per: 1, unit: call, note: "5 credits when a person or a company is returned, 3 when a search finds nothing, 0 when there is nothing to look up. A cached repeat is free."}
+    provenance: {source: docs, source_url: 'https://renidly.com/docs/rate-limits', checked: '2026-12-26', confidence: documented}
+    miss: {when: [{path: response.data.found, op: equals, value: false}, {path: response.data.current_company, op: empty}], means: "no person and no company; Renidly bills 3 credits, or 0 when there was nothing to look up"}
+    docs_url: https://renidly.com/docs/email/reverse
+
+  - id: renidly.companies.emails.list
+    added: '2026-12-26'
+    domain: contacts
+    capability: companies.emails.list
+    scope: any_account
+    method: GET
+    path: /api/emails/v1/prospects
+    name: "List known work emails at a company domain"
+    summary: "List the work emails Renidly holds for a company domain, 20 a page, each with the person's name when known"
+    note: "These addresses carry no deliverability status: check one with renidly.people.email.verify before writing to it. Public mailbox domains (gmail.com) are refused free of charge."
+    input:
+      queryParams:
+        domain: {type: string, required: true, note: "bare company domain", example: "stripe.com"}
+        kind: {type: string, required: true, enum: [full], note: "full lists every known address", example: "full"}
+        cursor: {type: string, required: false, note: "data.next_cursor from the previous page; each page is billed"}
+    test_request:
+      queryParams: {domain: "stripe.com", kind: "full"}
+    price: {value: '1', currency: credit, per: 1, unit: result, note: "1 credit per email returned, up to 20 a page; an empty page and a cached repeat are free."}
+    provenance: {source: docs, source_url: 'https://renidly.com/docs/rate-limits', checked: '2026-12-26', confidence: documented}
+    bill: null
+    miss: {when: {path: response.data.prospects, op: empty}}
+    docs_url: https://renidly.com/docs/email/bulk-prospecting
+
+  - id: renidly.people.decision_makers
+    added: '2026-12-26'
+    domain: contacts
+    capability: people.decision_makers
+    scope: any_account
+    method: GET
+    path: /api/emails/v1/executives
+    name: "Find a company's executives and their emails"
+    summary: "Find who holds up to five top roles at a company (CEO, CFO, founder and more), each with title and confirmed work email"
+    note: "Can take about a minute while mailboxes are checked: allow 90 seconds. email is null when no address was confirmed; the person is still billed."
+    input:
+      queryParams:
+        domain: {type: string, required: true, note: "company domain or website", example: "stripe.com"}
+        roles: {type: string, required: true, note: "1 to 5, comma-separated: ceo, founder, president, chairman, owner, coo, cfo, cto, cio, ciso, cmo, cro, cco, cbo, cpo, cso, cdo, caio, chro, clo. founder can return up to 4 people, any other role one", example: "ceo,cfo"}
+    test_request:
+      queryParams: {domain: "stripe.com", roles: "ceo"}
+    price: {value: '5', currency: credit, per: 1, unit: result, note: "5 credits per person returned, with or without an email; nobody found and a cached repeat are free."}
+    provenance: {source: docs, source_url: 'https://renidly.com/docs/email/executives', checked: '2026-12-26', confidence: documented}
+    reserve: {entities: {from: query.roles, max: 5}}
+    bill: null
+    miss: {when: {any: [{path: response.error_code, op: equals, value: NOT_FOUND}, {path: response.data.executives, op: empty}]}, means: "company unknown, or nobody found in these roles; free"}
+    docs_url: https://renidly.com/docs/email/executives
