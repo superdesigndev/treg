@@ -38,7 +38,7 @@ endpoints:
         q_type: {type: string, required: false, enum: [any, address], example: any}
         exact_only: {type: string, required: false, enum: ['true', 'false'], note: "Require a unique exact match.", example: 'true'}
     test_request: {queryParams: {lat: 37.7793, lon: -122.4192}}
-    price: {value: '10', currency: credit, unit: call, note: "Free with your own Geovoyant key."}
+    price: {value: '5', currency: credit, unit: call, note: "Free with your own Geovoyant key."}
     settle: {reported: {header: x-geovoyant-charged-credits, unit: credit, missing: 0, ok_only: true}}
     miss: {when: {path: response.data.items, op: empty}}
     docs_url: https://docs.geovoyant.com/authentication
@@ -59,7 +59,7 @@ endpoints:
         bbox: {type: array, items: {type: number}, minItems: 4, maxItems: 4, required: true, note: "West, south, east, north in WGS 84 degrees.", example: [-122.42, 37.779, -122.419, 37.78]}
         limit: {type: integer, min: 1, max: 100, required: false, default: 20, example: 1}
     test_request: {body: {bbox: [-122.42, 37.779, -122.419, 37.78], limit: 1}}
-    price: {value: '1', currency: credit, unit: result, note: "Per returned parcel. Empty pages and basic searches with your own Geovoyant key are free."}
+    price: {value: '0.5', currency: credit, unit: result, note: "Per returned parcel. Empty pages and basic searches with your own Geovoyant key are free."}
     reserve: {rows: {param: body.limit, default: {value: 20, source: docs}, max: 100}}
     settle: {reported: {header: x-geovoyant-charged-credits, unit: credit, missing: 0, ok_only: true}}
     miss: {when: {path: response.data.items, op: empty}}
