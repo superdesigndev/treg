@@ -3953,7 +3953,10 @@ async def test_team_mcp_2xx_empty_composes_with_invitations(clients, monkeypatch
                           "language_code": "en", "depth": 20}],
      {"tasks": [{"status_code": 40501, "result": None}], "cost": 0},
      {"q": "coastal weather stations", "language": "en", "limit": 20}, None),
-], ids=["get-empty", "post-empty", "rate-limited", "unavailable", "success", "failed-2xx"])
+    # one provider field for a country or a state: the adapter's `in_read` says which it holds
+    ("predictleads", 200, {"company_id_or_domain": "example.org", "location": "Texas", "active_only": True},
+     {"data": []}, {"domain": "example.org", "country": "US", "location": "Texas"}, None),
+], ids=["get-empty", "post-empty", "rate-limited", "unavailable", "success", "failed-2xx", "read-back"])
 async def test_routed_call_template(clients, monkeypatch, provider, status, params, response, mapped, hit):
     from treg.application.call import service
     from treg.config import get_settings
@@ -3961,8 +3964,10 @@ async def test_routed_call_template(clients, monkeypatch, provider, status, para
     from test_marketplace_call import _fake_relay
     from test_mcp_directory import _checked_call_reply, paired_mcp_session
 
-    capability = {"tomba": "people.email.find", "tavily": "web.search", "dataforseo": "google.serp.organic"}[provider]
-    endpoint_id, routed = f"{provider}.{capability}", f"treg.{capability}"
+    capability = {"tomba": "people.email.find", "tavily": "web.search", "dataforseo": "google.serp.organic",
+                  "predictleads": "companies.jobs.search"}[provider]
+    endpoint_id = "predictleads.companies.job_openings" if provider == "predictleads" else f"{provider}.{capability}"
+    routed = f"treg.{capability}"
     with monkeypatch.context() as env:
         env.setenv(f"TREG_PLATFORM_KEY_{provider.upper()}", "test-key")
         env.setenv(f"TREG_PLATFORM_KEY_{provider.upper()}_SECRET", "test-secret")
