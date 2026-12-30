@@ -6157,6 +6157,10 @@ def test_a_filter_nested_in_a_larger_value_is_unmappable_when_its_call_yields_no
     multi = adapter("list(obj('city', city, 'country', country_name(country)))")
     assert _unmappable(multi, "country", {"title": "x", "city": "London", "country": "UK"})
     assert not _unmappable(multi, "country", {"title": "x", "city": "London", "country": "GB"})
+    # the first of several choices: another key's value in its place does not carry it
+    either = adapter("coalesce(one_place(city), country_name(country))")
+    assert _unmappable(either, "city", {"title": "x", "city": "Austin, TX", "country": "US"})
+    assert not _unmappable(either, "city", {"title": "x", "city": "Austin", "country": "US"})
 
 
 async def test_a_routed_read_stops_at_eight_mib():

@@ -72,9 +72,9 @@ def _unmappable(adapter: Adapter, key: str, identity: dict[str, Any]) -> bool:
             if e[:m.start()].count("'") % 2:  # a string literal ('country' as a field name), not the key
                 continue
             start, end, depth = m.start(), m.end(), 0
-            while (call := re.search(r"\w+\($", e[:start])) is not None:
+            while e[end + depth:end + depth + 1] == ")" and (call := re.search(r"\w+\($", e[:start])) is not None:
                 start, depth = call.start(), depth + 1
-            if depth == 0 or e[end:end + depth] != ")" * depth:
+            if depth == 0:
                 return False  # sent as given somewhere (`obj('x', key)`, `choose(key, …)`)
             chains.append(e[start:end + depth])
     if not chains:
