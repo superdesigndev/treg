@@ -112,6 +112,7 @@ export default function data(){
       callView:null, callViewFull:false, callCopied:'',  // Activity → one call's request/response drawer
       actOkOnly:true,  // Activity feed: successes only by default; the toggle shows failed/refused too
       epTry:null, epTryTab:'agent', epTryAccess:null, epTryAccessByMethod:{}, epTryAuthMethod:'', epTryParams:[], epTryBody:'', epTryResp:'', epTryStatus:null,
+      epTryRecovery:null, epTryReceipt:{}, epTryConfirm:false,
       epTryMs:null, epTryCost:null, epTryBusy:false, epTryFirst:false, epTryEmpty:false,
       catalogClis:null,  // bin → catalog default deny patterns (lazy, from /providers.json)
       newSkill:false, skillJson:'', skillBusy:false, skillErr:'', skillMode:'folder',
