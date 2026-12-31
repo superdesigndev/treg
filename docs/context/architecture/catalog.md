@@ -130,8 +130,8 @@ ingesters emit no capability guesses and set `domain: models`;
 names/kinds without resurrecting inferred capability tags. Both ingesters are deterministic.
 The OpenRouter ingester writes every price, provenance and settle fresh from the live rate card
 over the carried ones (a hand-reviewed price belongs in core `openrouter.yaml`), takes the card's
-input enums and new fields into the carried input, and keeps a model the card no longer lists as a
-`status: retired` row, so a direct call gets the 410 instead of an unknown-tool error.
+duration choices, media requirements and new fields into the carried input, and keeps delisted
+models as `status: retired` rows so a direct call gets the 410 instead of an unknown-tool error.
 
 Generation models are not interchangeable, so core AIGC rows carry PER-MODEL capabilities
 (`video-gen.hailuo.from_text`) and the job-level `video-gen.from_text` family is deliberately
@@ -222,7 +222,7 @@ conflict on. It is not `verified` and not `source.curated`.
   date.
 - `carry_verification` carries `added` by id from every catalog file BEFORE its method/path check,
   so a moved route keeps its date and only a never-seen id gets today. For a route that still
-  matches it also carries `expect`, `untestable`, `status`, a reviewer's
+  matches it also carries `expect`, `untestable`, `status`, `status_note`, `superseded_by`, a reviewer's
   row `note` (no ingest writes one), the row's `people_data` decision, `false` included, and its
   `reserve`, `settle`, `bill`, `error`, `miss` and `not_found`, a
   priced row's `price` (a freshly generated `price.note` replaces the carried one only for an
@@ -369,7 +369,10 @@ list for a parameter declared with another type goes out as repeated keys, which
 documents instead. `catalog_store.query_values()` is shared by MCP request assembly and
 `call_template()`, so the schema and the paste-ready command cannot disagree. Nested JSON bodies
 use dotted keys (`params.domain`); `call_template()` unflattens them, while query names that
-literally contain a dot (`user.fields`) stay as written.
+literally contain a dot (`user.fields`) stay as written. A required object without an example
+expands recursively to its required properties for the selected authorization method. If none
+apply, the template keeps `<object>`. A generated video template with only a model also includes
+the prompt example when available.
 
 ## Cost - the file keeps the billing unit, the server computes USD
 
@@ -472,8 +475,9 @@ price:
   by the pricer the hold uses (`call.cost.table_price`, wired in through
   `store.configure_table_price`) into `cost.table_default`, served as `usd_default`.
   `usd_per_call` in search and get, the sibling ranking's price and search's equal-score tie-break
-  (`store.rerank`) read it (`Catalog.advertised_usd`) unless the price declares a `display`; a
-  default request no row prices quotes the fallback, as before. Hold, settle and eligibility never
+  (`store.rerank`) read it through `Catalog.advertised_usd`. A `display` overrides the quote except
+  when a duration table displays a per-second rate and the quote covers the whole default clip.
+  A default request no row prices quotes the fallback. Hold, settle and eligibility never
   read it, and a call's frozen basis never carries it. A size or tier field the provider documents
   as optional declares the provider's default, so the quote is the provider's own default call.
 
