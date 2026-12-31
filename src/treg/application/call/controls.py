@@ -19,6 +19,8 @@ Not team-level controls, so not in the table:
 - The people opt-out (suppression), with its answer check and its pause after paid refusals: it is
   about the people a request or an answer names, on every team.
 - The caller's own cost ceiling (`X-Treg-Max-Cost`): the caller's choice for one call.
+- The public skills opt-out (`Org.public_skills_disabled`): it decides what a search names and what
+  `get` reads, never a call.
 """
 from __future__ import annotations
 

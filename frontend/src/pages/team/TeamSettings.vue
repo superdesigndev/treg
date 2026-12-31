@@ -67,7 +67,7 @@ export default {
       </SettingRow>
       <SettingRow class="set-tags" title="Limits by tag" :more="MORE.tags" :error="budErr">
         <template #note>Cap or block a customer with <code>X-Treg-Meta</code> tags.</template>
-        <form class="set-tagform" @submit.prevent="saveBudget()">
+        <form class="set-tagform" novalidate @submit.prevent="saveBudget()">
           <!-- Every tag the team sends, not only the ones with a limit: setting one declares it. -->
           <select v-model="budDim" class="set-in mt-in" aria-label="Tag">
             <option v-for="k in budDims" :key="k" :value="k">{{k}}</option>

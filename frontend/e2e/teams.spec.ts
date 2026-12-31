@@ -121,14 +121,14 @@ test('a limit by tag waits for the tag names, so it never goes out without one',
   await page.goto('/app')
   await page.getByRole('navigation', { name: 'Primary navigation' }).getByRole('button', { name: 'Team', exact: true }).click()
   await page.getByRole('button', { name: 'Team settings' }).click()
-  await page.getByLabel('Daily limit in USD', { exact: true }).fill('20')
+  await page.getByLabel('Daily limit in USD', { exact: true }).fill('1.25')
   const set = page.getByRole('button', { name: 'Set limit' })
   await expect(set).toBeDisabled()
   await expect.poll(() => held.length).toBeGreaterThan(0)
   await page.unroute('**/tag-keys')
   held.splice(0).forEach(release => release())
   await set.click()
-  await expect(page.getByText('$20.00/day')).toBeVisible()
+  await expect(page.getByText('$1.25/day')).toBeVisible()
 })
 
 test('a daily spend limit typed before a slow settings answer is the one saved', async ({ page }) => {
