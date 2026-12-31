@@ -744,6 +744,11 @@ on read because a cookie is attacker-supplied and reaches a query; an affiliate'
 parked in `treg_dub` the same way, on any HTML page a partner's link opens, not only the landing,
 and through `GET /visit` for a page another project serves
 ([affiliates](../architecture/affiliates.md)).
+While a team made through the link could still earn the reward (`referrals.paying_referrer`), a
+signed-out visitor sees a bar naming the reward and its minimum top-up, also on a plain `/` while the
+cookie is parked, and the link's signed-in owner sees one that copies it. A promo offer takes the
+bar's place, and a visit carrying a partner's click or code gets none, because that team is not
+redeemed as a referral. A signed-out owner cannot be told from a friend.
 A promo campaign code is parked in `treg_promo` the same way; while the campaign has a spot, a
 signed-out visitor sees a bar offering its amount to new accounts (also on a plain `/` while the
 cookie is parked), and every team-creation door drops the cookie once it has read it; a team the
