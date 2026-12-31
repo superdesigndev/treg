@@ -54,6 +54,25 @@ async def test_registration_refuses_an_address_the_client_cannot_read(clients, b
     assert (await clients.post("/tools", json={"name": "odd", "base_url": base_url})).status_code == 422
 
 
+@pytest.mark.parametrize("base_url", UNCALLABLE)
+async def test_a_tool_registered_with_one_before_answers_400(clients, base_url):
+    assert (await clients.post("/tools", json={"name": "odd", "base_url": "https://up.example"})).status_code == 200
+    async with session_maker() as db:
+        tool = (await db.execute(select(Tool).where(Tool.name == "odd"))).scalar_one()
+        tool.base_url = base_url
+        await db.commit()
+    response = await clients.get("/call/odd")
+    assert response.status_code == 400 and "upstream URL is not valid" in response.text
+
+
+async def test_a_call_whose_whole_url_is_too_long_answers_400(clients):
+    """What the caller sent fits; with the tool's own address in front it no longer does."""
+    base_url = "https://up.example/" + "b" * 1_000
+    assert (await clients.post("/tools", json={"name": "up", "base_url": base_url})).status_code == 200
+    response = await clients.get("/call/up/" + "a" * 65_000)
+    assert response.status_code == 400 and "URL too long" in response.text
+
+
 def test_registration_refuses_a_trailing_dot_local_name():
     for url in ("http://localhost./", "http://localhost../", "http://metadata.google.internal./"):
         assert safe_webhook_url(url) is False, url

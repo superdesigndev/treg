@@ -92,6 +92,8 @@ FAILURE_KINDS: dict[str, tuple[Blame, str]] = {
     "platform_account_split": ("treg", "our_provider_account"),
     "platform_account_unavailable": ("treg", "our_provider_account"),
     "ssrf_refused": ("treg", "treg_error"),
+    # The tool's address with the caller's path and query is no URL httpx can call, or is too long.
+    "invalid_url": ("caller", "caller_input"),
     # No connection to the provider was free within the pool wait, or this process already has the
     # provider's cap of calls in flight: nothing was sent, not charged, retry shortly.
     "upstream_busy": ("treg", "treg_capacity"),
