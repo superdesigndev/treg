@@ -25,7 +25,9 @@ export default async function boot(){
     // the fixed-position dropdown must follow its trigger when anything scrolls or resizes
     listen(window, 'scroll', ()=>{ if(this.orgMenu) this.placeOrgMenu(); if(this.keyMenu)this.keyMenu=null; }, true);
     listen(window, 'resize', ()=>{ if(this.orgMenu) this.placeOrgMenu(); if(this.keyMenu)this.keyMenu=null; });
+    listen(window, 'pagehide', ()=>{ if(this.epTry) this.closeEpTry(); });
     listen(window, 'popstate', e=>{  // browser Back moves between views
+      if(this.epTry) this.closeEpTry();
       const mk=(e.state&&e.state.mk)||this.mkFromPath(location.pathname);
       if(mk){ this.openProvider(mk, true); return; }
       const pf=(e.state&&e.state.platform)||this.platformFromHash();

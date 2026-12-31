@@ -54,6 +54,7 @@ async acceptInvite(inv){ try{ await this.api('/invites/'+inv.id+'/accept',{metho
         this.pendingInvites=this.pendingInvites.filter(i=>i.id!==inv.id); await this.loadAll(); }
       catch(e){ this.err='Accept failed: '+(e.detail||e.status); } },
 async logout(){
+      if(this.epTry) this.closeEpTry();
       if(this.sessionMode){ let ok=false;
         try{ ok=(await fetch('/auth/logout',{method:'POST',credentials:'include'})).ok; }catch(e){}
         if(!ok){ this.err='Sign-out failed - you are still signed in. Try again.'; return; } }
