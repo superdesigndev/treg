@@ -204,8 +204,9 @@ key or tool treg keeps no answer, so a repeat can reach the provider again.
   `call_media`. Provider objects the team created, such as cloned voices, are listed by
   `treg resources list --provider <provider>` (MCP `resources_list`).
 - A tool whose answer inlines media as base64 (Google AI's images, speech and Lyria music) may answer
-  up to 64 MiB and is charged from the provider's reported usage. Its answer is never replayed: an
-  `Idempotency-Key` retry generates, and bills, a new one.
+  up to 64 MiB and is charged from the provider's reported usage. On treg's key, an `Idempotency-Key`
+  retry replays the stored answer copy while it is available, or returns `410` without calling the
+  provider again if the copy is unavailable or expired; send a new key to generate another.
 - **Tasks on the team's own key:** poll with the result URL or the original `poll_call`. The provider
   bills these checks and treg keeps no terminal snapshot. A recovery hint can name a routed child.
 
