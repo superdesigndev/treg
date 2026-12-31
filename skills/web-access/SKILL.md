@@ -93,7 +93,7 @@ The catalog changes every week, so never trust a remembered endpoint id.
 3. `treg catalog get <id>`: the price, the vendors behind a routed job, and each one's measured
    **hit rate** (it found something), not just works (it returned 200), and speed.
 4. One small call first. Read `_treg.served_by`, `_treg.tried` and the reported charge, then scale.
-5. Nothing fits: `treg catalog request "<what is missing>"`.
+5. Nothing fits: say so, and offer to file `treg catalog request "<what is missing>"`.
 
 ## Steering a routed job
 
@@ -141,7 +141,7 @@ Over MCP: `balance`, then `call` with `treg.web.search` and `{"q": "treg web acc
 
 A result with `_treg.served_by` means search works. The call is billed at the catalog price unless it
 ran on your own key; compare the reported charge with `treg catalog get treg.web.search`. Something wrong:
-`treg feedback "<what happened>"` reaches the team.
+ask the user whether to report it with `treg feedback submit friction "<what happened>"`.
 
 ## Lines not to cross
 

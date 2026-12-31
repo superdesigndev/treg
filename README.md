@@ -319,7 +319,7 @@ Directory Sync plan removes a deactivated employee's team access. See
 - **Feedback:** `treg feedback submit friction "The pagination example is unclear."`
   Share problems or suggestions without private information. See [feedback instructions](https://treg.to/feedback.md).
 - **Review:** `treg review CALL_ID useful`
-  Rate an invited catalog call after using its result; `not_sure` is fine. Omit private data and continue the task.
+  Rate a catalog call after using its result; `not_sure` is fine. An agent sends one only when you ask. Omit private data.
 
 - **Playbooks**, each a sequence of prompts to type into your agent: [GTM engineering](https://treg.to/gtm-engineering), [AI SEO](https://treg.to/ai-seo) and [AI ads](https://treg.to/ai-ads).
 - [`USAGE.md`](USAGE.md) — the full `treg` CLI reference.

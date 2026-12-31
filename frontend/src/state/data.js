@@ -124,6 +124,7 @@ export default function data(){
       shareGate:null,  // logged-out arrival at a shared detail link: {kind,name} → focused sign-in page (no tour)
       share:{on:false, email:'', role:'viewer', full:true, busy:false, err:'', sent:null, member:null},  // detail-page "Share…" (invite + land on this page)
       me:'', icHash:'', myOrgs:[],
+      reviewOffers:true,  // /auth/me: whether agents may offer to post a review for you
       meAvatar:null, uploadsOn:false, avatarDialog:false,  // /auth/me: your avatar, whether this registry takes uploads; the Your avatar dialog
       onboarded:true,  // first-run onboarding done (server flag; gates autoTeam)
       welcome:{on:false, step:1, agent:'claude-code', replay:false, campaignMicro:0},  // first-run modal: pick your agent → setup line → try it; agent is also what Getting started shows

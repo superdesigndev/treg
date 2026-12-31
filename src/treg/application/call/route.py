@@ -2286,7 +2286,7 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
     rate_limited: dict[int, int | None] = {}  # id(attempt) -> wait, for a provider's own waitable 429
     not_sent: set[int] = set()     # id(attempt) of candidates skipped before their request left
     admission_refusals: list[admission.AdmissionDenied] = []  # treg money the team may not use
-    header_refusals: list[CallFailure] = []  # a parent header one provider refuses on treg's key
+    request_refusals: list[CallFailure] = []  # a parent header or a URL one provider cannot be sent
     team_busy: list[CallFailure] = []  # treg's own transient team-level refusals (_TEAM_BUSY)
     sponsor_refusals: list[CallFailure] = []
     counted = sponsored is not None and any(not catalog_store.zero_price(c.endpoint) for c in plan.candidates)
@@ -2536,7 +2536,15 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
                 tried.append(Attempt(cand.endpoint["id"], cand.endpoint["provider"], "skipped",
                                      exc.status_code, 0, f"treg's key does not take {header} here"))
                 _unsent(not_sent, child, tried[-1])
-                header_refusals.append(exc)
+                request_refusals.append(exc)
+                continue
+            if exc.kind == "invalid_url":
+                # This provider takes the input in its URL and it is too long there; another may take
+                # it in the body. Nothing was sent, so the provider is not judged.
+                tried.append(Attempt(cand.endpoint["id"], cand.endpoint["provider"], "skipped",
+                                     exc.status_code, 0, str(exc.detail)[:120]))
+                _unsent(not_sent, child, tried[-1])
+                request_refusals.append(exc)
                 continue
             if exc.kind == "provider_rate_limited":
                 tried.append(Attempt(cand.endpoint["id"], cand.endpoint["provider"], "skipped",
@@ -3080,10 +3088,10 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
             # Nothing ran: the refusal names a remedy, unlike a cost ceiling the caller may never have set.
             _summarize(parent, tried_count=len(tried))
             raise admission.routed_refusal(ep["id"], admission_refusals, [t.view() for t in tried])
-        if header_refusals and all(t.outcome == "skipped" for t in tried):
-            # Nothing ran, and dropping that header would let a provider serve: say so.
+        if request_refusals and all(t.outcome == "skipped" for t in tried):
+            # Nothing ran, and changing that header or input would let a provider serve: say so.
             _summarize(parent, tried_count=len(tried))
-            raise header_refusals[0]
+            raise request_refusals[0]
         if tried and all(t.outcome == "skipped" for t in tried) and not (plan.max_hops is not None and hops()):
             # Under max_hops an attempt that was asked can still read as skipped (the provider's
             # account was out): a provider was asked, so it is route_failed below, not a ceiling.

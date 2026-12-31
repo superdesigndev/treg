@@ -1,4 +1,4 @@
-"""`callrecord.request_text` holds what a customer asked: its migration (0178), and that no list, feed
+"""`callrecord.request_text` holds what a customer asked: its migration (0179), and that no list, feed
 or admin page reads it."""
 
 from __future__ import annotations
@@ -151,7 +151,7 @@ async def test_an_erasure_reaches_every_copy_with_and_without_the_column(before,
         await session.commit()
     try:
         await _hide(without, "detached")
-        await _upgrade_to("0178")
+        await _upgrade_to("0179")
         await _store_calls(7, utcnow_naive() - timedelta(weeks=3))
         await _hide(with_it, state)
         assert await _left("callrecord") == {}
@@ -172,13 +172,13 @@ async def test_an_erasure_reaches_every_copy_with_and_without_the_column(before,
 
 @pytest.fixture
 async def before():
-    """A database at 0177 with this week and the last four, and one call in each."""
+    """A database at 0178 with this week and the last four, and one call in each."""
     if db._engine.dialect.name != "postgresql":
         pytest.skip("requires an isolated PostgreSQL database via TREG_TEST_DB_URL")
     await audit.drain()
     await _drop_everything()
     try:
-        await _upgrade_to("0177")
+        await _upgrade_to("0178")
         days = [(utcnow_naive() - timedelta(weeks=n)).date() for n in range(5)]
         await partitions.ensure(days)
         for day in days:
@@ -207,7 +207,7 @@ async def _with_column() -> set[str]:
 
 
 async def test_the_upgrade_adds_the_column_to_every_week_and_leaves_the_rows(before):
-    await _upgrade_to("0178")
+    await _upgrade_to("0179")
     assert await _with_column() == {"callrecord", *await _weeks()}
     async with db.session_maker() as session:
         assert (await session.execute(text(
@@ -216,7 +216,7 @@ async def test_the_upgrade_adds_the_column_to_every_week_and_leaves_the_rows(bef
     later = (utcnow_naive() + timedelta(weeks=9)).date()
     [week] = await partitions.ensure([later])
     assert week in await _with_column()
-    await asyncio.to_thread(command.downgrade, _alembic_config(), "0177")
+    await asyncio.to_thread(command.downgrade, _alembic_config(), "0178")
     assert await _with_column() == set()
 
 
@@ -224,7 +224,7 @@ async def test_the_upgrade_adds_the_column_to_every_week_and_leaves_the_rows(bef
 @pytest.mark.parametrize("direction, verb", [("upgrade", "ADD COLUMN"), ("downgrade", "DROP COLUMN")])
 def test_the_sql_can_be_written_out_without_a_database(dialect, direction, verb):
     """On PostgreSQL the lock that does not stop writers comes first."""
-    revision = importlib.import_module("treg.alembic.versions.0178_callrecord_request_text")
+    revision = importlib.import_module("treg.alembic.versions.0179_callrecord_request_text")
     buffer = io.StringIO()
     context = MigrationContext.configure(dialect_name=dialect, opts={"as_sql": True, "output_buffer": buffer})
     with Operations.context(context):
@@ -240,7 +240,7 @@ async def _weeks() -> set[str]:
 
 
 def test_the_revision_names_the_lock_of_the_maker_of_weeks():
-    revision = importlib.import_module("treg.alembic.versions.0178_callrecord_request_text")
+    revision = importlib.import_module("treg.alembic.versions.0179_callrecord_request_text")
     assert revision._ADVISORY_KEY == partitions._ADVISORY_KEY
 
 
@@ -249,7 +249,7 @@ async def test_calls_are_written_and_read_while_the_upgrade_waits_for_a_busy_wee
     monkeypatch.setattr(get_settings(), "migration_lock_timeout_s", 3.0)
     async with db.session_maker() as vacuum:
         await vacuum.execute(text(f"LOCK TABLE {before[2]} IN SHARE UPDATE EXCLUSIVE MODE"))
-        upgrade = asyncio.create_task(_upgrade_to("0178"))
+        upgrade = asyncio.create_task(_upgrade_to("0179"))
         await _until(_waits, upgrade)
         await _insert_call(utcnow_naive().date())
         async with db.session_maker() as reader:
@@ -259,7 +259,7 @@ async def test_calls_are_written_and_read_while_the_upgrade_waits_for_a_busy_wee
         with pytest.raises(DBAPIError, match="lock timeout"):
             await upgrade
     assert await _with_column() == set()
-    await _upgrade_to("0178")
+    await _upgrade_to("0179")
     assert before[2] in await _with_column()
 
 
@@ -283,7 +283,7 @@ async def test_a_week_that_is_being_made_and_the_upgrade_do_not_wait_for_each_ot
 
         async def execute(self, statement, *args):
             if "ATTACH PARTITION" in str(statement):
-                upgrades.append(asyncio.create_task(_upgrade_to("0178")))
+                upgrades.append(asyncio.create_task(_upgrade_to("0179")))
                 await _until(_waits_for_the_maker, upgrades[0])
             return await self.session.execute(statement, *args)
 
@@ -314,7 +314,7 @@ async def test_a_reader_of_one_week_by_name_makes_the_upgrade_wait_again(before,
     async with db.session_maker() as of_week, db.session_maker() as of_table:
         await of_week.execute(text(f"SELECT max(id) FROM {before[1]}"))
         await of_table.execute(text("LOCK TABLE ONLY callrecord IN ACCESS SHARE MODE"))
-        upgrade = asyncio.create_task(_upgrade_to("0178"))
+        upgrade = asyncio.create_task(_upgrade_to("0179"))
         await _until(_waits, upgrade)
         assert not await holds_the_table()
         await of_table.rollback()
@@ -323,7 +323,7 @@ async def test_a_reader_of_one_week_by_name_makes_the_upgrade_wait_again(before,
             await upgrade
         assert await _with_column() == set()
         await _insert_call(utcnow_naive().date())
-    await _upgrade_to("0178")
+    await _upgrade_to("0179")
     assert before[1] in await _with_column()
 
 
@@ -339,5 +339,5 @@ async def test_a_week_that_is_half_dropped_does_not_stop_the_upgrade(before, sta
     from tests.test_call_record_drop import _hide
     week = before[-1]
     await _hide(week, state)
-    await _upgrade_to("0178")
+    await _upgrade_to("0179")
     assert week not in await _with_column() and set(before[:-1]) <= await _with_column()

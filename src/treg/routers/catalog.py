@@ -488,12 +488,11 @@ def _observation_pending(reader: endpoint_stats.EndpointObservationReader, endpo
         return False
 
 
-def _with_reviews(view: dict, verdicts: dict[str, dict], *, quotes: bool = True) -> dict:
+def _with_reviews(view: dict, verdicts: dict[str, dict]) -> dict:
     """What agents said after using this endpoint's result (`domain.feedback.verdicts`), on the
-    views that carry it: absent where no team has said anything quotable yet."""
+    views that carry it: absent until enough teams have rated it."""
     if view.get("id") in verdicts:
-        review = verdicts[view["id"]]
-        view["reviews"] = review if quotes else {k: v for k, v in review.items() if k != "samples"}
+        view["reviews"] = verdicts[view["id"]]
     return view
 
 
@@ -1184,7 +1183,7 @@ async def endpoint_answer(endpoint_id: str, who_reads: CatalogReader,
     verdicts = await _verdicts_or_empty()
     view = _with_reviews(view | {"observed": endpoint_stats.banded(stats.get(endpoint_id))} | overflow | _wallet(ep),
                          verdicts)
-    siblings = [_with_reviews(s | {"observed": stats.get(s["id"])}, verdicts, quotes=False) for s in siblings]
+    siblings = [_with_reviews(s | {"observed": stats.get(s["id"])}, verdicts) for s in siblings]
     # Hub tools treg approved for this job sit beside its providers, with a seeded success rate while they are new. Shown for comparison only: they are
     # never a routed child (AGENTS.md non-negotiable 4).
     from ..application import hub as hub_app

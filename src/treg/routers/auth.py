@@ -12,13 +12,13 @@ from urllib.parse import parse_qsl, unquote_plus, urlencode, urlsplit
 from cryptography.fernet import InvalidToken
 from fastapi import APIRouter, Cookie, Depends, Form, Header, HTTPException, Query, Request, Response
 from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from .. import client_ip, crypto
 from ..application import auth as auth_use_cases
 from ..application import signup
-from ..application import images
+from ..application import images, review_offers
 from ..application.auth import (
     CLI_APPROVE_MAX_TRIES as CLI_APPROVE_MAX_TRIES,
     MAX_OTP_ATTEMPTS as MAX_OTP_ATTEMPTS,
@@ -946,23 +946,44 @@ def _intercom_user_hash(email: str) -> str:
     return hmac.new(secret.encode(), email.encode(), hashlib.sha256).hexdigest()
 
 
-@app.get("/auth/me")
-async def auth_me(
+async def _current_identity(
     x_treg_token: str = Header(default=""),
     treg_session: str = Cookie(default=""),
-) -> dict:
-    """Who is the caller? Drives the dashboard's identity display in BOTH session mode (cookie) and
-    token mode (X-Treg-Token) — the token door otherwise had no way to learn its own email, which
-    broke `isPersonal` and join-by-code."""
+) -> auth_use_cases.CurrentIdentity:
     try:
-        identity = await auth_use_cases.current_identity(x_treg_token, treg_session)
+        return await auth_use_cases.current_identity(x_treg_token, treg_session)
     except auth_use_cases.TeamSSORequired as exc:
         raise HTTPException(403, str(exc), headers={"Cache-Control": "no-store"}) from exc
     except auth_use_cases.IdentityLookupError as exc:
         raise HTTPException(status_code=401, detail="no session") from exc
+
+
+class ReviewOffersIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    enabled: bool
+
+
+@app.put("/me/review-offers")
+async def set_review_offers(
+    body: ReviewOffersIn, request: Request,
+    identity: auth_use_cases.CurrentIdentity = Depends(_current_identity),
+) -> dict:
+    """Whether agents may offer to post a review on your behalf. Yours, in every team."""
+    if not _same_origin(request):
+        raise HTTPException(status_code=403, detail="cross-origin request rejected")
+    await review_offers.set_enabled(identity.user_id, body.enabled)
+    return {"review_offers": body.enabled}
+
+
+@app.get("/auth/me")
+async def auth_me(identity: auth_use_cases.CurrentIdentity = Depends(_current_identity)) -> dict:
+    """Who is the caller? Drives the dashboard's identity display in BOTH session mode (cookie) and
+    token mode (X-Treg-Token) — the token door otherwise had no way to learn its own email, which
+    broke `isPersonal` and join-by-code."""
     out = {"email": identity.email, "onboarded": identity.onboarded,
            "github": identity.github, "avatar_url": images.public_url(identity.avatar_key),
-           "uploads": images.enabled()}
+           "uploads": images.enabled(), "review_offers": identity.review_offers}
     if identity.is_person and (ich := _intercom_user_hash(identity.email)):
         out["intercom_user_hash"] = ich
     if (signup_credit := await auth_use_cases.signup_credit_of(identity.user_id)):

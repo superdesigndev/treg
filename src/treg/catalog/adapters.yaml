@@ -2402,24 +2402,27 @@ adapters:
       body.company_domain_or: "list(domain)"
       body.company_name_or: "choose(domain, null, list(name))"
       body.job_title_or: "list(title)"
-      body.job_country_code_or: "list(upper(country))"
+      body.job_country_code_or: "list(coalesce(upper(country), place_country(location)))"
       body.workplace_types_or: "choose(remote == true, list('remote'), null)"
-      # No open/closed flag: a recent window keeps a company's old postings out.
-      body.posted_at_max_age_days: "coalesce(posted_within_days, 30)"
+      # A regular expression over the place as the posting writes it.
+      body.job_location_pattern_or: "list(place_pattern(location))"
+      # It refuses a search with neither a company nor a window.
+      body.posted_at_max_age_days: "coalesce(posted_within_days, choose(coalesce(domain, name), null, 30))"
       body.limit: limit
-    const: {body.page: 0}
+    const: {body.page: 0, body.is_closed: false}
+    test_identity: {domain: stripe.com, posted_within_days: 30}
     max: {limit: 100}
     out: {jobs: data}
   crawl4ai.jobs.search:
-    # Title searches only: it has no company filter. `country` picks only Indeed's site, so a
-    # country with no location also goes in as the place.
+    # Title searches only: it has no company filter. `country` picks only Indeed's site, so the
+    # country is named in the place too. An age becomes the longest window that is not longer.
     accepts: [[title]]
     in: {title: body.query}
     in_expr:
-      body.location: "coalesce(location, country_name(country))"
+      body.location: "address_country(location, country_name(country))"
       body.country: "lower(country)"
       body.remote: "choose(remote == true, true, null)"
-      body.posted: "choose(posted_within_days == null, null, choose(at_most(posted_within_days, 1) == posted_within_days, 'day', choose(at_most(posted_within_days, 7) == posted_within_days, 'week', choose(at_most(posted_within_days, 30) == posted_within_days, 'month', 'any'))))"
+      body.posted: "choose(posted_within_days == null, 'any', choose(at_least(posted_within_days, 30) == posted_within_days, 'month', choose(at_least(posted_within_days, 7) == posted_within_days, 'week', 'day')))"
       body.limit: limit
     max: {limit: 100}
     out: {jobs: rows, count: "len(rows)"}
@@ -2427,8 +2430,11 @@ adapters:
     # A name match is the company's whole posting history; newest first puts live roles on page one.
     accepts: [[name]]
     in:  {name: body.filters.value}
-    in_expr: {body.filters: "obj('field', 'company.basic_info.name', 'type', '=', 'value', name)", body.limit: limit}
-    const: {body.fields: [job_details.title, job_details.url], body.sorts: [{field: metadata.date_added, order: desc}]}
+    in_expr:
+      body.filters: "all_of(items(obj('field', 'company.basic_info.name', 'type', '=', 'value', name), choose(posted_within_days, obj('field', 'metadata.date_added', 'type', '=>', 'value', days_ago(posted_within_days)), null), choose(country, obj('field', 'location.country', 'type', '=', 'value', upper(country)), null)))"
+      body.limit: limit
+    in_read: {name: "coalesce(body.filters.value, key(first(where(body.filters.conditions, 'field', 'company.basic_info.name')), 'value'))"}
+    const: {body.fields: [job_details.title, job_details.url, company.basic_info.name, location, metadata.date_added], body.sorts: [{field: metadata.date_added, order: desc}]}
     out: {jobs: job_listings, count: total_count, next_cursor: next_cursor}
     paging: {cursor: body.cursor}
   # Free employer boards (treg.companies.jobs): each takes only the board the caller named on its
@@ -2996,7 +3002,12 @@ adapters:
     additional_capabilities: [companies.jobs]
     accepts: [[domain]]
     in:  {domain: pathParams.company_id_or_domain}
-    in_expr: {queryParams.limit: "at_most(limit, 500)", queryParams.location: "country_name(country)"}
+    in_expr:
+      queryParams.limit: "at_most(limit, 500)"
+      # One field for a country or a US state, never a city.
+      queryParams.location: "coalesce(us_state(location), country_name(country))"
+      queryParams.first_seen_at_from: "days_ago(posted_within_days)"
+    in_read: {country: "choose(us_state(queryParams.location) == null, queryParams.location, 'US')", location: "us_state(queryParams.location)"}
     const: {queryParams.active_only: "true"}
     out: {jobs: data}
   # threads.user.profile / post.detail, tiktok.music.videos, x.trending.topics, weibo.search.posts (tikhub alone;

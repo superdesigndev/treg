@@ -707,6 +707,55 @@ async def test_parameter_recovery_matches_the_call_and_shown_hint(
         assert private not in json.dumps(captured)
 
 
+@pytest.mark.parametrize("detail,rule,slot,template", [
+    ({"error": "identity_incomplete", "variants": [["private-field"]]}, "identity_incomplete", "body", True),
+    ({"error": "invalid_identity", "invalid": [{"field": "q", "type": "text", "value": "private-input"}]},
+     "invalid_identity", "body", True),
+    ({"error": "no_route_candidate", "identity_variant": ["private-field"], "dropped": []},
+     "no_route_candidate", "body", False),
+    ({"error": "route_cursor_invalid"}, "cursor", "body", False),
+    ({"error": "route_paging_unsupported", "fields": ["offset"]}, "unsupported", "body", False),
+    ({"error": "route_verify_unsupported"}, "unsupported", "headers", False),
+    ({"error": "route_sponsored_unsupported"}, "unsupported", "headers", False),
+    ({"error": "catalog_parameter_invalid", "constraint": {"parameter": "body.limit", "rule": "range"}},
+     "range", "body", True),
+])
+async def test_routed_422_recovery_event(clients, monkeypatch, posthog_events, detail, rule, slot, template):
+    headers = {"X-Treg-Error": "1", "X-Treg-Call-Id": CALL_ID, "X-Treg-Error-Code": "catalog_parameter_invalid"}
+    body = {"detail": {**detail, "message": "private-message"}}
+    stub_mcp_calls(monkeypatch, lambda _: httpx.Response(422, json=body, headers=headers))
+    out = await mcp.call("treg.people.search", ctx=_context(clients.headers["X-Treg-Token"]))
+    assert out["hint"] and out["body"] == body and ("call_template" in out) is template
+    captured, = await posthog_events(RECOVERY)
+    p = captured["properties"]
+    assert p["error_code"] == detail["error"] and p["call_ref"] == CALL_ID
+    assert p["rule"] == rule and p["slot_kind"] == slot
+    assert p["has_call_template"] is template and p["has_reason"] is True
+    assert "private-" not in json.dumps(captured)
+
+
+async def test_routed_422_recovery_requires_fresh_unhandled_treg_refusal(clients, monkeypatch, posthog_events):
+    endpoint = "treg.people.search"
+    ctx = _context(clients.headers["X-Treg-Token"])
+    error = {"X-Treg-Error": "1"}
+    detail = {"error": "identity_incomplete", "variants": [["q"]]}
+    for target, status, refusal, headers, hint in (
+        (endpoint, 422, detail, {}, None),
+        (endpoint, 422, detail, {**error, "X-Treg-Idempotent-Replay": "true"}, "stored answer"),
+        (endpoint, 422, detail, {**error, "X-Treg-Review-Pending-Text": "prior hint"}, "prior hint"),
+        (WRITE_ID, 422, {"error": "catalog_parameter_invalid", "parameter": "body.q"}, error, None),
+        (endpoint, 503, {"error": "no_route_candidate"}, error, None),
+        (endpoint, 422, {"error": "private-code"}, error, None),
+        (endpoint, 422, [{"msg": "validation error"}], error, None),
+    ):
+        response = httpx.Response(status, json={"detail": refusal}, headers=headers)
+        stub_mcp_calls(monkeypatch, lambda _, response=response: response)
+        out = await mcp.call(target, ctx=ctx)
+        assert out["body"]["detail"] == refusal and "call_template" not in out
+        assert hint in out["hint"] if hint else "hint" not in out
+    assert await posthog_events(RECOVERY) == []
+
+
 async def test_recovery_omits_free_text_and_unrecognized_rules(clients, monkeypatch, posthog_events):
     detail = {"error": "catalog_parameter_invalid", "message": "private-prose",
               "constraint": {"parameter": "body.private-field", "rule": "private-rule"}}
