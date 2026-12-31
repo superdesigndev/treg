@@ -45,6 +45,13 @@ async def test_call_rechecks_dns(clients, monkeypatch, fake_getaddrinfo, address
         assert "non-public address" in response.text
 
 
+UNCALLABLE = ["http://64.ff9b::7f00:1:8000/", "http://①②⑦.0.0.1:8000/", "http://0251.0.0.1:8000/",
+              "https://xn--abc.example/", "https://example.com:65536/", "https://example.com:-1/"]
+
+
+@pytest.mark.parametrize("base_url", UNCALLABLE)
+async def test_registration_refuses_an_address_the_client_cannot_read(clients, base_url):
+    assert (await clients.post("/tools", json={"name": "odd", "base_url": base_url})).status_code == 422
 
 
 def test_registration_refuses_a_trailing_dot_local_name():

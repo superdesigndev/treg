@@ -641,7 +641,8 @@ code exchange (`HTTPXOAuthExchangePort.exchange_code`). The MCP OAuth client-id 
 async path never calls it directly. Registration
 (`ssrf.safe_webhook_url`) strips a trailing dot (`localhost.`; for a tool's `base_url` only while
 `proxy_ssrf_check` is on, so a local registry can still name a loopback upstream) and normalizes numeric IP encodings
-(`2130706433`, `0x7f000001`, `127.1`) through `inet_aton` before the literal-IP block. Targets must be globally routable
+(`2130706433`, `0x7f000001`, `127.1`) through `inet_aton` before the literal-IP block. It also refuses a URL `httpx.URL` cannot parse,
+which `urlsplit` lets through (`http://0251.0.0.1`). Targets must be globally routable
 unicast. CGNAT `100.64.0.0/10` is internal service space (Tailscale, WireGuard overlays, Fly.io,
 some Kubernetes pod CIDRs, Alibaba Cloud's metadata endpoint `100.100.100.200`). NAT64 prefixes
 mapping non-global IPv4 do not make a target public; `64:ff9b::/96` stays blocked.
