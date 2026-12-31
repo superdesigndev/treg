@@ -4,7 +4,7 @@
 # mirror when that fails), checks it against the release's SHA256SUMS, puts it in
 # %USERPROFILE%\.local\bin (the folder the Git Bash installer
 # uses; TREG_INSTALL_DIR to change), adds that folder to the user PATH and points treg at this
-# registry. TREG_TOKEN signs in non-interactively; TREG_CHANNEL picks stable or beta.
+# registry. TREG_SETUP_CODE (a one-time setup code) or TREG_TOKEN signs in non-interactively; TREG_CHANNEL picks stable or beta.
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 # .NET's own types for the download, hash and unzip: a Windows PowerShell started from PowerShell 7
@@ -12,6 +12,9 @@ $ProgressPreference = 'SilentlyContinue'
 Add-Type -AssemblyName System.Net.Http, System.IO.Compression.FileSystem
 
 $Base = '{BASE}'
+$SetupCode = $env:TREG_SETUP_CODE
+$env:TREG_SETUP_CODE = ''
+$SignedIn = $false
 $Channel = if ($env:TREG_CHANNEL) { $env:TREG_CHANNEL } else { '{CHANNEL}' }
 if ($Channel -notin @('stable', 'beta')) { throw 'TREG_CHANNEL is stable or beta' }
 
@@ -217,11 +220,16 @@ try {
   if ($LASTEXITCODE -ne 0) { throw "the installed $Bin does not run" }
   $Reason = ''
   & $Bin skill bootstrap
-  if ($env:TREG_TOKEN) {
+  if ($SetupCode) {
+    & $Bin login --code $SetupCode
+    $SignedIn = $LASTEXITCODE -eq 0
+    if ($SignedIn) { & $Bin mcp install }
+  } elseif ($env:TREG_TOKEN) {
     $Token = $env:TREG_TOKEN
     $env:TREG_TOKEN = ''
     & $Bin login --token $Token
-    if ($LASTEXITCODE -eq 0) { & $Bin mcp install }
+    $SignedIn = $LASTEXITCODE -eq 0
+    if ($SignedIn) { & $Bin mcp install }
     $env:TREG_TOKEN = $Token
   }
 } catch {
@@ -231,4 +239,7 @@ try {
 Send-Step 'installed'
 Write-Host ''
 Write-Host "Installed treg $($Manifest.version) to $Bin"
-if (-not $env:TREG_TOKEN) { Write-Host 'Next: treg login' }
+if (-not $SignedIn) {
+  try { $SignedIn = [bool](Get-Content -Raw $ConfigFile | ConvertFrom-Json).token } catch {}
+}
+if (-not $SignedIn) { Write-Host 'Next: treg login' }

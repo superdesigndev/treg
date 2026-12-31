@@ -231,8 +231,8 @@ func (e *Env) kv(k, v string) {
 }
 
 func loginCmd(env *Env) *cobra.Command {
-	var token, email, ref, source string
-	var github bool
+	var token, setupCode, email, ref, source string
+	var github, replace bool
 	cmd := &cobra.Command{
 		Use:   "login",
 		Short: "Sign in. Opens the browser sign-in page; --email for a terminal-only code; --token for agents/CI.",
@@ -252,6 +252,9 @@ func loginCmd(env *Env) *cobra.Command {
 					return err
 				}
 			}
+			if cmd.Flags().Changed("code") {
+				return env.loginWithSetupCode(setupCode, replace)
+			}
 			if token != "" {
 				return env.loginWithToken(token)
 			}
@@ -268,11 +271,16 @@ func loginCmd(env *Env) *cobra.Command {
 		},
 	}
 	cmd.Flags().StringVar(&token, "token", "", "a per-org token (agents/CI) instead of the browser/email flow")
+	cmd.Flags().StringVar(&setupCode, "code", "", "a one-time setup code copied from the dashboard")
+	cmd.Flags().BoolVar(&replace, "replace", false, "with --code: replace a sign-in that belongs to another account")
 	cmd.Flags().StringVar(&email, "email", "", "sign in with a one-time code emailed to this address")
 	cmd.Flags().BoolVar(&github, "github", false, "sign in with GitHub: type a code at github.com/login/device")
 	cmd.Flags().StringVar(&source, "source", "", "the tool that started this sign-in (e.g. last30days); creates a first team if you have none")
 	cmd.Flags().StringVar(&ref, "ref", "", "an affiliate partner's code for the team you create next; "+
 		"also read from TREG_REF")
+	for _, other := range []string{"token", "email", "github"} {
+		cmd.MarkFlagsMutuallyExclusive("code", other)
+	}
 	return cmd
 }
 
@@ -377,6 +385,49 @@ func (e *Env) loginWithToken(token string) error {
 		outln("✓ Token saved, but you're not in a team yet. Create one with " +
 			"`treg org create \"Your Team\"` or accept an invite, then retry.")
 	}
+	return nil
+}
+
+// loginWithSetupCode trades a dashboard setup code for the team's Default key. The code works once,
+// so everything that can fail on this machine is checked before it is sent.
+func (e *Env) loginWithSetupCode(code string, replace bool) error {
+	if os.Getenv("TREG_TOKEN") != "" {
+		return output.Fail("TREG_TOKEN is set and overrides the saved login. Unset it, then run this again. The setup code was not used.")
+	}
+	if err := e.Cfg.Save(); err != nil {
+		return output.Fail("treg: could not save %s: %v. The setup code was not used.", config.Path(), err)
+	}
+	body := map[string]string{"code": code}
+	savedAs := cmp.Or(e.Cfg.Email, "an unknown account")
+	if e.Cfg.Token != "" && !replace {
+		body["signed_in_as"] = savedAs
+	}
+	r, err := e.AnonymousClient().Do(api.Request{Method: "POST", Path: "/auth/setup-code/exchange",
+		Body: ojson.Compact(body), Header: jsonHeader})
+	if err != nil {
+		e.Note("error", api.FailureKind(err))
+		return output.Fail("Could not reach %s: %s. Saved login unchanged.\n  Run this again. If the code is then refused, copy a new one from the dashboard.", e.Registry(), transportReason(err))
+	}
+	if r.Status != http.StatusOK {
+		problem := cmp.Or(responseObject(r).String("detail"), fmt.Sprintf("The registry returned %d.", r.Status))
+		switch kind := r.Header.Get("X-Treg-Error-Code"); {
+		case kind == "other_account":
+			problem += fmt.Sprintf("\n  Signed in as %s. To switch accounts, run: treg login --code <code> --replace", savedAs)
+		case kind == "invalid_setup_code" && e.Cfg.Token != "" && e.Cfg.ActiveOrg != "":
+			problem += fmt.Sprintf("\n  This machine has a saved login: %s, team %s. If `treg whoami` works, no new code is needed.", savedAs, e.Cfg.ActiveOrg)
+		}
+		return output.Fail("%s", problem)
+	}
+	var login loginResult
+	if json.Unmarshal(r.Body, &login) != nil || login.Token == "" || login.ActiveOrg == "" {
+		return output.Fail("Invalid sign-in response. Saved login unchanged.")
+	}
+	cfg := *e.Cfg
+	cfg.Token, cfg.Email, cfg.ActiveOrg, cfg.Identity = login.Token, login.Email, login.ActiveOrg, true
+	if err := e.saveLogin(cfg); err != nil {
+		return err
+	}
+	outln(loggedIn(cfg.Email, cfg.ActiveOrg))
 	return nil
 }
 

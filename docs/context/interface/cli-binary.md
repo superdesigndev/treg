@@ -367,7 +367,9 @@ whose `claude` records its arguments, and compares every file left in HOME, mode
   `~/.local/bin` by same-directory copy and rename, installs the Windows binary from Git Bash, tells
   a stable-channel Homebrew user to `brew upgrade treg` instead of installing a second copy, prints
   the exact PATH line when the directory is not on PATH, records the channel, bootstraps the skill
-  and signs in with `TREG_TOKEN`. `install.ps1` does the same in PowerShell and adds the directory
+  and signs in with `--code` (a one-time setup code, [api](api.md)) or `TREG_TOKEN`; with a code a
+  Homebrew copy is signed in too. With a code `install.sh` tries the binary whatever
+  its share, because the Python CLI cannot use one; the fallback to Python then asks for `treg login`. `install.ps1` reads the code from `TREG_SETUP_CODE`, does the rest the same in PowerShell and adds the directory
   to the user PATH.
 
 ## Self-update

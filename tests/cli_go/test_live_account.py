@@ -5,6 +5,8 @@ import json
 import re
 import subprocess
 
+import httpx
+
 from .cli_go_harness import PYTHON_CLI, cli_env, normalize, run, same_stdout, write_config
 
 
@@ -219,3 +221,42 @@ def test_go_email_login_targets_a_usable_team(tmp_path, live, go_bin):
                    json={"value": True}).raise_for_status()
     code, _, err = _email_login(cli, tmp_path, account.email)
     assert code == 1 and b"suspended" in err and path.read_bytes() == saved
+
+
+def test_login_with_setup_code(tmp_path, live, team, go_bin):
+    other = live.signup("setup-code@example.com", "Setup Code Team")
+
+    def mint(who):
+        with httpx.Client(base_url=live.url, headers={"Origin": live.url}) as browser:
+            browser.post("/auth/email/verify", json={
+                "email": who.email, "code": live.email_code(who.email)}).raise_for_status()
+            minted = browser.post("/auth/setup-code", json={"org": who.slug})
+            minted.raise_for_status()
+            return minted.json()["code"]
+
+    def login(*argv):
+        return run([str(go_bin), "login", "--code", *argv], home=tmp_path)
+
+    def saved():
+        cfg = json.loads((tmp_path / ".treg" / "config.json").read_text())
+        return cfg["email"], cfg["active_org"]
+
+    write_config(tmp_path, base_url=live.url)
+    code = mint(team)
+    first = login(code)
+    assert first.code == 0 and team.slug in first.text, first
+    assert code not in first.text and json.loads((tmp_path / ".treg" / "config.json").read_text())["token"] not in first.text
+    assert saved() == (team.email, team.slug)
+    assert run([str(go_bin), "whoami"], home=tmp_path).code == 0
+
+    again = login(code)
+    assert again.code == 1 and "already used" in again.err and f"saved login: {team.email}" in again.err
+
+    others = mint(other)
+    refused = login(others)
+    assert refused.code == 1 and "--replace" in refused.err and saved() == (team.email, team.slug)
+    path = tmp_path / ".treg" / "config.json"
+    path.write_text(json.dumps(json.loads(path.read_text()) | {"email": None}))
+    assert "unknown account" in login(others).err and saved() == (None, team.slug)
+    replaced = login(others, "--replace")
+    assert replaced.code == 0 and saved() == (other.email, other.slug), replaced
