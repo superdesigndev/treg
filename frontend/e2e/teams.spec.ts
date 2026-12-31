@@ -79,9 +79,9 @@ test("the team's daily spend limit saves, survives a reload and clears", async (
   await page.getByRole('navigation', { name: 'Primary navigation' }).getByRole('button', { name: 'Team', exact: true }).click()
   await page.getByRole('button', { name: 'Team settings' }).click()
   const limit = page.getByRole('spinbutton', { name: 'Team daily spend limit in USD' })
-  const save = limit.locator('xpath=following-sibling::button[1]')
+  const save = limit.locator('xpath=../following-sibling::button[1]')
   await expect(save).toHaveText('Save')
-  for (const [typed, shown, micro] of [['5', 'now $5.00', 5_000_000], ['', 'now no limit', 0]] as const) {
+  for (const [typed, shown, micro] of [['5', '5.00', 5_000_000], ['', '', 0]] as const) {
     await limit.fill(typed)
     const saved = page.waitForResponse(response => /^\/orgs\/\d+\/settings$/.test(new URL(response.url()).pathname)
       && response.request().method() === 'PATCH')
@@ -89,9 +89,9 @@ test("the team's daily spend limit saves, survives a reload and clears", async (
     const response = await saved
     expect(response.ok()).toBe(true)
     expect(response.request().postDataJSON()).toEqual({ daily_cap_micro: micro })
-    await expect(page.getByText(shown)).toBeVisible()
+    await expect(limit).toHaveValue(shown)
     await page.reload()
-    await expect(page.getByText(shown)).toBeVisible()
+    await expect(limit).toHaveValue(shown)
   }
 })
 
@@ -99,7 +99,7 @@ test('an admin turns public skills off and on again', async ({ page }) => {
   await signIn(page, 'team-public-skills')
   await page.getByRole('navigation', { name: 'Primary navigation' }).getByRole('button', { name: 'Team', exact: true }).click()
   await page.getByRole('button', { name: 'Team settings' }).click()
-  const toggle = page.getByRole('checkbox', { name: 'Public skills' })
+  const toggle = page.getByRole('switch', { name: 'Public skills' })
   await expect(toggle).toBeChecked()
   for (const on of [false, true]) {
     const saved = page.waitForResponse(response => /^\/orgs\/\d+\/settings$/.test(new URL(response.url()).pathname)

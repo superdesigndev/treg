@@ -4,7 +4,9 @@ status: shipped
 sources:
   - frontend/src/App.vue
   - frontend/src/pages/team/TeamShowcase.vue
+  - frontend/src/pages/team/TeamSettings.vue
   - frontend/src/pages/team/TeamAvatar.vue
+  - frontend/src/components/ui/SettingRow.vue
   - frontend/src/dialogs/UserAvatarDialog.vue
   - frontend/src/components/ui/Avatar.vue
   - frontend/src/images.ts

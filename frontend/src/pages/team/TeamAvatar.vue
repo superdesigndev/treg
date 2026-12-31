@@ -1,12 +1,14 @@
 <script>
 import { useDashboard } from '../../state/context'
+import Avatar from '../../components/ui/Avatar.vue'
 import AvatarEdit from '../../components/ui/AvatarEdit.vue'
+import SettingRow from '../../components/ui/SettingRow.vue'
 import { IMAGE_RULES, imageProblem, uploadImage } from '../../images'
 
 // The active team's avatar (Team settings, owners and admins). Upload stages the file, then
 // PUT /orgs/{id}/avatar makes it the team's; no key clears it back to initials.
 export default {
-  components: { AvatarEdit },
+  components: { Avatar, AvatarEdit, SettingRow },
   setup: useDashboard,
   data: () => ({ taBusy: false, taErr: '', taOff: false, taHint: IMAGE_RULES.team_avatar.hint }),
   methods: {
@@ -39,16 +41,15 @@ export default {
 </script>
 
 <template>
-<div style="margin-top:18px;border-top:1px solid var(--line);padding-top:14px">
-  <span class="lbl" style="margin:0">Team avatar</span>
-  <p v-if="!uploadsOn || taOff" class="sub" style="margin:4px 0 0;font-size:12px">Avatar uploads are not enabled on this registry. The team shows its initials.</p>
-  <template v-else>
-    <p class="sub" style="margin:4px 0 12px;font-size:12px">Shown in the team picker and on this page. {{taHint}}</p>
-    <div style="display:flex;gap:16px;align-items:center">
-      <AvatarEdit :src="activeOrg && activeOrg.avatar_url" :name="activeName" :size="56" :busy="taBusy" label="Team avatar" @file="taUpload" />
-      <button v-if="activeOrg && activeOrg.avatar_url" class="btn sm" :disabled="taBusy" @click="taRemove">Remove avatar</button>
-    </div>
-    <p v-if="taErr" class="banner" role="alert" style="margin:10px 0 0">{{taErr}}</p>
+<SettingRow title="Avatar" :error="taErr">
+  <template #note>
+    <template v-if="!uploadsOn || taOff">Uploads are not enabled on this registry, so the team shows its initials.</template>
+    <template v-else>{{taHint}}</template>
   </template>
-</div>
+  <Avatar v-if="!uploadsOn || taOff" :name="activeName" :size="40" />
+  <template v-else>
+    <button v-if="activeOrg && activeOrg.avatar_url" class="btn" :disabled="taBusy" @click="taRemove">Remove</button>
+    <AvatarEdit :src="activeOrg && activeOrg.avatar_url" :name="activeName" :size="40" :busy="taBusy" label="Team avatar" @file="taUpload" />
+  </template>
+</SettingRow>
 </template>
