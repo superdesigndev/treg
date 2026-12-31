@@ -28,10 +28,30 @@ proposed_capabilities:
   target.search.products: "Search products by keyword"
   opentable.search.restaurants: "Search restaurants with open tables near a place"
   # Already proposed by other providers for the same jobs; worded the same.
-  markets.predictions.search: "Search prediction-market events"
   stocks.financials.all: "Get standardized company financial statements"
-  stocks.filings.search: "Search SEC filings"
   health.trials.search: "Search clinical studies"
+  sports.ultimate_team.cards.list: "List a football video game's player cards by rating, price and position"
+  sports.ultimate_team.cards.detail: "Get football video game player cards by id"
+  sports.esports.matches.list: "List esports matches by game, tier and date"
+  sports.esports.match.maps: "Get an esports match's maps and rounds"
+  sports.match.detail: "Get one match's teams, score, status and venue"
+  sports.match.lineups: "Get both sides' lineups for one match"
+  sports.match.incidents: "Get one match's goals, cards and substitutions in order"
+  collectibles.sales.list: "List completed sales of trading cards and collectibles"
+  collectibles.card.population: "Get how many copies of a card were graded, by grade"
+  shein.search.products: "Search products by keyword"
+  economics.housing.search: "Search housing-market prices and inventory by region"
+  companies.visa_sponsors.search: "Find employers that sponsor work visas"
+  stocks.congress-trades.list: "List trades disclosed by members of Congress"
+  vehicles.listings.search: "Search vehicles for sale by make, model, price and mileage"
+  app-store.charts.list: "List an app store's top charts"
+  facebook.search.pages: "Search Facebook Pages"
+  stocks.insider-trades.list: "List insider trades"
+  companies.businesses.search: "Search physical business locations."
+  linkedin.search.companies: "Search LinkedIn companies"
+  crunchbase.company.profile: "One company on Crunchbase"
+  companies.investors.search: "Find investor firms by identity, location or portfolio activity"
+  companies.tech_stack.users: "Find companies that use a given technology"
 endpoints:
 - id: crawlora.sports.matches.live
   added: '2026-12-28'
@@ -463,27 +483,6 @@ endpoints:
   bill: {miss: charged}
   miss: {when: {path: response.data.results, op: empty}}
   docs_url: https://crawlora.net/docs/opentable/opentable-search
-- id: crawlora.markets.predictions.search
-  added: '2026-12-31'
-  capability: markets.predictions.search
-  scope: any_account
-  method: GET
-  path: /polymarket/search
-  name: "Search Polymarket"
-  summary: "Search Polymarket events by keyword, with their markets, 24-hour volume and liquidity"
-  input:
-    queryParams:
-      q: {type: string, required: true, example: bitcoin}
-      status: {type: string, required: false, enum: [open, closed, all], default: open, example: open}
-      sort: {type: string, required: false, enum: [relevance, volume24hr, volume, liquidity, endDate], default: relevance, example: volume24hr}
-      ascending: {type: boolean, required: false, default: false, example: false}
-  test_request:
-    queryParams: {q: bitcoin}
-  price: {value: '1', currency: credit, per: 1, unit: call}
-  provenance: {source: observed, source_url: 'https://crawlora.net/docs/rate-limits', checked: '2026-12-31', confidence: verified}
-  bill: {miss: charged}
-  miss: {when: {path: response.data.events, op: empty}}
-  docs_url: https://crawlora.net/docs/polymarket/polymarket-search
 - id: crawlora.stocks.financials.all
   added: '2026-12-31'
   capability: stocks.financials.all
@@ -505,28 +504,6 @@ endpoints:
   provenance: {source: observed, source_url: 'https://crawlora.net/docs/rate-limits', checked: '2026-12-31', confidence: verified}
   miss: {status: [404], means: "no SEC company for this ticker or cik"}
   docs_url: https://crawlora.net/docs/sec-edgar/sec-financials
-- id: crawlora.stocks.filings.search
-  added: '2026-12-31'
-  capability: stocks.filings.search
-  scope: any_account
-  method: GET
-  path: /sec/full-text-search
-  name: "Search SEC filing text"
-  summary: "Search the full text of SEC filings by phrase, form type and date, with the company, form, filing date and document link"
-  input:
-    queryParams:
-      q: {type: string, required: true, note: "put an exact phrase in double quotes", example: '"artificial intelligence"'}
-      forms: {type: string, required: false, note: "form types, comma-separated", example: 10-K}
-      from: {type: string, required: false, note: "earliest filing date, YYYY-MM-DD", example: "2026-01-01"}
-      to: {type: string, required: false, note: "latest filing date, YYYY-MM-DD", example: "2026-06-30"}
-      page: {type: integer, required: false, min: 1, default: 1, example: 1}
-  test_request:
-    queryParams: {q: '"artificial intelligence"', forms: 10-K, from: "2026-01-01", to: "2026-01-31"}
-  price: {value: '1', currency: credit, per: 1, unit: call}
-  provenance: {source: observed, source_url: 'https://crawlora.net/docs/rate-limits', checked: '2026-12-31', confidence: verified}
-  bill: {miss: charged}
-  miss: {when: {path: response.data.hits, op: empty}}
-  docs_url: https://crawlora.net/docs/sec-edgar/sec-full-text-search
 - id: crawlora.health.trials.search
   added: '2026-12-31'
   capability: health.trials.search
@@ -561,3 +538,1003 @@ endpoints:
   bill: {miss: charged}
   miss: {when: {path: response.data.studies, op: empty}}
   docs_url: https://crawlora.net/docs/clinicaltrials-gov/clinicaltrials-studies
+- id: crawlora.sports.ultimate_team.cards.list
+  added: '2026-12-31'
+  capability: sports.ultimate_team.cards.list
+  scope: any_account
+  people_data: false
+  method: GET
+  path: /futgg/fc27/players
+  name: "EA FC 27 player cards (FUT.GG)"
+  summary: "Find EA SPORTS FC 27 Ultimate Team player cards by name, rating, price, position and skill, with card stats and the current market price"
+  input:
+    queryParams:
+      name: {type: string, required: false, note: "player name", example: "mbappe"}
+      overall__gte: {type: integer, required: false, note: "lowest overall rating", example: 88}
+      overall__lte: {type: integer, required: false, note: "highest overall rating", example: 92}
+      price__gte: {type: integer, required: false, note: "lowest console price in coins", example: 10000}
+      price__lte: {type: integer, required: false, note: "highest console price in coins", example: 500000}
+      positions: {type: array, required: false, items: {type: integer}, note: "position codes: 0 GK, 3 RB, 5 CB, 7 LB, 10 CDM, 12 RM, 14 CM, 16 LM, 18 CAM, 23 RW, 25 ST, 27 LW", example: [25]}
+      skill_moves: {type: array, required: false, items: {type: integer}, note: "star ratings 1 to 5", example: [5]}
+      weak_foot: {type: array, required: false, items: {type: integer}, note: "star ratings 1 to 5", example: [4]}
+      page: {type: integer, required: false, example: 1}
+      count: {type: integer, required: false, note: "cards in one answer, 1 to 100", example: 20}
+    queryArrayEncoding: comma
+  test_request:
+    queryParams: {"name": "mbappe", "count": 2}
+  price: {value: '1', currency: credit, per: 1, unit: call, note: "an empty result is billed"}
+  provenance: {source: observed, source_url: 'https://crawlora.net/docs/rate-limits', checked: '2026-12-31', confidence: verified}
+  bill: {miss: charged}
+  miss: {when: {path: response.data.data, op: empty}}
+  docs_url: https://crawlora.net/docs/futgg/futgg-fc27-players
+- id: crawlora.sports.ultimate_team.cards.detail
+  added: '2026-12-31'
+  capability: sports.ultimate_team.cards.detail
+  scope: any_account
+  people_data: false
+  method: GET
+  path: /futgg/fc27/definitions
+  name: "EA FC 27 cards by id (FUT.GG)"
+  summary: "Get up to 100 EA SPORTS FC 27 Ultimate Team cards by EA item id, with stats, positions, play styles, club, league and nation"
+  input:
+    queryParams:
+      ids: {type: string, required: true, note: "EA item ids, comma-separated, up to 100; the eaId of a card from crawlora.sports.ultimate_team.cards.list", example: "231747"}
+  test_request:
+    queryParams: {"ids": "231747"}
+  price: {value: '1', currency: credit, per: 1, unit: call, note: "an empty result is billed"}
+  provenance: {source: observed, source_url: 'https://crawlora.net/docs/rate-limits', checked: '2026-12-31', confidence: verified}
+  bill: {miss: charged}
+  miss: {when: {path: response.data.data, op: empty}}
+  docs_url: https://crawlora.net/docs/futgg/futgg-fc27-definitions
+- id: crawlora.sports.esports.matches.list
+  added: '2026-12-31'
+  capability: sports.esports.matches.list
+  scope: any_account
+  people_data: false
+  method: GET
+  path: /bo3/match-history
+  name: "Esports matches (BO3.gg)"
+  summary: "List esports matches from BO3.gg by game, tournament tier, status and date: teams, scores, tournament, start time and map results"
+  input:
+    queryParams:
+      game: {type: string, required: false, enum: ["cs2", "valorant", "lol", "dota2", "r6siege", "mlbb"], note: "defaults to cs2", example: "cs2"}
+      status: {type: string, required: false, enum: ["finished", "defwin", "upcoming", "current", "canceled", "postponed"], note: "defaults to finished and default-win matches", example: "finished"}
+      tier: {type: string, required: false, enum: ["s", "a", "b", "c", "d"], note: "tournament tier, s is the highest", example: "s"}
+      from: {type: string, required: false, note: "first day, YYYY-MM-DD, UTC", example: "2026-12-01"}
+      to: {type: string, required: false, note: "last day, YYYY-MM-DD, UTC", example: "2026-12-28"}
+      sort: {type: string, required: false, enum: ["newest", "oldest"], note: "defaults to newest", example: "newest"}
+      offset: {type: integer, required: false, example: 0}
+      limit: {type: integer, required: false, note: "1 to 100, default 20", example: 20}
+  test_request:
+    queryParams: {"game": "cs2", "tier": "s", "limit": 2}
+  price: {value: '1', currency: credit, per: 1, unit: call, note: "an empty result is billed"}
+  provenance: {source: observed, source_url: 'https://crawlora.net/docs/rate-limits', checked: '2026-12-31', confidence: verified}
+  bill: {miss: charged}
+  miss: {when: {path: response.data.matches, op: empty}}
+  docs_url: https://crawlora.net/docs/bo3/bo3-match-history
+- id: crawlora.sports.esports.match.maps
+  added: '2026-12-31'
+  capability: sports.esports.match.maps
+  scope: any_account
+  method: GET
+  path: /bo3/match-games
+  name: "Esports match, round by round (BO3.gg)"
+  summary: "Get the maps of one esports match from BO3.gg, with the score per half and the winner, end reason and duration of every round"
+  input:
+    queryParams:
+      match_id: {type: integer, required: true, note: "the id of a match from crawlora.sports.esports.matches.list", example: 134472}
+  test_request:
+    queryParams: {"match_id": 134472}
+  price: {value: '1', currency: credit, per: 1, unit: call, note: "an empty result is billed"}
+  provenance: {source: observed, source_url: 'https://crawlora.net/docs/rate-limits', checked: '2026-12-31', confidence: verified}
+  bill: {miss: charged}
+  miss: {when: {path: response.data.games, op: empty}}
+  docs_url: https://crawlora.net/docs/bo3/bo3-match-games
+- id: crawlora.sports.match.detail
+  added: '2026-12-31'
+  capability: sports.match.detail
+  scope: any_account
+  method: GET
+  path: /sofascore/event
+  name: "Match detail (SofaScore)"
+  summary: "Get one match from SofaScore: teams, scores by period, status, start time, tournament, venue, referee and attendance"
+  input:
+    queryParams:
+      id: {type: string, required: true, note: "a match id from crawlora.sports.matches.list", example: "14025013"}
+  test_request:
+    queryParams: {"id": "14025013"}
+  price: {value: '1', currency: credit, per: 1, unit: call}
+  provenance: {source: observed, source_url: 'https://crawlora.net/docs/rate-limits', checked: '2026-12-31', confidence: verified}
+  miss: {status: [404], means: "no such match"}
+  docs_url: https://crawlora.net/docs/sofascore/sofascore-event
+- id: crawlora.sports.match.lineups
+  added: '2026-12-31'
+  capability: sports.match.lineups
+  scope: any_account
+  method: GET
+  path: /sofascore/event-lineups
+  name: "Match lineups (SofaScore)"
+  summary: "Get both sides' starting players, substitutes and formation for one match from SofaScore, with each player's match statistics"
+  input:
+    queryParams:
+      id: {type: string, required: true, note: "a match id from crawlora.sports.matches.list", example: "14025013"}
+  test_request:
+    queryParams: {"id": "14025013"}
+  price: {value: '2', currency: credit, per: 1, unit: call}
+  provenance: {source: observed, source_url: 'https://crawlora.net/docs/rate-limits', checked: '2026-12-31', confidence: verified}
+  miss: {status: [404], means: "SofaScore has no lineups for this match"}
+  docs_url: https://crawlora.net/docs/sofascore/sofascore-event-lineups
+- id: crawlora.sports.match.incidents
+  added: '2026-12-31'
+  capability: sports.match.incidents
+  scope: any_account
+  method: GET
+  path: /sofascore/event-incidents
+  name: "Match timeline (SofaScore)"
+  summary: "Get one match's goals, cards, substitutions and period breaks from SofaScore, in time order with the running score"
+  note: "The list is empty before kick-off."
+  input:
+    queryParams:
+      id: {type: string, required: true, note: "a match id from crawlora.sports.matches.list", example: "14025013"}
+  test_request:
+    queryParams: {"id": "14025013"}
+  price: {value: '1', currency: credit, per: 1, unit: call}
+  provenance: {source: observed, source_url: 'https://crawlora.net/docs/rate-limits', checked: '2026-12-31', confidence: verified}
+  miss: {status: [404], means: "no such match"}
+  docs_url: https://crawlora.net/docs/sofascore/sofascore-event-incidents
+- id: crawlora.collectibles.search.snkrdunk
+  added: '2026-12-31'
+  capability: collectibles.search.products
+  scope: any_account
+  method: GET
+  path: /snkrdunk/search
+  name: "Search SNKRDUNK"
+  summary: "Search trading cards, sneakers and streetwear on the Japanese marketplace SNKRDUNK, with price, condition and link"
+  input:
+    queryParams:
+      q: {type: string, required: false, note: "English or Japanese", example: "charizard"}
+      stock: {type: string, required: false, enum: ["any", "in_stock"], note: "defaults to any", example: "in_stock"}
+      sort: {type: string, required: false, enum: ["default", "conversion", "registered_at", "launched_at", "favorite_count"], example: "favorite_count"}
+      conditions: {type: string, required: false, note: "comma-separated condition keys", example: "like_new"}
+      page: {type: integer, required: false, example: 1}
+      per_page: {type: integer, required: false, note: "1 to 100, default 20", example: 20}
+  test_request:
+    queryParams: {"q": "charizard", "per_page": 2}
+  price: {value: '1', currency: credit, per: 1, unit: call, note: "an empty result is billed"}
+  provenance: {source: observed, source_url: 'https://crawlora.net/docs/rate-limits', checked: '2026-12-31', confidence: verified}
+  bill: {miss: charged}
+  miss: {when: {path: response.data.products, op: empty}}
+  docs_url: https://crawlora.net/docs/snkrdunk/snkrdunk-search
+- id: crawlora.collectibles.card.sales.snkrdunk
+  added: '2026-12-31'
+  capability: collectibles.card.sales
+  scope: any_account
+  method: GET
+  path: /snkrdunk/product/sales-history
+  name: "SNKRDUNK sales history"
+  summary: "List completed sales of one trading card, sneaker or streetwear item on SNKRDUNK, in JPY with date, size and condition"
+  input:
+    queryParams:
+      code: {type: string, required: true, note: "a product_code from crawlora.collectibles.search.snkrdunk, or a sneaker style code", example: "DH3227-105"}
+      condition: {type: string, required: false, enum: ["like_new", "minor_scratches", "moderate_scratches", "significant_damage", "psa_10", "psa_9", "psa_8_below", "bgs_10_black", "bgs_10_gold", "bgs_9_5", "bgs_9_below", "ars_10_plus", "ars_10", "ars_9", "ars_8_below", "other_grading_company", "new_unused", "general_not_worn", "general_nearly_unused", "general_no_noticeable_scratches_or_stains", "general_slightly_scratched_or_stains", "general_some_scratches_and_stains", "general_poor_overall_condition"], example: "psa_10"}
+      page: {type: integer, required: false, note: "sneakers have page 1 only", example: 1}
+      per_page: {type: integer, required: false, note: "1 to 100, default 20; up to 20 for sneakers", example: 20}
+  test_request:
+    queryParams: {"code": "DH3227-105", "per_page": 2}
+  price: {value: '1', currency: credit, per: 1, unit: call}
+  provenance: {source: observed, source_url: 'https://crawlora.net/docs/rate-limits', checked: '2026-12-31', confidence: verified}
+  miss: {status: [404], means: "no such product"}
+  docs_url: https://crawlora.net/docs/snkrdunk/snkrdunk-sales-history
+- id: crawlora.collectibles.sales.list.alt
+  added: '2026-12-31'
+  capability: collectibles.sales.list
+  scope: any_account
+  method: GET
+  path: /alt/sold-listings
+  name: "Card sales across auction houses (Alt)"
+  summary: "Find the last 90 days of trading-card sales on eBay, Fanatics Collect, Goldin, Heritage and other marketplaces through Alt, with price, grade, grading population and date"
+  input:
+    queryParams:
+      q: {type: string, required: false, note: "player, character, set or card", example: "charizard"}
+      category: {type: string, required: false, enum: ["BASEBALL_CARDS", "POKEMON_CARDS", "FOOTBALL_CARDS", "BASKETBALL_CARDS", "POP-CULTURE_CARDS", "HOCKEY_CARDS", "SOCCER_CARDS", "ONE_PIECE_CARDS", "OTHER_CARDS", "TCG_CARDS", "COMBAT_SPORTS_CARDS", "RACING_CARDS", "MAGIC_CARDS", "YUGIOH_CARDS", "GOLF_CARDS", "TENNIS_CARDS"], example: "POKEMON_CARDS"}
+      auction_house: {type: string, required: false, enum: ["eBay", "Fanatics Collect", "Alt", "Pristine Auction", "Goldin", "CardHobby", "Memory Lane", "Heritage", "MySlabs", "Veriswap"], note: "comma-separated", example: "eBay"}
+      grading_company: {type: string, required: false, enum: ["PSA", "CGC", "BGS", "CSG", "SGC", "PSA/DNA", "BVG", "BCCG", "Factory Sealed", "BAS", "AUTHENTIC", "TAG", "RELABEL", "RECASE", "JSA/BVG", "REVIEW", "INTERNAL", "NEW/", "BULK", "OTHERS", "UNGRADED", "Raw", "MBA"], note: "comma-separated", example: "PSA"}
+      grade: {type: string, required: false, enum: ["1", "1.5", "2", "2.5", "3", "3.5", "4", "4.5", "5", "5.5", "6", "6.5", "7", "7.5", "8", "8.5", "9", "9.5", "10", "Auth", "PRI", "BL"], note: "comma-separated", example: "10"}
+      card_number: {type: string, required: false, example: "4"}
+      sold_from: {type: string, required: false, note: "YYYY-MM-DD, UTC", example: "2026-12-01"}
+      sold_to: {type: string, required: false, note: "YYYY-MM-DD, UTC", example: "2026-12-28"}
+      price_min: {type: number, required: false, note: "US dollars", example: 100}
+      price_max: {type: number, required: false, note: "US dollars", example: 5000}
+      sort: {type: string, required: false, enum: ["recommended", "sold_date_desc", "sold_date_asc", "added_desc", "added_asc", "price_desc", "price_asc", "pop_desc", "pop_asc", "year_desc", "year_asc"], note: "defaults to recommended", example: "sold_date_desc"}
+      page: {type: integer, required: false, example: 1}
+      per_page: {type: integer, required: false, note: "1 to 250, default 24", example: 24}
+  test_request:
+    queryParams: {"q": "charizard", "per_page": 2}
+  price: {value: '2', currency: credit, per: 1, unit: call, note: "an empty result is billed"}
+  provenance: {source: observed, source_url: 'https://crawlora.net/docs/rate-limits', checked: '2026-12-31', confidence: verified}
+  bill: {miss: charged}
+  miss: {when: {path: response.data.results, op: empty}}
+  docs_url: https://crawlora.net/docs/alt/alt-sold-listings
+- id: crawlora.collectibles.search.fanatics
+  added: '2026-12-31'
+  capability: collectibles.search.cards
+  scope: any_account
+  method: GET
+  path: /fanaticscollect/search
+  name: "Search Fanatics Collect"
+  summary: "Search Fanatics Collect auctions and fixed-price listings for sports and trading cards, with current price or bid, grade and lot"
+  input:
+    queryParams:
+      q: {type: string, required: false, note: "title, player, brand or set", example: "charizard"}
+      marketplace: {type: string, required: false, enum: ["WEEKLY", "PREMIER", "FIXED"], note: "leave out for all three", example: "WEEKLY"}
+      category_parent: {type: string, required: false, enum: ["Sports Cards", "Trading Card Games", "Other", "Video Games", "Comics"], example: "Trading Card Games"}
+      grading_service: {type: string, required: false, enum: ["Ungraded", "CGC", "PSA", "BGS", "SGC", "Other Approved", "PSA/DNA", "CSG", "MBA", "PSA_DNA", "BVG", "OTHER_APPROVED", "BCCG", "WATA", "GAI", "VGA", "CBCS", "UDA", "CAC", "KSA", "PCGS"], example: "PSA"}
+      status: {type: string, required: false, enum: ["LIVE", "SOLD", "ALL"], note: "defaults to LIVE", example: "LIVE"}
+      min_price: {type: number, required: false, note: "US dollars", example: 50}
+      max_price: {type: number, required: false, note: "US dollars", example: 500}
+      min_grade: {type: number, required: false, example: 9}
+      max_grade: {type: number, required: false, example: 10}
+      sort: {type: string, required: false, enum: ["recommended", "recently_added", "best_deals", "lot_number", "lowest_price", "highest_price", "best_value", "earliest_year", "latest_year", "earliest_sale_date", "latest_sale_date"], note: "defaults to best_value", example: "lowest_price"}
+      page: {type: integer, required: false, example: 1}
+      per_page: {type: integer, required: false, note: "1 to 100, default 24", example: 24}
+  test_request:
+    queryParams: {"q": "charizard", "per_page": 2}
+  price: {value: '1', currency: credit, per: 1, unit: call, note: "an empty result is billed"}
+  provenance: {source: observed, source_url: 'https://crawlora.net/docs/rate-limits', checked: '2026-12-31', confidence: verified}
+  bill: {miss: charged}
+  miss: {when: {path: response.data.results, op: empty}}
+  docs_url: https://crawlora.net/docs/fanatics-collect/fanaticscollect-search
+- id: crawlora.collectibles.sales.list.fanatics
+  added: '2026-12-31'
+  capability: collectibles.sales.list
+  scope: any_account
+  method: GET
+  path: /fanaticscollect/sold-items
+  name: "Fanatics Collect sales"
+  summary: "Find Fanatics Collect's completed sales by title, category, grade, year and price, with the price paid and the sale date"
+  input:
+    queryParams:
+      title: {type: string, required: false, note: "words in the item title", example: "charizard"}
+      category: {type: string, required: false, enum: ["Trading Cards", "Baseball", "Basketball", "Football", "Hockey", "Golf", "Boxing & MMA", "Soccer", "Tennis", "Racing", "Misc Sports", "Non-Sport", "Yu-Gi-Oh!", "Magic The Gathering", "Pokémon", "Collectible Card Games", "Miscellaneous", "Memorabilia", "Photos", "Comics", "Tickets", "Coins", "Video Games"], example: "Pokémon"}
+      grading_service: {type: string, required: false, enum: ["PSA", "SGC", "BGS", "BVG", "BCCG", "CGC", "CSG", "ungraded"], example: "PSA"}
+      min_year: {type: integer, required: false, example: 1999}
+      max_year: {type: integer, required: false, example: 2003}
+      min_price: {type: number, required: false, note: "US dollars", example: 50}
+      max_price: {type: number, required: false, note: "US dollars", example: 500}
+      sort: {type: string, required: false, enum: ["sold_date_desc", "highest_price", "lowest_price"], note: "defaults to sold_date_desc", example: "sold_date_desc"}
+      page: {type: integer, required: false, example: 1}
+      per_page: {type: integer, required: false, note: "1 to 50, default 20", example: 20}
+  test_request:
+    queryParams: {"title": "charizard", "per_page": 2}
+  price: {value: '3', currency: credit, per: 1, unit: call}
+  provenance: {source: observed, source_url: 'https://crawlora.net/docs/rate-limits', checked: '2026-12-31', confidence: verified}
+  docs_url: https://crawlora.net/docs/fanatics-collect/fanaticscollect-sold-items
+- id: crawlora.collectibles.card.population
+  added: '2026-12-31'
+  capability: collectibles.card.population
+  scope: any_account
+  method: GET
+  path: /psa/cardfacts/population
+  name: "PSA population report"
+  summary: "Get how many copies of a card PSA has graded, grade by grade, with half grades, qualified grades and the total"
+  input:
+    queryParams:
+      id: {type: string, required: true, note: "PSA CardFacts card id, the last number in a psacard.com/cardfacts card URL", example: "48881"}
+  test_request:
+    queryParams: {"id": "48881"}
+  price: {value: '3', currency: credit, per: 1, unit: call, note: "an empty result is billed"}
+  provenance: {source: observed, source_url: 'https://crawlora.net/docs/rate-limits', checked: '2026-12-31', confidence: verified}
+  bill: {miss: charged}
+  miss: {when: {path: response.data.records, op: empty}}
+  docs_url: https://crawlora.net/docs/psa/psa-cardfacts-population
+- id: crawlora.ebay.search.products
+  added: '2026-12-31'
+  capability: ebay.search.products
+  scope: any_account
+  method: POST
+  path: /ebay/search
+  name: "Search eBay"
+  summary: "Search active eBay listings by keyword, with price, condition, location, shipping, bids and how many were sold"
+  note: "With no match eBay lists similar items instead: total is 0."
+  input:
+    bodyType: json
+    body:
+      keyword: {type: string, required: true, example: "iphone 15"}
+      page: {type: integer, required: false, example: 1}
+      limit: {type: integer, required: false, enum: [60, 120, 240], note: "defaults to 60", example: 60}
+  test_request:
+    bodyType: json
+    body: {"keyword": "iphone 15", "limit": 60}
+  price: {value: '3', currency: credit, per: 1, unit: call, note: "an empty result is billed"}
+  provenance: {source: observed, source_url: 'https://crawlora.net/docs/rate-limits', checked: '2026-12-31', confidence: verified}
+  bill: {miss: charged}
+  miss: {when: {path: response.data.total, op: equals, value: 0}}
+  docs_url: https://crawlora.net/docs/ebay/ebay-search
+- id: crawlora.ebay.product.detail
+  added: '2026-12-31'
+  capability: ebay.product.detail
+  scope: any_account
+  method: GET
+  path: /ebay/item/{item_id}
+  name: "eBay item"
+  summary: "Get one eBay listing: title, price, condition, availability, specifics, description, shipping, images and the seller's store and feedback"
+  input:
+    pathParams:
+      item_id: {type: string, required: true, note: "an item_id from crawlora.ebay.search.products, or the number in an ebay.com/itm URL", example: "257300993690"}
+  test_request:
+    pathParams: {"item_id": "257300993690"}
+  price: {value: '5', currency: credit, per: 1, unit: call}
+  provenance: {source: observed, source_url: 'https://crawlora.net/docs/rate-limits', checked: '2026-12-31', confidence: verified}
+  miss: {status: [404], means: "no such listing"}
+  docs_url: https://crawlora.net/docs/ebay/ebay-item
+- id: crawlora.shein.search.products
+  added: '2026-12-31'
+  capability: shein.search.products
+  scope: any_account
+  method: POST
+  path: /shein/products/search
+  name: "Search SHEIN"
+  summary: "Search SHEIN products by keyword in 90+ storefront countries, with sale and retail price, rating, reviews and stock flags"
+  note: "A 429 is free: SHEIN is limiting searches, so wait before the next one."
+  input:
+    queryParams:
+      keyword: {type: string, required: true, example: "dress"}
+      country: {type: string, required: false, note: "two-letter storefront country", example: "US"}
+      page: {type: integer, required: false, example: 1}
+      page_size: {type: integer, required: false, note: "1 to 20, default 20", example: 20}
+  test_request:
+    queryParams: {"keyword": "dress", "page_size": 2}
+  price: {value: '10', currency: credit, per: 1, unit: call, note: "an empty result is billed"}
+  provenance: {source: observed, source_url: 'https://crawlora.net/docs/rate-limits', checked: '2026-12-31', confidence: verified}
+  bill: {miss: charged}
+  miss: {when: {path: response.data.products, op: empty}}
+  docs_url: https://crawlora.net/docs/shein/shein-products-search
+- id: crawlora.sports.matches.list.fotmob
+  added: '2026-12-31'
+  capability: sports.matches.list
+  scope: any_account
+  people_data: false
+  method: GET
+  path: /fotmob/matches
+  name: "Football matches on a date (FotMob)"
+  summary: "List a day's football matches in every league FotMob covers, with teams, scores, status and kick-off time"
+  input:
+    queryParams:
+      date: {type: string, required: true, note: "YYYYMMDD", example: "20261230"}
+      timezone: {type: string, required: false, note: "IANA name, default UTC", example: "Europe/London"}
+      ongoing: {type: boolean, required: false, note: "only matches in play", example: true}
+  test_request:
+    queryParams: {"date": "20261230"}
+  price: {value: '1', currency: credit, per: 1, unit: call, note: "an empty result is billed"}
+  provenance: {source: observed, source_url: 'https://crawlora.net/docs/rate-limits', checked: '2026-12-31', confidence: verified}
+  bill: {miss: charged}
+  miss: {when: {path: response.data.data.leagues, op: empty}}
+  docs_url: https://crawlora.net/docs/fotmob/fotmob-matches
+- id: crawlora.sports.match.detail.fotmob
+  added: '2026-12-31'
+  capability: sports.match.detail
+  scope: any_account
+  method: GET
+  path: /fotmob/match
+  name: "Football match facts (FotMob)"
+  summary: "Get one football match from FotMob: score, shot map, momentum, statistics by period, lineups, head-to-head, venue and referee"
+  input:
+    queryParams:
+      id: {type: string, required: true, note: "a match id from crawlora.sports.matches.list.fotmob", example: "5795586"}
+  test_request:
+    queryParams: {"id": "5795586"}
+  price: {value: '3', currency: credit, per: 1, unit: call}
+  provenance: {source: observed, source_url: 'https://crawlora.net/docs/rate-limits', checked: '2026-12-31', confidence: verified}
+  miss: {status: [404], means: "no such match"}
+  docs_url: https://crawlora.net/docs/fotmob/fotmob-match
+- id: crawlora.economics.housing.search
+  added: '2026-12-31'
+  capability: economics.housing.search
+  scope: any_account
+  method: GET
+  path: /datasets/housing-markets/search
+  name: "US housing market data"
+  summary: "Search monthly housing-market figures for US metros, counties, cities and zip codes since 2012: sale and list price, inventory, days on market, and price against income"
+  input:
+    queryParams:
+      q: {type: string, required: false, note: "region or city name", example: "Austin"}
+      region_type: {type: string, required: false, enum: ["national", "metro", "county", "city", "zip"], example: "metro"}
+      state_code: {type: string, required: false, note: "two letters", example: "TX"}
+      zip_code: {type: string, required: false, example: "78701"}
+      property_type: {type: string, required: false, note: "All Residential, Single Family Residential, Condo/Co-op, Townhouse or Multi-Family (2-4 Unit)", example: "All Residential"}
+      period: {type: string, required: false, note: "month start, YYYY-MM-DD", example: "2026-10-01"}
+      latest: {type: boolean, required: false, note: "only the newest month of each region", example: true}
+      max_median_sale_price: {type: number, required: false, note: "US dollars", example: 500000}
+      max_price_to_income: {type: number, required: false, example: 4}
+      sort: {type: string, required: false, enum: ["relevance", "price_desc", "price_asc", "list_price_desc", "list_price_asc", "price_to_income_desc", "price_to_income_asc", "salary_to_buy_desc", "salary_to_buy_asc", "dom_asc", "dom_desc", "inventory_desc", "homes_sold_desc", "period_desc"], example: "price_asc"}
+      page: {type: integer, required: false, note: "page times page_size is at most 10,000", example: 1}
+      page_size: {type: integer, required: false, min: 2, max: 100, default: 20, note: "records in one answer", example: 20}
+  test_request:
+    queryParams: {"q": "Austin", "region_type": "metro", "latest": true, "page_size": 2}
+  price: {value: '1', currency: credit, per: 1, unit: result, note: "at least 2 credits a call, also for an empty result"}
+  reserve: {rows: {param: query.page_size, default: {value: 20, source: docs}, max: 100}}
+  provenance: {source: observed, source_url: 'https://crawlora.net/docs/rate-limits', checked: '2026-12-31', confidence: verified}
+  bill: {miss: charged}
+  miss: {when: {path: response.data.items, op: empty}}
+  docs_url: https://crawlora.net/docs/datasets/datasets-housing-markets-search
+- id: crawlora.companies.visa_sponsors.search
+  added: '2026-12-31'
+  capability: companies.visa_sponsors.search
+  scope: any_account
+  method: GET
+  path: /datasets/h1b-sponsors/search
+  name: "US work-visa sponsors"
+  summary: "Search US employers by their H-1B, H-1B1 and E-3 filings: filed, certified and denied counts, occupations, work locations and offered pay, from Department of Labor files"
+  input:
+    queryParams:
+      q: {type: string, required: false, note: "words in the employer's name", example: "google"}
+      visa_class: {type: string, required: false, enum: ["H-1B", "H-1B1 Chile", "H-1B1 Singapore", "E-3 Australian"], example: "H-1B"}
+      state: {type: string, required: false, note: "two-letter work location", example: "CA"}
+      city: {type: string, required: false, note: "needs state", example: "San Jose"}
+      occupation: {type: string, required: false, note: "exact title", example: "Data Scientists"}
+      min_median_wage: {type: integer, required: false, note: "US dollars a year", example: 150000}
+      min_filings: {type: integer, required: false, example: 10}
+      sponsors_visa: {type: boolean, required: false, note: "true for at least one certified application", example: true}
+      sort: {type: string, required: false, enum: ["filings_desc", "certified_desc", "denied_desc", "active_desc", "median_wage_desc", "company_asc"], note: "defaults to filings_desc", example: "median_wage_desc"}
+      page: {type: integer, required: false, note: "page times page_size is at most 10,000", example: 1}
+      page_size: {type: integer, required: false, min: 2, max: 100, default: 20, note: "records in one answer", example: 20}
+  test_request:
+    queryParams: {"q": "google", "page_size": 2}
+  price: {value: '1', currency: credit, per: 1, unit: result, note: "at least 2 credits a call, also for an empty result"}
+  reserve: {rows: {param: query.page_size, default: {value: 20, source: docs}, max: 100}}
+  provenance: {source: observed, source_url: 'https://crawlora.net/docs/rate-limits', checked: '2026-12-31', confidence: verified}
+  bill: {miss: charged}
+  miss: {when: {path: response.data.items, op: empty}}
+  docs_url: https://crawlora.net/docs/datasets/datasets-h1b-sponsors-search
+- id: crawlora.stocks.congress-trades.list
+  added: '2026-12-31'
+  capability: stocks.congress-trades.list
+  scope: any_account
+  # Members' public disclosures; no contact data.
+  people_data: false
+  method: GET
+  path: /datasets/congress-transactions/search
+  name: "US senators' trades"
+  summary: "List the trades US senators disclosed: filer, ticker, asset, owner, buy or sale, date and amount range"
+  note: "Senate filings only. Rows are as reported and are not merged."
+  input:
+    queryParams:
+      ticker: {type: string, required: false, example: "AAPL"}
+      filer: {type: string, required: false, note: "start of the filer's name", example: "Tuberville"}
+      q: {type: string, required: false, note: "asset or filer name", example: "Apple"}
+      transaction_type: {type: string, required: false, enum: ["purchase", "sale", "exchange", "unknown"], example: "purchase"}
+      owner: {type: string, required: false, enum: ["self", "spouse", "child", "joint"], example: "self"}
+      transaction_from: {type: string, required: false, note: "YYYY-MM-DD", example: "2026-01-01"}
+      transaction_to: {type: string, required: false, note: "YYYY-MM-DD", example: "2026-12-28"}
+      amount_min: {type: integer, required: false, note: "US dollars", example: 50000}
+      sort: {type: string, required: false, enum: ["transaction_date_desc", "transaction_date_asc", "filed_date_desc", "filed_date_asc", "amount_min_desc", "amount_max_desc", "filer_name_asc"], note: "defaults to transaction_date_desc", example: "filed_date_desc"}
+      cursor: {type: string, required: false, note: "next_cursor of the previous answer, with the same filters", example: "eyJ2IjoxfQ"}
+      page_size: {type: integer, required: false, min: 2, max: 100, default: 20, note: "records in one answer", example: 20}
+  test_request:
+    queryParams: {"ticker": "AAPL", "page_size": 2}
+  price: {value: '1', currency: credit, per: 1, unit: result, note: "at least 2 credits a call, also for an empty result"}
+  reserve: {rows: {param: query.page_size, default: {value: 20, source: docs}, max: 100}}
+  provenance: {source: observed, source_url: 'https://crawlora.net/docs/rate-limits', checked: '2026-12-31', confidence: verified}
+  bill: {miss: charged}
+  miss: {when: {path: response.data.items, op: empty}}
+  docs_url: https://crawlora.net/docs/datasets/datasets-congress-transactions-search
+- id: crawlora.vehicles.listings.search
+  added: '2026-12-31'
+  capability: vehicles.listings.search
+  scope: any_account
+  method: GET
+  path: /datasets/vehicle-listings/search
+  name: "Used-car listings"
+  summary: "Search used-car listings from CarMax, Autotrader and Cars.com by make, model, year, price and mileage, with VIN, seller, location and link"
+  input:
+    queryParams:
+      make: {type: string, required: false, example: "Honda"}
+      model: {type: string, required: false, example: "Civic"}
+      trim: {type: string, required: false, example: "EX"}
+      q: {type: string, required: false, note: "make, model or trim words", example: "civic hatchback"}
+      source: {type: string, required: false, enum: ["carmax", "autotrader", "carsdotcom"], example: "carmax"}
+      state: {type: string, required: false, note: "two letters", example: "CA"}
+      fuel_type: {type: string, required: false, example: "Hybrid"}
+      body_style: {type: string, required: false, example: "Sedan"}
+      vin: {type: string, required: false, note: "exact VIN", example: "19XFL2H88RE000000"}
+      min_year: {type: integer, required: false, example: 2020}
+      max_year: {type: integer, required: false, example: 2024}
+      min_price: {type: number, required: false, note: "US dollars", example: 10000}
+      max_price: {type: number, required: false, note: "US dollars", example: 25000}
+      max_mileage: {type: integer, required: false, note: "miles", example: 50000}
+      sort: {type: string, required: false, enum: ["relevance", "recently_updated", "newly_listed", "price_asc", "price_desc", "mileage_asc", "mileage_desc", "year_desc", "year_asc"], example: "price_asc"}
+      page: {type: integer, required: false, note: "page times page_size is at most 10,000", example: 1}
+      page_size: {type: integer, required: false, min: 2, max: 100, default: 20, note: "records in one answer", example: 20}
+  test_request:
+    queryParams: {"make": "Honda", "model": "Civic", "page_size": 2}
+  price: {value: '1', currency: credit, per: 1, unit: result, note: "at least 2 credits a call, also for an empty result"}
+  reserve: {rows: {param: query.page_size, default: {value: 20, source: docs}, max: 100}}
+  provenance: {source: observed, source_url: 'https://crawlora.net/docs/rate-limits', checked: '2026-12-31', confidence: verified}
+  bill: {miss: charged}
+  miss: {when: {path: response.data.items, op: empty}}
+  docs_url: https://crawlora.net/docs/datasets/datasets-vehicle-listings-search
+- id: crawlora.app-store.charts.list
+  added: '2026-12-31'
+  capability: app-store.charts.list
+  scope: any_account
+  method: GET
+  path: /datasets/apps-charts/search
+  name: "App store top charts"
+  summary: "List the daily top free, paid and grossing charts of the App Store and Google Play, by country and category, with past days"
+  input:
+    queryParams:
+      store: {type: string, required: false, enum: ["ios", "android"], example: "ios"}
+      chart_type: {type: string, required: false, enum: ["top_free", "top_paid", "top_grossing", "new"], example: "top_free"}
+      country: {type: string, required: false, example: "us"}
+      category: {type: string, required: false, note: "store category; leave out with overall", example: "Games"}
+      overall: {type: boolean, required: false, note: "true for the all-category chart", example: true}
+      date: {type: string, required: false, note: "YYYY-MM-DD, defaults to the latest day", example: "2026-12-28"}
+      app_id: {type: string, required: false, note: "one app's ranks: iOS track id or Android package", example: "324684580"}
+      q: {type: string, required: false, note: "app title or developer", example: "spotify"}
+      sort: {type: string, required: false, enum: ["rank", "rank_desc", "date_desc"], note: "date_desc with app_id gives its rank history", example: "rank"}
+      page: {type: integer, required: false, note: "page times page_size is at most 10,000", example: 1}
+      page_size: {type: integer, required: false, min: 2, max: 100, default: 20, note: "records in one answer", example: 20}
+  test_request:
+    queryParams: {"store": "ios", "chart_type": "top_free", "country": "us", "overall": true, "page_size": 2}
+  price: {value: '1', currency: credit, per: 1, unit: result, note: "at least 2 credits a call, also for an empty result"}
+  reserve: {rows: {param: query.page_size, default: {value: 20, source: docs}, max: 100}}
+  provenance: {source: observed, source_url: 'https://crawlora.net/docs/rate-limits', checked: '2026-12-31', confidence: verified}
+  bill: {miss: charged}
+  miss: {when: {path: response.data.items, op: empty}}
+  docs_url: https://crawlora.net/docs/datasets/datasets-apps-charts-search
+- id: crawlora.companies.tech_stack.users
+  added: '2026-12-31'
+  capability: companies.tech_stack.users
+  scope: any_account
+  people_data: false
+  method: GET
+  path: /datasets/techstack/search
+  name: "Sites by technology"
+  summary: "Find websites that use given technologies, with each site's full technology list, rank, CMS, e-commerce platform, CDN and social links"
+  input:
+    queryParams:
+      technology: {type: array, required: false, items: {type: string}, note: "exact names; a site must use all of them", example: ["Shopify"]}
+      any_of: {type: array, required: false, items: {type: string}, note: "exact names; a site must use at least one", example: ["Klaviyo"]}
+      not: {type: array, required: false, items: {type: string}, note: "exact names a site must not use", example: ["Google Analytics"]}
+      category: {type: string, required: false, example: "Ecommerce"}
+      cms: {type: string, required: false, example: "WordPress"}
+      ecommerce: {type: string, required: false, example: "Shopify"}
+      tld: {type: string, required: false, example: "com"}
+      q: {type: string, required: false, note: "part of the domain", example: "shop"}
+      is_infrastructure: {type: boolean, required: false, note: "false leaves out CDN, DNS and cloud hostnames", example: false}
+      sort: {type: string, required: false, enum: ["relevance", "rank_asc", "tech_count_desc", "domain_asc", "crawled_desc"], example: "rank_asc"}
+      page: {type: integer, required: false, note: "page times page_size is at most 10,000", example: 1}
+      page_size: {type: integer, required: false, min: 2, max: 100, default: 20, note: "records in one answer", example: 20}
+    queryArrayEncoding: repeated
+  test_request:
+    queryParams: {"technology": ["Shopify"], "sort": "rank_asc", "page_size": 2}
+  price: {value: '1', currency: credit, per: 1, unit: result, note: "at least 2 credits a call, also for an empty result"}
+  reserve: {rows: {param: query.page_size, default: {value: 20, source: docs}, max: 100}}
+  provenance: {source: observed, source_url: 'https://crawlora.net/docs/rate-limits', checked: '2026-12-31', confidence: verified}
+  bill: {miss: charged}
+  miss: {when: {path: response.data.items, op: empty}}
+  docs_url: https://crawlora.net/docs/datasets/datasets-techstack-search
+- id: crawlora.companies.businesses.search
+  added: '2026-12-31'
+  capability: companies.businesses.search
+  scope: any_account
+  people_data: true
+  method: GET
+  path: /datasets/google-map-businesses/search
+  name: "Search Google Maps businesses"
+  summary: "Search stored Google Maps businesses by name, category and place, with address, phone, website, rating, review count and coordinates"
+  input:
+    queryParams:
+      q: {type: string, required: false, note: "name, category or address words", example: "coffee"}
+      category: {type: string, required: false, note: "exact Google Maps category", example: "Coffee shop"}
+      country: {type: string, required: false, note: "English name or code", example: "United States"}
+      state: {type: string, required: false, example: "Texas"}
+      city: {type: string, required: false, example: "Austin"}
+      min_rating: {type: number, required: false, note: "0 to 5", example: 4.5}
+      min_review_count: {type: integer, required: false, example: 100}
+      has_website: {type: boolean, required: false, example: false}
+      has_phone: {type: boolean, required: false, example: true}
+      permanently_closed: {type: boolean, required: false, note: "false leaves out closed businesses", example: false}
+      lat: {type: number, required: false, example: 30.2672}
+      lon: {type: number, required: false, example: -97.7431}
+      radius_m: {type: integer, required: false, note: "1 to 50000; needs lat and lon", example: 2000}
+      sort: {type: string, required: false, enum: ["relevance", "updated_at_desc", "rating_desc", "review_count_desc", "distance_asc"], note: "distance_asc needs lat and lon", example: "rating_desc"}
+      page: {type: integer, required: false, note: "page times page_size is at most 10,000", example: 1}
+      page_size: {type: integer, required: false, min: 2, max: 100, default: 20, note: "records in one answer", example: 20}
+  test_request:
+    queryParams: {"q": "coffee", "city": "Austin", "page_size": 2}
+  price: {value: '1', currency: credit, per: 1, unit: result, note: "at least 2 credits a call, also for an empty result"}
+  reserve: {rows: {param: query.page_size, default: {value: 20, source: docs}, max: 100}}
+  provenance: {source: observed, source_url: 'https://crawlora.net/docs/rate-limits', checked: '2026-12-31', confidence: verified}
+  bill: {miss: charged}
+  miss: {when: {path: response.data.items, op: empty}}
+  docs_url: https://crawlora.net/docs/datasets/datasets-google-map-businesses-search
+- id: crawlora.companies.jobs.search
+  added: '2026-12-31'
+  capability: companies.jobs.search
+  scope: any_account
+  method: GET
+  path: /datasets/jobs/search
+  name: "Search job postings"
+  summary: "Search open job postings collected from company career sites and job boards, with description, pay range, location, skills and apply link"
+  input:
+    queryParams:
+      q: {type: string, required: false, note: "title, company or description words", example: "data engineer"}
+      company: {type: string, required: false, example: "Stripe"}
+      country: {type: string, required: false, note: "ISO code or name", example: "US"}
+      state: {type: string, required: false, example: "California"}
+      city: {type: string, required: false, example: "San Francisco"}
+      workplace_type: {type: string, required: false, enum: ["onsite", "hybrid", "remote"], example: "remote"}
+      employment_type: {type: string, required: false, example: "Full-time"}
+      min_salary: {type: number, required: false, note: "needs salary_currency", example: 150000}
+      salary_currency: {type: string, required: false, example: "USD"}
+      first_seen_after: {type: string, required: false, note: "YYYY-MM-DD; when the posting was first collected", example: "2026-12-20"}
+      include_closed: {type: boolean, required: false, note: "defaults to false", example: false}
+      sort: {type: string, required: false, enum: ["relevance", "posted_desc", "company_asc"], example: "posted_desc"}
+      page: {type: integer, required: false, note: "page times page_size is at most 10,000", example: 1}
+      page_size: {type: integer, required: false, min: 1, max: 100, default: 20, note: "records in one answer", example: 20}
+  test_request:
+    queryParams: {"q": "data engineer", "country": "US", "page_size": 1}
+  price: {value: '1', currency: credit, per: 10, unit: result, round: up, note: "at least 1 credit a call, also for an empty result"}
+  reserve: {rows: {param: query.page_size, default: {value: 20, source: docs}, max: 100}}
+  provenance: {source: observed, source_url: 'https://crawlora.net/docs/rate-limits', checked: '2026-12-31', confidence: verified}
+  bill: {miss: charged}
+  miss: {when: {path: response.data.jobs, op: empty}}
+  docs_url: https://crawlora.net/docs/datasets/datasets-jobs-search
+- id: crawlora.stocks.insider-trades.list
+  added: '2026-12-31'
+  capability: stocks.insider-trades.list
+  scope: any_account
+  method: GET
+  path: /datasets/sec-insider-trades/search
+  name: "Insider trades (SEC)"
+  summary: "Search insider trades from SEC Forms 4 and 5 since 2006 by ticker, insider, type, role, value and date, with price, shares and filing link"
+  input:
+    queryParams:
+      ticker: {type: string, required: false, example: "AAPL"}
+      q: {type: string, required: false, note: "company or insider name", example: "Tim Cook"}
+      type: {type: string, required: false, enum: ["buy", "sell"], note: "buy is code P, sell is code S", example: "sell"}
+      role: {type: string, required: false, enum: ["director", "officer", "ten_percent_owner"], example: "officer"}
+      min_value: {type: number, required: false, note: "US dollars", example: 1000000}
+      date_from: {type: string, required: false, note: "YYYY-MM-DD", example: "2026-10-01"}
+      date_to: {type: string, required: false, note: "YYYY-MM-DD", example: "2026-12-28"}
+      planned: {type: boolean, required: false, note: "trades under a 10b5-1 plan", example: false}
+      exclude_amendments: {type: boolean, required: false, note: "set it when adding trades up", example: true}
+      sort: {type: string, required: false, enum: ["filed_desc", "date_desc", "value_desc", "value_asc", "relevance"], example: "value_desc"}
+      page: {type: integer, required: false, note: "page times page_size is at most 10,000", example: 1}
+      page_size: {type: integer, required: false, min: 2, max: 100, default: 20, note: "records in one answer", example: 20}
+  test_request:
+    queryParams: {"ticker": "AAPL", "type": "sell", "page_size": 2}
+  price: {value: '1', currency: credit, per: 1, unit: result, note: "at least 2 credits a call, also for an empty result"}
+  reserve: {rows: {param: query.page_size, default: {value: 20, source: docs}, max: 100}}
+  provenance: {source: observed, source_url: 'https://crawlora.net/docs/rate-limits', checked: '2026-12-31', confidence: verified}
+  bill: {miss: charged}
+  miss: {when: {path: response.data.items, op: empty}}
+  docs_url: https://crawlora.net/docs/datasets/datasets-sec-insider-trades-search
+- id: crawlora.companies.search.crunchbase
+  added: '2026-12-31'
+  capability: companies.search
+  scope: any_account
+  people_data: true
+  method: GET
+  path: /datasets/crunchbase-organizations/search
+  name: "Search Crunchbase organizations"
+  summary: "Search companies on Crunchbase by name, industry, place, size and last funding type, with description, website, contact details, founders and rank"
+  note: "Stored profiles; crawled_at is the day each was read."
+  input:
+    queryParams:
+      q: {type: string, required: false, note: "name or description words", example: "payments"}
+      industry: {type: string, required: false, note: "exact name", example: "Software"}
+      country: {type: string, required: false, example: "United States"}
+      state: {type: string, required: false, example: "California"}
+      city: {type: string, required: false, example: "San Francisco"}
+      number_of_employees: {type: string, required: false, enum: ["1-10", "11-50", "51-100", "101-250", "251-500", "501-1000", "1001-5000", "5001-10000", "10001+"], example: "51-100"}
+      last_funding_type: {type: string, required: false, note: "such as seed or series_a", example: "series_a"}
+      operating_status: {type: string, required: false, enum: ["Active", "Closed"], example: "Active"}
+      investor: {type: string, required: false, note: "permalink of an investor", example: "sequoia-capital"}
+      sort: {type: string, required: false, enum: ["relevance", "rank_asc", "name_asc", "recently_crawled_desc"], example: "rank_asc"}
+      page: {type: integer, required: false, note: "page times page_size is at most 10,000", example: 1}
+      page_size: {type: integer, required: false, min: 2, max: 100, default: 20, note: "records in one answer", example: 20}
+  test_request:
+    queryParams: {"q": "stripe", "page_size": 2}
+  price: {value: '1', currency: credit, per: 1, unit: result, note: "at least 2 credits a call, also for an empty result"}
+  reserve: {rows: {param: query.page_size, default: {value: 20, source: docs}, max: 100}}
+  provenance: {source: observed, source_url: 'https://crawlora.net/docs/rate-limits', checked: '2026-12-31', confidence: verified}
+  bill: {miss: charged}
+  miss: {when: {path: response.data.items, op: empty}}
+  docs_url: https://crawlora.net/docs/datasets/datasets-crunchbase-organizations-search
+- id: crawlora.crunchbase.company.profile
+  added: '2026-12-31'
+  capability: crunchbase.company.profile
+  scope: any_account
+  method: GET
+  path: /datasets/crunchbase-organizations/items/{permalink}
+  name: "Crunchbase organization"
+  summary: "Get one company's Crunchbase profile: description, website, contact details, headquarters, industries, size, last funding type, founders and rank"
+  note: "Stored profiles; crawled_at is the day each was read."
+  input:
+    pathParams:
+      permalink: {type: string, required: true, note: "the last part of a crunchbase.com/organization URL", example: "stripe"}
+  test_request:
+    pathParams: {"permalink": "stripe"}
+  price: {value: '3', currency: credit, per: 1, unit: call}
+  provenance: {source: observed, source_url: 'https://crawlora.net/docs/rate-limits', checked: '2026-12-31', confidence: verified}
+  miss: {status: [404], means: "no stored profile for this permalink"}
+  docs_url: https://crawlora.net/docs/datasets/datasets-crunchbase-organizations-item
+- id: crawlora.people.search.crunchbase
+  added: '2026-12-31'
+  capability: people.search
+  scope: any_account
+  people_data: true
+  method: GET
+  path: /datasets/crunchbase-people/search
+  name: "Search Crunchbase people"
+  summary: "Search founders, executives and investors on Crunchbase by name, company, school and place, with jobs, board roles, education and investments"
+  note: "Stored profiles; crawled_at is the day each was read."
+  input:
+    queryParams:
+      q: {type: string, required: false, note: "name, job title or bio words", example: "brian chesky"}
+      primary_organization: {type: string, required: false, note: "permalink", example: "airbnb"}
+      organization: {type: string, required: false, note: "permalink of a current or past employer", example: "google"}
+      school: {type: string, required: false, note: "permalink", example: "stanford-university"}
+      board_organization: {type: string, required: false, note: "permalink", example: "stripe"}
+      invested_in: {type: string, required: false, note: "permalink", example: "reddit"}
+      country: {type: string, required: false, example: "United States"}
+      city: {type: string, required: false, example: "San Francisco"}
+      min_investments: {type: integer, required: false, example: 5}
+      sort: {type: string, required: false, enum: ["relevance", "rank_asc", "name_asc", "investments_desc", "recently_crawled_desc"], example: "rank_asc"}
+      page: {type: integer, required: false, note: "page times page_size is at most 10,000", example: 1}
+      page_size: {type: integer, required: false, min: 2, max: 100, default: 20, note: "records in one answer", example: 20}
+  test_request:
+    queryParams: {"q": "brian chesky", "page_size": 2}
+  price: {value: '1', currency: credit, per: 1, unit: result, note: "at least 2 credits a call, also for an empty result"}
+  reserve: {rows: {param: query.page_size, default: {value: 20, source: docs}, max: 100}}
+  provenance: {source: observed, source_url: 'https://crawlora.net/docs/rate-limits', checked: '2026-12-31', confidence: verified}
+  bill: {miss: charged}
+  miss: {when: {path: response.data.items, op: empty}}
+  docs_url: https://crawlora.net/docs/datasets/datasets-crunchbase-people-search
+- id: crawlora.companies.search.pitchbook
+  added: '2026-12-31'
+  capability: companies.search
+  scope: any_account
+  people_data: true
+  method: GET
+  path: /datasets/pitchbook-companies/search
+  name: "Search PitchBook companies"
+  summary: "Search PitchBook's public company profiles by name, industry, place and founding year, with status, latest deal type, employees and investor count"
+  note: "Stored profiles; crawled_at is the day each was read."
+  input:
+    queryParams:
+      q: {type: string, required: false, note: "name or description words", example: "stripe"}
+      primary_industry: {type: string, required: false, note: "exact name", example: "Financial Software"}
+      hq_country: {type: string, required: false, example: "United States"}
+      hq_state: {type: string, required: false, example: "California"}
+      status: {type: string, required: false, note: "Private, Public, Acquired or Out of Business", example: "Private"}
+      min_year_founded: {type: integer, required: false, example: 2015}
+      max_year_founded: {type: integer, required: false, example: 2024}
+      min_investor_count: {type: integer, required: false, example: 5}
+      sort: {type: string, required: false, enum: ["relevance", "name_asc", "year_founded_desc", "investor_count_desc", "recently_crawled_desc"], example: "investor_count_desc"}
+      page: {type: integer, required: false, note: "page times page_size is at most 10,000", example: 1}
+      page_size: {type: integer, required: false, min: 2, max: 100, default: 20, note: "records in one answer", example: 20}
+  test_request:
+    queryParams: {"q": "stripe", "page_size": 2}
+  price: {value: '1', currency: credit, per: 1, unit: result, note: "at least 2 credits a call, also for an empty result"}
+  reserve: {rows: {param: query.page_size, default: {value: 20, source: docs}, max: 100}}
+  provenance: {source: observed, source_url: 'https://crawlora.net/docs/rate-limits', checked: '2026-12-31', confidence: verified}
+  bill: {miss: charged}
+  miss: {when: {path: response.data.items, op: empty}}
+  docs_url: https://crawlora.net/docs/datasets/datasets-pitchbook-companies-search
+- id: crawlora.companies.investors.search.pitchbook
+  added: '2026-12-31'
+  capability: companies.investors.search
+  scope: any_account
+  people_data: true
+  method: GET
+  path: /datasets/pitchbook-investors/search
+  name: "Search PitchBook investors"
+  summary: "Search PitchBook's public investor profiles by name and type, with portfolio size, investment count, exits and founding year"
+  note: "Stored profiles; crawled_at is the day each was read."
+  input:
+    queryParams:
+      q: {type: string, required: false, note: "name or description words", example: "sequoia"}
+      investor_type: {type: string, required: false, example: "Venture Capital"}
+      status: {type: string, required: false, example: "Active"}
+      min_portfolio_count: {type: integer, required: false, example: 50}
+      min_exits_count: {type: integer, required: false, example: 10}
+      sort: {type: string, required: false, enum: ["relevance", "name_asc", "portfolio_count_desc", "recently_crawled_desc"], example: "portfolio_count_desc"}
+      page: {type: integer, required: false, note: "page times page_size is at most 10,000", example: 1}
+      page_size: {type: integer, required: false, min: 2, max: 100, default: 20, note: "records in one answer", example: 20}
+  test_request:
+    queryParams: {"q": "sequoia", "page_size": 2}
+  price: {value: '1', currency: credit, per: 1, unit: result, note: "at least 2 credits a call, also for an empty result"}
+  reserve: {rows: {param: query.page_size, default: {value: 20, source: docs}, max: 100}}
+  provenance: {source: observed, source_url: 'https://crawlora.net/docs/rate-limits', checked: '2026-12-31', confidence: verified}
+  bill: {miss: charged}
+  miss: {when: {path: response.data.items, op: empty}}
+  docs_url: https://crawlora.net/docs/datasets/datasets-pitchbook-investors-search
+- id: crawlora.linkedin.search.companies
+  added: '2026-12-31'
+  capability: linkedin.search.companies
+  scope: any_account
+  method: GET
+  path: /datasets/linkedin-companies/search
+  name: "Search LinkedIn companies"
+  summary: "Search stored LinkedIn company pages by name, industry, country, size and followers, with website, specialties, headquarters and employees on LinkedIn"
+  input:
+    queryParams:
+      q: {type: string, required: false, note: "words in the name, tagline, industry or About text", example: "solar energy"}
+      industry: {type: string, required: false, note: "exact LinkedIn label", example: "Software Development"}
+      country: {type: string, required: false, note: "two-letter code", example: "US"}
+      company_size: {type: string, required: false, note: "exact range", example: "51-200"}
+      website_domain: {type: string, required: false, example: "stripe.com"}
+      min_followers: {type: integer, required: false, example: 1000}
+      min_employees: {type: integer, required: false, example: 50}
+      founded_after: {type: integer, required: false, note: "year", example: 2015}
+      sort: {type: string, required: false, enum: ["relevance", "followers_desc", "followers_asc", "employees_desc", "employees_asc", "founded_desc", "founded_asc", "hydrated_at_desc", "hydrated_at_asc"], example: "followers_desc"}
+      page: {type: integer, required: false, note: "page times page_size is at most 10,000", example: 1}
+      page_size: {type: integer, required: false, min: 2, max: 100, default: 20, note: "records in one answer", example: 20}
+  test_request:
+    queryParams: {"q": "microsoft", "sort": "followers_desc", "page_size": 2}
+  price: {value: '1', currency: credit, per: 1, unit: result, note: "at least 2 credits a call, also for an empty result"}
+  reserve: {rows: {param: query.page_size, default: {value: 20, source: docs}, max: 100}}
+  provenance: {source: observed, source_url: 'https://crawlora.net/docs/rate-limits', checked: '2026-12-31', confidence: verified}
+  bill: {miss: charged}
+  miss: {when: {path: response.data.items, op: empty}}
+  docs_url: https://crawlora.net/docs/datasets/datasets-linkedin-companies-search
+- id: crawlora.instagram.search.users
+  added: '2026-12-31'
+  capability: instagram.search.users
+  scope: any_account
+  people_data: true
+  method: GET
+  path: /datasets/instagram-users/search
+  name: "Search Instagram profiles"
+  summary: "Search stored Instagram profiles by bio words, category, place and follower count, with posts, following and account type"
+  note: "Stored profiles; crawled_at is the day each was read."
+  input:
+    queryParams:
+      q: {type: string, required: false, note: "username, name or bio words", example: "travel photographer"}
+      username: {type: string, required: false, note: "exact", example: "nasa"}
+      category_name: {type: string, required: false, note: "exact", example: "Digital Creator"}
+      country: {type: string, required: false, note: "two-letter code", example: "US"}
+      city: {type: string, required: false, note: "needs country", example: "Los Angeles"}
+      is_verified: {type: boolean, required: false, example: true}
+      is_business_account: {type: boolean, required: false, example: true}
+      has_external_url: {type: boolean, required: false, example: true}
+      min_followers: {type: integer, required: false, example: 10000}
+      max_followers: {type: integer, required: false, example: 100000}
+      sort: {type: string, required: false, enum: ["relevance", "followers_desc", "followers_asc", "crawled_at_desc", "crawled_at_asc", "created_at_desc", "created_at_asc"], example: "followers_desc"}
+      page: {type: integer, required: false, note: "page times page_size is at most 10,000", example: 1}
+      page_size: {type: integer, required: false, min: 2, max: 100, default: 20, note: "records in one answer", example: 20}
+  test_request:
+    queryParams: {"username": "nasa", "page_size": 2}
+  price: {value: '1', currency: credit, per: 1, unit: result, note: "at least 2 credits a call, also for an empty result"}
+  reserve: {rows: {param: query.page_size, default: {value: 20, source: docs}, max: 100}}
+  provenance: {source: observed, source_url: 'https://crawlora.net/docs/rate-limits', checked: '2026-12-31', confidence: verified}
+  bill: {miss: charged}
+  miss: {when: {path: response.data.items, op: empty}}
+  docs_url: https://crawlora.net/docs/datasets/datasets-instagram-users-search
+- id: crawlora.x.search.users
+  added: '2026-12-31'
+  capability: x.search.users
+  scope: any_account
+  people_data: true
+  method: GET
+  path: /datasets/x-users/search
+  name: "Search X profiles"
+  summary: "Search stored X profiles by bio words and follower count, with location, website, post count and verification"
+  note: "Stored profiles; crawled_at is the day each was read."
+  input:
+    queryParams:
+      q: {type: string, required: false, note: "username, name, bio or location words", example: "climate journalist"}
+      username: {type: string, required: false, note: "exact", example: "nasa"}
+      is_blue_verified: {type: boolean, required: false, example: true}
+      has_bio: {type: boolean, required: false, example: true}
+      has_external_url: {type: boolean, required: false, example: true}
+      min_followers: {type: integer, required: false, example: 10000}
+      max_followers: {type: integer, required: false, example: 100000}
+      sort: {type: string, required: false, enum: ["relevance", "followers_desc", "followers_asc", "crawled_at_desc", "crawled_at_asc", "created_at_desc", "created_at_asc"], example: "followers_desc"}
+      page: {type: integer, required: false, note: "page times page_size is at most 10,000", example: 1}
+      page_size: {type: integer, required: false, min: 2, max: 100, default: 20, note: "records in one answer", example: 20}
+  test_request:
+    queryParams: {"username": "nasa", "page_size": 2}
+  price: {value: '1', currency: credit, per: 1, unit: result, note: "at least 2 credits a call, also for an empty result"}
+  reserve: {rows: {param: query.page_size, default: {value: 20, source: docs}, max: 100}}
+  provenance: {source: observed, source_url: 'https://crawlora.net/docs/rate-limits', checked: '2026-12-31', confidence: verified}
+  bill: {miss: charged}
+  miss: {when: {path: response.data.items, op: empty}}
+  docs_url: https://crawlora.net/docs/datasets/datasets-x-users-search
+- id: crawlora.threads.search.profiles
+  added: '2026-12-31'
+  capability: threads.search.profiles
+  scope: any_account
+  people_data: true
+  method: GET
+  path: /datasets/threads-users/search
+  name: "Search Threads profiles"
+  summary: "Search stored Threads profiles by name or bio words and follower count, with biography, link and number of threads"
+  note: "Stored profiles; hydrated_at is the day each was read."
+  input:
+    queryParams:
+      q: {type: string, required: false, note: "name or bio words", example: "ceramics"}
+      username: {type: string, required: false, note: "exact", example: "nasa"}
+      min_followers: {type: integer, required: false, example: 10000}
+      max_followers: {type: integer, required: false, example: 100000}
+      hydrated_within_days: {type: integer, required: false, note: "only profiles read within this many days", example: 90}
+      sort: {type: string, required: false, enum: ["relevance", "followers_desc", "followers_asc", "threads_desc", "hydrated_desc"], example: "followers_desc"}
+      page: {type: integer, required: false, note: "page times page_size is at most 10,000", example: 1}
+      page_size: {type: integer, required: false, min: 2, max: 100, default: 20, note: "records in one answer", example: 20}
+  test_request:
+    queryParams: {"username": "nasa", "page_size": 2}
+  price: {value: '1', currency: credit, per: 1, unit: result, note: "at least 2 credits a call, also for an empty result"}
+  reserve: {rows: {param: query.page_size, default: {value: 20, source: docs}, max: 100}}
+  provenance: {source: observed, source_url: 'https://crawlora.net/docs/rate-limits', checked: '2026-12-31', confidence: verified}
+  bill: {miss: charged}
+  miss: {when: {path: response.data.items, op: empty}}
+  docs_url: https://crawlora.net/docs/datasets/datasets-threads-users-search
+- id: crawlora.facebook.search.pages
+  added: '2026-12-31'
+  capability: facebook.search.pages
+  scope: any_account
+  people_data: true
+  method: GET
+  path: /datasets/facebook-pages/search
+  name: "Search Facebook Pages"
+  summary: "Search stored Facebook Pages by name, category and place, with website, email, phone, likes and followers"
+  note: "Stored profiles; hydrated_at is the day each was read."
+  input:
+    queryParams:
+      q: {type: string, required: false, note: "title or address words", example: "bakery austin"}
+      category: {type: string, required: false, note: "exact", example: "Restaurant"}
+      country: {type: string, required: false, note: "code or English name", example: "US"}
+      state: {type: string, required: false, example: "Texas"}
+      city: {type: string, required: false, example: "Austin"}
+      has_website: {type: boolean, required: false, example: false}
+      has_email: {type: boolean, required: false, example: true}
+      has_phone: {type: boolean, required: false, example: true}
+      min_followers: {type: integer, required: false, example: 1000}
+      max_followers: {type: integer, required: false, example: 50000}
+      sort: {type: string, required: false, enum: ["relevance", "likes_desc", "likes_asc", "followers_desc", "followers_asc", "hydrated_at_desc", "hydrated_at_asc"], example: "followers_desc"}
+      page: {type: integer, required: false, note: "page times page_size is at most 10,000", example: 1}
+      page_size: {type: integer, required: false, min: 2, max: 100, default: 20, note: "records in one answer", example: 20}
+  test_request:
+    queryParams: {"q": "nasa", "sort": "followers_desc", "page_size": 2}
+  price: {value: '1', currency: credit, per: 1, unit: result, note: "at least 2 credits a call, also for an empty result"}
+  reserve: {rows: {param: query.page_size, default: {value: 20, source: docs}, max: 100}}
+  provenance: {source: observed, source_url: 'https://crawlora.net/docs/rate-limits', checked: '2026-12-31', confidence: verified}
+  bill: {miss: charged}
+  miss: {when: {path: response.data.items, op: empty}}
+  docs_url: https://crawlora.net/docs/datasets/datasets-facebook-pages-search
+- id: crawlora.companies.tech_stack
+  added: '2026-12-31'
+  capability: companies.tech_stack
+  scope: any_account
+  people_data: false
+  method: GET
+  path: /datasets/techstack/items/{domain}
+  name: "Website tech stack"
+  summary: "Get the technologies a website uses, each with its category and evidence, plus CMS, CDN, server language and social links"
+  note: "Stored scans; probed_at is the time of the scan."
+  input:
+    pathParams:
+      domain: {type: string, required: true, example: "shopify.com"}
+  test_request:
+    pathParams: {"domain": "shopify.com"}
+  price: {value: '1', currency: credit, per: 1, unit: call}
+  provenance: {source: observed, source_url: 'https://crawlora.net/docs/rate-limits', checked: '2026-12-31', confidence: verified}
+  miss: {status: [404], means: "no stored scan of this domain"}
+  docs_url: https://crawlora.net/docs/datasets/datasets-techstack-item
+- id: crawlora.account.usage
+  added: '2026-12-31'
+  kind: account
+  capability: account.usage
+  scope: own_account
+  method: GET
+  path: /billing/me
+  name: "Your Crawlora plan and credits"
+  summary: "Check your Crawlora plan, the credits used and left in this period, and the daily limit"
+  input: {}
+  test_request: {queryParams: {}}
+  price: {value: '0', currency: USD, unit: call, note: "free"}
+  settle: null
+  docs_url: https://crawlora.net/docs/rate-limits

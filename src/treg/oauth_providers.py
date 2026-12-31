@@ -3352,8 +3352,8 @@ CRAWLORA = OAuthProvider(
     client_id_setting="", client_secret_setting="",
     category="Research & public data",
     summary=(
-        "Sports, markets, SEC filings, clinical trials, film, tickets, flights, collectibles, "
-        "shopping, restaurants and company data as JSON."
+        "Sports, markets, clinical trials, film, tickets, flights, collectibles, shopping, jobs, "
+        "housing, used cars, company data and social profiles as JSON."
     ),
     base_url="https://api.crawlora.net/api/v1",
     docs_url="https://crawlora.net/docs",

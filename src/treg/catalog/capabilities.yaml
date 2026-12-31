@@ -138,6 +138,7 @@ platforms:
   walmart: {label: "Walmart", category: "E-commerce", summary: "Product listings and search results from Walmart."}
   home-depot: {label: "Home Depot", category: "E-commerce", summary: "Search Home Depot products by keyword."}
   target: {label: "Target", category: "E-commerce", summary: "Products, prices and ratings from Target."}
+  shein: {label: "SHEIN", category: "E-commerce", summary: "Products, prices and ratings from SHEIN."}
   yandex: {label: "Yandex Search Results (SERP)", category: "SEO/AEO", summary: "Organic results and rankings from Yandex."}
   duckduckgo: {label: "DuckDuckGo Search Results (SERP)", category: "SEO/AEO", summary: "Organic results from DuckDuckGo."}
   yelp: {label: "Yelp", category: "Reviews & Apps", summary: "Business listings and reviews from Yelp."}
@@ -175,6 +176,7 @@ platforms:
   entertainment: {label: "Film & TV", category: "Reviews & Apps", summary: "Critic scores and where to stream films and shows."}
   tickets: {label: "Event tickets", category: "E-commerce", summary: "Concerts, games and shows: events, venues, dates and ticket prices."}
   collectibles: {label: "Collectibles & resale prices", category: "E-commerce", summary: "Trading card, sneaker and resale prices from specialist marketplaces."}
+  vehicles: {label: "Vehicles for sale", category: "E-commerce", summary: "Used-car listings with price, mileage, VIN and seller."}
 
   # --- Market data: prices & financial markets --------------------------------------------------
   crypto: {label: "Crypto Market Data", category: "Market data", featured: 1, summary: "Live and historical prices, market caps, trends and exchanges across 17,000+ coins."}
