@@ -82,6 +82,14 @@ raised to 10 seconds.
   place nor fills the process with waiting requests. The reads close their own sessions first and
   their callers must hold no database connection and no report slot (`infra.db.get_report_session`),
   so a slow ClickHouse, or the wait for a turn, delays only the requests that need old calls.
+- **A full login is waited for.** All processes share one login, whose `max_concurrent_queries_for_user`
+  ClickHouse enforces by refusing at once (exception code 202) a query that then never ran. Only that
+  refusal is tried again, after short growing pauses, until the read's own time is over; then it fails as
+  any other. The query keeps its place in the process meanwhile: given back, more queries would ask a
+  ClickHouse that is full, and other teams would wait about as long. A job's query that had no place
+  in all of its time is not begun again. `event=clickhouse_no_free_place queries=<n> refusals=<n>`, at
+  most one a minute per process, counts those since the last line; seen often, the login's limit is too
+  low.
 - **Two log lines tell the two failures apart.** `ClickHouse query failed: <kind>` is ClickHouse (or its
   places in this process), one line per query, and is what an operator should alert on.
   `event=old_calls_team_limit reason=too_many_waiting|waited_too_long suppressed=<n>` is one team's own
