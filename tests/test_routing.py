@@ -4126,6 +4126,38 @@ async def test_a_declared_miss_status_is_a_miss_not_a_caller_fault(clients: Asyn
     assert r.json()["output"]["phone"] is None
 
 
+async def test_two_declared_404_misses_end_linkedin_company_route_as_free_miss(clients: AsyncClient, monkeypatch):
+    """Issue #3337: two free providers report 404 as a declared miss; the route ends as a
+    200 miss before paid providers that bill misses are asked. A 503 or 429 does not count."""
+    for p in ("CRAWL4AI", "SCRAPECREATORS", "HARVESTAPI", "TIKHUB"):
+        monkeypatch.setenv(f"TREG_PLATFORM_KEY_{p}", f"PLATFORM-{p}-KEY")
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "crawl4ai,scrapecreators,harvestapi,tikhub")
+    get_settings.cache_clear()
+    prefer = {"X-Treg-Route-Prefer": "crawl4ai,scrapecreators,harvestapi,tikhub"}
+    body = {"linkedin_url": "https://www.linkedin.com/company/no-such-company-3337"}
+    seen = []
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider(
+        {"crawl4ai": [(404, {"error": "not found"})],
+         "scrapecreators": [(404, {"error": "not found"})],
+         "harvestapi": [(200, {"name": "Should not be called"})],
+         "tikhub": [(200, {"name": "Should not be called"})]}, seen))
+    r = await clients.post("/call/treg.linkedin.company.profile", json=body, headers=prefer)
+    assert r.status_code == 200, r.text
+    assert r.headers["X-Treg-Route-Outcome"] == "miss" and r.json()["_treg"]["charged_micro"] == 0
+    assert [t["outcome"] for t in r.json()["_treg"]["tried"]] == ["miss", "miss"]
+    assert [s[0] for s in seen] == ["crawl4ai", "scrapecreators"]
+
+    # One 404 plus a 503 is not two not-found answers: the walk continues.
+    seen.clear()
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider(
+        {"crawl4ai": [(404, {"error": "not found"})],
+         "scrapecreators": [(503, {"error": "down"})],
+         "harvestapi": [(200, {"name": "Fallback"})],
+         "tikhub": [(200, {"name": "Fallback"})]}, seen))
+    r = await clients.post("/call/treg.linkedin.company.profile", json=body, headers=prefer)
+    assert [s[0] for s in seen][:3] == ["crawl4ai", "scrapecreators", "harvestapi"], r.text
+
+
 async def test_capped_signal_when_max_cost_truncates_waterfall(clients: AsyncClient, enrichment_with_quickenrich_on, monkeypatch):
     """Feedback #131: When max-cost stops the waterfall early, the result should indicate that more
     expensive providers were skipped (capped=true). This lets callers distinguish an exhaustive miss

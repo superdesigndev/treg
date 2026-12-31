@@ -1122,6 +1122,7 @@ contracts:
       location: {type: string, analytics: value}
       linkedin_url: {type: string}
     miss: "name == null"
+    not_found_stop: 2   # two independent 404 misses end as a 200 miss; do not buy more misses
     idempotent: true
 
   x.post.comments:

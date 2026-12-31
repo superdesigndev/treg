@@ -68,6 +68,9 @@ class Contract:
     # MAX_WEAK_FALLBACKS more providers. False = the walk goes on to the end, as for a search
     # across different engines where the next one may hold the site.
     question_miss_bound: bool = False
+    # A count of independent declared 404 misses that ends a routed call as a normal 200 miss, so
+    # later providers that bill misses are not asked. 0 = no such bound.
+    not_found_stop: int = 0
     split: tuple[str, ...] = ()               # identity keys whose one string may name several titles (`split_values`)
     default_max_cost_usd: float | None = None  # the per-call ceiling when the caller sends none
     # One sentence the router attaches as `_treg.advice` to a HIT whose `output.verified` is not
@@ -442,7 +445,7 @@ def _variants(raw) -> tuple[tuple[str, ...], ...]:
 CONTRACT_KEYS = frozenset({
     "summary", "identity", "derive", "filters", "output", "miss", "idempotent", "default_max_cost_usd",
     "advice_unverified", "advice_domain_mismatch", "routed", "single_provider", "scoping", "carried_by", "fill_rows", "prefer", "prefer_by_domain_suffix", "ask_last", "check", "check_name", "confirm", "ad_hashes",
-    "empty_is_failure", "one_subject", "complete", "complete_skips", "verdict", "question_miss", "question_miss_bound", "row", "stand_in",
+    "empty_is_failure", "one_subject", "complete", "complete_skips", "verdict", "question_miss", "question_miss_bound", "not_found_stop", "row", "stand_in",
     "stand_in_carries", "split", "fill_limit_when", "identity_notes", "segments", "row_filters"})
 # Contract keys that no longer do anything, with what replaced them. `prefer_when` ordered
 # providers by the keys a caller sent; an order for one kind of request is now a published route
@@ -562,6 +565,7 @@ def parse_contracts(doc: dict) -> dict[str, Contract]:
             miss=str(c.get("miss") or ""), idempotent=bool(c.get("idempotent", True)),
             question_miss=str(c.get("question_miss") or ""),
             question_miss_bound=bool(c.get("question_miss_bound")),
+            not_found_stop=int(c.get("not_found_stop") or 0),
             split=_parse_split(cap, c.get("split"), types),
             default_max_cost_usd=(float(c["default_max_cost_usd"]) if c.get("default_max_cost_usd") is not None else None),
             advice_unverified=str(c.get("advice_unverified") or ""),
