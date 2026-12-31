@@ -192,6 +192,23 @@ async def test_no_skill_when_the_judge_finds_none_fits(recruit, jev, picked_by_t
     assert not found.get("skill") and found["results"]
 
 
+@pytest.mark.parametrize("fits", [{"recruit": 0.9}, None])
+@pytest.mark.parametrize("arm", ["phrases", "task"])
+async def test_a_skill_kept_out_of_search_is_never_named_and_still_read(clients, jev, search, monkeypatch, arm, fits):
+    monkeypatch.setattr(get_settings(), "output_experiments", json.dumps(
+        {"skill_pick": {"arms": {"phrases": 0, "task": 0} | {arm: 100}, "salt": "pick-test"}}))
+    public_skills.reset(skill(searchable=False), skill("reviews", ("customer complain",)))
+    try:
+        jev.fits = fits
+        found = await search("find candidates", "Find candidates for this job post")
+        assert not found.get("skill") and found["results"]
+        assert all("recruit" not in state["skills"] for state in jev.states)
+        assert (await clients.get("/catalog/endpoints/recruit")).json()["skill"]["text"] == TEXT
+        assert "recruit" in [s["id"] for s in (await clients.get("/catalog/skills")).json()["skills"]]
+    finally:
+        public_skills.reset()
+
+
 @pytest.mark.parametrize("trouble", ["error", "no key", "slow", "over the cap", "bad answer"])
 async def test_without_the_judge_the_words_of_the_task_pick(recruit, jev, picked_by_task, search, trouble, monkeypatch):
     async def slow(*_, **__):
@@ -381,8 +398,10 @@ async def test_refresh_follows_the_site_and_keeps_the_last_copy_when_it_fails(mo
             await public_skills.refresh(client)
             assert names() == ["recruit"] and public_skills.named("recruit").text == TEXT
             assert public_skills.named("recruit").description == "Use when hiring"
+            assert public_skills.named("recruit").searchable
+            site.rows = [site.row(searchable=False)]
             await public_skills.refresh(client)
-            assert len(site.reads) == 1
+            assert len(site.reads) == 1 and not public_skills.named("recruit").searchable
             site.rows = [site.row(version=2)]
             await public_skills.refresh(client)
             assert len(site.reads) == 2
