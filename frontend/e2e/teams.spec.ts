@@ -95,6 +95,22 @@ test("the team's daily spend limit saves, survives a reload and clears", async (
   }
 })
 
+test('an admin turns public skills off and on again', async ({ page }) => {
+  await signIn(page, 'team-public-skills')
+  await page.getByRole('navigation', { name: 'Primary navigation' }).getByRole('button', { name: 'Team', exact: true }).click()
+  await page.getByRole('button', { name: 'Team settings' }).click()
+  const toggle = page.getByRole('checkbox', { name: 'Public skills' })
+  await expect(toggle).toBeChecked()
+  for (const on of [false, true]) {
+    const saved = page.waitForResponse(response => /^\/orgs\/\d+\/settings$/.test(new URL(response.url()).pathname)
+      && response.request().method() === 'PATCH')
+    await toggle.click()
+    expect((await saved).request().postDataJSON()).toEqual({ public_skills: on })
+    await page.reload()
+    await expect(toggle).toBeChecked({ checked: on })
+  }
+})
+
 test('a daily spend limit typed before a slow settings answer is the one saved', async ({ page }) => {
   await signIn(page, 'team-slow-limit')
   const settings = (url: URL) => /^\/orgs\/\d+\/settings$/.test(url.pathname)

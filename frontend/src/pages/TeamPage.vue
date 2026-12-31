@@ -840,6 +840,24 @@ export default {
                   <p v-if="archiveErr" class="banner" style="margin:10px 0 0">{{archiveErr}}</p>
                 </div>
 
+                <div v-if="capCfg && capCfg.public_skills!=null" style="margin-top:22px;border-top:1px solid var(--line);padding-top:14px">
+                  <span class="lbl" style="margin:0">Public skills</span>
+                  <p class="sub" style="margin:4px 0 8px;font-size:12px">
+                    treg publishes written steps for whole jobs, such as finding people. A search may
+                    point your agents to one, and they decide whether to read it. Nothing is installed.
+                    Turn it off and no search names a public skill and none can be read. Your team's own
+                    skills keep working.
+                  </p>
+                  <div class="field" style="max-width:560px;align-items:center">
+                    <label class="tgl" :title="!canAdmin?'only a team admin can change this':(capCfg.public_skills?'public skills on - click to turn off':'public skills off - click to turn on')">
+                      <input type="checkbox" aria-label="Public skills" :checked="capCfg.public_skills" :disabled="publicSkillsBusy || !canAdmin" @change="setPublicSkills($event.target.checked)"/>
+                      <span>{{capCfg.public_skills?'on':'off'}}</span>
+                    </label>
+                    <span v-if="!canAdmin" class="sub" style="margin:0">admins change this</span>
+                  </div>
+                  <p v-if="publicSkillsErr" class="banner" style="margin:10px 0 0">{{publicSkillsErr}}</p>
+                </div>
+
                 <!-- PER-TAG BUDGETS. What a team reselling treg sets on its end users. Only
                      DECLARED dimensions are enforced on the call path, so the key is a picker over
                      those rather than a free-text box — the API refuses a limit on anything else

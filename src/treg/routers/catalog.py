@@ -1134,6 +1134,12 @@ async def endpoint_answer(endpoint_id: str, who_reads: CatalogReader,
             endpoint_id = base
     ep = cat.by_id.get(endpoint_id)
     if ep is None and (skill := public_skills.named(endpoint_id)):
+        org_id, _ = await _search_identity(who_reads)
+        if await public_skills.turned_off(org_id):
+            raise HTTPException(status_code=403, detail={
+                "error": "public_skills_off", "skill": skill.name,
+                "message": "This team's admin turned public skills off. Do the task without this skill."})
+        private = private or org_id is not None
         return {"skill": skill_card(skill) | {"files": public_skills.file_urls(skill), "text": skill.text}}, private
     if ep is None:
         # A hub tool (a maker's tool made of tools) answers here too, so an agent that holds the

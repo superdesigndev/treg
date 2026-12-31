@@ -49,7 +49,7 @@ export default function data(){
       topupOpen:false, topupPick:10, topupOther:null, topupAuto:true, topupErr:'',
       capCfg:null, capOrgId:null, capUsd:0, capBusy:false, capErr:'',
       memberCapUsd:'', memberCapBusy:false, memberCapErr:'', memberCapOpen:false,
-      archiveBusy:false, archiveErr:'',
+      archiveBusy:false, archiveErr:'', publicSkillsBusy:false, publicSkillsErr:'',
       renameName:'', renameSlug:'', renameBusy:false, renameErr:'',
       budgets:[], budDims:[], budDim:'', budVal:'', budDaily:'', budBusy:false, budErr:'',
       bhist:{items:[],credits:[],loading:false,ok:true,invoicesOk:true,nextCursor:null,error:false},
