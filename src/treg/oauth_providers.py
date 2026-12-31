@@ -3487,6 +3487,32 @@ FIRECRAWL = OAuthProvider(
     probe_path="/v2/team/credit-usage",
 )
 
+FARLOOK = OAuthProvider(
+    service="farlook",
+    display_name="Farlook",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="fk_…",
+    token_header="Authorization",
+    token_format="Bearer {secret}",
+    setup_url="https://farlook.dev/dashboard/keys",
+    setup_action_label="Get your Farlook API key",
+    setup_steps=(
+        "Sign in to Farlook and open API keys in your workspace.",
+        "Create a key with search for web search and extract for live and archived pages.",
+        "Copy the key.",
+    ),
+    setup_note="Checking a key is free. Search costs two credits and each page retrieved costs one.",
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="SEO",
+    summary="Search the web, extract readable page content and retrieve archived pages by date.",
+    base_url="https://farlook.dev",
+    docs_url="https://farlook.dev/docs",
+    probe_path="/v1/auth/status",
+)
+
 CRAWL4AI = OAuthProvider(
     service="crawl4ai",
     display_name="Crawl4AI",
@@ -5210,7 +5236,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         TIKHUB, GETXAPI, BRIGHTDATA, SEMRUSH, JUSTONEAPI, EVERYINFRA,
         SCRAPECREATORS, VIRLOAI, UNLIMITEDSCRAPERS,
         # SEO API-key providers
-        DATAFORSEO, SERANKING, MOZ, MAJESTIC, SERPSTAT, EXA, SEARCH1API, TAVILY, OCTEN, LINKUP, PARALLEL, YOU, VALYU, KEENABLE, OLOSTEP, FIRECRAWL, CRAWL4AI, SPIDERCLOUD, PERPLEXITY,
+        DATAFORSEO, SERANKING, MOZ, MAJESTIC, SERPSTAT, EXA, SEARCH1API, TAVILY, OCTEN, LINKUP, PARALLEL, YOU, VALYU, KEENABLE, OLOSTEP, FIRECRAWL, FARLOOK, CRAWL4AI, SPIDERCLOUD, PERPLEXITY,
         SCRAPEGRAPHAI, SERPER, SEARCHAPI, BRAVESEARCH, TASTELABS, LITESCRAPE, CLORO, LOCALFALCON,
         # more Enrichment API-key providers
         LUSHA, CORESIGNAL, DIFFBOT, THECOMPANIESAPI, LEADMAGIC, ENRICHLAYER, FIBER_AI, CRUSTDATA, THEIRSTACK, JOBSPIPE, AVIATO,

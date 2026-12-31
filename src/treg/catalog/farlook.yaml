@@ -1,0 +1,94 @@
+provider: farlook
+source:
+  docs: https://farlook.dev/docs
+  openapi: https://farlook.dev/openapi.json
+  curated: 2026-12-29
+pricing_url: https://farlook.dev/pricing
+limits: "Start: 60 requests per minute, two concurrent requests. Higher limits depend on plan."
+defaults:
+  provenance: {source: docs, source_url: 'https://farlook.dev/docs/credits', checked: '2026-12-29', confidence: documented}
+  settle: {reported: {path: response.usage.credits, unit: credit}}
+  body_allowlist: true
+endpoints:
+  - id: farlook.web.search
+    added: '2026-12-29'
+    capability: web.search
+    scope: any_account
+    method: POST
+    path: /v1/search
+    name: Search the web
+    summary: "Find ranked web pages by keyword and return titles, URLs, excerpts and scores."
+    input:
+      body:
+        query: {type: string, required: true, minLength: 1, example: "PostgreSQL documentation"}
+        max_results: {type: integer, required: false, min: 1, max: 10, default: 10, example: 1}
+        search_depth: {type: string, required: false, enum: [basic, advanced], default: basic, example: basic, note: "Both modes currently use the same backend and price."}
+        formats: {type: array, items: {type: string, enum: [markdown, text, html]}, required: false, minItems: 1, maxItems: 3, default: [markdown], example: [text], note: "Choose distinct formats for the combined excerpts."}
+    test_request:
+      body: {query: "PostgreSQL documentation", max_results: 1}
+    price: {value: '2', currency: credit, per: 1, unit: call}
+    bill: {miss: charged}
+    miss: {when: {path: response.results, op: empty}}
+    docs_url: https://farlook.dev/docs/search
+
+  - id: farlook.web.extract
+    added: '2026-12-29'
+    capability: web.extract
+    scope: any_account
+    people_data: true
+    method: POST
+    path: /v1/extract
+    name: Extract a live page
+    summary: "Read a public page or text-based PDF and return its main content, metadata and links."
+    input:
+      body:
+        url: {type: string, required: true, note: "Public HTTP or HTTPS URL you have permission to fetch.", example: "https://www.postgresql.org/about/"}
+        formats: {type: array, items: {type: string, enum: [markdown, text, html]}, required: false, minItems: 1, maxItems: 3, default: [markdown], example: [markdown], note: "Choose distinct formats. HTML contains sanitized main content."}
+        include_raw_html: {type: boolean, required: false, default: false, example: false, note: "Treat the original HTML as untrusted."}
+    test_request:
+      body: {url: "https://www.postgresql.org/about/", formats: [markdown]}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: "Failed extractions are free."}
+    docs_url: https://farlook.dev/docs/extract
+
+  - id: farlook.web.extract.batch
+    added: '2026-12-29'
+    capability: web.extract.batch
+    scope: any_account
+    people_data: true
+    method: POST
+    path: /v1/contents
+    name: Read archived pages by date
+    summary: "Retrieve archived content for up to ten public URLs at a UTC cutoff, with a capture date and status for each URL."
+    note: "Only archived copies are read. See statuses for URLs missing from results."
+    input:
+      body:
+        ids: {type: array, items: {type: string}, required: true, minItems: 1, maxItems: 10, note: "Public HTTP or HTTPS URLs. Normalized duplicates count once.", example: ["https://example.com/"]}
+        snapshotAsOf: {type: string, required: true, note: "UTC cutoff as YYYY-MM-DD at midnight or an ISO 8601 UTC timestamp.", example: "2025-01-01"}
+        text: {type: boolean, required: false, default: true, example: true, note: "Include extracted page text."}
+    test_request:
+      body: {ids: ["https://example.com/"], snapshotAsOf: "2025-01-01"}
+    price: {value: '1', currency: credit, per: 1, unit: page, note: "Only retrieved pages are charged."}
+    reserve: {entities: {from: body.ids, max: 10}}
+    miss: {when: {path: response.results, op: empty}}
+    docs_url: https://farlook.dev/docs/contents
+
+  - id: farlook.web.extract.archive
+    added: '2026-12-29'
+    capability: web.extract
+    scope: any_account
+    people_data: true
+    method: POST
+    path: /v1/rewind
+    name: Retrieve a historical page
+    summary: "Read the most recent archived version of a URL at or before a cutoff, with its capture timestamp and page content."
+    note: "Coverage is limited to the three latest eligible archive collections at the cutoff."
+    input:
+      body:
+        url: {type: string, required: true, note: "Public HTTP or HTTPS URL.", example: "https://www.python.org/"}
+        snapshotAsOf: {type: string, required: true, note: "UTC cutoff as YYYY-MM-DD at midnight or an ISO 8601 UTC timestamp.", example: "2025-01-01"}
+        formats: {type: array, items: {type: string, enum: [markdown, html]}, required: false, minItems: 1, maxItems: 2, default: [markdown], example: [markdown]}
+    test_request:
+      body: {url: "https://www.python.org/", snapshotAsOf: "2025-01-01"}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: "Missing snapshots are free."}
+    miss: {status: [404], means: "No matching snapshot was available."}
+    docs_url: https://farlook.dev/docs/rewind
