@@ -137,9 +137,11 @@ platforms:
   ebay: {label: "eBay", category: "E-commerce", summary: "Product listings and search results from eBay."}
   walmart: {label: "Walmart", category: "E-commerce", summary: "Product listings and search results from Walmart."}
   home-depot: {label: "Home Depot", category: "E-commerce", summary: "Search Home Depot products by keyword."}
+  target: {label: "Target", category: "E-commerce", summary: "Products, prices and ratings from Target."}
   yandex: {label: "Yandex Search Results (SERP)", category: "SEO/AEO", summary: "Organic results and rankings from Yandex."}
   duckduckgo: {label: "DuckDuckGo Search Results (SERP)", category: "SEO/AEO", summary: "Organic results from DuckDuckGo."}
   yelp: {label: "Yelp", category: "Reviews & Apps", summary: "Business listings and reviews from Yelp."}
+  opentable: {label: "OpenTable", category: "Reviews & Apps", summary: "Restaurants and open reservation times from OpenTable."}
   places: {label: "Places (local search)", category: "Reviews & Apps", summary: "Restaurants, cafes and other local places: search, details and review-based scores."}
   nextdoor: {label: "Nextdoor", category: "Reviews & Apps", summary: "Local businesses and US city and neighborhood facts from Nextdoor."}
   # --- Sites served by ready-made scrapers (Crawl4AI recipes) ----------------------------------

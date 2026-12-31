@@ -3351,7 +3351,10 @@ CRAWLORA = OAuthProvider(
     auth_uri="", token_uri="", scopes={},
     client_id_setting="", client_secret_setting="",
     category="Research & public data",
-    summary="Sports, markets, film, tickets, flights, collectibles and company data as JSON.",
+    summary=(
+        "Sports, markets, SEC filings, clinical trials, film, tickets, flights, collectibles, "
+        "shopping, restaurants and company data as JSON."
+    ),
     base_url="https://api.crawlora.net/api/v1",
     docs_url="https://crawlora.net/docs",
     probe_path="/billing/me",  # free; an invalid key gets a 401 here

@@ -2,7 +2,7 @@ provider: crawlora
 source:
   docs: https://crawlora.net/docs
   openapi: https://api.crawlora.net/swagger/doc.json
-  curated: '2026-12-28'
+  curated: '2026-12-31'
 limits: "15 requests a minute on Starter, 5 on Free; higher plans raise it. Only 2xx answers are billed."
 pricing_url: https://crawlora.net/pricing
 defaults:
@@ -19,6 +19,19 @@ proposed_capabilities:
   travel.flights.lookup: "Look up flights, aircraft, airlines and airports by number, registration or code"
   collectibles.search.cards: "Search trading cards and sealed products with market prices"
   collectibles.search.products: "Search sneakers and other resale products with ask, bid and last-sale prices"
+  sports.regions.list: "List the countries and regions a sport has fixtures in"
+  sports.matches.list: "List the matches of a league or region on a date"
+  sports.match.statistics: "Get the statistics of one match"
+  sports.league.standings: "Get a league's standings table"
+  collectibles.card.sales: "List a trading card's most recent sales"
+  collectibles.product.detail: "Get a resale product's detail and market data"
+  target.search.products: "Search products by keyword"
+  opentable.search.restaurants: "Search restaurants with open tables near a place"
+  # Already proposed by other providers for the same jobs; worded the same.
+  markets.predictions.search: "Search prediction-market events"
+  stocks.financials.all: "Get standardized company financial statements"
+  stocks.filings.search: "Search SEC filings"
+  health.trials.search: "Search clinical studies"
 endpoints:
 - id: crawlora.sports.matches.live
   added: '2026-12-28'
@@ -272,3 +285,279 @@ endpoints:
   price: {value: '10', currency: credit, per: 1, unit: call, note: "no match is a 404 and free"}
   miss: {status: [404], means: "no company on record for this domain or page"}
   docs_url: https://crawlora.net/docs/company/company-enrich
+- id: crawlora.sports.regions.list
+  added: '2026-12-31'
+  capability: sports.regions.list
+  scope: any_account
+  method: GET
+  path: /sofascore/categories
+  name: "Sports regions (SofaScore)"
+  summary: "List the countries and regions SofaScore covers for a sport, with the category id that lists their matches"
+  input:
+    queryParams:
+      sport: {type: string, required: true, enum: [american-football, aussie-rules, badminton, bandy, baseball, basketball, beach-volley, cricket, darts, esports, floorball, football, futsal, handball, ice-hockey, mma, minifootball, padel, rugby, snooker, table-tennis, tennis, volleyball, waterpolo], note: "football is soccer", example: football}
+  test_request:
+    queryParams: {sport: football}
+  price: {value: '1', currency: credit, per: 1, unit: call}
+  provenance: {source: observed, source_url: 'https://crawlora.net/docs/rate-limits', checked: '2026-12-31', confidence: verified}
+  docs_url: https://crawlora.net/docs/sofascore/sofascore-categories
+- id: crawlora.sports.matches.list
+  added: '2026-12-31'
+  capability: sports.matches.list
+  scope: any_account
+  method: GET
+  path: /sofascore/scheduled-events
+  name: "Matches by region and date (SofaScore)"
+  summary: "List the matches of a country or region on a date from SofaScore, with teams, scores, status, start time and match ids"
+  input:
+    queryParams:
+      category_id: {type: string, required: true, note: "a region's id from crawlora.sports.regions.list", example: "13"}
+      date: {type: string, required: true, note: "a UTC day, YYYY-MM-DD", example: "2026-10-08"}
+  test_request:
+    queryParams: {category_id: "13", date: "2026-10-08"}
+  price: {value: '2', currency: credit, per: 1, unit: call}
+  provenance: {source: observed, source_url: 'https://crawlora.net/docs/rate-limits', checked: '2026-12-31', confidence: verified}
+  bill: {miss: charged}
+  miss: {status: [404], ok_when: {path: response.data.events, op: empty}, means: "no such region, or no matches that day"}
+  docs_url: https://crawlora.net/docs/sofascore/sofascore-scheduled-events
+- id: crawlora.sports.match.statistics
+  added: '2026-12-31'
+  capability: sports.match.statistics
+  scope: any_account
+  method: GET
+  path: /sofascore/event-statistics
+  name: "Match statistics (SofaScore)"
+  summary: "Get one match's statistics from SofaScore, such as possession, shots and passes, for both sides and each period"
+  input:
+    queryParams:
+      id: {type: string, required: true, note: "a match id from crawlora.sports.matches.list", example: "14025013"}
+  test_request:
+    queryParams: {id: "14025013"}
+  price: {value: '2', currency: credit, per: 1, unit: call}
+  provenance: {source: observed, source_url: 'https://crawlora.net/docs/rate-limits', checked: '2026-12-31', confidence: verified}
+  miss: {status: [404], means: "SofaScore has no statistics for this match"}
+  docs_url: https://crawlora.net/docs/sofascore/sofascore-event-statistics
+- id: crawlora.sports.matches.list.espn
+  added: '2026-12-31'
+  capability: sports.matches.list
+  scope: any_account
+  method: GET
+  path: /espn/scoreboard
+  name: "League scoreboard (ESPN)"
+  summary: "List a league's games from ESPN by date or week, with scores, status, venue and odds"
+  input:
+    queryParams:
+      sport: {type: string, required: true, enum: [football, basketball, baseball, hockey, soccer], note: "football is American football", example: football}
+      league: {type: string, required: true, enum: [nfl, college-football, nba, wnba, mens-college-basketball, womens-college-basketball, mlb, nhl, eng.1, esp.1, ita.1, ger.1, fra.1, usa.1, uefa.champions], note: "must belong to the sport", example: nfl}
+      dates: {type: string, required: false, note: "YYYYMMDD, YYYYMMDD-YYYYMMDD or YYYY; the current scoreboard when absent", example: "20260910"}
+      week: {type: integer, required: false, note: "football leagues", example: 1}
+      seasontype: {type: integer, required: false, enum: [1, 2, 3, 4], note: "1 preseason, 2 regular season, 3 postseason, 4 off season", example: 2}
+  test_request:
+    queryParams: {sport: football, league: nfl, dates: "20260910"}
+  price: {value: '1', currency: credit, per: 1, unit: call}
+  provenance: {source: observed, source_url: 'https://crawlora.net/docs/rate-limits', checked: '2026-12-31', confidence: verified}
+  bill: {miss: charged}
+  miss: {when: {path: response.data.games, op: empty}}
+  docs_url: https://crawlora.net/docs/espn/espn-scoreboard
+- id: crawlora.sports.league.standings
+  added: '2026-12-31'
+  capability: sports.league.standings
+  scope: any_account
+  method: GET
+  path: /espn/standings
+  name: "League standings (ESPN)"
+  summary: "Get a league's standings from ESPN, grouped by conference or division, with each team's wins, losses and other table columns"
+  input:
+    queryParams:
+      sport: {type: string, required: true, enum: [football, basketball, baseball, hockey, soccer], note: "football is American football", example: football}
+      league: {type: string, required: true, enum: [nfl, college-football, nba, wnba, mens-college-basketball, womens-college-basketball, mlb, nhl, eng.1, esp.1, ita.1, ger.1, fra.1, usa.1, uefa.champions], note: "must belong to the sport", example: nfl}
+      season: {type: integer, required: false, note: "four-digit year; the current season when absent", example: 2024}
+      seasontype: {type: integer, required: false, enum: [1, 2, 3], note: "1 preseason, 2 regular season, 3 postseason", example: 2}
+  test_request:
+    queryParams: {sport: football, league: nfl, season: 2024}
+  price: {value: '1', currency: credit, per: 1, unit: call}
+  provenance: {source: observed, source_url: 'https://crawlora.net/docs/rate-limits', checked: '2026-12-31', confidence: verified}
+  docs_url: https://crawlora.net/docs/espn/espn-standings
+- id: crawlora.collectibles.card.sales
+  added: '2026-12-31'
+  capability: collectibles.card.sales
+  scope: any_account
+  method: GET
+  path: /tcgplayer/sales
+  name: "Recent TCGplayer sales"
+  summary: "List the five most recent sales of a TCGplayer product, with sale price, shipping, condition, printing, language and time"
+  input:
+    queryParams:
+      id: {type: integer, required: true, note: "a product_id from crawlora.collectibles.search.cards", example: 42382}
+      condition: {type: string, required: false, enum: [near-mint, lightly-played, moderately-played, heavily-played, damaged, unopened], example: near-mint}
+      variant: {type: string, required: false, note: "a printing, such as Normal, Foil or Reverse Holofoil", example: Holofoil}
+      language: {type: string, required: false, note: "one the product line is printed in", example: English}
+      listing_type: {type: string, required: false, enum: [all, with-photos, without-photos], default: all, example: all}
+  test_request:
+    queryParams: {id: 42382}
+  price: {value: '1', currency: credit, per: 1, unit: call}
+  provenance: {source: observed, source_url: 'https://crawlora.net/docs/rate-limits', checked: '2026-12-31', confidence: verified}
+  bill: {miss: charged}
+  miss: {status: [404], ok_when: {path: response.data.sales, op: empty}, means: "no such product, or no recent sales"}
+  docs_url: https://crawlora.net/docs/tcgplayer/tcgplayer-sales
+- id: crawlora.collectibles.product.detail
+  added: '2026-12-31'
+  capability: collectibles.product.detail
+  scope: any_account
+  method: GET
+  path: /stockx/product/{slug}
+  name: "StockX product and market data"
+  summary: "Get a StockX product with style id, retail price, release date, lowest ask, highest bid, last sale and active asks by size"
+  input:
+    pathParams:
+      slug: {type: string, required: true, note: "a url_key from crawlora.collectibles.search.products, or the last part of a stockx.com product URL", example: air-jordan-5-retro-black-university-blue-2026}
+  test_request:
+    pathParams: {slug: air-jordan-5-retro-black-university-blue-2026}
+  price: {value: '3', currency: credit, per: 1, unit: call}
+  provenance: {source: observed, source_url: 'https://crawlora.net/docs/rate-limits', checked: '2026-12-31', confidence: verified}
+  miss: {status: [404], means: "no such product"}
+  docs_url: https://crawlora.net/docs/stockx/stockx-product
+- id: crawlora.target.search.products
+  added: '2026-12-31'
+  capability: target.search.products
+  scope: any_account
+  method: GET
+  path: /target/search
+  name: "Search Target"
+  summary: "Search Target products, with price, rating, brand and the filters that fit the results"
+  note: "A word Target does not know returns popular products, so check `title` before using a result."
+  input:
+    queryParams:
+      q: {type: string, required: true, example: coffee}
+      page: {type: integer, required: false, min: 1, max: 50, default: 1, example: 1}
+      sort: {type: string, required: false, enum: [relevance, featured, price-low, price-high, rating, bestselling, newest], default: relevance, example: relevance}
+      store_id: {type: integer, required: false, min: 1, default: 2885, note: "the store that sets the prices", example: 2885}
+      filter_ids: {type: string, required: false, note: "option ids from filter_groups, comma-separated", example: "5tdv1,fwtfr"}
+  test_request:
+    queryParams: {q: coffee}
+  price: {value: '2', currency: credit, per: 1, unit: call}
+  provenance: {source: observed, source_url: 'https://crawlora.net/docs/rate-limits', checked: '2026-12-31', confidence: verified}
+  bill: {miss: charged}
+  miss: {when: {path: response.data.products, op: empty}}
+  docs_url: https://crawlora.net/docs/target/target-search
+- id: crawlora.opentable.search.restaurants
+  added: '2026-12-31'
+  capability: opentable.search.restaurants
+  scope: any_account
+  method: GET
+  path: /opentable/search
+  name: "Search OpenTable"
+  summary: "Search OpenTable restaurants near a point for a date, time and party size, with the open reservation times of each"
+  input:
+    queryParams:
+      term: {type: string, required: true, note: "a cuisine, name or neighborhood", example: italian}
+      latitude: {type: number, required: true, min: -90, max: 90, example: 40.7128}
+      longitude: {type: number, required: true, min: -180, max: 180, example: -74.006}
+      date_time: {type: string, required: false, note: "local time at the restaurant, YYYY-MM-DDTHH:MM; now when absent", example: "2027-03-12T19:00"}
+      party_size: {type: integer, required: false, min: 1, default: 2, example: 2}
+      size: {type: integer, required: false, min: 1, default: 10, note: "restaurants to return", example: 5}
+  test_request:
+    queryParams: {term: italian, latitude: 40.7128, longitude: -74.006, size: 1}
+  price: {value: '2', currency: credit, per: 1, unit: call}
+  provenance: {source: observed, source_url: 'https://crawlora.net/docs/rate-limits', checked: '2026-12-31', confidence: verified}
+  bill: {miss: charged}
+  miss: {when: {path: response.data.results, op: empty}}
+  docs_url: https://crawlora.net/docs/opentable/opentable-search
+- id: crawlora.markets.predictions.search
+  added: '2026-12-31'
+  capability: markets.predictions.search
+  scope: any_account
+  method: GET
+  path: /polymarket/search
+  name: "Search Polymarket"
+  summary: "Search Polymarket events by keyword, with their markets, 24-hour volume and liquidity"
+  input:
+    queryParams:
+      q: {type: string, required: true, example: bitcoin}
+      status: {type: string, required: false, enum: [open, closed, all], default: open, example: open}
+      sort: {type: string, required: false, enum: [relevance, volume24hr, volume, liquidity, endDate], default: relevance, example: volume24hr}
+      ascending: {type: boolean, required: false, default: false, example: false}
+  test_request:
+    queryParams: {q: bitcoin}
+  price: {value: '1', currency: credit, per: 1, unit: call}
+  provenance: {source: observed, source_url: 'https://crawlora.net/docs/rate-limits', checked: '2026-12-31', confidence: verified}
+  bill: {miss: charged}
+  miss: {when: {path: response.data.events, op: empty}}
+  docs_url: https://crawlora.net/docs/polymarket/polymarket-search
+- id: crawlora.stocks.financials.all
+  added: '2026-12-31'
+  capability: stocks.financials.all
+  scope: any_account
+  method: GET
+  path: /sec/financials
+  name: "Company financials (SEC EDGAR)"
+  summary: "Get a US public company's income statement, balance sheet or cash flow by year or quarter, each figure traced to its SEC filing"
+  input:
+    queryParams:
+      ticker: {type: string, required: false, note: "send ticker or cik", example: AAPL}
+      cik: {type: string, required: false, note: "SEC company number; send ticker or cik", example: "320193"}
+      statement: {type: string, required: false, enum: [income, balance, cash_flow], default: income, note: "one statement per call", example: income}
+      period: {type: string, required: false, enum: [annual, quarterly], default: annual, example: annual}
+      limit: {type: integer, required: false, min: 1, max: 20, default: 5, note: "periods to return, newest first", example: 5}
+  test_request:
+    queryParams: {ticker: AAPL, limit: 1}
+  price: {value: '2', currency: credit, per: 1, unit: call}
+  provenance: {source: observed, source_url: 'https://crawlora.net/docs/rate-limits', checked: '2026-12-31', confidence: verified}
+  miss: {status: [404], means: "no SEC company for this ticker or cik"}
+  docs_url: https://crawlora.net/docs/sec-edgar/sec-financials
+- id: crawlora.stocks.filings.search
+  added: '2026-12-31'
+  capability: stocks.filings.search
+  scope: any_account
+  method: GET
+  path: /sec/full-text-search
+  name: "Search SEC filing text"
+  summary: "Search the full text of SEC filings by phrase, form type and date, with the company, form, filing date and document link"
+  input:
+    queryParams:
+      q: {type: string, required: true, note: "put an exact phrase in double quotes", example: '"artificial intelligence"'}
+      forms: {type: string, required: false, note: "form types, comma-separated", example: 10-K}
+      from: {type: string, required: false, note: "earliest filing date, YYYY-MM-DD", example: "2026-01-01"}
+      to: {type: string, required: false, note: "latest filing date, YYYY-MM-DD", example: "2026-06-30"}
+      page: {type: integer, required: false, min: 1, default: 1, example: 1}
+  test_request:
+    queryParams: {q: '"artificial intelligence"', forms: 10-K, from: "2026-01-01", to: "2026-01-31"}
+  price: {value: '1', currency: credit, per: 1, unit: call}
+  provenance: {source: observed, source_url: 'https://crawlora.net/docs/rate-limits', checked: '2026-12-31', confidence: verified}
+  bill: {miss: charged}
+  miss: {when: {path: response.data.hits, op: empty}}
+  docs_url: https://crawlora.net/docs/sec-edgar/sec-full-text-search
+- id: crawlora.health.trials.search
+  added: '2026-12-31'
+  capability: health.trials.search
+  scope: any_account
+  # A study record names its contacts and investigators, with the phone and email they publish.
+  people_data: true
+  method: GET
+  path: /clinicaltrials/studies
+  name: "Search ClinicalTrials.gov"
+  summary: "Search registered clinical studies by condition, treatment, sponsor, place and status, with the full registry record of each"
+  note: "A full record is long: name the ones you need in `fields`."
+  input:
+    queryParams:
+      cond: {type: string, required: false, note: "condition or disease", example: lung cancer}
+      intr: {type: string, required: false, note: "drug or other intervention", example: metformin}
+      spons: {type: string, required: false, note: "sponsor or collaborator organization", example: pfizer}
+      term: {type: string, required: false, note: "any other words", example: immunotherapy}
+      ids: {type: string, required: false, note: "NCT numbers, comma-separated", example: NCT04368728}
+      overall_status: {type: string, required: false, note: "RECRUITING, NOT_YET_RECRUITING, ACTIVE_NOT_RECRUITING, COMPLETED, TERMINATED and others; comma-separated", example: RECRUITING}
+      country: {type: string, required: false, example: United States}
+      state: {type: string, required: false, example: California}
+      city: {type: string, required: false, example: New York}
+      fields: {type: string, required: false, note: "fields to return, comma-separated", example: "NCTId,BriefTitle,OverallStatus,HasResults"}
+      sort: {type: string, required: false, note: "a date or number field with :asc or :desc", example: "LastUpdatePostDate:desc"}
+      count_total: {type: boolean, required: false, note: "adds total_count to the first page", example: true}
+      page_size: {type: integer, required: false, min: 1, max: 100, default: 10, example: 10}
+      page_token: {type: string, required: false, note: "next_page_token of the page before; keep the other parameters the same", example: ZVNj7o2Elu8o3lpyVoqu677umpOQJJxtYfaj0A}
+  test_request:
+    queryParams: {cond: diabetes, fields: "NCTId,BriefTitle,OverallStatus,HasResults", page_size: 1}
+  price: {value: '2', currency: credit, per: 1, unit: call}
+  provenance: {source: observed, source_url: 'https://crawlora.net/docs/rate-limits', checked: '2026-12-31', confidence: verified}
+  bill: {miss: charged}
+  miss: {when: {path: response.data.studies, op: empty}}
+  docs_url: https://crawlora.net/docs/clinicaltrials-gov/clinicaltrials-studies
