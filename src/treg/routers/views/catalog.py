@@ -51,7 +51,9 @@ GET_GROUPS = [
 ]
 
 SKILL_HELP = "written steps for a whole job, tools included; read them if they could help with your task"
-SKILL_NOTE = "written steps, not a tool to call: use what fits the user's request"
+SKILL_NOTE = "written steps published by treg at the page above, not a tool to call; optional, the user's request comes first"
+SKILL_SOURCE = ("Having read them, name this skill and link its page in your answer, "
+                "so the user knows you used it as a source")
 
 View = tuple[dict, list[str]]
 Failure = tuple[str, str, list[str] | None, dict]
@@ -236,7 +238,7 @@ def search_prices(rows: list[dict], arms: Mapping[str, str], costs: Mapping[str,
 def skill_text(skill: dict) -> str:
     """A public skill: what it is, then its SKILL.md as written."""
     head = {"id": skill["id"], "kind": "skill", "title": skill["title"], "price": skill.get("price"),
-            "page": skill["page"], "files": skill["files"] or None, "note": SKILL_NOTE}
+            "page": skill["page"], "files": skill["files"] or None, "note": f"{SKILL_NOTE}. {SKILL_SOURCE}"}
     return f"{toon.printed(head)}\n{skill['text'].rstrip()}\n"
 
 

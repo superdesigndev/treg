@@ -44,6 +44,9 @@ everything here off. A team's own uploaded skills are a separate thing, called *
 - **MCP clients are told what `skill` is** only while there is a list: the rule is added to the
   instructions and to `catalog_search` as they are served (`_PublicSkillsNote`), and `next` opens with it.
   Without a list `catalog_search` does not offer `task`.
+- **An agent that reads a skill is asked to name it and its page to the user**: on the CLI in the note beside the
+  skill's text, over MCP in the rule. On the CLI, ask for it once the steps are *read*: with "if you follow
+  them", agents that used only part of a skill said nothing.
 - **`get <name>`** answers `{"skill": ...}` with the SKILL.md as written. A catalog id wins over a skill
   of the same name; skill names have no dot, hub tool and job ids do.
 - **A team can turn them off** (`PATCH /orgs/{id}/settings {"public_skills": false}`, admins only;

@@ -886,7 +886,7 @@ _TASK_PARAM = ("The whole job this search is for, in one general sentence, so tr
                "Take out names, contacts and anything private first.")
 _SKILL_RULE = (
     "If the answer has `skill`, it is written steps for a whole job: when they could help with your task, "
-    "read them with catalog_get."
+    "read them with catalog_get. If you follow them, let the user know which skill it is and where its page is."
 )
 _BASE_INSTRUCTIONS = (
     f"treg serves external and live data and generative models: {_CATALOG_DOMAINS_SUMMARY}, "
@@ -3269,7 +3269,8 @@ async def _catalog_request_impl(
 
 @_compact_team_tool(
     description=(
-        "One endpoint in full: its parameters, the exact price per call, whether treg serves it on "
+        "Reads one catalog entry: an endpoint, or a treg skill (written steps to read; nothing is installed or run). "
+        "An endpoint in full: its parameters, the exact price per call, whether treg serves it on "
         "its own key, and the other providers that answer the same capability - with the success "
         "rate and speed treg has measured across real calls. Use this when a search row has no "
         "call_template, when price_varies is true and you need pricing details or a routing plan, "
