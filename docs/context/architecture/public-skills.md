@@ -10,7 +10,7 @@ sources:
   - src/treg/mcp.py
   - src/treg/application/call/resolve.py
 related: [catalog, find]
-updated: 2026-12-25
+updated: 2026-12-31
 ---
 
 # Public skills
@@ -28,11 +28,13 @@ everything here off. A team's own uploaded skills are a separate thing, called *
   query matches when every word of one phrase starts one of its words; this match is not scored.
   Only an agent's search (`engine=agent`, MCP) carries it, without `free`, `sort` or
   `added_within_days`.
+- **The site decides which skills search may name.** A row with `searchable: false` is never named, by
+  phrases or by the judge, and is not sent to the judge. The list, `get` and `call` treat it like any other.
 - **A `task` lets the judge pick instead** (`application/skill_suggestion.py`), for a caller in the `task`
   arm of the `skill_pick` output experiment. For everyone else the phrases still pick, and the judge's
   choice is only recorded. A caller may add one
   sentence on its whole job: MCP's `task`, the CLI's `--task` (header `X-Treg-Task`, percent-encoded,
-  because URLs reach access logs). The judge scores every listed skill against it in a request of its
+  because URLs reach access logs). The judge scores every searchable skill against it in a request of its
   own, beside the tool search; the best at `FITS_MIN` or more is named, and none is a final answer.
   With no judge key, past the caller's hourly cap (the search's limit, counted apart so a task never
   costs a caller its judged tools), or on a judge that fails or is late, the phrases are matched
