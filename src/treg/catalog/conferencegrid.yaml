@@ -1,0 +1,152 @@
+provider: conferencegrid
+source:
+  docs: https://conferencegrid.com/developers/api
+  openapi: https://conferencegrid.com/api/v1/openapi.json
+  curated: 2026-12-28
+# B2B conference data: which conferences run, and which companies sponsor, exhibit or speak there.
+# Priced per conference returned, so `limit` is the price dial on every list. Empty lists, a 404 and
+# errors are free.
+limits: "60 requests a minute per account; free accounts also have 200 calls a day and 2,000 different records in 30 days"
+pricing_url: https://conferencegrid.com/pricing#api
+defaults:
+  provenance: {source: docs, source_url: 'https://conferencegrid.com/pricing#api', checked: '2026-12-28', confidence: documented}
+
+proposed_capabilities:
+  companies.events: "Conferences a company sponsors, exhibits at or speaks at"
+  companies.events.search: "Search upcoming B2B conferences and trade shows"
+  companies.events.detail: "Get one conference with its speakers, sponsors, exhibitors and sessions"
+  companies.events.sponsorship: "Find conferences that take sponsors now"
+  companies.events.speaker_calls: "Find conferences with an open call for speakers"
+proposed_people_data:
+  companies.events: false
+  companies.events.search: false
+  companies.events.detail: true
+  companies.events.sponsorship: false
+  companies.events.speaker_calls: false
+
+endpoints:
+  - id: conferencegrid.companies.events
+    added: '2026-12-28'
+    domain: companies
+    capability: companies.events
+    scope: any_account
+    method: GET
+    path: /companies/{company}/events
+    name: "A company's conferences"
+    summary: "List the conferences a company sponsors, exhibits at or sends speakers to, with date, city, role and sponsor tier"
+    note: "Upcoming events come first, then past ones. Matching follows how event sites spell the company, so the list is evidence and not a full census."
+    input:
+      pathParams:
+        company: {type: string, required: true, maxLength: 160, note: "company name or domain", example: "datadog.com"}
+      queryParams:
+        include_past: {type: boolean, required: false, default: true, note: "false returns upcoming events only", example: false}
+        limit: {type: integer, required: false, default: 25, min: 1, max: 100, note: "conferences to return; each one is billed", example: 5}
+        offset: {type: integer, required: false, default: 0, min: 0, max: 99, note: "rows to skip; offset plus limit is 100 at most", example: 0}
+    test_request:
+      pathParams: {company: "datadog.com"}
+      queryParams: {limit: 1}
+    price: {value: '0.01', currency: USD, per: 1, unit: result, note: "per conference returned"}
+    reserve: {rows: {param: query.limit, default: {value: 25, source: docs}, max: 100}}
+    settle: {count: {path: response.appearances}}
+    miss: {when: {path: response.appearances, op: empty}}
+    docs_url: https://conferencegrid.com/developers/api#endpoints
+
+  - id: conferencegrid.companies.events.search
+    added: '2026-12-28'
+    domain: companies
+    capability: companies.events.search
+    scope: any_account
+    method: GET
+    path: /conferences
+    name: "Search conferences"
+    summary: "Search upcoming B2B conferences by topic, place and date, with speaker, sponsor and exhibitor counts"
+    note: "Coverage runs about a year ahead, so an empty answer for a later month does not mean no events run then."
+    input:
+      queryParams:
+        topic: {type: string, required: false, maxLength: 200, note: "topic or industry", example: "devops"}
+        city: {type: string, required: false, maxLength: 200, note: "exact city name; use near for the area around it", example: "Berlin"}
+        near: {type: string, required: false, maxLength: 200, note: "a place to search around; replaces city", example: "Plano, TX"}
+        latitude: {type: number, required: false, min: -90, max: 90, note: "with longitude, in place of near", example: 52.52}
+        longitude: {type: number, required: false, min: -180, max: 180, note: "with latitude, in place of near", example: 13.4}
+        radius_km: {type: number, required: false, default: 80, max: 500, note: "distance for near or a point", example: 80}
+        country: {type: string, required: false, note: "two-letter country code", example: "US"}
+        from: {type: string, required: false, note: "earliest start date, YYYY-MM-DD; default today", example: "2027-03-01"}
+        to: {type: string, required: false, note: "latest start date, YYYY-MM-DD", example: "2027-06-30"}
+        limit: {type: integer, required: false, default: 25, min: 1, max: 100, note: "conferences to return; each one is billed", example: 10}
+        offset: {type: integer, required: false, default: 0, min: 0, max: 99, note: "rows to skip; offset plus limit is 100 at most", example: 0}
+    test_request:
+      queryParams: {topic: "devops", limit: 1}
+    price: {value: '0.01', currency: USD, per: 1, unit: result, note: "per conference returned"}
+    reserve: {rows: {param: query.limit, default: {value: 25, source: docs}, max: 100}}
+    settle: {count: {path: response.conferences}}
+    miss: {when: {path: response.conferences, op: empty}}
+    docs_url: https://conferencegrid.com/developers/api#endpoints
+
+  - id: conferencegrid.companies.events.detail
+    added: '2026-12-28'
+    domain: companies
+    capability: companies.events.detail
+    scope: any_account
+    method: GET
+    path: /conferences/{slug}
+    name: "Get one conference"
+    summary: "Get one conference with its venue, organizer, speakers, sponsors, exhibitors and sessions"
+    note: "Many upcoming conferences have no line-up yet: empty lists mean it is not published. counts holds the true totals when a list is cut."
+    input:
+      pathParams:
+        slug: {type: string, required: true, maxLength: 200, note: "the slug from a search or a company's conferences", example: "kubecon-cloudnativecon-europe-2027"}
+      queryParams:
+        facet_limit: {type: integer, required: false, default: 25, min: 1, max: 50, note: "rows in each list; does not change the price", example: 10}
+    test_request:
+      pathParams: {slug: "kubecon-cloudnativecon-europe-2027"}
+      queryParams: {facet_limit: 1}
+    price: {value: '0.01', currency: USD, per: 1, unit: result, note: "per conference returned"}
+    miss: {status: [404], means: "no conference has this slug"}
+    docs_url: https://conferencegrid.com/developers/api#endpoints
+
+  - id: conferencegrid.companies.events.sponsorship
+    added: '2026-12-28'
+    domain: companies
+    capability: companies.events.sponsorship
+    scope: any_account
+    method: GET
+    path: /sponsorship-openings
+    name: "Conferences open for sponsorship"
+    summary: "Find upcoming conferences that publish a sponsor page or prospectus, with the links and the sponsor deadline"
+    input:
+      queryParams:
+        topic: {type: string, required: false, maxLength: 200, note: "topic or industry", example: "security"}
+        city: {type: string, required: false, maxLength: 200, note: "exact city name", example: "London"}
+        country: {type: string, required: false, note: "two-letter country code", example: "US"}
+        limit: {type: integer, required: false, default: 25, min: 1, max: 100, note: "conferences to return; each one is billed", example: 10}
+        offset: {type: integer, required: false, default: 0, min: 0, max: 99, note: "rows to skip; offset plus limit is 100 at most", example: 0}
+    test_request:
+      queryParams: {topic: "security", limit: 1}
+    price: {value: '0.01', currency: USD, per: 1, unit: result, note: "per conference returned"}
+    reserve: {rows: {param: query.limit, default: {value: 25, source: docs}, max: 100}}
+    settle: {count: {path: response.conferences}}
+    miss: {when: {path: response.conferences, op: empty}}
+    docs_url: https://conferencegrid.com/developers/api#endpoints
+
+  - id: conferencegrid.companies.events.speaker_calls
+    added: '2026-12-28'
+    domain: companies
+    capability: companies.events.speaker_calls
+    scope: any_account
+    method: GET
+    path: /calls-for-speakers
+    name: "Open calls for speakers"
+    summary: "Find conferences that accept speaker submissions now, with the deadline and the submission link, soonest first"
+    input:
+      queryParams:
+        topic: {type: string, required: false, maxLength: 200, note: "topic or industry", example: "security"}
+        within_days: {type: integer, required: false, min: 1, max: 730, note: "only calls that close within this many days", example: 60}
+        limit: {type: integer, required: false, default: 25, min: 1, max: 100, note: "conferences to return; each one is billed", example: 10}
+        offset: {type: integer, required: false, default: 0, min: 0, max: 99, note: "rows to skip; offset plus limit is 100 at most", example: 0}
+    test_request:
+      queryParams: {topic: "security", limit: 1}
+    price: {value: '0.01', currency: USD, per: 1, unit: result, note: "per conference returned"}
+    reserve: {rows: {param: query.limit, default: {value: 25, source: docs}, max: 100}}
+    settle: {count: {path: response.open_calls}}
+    miss: {when: {path: response.open_calls, op: empty}}
+    docs_url: https://conferencegrid.com/developers/api#endpoints
