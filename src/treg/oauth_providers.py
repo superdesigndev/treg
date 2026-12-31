@@ -4799,14 +4799,14 @@ QUANTISNOW = OAuthProvider(
         "Sign in to Quantisnow and open Developers, then API keys.",
         "Create a key and copy it.",
     ),
-    setup_note="Each search counts as one call on your plan; the usage check is free.",
+    setup_note="Each request counts as one call on your plan; the usage check is free.",
     auth_uri="", token_uri="",
     scopes={},
     client_id_setting="", client_secret_setting="",
     category="Market data",
     summary=(
-        "SEC filings, 8-K events, insider trades, 13F holdings, 13D/13G stakes, XBRL financials "
-        "and House members' stock trades, plus full-text search inside filings."
+        "Everything about a US stock joined by company: news, SEC filings, prices, insider trades, "
+        "fund holdings, analyst ratings, earnings, events, a screener and stock picks."
     ),
     base_url="https://www.quantisnow.com/api/v1",
     docs_url="https://www.quantisnow.com/developers",

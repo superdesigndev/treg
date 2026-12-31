@@ -1,7 +1,7 @@
 provider: quantisnow
 source:
   docs: https://www.quantisnow.com/developers
-  openapi: null
+  openapi: https://www.quantisnow.com/openapi.json
   curated: 2026-12-29
 limits: "Core allows 2 requests a second, Plus 5, Premium 20"
 pricing_url: https://www.quantisnow.com/pricing
@@ -17,6 +17,43 @@ proposed_capabilities:
   stocks.filings.events: 'Search 8-K company events by item'
   stocks.ownership.stakes: 'Search 13D and 13G ownership stakes'
   stocks.congress-trades.list: 'List stock trades reported by members of Congress'
+  stocks.news.detail: 'Get the full text of a stock news item or filing'
+  stocks.short-volume.history: 'Daily short volume for a ticker'
+  stocks.grades.detail: 'A stock''s rating with grades by factor'
+  stocks.reports.detail: 'A written research report on one stock'
+  stocks.news.reactions: 'How stocks moved after past headlines'
+  stocks.actions.all: 'Dividends, splits and spinoffs together'
+  stocks.options.chain: 'Option chain for a ticker'
+  stocks.compare: 'Compare two stocks side by side'
+  stocks.peers.list: 'List the closest peers of a stock'
+  stocks.red-flags.list: 'Warning signs in SEC filings'
+  stocks.funds.detail: 'A fund manager''s 13F portfolio and changes'
+  stocks.analyst-ratings.list: 'Analyst ratings and price targets'
+  stocks.rankings.list: 'Stocks ranked by return, size or yield'
+  stocks.events.list: 'Recent company events of one kind'
+  stocks.movers.news: 'Stocks that moved most after a headline'
+  stocks.movers.live: 'Stocks moving in the current session'
+  stocks.news.most-read: 'Most read stock news'
+  stocks.trends.list: 'Topics rising in company news'
+  stocks.themes.list: 'Stocks grouped by theme'
+  stocks.sectors.performance: 'Sector and index performance'
+  stocks.halts.list: 'Trading halts'
+  stocks.events.calendar: 'Dated company events ahead'
+  stocks.ipos.private: 'Private companies expected to list'
+  stocks.etfs.search: 'Find ETFs by ticker or name'
+  stocks.macro.news: 'Central bank and economic data releases'
+  stocks.discovery.search-fields: 'List the searchable fields of a filings dataset'
+  stocks.research.articles: 'Stock research articles'
+  stocks.research.analysts: 'Model portfolios and posts of research analysts'
+  stocks.research.picks: 'Stock picks with targets and results'
+  stocks.research.reports: 'Daily market reports'
+  stocks.earnings.list: 'List company earnings'
+  stocks.insiders.search: 'Search insider transactions'
+  stocks.ipos.list: 'List IPO and registration filings'
+  markets.predictions.search: 'Search prediction-market events'
+  stocks.screener.search: 'Screen US public companies by financial filters'
+  stocks.discovery.screener-filters: 'List supported financial-screener fields and operators'
+  stocks.hiring.trend: 'How many roles a listed employer has open over time'
 endpoints:
   - id: quantisnow.stocks.filings.search
     added: '2026-12-29'
@@ -188,3 +225,917 @@ endpoints:
     price: {value: '0.00999', currency: USD, per: 1, unit: call, note: 'one call whatever the size; Core plan rate'}
     miss: {when: {path: response.data, op: empty}}
     docs_url: https://www.quantisnow.com/developers/full-text-search
+
+  - id: quantisnow.stocks.tickers.search
+    added: '2026-12-31'
+    capability: stocks.tickers.search
+    scope: any_account
+    method: POST
+    path: /tools/search_companies
+    name: 'Find companies by ticker or name'
+    summary: 'Find US-listed companies by ticker prefix or name'
+    input:
+      body:
+        query: {type: string, required: true, note: 'Ticker or company name, e.g. AAPL or Apple', example: 'NVDA'}
+        limit: {type: integer, required: false, min: 1, max: 25, example: 1}
+    test_request:
+      body: {query: 'NVDA', limit: 1}
+    price: {value: '0', currency: USD, unit: call}
+    miss: {when: {path: response, op: empty}}
+    docs_url: https://www.quantisnow.com/developers
+
+  - id: quantisnow.stocks.company.profile
+    added: '2026-12-31'
+    capability: stocks.company.profile
+    scope: any_account
+    method: POST
+    path: /tools/get_company
+    name: 'Get a company profile with its news and ratings'
+    summary: 'Get a company profile with latest quote, recent news and recent analyst ratings in one answer'
+    input:
+      body:
+        ticker: {type: string, required: true, maxLength: 60, note: 'Ticker, or the company''s name', example: 'NVDA'}
+    test_request:
+      body: {ticker: 'NVDA'}
+    price: {value: '0.00999', currency: USD, per: 1, unit: call, note: 'one call whatever the size; Core plan rate'}
+    miss: {status: [400], means: 'Quantisnow lists no company for this ticker or name'}
+    docs_url: https://www.quantisnow.com/developers
+
+  - id: quantisnow.stocks.company.news
+    added: '2026-12-31'
+    capability: stocks.company.news
+    scope: any_account
+    method: POST
+    path: /tools/search_news
+    name: 'Search stock market news'
+    summary: 'Search press releases, SEC filings, FDA news and analyst ratings by words, ticker, feed, sector and date, newest first'
+    note: 'Pass `sinceId` with the newest id already read to get only newer items.'
+    input:
+      body:
+        query: {type: string, required: false, maxLength: 200, note: 'Text to match in headline or summary', example: 'data center'}
+        tickers: {type: array, items: {type: string}, required: false, example: ['NVDA']}
+        feed: {type: string, required: false, enum: ['prs', 'analyst-ratings', 'insider-trading', 'insider-trading-purchases', 'sec', 'fda', 'leadership-updates', 'financials', 'large-ownership', 'all-insights', 'offerings', 'insider-purchases-explained'], note: 'Restrict to a Quantisnow feed', example: 'prs'}
+        feeds: {type: array, items: {type: string}, required: false, note: 'Several feeds in one call, e.g. ["prs", "sec", "fda"] Values: prs, analyst-ratings, insider-trading, insider-trading-purchases, sec, fda, leadership-updates, financials, large-ownership, all-insights, offerings, insider-purchases-explained', example: ['prs', 'sec']}
+        sectors: {type: array, items: {type: string}, required: false, example: ['Technology']}
+        from: {type: string, required: false, note: 'Earliest day, YYYY-MM-DD, or a time such as 2026-12-29T14:00:00Z. UTC unless it says otherwise.', example: '2026-12-01'}
+        to: {type: string, required: false, note: 'Latest day, all of it included, or a time. Same format as from.', example: '2026-12-31'}
+        limit: {type: integer, required: false, min: 1, max: 50, example: 1}
+        beforeId: {type: integer, required: false, note: 'Paginate: return items older than this id', example: 6820059}
+        sinceId: {type: integer, required: false, note: 'Only items newer than this id', example: 6820059}
+        summaries: {type: boolean, required: false, note: 'Default true. false leaves summaries out, which halves a long list.', example: false}
+    test_request:
+      body: {tickers: ['NVDA'], limit: 1}
+    price: {value: '0.00999', currency: USD, per: 1, unit: call, note: 'one call whatever the size; Core plan rate'}
+    miss: {when: {path: response, op: empty}}
+    docs_url: https://www.quantisnow.com/developers
+
+  - id: quantisnow.stocks.news.detail
+    added: '2026-12-31'
+    capability: stocks.news.detail
+    scope: any_account
+    method: POST
+    path: /tools/get_news_item
+    name: 'Get the full text of a news item'
+    summary: 'Get the full text of up to 10 news items or filings by id'
+    input:
+      body:
+        id: {type: integer, required: false, example: 6820059}
+        ids: {type: array, items: {type: integer}, required: false, note: 'Several items at once, as a list. Long ones are cut shorter.', example: [6820059]}
+    test_request:
+      body: {id: 6820059}
+    price: {value: '0.00999', currency: USD, per: 1, unit: call, note: 'one call whatever the size; Core plan rate'}
+    miss: {status: [400], means: 'no news item has this id'}
+    docs_url: https://www.quantisnow.com/developers
+
+  - id: quantisnow.stocks.quote.live
+    added: '2026-12-31'
+    capability: stocks.quote.live
+    scope: any_account
+    method: POST
+    path: /tools/get_quotes
+    name: 'Get quotes for up to 50 tickers'
+    summary: 'Get latest price, previous close and daily change for up to 50 tickers'
+    input:
+      body:
+        tickers: {type: array, items: {type: string}, required: true, example: ['NVDA']}
+    test_request:
+      body: {tickers: ['NVDA']}
+    price: {value: '0.00999', currency: USD, per: 1, unit: call, note: 'one call whatever the size; Core plan rate'}
+    miss: {when: {path: response, op: empty}}
+    docs_url: https://www.quantisnow.com/developers
+
+  - id: quantisnow.stocks.eod.history
+    added: '2026-12-31'
+    capability: stocks.eod.history
+    scope: any_account
+    method: POST
+    path: /tools/get_price_history
+    name: 'Get daily price history'
+    summary: 'Get daily open, high, low, close and volume from all US exchanges, adjusted for splits, oldest first'
+    note: 'During the session the last bar is the current day so far, 15 minutes late.'
+    input:
+      body:
+        ticker: {type: string, required: false, maxLength: 60, note: 'Ticker, or the company''s name', example: 'NVDA'}
+        tickers: {type: array, items: {type: string}, required: false, note: 'Several tickers at once; the answer has their bars by ticker', example: ['NVDA', 'AAPL']}
+        days: {type: integer, required: false, min: 1, max: 365, note: 'Calendar days back. Default 90.', example: 7}
+    test_request:
+      body: {ticker: 'NVDA', days: 7}
+    price: {value: '0.00999', currency: USD, per: 1, unit: call, note: 'one call whatever the size; Core plan rate'}
+    miss: {when: {path: response, op: empty}}
+    docs_url: https://www.quantisnow.com/developers
+
+  - id: quantisnow.stocks.short-volume.history
+    added: '2026-12-31'
+    capability: stocks.short-volume.history
+    scope: any_account
+    method: POST
+    path: /tools/get_short_volume
+    name: 'Get daily short volume'
+    summary: 'Get daily FINRA short volume, total volume and short percentage for a ticker, newest first'
+    input:
+      body:
+        ticker: {type: string, required: true, maxLength: 60, note: 'Ticker, or the company''s name', example: 'NVDA'}
+        days: {type: integer, required: false, min: 1, max: 250, example: 7}
+    test_request:
+      body: {ticker: 'NVDA', days: 7}
+    price: {value: '0.00999', currency: USD, per: 1, unit: call, note: 'one call whatever the size; Core plan rate'}
+    miss: {when: {path: response, op: empty}}
+    docs_url: https://www.quantisnow.com/developers
+
+  - id: quantisnow.stocks.grades.detail
+    added: '2026-12-31'
+    capability: stocks.grades.detail
+    scope: any_account
+    method: POST
+    path: /tools/get_stock_grades
+    name: 'Get stock grades'
+    summary: 'Get a 1 to 5 rating with letter grades for momentum, analysts, insiders, funds, fundamentals and risk against the stock''s sector'
+    input:
+      body:
+        ticker: {type: string, required: false, maxLength: 80, note: 'Ticker, e.g. NVDA, or the company''s name', example: 'NVDA'}
+        tickers: {type: array, items: {type: string}, required: false, note: 'Several stocks at once, without the rating history', example: ['NVDA', 'AAPL']}
+        list: {type: string, required: false, enum: ['large-cap', 'mid-cap', 'small-cap', 'dividend', 'upgraded', 'downgraded', 'lowest-rated', 'technology', 'health-care', 'finance', 'consumer-discretionary', 'consumer-staples', 'industrials', 'energy', 'basic-materials', 'real-estate', 'utilities', 'telecommunications'], note: 'A ranked list instead of one stock', example: 'large-cap'}
+        sector: {type: string, required: false, maxLength: 60, note: 'With list: one sector, e.g. Technology', example: 'Technology'}
+        historyDays: {type: integer, required: false, min: 7, max: 720, note: 'With ticker. Default 180.', example: 7}
+        limit: {type: integer, required: false, min: 1, max: 50, example: 10}
+    test_request:
+      body: {ticker: 'NVDA', historyDays: 7}
+    price: {value: '0.00999', currency: USD, per: 1, unit: call, note: 'one call whatever the size; Core plan rate'}
+    miss: {status: [400], means: 'Quantisnow lists no company for this ticker or name'}
+    docs_url: https://www.quantisnow.com/developers
+
+  - id: quantisnow.stocks.reports.detail
+    added: '2026-12-31'
+    capability: stocks.reports.detail
+    scope: any_account
+    method: POST
+    path: /tools/get_stock_report
+    name: 'Get a written stock report'
+    summary: 'Get a written report on one stock: the business, what changed, bull case, bear case and what to watch'
+    input:
+      body:
+        ticker: {type: string, required: true, maxLength: 80, note: 'Ticker, e.g. NVDA, or the company''s name', example: 'NVDA'}
+    test_request:
+      body: {ticker: 'NVDA'}
+    price: {value: '0.00999', currency: USD, per: 1, unit: call, note: 'one call whatever the size; Core plan rate'}
+    miss: {status: [400], means: 'Quantisnow lists no company for this ticker or name'}
+    docs_url: https://www.quantisnow.com/developers
+
+  - id: quantisnow.stocks.news.reactions
+    added: '2026-12-31'
+    capability: stocks.news.reactions
+    scope: any_account
+    method: POST
+    path: /tools/get_news_reactions
+    name: 'Get price reactions to past headlines'
+    summary: 'Get how a stock moved after each past headline, or how stocks moved after headlines with given words, with median next-day and five-day moves'
+    note: 'Send `ticker`, `words` or both.'
+    input:
+      body:
+        ticker: {type: string, required: false, maxLength: 80, note: 'Ticker, e.g. NVDA, or the company''s name', example: 'NVDA'}
+        words: {type: string, required: false, maxLength: 80, note: 'Words that must all be in the headline', example: 'FDA approval'}
+        days: {type: integer, required: false, min: 7, max: 730, note: 'How far back. Default 365.', example: 30}
+        limit: {type: integer, required: false, min: 1, max: 100, note: 'Headlines to list. Default 25.', example: 1}
+    test_request:
+      body: {ticker: 'NVDA', limit: 1}
+    price: {value: '0.00999', currency: USD, per: 1, unit: call, note: 'one call whatever the size; Core plan rate'}
+    miss: {when: {path: response.headlines, op: empty}}
+    docs_url: https://www.quantisnow.com/developers
+
+  - id: quantisnow.stocks.hiring.trend
+    added: '2026-12-31'
+    capability: stocks.hiring.trend
+    scope: any_account
+    method: POST
+    path: /tools/get_hiring
+    name: 'Get the hiring trend of a stock'
+    summary: 'Get how many roles a US-listed employer has open now and about 30 and 90 days ago, by team and place, with the newest ones'
+    note: 'Covers about 1,100 US-listed companies.'
+    input:
+      body:
+        ticker: {type: string, required: true, maxLength: 80, note: 'Ticker, e.g. NVDA, or the company''s name', example: 'PLTR'}
+    test_request:
+      body: {ticker: 'PLTR'}
+    price: {value: '0.00999', currency: USD, per: 1, unit: call, note: 'one call whatever the size; Core plan rate'}
+    miss: {status: [400], means: 'no recent count for this ticker'}
+    docs_url: https://www.quantisnow.com/developers
+
+  - id: quantisnow.stocks.financials.all.ratios
+    added: '2026-12-31'
+    capability: stocks.financials.all
+    scope: any_account
+    method: POST
+    path: /tools/get_financials
+    name: 'Get financial statements with ratios'
+    summary: 'Get income statement, balance sheet, cash flow and ratios by quarter or year, or rank companies by one figure'
+    note: 'Send `ticker` for one company or `list` to rank companies.'
+    input:
+      body:
+        ticker: {type: string, required: false, maxLength: 80, note: 'Ticker, e.g. NVDA, or the company''s name', example: 'NVDA'}
+        period: {type: string, required: false, enum: ['annual', 'quarterly'], note: 'With ticker. Default annual.', example: 'annual'}
+        list: {type: string, required: false, enum: ['revenue', 'net-income', 'free-cash-flow', 'gross-profit', 'research-development', 'profit-margin', 'revenue-growth', 'net-losses', 'cash'], note: 'Rank companies by this figure', example: 'revenue'}
+        limit: {type: integer, required: false, min: 1, max: 100, example: 1}
+    test_request:
+      body: {ticker: 'NVDA', limit: 1}
+    price: {value: '0.00999', currency: USD, per: 1, unit: call, note: 'one call whatever the size; Core plan rate'}
+    miss: {status: [400], means: 'Quantisnow lists no company for this ticker or name'}
+    docs_url: https://www.quantisnow.com/developers
+
+  - id: quantisnow.stocks.earnings.list
+    added: '2026-12-31'
+    capability: stocks.earnings.list
+    scope: any_account
+    method: POST
+    path: /tools/get_earnings
+    name: 'Get earnings dates and results'
+    summary: 'Get upcoming earnings dates and past results with each stock''s next-session move, for the market or up to 10 companies'
+    input:
+      body:
+        ticker: {type: string, required: false, maxLength: 80, note: 'Ticker, e.g. NVDA, or the company''s name', example: 'NVDA'}
+        tickers: {type: array, items: {type: string}, required: false, note: 'Several companies at once, without their news', example: ['NVDA', 'AAPL']}
+        view: {type: string, required: false, enum: ['upcoming', 'results'], note: 'Without ticker. Default upcoming.', example: 'upcoming'}
+        from: {type: string, required: false, example: '2026-12-01'}
+        to: {type: string, required: false, example: '2026-12-31'}
+        limit: {type: integer, required: false, min: 1, max: 200, note: 'With a ticker: past reports, at most 12.', example: 1}
+    test_request:
+      body: {ticker: 'NVDA', limit: 1}
+    price: {value: '0.00999', currency: USD, per: 1, unit: call, note: 'one call whatever the size; Core plan rate'}
+    miss: {status: [400], means: 'Quantisnow lists no company for this ticker or name'}
+    docs_url: https://www.quantisnow.com/developers
+
+  - id: quantisnow.stocks.actions.all
+    added: '2026-12-31'
+    capability: stocks.actions.all
+    scope: any_account
+    method: POST
+    path: /tools/get_corporate_actions
+    name: 'Get dividends, splits and spinoffs'
+    summary: 'Get cash dividends with ex-dates, forward and reverse splits and spinoffs for one ticker or the whole market'
+    input:
+      body:
+        ticker: {type: string, required: false, maxLength: 80, note: 'Ticker, e.g. NVDA, or the company''s name', example: 'AAPL'}
+        kind: {type: string, required: false, enum: ['dividends', 'splits', 'spinoffs', 'all'], note: 'Default all.', example: 'dividends'}
+        daysBack: {type: integer, required: false, min: 0, max: 1100, note: 'Default 365 for a ticker, 14 for the market.', example: 30}
+        daysForward: {type: integer, required: false, min: 0, max: 180, note: 'Default 90 for a ticker, 60 for the market.', example: 30}
+        limit: {type: integer, required: false, min: 1, max: 200, note: 'Rows of each kind. Default 50.', example: 1}
+    test_request:
+      body: {ticker: 'AAPL', limit: 1}
+    price: {value: '0.00999', currency: USD, per: 1, unit: call, note: 'one call whatever the size; Core plan rate'}
+    miss: {status: [400], means: 'Quantisnow lists no company for this ticker or name'}
+    docs_url: https://www.quantisnow.com/developers
+
+  - id: quantisnow.stocks.options.chain
+    added: '2026-12-31'
+    capability: stocks.options.chain
+    scope: any_account
+    method: POST
+    path: /tools/get_option_chain
+    name: 'Get an option chain'
+    summary: 'Get calls and puts for one stock with bid, ask, last, implied volatility and greeks'
+    note: 'Quotes are indicative and about 15 minutes late.'
+    input:
+      body:
+        ticker: {type: string, required: true, maxLength: 80, note: 'Ticker, e.g. NVDA, or the company''s name', example: 'NVDA'}
+        type: {type: string, required: false, enum: ['call', 'put'], example: 'call'}
+        expirationFrom: {type: string, required: false, example: '2027-01-15'}
+        expirationTo: {type: string, required: false, example: '2027-03-19'}
+        strikeFrom: {type: number, required: false, example: 100}
+        strikeTo: {type: number, required: false, example: 200}
+        limit: {type: integer, required: false, min: 1, max: 200, note: 'Default 60.', example: 1}
+    test_request:
+      body: {ticker: 'NVDA', type: 'call', limit: 1}
+    price: {value: '0.00999', currency: USD, per: 1, unit: call, note: 'one call whatever the size; Core plan rate'}
+    miss: {status: [400], means: 'Quantisnow lists no company for this ticker or name'}
+    docs_url: https://www.quantisnow.com/developers
+
+  - id: quantisnow.stocks.compare
+    added: '2026-12-31'
+    capability: stocks.compare
+    scope: any_account
+    method: POST
+    path: /tools/compare_stocks
+    name: 'Compare two stocks'
+    summary: 'Compare two stocks on market cap, returns, recent news, news volume and analyst ratings'
+    input:
+      body:
+        a: {type: string, required: true, maxLength: 80, note: 'Ticker, e.g. NVDA, or the company''s name', example: 'NVDA'}
+        b: {type: string, required: true, maxLength: 80, note: 'Ticker, e.g. NVDA, or the company''s name', example: 'AMD'}
+    test_request:
+      body: {a: 'NVDA', b: 'AMD'}
+    price: {value: '0.00999', currency: USD, per: 1, unit: call, note: 'one call whatever the size; Core plan rate'}
+    miss: {status: [400], means: 'Quantisnow lists no company for this ticker or name'}
+    docs_url: https://www.quantisnow.com/developers
+
+  - id: quantisnow.stocks.peers.list
+    added: '2026-12-31'
+    capability: stocks.peers.list
+    scope: any_account
+    method: POST
+    path: /tools/get_similar_companies
+    name: 'Get similar companies'
+    summary: 'Get the closest US-listed peers of one stock with sector, industry and market cap'
+    input:
+      body:
+        ticker: {type: string, required: true, maxLength: 80, note: 'Ticker, e.g. NVDA, or the company''s name', example: 'NVDA'}
+        limit: {type: integer, required: false, min: 1, max: 25, example: 1}
+    test_request:
+      body: {ticker: 'NVDA', limit: 1}
+    price: {value: '0.00999', currency: USD, per: 1, unit: call, note: 'one call whatever the size; Core plan rate'}
+    miss: {status: [400], means: 'Quantisnow lists no company for this ticker or name'}
+    docs_url: https://www.quantisnow.com/developers
+
+  - id: quantisnow.stocks.red-flags.list
+    added: '2026-12-31'
+    capability: stocks.red-flags.list
+    scope: any_account
+    method: POST
+    path: /tools/get_red_flags
+    name: 'Get red flags from SEC filings'
+    summary: 'Get warning signs found in SEC filings, such as restatements, going-concern doubts, auditor changes and dilution, with the passage each came from'
+    note: 'New flags appear after the number of hours in `delayHours`.'
+    input:
+      body:
+        ticker: {type: string, required: false, maxLength: 80, note: 'Ticker, e.g. NVDA, or the company''s name', example: 'NVDA'}
+        types: {type: array, items: {type: string}, required: false, note: 'Values: restatement, auditor, going_concern, late_filing, departure, delisting, material_weakness, bankruptcy, dilution, insider_selling, activist', example: ['going_concern']}
+        marketCap: {type: string, required: false, enum: ['micro', 'small', 'mid', 'large'], example: 'micro'}
+        sector: {type: string, required: false, maxLength: 60, example: 'Technology'}
+        minSeverity: {type: integer, required: false, enum: [1, 2, 3], example: 1}
+        days: {type: integer, required: false, min: 1, max: 365, note: 'Default 90.', example: 30}
+        limit: {type: integer, required: false, min: 1, max: 100, example: 1}
+        offset: {type: integer, required: false, min: 0, max: 2500, example: 0}
+    test_request:
+      body: {types: ['going_concern'], limit: 1}
+    price: {value: '0.00999', currency: USD, per: 1, unit: call, note: 'one call whatever the size; Core plan rate'}
+    miss: {status: [400], means: 'Quantisnow lists no company for this ticker or name'}
+    docs_url: https://www.quantisnow.com/developers
+
+  - id: quantisnow.stocks.insiders.search
+    added: '2026-12-31'
+    capability: stocks.insiders.search
+    scope: any_account
+    method: POST
+    path: /tools/get_insiders
+    name: 'Get insiders and the largest insider trades'
+    summary: 'Get a company''s insiders, one insider''s filings, or the largest insider buys and sells across the market'
+    input:
+      body:
+        ticker: {type: string, required: false, maxLength: 80, note: 'Ticker, e.g. NVDA, or the company''s name', example: 'NVDA'}
+        person: {type: string, required: false, maxLength: 80, note: 'A name as filings spell it, or an id from an earlier answer', example: 'Jensen Huang'}
+        list: {type: string, required: false, enum: ['top_buyers', 'top_sellers', 'biggest_buys', 'ceo_buys', 'director_buyers'], note: 'Default top_buyers.', example: 'top_buyers'}
+        sector: {type: string, required: false, maxLength: 60, note: 'With list director_buyers', example: 'Technology'}
+        days: {type: integer, required: false, min: 1, max: 365, note: 'With list. Default 30.', example: 30}
+        limit: {type: integer, required: false, min: 1, max: 100, note: 'Default 25.', example: 1}
+    test_request:
+      body: {ticker: 'NVDA', limit: 1}
+    price: {value: '0.00999', currency: USD, per: 1, unit: call, note: 'one call whatever the size; Core plan rate'}
+    miss: {status: [400], means: 'Quantisnow lists no company for this ticker or name'}
+    docs_url: https://www.quantisnow.com/developers
+
+  - id: quantisnow.stocks.institutional-holdings.list.by_stock
+    added: '2026-12-31'
+    capability: stocks.institutional-holdings.list
+    scope: any_account
+    method: POST
+    path: /tools/get_institutional_ownership
+    name: 'Get the funds that hold a stock'
+    summary: 'Get the biggest 13F holders of one stock, and the funds that added or cut the most since the prior quarter'
+    input:
+      body:
+        ticker: {type: string, required: true, maxLength: 80, note: 'Ticker, e.g. NVDA, or the company''s name', example: 'NVDA'}
+        limit: {type: integer, required: false, min: 1, max: 100, note: 'Default 25.', example: 1}
+    test_request:
+      body: {ticker: 'NVDA', limit: 1}
+    price: {value: '0.00999', currency: USD, per: 1, unit: call, note: 'one call whatever the size; Core plan rate'}
+    miss: {status: [400], means: 'Quantisnow lists no company for this ticker or name'}
+    docs_url: https://www.quantisnow.com/developers
+
+  - id: quantisnow.stocks.funds.detail
+    added: '2026-12-31'
+    capability: stocks.funds.detail
+    scope: any_account
+    method: POST
+    path: /tools/get_funds
+    name: 'Get a fund''s portfolio'
+    summary: 'Get one manager''s latest 13F with positions, buys, sells and sectors, or the stocks funds bought, sold or held the most'
+    input:
+      body:
+        fund: {type: string, required: false, maxLength: 80, note: 'e.g. Berkshire Hathaway', example: 'Berkshire Hathaway'}
+        view: {type: string, required: false, enum: ['largest', 'most_bought', 'most_sold', 'most_held'], note: 'Default largest.', example: 'largest'}
+        limit: {type: integer, required: false, min: 1, max: 100, note: 'Default 25.', example: 1}
+    test_request:
+      body: {fund: 'Berkshire Hathaway', limit: 1}
+    price: {value: '0.00999', currency: USD, per: 1, unit: call, note: 'one call whatever the size; Core plan rate'}
+    miss: {status: [400], means: 'no 13F manager matches this name'}
+    docs_url: https://www.quantisnow.com/developers
+
+  - id: quantisnow.stocks.analyst-ratings.list
+    added: '2026-12-31'
+    capability: stocks.analyst-ratings.list
+    scope: any_account
+    method: POST
+    path: /tools/get_analyst_ratings
+    name: 'Get analyst ratings and price targets'
+    summary: 'Get Wall Street ratings and price targets for one stock, one firm, or the newest changes across the market'
+    input:
+      body:
+        ticker: {type: string, required: false, maxLength: 80, note: 'Ticker, e.g. NVDA, or the company''s name', example: 'NVDA'}
+        firm: {type: string, required: false, maxLength: 80, note: 'e.g. Morgan Stanley', example: 'Morgan Stanley'}
+        view: {type: string, required: false, enum: ['changes', 'firms'], note: 'Without ticker or firm. Default changes.', example: 'changes'}
+        days: {type: integer, required: false, min: 1, max: 90, note: 'With view changes. Default 7.', example: 30}
+        limit: {type: integer, required: false, min: 1, max: 100, note: 'Default 25.', example: 1}
+    test_request:
+      body: {ticker: 'NVDA', limit: 1}
+    price: {value: '0.00999', currency: USD, per: 1, unit: call, note: 'one call whatever the size; Core plan rate'}
+    miss: {status: [400], means: 'Quantisnow lists no company for this ticker or name'}
+    docs_url: https://www.quantisnow.com/developers
+
+  - id: quantisnow.stocks.rankings.list
+    added: '2026-12-31'
+    capability: stocks.rankings.list
+    scope: any_account
+    method: POST
+    path: /tools/get_rankings
+    name: 'Rank stocks by return, size or yield'
+    summary: 'Get US stocks ranked by return, market cap or dividend yield, across the market or inside a sector and size'
+    input:
+      body:
+        ranking: {type: string, required: true, enum: ['52-week-gainers', '52-week-losers', 'ytd-gainers', 'ytd-losers', 'monthly-gainers', 'monthly-losers', 'market-cap', 'dividend-yield'], example: 'dividend-yield'}
+        sector: {type: string, required: false, enum: ['Technology', 'Health Care', 'Finance', 'Industrials', 'Energy', 'Consumer Discretionary', 'Consumer Staples', 'Real Estate', 'Utilities', 'Basic Materials', 'Telecommunications'], example: 'Technology'}
+        marketCap: {type: string, required: false, enum: ['mega', 'large', 'mid', 'small', 'micro', 'nano'], example: 'mega'}
+        page: {type: integer, required: false, min: 1, max: 50, note: '100 stocks a page', example: 1}
+        limit: {type: integer, required: false, min: 1, max: 100, note: 'Default 25.', example: 1}
+    test_request:
+      body: {ranking: 'dividend-yield', limit: 1}
+    price: {value: '0.00999', currency: USD, per: 1, unit: call, note: 'one call whatever the size; Core plan rate'}
+    miss: {when: {path: response.stocks, op: empty}}
+    docs_url: https://www.quantisnow.com/developers
+
+  - id: quantisnow.stocks.events.list
+    added: '2026-12-31'
+    capability: stocks.events.list
+    scope: any_account
+    method: POST
+    path: /tools/get_event_list
+    name: 'List recent events of one kind'
+    summary: 'List stories of one kind, such as upgrades, buybacks, offerings, mergers or FDA decisions, with the companies that appear most'
+    input:
+      body:
+        list: {type: string, required: true, enum: ['analyst-upgrades', 'analyst-downgrades', 'analyst-initiations', 'price-target-raises', 'price-target-cuts', 'insider-purchases', 'ipo-filings', 'sec-filings', 'dividend-increases', 'dividend-cuts', 'buybacks', 'stock-splits', 'reverse-splits', 'ceo-cfo-changes', 'mergers-acquisitions', 'stock-offerings', 'ipo-pricings', 'fda-approvals', 'fda-complete-response-letters', 'pdufa-dates', 'clinical-trial-results', 'delisting-bankruptcy-notices'], example: 'analyst-upgrades'}
+        days: {type: integer, required: false, min: 1, max: 90, note: 'Default 30.', example: 7}
+        month: {type: string, required: false, note: 'YYYY-MM instead of days', example: '2026-12'}
+        sector: {type: string, required: false, enum: ['Technology', 'Health Care', 'Finance', 'Industrials', 'Energy', 'Consumer Discretionary', 'Consumer Staples', 'Real Estate', 'Utilities', 'Basic Materials', 'Telecommunications'], example: 'Technology'}
+        limit: {type: integer, required: false, min: 1, max: 100, note: 'Default 25.', example: 1}
+    test_request:
+      body: {list: 'analyst-upgrades', days: 7, limit: 1}
+    price: {value: '0.00999', currency: USD, per: 1, unit: call, note: 'one call whatever the size; Core plan rate'}
+    miss: {when: {path: response.events, op: empty}}
+    docs_url: https://www.quantisnow.com/developers
+
+  - id: quantisnow.stocks.movers.news
+    added: '2026-12-31'
+    capability: stocks.movers.news
+    scope: any_account
+    method: POST
+    path: /tools/get_news_movers
+    name: 'Get the stocks that moved most on news'
+    summary: 'Get the stocks that rose or fell the most the day after a headline, by month, with the headline and the S&P 500''s move'
+    input:
+      body:
+        side: {type: string, required: false, enum: ['gainers', 'losers'], note: 'Default gainers.', example: 'gainers'}
+        month: {type: string, required: false, note: 'Default the newest month.', example: '2026-12'}
+        limit: {type: integer, required: false, min: 1, max: 100, note: 'Default 25.', example: 1}
+    test_request:
+      body: {side: 'gainers', limit: 1}
+    price: {value: '0.00999', currency: USD, per: 1, unit: call, note: 'one call whatever the size; Core plan rate'}
+    miss: {when: {path: response.moves, op: empty}}
+    docs_url: https://www.quantisnow.com/developers
+
+  - id: quantisnow.stocks.movers.live
+    added: '2026-12-31'
+    capability: stocks.movers.live
+    scope: any_account
+    method: POST
+    path: /tools/get_momentum
+    name: 'Get stocks moving now'
+    summary: 'Get stocks spiking on price and volume in the current session with the news behind the move, and the day''s gainers and losers'
+    note: 'Outside US trading hours the lists are empty.'
+    input:
+      body:
+        limit: {type: integer, required: false, min: 1, max: 100, note: 'Default 25.', example: 1}
+    test_request:
+      body: {limit: 1}
+    price: {value: '0.00999', currency: USD, per: 1, unit: call, note: 'one call whatever the size; Core plan rate'}
+    miss: {when: [{path: response.alerts, op: empty}, {path: response.gainers, op: empty}, {path: response.losers, op: empty}]}
+    docs_url: https://www.quantisnow.com/developers
+
+  - id: quantisnow.stocks.news.most-read
+    added: '2026-12-31'
+    capability: stocks.news.most-read
+    scope: any_account
+    method: POST
+    path: /tools/get_most_read
+    name: 'Get the most read stories'
+    summary: 'Get the stock market stories Quantisnow readers opened most'
+    input:
+      body:
+        limit: {type: integer, required: false, min: 1, max: 50, example: 1}
+    test_request:
+      body: {limit: 1}
+    price: {value: '0.00999', currency: USD, per: 1, unit: call, note: 'one call whatever the size; Core plan rate'}
+    miss: {when: {path: response.stories, op: empty}}
+    docs_url: https://www.quantisnow.com/developers
+
+  - id: quantisnow.stocks.trends.list
+    added: '2026-12-31'
+    capability: stocks.trends.list
+    scope: any_account
+    method: POST
+    path: /tools/get_trends
+    name: 'Get topics rising in company news'
+    summary: 'Get topics rising in press releases and filings over 14 days with the companies behind each, or one topic''s newest stories'
+    input:
+      body:
+        topic: {type: string, required: false, maxLength: 80, note: 'A topic slug from the list', example: 'ai'}
+        limit: {type: integer, required: false, min: 1, max: 100, note: 'Default 25.', example: 1}
+    test_request:
+      body: {limit: 1}
+    price: {value: '0.00999', currency: USD, per: 1, unit: call, note: 'one call whatever the size; Core plan rate'}
+    miss: {status: [400], means: 'no topic has this slug'}
+    docs_url: https://www.quantisnow.com/developers
+
+  - id: quantisnow.stocks.themes.list
+    added: '2026-12-31'
+    capability: stocks.themes.list
+    scope: any_account
+    method: POST
+    path: /tools/get_themes
+    name: 'Get stocks by theme'
+    summary: 'Get stocks grouped by what the companies do, such as nuclear or quantum computing, with why each belongs and its returns'
+    input:
+      body:
+        theme: {type: string, required: false, enum: ['ai-stocks', 'semiconductor-stocks', 'ev-stocks', 'glp-1-stocks', 'nuclear-stocks', 'quantum-computing-stocks', 'cybersecurity-stocks'], example: 'nuclear-stocks'}
+    test_request:
+      body: {theme: 'nuclear-stocks'}
+    price: {value: '0.00999', currency: USD, per: 1, unit: call, note: 'one call whatever the size; Core plan rate'}
+    docs_url: https://www.quantisnow.com/developers
+
+  - id: quantisnow.stocks.sectors.performance
+    added: '2026-12-31'
+    capability: stocks.sectors.performance
+    scope: any_account
+    method: POST
+    path: /tools/get_market_map
+    name: 'Get S&P 500 sector performance'
+    summary: 'Get S&P 500 and sector returns for the day, week, month, quarter, year to date and past year, or every stock in one sector'
+    input:
+      body:
+        sector: {type: string, required: false, enum: ['technology', 'financials', 'health-care', 'consumer-discretionary', 'communication-services', 'industrials', 'consumer-staples', 'energy', 'utilities', 'real-estate', 'materials'], example: 'energy'}
+    test_request:
+      body: {sector: 'energy'}
+    price: {value: '0.00999', currency: USD, per: 1, unit: call, note: 'one call whatever the size; Core plan rate'}
+    docs_url: https://www.quantisnow.com/developers
+
+  - id: quantisnow.stocks.halts.list
+    added: '2026-12-31'
+    capability: stocks.halts.list
+    scope: any_account
+    method: POST
+    path: /tools/get_trading_halts
+    name: 'Get trading halts'
+    summary: 'Get stocks halted now or in the last days with what each halt code means and when trading resumed'
+    input:
+      body:
+        view: {type: string, required: false, enum: ['active', 'recent'], note: 'Default active.', example: 'recent'}
+        days: {type: integer, required: false, min: 1, max: 30, note: 'With recent. Default 7.', example: 7}
+        limit: {type: integer, required: false, min: 1, max: 100, note: 'Default 25.', example: 1}
+    test_request:
+      body: {view: 'recent', days: 7, limit: 1}
+    price: {value: '0.00999', currency: USD, per: 1, unit: call, note: 'one call whatever the size; Core plan rate'}
+    miss: {when: {path: response.halts, op: empty}}
+    docs_url: https://www.quantisnow.com/developers
+
+  - id: quantisnow.stocks.ipos.list
+    added: '2026-12-31'
+    capability: stocks.ipos.list
+    scope: any_account
+    method: POST
+    path: /tools/get_ipos
+    name: 'Get the IPO calendar'
+    summary: 'Get expected, priced and filed IPOs, recent listings with their offer price, or every company listed in one year'
+    input:
+      body:
+        view: {type: string, required: false, enum: ['calendar', 'new_listings', 'year'], note: 'Default calendar.', example: 'calendar'}
+        year: {type: integer, required: false, min: 1980, max: 2100, note: 'With view year', example: 2026}
+        limit: {type: integer, required: false, min: 1, max: 100, note: 'Default 25.', example: 1}
+    test_request:
+      body: {view: 'calendar', limit: 1}
+    price: {value: '0.00999', currency: USD, per: 1, unit: call, note: 'one call whatever the size; Core plan rate'}
+    docs_url: https://www.quantisnow.com/developers
+
+  - id: quantisnow.stocks.events.calendar
+    added: '2026-12-31'
+    capability: stocks.events.calendar
+    scope: any_account
+    method: POST
+    path: /tools/get_event_calendar
+    name: 'Get the company event calendar'
+    summary: 'Get dated company events ahead or completed: investor days, product launches, FDA dates and drug trial results'
+    input:
+      body:
+        type: {type: string, required: false, enum: ['investor_day', 'product_launch', 'regulatory_decision', 'fda_decision', 'advisory_committee', 'trial_readout', 'filing_planned', 'other_regulator_decision'], note: 'Default all. regulatory_decision is outside drugs; other_regulator_decision is a drug ruling outside the US.', example: 'investor_day'}
+        ticker: {type: string, required: false, maxLength: 12, example: 'NVDA'}
+        sector: {type: string, required: false, enum: ['Technology', 'Health Care', 'Finance', 'Industrials', 'Energy', 'Consumer Discretionary', 'Consumer Staples', 'Real Estate', 'Utilities', 'Basic Materials', 'Telecommunications'], example: 'Technology'}
+        status: {type: string, required: false, enum: ['upcoming', 'completed'], note: 'Default upcoming.', example: 'upcoming'}
+        by: {type: string, required: false, note: 'With upcoming: only events due by this day, as YYYY-MM-DD', example: '2027-03-31'}
+        limit: {type: integer, required: false, min: 1, max: 100, note: 'Default 25.', example: 1}
+    test_request:
+      body: {limit: 1}
+    price: {value: '0.00999', currency: USD, per: 1, unit: call, note: 'one call whatever the size; Core plan rate'}
+    miss: {when: {path: response.events, op: empty}}
+    docs_url: https://www.quantisnow.com/developers
+
+  - id: quantisnow.stocks.ipos.private
+    added: '2026-12-31'
+    capability: stocks.ipos.private
+    scope: any_account
+    method: POST
+    path: /tools/get_pre_ipo_companies
+    name: 'Get private companies expected to list'
+    summary: 'Get private companies expected to go public with stage, price range and size where filed, or one company''s timeline'
+    input:
+      body:
+        company: {type: string, required: false, maxLength: 80, note: 'e.g. SpaceX', example: 'SpaceX'}
+        limit: {type: integer, required: false, min: 1, max: 100, note: 'Default 25.', example: 1}
+    test_request:
+      body: {company: 'SpaceX', limit: 1}
+    price: {value: '0.00999', currency: USD, per: 1, unit: call, note: 'one call whatever the size; Core plan rate'}
+    miss: {status: [400], means: 'no private company matches this name'}
+    docs_url: https://www.quantisnow.com/developers
+
+  - id: quantisnow.crypto.price.current
+    added: '2026-12-31'
+    capability: crypto.price.current
+    scope: any_account
+    method: POST
+    path: /tools/get_crypto
+    name: 'Get crypto prices with related filings'
+    summary: 'Get prices and 24-hour changes for 35 coins, or one coin''s daily prices with the filings and releases about it'
+    input:
+      body:
+        coin: {type: string, required: false, enum: ['BTC', 'ETH', 'USDT', 'XRP', 'SOL', 'USDC', 'DOGE', 'ADA', 'HYPE', 'LINK', 'BCH', 'AVAX', 'LTC', 'SHIB', 'DOT', 'UNI', 'PEPE', 'AAVE', 'ONDO', 'PAXG', 'POL', 'ARB', 'RENDER', 'FIL', 'TRUMP', 'BONK', 'WIF', 'LDO', 'SKY', 'CRV', 'GRT', 'XTZ', 'BAT', 'SUSHI', 'YFI'], example: 'BTC'}
+        days: {type: integer, required: false, min: 1, max: 365, note: 'With coin. Daily prices, default 30.', example: 1}
+        limit: {type: integer, required: false, min: 1, max: 100, note: 'Default 25.', example: 1}
+    test_request:
+      body: {coin: 'BTC', days: 1, limit: 1}
+    price: {value: '0.00999', currency: USD, per: 1, unit: call, note: 'one call whatever the size; Core plan rate'}
+    docs_url: https://www.quantisnow.com/developers
+
+  - id: quantisnow.stocks.etfs.search
+    added: '2026-12-31'
+    capability: stocks.etfs.search
+    scope: any_account
+    method: POST
+    path: /tools/get_etfs
+    name: 'Find ETFs'
+    summary: 'Find US ETFs by ticker or name with price and one-year return'
+    note: 'Prices update once a day.'
+    input:
+      body:
+        query: {type: string, required: false, maxLength: 32, example: 'SPY'}
+        limit: {type: integer, required: false, min: 1, max: 100, note: 'Default 25.', example: 1}
+    test_request:
+      body: {query: 'SPY', limit: 1}
+    price: {value: '0.00999', currency: USD, per: 1, unit: call, note: 'one call whatever the size; Core plan rate'}
+    miss: {status: [400], means: 'no ETF matches this query'}
+    docs_url: https://www.quantisnow.com/developers
+
+  - id: quantisnow.stocks.macro.news
+    added: '2026-12-31'
+    capability: stocks.macro.news
+    scope: any_account
+    method: POST
+    path: /tools/get_central_bank_news
+    name: 'Get central bank and economic releases'
+    summary: 'Get rate decisions, speeches and economic data releases by currency, each with a short summary and its source'
+    input:
+      body:
+        currency: {type: string, required: false, enum: ['USD', 'EUR', 'GBP', 'JPY', 'CHF', 'CAD', 'AUD', 'NZD'], example: 'USD'}
+        limit: {type: integer, required: false, min: 1, max: 100, note: 'Default 25.', example: 1}
+    test_request:
+      body: {currency: 'USD', limit: 1}
+    price: {value: '0.00999', currency: USD, per: 1, unit: call, note: 'one call whatever the size; Core plan rate'}
+    miss: {when: {path: response.releases, op: empty}}
+    docs_url: https://www.quantisnow.com/developers
+
+  - id: quantisnow.markets.predictions.search
+    added: '2026-12-31'
+    capability: markets.predictions.search
+    scope: any_account
+    method: POST
+    path: /tools/get_prediction_markets
+    name: 'Search prediction markets'
+    summary: 'Search live Kalshi and Polymarket markets with the price of yes, its change and volume, or one market''s price history over the last day'
+    input:
+      body:
+        id: {type: integer, required: false, note: 'A market id from an earlier answer; returns its price history', example: 1}
+        view: {type: string, required: false, enum: ['busiest', 'moves'], note: 'Default busiest.', example: 'busiest'}
+        query: {type: string, required: false, maxLength: 80, note: 'Words in the title or outcome, e.g. fed decision', example: 'fed'}
+        venue: {type: string, required: false, enum: ['kalshi', 'polymarket'], example: 'kalshi'}
+        category: {type: string, required: false, enum: ['politics', 'economy', 'markets', 'crypto', 'weather', 'culture', 'sports'], example: 'politics'}
+        sports: {type: boolean, required: false, note: 'Include sports. Default false.', example: false}
+        limit: {type: integer, required: false, min: 1, max: 100, note: 'Default 25.', example: 1}
+    test_request:
+      body: {query: 'fed', limit: 1}
+    price: {value: '0.00999', currency: USD, per: 1, unit: call, note: 'one call whatever the size; Core plan rate'}
+    miss: {when: {path: response.markets, op: empty}}
+    docs_url: https://www.quantisnow.com/developers
+
+  - id: quantisnow.stocks.screener.search
+    added: '2026-12-31'
+    capability: stocks.screener.search
+    scope: any_account
+    method: POST
+    path: /tools/screen_stocks
+    name: 'Screen US stocks'
+    summary: 'Screen US-listed stocks on 41 measures such as market cap, float, short volume, short interest, growth and insider buying'
+    note: 'Leaves out stocks under $1 or averaging fewer than 100,000 shares a day unless `includeThinlyTraded` is true.'
+    input:
+      body:
+        filters: {type: object, required: false, note: 'Measures with a min, a max or both, joined with AND. Both ends are included.', example: {marketCap: {max: 300000000}, shortVolumePercent: {min: 50}}}
+        sectors: {type: array, items: {type: string}, required: false, note: 'Stocks in any of these sectors. Values: Technology, Health Care, Finance, Industrials, Energy, Consumer Discretionary, Consumer Staples, Real Estate, Utilities, Basic Materials, Telecommunications', example: ['Technology']}
+        exchanges: {type: array, items: {type: string}, required: false, note: 'Values: NASDAQ, NYSE, AMEX', example: ['NASDAQ']}
+        sortBy: {type: string, required: false, note: 'Default: the first filter, or marketCap without filters. Stocks without a value come last. Names come from list_screener_filters', example: 'marketCap'}
+        direction: {type: string, required: false, enum: ['asc', 'desc'], note: 'Default desc.', example: 'asc'}
+        limit: {type: integer, required: false, min: 1, max: 100, note: 'Default 25.', example: 1}
+        offset: {type: integer, required: false, min: 0, max: 10000, note: 'For the next page, pass nextOffset from the last result.', example: 0}
+        columns: {type: array, items: {type: string}, required: false, note: 'More measures to return next to the filtered ones. Names come from list_screener_filters', example: ['shortInterest']}
+        includeThinlyTraded: {type: boolean, required: false, note: 'Also screen stocks under $1 or averaging fewer than 100,000 shares a day.', example: false}
+    test_request:
+      body: {filters: {marketCap: {max: 300000000}, shortVolumePercent: {min: 50}}, limit: 1}
+    price: {value: '0.00999', currency: USD, per: 1, unit: call, note: 'one call whatever the size; Core plan rate'}
+    miss: {when: {path: response.results, op: empty}}
+    docs_url: https://www.quantisnow.com/developers
+
+  - id: quantisnow.stocks.fundamentals.metrics
+    added: '2026-12-31'
+    capability: stocks.fundamentals.metrics
+    scope: any_account
+    method: POST
+    path: /tools/get_stock_measures
+    name: 'Get screener figures for up to 50 tickers'
+    summary: 'Get market cap, float, short interest, growth, margins and insider figures for up to 50 tickers'
+    input:
+      body:
+        tickers: {type: array, items: {type: string}, required: true, note: 'For example ["NVDA", "BRK.B"].', example: ['NVDA']}
+        measures: {type: array, items: {type: string}, required: false, note: 'Default: all of them. Names come from list_screener_filters', example: ['marketCap']}
+    test_request:
+      body: {tickers: ['NVDA'], measures: ['marketCap']}
+    price: {value: '0.00999', currency: USD, per: 1, unit: call, note: 'one call whatever the size; Core plan rate'}
+    miss: {when: {path: response.results, op: empty}}
+    docs_url: https://www.quantisnow.com/developers
+
+  - id: quantisnow.stocks.discovery.screener-filters
+    added: '2026-12-31'
+    capability: stocks.discovery.screener-filters
+    scope: any_account
+    method: POST
+    path: /tools/list_screener_filters
+    name: 'List screener filters'
+    summary: 'List every measure the screener can filter, sort and return with its unit, meaning, source and freshness'
+    test_request:
+      body: {}
+    price: {value: '0', currency: USD, unit: call}
+    docs_url: https://www.quantisnow.com/developers
+
+  - id: quantisnow.stocks.discovery.search-fields
+    added: '2026-12-31'
+    capability: stocks.discovery.search-fields
+    scope: any_account
+    method: POST
+    path: /tools/describe_dataset
+    name: 'List the searchable fields of a dataset'
+    summary: 'List the fields one filings dataset can be searched on, with what each holds'
+    input:
+      body:
+        dataset: {type: string, required: true, enum: ['filings', '8-k/events', 'insider-trades', 'ownership', '13f/holdings', 'financials', 'congress/trades'], example: 'insider-trades'}
+    test_request:
+      body: {dataset: 'insider-trades'}
+    price: {value: '0', currency: USD, unit: call}
+    docs_url: https://www.quantisnow.com/developers
+
+  - id: quantisnow.stocks.research.articles
+    added: '2026-12-31'
+    capability: stocks.research.articles
+    scope: any_account
+    method: POST
+    path: /tools/get_articles
+    name: 'Get stock research articles'
+    summary: 'Get research and market articles by type or stock, or one article''s full text, takeaways and sources'
+    input:
+      body:
+        slug: {type: string, required: false, maxLength: 200, example: 'nvda'}
+        ticker: {type: string, required: false, maxLength: 80, note: 'Ticker, e.g. NVDA, or the company''s name', example: 'NVDA'}
+        type: {type: string, required: false, enum: ['deep-research', 'analysis', 'premarket-brief', 'midday-deep-dive', 'post-close-recap', 'weekly-sector-note', 'weekly-insider-note', 'data-study', 'market-open', 'midday', 'day-ahead'], example: 'deep-research'}
+        limit: {type: integer, required: false, min: 1, max: 50, note: 'Default 20.', example: 1}
+    test_request:
+      body: {ticker: 'NVDA', limit: 1}
+    price: {value: '0.00999', currency: USD, per: 1, unit: call, note: 'one call whatever the size; Core plan rate'}
+    miss: {status: [400], means: 'Quantisnow lists no company for this ticker or name'}
+    docs_url: https://www.quantisnow.com/developers
+
+  - id: quantisnow.stocks.research.analysts
+    added: '2026-12-31'
+    capability: stocks.research.analysts
+    scope: any_account
+    method: POST
+    path: /tools/get_desk
+    name: 'Get analyst posts and model portfolios'
+    summary: 'Get posts, holdings, trades and returns against the S&P 500 of Quantisnow''s analysts, who write under AI-generated personas'
+    input:
+      body:
+        view: {type: string, required: false, enum: ['posts', 'leaderboard', 'analyst', 'faceoffs'], note: 'Default posts.', example: 'posts'}
+        analyst: {type: string, required: false, note: 'Names come from list_screener_filters', example: 'dale-pruitt'}
+        slug: {type: string, required: false, maxLength: 200, example: 'nvda'}
+        ticker: {type: string, required: false, maxLength: 80, note: 'Ticker, e.g. NVDA, or the company''s name', example: 'NVDA'}
+        limit: {type: integer, required: false, min: 1, max: 50, note: 'Default 20.', example: 1}
+    test_request:
+      body: {view: 'posts', limit: 1}
+    price: {value: '0.00999', currency: USD, per: 1, unit: call, note: 'one call whatever the size; Core plan rate'}
+    miss: {status: [400], means: 'Quantisnow lists no company for this ticker or name'}
+    docs_url: https://www.quantisnow.com/developers
+
+  - id: quantisnow.stocks.research.picks
+    added: '2026-12-31'
+    capability: stocks.research.picks
+    scope: any_account
+    method: POST
+    path: /tools/get_stock_picks
+    name: 'Get stock picks'
+    summary: 'Get stock picks with target, stop and result against the S&P 500, or the model portfolio''s holdings and trades'
+    input:
+      body:
+        view: {type: string, required: false, enum: ['picks', 'portfolio'], note: 'Default picks.', example: 'picks'}
+        slug: {type: string, required: false, maxLength: 200, example: 'nvda'}
+        limit: {type: integer, required: false, min: 1, max: 50, note: 'Default 20.', example: 1}
+    test_request:
+      body: {view: 'picks', limit: 1}
+    price: {value: '0.00999', currency: USD, per: 1, unit: call, note: 'one call whatever the size; Core plan rate'}
+    miss: {status: [400], means: 'no pick open to this account has this slug'}
+    docs_url: https://www.quantisnow.com/developers
+
+  - id: quantisnow.stocks.research.reports
+    added: '2026-12-31'
+    capability: stocks.research.reports
+    scope: any_account
+    method: POST
+    path: /tools/get_market_reports
+    name: 'Get daily market reports'
+    summary: 'Get pre-market movers and post-market recaps by day, or one report''s full text'
+    input:
+      body:
+        date: {type: string, required: false, example: '2026-12-30'}
+        slug: {type: string, required: false, maxLength: 120, example: 'nvda'}
+        limit: {type: integer, required: false, min: 1, max: 50, note: 'Default 20.', example: 1}
+    test_request:
+      body: {limit: 1}
+    price: {value: '0.00999', currency: USD, per: 1, unit: call, note: 'one call whatever the size; Core plan rate'}
+    miss: {when: {path: response.reports, op: empty}}
+    docs_url: https://www.quantisnow.com/developers
+
+  - id: quantisnow.stocks.filings.search.ask
+    added: '2026-12-31'
+    capability: stocks.filings.search
+    scope: any_account
+    method: POST
+    path: /ask
+    name: 'Search filings with a plain question'
+    summary: 'Turn a plain question into a search over filings, insider trades, holdings and financials, and return the query with its results'
+    input:
+      body:
+        question: {type: string, required: true, maxLength: 500, example: 'Which insiders sold NVDA stock in 2026?'}
+        size: {type: integer, required: false, default: 10, min: 1, max: 50, note: 'records to return', example: 1}
+    test_request:
+      body: {question: 'Which insiders sold NVDA stock in 2026?', size: 1}
+    price: {value: '0.04995', currency: USD, per: 1, unit: call, note: 'five times the price of a search; Core plan rate'}
+    miss: {when: {path: response.data, op: empty}}
+    docs_url: https://www.quantisnow.com/developers
