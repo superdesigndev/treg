@@ -14,7 +14,7 @@ from datetime import datetime, timedelta
 from .. import call_frames
 from ..call_frames import Frame, FrameError
 from ..config import get_settings
-from ..domain.governance import call_object_jobs
+from ..domain.governance import call_object_jobs, call_removals
 from ..infra import object_store
 from ..infra.db import session_maker
 from ..models import CallRecord
@@ -25,13 +25,15 @@ log = logging.getLogger("treg.call_objects")
 # A process cannot see an upload that another one still has in hand, so a younger call that is not
 # found may still come.
 UPLOADED_WITHIN = timedelta(minutes=10)
+# How a `request_text` ends that was cut to its bound: the whole request is in the object.
+CUT = "...[cut]"
 _ATTEMPTS = 2   # within the one read timeout
 _TRANSIENT = {"timeout", "rate_limited", "upstream_error", "store_error"}
 # What a reader takes from a frame's facts; its writer sets them all.
-_FACTS = {"endpoint_id", "key_hash", "method", "url", "status_code", "media_type", "fetched_at"}
+_FACTS = {"called_at", "endpoint_id", "key_hash", "method", "url", "status_code", "media_type", "fetched_at"}
 
 _store_override: object_store.CallObjectStore | None = None
-_store_cache: tuple[tuple, object_store.CallObjectStore | None] | None = None
+_stores: dict[tuple, object_store.CallObjectStore] = {}
 
 
 class Unreachable(Exception):
@@ -44,20 +46,21 @@ def use_store(store: object_store.CallObjectStore | None) -> None:
     _store_override = store
 
 
-def store() -> object_store.CallObjectStore | None:
+def store(*, timeout_s: float | None = None) -> object_store.CallObjectStore | None:
     """The bucket, or None while none is configured. Opened whenever one is, whatever says which calls
-    are written there: those already written must stay readable."""
-    global _store_cache
+    are written there: those already written must stay readable. `timeout_s` bounds each request, by
+    default as long as a reader waits."""
     if _store_override is not None:
         return _store_override
     s = get_settings()
+    if not object_store.configured(s):
+        return None
+    timeout_s = timeout_s or s.archive_r2_read_timeout_s
     made_of = (s.archive_object_store_endpoint, s.archive_object_store_bucket,
-               s.archive_object_store_access_key_id, s.archive_r2_read_timeout_s)
-    if _store_cache is None or _store_cache[0] != made_of:
-        _store_cache = made_of, (
-            object_store.build_r2(s, max_body_bytes=call_frames.MAX_FRAME_BYTES, timeout_s=s.archive_r2_read_timeout_s)
-            if object_store.configured(s) else None)
-    return _store_cache[1]
+               s.archive_object_store_access_key_id, timeout_s)
+    if made_of not in _stores:
+        _stores[made_of] = object_store.build_r2(s, max_body_bytes=call_frames.MAX_FRAME_BYTES, timeout_s=timeout_s)
+    return _stores[made_of]
 
 
 def may_still_come(created_at: datetime) -> bool:
@@ -87,6 +90,7 @@ async def read(call: CallRecord, *, session_factory: Callable = session_maker) -
         frame = await asyncio.to_thread(call_frames.unpack, data, org_id=call.org_id, call_ref=call.call_ref)
         if _FACTS - frame.facts.keys():
             raise FrameError("malformed")
+        at = began_at(frame)
     except FrameError as exc:
         log.error("call object cannot be used: %s", exc.reason)
         return None
@@ -94,7 +98,38 @@ async def read(call: CallRecord, *, session_factory: Callable = session_maker) -
             call.endpoint_id, call.archive_key_hash, call.archive_content_hash):
         log.error("call object cannot be used: another question or answer than its row names")
         return None
-    return frame
+    # Last, so that an erasure that committed during the reads above counts.
+    async with session_factory() as db:
+        gone = await call_removals.erased(db, [(call.org_id, call.call_ref, at)])
+    return None if gone else frame
+
+
+def began_at(frame: Frame) -> datetime:
+    """When the frame's call began."""
+    try:
+        if (at := datetime.fromisoformat(frame.facts["called_at"])).tzinfo is None:
+            return at
+    except (KeyError, TypeError, ValueError):
+        pass
+    raise FrameError("malformed")
+
+
+async def began(org_id: int, call_ref: str, *, session_factory: Callable = session_maker) -> datetime | None:
+    """When the call began whose frame is on file, for one that has no row; None when there is none.
+    Raises `Unreachable`."""
+    call = CallRecord(org_id=org_id, call_ref=call_ref)
+    if queued := await _queued(call, session_factory):
+        data = queued.body
+    elif store() is None:
+        return None
+    else:
+        data = await _stored(call)
+    if data is None:
+        return None
+    try:
+        return began_at(await asyncio.to_thread(call_frames.unpack, data, org_id=org_id, call_ref=call_ref))
+    except FrameError:
+        return datetime.min.replace(year=1970)   # it is there, and that is all it can say
 
 
 async def _queued(call: CallRecord, session_factory: Callable) -> call_object_jobs.Queued | None:

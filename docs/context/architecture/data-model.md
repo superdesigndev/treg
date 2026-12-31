@@ -82,6 +82,7 @@ sources:
   - src/treg/alembic/versions/0177_call_object_pending.py
   - src/treg/alembic/versions/0178_review_offers_off.py
   - src/treg/alembic/versions/0179_callrecord_request_text.py
+  - src/treg/alembic/versions/0180_call_object_cutoff.py
   - tests/test_callrecord_request_text.py
   - src/treg/infra/team_config_version.py
   - src/treg/application/call_record_partitions.py
@@ -186,7 +187,8 @@ Single writers (AGENTS.md lists the money, audit and showcase ones):
 | `ArchiveKey`, `ArchiveSnapshot`, `ArchiveKeyOrg`, `ArchiveEndpointStat` | `archive.py`; deletes through `governance.teams` for erasure and row retention ([archive](archive.md)) |
 | `ArchiveRetentionCursor` | `application/archive_retention.py` (`treg-worker archive retain`) |
 | `ArchiveObjectPending` | `domain/governance/archive_objects.py`, for row retention (`treg-worker archive retain`) and every erasure of archive rows; the recorder locks the row of the hash it is about to name, and reopens it when a delete had started |
-| `CallObjectPending` | `domain/governance/call_object_jobs.py`; nothing calls it yet; rows outlive their team ([archive](archive.md), "Call objects") |
+| `CallObjectPending` | `domain/governance/call_object_jobs.py`, called by the worker (`application/call_object_worker.py`) and `cascade_delete_org`; rows outlive their team ([archive](archive.md), "Call objects") |
+| `CallObjectCutoff` | `domain/governance/call_object_cutoffs.py`, called by `cascade_delete_org`, `application/call_object_erasure.py` and the worker; rows outlive their team ([archive](archive.md), "Call objects") |
 | `CallRecordRemoval` | `domain/governance/call_removals.py`, called by `cascade_delete_org` and `evidence_retention.erase_for_calls`; rows outlive their team ("Removals of call records") |
 | `Media` | `application.media` ([media](media.md)) |
 | `Feedback` | `domain.feedback` inserts, `application.feedback` commits ([feedback](feedback.md)) |

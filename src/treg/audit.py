@@ -24,10 +24,12 @@ from datetime import datetime, timedelta
 
 from sqlalchemy import insert, select, update
 
+from .domain.governance import call_object_jobs, call_removals
 from .infra import team_guard
 from .infra.catalog_stat_dirty import mark_dirty
 from .infra.db import background_session_maker, commit_loss_tolerant
 from .models import AsyncTaskRecord, CallRecord, Org, SearchLog, SearchMiss
+from .timeutil import utcnow_naive
 
 _pending: set[asyncio.Task] = set()
 # ONE writer per process, and it writes in batches. Audit rows are single-row inserts that cost
@@ -86,9 +88,11 @@ def record_call(
     status_code: int, client: str = "", refused_by: str | None = None, telemetry: dict | None = None,
     api_key_id: int | None = None, api_key_name: str | None = None,
     api_key_prefix: str | None = None,
-    async_submission: bool = False,
+    async_submission: bool = False, called_at: datetime | None = None,
 ) -> None:
-    """`telemetry` carries the marketplace/spend columns (endpoint_id, provider, credential_tier,
+    """`called_at`: when a call with a `request_text` began, for an erasure that comes before its row.
+
+    `telemetry` carries the marketplace/spend columns (endpoint_id, provider, credential_tier,
     cost_*_micro, duration_ms, response_bytes, params_hash) — absent for a plain tool call, where they
     stay NULL. It is still fire-and-forget: the money landed in the ledger synchronously, so losing a
     row here costs analytics, not accounting. `refused_by` marks a call TREG refused before anything
@@ -99,6 +103,7 @@ def record_call(
         api_key_id=api_key_id, api_key_name=api_key_name, api_key_prefix=api_key_prefix,
         **_known_fields(CallRecord, telemetry),
         **({"_async_submission": True} if async_submission else {}),
+        **({"_called_at": called_at} if called_at else {}),
     ))
 
 
@@ -229,6 +234,12 @@ async def _insert(session, records: list) -> None:
 async def _write_batch(rows: list[tuple[type, dict]]) -> bool:
     try:
         async with background_session_maker() as session:
+            # For calls kept as objects, until the commit: an erasure of a team that stays waits for this
+            # batch, or is seen by it. Before any row is locked, since the erasure locks task rows too.
+            await team_guard.share_all(session, {
+                fields["org_id"] for model, fields in rows
+                if model is CallRecord and fields.get("request_text") is not None and fields.get("org_id") is not None},
+                guard=team_guard.ERASURE_GUARD)
             # Lock task rows before reading their verdicts. The terminal finalizer holds the
             # same row lock while committing its verdict, so whichever side wins the race,
             # the inserted CallRecord gets the terminal hit or the later update finds it.
@@ -240,6 +251,11 @@ async def _write_batch(rows: list[tuple[type, dict]]) -> bool:
                     select(AsyncTaskRecord).where(AsyncTaskRecord.call_id.in_(async_ids))
                     .with_for_update())).scalars()}
             rows = await _rows_of_teams_still_there(session, rows)
+            erased = await call_removals.erased(session, [
+                (fields["org_id"], fields["call_ref"], fields.get("_called_at")) for model, fields in rows
+                if model is CallRecord and fields.get("request_text") is not None])
+            removed = await call_removals.removed(session, erased)
+            await _delete_late_objects(session, erased)
             records = []
             dirty: set[tuple[str, str]] = set()
             for model, fields in rows:
@@ -265,13 +281,16 @@ async def _write_batch(rows: list[tuple[type, dict]]) -> bool:
                         dirty.update((endpoint_id, created_at.strftime("%Y-%m-%d"))
                                      for endpoint_id, created_at in corrected.all())
                     continue
-                values = {k: v for k, v in fields.items() if k != "_async_submission"}
+                values = {k: v for k, v in fields.items() if k not in ("_async_submission", "_called_at")}
                 if fields.get("_async_submission") and (task := tasks.get(fields["call_ref"])) is not None:
                     values["hit"] = task.hit
                     values["verdict"] = task.verdict
                     if task.settled_micro is not None:
                         values["cost_charged_micro"] = task.settled_micro
-                records.append(model(**values))
+                records.append(record := model(**values))
+                if fields.get("request_text") is not None and (
+                        call := (fields["org_id"], fields["call_ref"])) in erased:
+                    call_removals.erase_from(record, trim=removed.get(call, False))
             await _insert(session, records)
             await mark_dirty(session, dirty)
             await commit_loss_tolerant(session)
@@ -285,6 +304,14 @@ async def _write_batch(rows: list[tuple[type, dict]]) -> bool:
             logging.getLogger("treg.audit").error(
                 "audit write dropped for %s", rows[0][0].__name__, exc_info=True)
         return False
+
+
+async def _delete_late_objects(session, erased: set[tuple[int, str]]) -> None:
+    """The object of a call whose row comes after its erasure: the erasure may not have known the call."""
+    for org_id in sorted({org_id for org_id, _ in erased}):
+        await call_object_jobs.queue_deletes(
+            session, org_id=org_id, call_refs=[ref for org, ref in erased if org == org_id],
+            again_at=utcnow_naive() + call_object_jobs.DELETE_AGAIN_AFTER)
 
 
 async def _rows_of_teams_still_there(session, rows: list[tuple[type, dict]]) -> list[tuple[type, dict]]:

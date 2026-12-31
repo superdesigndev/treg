@@ -19,6 +19,7 @@ import httpx
 import pytest
 from pydantic import ValidationError
 from sqlalchemy import delete, event, func, select, text, update
+from sqlalchemy.orm import undefer
 
 from conftest import seed_teams
 from treg import archive, worker
@@ -106,11 +107,15 @@ def _insert(database: str, rows: list[dict], loaded_at: datetime) -> None:
            "\n".join(lines))
 
 
+async def _rows() -> list[dict]:
+    async with session_maker() as db:
+        found = await db.execute(select(CallRecord).options(undefer(CallRecord.request_text)))
+        return [{c: getattr(r, c) for c in COPIED} | {"org_id": r.org_id or 0} for r in found.scalars()]
+
+
 async def copy(database: str) -> None:
     """Every call of this database, in two copies: an earlier one with other values, stored last."""
-    async with session_maker() as db:
-        rows = [{c: getattr(r, c) for c in COPIED} for r in (await db.execute(select(CallRecord))).scalars()]
-    rows = [{**r, "org_id": r["org_id"] or 0} for r in rows]
+    rows = await _rows()
     _admin("SYSTEM STOP MERGES callrecord", database)
     _insert(database, rows, TODAY)
     _insert(database, [{**r, "status_code": 599, "cost_charged_micro": 1, "path": "stale"} for r in rows],
@@ -1606,26 +1611,29 @@ ASKED = {"asked:r0": "q=someone", "empty:r0": "", "none:r0": None}
 
 
 @pytest.fixture
-async def with_text(database, ch, monkeypatch):
-    """The table and the login have the column, and it holds what this database does."""
+def text_column(ch, monkeypatch):
+    """The table and the login have `request_text`, `copy` brings it, and treg reads it."""
     monkeypatch.setattr(get_settings(), "old_calls_request_text", True)
-    calls = [call(1, -60, call_ref=ref, archive_key_hash="k", request_text=asked) for ref, asked in ASKED.items()]
-    await store(*calls)
     _admin("SYSTEM START MERGES callrecord", ch)   # stopped by `copy`, and an ALTER waits for them
     _admin("ALTER TABLE callrecord ADD COLUMN request_text Nullable(String)", ch)
     _admin(f"GRANT SELECT(request_text) ON {ch}.callrecord TO {ch}")
-    async with session_maker() as db:
-        rows = (await db.execute(select(CallRecord))).scalars().all()
-        texts = dict((await db.execute(select(CallRecord.id, CallRecord.request_text))).all())
     COPIED.append("request_text")
     try:
-        copies = [{**{c: getattr(r, c) for c in old_calls.COLUMNS}, "request_text": texts[r.id]} for r in rows]
-        _insert(ch, copies, TODAY)
-        yield copies
+        yield
     finally:
         COPIED.remove("request_text")
+        _admin("SYSTEM START MERGES callrecord", ch)
         _admin(f"REVOKE SELECT(request_text) ON {ch}.callrecord FROM {ch}")
         _admin("ALTER TABLE callrecord DROP COLUMN request_text", ch)
+
+
+@pytest.fixture
+async def with_text(database, ch, text_column):
+    """The table holds what this database does."""
+    await store(*(call(1, -60, call_ref=ref, archive_key_hash="k", request_text=asked) for ref, asked in ASKED.items()))
+    rows = await _rows()
+    _insert(ch, rows, TODAY)
+    return rows
 
 
 @needs_clickhouse

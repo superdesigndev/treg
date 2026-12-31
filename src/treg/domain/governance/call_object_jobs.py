@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Literal
 
-from sqlalchemy import case, delete, select, update
+from sqlalchemy import case, delete, func, select, update
 from sqlalchemy.exc import StatementError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -17,6 +17,8 @@ from ...models import CallObjectPending
 from ...timeutil import utcnow_naive
 
 _REFS_PER_STATEMENT = 1_000
+# An upload that timed out can still be stored for a while: a delete is done once one began after this.
+DELETE_AGAIN_AFTER = timedelta(minutes=15)
 
 
 @dataclass(frozen=True)
@@ -106,6 +108,33 @@ async def queue_deletes(db: AsyncSession, *, org_id: int, call_refs: Collection[
                   "version": CallObjectPending.version + 1, "attempts": 0, "failed": None}))
 
 
+async def any_upload_of_team(db: AsyncSession, org_id: int) -> bool:
+    """Whether a call of the team waits to be uploaded. A queued delete is no such sign: it is also
+    asked for where nobody can tell how a call was kept."""
+    return (await db.execute(select(CallObjectPending.id).where(
+        CallObjectPending.org_id == org_id, CallObjectPending.action == "put").limit(1))).first() is not None
+
+
+async def with_work(db: AsyncSession, org_id: int, call_refs: Collection[str]) -> set[str]:
+    """Which of these calls have an upload or a delete still to do, parked work included."""
+    ordered, found = sorted(set(call_refs)), set()
+    for start in range(0, len(ordered), _REFS_PER_STATEMENT):
+        found |= set((await db.execute(select(CallObjectPending.call_ref).where(
+            CallObjectPending.org_id == org_id,
+            CallObjectPending.call_ref.in_(ordered[start:start + _REFS_PER_STATEMENT])))).scalars())
+    return found
+
+
+async def drop_team(db: AsyncSession, org_id: int) -> None:
+    """All of the team's calls so far are erased, by a cutoff that has every object of them deleted. Locks
+    the rows in the order of `queue_deletes`."""
+    ref = CallObjectPending.call_ref
+    if db.get_bind().dialect.name == "postgresql":
+        await db.execute(select(CallObjectPending.id).where(CallObjectPending.org_id == org_id)
+                         .order_by(ref.collate("C")).with_for_update())
+    await db.execute(delete(CallObjectPending).where(CallObjectPending.org_id == org_id))
+
+
 async def claim(db: AsyncSession, *, limit: int, lease: timedelta) -> list[Job]:
     """Take the due rows that waited longest. Commit before the upload or delete; a worker that
     dies leaves its rows to the next claim after the lease."""
@@ -150,11 +179,14 @@ async def park(db: AsyncSession, job: Job, *, reason: str) -> bool:
     return await _change(db, job, due_at=None, failed=reason)
 
 
-async def queued_frame(db: AsyncSession, *, org_id: int, call_ref: str) -> bytes | None:
-    """The bytes of a call whose upload is still to do."""
-    return (await db.execute(select(CallObjectPending.body).where(
-        CallObjectPending.org_id == org_id, CallObjectPending.call_ref == call_ref,
-        CallObjectPending.action == "put"))).scalar_one_or_none()
+async def open_counts(db: AsyncSession) -> dict[str, int]:
+    """The rows still to do, by kind: `put`, `delete` and, of either, `parked`."""
+    row = CallObjectPending
+    counts = dict.fromkeys(("put", "delete", "parked"), 0)
+    for action, parked, n in (await db.execute(select(row.action, row.due_at.is_(None), func.count())
+                                               .group_by(row.action, row.due_at.is_(None)))).all():
+        counts["parked" if parked else action] += n
+    return counts
 
 
 def _held(job: Job):

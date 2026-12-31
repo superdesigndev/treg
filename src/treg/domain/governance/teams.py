@@ -92,7 +92,8 @@ from ...models import (
     User,
     WebArenaRun,
 )
-from . import archive_objects, call_removals
+from ...timeutil import utcnow_naive
+from . import archive_objects, call_object_cutoffs, call_object_jobs, call_removals
 from ..identity import session as sess
 from ..identity import api_keys as managed_keys
 from ..identity import mcp_oauth
@@ -850,6 +851,10 @@ async def cascade_delete_org(org: Org, db: AsyncSession, *, erased: ErasedArchiv
     for name in await call_record_copies(db):
         await db.execute(text(f"DELETE FROM {name} WHERE org_id = :org_id"), {"org_id": org.id})
     await call_removals.record_team(db, org.id)
+    # Its call objects: no row leads to them any more, so a worker lists and deletes them.
+    await call_object_jobs.drop_team(db, org.id)
+    now = utcnow_naive()
+    await call_object_cutoffs.erase_before(db, org.id, now, again_at=now + call_object_jobs.DELETE_AGAIN_AFTER)
     if erased is None:
         await finish_archive_erasure(db, owed)
 

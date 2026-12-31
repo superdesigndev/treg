@@ -52,6 +52,8 @@ async def test_org_delete_clears_EVERY_org_scoped_table(clients):
     # Its deletes are what still removes the team's objects once the team is gone.
     assert "CallObjectPending" not in covered | without_foreign_key
     assert not m.CallObjectPending.__table__.foreign_keys
+    assert "CallObjectCutoff" not in covered | without_foreign_key
+    assert not m.CallObjectCutoff.__table__.foreign_keys
     # And there is only ONE list: a reaper that names its own tables misses the next one added.
     from treg.application.onboard import demo
 

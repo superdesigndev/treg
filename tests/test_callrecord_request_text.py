@@ -21,6 +21,7 @@ from treg import audit
 from treg.application import call_record_partitions as partitions
 from treg.application import evidence_retention
 from treg.config import get_settings
+from treg.domain.governance import call_object_cutoffs, call_removals
 from treg.infra import db
 from treg.maintenance import _alembic_config
 from treg.models import CallRecord
@@ -103,6 +104,29 @@ async def test_the_audit_writer_keeps_empty_apart_from_none(clients, asked_text)
 HASHES = {"archive_key_hash": "k", "archive_content_hash": "c", "served_content_hash": "s"}
 _LEFT = ("SELECT call_ref, request_text, archive_key_hash, archive_content_hash, served_content_hash "
          "FROM {} WHERE call_ref LIKE 'e-%' ORDER BY call_ref")
+
+
+@pytest.mark.parametrize("how, kept", [("removal", False), ("cutoff", False), ("later cutoff", True)])
+async def test_a_row_written_after_the_erasure_brings_nothing_back(clients, how, kept):
+    org_id = (await clients.get("/orgs")).json()[0]["org_id"]
+    called_at = utcnow_naive()
+    async with db.session_maker() as session:
+        if how == "removal":
+            await call_removals.record_calls(session, org_id, unlinked=["written"], trimmed=[])
+        else:
+            before = called_at + timedelta(seconds=1 if how == "cutoff" else -1)
+            await call_object_cutoffs.erase_before(session, org_id, before, again_at=before)
+        await session.commit()
+    for ref in ("written", "old-way"):
+        audit.record_call(org_id=org_id, user_email="a", tool_name="echo", method="GET", path="/", status_code=200,
+                          called_at=called_at, telemetry={
+                              "call_ref": ref, **HASHES, **({"request_text": ASKED} if ref == "written" else {})})
+    await audit.drain()
+    async with db.session_maker() as session:
+        rows = {ref: parts for ref, *parts in (await session.execute(select(
+            CallRecord.call_ref, CallRecord.request_text, CallRecord.archive_key_hash, CallRecord.archive_content_hash,
+            CallRecord.served_content_hash))).all()}
+    assert rows == {"written": [ASKED, "k", "c", "s"] if kept else [None] * 4, "old-way": [None, "k", "c", "s"]}
 
 
 async def _erase(org_id: int) -> None:

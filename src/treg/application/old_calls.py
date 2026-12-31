@@ -25,10 +25,11 @@ from ..config import get_settings
 from ..domain.governance.usage import day_start_utc
 from ..ids import is_sponsored_call_id
 from ..infra import clickhouse
+from ..domain.governance import call_removals
 from ..infra.db import session_maker
 from ..domain.identity.access import Caller
-from ..models import CallRecord, CallRecordRemoval, LedgerEntry
-from . import end_users, evidence_retention
+from ..models import CallRecord, LedgerEntry
+from . import end_users
 
 log = logging.getLogger("treg.old_calls")
 
@@ -46,6 +47,8 @@ COLUMNS = (
 )
 # What a search of a team's whole history reads: a few columns keep each page cheap.
 _SEARCHED = ("id", "org_id", "created_at", "path", "call_ref", "archive_key_hash")
+# And what a call's object is looked for and checked by, where the request itself is searched.
+_SEARCHED_WITH_TEXT = (*_SEARCHED, "endpoint_id", "archive_content_hash", "request_text")
 # The order of the activity feed among rows of one moment (routers/activity.py): a call is above a
 # local run. Audited polling and a local run's report are no rows of it.
 _RANK = "if(kind = 'local_run', 1, 2)"
@@ -137,17 +140,26 @@ async def newest_by_id(scope: Scope, line: datetime, *, limit: int, since: datet
 
 
 async def oldest_by_time(scope: Scope, line: datetime, *, limit: int, since: datetime,
-                         after: tuple[datetime, int] | None = None) -> list[CallRecord]:
+                         after: tuple[datetime, int] | None = None,
+                         request_text: bool = False) -> list[CallRecord]:
     """A page of every old call since `since`, of any kind, oldest first, after `after` (created_at,
     id): the order the rows are stored in, so a page reads little more than itself. Only the
-    `_SEARCHED` columns are set."""
+    `_SEARCHED` columns are set, or `_SEARCHED_WITH_TEXT`."""
     where, params = [], {}
     if after is not None:
         since = max(since, after[0])
         where.append("(created_at, id) > ({at:DateTime64(6, 'UTC')}, {after_id:Int64})")
         params.update(at=after[0], after_id=after[1])
     return await _read(scope, line, where, params, order="created_at, id", limit=limit, since=since,
-                       columns=_SEARCHED)
+                       columns=_SEARCHED_WITH_TEXT if request_text and get_settings().old_calls_request_text else _SEARCHED)
+
+
+async def kept_as_objects(scope: Scope, line: datetime, *, since: datetime, until: datetime, limit: int) -> set[str]:
+    """The references of up to `limit` old calls from `since` to `until` whose row says that they are kept
+    as one object each. Only where the table has `request_text`. A removal is not applied."""
+    rows = await _select(scope, min(line, until), ["call_ref"], ["request_text IS NOT NULL", "call_ref != ''"], {},
+                         tail="GROUP BY call_ref", limit=limit, since=since)
+    return {ref for ref, in rows}
 
 
 async def by_id(scope: Scope, line: datetime, call_id: int, *, request_text: bool = False) -> CallRecord | None:
@@ -173,7 +185,8 @@ async def by_ref(scope: Scope, line: datetime, call_ref: str, *, request_text: b
     return None
 
 
-async def by_refs(scope: Scope, line: datetime, call_refs: list[str]) -> list[CallRecord]:
+async def by_refs(scope: Scope, line: datetime, call_refs: list[str], *,
+                  request_text: bool = False) -> list[CallRecord]:
     """Every old call with one of these references, by id. More than one row can have the same: an
     overflow answer and its direct attempt.
 
@@ -188,14 +201,16 @@ async def by_refs(scope: Scope, line: datetime, call_refs: list[str]) -> list[Ca
             params |= {f"since{i}": since, f"until{i}": until}
         near = " OR ".join(f"created_at BETWEEN {{since{i}:DateTime64(6, 'UTC')}} AND {{until{i}:DateTime64(6, 'UTC')}}"
                            for i in range(len(windows)))
-        for call in await _read_whole(scope, line, [f"call_ref IN ({names})", near], params, since=windows[0][0]):
+        for call in await _read_whole(scope, line, [f"call_ref IN ({names})", near], params, since=windows[0][0],
+                                      columns=_columns(request_text)):
             found[call.id] = call
             if abs(call.created_at - entries[call.call_ref]) <= _NEAR_LEDGER - audit.CHILD_ROWS_MAX:
                 settled.add(call.call_ref)
     rest = [ref for ref in possible if ref not in settled]
     for start in range(0, len(rest), _REFS):
         names, params = _refs(rest[start:start + _REFS])
-        found |= {c.id: c for c in await _read_whole(scope, line, [f"call_ref IN ({names})"], params)}
+        found |= {c.id: c for c in await _read_whole(scope, line, [f"call_ref IN ({names})"], params,
+                                                      columns=_columns(request_text))}
     return [found[call_id] for call_id in sorted(found)]
 
 
@@ -388,16 +403,14 @@ def _call(row: list, columns: tuple[str, ...]) -> CallRecord:
 async def _apply_removals(org_id: int, calls: list[CallRecord]) -> None:
     """An erasure reaches ClickHouse later than it is recorded here, so it is applied to what was
     read. The row of a deleted team is left out: its id can be another team's now, whose reads
-    begin after it (`Scope.team_since`)."""
+    begin after it (`Scope.team_since`). Only a call kept as an object goes with a call it was made for: the
+    hashes of any other lead to what is still stored of it."""
     refs = {call.call_ref for call in calls if call.call_ref}
     if not refs:
         return
     async with session_maker() as db:
-        removals = (await db.execute(select(CallRecordRemoval.call_ref, CallRecordRemoval.trimmed).where(
-            CallRecordRemoval.org_id == org_id, CallRecordRemoval.call_ref.in_(refs)))).all()
-    trimmed: dict[str, bool] = {}
-    for ref, trim in removals:   # a call can be listed more than once
-        trimmed[ref] = trim or trimmed.get(ref, False)
+        removed = await call_removals.of_calls(db, {org_id}, refs) | await call_removals.removed(
+            db, {(org_id, call.call_ref) for call in calls if call.call_ref and call.request_text is not None})
     for call in calls:
-        if call.call_ref in trimmed:
-            evidence_retention.erase_from(call, trim=trimmed[call.call_ref])
+        if (org_id, call.call_ref) in removed:
+            call_removals.erase_from(call, trim=removed[org_id, call.call_ref])

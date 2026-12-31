@@ -66,7 +66,8 @@ async def _make_due():
 
 
 async def _frame(ref: str = REF, org_id: int = 7):
-    return await _do(jobs.queued_frame, org_id=org_id, call_ref=ref)
+    there = await _do(jobs.queued, org_id, ref)
+    return there and there.body
 
 
 async def _count() -> int:
