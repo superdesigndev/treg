@@ -66,7 +66,7 @@ export default {
         <button class="btn" :disabled="capBusy || !canAdmin" :aria-busy="capBusy" @click="saveCap">{{capBusy?'Saving…':'Save'}}</button>
       </SettingRow>
       <SettingRow class="set-tags" title="Limits by tag" :more="MORE.tags" :error="budErr">
-        <template #note>Cap or block a customer with <code>X-Treg-Meta</code> tags.</template>
+        <template #note>Cap or block an end user with <code>X-Treg-Meta</code> tags.</template>
         <form class="set-tagform" novalidate @submit.prevent="saveBudget()">
           <!-- Every tag the team sends, not only the ones with a limit: setting one declares it. -->
           <select v-model="budDim" class="set-in mt-in" aria-label="Tag">
