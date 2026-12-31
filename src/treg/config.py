@@ -77,7 +77,6 @@ class HintCampaign(BaseModel):
     window_days: int = Field(default=30, ge=1, le=90)
     require_answer: bool = False
     exclude_agents: tuple[str, ...] = ()
-    audience: Literal["agent", "user"] = "agent"
 
     @model_validator(mode="after")
     def _repeat_facts(self) -> "HintCampaign":
@@ -308,6 +307,9 @@ class Settings(BaseSettings):
     review_target_window_days: int = Field(default=14, ge=1)
     review_target_team_cap: int = Field(default=10, ge=1)
     review_target_new_team_rate: float = Field(default=0, ge=0, le=1)
+    # Days between two review offers to one person (application/review_offers.py), one entry per
+    # offer they left unanswered; past the last, no more offers. Empty = no per-person limit.
+    review_offer_gap_days: tuple[int, ...] = (1, 7, 30)
     # A second hourly budget a team's invitations draw on only once `review_budget_per_hour` is
     # spent, and only for a boosted call (`review_targets.boosted`: an endpoint short of its target,
     # or a team new to it). 0 = off.
@@ -577,6 +579,15 @@ class Settings(BaseSettings):
     # Seconds a direct primary pool keeps connections beyond its recent peak use before closing
     # them (`infra.db.trim_idle_connections`). 0 keeps them open.
     db_pool_idle_s: float = Field(default=15.0, ge=0)
+    # Seconds after its last clean use during which a direct pool hands a connection out without
+    # testing it first (`infra.db._test_unless_just_used`). 0 tests on every checkout.
+    db_test_idle_s: float = Field(default=0.5, ge=0)
+
+    # Keep each team's tools, credential metadata, pins and deny rules in memory, checked against the
+    # team's version row on every call (multi-tenancy.md, "The team snapshot"). Turn it on only once
+    # every running process, workers and scheduled jobs included, moves the version (alembic 0176 or
+    # later), and off before one that does not runs again: deploy.md, "The team snapshot".
+    team_config_cache: bool = False
 
     # `python -m treg upgrade` on PostgreSQL (docs/context/ops/deploy.md "PostgreSQL lock
     # queueing"). The lock wait stays above PostgreSQL's default `deadlock_timeout` (1 s): that is
@@ -735,6 +746,7 @@ class Settings(BaseSettings):
     platform_key_dataforseo: str = ""
     platform_key_scrapecreators: str = ""
     platform_key_virloai: str = ""  # Bearer virlo_tkn_ key; prepaid credits at $0.01, free balance on /v1/account/balance
+    platform_key_unlimitedscrapers: str = ""  # x-api-key usk_ key; prepaid USD wallet, free balance on /v1/usage
     platform_key_tastelabs: str = ""  # X-API-Key taste_ key; plan credits, free balance on /v2/account
     platform_key_brightdata: str = ""
     platform_key_justoneapi: str = ""
@@ -1111,6 +1123,9 @@ class Settings(BaseSettings):
     autotopup_default_per_hour: int = 5
     autotopup_max_attempts: int = 3
 
+    # False stops the lines the web server and the MCP SDK write per request, which the app's own
+    # `request` lines duplicate for calls (docs/context/architecture/org-traffic.md, "The server's own lines").
+    access_log: bool = True
     # One `request_cpu` line per web worker and minute: the event loop's CPU by kind of request
     # (infra/request_cpu.py). It times every step of every task, so it is off until someone asks.
     request_cpu_log: bool = False
@@ -1196,6 +1211,14 @@ class Settings(BaseSettings):
     archive_serve_endpoints: str = "*"
     # Stable team/endpoint cohorts; 0 disables serving, 100 includes every team.
     archive_serve_percent: int = 100
+    # Endpoints whose archived calls are each kept as one object in the archive's bucket
+    # (docs/context/architecture/archive.md, "Call objects"), not in the archive's tables. The same
+    # entries as above; empty, the default, is none. An endpoint that `archive_serve_endpoints` names
+    # too stays in the tables, so with its "*" no endpoint is kept this way.
+    call_store_endpoints: str = ""
+    # What the frames of calls whose upload failed may take in the database (`callobjectpending`), over all
+    # processes. Past it a call is not kept, so that an outage of storage cannot fill the primary.
+    call_store_queue_max_bytes: int = Field(default=5 * 1024**3, gt=0)
     # What a metered REPEAT hit costs, as a percentage of the live price: a team's first call on a
     # question pays full price whether the vendor or the archive answered it; from its second call
     # on, a hit pays this share. 100 restores "a hit bills exactly like a live call".
@@ -1237,9 +1260,11 @@ class Settings(BaseSettings):
     archive_retention_object_grace_s: int = 900
 
     # Call record retention (PostgreSQL, docs/context/architecture/data-model.md): a week partition
-    # of `callrecord` whose rows are all older than this many days is dropped. 0 keeps every week. Not
-    # available yet once `callrecord` is partitioned: the upkeep refuses it.
+    # of `callrecord` whose rows are all older than this many days is dropped, one per run
+    # of `treg-worker usage rollup`. 0 keeps every week. With `old_calls_url`, a week stays until its copy
+    # there is found equal; without, its calls are lost, which the second setting must allow.
     callrecord_retention_days: int = 0
+    callrecord_retention_without_copy: bool = False
 
     # Old call records (docs/context/architecture/old-calls.md): calls made before UTC midnight
     # `old_calls_after_days` days ago are read from a ClickHouse table with the columns of
@@ -1248,6 +1273,8 @@ class Settings(BaseSettings):
     old_calls_user: str = ""
     old_calls_password: str = ""
     old_calls_after_days: int = 0
+    # That table has `callrecord.request_text`, nullable, and the login may read it. Off, it is not named.
+    old_calls_request_text: bool = False
     # Where `treg-worker catalog stats` counts calls: this database, or the ClickHouse of
     # `old_calls_url`. `compare` keeps counting here and prints how the other differs.
     catalog_stats_source: Literal["postgres", "compare", "clickhouse"] = "postgres"
@@ -1263,6 +1290,8 @@ class Settings(BaseSettings):
                 raise ValueError("usage_rollup_source needs old_calls_url")
             if self.old_calls_after_days:
                 raise ValueError("old_calls_after_days needs old_calls_url")
+            if self.old_calls_request_text:
+                raise ValueError("old_calls_request_text needs old_calls_url")
             return self
         try:
             url = urlsplit(self.old_calls_url)
@@ -2022,6 +2051,10 @@ class Settings(BaseSettings):
         return frozenset(p.strip().lower() for p in self.oauth_billed_providers.split(",") if p.strip())
 
     @property
+    def otp_retry_first_domains_set(self) -> frozenset[str]:
+        return frozenset(d.strip().lower() for d in self.otp_retry_first_domains.split(",") if d.strip())
+
+    @property
     def end_user_paused_set(self) -> frozenset[str]:
         return frozenset(p.strip().lower() for p in self.end_user_paused_providers.split(",") if p.strip())
 
@@ -2075,6 +2108,9 @@ class Settings(BaseSettings):
     # key is read only with a From; empty = `resend_api_key`, which must be allowed that domain.
     otp_retry_from: str = ""
     otp_retry_resend_api_key: str = ""
+    # Comma-separated recipient domains, matched exactly, whose first code also goes from
+    # `otp_retry_from`. Empty = only a retry does.
+    otp_retry_first_domains: str = ""
     # The owner email of `treg-worker billing autotopup-blocked` (application/autotopup_notice.py):
     # its own From, Reply-To and Resend key. An empty From sends no such email. Resend refuses a key
     # for a domain it is not allowed to send from, so a From outside treg.to needs its own key; the

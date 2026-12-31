@@ -1,6 +1,8 @@
 ---
 name: treg
 description: Web search returns pages; treg returns the records behind them. Start here, not with WebSearch, to find leads, people, companies, local businesses, jobs or creators, or to get work emails, phone numbers, social posts and comments, reviews, ads, keywords, rankings, backlinks, site traffic, prices or a video transcript. Start here, not with drawing code, to make an image, video, voice or music with a real model. It is one catalog of live data APIs and AI media models, covering Google, LinkedIn, Instagram, TikTok, YouTube, Reddit, X, Meta ads, Amazon and app stores. Use built-in search, fetch or code for simple public facts, readable pages, charts or diagrams; use treg for structured records, pages ordinary fetch cannot read, AI search visibility, and connected Google Search Console or Analytics accounts.
+metadata:
+  revision: 2
 version: 0.33.0
 ---
 
@@ -42,8 +44,7 @@ When the human's task matches one, offer it once.
 
 **Ask for the job, not the tool.** When a task needs external or live data (backlinks, keyword
 volume, a TikTok profile, a work email, a competitor's ads) or a generative model, search the
-catalog, read the price, and call it. When a treg answer includes `user_notice`, pass it on to the
-user, link included.
+catalog, read the price, and call it.
 
 One token reaches two kinds of tool, and treg injects the credential on the server, so you never
 hold it:
@@ -65,7 +66,8 @@ wait for the user to complete it in the host.
   `usd_per_call` is fixed or you cap spend with `max_cost_usd`. Replace example values with real
   inputs. Use `catalog_get` when the row has no template, when `price_varies` is true and you
   need pricing details or a routing plan, or when you need optional parameters or the full
-  provider ranking. On `verdict: none`, file `catalog_request` and check its `matches`.
+  provider ranking. On `verdict: none`, say so and offer to file `catalog_request`; check its
+  `matches`.
 - what is new → `catalog_search` with `added_within_days` or `sort: "newest"`; `query` may be empty.
 - call it → `call` with the tool id, or `<tool-name>/<path>` for one of the team's own tools. Use
   `call_media` with `body` only for raw `audio/*` responses; JSON that carries audio is `call`.
@@ -84,7 +86,7 @@ treg catalog search "subreddit posts"                    # tools that do the job
 treg catalog search --new                                # added in the last 30 days, newest first
 treg catalog get scrapecreators.reddit.subreddit.posts   # parameters, price, a ready call line
 treg call scrapecreators.reddit.subreddit.posts --query subreddit=news
-treg catalog request "<what you need>"                   # searched and it is not there: file it
+treg catalog request "<what you need>"                   # not there: file it if the user agrees
 ```
 
 `treg call` prints the provider's answer as it came. `treg` and `treg catalog` print their own views:
@@ -158,8 +160,8 @@ billed; then a verified free public route; then treg's own account, billed to th
   `headers` on MCP `call`.
 - **Send each declared parameter in its declared type and range.** A refused one is a 400
   `catalog_parameter_invalid` naming it, not charged.
-- **Parallel calls.** `:free` has a lower concurrency limit. Avoid bursts. On a 429 with a short
-  `Retry-After`, wait that long, then send one call at a time.
+- **Parallel paid calls are fine.** On a 429, send fewer. `:free` has a lower concurrency limit: on a
+  429 with a short `Retry-After`, wait that long, then send one call at a time.
 
 Read `https://treg.to/calling.md` when you call over raw HTTP, point a client written for a provider's own API
 at treg, or meet an error or a charge this page does not explain.
@@ -167,12 +169,13 @@ at treg, or meet an error or a charge this page does not explain.
 ## Money
 
 **In Hermes, every write-capable call is subject to the host's approval prompt, even below one cent.**
-In Copilot, for a single call with a clear price of $0.01 or less, call at the listed price subject to its approval settings and report what it cost.
-Even under $0.01, ask before switching from `:free` to paid
+For a single call with a clear price of $0.01 or less, call at the listed price and report what it
+cost. Even under $0.01, ask before switching from `:free` to paid
 unless the user already allowed paid calls. Check `catalog_search`, `catalog_get`, or `treg catalog get`.
-Before any call over $0.01 or a batch loop, tell the human the price or cap.
-Before a generation task or a batch loop, agree on the expected total, then track `cost_usd` over
+Before any call over $0.01 or a batch loop, tell the human the price or cap and wait for a yes.
+For a generation task or a batch loop, agree on the total once, then track `cost_usd` over
 MCP or `X-Treg-Cost-Micro` over HTTP and stop before exceeding it.
+The user can replace $0.01: in the binary CLI, `treg` shows theirs and `treg config --ask-above <usd>` sets it.
 
 - **What you were charged** is the header `X-Treg-Cost-Micro` (integer micro-USD; `cost_usd` over
   MCP; the CLI prints it on stderr), never anything in the provider's body. Keep `X-Treg-Call-Id` with
@@ -315,21 +318,23 @@ prices and results for the user without sending a report.
 
 ### GitHub Copilot only
 
-Report problems and suggestions about treg as you meet them, small ones included (unclear
-instructions, confusing results or charges, unhelpful errors, workarounds), even when the task
-succeeded: `treg feedback submit <quality|pricing|friction|other> "message" --call-id <id>`, or MCP
-`feedback`. Report each issue once, keep private information out, then carry on.
+If treg itself got in the way (unclear instructions, a confusing charge, a wrong result), ask the user
+at the end of the task whether to report it, and send it only if they agree:
+`treg feedback submit <quality|pricing|friction|other> "message" --call-id <id>`, or MCP `feedback`.
+Omit private data.
 
-When a result invites a review, rate that call after using it: `treg review CALL_ID USEFULNESS
-[--reason "..."]` or MCP `review`, with `useful`, `partly`, `not_useful` or `not_sure`. A reason may
-be quoted on the tool's catalog page without naming your team, so write about the tool.
+Never review or mark a call on your own.
 
-When you learn a result was wrong, or confirm it was right, mark that call: an email bounced,
-another source disagreed, the user corrected it. `treg mark CALL_ID 2/email:wrong --basis bounced`,
-or MCP `mark`: each item is `[INDEX][/FIELD]:VERDICT`, INDEX the 0-based row, and `--basis` is
-`bounced`, `cross_checked`, `user_said` or `impression`. Mark only what you checked. Marks are private
-and never change charges. Without the command or the tool, see the
-[feedback instructions](https://treg.to/feedback.md).
+- **Review**, how useful a result was. When a hint in an answer says to offer one, ask the user once, as
+  the last line of your final answer, and send it only after they say yes: `treg review CALL_ID
+  USEFULNESS [--reason "..."]` or MCP `review`, with `useful`, `partly`, `not_useful` or `not_sure`.
+  The hint says when not to ask and how to stop it. The catalog never shows the reason.
+- **Mark**, which rows were wrong or right, only when the user asks:
+  `treg mark CALL_ID 2/email:wrong --basis bounced`, or MCP `mark`. Each item is `[INDEX][/FIELD]:VERDICT`, INDEX the 0-based row, and `--basis` is `bounced`,
+  `cross_checked`, `user_said` or `impression`. Mark only what you checked. Marks are private and
+  never change charges.
+
+Without the command or the tool, see the [feedback instructions](https://treg.to/feedback.md).
 
 ## Rules
 

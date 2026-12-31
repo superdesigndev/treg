@@ -1,0 +1,28 @@
+{
+  "ok": true,
+  "success": true,
+  "data": [
+    {
+      "avatar": "REDACTED",
+      "bio": "REDACTED",
+      "followers": 162846732,
+      "following": 82,
+      "likes": 0,
+      "nickname": "REDACTED",
+      "sec_uid": "REDACTED",
+      "url": "REDACTED",
+      "user_id": "100",
+      "username": "REDACTED",
+      "verified": true,
+      "videos": 1365
+    }
+  ],
+  "cursor": null,
+  "has_more": false,
+  "cost_usd": 0.0005,
+  "endpoint": "search_users",
+  "meta": {
+    "attempts": 1,
+    "duration_ms": 2846
+  }
+}

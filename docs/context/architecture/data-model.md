@@ -78,10 +78,18 @@ sources:
   - src/treg/alembic/versions/0169_call_record_swap.py
   - src/treg/alembic/versions/0171_org_first_free_call_at.py
   - src/treg/alembic/versions/0172_endpoint_refusals.py
+  - src/treg/alembic/versions/0176_team_config_version.py
+  - src/treg/alembic/versions/0177_call_object_pending.py
+  - src/treg/alembic/versions/0178_review_offers_off.py
+  - src/treg/alembic/versions/0179_callrecord_request_text.py
+  - src/treg/alembic/versions/0180_call_object_cutoff.py
+  - tests/test_callrecord_request_text.py
+  - src/treg/infra/team_config_version.py
   - src/treg/application/call_record_partitions.py
   - src/treg/domain/governance/call_removals.py
   - tests/test_call_removals.py
   - tests/test_call_record_partitions.py
+  - tests/test_call_record_drop.py
   - tests/test_call_record_swap.py
   - tests/test_org_flow_control_schema.py
   - src/treg/alembic/versions/0096_route_rule_version.py
@@ -179,11 +187,14 @@ Single writers (AGENTS.md lists the money, audit and showcase ones):
 | `ArchiveKey`, `ArchiveSnapshot`, `ArchiveKeyOrg`, `ArchiveEndpointStat` | `archive.py`; deletes through `governance.teams` for erasure and row retention ([archive](archive.md)) |
 | `ArchiveRetentionCursor` | `application/archive_retention.py` (`treg-worker archive retain`) |
 | `ArchiveObjectPending` | `domain/governance/archive_objects.py`, for row retention (`treg-worker archive retain`) and every erasure of archive rows; the recorder locks the row of the hash it is about to name, and reopens it when a delete had started |
+| `CallObjectPending` | `domain/governance/call_object_jobs.py`, called by the worker (`application/call_object_worker.py`) and `cascade_delete_org`; rows outlive their team ([archive](archive.md), "Call objects") |
+| `CallObjectCutoff` | `domain/governance/call_object_cutoffs.py`, called by `cascade_delete_org`, `application/call_object_erasure.py` and the worker; rows outlive their team ([archive](archive.md), "Call objects") |
 | `CallRecordRemoval` | `domain/governance/call_removals.py`, called by `cascade_delete_org` and `evidence_retention.erase_for_calls`; rows outlive their team ("Removals of call records") |
 | `Media` | `application.media` ([media](media.md)) |
 | `Feedback` | `domain.feedback` inserts, `application.feedback` commits ([feedback](feedback.md)) |
 | `FeedbackHandling`, `FeedbackHandlingEvent` | the private admin service only |
 | `Referral`, `ReferralAffiliateEvent` | `domain/referrals.py`; its money goes through `ledger.grant` |
+| `User.review_offers_off_at` | `application/review_offers.py` ([feedback](feedback.md)) |
 | `LifecycleEmail`, `User.lifecycle_email_off_at` | `application/lifecycle_email.py` ([lifecycle email](lifecycle-email.md)) |
 
 Rollups and analytics tables are optional read models: they never determine a money transaction.
@@ -257,6 +268,10 @@ Rollups and analytics tables are optional read models: they never determine a mo
 - **`DenyRule`**: an empty field means any, so a rule with only `method="DELETE"` blocks every
   delete, a request that asks its upstream to run it as DELETE included ([proxy-model](proxy-model.md),
   "Authorization and deny rules"). `delete_project` sweeps rules naming the project.
+- **`TeamConfigVersion`** moves in every commit that changes a team's tools, credential metadata, pins or
+  deny rules; `infra/team_config_version.py` is its only writer, through listeners on every
+  `Session` ([multi-tenancy](multi-tenancy.md#the-team-snapshot)). Team deletion keeps the row (a
+  team id and a number), and it has no foreign key.
 - **`Tool.bindings`** is a list and a request applies all of them (google-ads is an OAuth bearer
   plus a `developer-token` header); injection is in [auth-secrets](auth-secrets.md).
 - **Enterprise SSO**: team deletion removes the team-scoped rows before the `Org`, and an active
@@ -519,6 +534,21 @@ statements ahead of the deploy, one table at a time; `upgrade()` reads `pg_class
 value. Downgrade resets what the revision added and keeps `idempotentcall`'s values, which were in
 place before it.
 
+## The request on a call's row
+
+`callrecord.request_text` is for a call whose record is one object in storage ([archive](archive.md),
+"Call objects"): the query and body it was made with, cut to a bound (`call_object_writer.request_text`).
+
+- **It also says where the call is kept.** NULL: in the archive's tables, or nowhere. Not NULL, also
+  `''`: in an object. So `''` and NULL must stay apart in every copy.
+- **It is what a customer asked, so no list, feed, page or export shows it.** The model defers it:
+  `select(CallRecord)` leaves it out and using it unread raises. A reader that needs it names it
+  (`undefer`, `load_only`, or the column itself) and answers for who sees it.
+- **An erasure sets it to NULL with the hashes** (`evidence_retention.erase_for_calls`), in every copy
+  of `callrecord` that has the column. `callrecord_legacy` and a detached week can lack it.
+- **A copy of `callrecord` outside this database must accept the column before a release adds it**
+  ([deploy](../ops/deploy.md)).
+
 ## Removals of call records
 
 A copy of `callrecord` kept outside this database cannot see what is deleted or erased here, so
@@ -539,7 +569,8 @@ For a reader of the table:
 - Match on `(org_id, call_ref)`; a team row covers every call of the team, with all its fields.
 - Keep applying every row, also to call records copied later: a queued audit row can commit after
   the erasure. A call can be listed more than once, and is trimmed if any of its rows says so.
-- A listed call loses `archive_key_hash`, `archive_content_hash` and `served_content_hash`; a trimmed
+- A listed call loses `request_text`, `archive_key_hash`, `archive_content_hash` and
+  `served_content_hash`; a trimmed
   one also loses `params_hash` and all of `path` but its origin.
 - A lower `id` can become visible after a higher one, and `created_at` is no commit order either: do
   not read by the highest `id` or time alone.
@@ -593,19 +624,28 @@ never the partitioned parent, so `analyze_if_stale` (in `maintain()`) runs `ANAL
 `callrecord` when its row estimate falls below 90 % of its partitions' (the staged table is
 analyzed by the swap).
 
-**Retention** is `TREG_CALLRECORD_RETENTION_DAYS`, 0 by default, which keeps every week. It must stay 0
-for now: `maintain()` refuses it until a dropped week moves `whole_from` too. With `N`, `drop_expired`
-detaches (`DETACH PARTITION ... CONCURRENTLY`) and drops each partition whose rows are
-all older than `N` days, so the last `N` days are always whole. It does so on a connection of its
-own to `TREG_DATABASE_URL`: a transaction pooler refuses the settings that bound the detach. What goes with a week: its rows in
+**Retention** is `TREG_CALLRECORD_RETENTION_DAYS`, 0 by default, which keeps every week. With `N`, `drop_expired`
+drops the oldest partition whose rows are all older than `N` days, so the last `N` days are always whole.
+One week per run, in steps that the next run continues: it notes the new `whole_from`, detaches the
+week (`DETACH PARTITION ... CONCURRENTLY`, on a connection of its own to `TREG_DATABASE_URL`, since a
+transaction pooler refuses the settings that bound it), and drops its indexes one by one and then the
+table with those that an erasure needs, with a pause after each, because removing a large week's files at once holds up other writes. A
+step that waits too long for a lock is left to the next run. A drop whose detach has begun is always finished, also
+with `N` back at 0. A week stays, and the reason is logged as an error,
+while a stored count still has to read it (`_uncounted`: the usage and catalog cursors, the days inside the
+catalog window that wait for a repair, and the charges that the spend per key has not read); a count that was never begun holds nothing
+up. It stays too unless every day of it that has calls, and the day after it, is exactly `equal` in the operator's
+ClickHouse ([old calls](old-calls.md#before-the-rows-are-dropped-here)), asked again right before the detach; where
+none is configured, `TREG_CALLRECORD_RETENTION_WITHOUT_COPY` must say that the calls may be lost, so that a worker
+that merely lacks the `TREG_OLD_CALLS_*` of the servers drops nothing. A week whose detach has begun is finished without asking again. What goes with a week: its rows in
 Activity and `/calls`, the link behind `GET /calls/{id}/result`, and its failure evidence. What
 stays: the rollups (`CallUsageDay`, `EndpointDayStat`, `ApiKeySpendDay`) and the ledger. The
-rollups read forward from a cursor and lose nothing once they have caught up.
+rollups read forward from a cursor.
 
-**`callrecord` can begin later than the registry did**, once the swap has left older calls out.
+**`callrecord` can begin later than the registry did**, once the swap or a drop has left older calls out.
 `call_record_partitions.whole_from` says from which UTC day on it holds every call, or None when no
 call was ever left out, as in a plain table. The swap notes the day in the table's comment, in its own
-transaction. It is never guessed from the lowest row: a young database begins late too, and its days
+transaction, and a drop before the week goes out of sight. It is never guessed from the lowest row: a young database begins late too, and its days
 are whole. What replaces or starts a stored count asks, because a wrong one would stay. It asks in the
 transaction that writes, after it read the calls: asked before, the table could be replaced in between.
 
@@ -732,9 +772,11 @@ deletion of several teams.
 only the three late values above. An erasure of call data
 ([archive](archive.md), "Erasing specific call data") rewrites rows of any age, so
 `evidence_retention.erase_for_calls` runs the same statements on every table
-`call_record_partitions.copies` names, in the same transaction; otherwise the erased values would
+`call_record_copies` (`governance/teams.py`) names, in the same transaction; otherwise the erased values would
 come back when the copy becomes the table readers read. The copies are `callrecord_partitioned`
-before the swap and `callrecord_legacy` after it, where the values would only stay on disk. It
+before the swap and `callrecord_legacy` after it, where the values would only stay on disk, and a week
+that retention has begun to drop, which `callrecord` no longer shows (a team
+deletion and the purge of old evidence reach them all too). It
 and each copy batch (`_copy_ids`) take
 the transaction advisory lock `ERASURE_LOCK_KEY` (`wait_for_copy_batches`): without it a batch
 that read the live rows before an open erasure committed would copy what the erasure removes.
@@ -823,7 +865,9 @@ explicitly and the FK cascades as a backstop, so token revocation never 500s on 
   `trim_archived_answers` drops `response_body` from a live `done` 2xx row whose call's archive answer
   `archive.bytes_on_file` confirms and whose own sha256 matches; after hashing it holds those keys `FOR SHARE SKIP
   LOCKED` and re-checks the answer in its UPDATE, so row retention cannot remove it meanwhile. The UPDATE
-  also re-checks that the row is still a 2xx, so an erasure committed meanwhile keeps its 410. The row keeps `archive_key_hash` /
+  also re-checks that the row is still a 2xx, so an erasure committed meanwhile keeps its 410. A call kept
+  as one object (`request_text` is not NULL) keeps its retry answer until it expires, even when the
+  archive has the same bytes: they are another call's, whose erasure would not know of this one. The row keeps `archive_key_hash` /
   `archive_content_hash`; a replay reads the bytes with `archive.answer_bytes` (the newest version
   that kept them) after its session closes, hash-checked, and answers 410 `idempotency_response_lost` if they are gone, never a new run.
   The trim reads a page's bodies in groups of at most `_TRIM_READ_BYTES` (one answer alone when it is
@@ -920,7 +964,8 @@ The request session commits before the relay ([proxy-model](proxy-model.md)).
 transaction, committed by the server before it answers. Use it for one conditional UPDATE of a
 row many concurrent requests update, where the row lock would otherwise last until this process
 sends `COMMIT`; under load that wait, not the statement, is what the next request queues on. The
-per-member daily call counter (`take_daily_slot` on `/call/`) is its user. The commit still waits
+per-member daily call counter (`take_daily_slot` on `/call/`) is its user, and so is the team
+snapshot's version read, for which it saves the `BEGIN` and `ROLLBACK`. The commit still waits
 for the WAL flush. `background=True` takes the connection from the background pool; the archive's
 first recording of a question uses it (`archive._store_first`), and that statement turns the WAL
 wait off for itself.
@@ -956,6 +1001,7 @@ It is never for:
   is already in object storage, since team erasure finds that object only through its snapshot;
 - the pruner, which pairs its rows with object deletes.
 
+An audit batch that queues the delete of an erased call's object commits durably.
 `tests/test_loss_tolerant_commit.py` names the callers and the tables they may write, and runs a
 metered call to show reserve and settle stay synchronous.
 
@@ -1185,11 +1231,12 @@ For `unknown_argument`, `unknown_arguments` holds up to
 ten undeclared top-level names in sorted input order, each capped at 64 printable ASCII characters.
 It is null for other refusals or when no name survives filtering. Values and nested keys are omitted.
 
-`mcp_call_recovery_shown` records fresh treg 400 guidance on `call`. It names the `tool`, receipt's `call_ref` when available, catalog `endpoint_id`,
-`provider`, `capability` and `error_code` (`catalog_parameter_invalid` or `method_mismatch`).
+`mcp_call_recovery_shown` records fresh treg 400 and routed 422 guidance on `call`. It names the
+`tool`, receipt's `call_ref` when available, catalog `endpoint_id`, `provider`, `capability` and
+`error_code` (`catalog_parameter_invalid`, `method_mismatch` or a recognized routed `detail.error`).
 `rule` is a fixed classification of the refusal, with `other` for unrecognized rules.
 `slot_kind` is `url`, `body`, `headers`, `query_only` or `other`. `has_call_template` and `has_reason`
-indicate whether recovery supplied a template and prepended a specific parameter reason.
+indicate whether recovery supplied a template and explained the refusal.
 The event omits parameter names and values, error text, templates and bodies.
 
 Sponsored calls report `funding=sponsored` on `tool_called`,

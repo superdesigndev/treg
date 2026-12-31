@@ -353,13 +353,14 @@ class Catalog:
         `usd` is the reserve unit: for `per` > 1 it is the linear slice (Hunter Domain Search
         → $0.00245/email). When `display.grouped` is set, `display_usd` is the chargeable
         event — one search credit, one started block — which is what a live successful call
-        actually bills and what `usd_per_call` must say. A price table without a `display` is
-        quoted at `usd_default`, its hold for a call that takes every declared default, not at its
-        ceiling. Settlement still reads `usd`.
+        actually bills and what `usd_per_call` must say. A per-second display is a rate, so
+        duration tables quote the whole default call. Settlement still reads `usd`.
         """
         if not cost or cost.get("varies"):
             return None  # a routed row whose children bill misses: the note carries the range
-        for key in ("display_usd", "usd_default", "usd"):
+        per_second = cost.get("rate_unit") == "s" and cost.get("display_unit") == "second"
+        keys = ("usd_default", "display_usd", "usd") if per_second else ("display_usd", "usd_default", "usd")
+        for key in keys:
             value = cost.get(key)
             if isinstance(value, (int, float)) and not isinstance(value, bool):
                 return value
@@ -2057,13 +2058,15 @@ def _wilson(rate: float, n: int, z: float = 1.96) -> tuple[float, float]:
 
 
 
-def _placeholder(spec: dict):
+def _placeholder(spec: dict, authorization_method: str = ""):
     example = spec.get("example")
     if example not in (None, ""):
         # Keep structured examples structured until the wire encoder sees them: str() here would
         # give Python repr (`['US']`, `True`) before the JSON/comma metadata could choose.
         return example
     declared = spec.get("type")
+    if declared == "object":
+        return _required_examples(spec.get("properties"), authorization_method) or "<object>"
     return f"<{declared if isinstance(declared, str) and declared else 'value'}>"
 
 
@@ -2100,7 +2103,7 @@ def _required_examples(params, authorization_method: str = "") -> dict:
     params are omitted — the template is the SHORTEST call that works, not a parameter reference."""
     if not isinstance(params, dict):
         return {}
-    return {k: _placeholder(v) for k, v in params.items()
+    return {k: _placeholder(v, authorization_method) for k, v in params.items()
             if isinstance(v, dict) and v.get("required")
             and (not v.get("authorization_methods")
                  or authorization_method in v["authorization_methods"])}
@@ -2164,6 +2167,10 @@ def call_template_parts(
     body = test.get("body")
     if body is None:
         body = _required_examples(inp.get("body"), auth) or None
+        if ep.get("platform") == "video-gen" and body and body.keys() == {"model"}:
+            # A model accepting either text or an image still needs one of them.
+            if prompt := (inp["body"].get("prompt") or {}).get("example"):
+                body["prompt"] = prompt
     if your_values:
         body_values = {}
         slots = {
@@ -2205,7 +2212,7 @@ def _required_headers(ep: dict, authorization_method: str = "") -> dict:
         if spec.get("authorization_methods") and authorization_method not in spec["authorization_methods"]:
             continue
         value = tested.get(str(name).lower())
-        out[name] = value if value is not None else _placeholder(spec)
+        out[name] = value if value is not None else _placeholder(spec, authorization_method)
     for path, expected in (ep.get("platform_request") or {}).items():
         if not str(path).startswith("headers.") or expected is None:
             continue

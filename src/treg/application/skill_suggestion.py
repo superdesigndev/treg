@@ -60,7 +60,7 @@ async def suggest(query: str, task: str | None, *, plain: bool, by_task: bool,
     """The one skill to name beside a search. `by_task` lets the judge pick it from a `task`: its "none
     fits" is final, and one that does not answer leaves the choice to the publishers' phrases. Without
     `by_task` the query's words pick, and what the judge made of the task is only reported."""
-    skills = {skill.name: skill for skill in public_skills.listed()}
+    skills = {skill.name: skill for skill in public_skills.listed() if skill.searchable}
     if not plain or not skills:
         return Suggestion()
     task = " ".join((task or "").split())[:TASK_MAX_CHARS]

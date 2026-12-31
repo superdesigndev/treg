@@ -6,7 +6,7 @@ from contextlib import asynccontextmanager
 from datetime import datetime, timedelta
 
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import defer, load_only
+from sqlalchemy.orm import defer, load_only, undefer
 from sqlmodel import select
 
 from .. import archive, audit
@@ -24,7 +24,7 @@ from ..models import AsyncTaskRecord, CallRecord, CallTask, Media
 from ..timeutil import utcnow_naive
 from . import asynctasks as async_task_app
 from . import end_users as end_user_app
-from . import media, old_calls
+from . import call_objects, media, old_calls
 from .call import service as call_service
 from .call import suppression_answer
 
@@ -183,12 +183,13 @@ async def result(db: AsyncSession, caller: Caller, call_id: str, *, offset: int 
              *([CallRecord.created_at >= line] if line is not None else []))
     row = (await db.execute(
         select(CallRecord)
-        .options(defer(CallRecord.error_request), defer(CallRecord.error_response))
+        .options(defer(CallRecord.error_request), defer(CallRecord.error_response),
+                 undefer(CallRecord.request_text))
         .where(*scope, match))).scalars().first()
     if row is None and line is not None:
         await db.close()  # no connection while ClickHouse answers
-        row = await (old_calls.by_id(old_scope, line, row_id) if row_id is not None
-                     else old_calls.by_ref(old_scope, line, call_id))
+        row = await (old_calls.by_id(old_scope, line, row_id, request_text=True) if row_id is not None
+                     else old_calls.by_ref(old_scope, line, call_id, request_text=True))
     if row is None:
         raise CallNotFound
     out = {"id": row.id, "call_ref": row.call_ref, "endpoint_id": row.endpoint_id,
@@ -225,15 +226,17 @@ async def _served_child(db: AsyncSession, caller: Caller, parent: CallRecord, sc
     since = await audit.child_rows_since(db, parent)
     children = (await db.execute(
         select(CallRecord)
-        .options(load_only(CallRecord.id, CallRecord.call_ref, CallRecord.endpoint_id, CallRecord.provider,
+        .options(load_only(CallRecord.id, CallRecord.org_id, CallRecord.call_ref, CallRecord.endpoint_id, CallRecord.provider,
                            CallRecord.status_code, CallRecord.archive_key_hash, CallRecord.archive_content_hash,
-                           CallRecord.credential_tier, CallRecord.cost_charged_micro))
+                           CallRecord.credential_tier, CallRecord.cost_charged_micro, CallRecord.created_at,
+                           CallRecord.request_text))
         .where(*scope, CallRecord.created_at >= since, CallRecord.created_at <= parent.created_at,
                CallRecord.call_ref.startswith(f"{parent.call_ref}:", autoescape=True))
         .order_by(CallRecord.id))).scalars().all()
     if line is not None and since < line:   # the parent is old, or ran across the line
         await db.close()
-        children = sorted([*children, *await old_calls.children(old_scope, line, parent, since)],
+        children = sorted([*children, *await old_calls.children(
+                              old_scope, line, parent, since, request_text=True)],
                           key=lambda c: c.id)
     stored = await stored_answer_refs(db, caller, children)
     out["children"] = [{"id": c.id, "call_ref": c.call_ref, "endpoint_id": c.endpoint_id,
@@ -326,7 +329,8 @@ async def _read_answer(db: AsyncSession, caller: Caller, row: CallRecord, out: d
                        keep_reported_charge: str | None, *, expected_hash: str | None) -> None:
     """Read a direct call or the served child, verifying delivery before any caller-specific changes."""
     routed = expected_hash is not None
-    archived = row.archive_key_hash and row.archive_content_hash
+    in_object = row.request_text is not None
+    archived = in_object or (row.archive_key_hash and row.archive_content_hash)
     task = None
     if (routed or not archived) and row.call_ref and row.credential_tier == "platform" and 200 <= row.status_code < 300:
         task = (await db.execute(
@@ -351,7 +355,19 @@ async def _read_answer(db: AsyncSession, caller: Caller, row: CallRecord, out: d
     private = routed and reported_charge.private_path_of(catalog_store.load().by_id.get(endpoint_id or ""))
     if archived and (not routed or private or row.archive_content_hash == expected_hash):
         diagnostics = {}
-        if routed:
+        if in_object:
+            try:
+                frame = await call_objects.read(row)
+                found = None if frame is None else call_objects.as_result(frame)
+                note = _MAY_STILL_COME if found is None and call_objects.may_still_come(row.created_at) else None
+            except call_objects.Unreachable:
+                found, note = None, _UNREACHABLE
+            if note:
+                out["note"] = note
+                if not routed:
+                    await _read_copy(caller, row, out, keep_reported_charge)
+                return
+        elif routed:
             found = await archive.resolve_result(row.archive_key_hash, row.archive_content_hash,
                                                  verify=True, diagnostics=diagnostics)
         else:
@@ -433,6 +449,8 @@ async def _read_answer(db: AsyncSession, caller: Caller, row: CallRecord, out: d
         out["response"]["opted_out_rows"] = checked.removed
 
 
+_MAY_STILL_COME = "not stored yet: this answer may still be on its way to storage; try again in a few minutes"
+_UNREACHABLE = "unreachable: the storage of this answer did not respond; try again in a few seconds"
 _WITHHELD = {
     "opted_out": ("withheld: this answer names a person who asked not to have their contact details "
                   "shared through treg"),
@@ -452,6 +470,7 @@ def unavailable_reason(result: dict) -> str | None:
         ("hash-only:", "hash_only"),
         ("withheld:", "withheld"),
         ("not stored yet:", "pending"),
+        ("unreachable:", "unreachable"),
         ("The routed call returned while the task was still pending", "pending"),
         ("not stored: the routed call was a miss", "routed_miss"),
         ("No provider answer was linked to this routed call", "not_linked"),

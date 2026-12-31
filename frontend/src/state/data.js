@@ -112,6 +112,7 @@ export default function data(){
       callView:null, callViewFull:false, callCopied:'',  // Activity → one call's request/response drawer
       actOkOnly:true,  // Activity feed: successes only by default; the toggle shows failed/refused too
       epTry:null, epTryTab:'agent', epTryAccess:null, epTryAccessByMethod:{}, epTryAuthMethod:'', epTryParams:[], epTryBody:'', epTryResp:'', epTryStatus:null,
+      epTryRecovery:null, epTryReceipt:{}, epTryConfirm:false,
       epTryMs:null, epTryCost:null, epTryBusy:false, epTryFirst:false, epTryEmpty:false,
       catalogClis:null,  // bin → catalog default deny patterns (lazy, from /providers.json)
       newSkill:false, skillJson:'', skillBusy:false, skillErr:'', skillMode:'folder',
@@ -124,6 +125,7 @@ export default function data(){
       shareGate:null,  // logged-out arrival at a shared detail link: {kind,name} → focused sign-in page (no tour)
       share:{on:false, email:'', role:'viewer', full:true, busy:false, err:'', sent:null, member:null},  // detail-page "Share…" (invite + land on this page)
       me:'', icHash:'', myOrgs:[],
+      reviewOffers:true,  // /auth/me: whether agents may offer to post a review for you
       meAvatar:null, uploadsOn:false, avatarDialog:false,  // /auth/me: your avatar, whether this registry takes uploads; the Your avatar dialog
       onboarded:true,  // first-run onboarding done (server flag; gates autoTeam)
       welcome:{on:false, step:1, agent:'claude-code', replay:false, campaignMicro:0},  // first-run modal: pick your agent → setup line → try it; agent is also what Getting started shows

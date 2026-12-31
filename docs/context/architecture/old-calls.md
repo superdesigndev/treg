@@ -5,6 +5,7 @@ sources:
   - src/treg/application/old_calls.py
   - src/treg/application/old_calls_check.py
   - src/treg/infra/clickhouse.py
+  - src/treg/application/call_record_partitions.py
   - src/treg/config.py
   - src/treg/application/call_history.py
   - src/treg/routers/activity.py
@@ -55,6 +56,14 @@ GRANT SELECT(id, org_id, user_email, tool_name, method, path, status_code, creat
   ON default.callrecord TO treg_reader;
 ```
 
+**`request_text`** ([data model](data-model.md), "The request on a call's row") is read only with
+`TREG_OLD_CALLS_REQUEST_TEXT=true`, off by default, and only where a read of single calls asks for it
+(`request_text=True`), and in the search of `find-call-data`: the lists never read it. Turn it on once the table has the column as `Nullable(String)`, the job copies
+it and the login may read it (`GRANT SELECT(request_text)`); until then every such read would fail as
+unavailable. NULL and '' differ here and must stay different, so '' does not stand for NULL in this
+column. It must be on before `TREG_CALL_STORE_ENDPOINTS` names an endpoint, and stay on after: startup refuses
+the first, and nothing can check the second. With it on, `old-calls-check` compares it too, in the calls it looks up one by one.
+
 `TREG_CATALOG_STATS_SOURCE` other than `postgres` also needs the columns `hit`, `outcome` and `verdict`,
 in the table and the grant. It and `TREG_USAGE_ROLLUP_SOURCE=clickhouse` need a `max_execution_time` that may be
 raised to 10 seconds.
@@ -81,6 +90,14 @@ raised to 10 seconds.
   place nor fills the process with waiting requests. The reads close their own sessions first and
   their callers must hold no database connection and no report slot (`infra.db.get_report_session`),
   so a slow ClickHouse, or the wait for a turn, delays only the requests that need old calls.
+- **A full login is waited for.** All processes share one login, whose `max_concurrent_queries_for_user`
+  ClickHouse enforces by refusing at once (exception code 202) a query that then never ran. Only that
+  refusal is tried again, after short growing pauses, until the read's own time is over; then it fails as
+  any other. The query keeps its place in the process meanwhile: given back, more queries would ask a
+  ClickHouse that is full, and other teams would wait about as long. A job's query that had no place
+  in all of its time is not begun again. `event=clickhouse_no_free_place queries=<n> refusals=<n>`, at
+  most one a minute per process, counts those since the last line; seen often, the login's limit is too
+  low.
 - **Two log lines tell the two failures apart.** `ClickHouse query failed: <kind>` is ClickHouse (or its
   places in this process), one line per query, and is what an operator should alert on.
   `event=old_calls_team_limit reason=too_many_waiting|waited_too_long suppressed=<n>` is one team's own
@@ -107,6 +124,13 @@ unexpected, out of order or different by field name, and how many teams have cal
 were made, which no reader would find. Demo teams, whose sample calls are such calls, are left out of
 that count. It never prints a value of a call. It exits 1
 on any difference or failed read.
+
+`TREG_CALLRECORD_RETENTION_DAYS` asks no person. A week is dropped only when the operator's own comparison
+found every day of it that has calls equal: the newest row of the day, by `(seen_at, checked_at)`, in the
+table `day_check` (`day Date, seen_at, checked_at, replica_rows, clickhouse_rows, result String`) beside
+`callrecord` has the `result` exactly `equal`. So has the Monday after the week: a comparison wants calls from just
+before its day, so without the week that Monday could never be compared again. Any other word, no row, or no answer keeps the week
+(`call_record_partitions._uncompared`). The login of the job that runs `usage rollup` needs `SELECT` on it.
 
 The background jobs that look back at calls read this database only, but for `catalog stats` where
 `TREG_CATALOG_STATS_SOURCE` is `clickhouse`, `usage rollup` where `TREG_USAGE_ROLLUP_SOURCE` is, and the

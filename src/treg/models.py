@@ -14,6 +14,7 @@ from typing import Annotated
 from pydantic import NaiveDatetime
 from sqlalchemy import BigInteger, Boolean, JSON, CheckConstraint, Column, Index, Integer, String, Text, UniqueConstraint, text
 from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.orm import deferred
 from sqlmodel import Field, SQLModel
 
 # SQLModel 0.0.45+ rejects naive datetime binds unless fields are annotated with NaiveDatetime.
@@ -317,6 +318,8 @@ class User(SQLModel, table=True):
     # The tool that started this person's signup when it named itself (`treg login --github --source
     # <slug>`), set once when the user is created; empty otherwise. Sponsor pools can be limited to it.
     signup_source: str = Field(default="", sa_column=Column(String, nullable=False, server_default=""))
+    # When this person said not to be offered reviews (`application.review_offers`). Appended last.
+    review_offers_off_at: NaiveUTC | None = Field(default=None)
 
 
 class PeopleSuppression(SQLModel, table=True):
@@ -594,6 +597,9 @@ class Invite(SQLModel, table=True):
 _AUDIT_ID = BigInteger().with_variant(Integer(), "sqlite")
 
 
+_REQUEST_TEXT = Column("request_text", Text, nullable=True)
+
+
 class CallRecord(SQLModel, table=True):
     """Audit: who called which tool, in which org, when, with what result. Written off the
     request path (fire-and-forget) so it never adds latency to a proxied call.
@@ -634,6 +640,9 @@ class CallRecord(SQLModel, table=True):
                       Index("ix_callrecord_org_key_id", "org_id", "api_key_id", "id",
                             postgresql_where=text("api_key_id IS NOT NULL"),
                             sqlite_where=text("api_key_id IS NOT NULL")),)
+
+    # What a customer asked: a read of the row leaves it out, and using it unread raises.
+    __mapper_args__ = {"properties": {"request_text": deferred(_REQUEST_TEXT, raiseload=True)}}
 
     # 64-bit. On PostgreSQL the table is partitioned by week on `created_at` and its primary key
     # is (id, created_at); ids come from one sequence, so `id` alone still names one row.
@@ -783,6 +792,9 @@ class CallRecord(SQLModel, table=True):
     # free archive answer, every charge settled). NULL everywhere else. Folded into
     # `RoutedCostDay`; never read by reliability, which keeps the status rule for routed rows.
     route_cost_hit: bool | None = Field(default=None)
+    # The query and body of a call whose record is one object in storage. '' when it had none; NULL on
+    # every other row. docs/context/architecture/data-model.md, "The request on a call's row".
+    request_text: str | None = Field(default=None, sa_column=_REQUEST_TEXT)
 
 
 class CallRecordRemoval(SQLModel, table=True):
@@ -790,6 +802,8 @@ class CallRecordRemoval(SQLModel, table=True):
     (docs/context/architecture/data-model.md, "Removals of call records"). Append-only, written
     only by `domain/governance/call_removals.py` in the transaction of the removal. `org_id` has no
     foreign key: the rows outlive their team."""
+
+    __table_args__ = (Index("ix_callrecordremoval_org_id_call_ref", "org_id", "call_ref"),)
 
     id: int | None = Field(default=None, sa_column=Column(
         BigInteger().with_variant(Integer(), "sqlite"), primary_key=True))
@@ -1208,6 +1222,16 @@ class CapabilityPin(SQLModel, table=True):
     provider: str                               # a catalog provider service id, e.g. "hunter"
     created_by: str = Field(default="")         # the admin who set it — pins outlive their author
     created_at: NaiveUTC = Field(default_factory=_now)
+
+
+class TeamConfigVersion(SQLModel, table=True):
+    """Moves in the commit that changes a team's tools, credentials' metadata, capability pins or deny
+    rules, so a process that remembers them knows when to read them again. Row 0 is every team's.
+    `infra/team_config_version.py` is its only writer. A deleted team's row stays: a version that
+    started again could equal one a process still remembers."""
+
+    org_id: int = Field(primary_key=True, sa_column_kwargs={"autoincrement": False})
+    version: int = Field(sa_type=BigInteger)
 
 
 class DenyRule(SQLModel, table=True):
@@ -2887,6 +2911,47 @@ class ArchiveObjectPending(SQLModel, table=True):
     deleting: bool = Field(default=False, sa_column=Column(Boolean, nullable=False, server_default="false"))
     deleted_at: NaiveUTC | None = None   # the object went; the row stays one grace period
     attempts: int = Field(default=0, sa_column=Column(Integer, nullable=False, server_default="0"))
+
+
+class CallObjectPending(SQLModel, table=True):
+    """Work on one call's object that is still to do: a `put` that holds the frame's bytes, or a
+    `delete`. Written only by `domain.governance.call_object_jobs`
+    (docs/context/architecture/archive.md, "Call objects"). `org_id` has no foreign key: a delete
+    outlives its team."""
+
+    __table_args__ = (
+        UniqueConstraint("org_id", "call_ref", name="uq_callobjectpending_org_id_call_ref"),
+        Index("ix_callobjectpending_due_at", "due_at"),
+        # SQLite gives the id of a deleted last row to the next one; a late worker would take it for its own.
+        {"sqlite_autoincrement": True},
+    )
+
+    id: int | None = Field(default=None, sa_column=Column(
+        BigInteger().with_variant(Integer(), "sqlite"), primary_key=True))
+    org_id: int
+    call_ref: str
+    action: str                                   # "put" | "delete"
+    body: bytes | None = None                     # the frame of a put; a delete has none
+    called_at: NaiveUTC | None = None             # when the call of a put began
+    version: int = Field(default=0, sa_column=Column(BigInteger, nullable=False, server_default="0"))
+    due_at: NaiveUTC | None = None                # NULL: parked, no worker takes it
+    again_at: NaiveUTC | None = None              # a delete is done only once one began after this
+    attempts: int = Field(default=0, sa_column=Column(Integer, nullable=False, server_default="0"))
+    failed: str | None = None                     # why it is parked
+    created_at: NaiveUTC = Field(default_factory=_now)
+
+
+class CallObjectCutoff(SQLModel, table=True):
+    """A team whose call objects are erased up to a moment: it erased its archive, or was deleted.
+    Written only by `domain.governance.call_object_cutoffs` (docs/context/architecture/archive.md,
+    "Call objects"). The row stays for good, and `org_id` has no foreign key: it outlives its team."""
+
+    org_id: int = Field(sa_column=Column(Integer, primary_key=True, autoincrement=False))
+    before: NaiveUTC                              # a call that began earlier is erased
+    due_at: NaiveUTC | None = None                # NULL: all that was stored is deleted
+    again_at: NaiveUTC                            # done only once a pass began after this
+    position: str | None = None                   # the object after which an unfinished pass goes on
+    pass_began_at: NaiveUTC | None = None
 
 
 class ArchiveEndpointStat(SQLModel, table=True):

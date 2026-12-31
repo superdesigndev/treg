@@ -710,6 +710,14 @@
   {
     "kind": "APIRoute",
     "methods": [
+      "PUT"
+    ],
+    "name": "set_review_offers",
+    "path": "/me/review-offers"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
       "GET",
       "HEAD"
     ],
@@ -1873,6 +1881,15 @@
     ],
     "name": "openai_apps_challenge",
     "path": "/.well-known/openai-apps-challenge"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "security_txt",
+    "path": "/.well-known/security.txt"
   },
   {
     "kind": "APIRoute",
@@ -3393,22 +3410,6 @@
     ],
     "name": "admin_credit_org",
     "path": "/admin/orgs/{org_id}/credit"
-  },
-  {
-    "kind": "APIRoute",
-    "methods": [
-      "PUT"
-    ],
-    "name": "admin_leave_user_notice",
-    "path": "/admin/orgs/{org_id}/user-notice"
-  },
-  {
-    "kind": "APIRoute",
-    "methods": [
-      "DELETE"
-    ],
-    "name": "admin_withdraw_user_notice",
-    "path": "/admin/orgs/{org_id}/user-notice"
   },
   {
     "kind": "APIRoute",

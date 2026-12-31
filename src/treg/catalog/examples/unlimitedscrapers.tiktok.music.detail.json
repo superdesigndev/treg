@@ -1,0 +1,28 @@
+{
+  "ok": true,
+  "success": true,
+  "data": {
+    "album": "The Informers",
+    "author": "The Informers",
+    "cover": "https://p16-sg.tiktokcdn.com/aweme/100x100/tos-alisg-v-2774/oYAhWuxfZnisDQB6BAB3Byi9AV9egCwE20uAEt.jpeg",
+    "duration_s": 60,
+    "id": "6907877640837793794",
+    "is_original": false,
+    "owner": {
+      "nickname": null,
+      "user_id": null,
+      "username": null
+    },
+    "play_url": "https://sf16-ies-music-sg.tiktokcdn.com/obj/tos-alisg-ve-2774/okIKu9lkBMPWl38yCiiOQWZyPBfHn1BIi1gQte",
+    "title": "If You Love Me",
+    "user_count": 0
+  },
+  "cursor": null,
+  "has_more": false,
+  "cost_usd": 0.000135,
+  "endpoint": "music",
+  "meta": {
+    "attempts": 2,
+    "duration_ms": 4721
+  }
+}

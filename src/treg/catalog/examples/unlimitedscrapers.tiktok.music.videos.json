@@ -1,0 +1,85 @@
+{
+  "ok": true,
+  "success": true,
+  "data": [
+    {
+      "author": {
+        "avatar": "REDACTED",
+        "nickname": "REDACTED",
+        "sec_uid": "REDACTED",
+        "user_id": "100",
+        "username": "REDACTED",
+        "verified": false
+      },
+      "cover": "REDACTED",
+      "create_time": "2026-08-11T20:07:37Z",
+      "desc": "REDACTED",
+      "duration_ms": 10034,
+      "hashtags": [
+        "memes",
+        "funny",
+        "… 2 more item(s) truncated"
+      ],
+      "id": "100",
+      "is_pinned": false,
+      "music": {
+        "author": "REDACTED",
+        "id": "100",
+        "title": "REDACTED"
+      },
+      "region": "ZM",
+      "stats": {
+        "comments": 0,
+        "likes": 124,
+        "saves": 13,
+        "shares": 14,
+        "views": 4558
+      },
+      "url": "REDACTED"
+    },
+    {
+      "author": {
+        "avatar": "REDACTED",
+        "nickname": "REDACTED",
+        "sec_uid": "REDACTED",
+        "user_id": "100",
+        "username": "REDACTED",
+        "verified": false
+      },
+      "cover": "REDACTED",
+      "create_time": "2025-01-02T01:58:00Z",
+      "desc": "REDACTED",
+      "duration_ms": 8567,
+      "hashtags": [
+        "minivlog",
+        "contentcreator",
+        "… 4 more item(s) truncated"
+      ],
+      "id": "100",
+      "is_pinned": false,
+      "music": {
+        "author": "REDACTED",
+        "id": "100",
+        "title": "REDACTED"
+      },
+      "region": "US",
+      "stats": {
+        "comments": 12,
+        "likes": 448,
+        "saves": 8,
+        "shares": 3,
+        "views": 2419
+      },
+      "url": "REDACTED"
+    },
+    "… 10 more item(s) truncated"
+  ],
+  "cursor": "12",
+  "has_more": true,
+  "cost_usd": 0.000135,
+  "endpoint": "music_videos",
+  "meta": {
+    "attempts": 2,
+    "duration_ms": 4753
+  }
+}

@@ -158,6 +158,10 @@ Rows needing a team label, caller email, headers, or omitted path/body parameter
 preserved, and the caller decides whether to retry. A `route_max_cost` refusal recommends the same
 ceiling control as `catalog_get` and suggests narrowing filters or result count when supported.
 
+For a fresh routed 422, team `call` uses the structured `detail.error` to explain which inputs,
+paging keys or routing headers to change. Only identity and parameter corrections can include
+an example template. An existing refusal hint takes precedence.
+
 When an endpoint id misses, `call` and `catalog_get` suggest nearby available catalog ids
 when possible and point to `catalog_search`. If the provider is paused, `catalog_get` names an available routed
 endpoint or another visible provider for the same capability when one exists.
@@ -360,7 +364,7 @@ tools, and rows whose compact template omits required path/input parameters or f
 or platform constraints omit the template. Pass the JSON as arguments to `call` with real inputs
 when `usd_per_call` is fixed or spend is capped with `max_cost_usd`. Use `catalog_get` when the
 template is absent or when you need pricing details, the routing plan, optional parameters or the
-full provider ranking. Tell the human the price or cap before any call over $0.01 or a batch loop.
+full provider ranking. Before any call over $0.01 or a batch loop, tell the human the price or cap and wait for a yes.
 Template generation uses the in-memory catalog alongside the connection marks.
 
 **Provider authorization remediation.** Provider OAuth stays a human browser action. A catalog-call
@@ -463,8 +467,8 @@ database or HTTP requests ([episode join](data-model.md#product-analytics-writer
 The call tools also queue `mcp_call_refused` for scope, argument and other preflight refusals,
 including failures of the main service's forward. For an undeclared argument, `_UnknownCallArguments`
 reports only bounded, identifier-shaped top-level names in `unknown_arguments`. Unknown endpoint
-IDs contribute only structural counts and flags. Fresh treg 400 parameter or
-method guidance queues `mcp_call_recovery_shown` with the call reference and fixed classifications.
+IDs contribute only structural counts and flags. Fresh treg guidance for 400 parameter or
+method errors and routed 422 errors queues `mcp_call_recovery_shown` with the call reference and fixed classifications.
 A refusal from the sponsored call itself
 belongs to that service's `tool_called` event. See [analytics fields](data-model.md#product-analytics-writer-analyticspy).
 For responses carrying an invitation header, `mcp_hint_rendered` measures whether the MCP result
@@ -846,9 +850,18 @@ client surfaces as a shrug.
 
 ## Two ways to authenticate: OAuth, or a header
 
-OAuth is the click-to-connect path. The headless path, and the installer's default, is a team-pinned
-key as an `Authorization: Bearer` header. `treg mcp install` (`mcp_install.py`) registers the server
-into each supported agent with that header: Claude Code via `claude mcp add --scope user` (user-global;
+OAuth is the click-to-connect path. The headless path is a team-pinned key as an
+`Authorization: Bearer` header.
+
+The binary CLI's `treg mcp install`, which the installer runs, writes no key into another tool's
+config. Claude Code's entry holds the URL and a `headersHelper`, the hidden `treg __mcp-headers`,
+which Claude Code runs at each connection: it prints the header from the CLI's own login, so a new
+login or another team needs no rewrite. It prints nothing when signed out, which makes Claude Code
+offer OAuth, or for a server that is not the login's registry. The other agents get the URL only and
+sign in once each over OAuth; the command prints how.
+
+`--with-token`, and the frozen Python CLI's plain `treg mcp install` (`mcp_install.py`), register the
+server into each supported agent with the header instead: Claude Code via `claude mcp add --scope user` (user-global;
 it owns its format and redacts the token), Cursor and opencode via their documented JSON, Codex as one
 `[mcp_servers.treg]` table in `~/.codex/config.toml`, and (binary CLI only) GitHub Copilot as an
 `mcpServers` entry in its user `mcp-config.json` ([cli-binary](../interface/cli-binary.md)). The stdlib has no TOML writer, so
@@ -860,14 +873,15 @@ are reported with the exact manual step, never written.
   `bearer_token_env_var`: a Codex app restarted without the variable gets a 401 and silently drops
   every treg tool. An `X-Treg-Token` header does not work there (the MCP surface answers 401 and starts
   OAuth).
-- **The token is verified against `/auth/me` before anything is written**, as `treg login --token`
-  does. Otherwise a bad token fans out into every agent and surfaces later as provider-looking errors,
+- **A token the CLI holds is verified against `/auth/me` before anything is written**, as `treg login
+  --token` does. Otherwise a bad token fans out into every agent and surfaces later as provider-looking errors,
   because catalog reads still work. A signed `scp=bootstrap` token is recognized locally and refused
   without writes (the server stays authoritative). `install_mcp(only=[])` means none, not all.
 - **Why a header works although treg advertises OAuth:** a client falls back to OAuth discovery only
   on a 401, and treg returns 200 for a valid header. The key carries its team and needs no second
   header. `curl {BASE}/install.sh | sh -s -- --token <key>` installs, signs in and runs
-  `treg mcp install` in one paste.
+  `treg mcp install` in one paste. On a machine with no browser, `treg mcp install --with-token` then
+  connects the agents that would ask for a sign-in.
 - **`treg mcp install --oauth` repairs a dead saved header.** Session-secret rotation,
   `revoke-tokens` and Default-key rotation kill the bearer written into each agent while the CLI
   recovers with `treg login`, and Claude Code and Codex refuse OAuth fallback while

@@ -23,10 +23,27 @@ export default {
     fixable() { return this.a.st.key === 'reconnect' || this.a.st.key === 'failing' },
     renewLabel() { return this.a.pasted ? 'Replace key' : 'Reconnect' },
     caps() {
+      if (this.a.service === 'x' && this.a.c.scopes?.length) {
+        const scopes = new Set(this.a.c.scopes)
+        const labels = []
+        if (scopes.has('tweet.read')) labels.push(scopes.has('tweet.write') ? 'Read and write' : 'Read posts')
+        if (scopes.has('bookmark.read')) labels.push(scopes.has('bookmark.write') ? 'Manage bookmarks' : 'Read bookmarks')
+        if (scopes.has('dm.read')) labels.push(scopes.has('dm.write') ? 'Read and send DMs' : 'Read DMs')
+        return labels.join(' · ')
+      }
       const ask = this.a.p ? { provider: this.a.p, conn: this.a.c } : null
       return (this.a.c.capabilities || []).map(cap => this.capLabel(cap, ask)).join(', ')
     },
-    missing() { return (this.a.c.missing_capabilities || []).map(cap => this.capLabel(cap, { provider: this.a.p, conn: this.a.c })).join(' + ') },
+    accessAction() {
+      const missing = this.a.c.missing_capabilities || []
+      if (!missing.length) return ''
+      if (this.a.service === 'x') {
+        if (missing.length > 1) return 'Add access'
+        if (missing[0] === 'messages') return 'Add DM access'
+      }
+      const ask = { provider: this.a.p, conn: this.a.c }
+      return 'Add ' + missing.map(cap => this.capLabel(cap, ask)).join(' + ')
+    },
   },
 }
 </script>
@@ -97,8 +114,9 @@ export default {
     <button v-if="fixable || (manage && a.duplicates?.length)" class="pl-btn sm" :disabled="connBusy" @click="renewConnection(a)">{{renewLabel}}</button>
     <button v-else-if="a.st.key==='choose' || (!manage && a.c.supports_discovery)" class="pl-btn sm" :class="{ghost:a.st.key!=='choose'}"
             @click="openResources(a.c)">Choose {{a.c.resource_label||'account'}}</button>
-    <button v-if="!manage && missing && a.p" class="pl-btn sm ghost" :disabled="connBusy"
-            @click="startConnect(a.p, a.c)" :title="'Ask for '+a.c.missing_capabilities.join(', ')+' as well'">Add {{missing}}</button>
+    <button v-if="!manage && a.p && accessAction" class="pl-btn sm ghost" :disabled="connBusy"
+            :title="a.service === 'x' ? undefined : 'Ask for '+a.c.missing_capabilities.join(', ')+' as well'"
+            @click="startConnect(a.p, a.c)">{{accessAction}}</button>
     <span class="cn-links">
       <a v-if="manage" :href="'/app/marketplace/'+encodeURIComponent(a.service)" @click.prevent="openProvider(a.service)">Manage</a>
       <template v-else>

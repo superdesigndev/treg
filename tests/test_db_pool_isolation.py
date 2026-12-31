@@ -72,6 +72,7 @@ EXPECTED_MAKERS: dict[str, set[str]] = {
     "application/feedback.py": {API},
     # One small aggregate of callreview per worker every ten minutes (targeted review invitations).
     "application/review_targets.py": {API},
+    "application/review_offers.py": {API},  # one write when a person turns review offers off or on
     "application/suppression.py": {ADMIN},  # staff adds and reads of the opt-out list
     "application/media.py": {API},  # `treg host`: one short write, one short read, no upstream wait
     "application/catalog_find.py": {API},  # one rate-limit write, committed before the judge call
@@ -87,6 +88,7 @@ EXPECTED_MAKERS: dict[str, set[str]] = {
     "application/call/authorize.py": {API}, "application/call/idempotency.py": {API, BACKGROUND, "read_session_maker"},
     "application/call/intake.py": {API}, "application/call/overflow_budget.py": {API},
     "application/call/reserve.py": {API}, "application/call/resolve.py": {API},
+    "application/call/team_config.py": {API},
     "application/call/route.py": {API}, "application/call/service.py": {API},
     "application/call/settle.py": {API},
     "application/call/allowance.py": {API},  # refills and charge inserts are part of the call that needs them
@@ -126,6 +128,14 @@ EXPECTED_MAKERS: dict[str, set[str]] = {
     # Read only by the review judge, pilot and audit, which run only inside `treg-worker reviews`;
     # same reasoning as `worker.py`. One short read per review, closed before the archive read.
     "application/review_answers.py": {API},
+    # One lookup by key before and after the object read of a single call, closed around that read.
+    "application/call_objects.py": {API},
+    # Runs only inside `treg-worker`; same reasoning as `worker.py`. No session is open around storage.
+    "application/call_object_worker.py": {API},
+    "application/call_object_erasure.py": {API},
+    "application/call_object_check.py": {"read_session_maker", API},
+    # Off-request: the queue for uploads that failed, and the check of those that landed.
+    "application/call_object_writer.py": {BACKGROUND},
     # Runs only inside `treg-worker reviews body-audit`; same reasoning as `worker.py`.
     "application/review_body_audit.py": {API},
     # Runs only inside `treg-worker spend rollup`; same reasoning as `worker.py`.
@@ -224,11 +234,13 @@ def test_the_background_pool_fits_every_consumer_not_just_the_throttled_ones():
     trips — drew on the same slots. A guard that names a property it does not check is worse than
     no guard, so this walks `BACKGROUND_CONSUMERS` and the two semaphores must match their entries."""
     from treg import archive, audit
+    from treg.application import call_object_writer
     from treg.application.call import first_free_call, idempotency
 
     consumers = infra_db.BACKGROUND_CONSUMERS
     assert consumers["first_free_call._record"] == first_free_call.MAX_WRITES
     assert consumers["idempotency._start_storing"] == idempotency.MAX_STORING_WRITES
+    assert consumers["call_object_writer"] == call_object_writer.MAX_WRITES
     assert consumers["audit._flush"] == audit._MAX_CONCURRENT_WRITES
     assert consumers["archive._store/_touch"] == archive._MAX_CONCURRENT_WRITES
     assert infra_db.POOL_SPECS["background"]["pool_size"] >= sum(consumers.values())
@@ -262,6 +274,7 @@ BACKGROUND_SITES = {
     "bootstrap.py:_lifespan.lifespan": "adsconv.worker",
     "bootstrap.py:create_app": "catalog observation refresh",
     "audit.py:_write_batch": "audit._flush",
+    "audit.py:_delete_rowless": "audit._flush",
     "archive.py:_store_first": "archive._store/_touch",
     "archive.py:_store_locked": "archive._store/_touch",
     "archive.py:_touch_write": "archive._store/_touch",
@@ -271,6 +284,8 @@ BACKGROUND_SITES = {
     "archive.py:flush_stats": "archive._store/_touch",
     "archive_bodies.py:_db_fallback": "archive._store/_touch",
     "archive.py:prune_once": "archive.prune_worker",
+    "application/call_object_writer.py:_handed_over": "call_object_writer",
+    "application/call_object_writer.py:_check_landed": "call_object_writer",
     "application/allowance_sweep.py:worker": "allowance_sweep.worker",
     "application/affiliates.py:worker": "affiliates.worker",
     "application/call/first_free_call.py:_record": "first_free_call._record",
