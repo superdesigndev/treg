@@ -13,6 +13,7 @@ from test_catalog_find import _abstain
 from test_cli_discovery_analytics import CLI
 from test_mcp_catalog_get_analytics import CHILD_ID, _get, _tool
 from test_mcp_directory import paired_mcp_session
+from treg import mcp
 from treg.api import app
 from treg.application import output_experiments as ox
 from treg.config import get_settings
@@ -31,6 +32,27 @@ async def account(clients):
 
 def _config(monkeypatch, value) -> None:
     monkeypatch.setattr(get_settings(), "output_experiments", value if isinstance(value, str) else json.dumps(value))
+
+
+class _SettledObservations:
+    """Every endpoint measured and nothing still being read, the same on every read."""
+
+    @staticmethod
+    def _of(endpoint_ids) -> dict:
+        return {i: {"samples": 40, "decided": 40, "ok_rate": 0.95, "p50_ms": 800, "p95_ms": 2400,
+                    "last_ok_days": 0, "hit_rate": 0.6, "hit_samples": 30} for i in endpoint_ids}
+
+    async def get_many(self, endpoint_ids) -> dict:
+        return self._of(endpoint_ids)
+
+    def peek_many(self, endpoint_ids) -> dict:
+        return self._of(endpoint_ids)
+
+    def pending(self, endpoint_ids) -> bool:
+        return False
+
+    async def routed_costs(self, endpoint_ids) -> dict:
+        return {}
 
 
 def _shares(arms: list[str]) -> dict[str, float]:
@@ -175,9 +197,9 @@ async def test_the_aa_arms_see_the_same_output(account, clients, monkeypatch, su
             return [(await _tool(client, "/mcp/", token, "catalog_search", {"query": QUERY}, modern=True))[0],
                     (await _get(client, token, CHILD_ID, modern=True))[0]]
 
-    # `observed_pending` follows the observation cache's refresh, so let it settle before comparing.
-    await answers()
-    await app.state.endpoint_observation_reader.wait_for_idle()
+    observations = _SettledObservations()
+    monkeypatch.setattr(app.state, "endpoint_observation_reader", observations)
+    monkeypatch.setattr(mcp, "_endpoint_observation_reader", observations)
     seen = []
     for arms in ({"a": 100, "b": 0}, {"a": 0, "b": 100}):
         _config(monkeypatch, {"aa": {"arms": arms, "salt": "aa-test"}})
