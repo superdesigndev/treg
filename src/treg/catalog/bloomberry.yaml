@@ -6,14 +6,10 @@ source:
 limits: "120 calls per 10 seconds per key"
 pricing_url: https://bloomberry.com/pricing.html
 proposed_capabilities:
-  companies.tech_stack.users: "Find companies that use a given technology"
-  companies.technologies.list: "Browse the catalog of tracked technologies"
   companies.tech_stack.changes: "Find companies that recently adopted or dropped a given technology"
   companies.tech_stack.trend: "Count how many companies newly adopted a technology each month"
 proposed_people_data:
-  companies.tech_stack.users: false
-  companies.technologies.list: false
-  companies.tech_stack.changes: false
+  companies.tech_stack.changes: true
   companies.tech_stack.trend: false
 defaults:
   provenance: {source: docs, source_url: 'https://docs.bloomberry.com/reference/how-api-credits-are-calculated', checked: '2026-12-29', confidence: documented}
@@ -21,14 +17,17 @@ defaults:
   error: {when: {path: response.error, op: present}}
 endpoints:
   - id: bloomberry.companies.tech_stack
-    added: '2026-12-29'
+    verified: '2026-12-31'
+    example_response: examples/bloomberry.companies.tech_stack.json
+    added: '2026-12-31'
     domain: companies
     capability: companies.tech_stack
     scope: any_account
+    platform_query: declared
     method: GET
     path: /enrichments/tech.json
     name: "A company's tech stack by domain"
-    summary: "List the software vendors a company currently uses, from its domain, with each vendor's category and the date usage was first detected"
+    summary: "Look up software detected on a company domain, with each vendor's category and the date usage was first detected"
     input:
       queryParams:
         domain: {type: string, required: true, note: "the company's website domain", example: "stripe.com"}
@@ -44,15 +43,18 @@ endpoints:
     docs_url: https://docs.bloomberry.com/reference/get_enrichments-tech-json
 
   - id: bloomberry.companies.tech_stack.users
-    added: '2026-12-29'
+    verified: '2026-12-31'
+    example_response: examples/bloomberry.companies.tech_stack.users.json
+    added: '2026-12-31'
     domain: companies
     capability: companies.tech_stack.users
     scope: any_account
+    platform_query: declared
     method: GET
     path: /accounts/tech.json
     name: "Companies that use a given software vendor"
-    people_data: false
-    summary: "List companies currently using a software vendor (or any vendor in a category), with domain, size, industry, country and first-detected date"
+    people_data: true
+    summary: "List companies where Bloomberry detected a software vendor (or any vendor in a category), with domain, size, industry, country and first-detected date"
     input:
       queryParams:
         vendor_name: {type: string, required: false, note: "exact vendor name from bloomberry.companies.technologies.list; pass vendor_name or category, not both", example: "Salesforce CRM"}
@@ -76,15 +78,18 @@ endpoints:
     docs_url: https://docs.bloomberry.com/reference/get_accounts-tech-json
 
   - id: bloomberry.companies.search.count
-    added: '2026-12-29'
+    verified: '2026-12-31'
+    example_response: examples/bloomberry.companies.search.count.json
+    added: '2026-12-31'
     domain: companies
     capability: companies.search.count
     kind: utility
     scope: any_account
+    platform_query: declared
     method: GET
     path: /accounts/tech.json
     name: "Count companies using a software vendor (free)"
-    summary: "Count the companies currently using a software vendor, with the same filters as the customer list, before paying for rows"
+    summary: "Count companies where Bloomberry detected a software vendor, optionally filtered by company size, industry or country, before paying for rows"
     input:
       queryParams:
         vendor_name: {type: string, required: false, note: "exact vendor name; pass vendor_name or category, not both", example: "Salesforce CRM"}
@@ -92,21 +97,25 @@ endpoints:
         company_employee_size_range: {type: string, required: false, note: "semicolon-separated size ranges", example: "51-200"}
         company_industry: {type: string, required: false, note: "semicolon-separated LinkedIn industries", example: "Software Development"}
         company_country: {type: string, required: false, note: "semicolon-separated ISO 3166-1 alpha-2 codes", example: "US"}
-        limit: {type: integer, required: true, min: 0, max: 0, note: "must be 0", example: 0}
+        limit: {type: string, required: true, enum: ['0'], fixed: true, note: "must be 0", example: '0'}
       note: "the count is in pagination.total_items"
     test_request:
-      queryParams: {vendor_name: "Salesforce CRM", limit: 0}
+      queryParams: {vendor_name: "Salesforce CRM", limit: '0'}
     price: {value: '0', currency: USD, unit: call}
     provenance: {source: observed, source_url: 'X-Credits-Month-Remaining response header', checked: '2026-12-29', confidence: verified}
     docs_url: https://docs.bloomberry.com/reference/get_accounts-tech-json
 
   - id: bloomberry.companies.tech_stack.changes
-    added: '2026-12-29'
+    verified: '2026-12-31'
+    example_response: examples/bloomberry.companies.tech_stack.changes.json
+    added: '2026-12-31'
     domain: companies
     capability: companies.tech_stack.changes
     scope: any_account
+    platform_query: declared
     method: GET
     path: /signals/tech.json
+    people_data: true
     name: "Companies that recently adopted or dropped a software vendor"
     summary: "List companies that recently adopted, dropped, upgraded or downgraded a software vendor (or any vendor in a category), newest first, with change date and type"
     input:
@@ -124,6 +133,7 @@ endpoints:
         facets: {type: string, required: false, enum: ['true', 'false'], default: 'false', note: "'true' adds changes per month in facets.changes_per_month", example: 'false'}
         limit: {type: integer, required: false, min: 0, max: 20, default: 20, note: "changes per page; 0 returns only pagination.total_items, for free", example: 1}
         next_token: {type: string, required: false, note: "pagination.next_token from the previous page"}
+      note: "Supply vendor_name, category or domain to avoid paying for unrelated changes. A reported drop can still appear in the company stack."
     test_request:
       queryParams: {vendor_name: "Salesforce CRM", limit: 1}
     price: {value: '10', currency: credit, per: 1, unit: row, note: "10 credits per change returned; limit=0 and an empty page cost nothing"}
@@ -134,21 +144,24 @@ endpoints:
     docs_url: https://docs.bloomberry.com/reference/get_signals-tech-json
 
   - id: bloomberry.companies.tech_stack.trend
-    added: '2026-12-29'
+    verified: '2026-12-31'
+    example_response: examples/bloomberry.companies.tech_stack.trend.json
+    added: '2026-12-31'
     domain: companies
     capability: companies.tech_stack.trend
     scope: any_account
+    platform_query: declared
     method: GET
     path: /vendors/trend.json
     name: "A software vendor's monthly new-customer trend (free)"
-    summary: "Count how many companies newly adopted a software vendor each month, across the vendor's full history"
+    summary: "Count how many companies newly adopted a software vendor each month, over the available reporting period"
     input:
       queryParams:
         vendor_name: {type: string, required: true, note: "exact vendor name", example: "Salesforce CRM"}
         company_employee_size_range: {type: string, required: false, note: "semicolon-separated size ranges", example: "51-200"}
         company_industry: {type: string, required: false, note: "semicolon-separated LinkedIn industries", example: "Software Development"}
         company_country: {type: string, required: false, note: "semicolon-separated ISO 3166-1 alpha-2 codes", example: "US"}
-      note: "counts are in facets.changes_per_month; the latest month is partial"
+      note: "See facets.changes_per_month. Coverage starts at trend_begin_date in the vendor list and can lag by two days."
     test_request:
       queryParams: {vendor_name: "Salesforce CRM"}
     price: {value: '0', currency: USD, unit: call}
@@ -156,18 +169,21 @@ endpoints:
     docs_url: https://docs.bloomberry.com/reference/get_vendors-trend-json
 
   - id: bloomberry.companies.technologies.list
-    added: '2026-12-29'
+    verified: '2026-12-31'
+    example_response: examples/bloomberry.companies.technologies.list.json
+    added: '2026-12-31'
     domain: companies
     capability: companies.technologies.list
     scope: any_account
+    platform_query: declared
     method: GET
     path: /vendors/all_vendors.json
     name: "List every tracked software vendor (free)"
     summary: "List every software vendor Bloomberry tracks, with its exact name, category, website and market"
     input:
       queryParams:
-        show_counts: {type: string, required: false, enum: ['true', 'false'], default: 'false', note: "'true' adds the number of companies detected per vendor", example: 'false'}
-      note: "returns the full list (about 1,800 vendors) in one answer; use the exact `name` as vendor_name elsewhere"
+        show_counts: {type: string, required: false, enum: ['true', 'false'], default: 'false', note: "'true' returns company counts per vendor and omits market", example: 'false'}
+      note: "returns the full list in one answer; use the exact `name` as vendor_name elsewhere"
     test_request:
       queryParams: {show_counts: 'false'}
     price: {value: '0', currency: USD, unit: call}
@@ -175,10 +191,13 @@ endpoints:
     docs_url: https://docs.bloomberry.com/reference/get_vendors-all-vendors-json
 
   - id: bloomberry.companies.jobs.search
-    added: '2026-12-29'
+    verified: '2026-12-31'
+    example_response: examples/bloomberry.companies.jobs.search.json
+    added: '2026-12-31'
     domain: jobs
     capability: companies.jobs.search
     scope: any_account
+    platform_query: declared
     method: GET
     path: /signals/jobs.json
     name: "Search job postings by keyword or technology"
@@ -200,7 +219,7 @@ endpoints:
         limit: {type: integer, required: false, min: 0, max: 20, default: 20, note: "postings per page; 0 returns only pagination.total_items", example: 1}
         next_token: {type: string, required: false, note: "pagination.next_token from the previous page"}
     test_request:
-      queryParams: {keyword: "Snowflake", limit: 1}
+      queryParams: {domain: "ford.com", limit: 5}
     price: {value: '0.2', currency: credit, per: 1, unit: row, note: "0.2 credits per posting returned; an empty page costs nothing"}
     reserve: {rows: {param: query.limit, default: {value: 20, source: docs}, max: 20}}
     settle: {count: {path: response.jobs}}
