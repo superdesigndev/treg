@@ -150,7 +150,7 @@ async def kept(org_id: int, *, until: datetime = datetime.max) -> list[str] | No
             add(set((await db.execute(select(CallRecord.call_ref).where(
                 CallRecord.org_id == org_id, CallRecord.created_at >= first,
                 CallRecord.created_at < min(first + _WALK, until),
-                CallRecord.request_text.is_not(None), CallRecord.call_ref != "")
+                CallRecord.request_text.is_not(None), CallRecord.call_ref != "").distinct()
                 .limit(LISTED_MAX + 1 if line is not None else None))).scalars()))
         first += _WALK
         await asyncio.sleep(min(_PAUSE_S, time.monotonic() - began))
