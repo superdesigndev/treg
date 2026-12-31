@@ -338,6 +338,7 @@ contracts:
       linkedin_url: {type: string}
       location: {type: string, analytics: value}
     miss: "full_name == null"
+    required_fields: [title, company, company_domain, linkedin_url, location, last_name]
     idempotent: true
     # Hunter and Tomba rarely find the person here (Hunter answers an error on part of the calls); asked after the others, they still catch what the others miss.
     ask_last: [hunter, tomba]

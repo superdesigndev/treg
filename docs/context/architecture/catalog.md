@@ -1230,6 +1230,7 @@ Decisive, Domain-Match, Ad-Hashes), or a walk past the first answer sent with
 | `X-Treg-Route-Min-Results: N` / `-Merge` | keep asking until N rows / merge rows across providers |
 | `X-Treg-Route-Strict-Filters: 1` | drop children that cannot apply a sent filter; judge rows against the filters |
 | `X-Treg-Route-Complete` | an answer missing the contract's `complete` fields is thin |
+| `required_fields` (a body key, not a header; only where the contract lists `required_fields`) | drop children that cannot map a named field; an answer missing one is thin, and at most `MAX_WEAK_FALLBACKS` more are asked, misses and errors included, `skipped` attempts (treg's account there is out) not; `_treg.missing_fields`, also on a miss; refused with `X-Treg-Route-Upgrade`, which joins two answers |
 | `X-Treg-Route-Confirm` | two different providers (never two endpoints of one) agree on the named field |
 | `X-Treg-Route-Decisive` / `-Quality` | ask past non-deciding verdicts / order by measured answer quality |
 | `X-Treg-Route-Verify` (`true`, `strict`, `name`) | run the contract's check after a hit; `strict` makes rejected verdicts misses; `name` checks the person's name on a phone number |

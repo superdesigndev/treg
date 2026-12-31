@@ -158,6 +158,10 @@ class Contract:
     # out: fields added later that few providers fill, so adding them does not move the bar and
     # send a full answer on to a paid fallback. Ignored when `complete` names the fields.
     complete_skips: tuple[str, ...] = ()
+    # The output fields a caller may name in the body's `required_fields`: an answer without one of
+    # those named does not end the route, and a provider that cannot map one is not asked. Empty =
+    # the key is refused.
+    required_fields: tuple[str, ...] = ()
     # One row shape for a list output whose rows otherwise differ per provider (`people.search`):
     # `row_of` names the list field, `row_fields` the keys a row may carry, and every row an
     # adapter maps must fill at least one of `row_needs`. An adapter that declares `row:` returns
@@ -442,7 +446,7 @@ def _variants(raw) -> tuple[tuple[str, ...], ...]:
 CONTRACT_KEYS = frozenset({
     "summary", "identity", "derive", "filters", "output", "miss", "idempotent", "default_max_cost_usd",
     "advice_unverified", "advice_domain_mismatch", "routed", "single_provider", "scoping", "carried_by", "fill_rows", "prefer", "prefer_by_domain_suffix", "ask_last", "check", "check_name", "confirm", "ad_hashes",
-    "empty_is_failure", "one_subject", "complete", "complete_skips", "verdict", "question_miss", "question_miss_bound", "row", "stand_in",
+    "empty_is_failure", "one_subject", "complete", "complete_skips", "required_fields", "verdict", "question_miss", "question_miss_bound", "row", "stand_in",
     "stand_in_carries", "split", "fill_limit_when", "identity_notes", "segments", "row_filters"})
 # Contract keys that no longer do anything, with what replaced them. `prefer_when` ordered
 # providers by the keys a caller sent; an order for one kind of request is now a published route
@@ -580,8 +584,9 @@ def parse_contracts(doc: dict) -> dict[str, Contract]:
             ad_hashes=_parse_output_field(cap, "ad_hashes", c.get("ad_hashes"), c.get("output") or {}),
             empty_is_failure=bool(c.get("empty_is_failure", False)),
             one_subject=bool(c.get("one_subject", False)),
-            complete=_parse_complete(cap, c.get("complete"), c.get("output") or {}),
-            complete_skips=_parse_complete(cap, c.get("complete_skips"), c.get("output") or {}),
+            complete=_parse_output_fields(cap, "complete", c.get("complete"), c.get("output") or {}),
+            complete_skips=_parse_output_fields(cap, "complete_skips", c.get("complete_skips"), c.get("output") or {}),
+            required_fields=_parse_output_fields(cap, "required_fields", c.get("required_fields"), c.get("output") or {}),
             stand_in={str(k): str(v) for k, v in (c.get("stand_in") or {}).items()},
             stand_in_carries=_parse_stand_in_carries(cap, c.get("stand_in_carries"), c.get("stand_in") or {},
                                                      {*types, *(c.get("filters") or {})}),
@@ -724,10 +729,10 @@ def _parse_row(cap: str, raw, output: dict, types: dict) -> dict:
             "row_rank": {str(k): str(v) for k, v in rank.items()}}
 
 
-def _parse_complete(cap: str, raw, output: dict) -> tuple[str, ...]:
+def _parse_output_fields(cap: str, key: str, raw, output: dict) -> tuple[str, ...]:
     fields = tuple(str(k) for k in raw or ())
     if unknown := [k for k in fields if k not in output]:
-        raise ValueError(f"contract {cap}: complete names fields outside its output: {', '.join(unknown)}")
+        raise ValueError(f"contract {cap}: {key} names fields outside its output: {', '.join(unknown)}")
     return fields
 
 
