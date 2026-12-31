@@ -83,6 +83,9 @@ find people or contacts, the bare id runs Pro: keep it for anyone you will conta
 - A miss can be billed, so a routed tool quotes `usd_per_call: null`. `X-Treg-Route-Max-Cost` caps the
   whole call ($1 by default): set it for bulk runs. `catalog_get` shows its price range and
   its own options.
+- `treg.people.enrich` takes `required_fields`, e.g. `["title"]`: only what the answer is useless
+  without. An answer missing one asks up to 2 more providers, each billed; `_treg.missing_fields`
+  names the gaps.
 - To page a list, send the answer's `output.next_cursor` back as `cursor` with the same body; `null`
   means no more.
 - Filters are best-effort: `_treg.ignored_filters` names one the provider could not apply. Check the
@@ -111,10 +114,9 @@ people or domain search included, unless the row's `email_status` says the provi
 `price`, `answered` (the share of calls without an error) over `calls`, `found` (how often it found
 something), `typical_time` (median), `last_ok_days` and `verified`. Work down this order:
 
-1. **The inputs you actually hold.** A tool that wants a `profile_url` is no substitute when you have
-   a name and a domain.
-2. **Reliability.** `99%` over 121 calls is stronger evidence than `100%` over 8.
-3. **Price.** Spreads inside one job reach 200×.
+1. **The inputs you actually hold.**
+2. **Reliability**, weighed by `calls`.
+3. **Price.**
 4. **Recency** breaks ties.
 
 **Whose key serves a call.** The team's own tool or key for that provider comes first and is never
@@ -126,8 +128,7 @@ billed; then a verified free public route; then treg's own account, billed to th
   PowerShell prefer it to inline JSON.
 - **Scripting many calls:** use `treg --json call …`, which prints one line,
   `{"result": <provider body>, "_treg": {"http_status", "call_id", "charged_micro"}}`. Run a handful
-  and check the parsed results before looping over the whole list: a parse bug throws away answers
-  already paid for.
+  and check the parsed results before looping over the whole list.
 - **Any header on this page:** `treg call <id> -H 'X-Treg-Route-Max-Cost: 0.05'` (repeatable), or
   `headers` on MCP `call`.
 - **Send each declared parameter in its declared type and range.** A refused one is a 400
