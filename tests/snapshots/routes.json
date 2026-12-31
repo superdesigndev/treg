@@ -701,6 +701,22 @@
   {
     "kind": "APIRoute",
     "methods": [
+      "POST"
+    ],
+    "name": "auth_setup_code",
+    "path": "/auth/setup-code"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "POST"
+    ],
+    "name": "auth_setup_code_exchange",
+    "path": "/auth/setup-code/exchange"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
       "GET",
       "HEAD"
     ],

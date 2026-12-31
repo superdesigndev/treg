@@ -241,10 +241,10 @@ Rollups and analytics tables are optional read models: they never determine a mo
   `scan` holds the position and counts of an unfinished recount and `failures` its failed tries in a
   row; both go with the marker, so deleting one loses the correction and never leaves a half count.
 - **`Ephemeral`** is the DB home for state that must survive restarts and stay correct across
-  instances (OTPs, rate windows, CLI pairing); see [api](../interface/api.md), "CLI pairing".
+  instances (OTPs, rate windows, CLI pairing, setup codes); see [api](../interface/api.md), "CLI pairing".
   `rate_check` reads and rewrites a key's hit list without a lock unless called with `atomic=True`
   (agent payments), which locks the row through an upsert until the commit.
-  `_prune_handshakes` deletes at most 100 expired pairing rows per CLI start, so physical removal
+  `_prune_handshakes` deletes at most 100 expired pairing and setup-code rows per CLI start, so physical removal
   can lag while reads still enforce expiry.
 - **`AdConversion`**: unique `(org_id, action)` is the sole idempotency mechanism, not a
   check-then-insert; rows are written synchronously in the firing transaction, unlike audit.

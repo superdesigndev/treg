@@ -658,12 +658,16 @@ _CLI_HTTP_ERRORS = {
         "then pick the team again, or pick another one.",
     ),
     "unavailable": (503, "login storage unavailable — please try again"),
+    "rate_limited": (429, "too many setup code requests - wait a few minutes"),
+    "invalid_setup_code": (400, "This setup code is invalid, expired or already used. Copy a new one from the dashboard."),
+    "other_account": (409, "This setup code belongs to a different account from the one signed in here."),
 }
 
 
 def _cli_http_error(exc: auth_use_cases.CliPairingError) -> HTTPException:
     status_code, detail = _CLI_HTTP_ERRORS[exc.kind]
-    return HTTPException(status_code=status_code, detail=detail, headers={"Cache-Control": "no-store"})
+    return HTTPException(status_code=status_code, detail=detail, headers={
+        "Cache-Control": "no-store", "X-Treg-Error-Code": exc.kind})
 
 
 @app.post("/auth/cli/approve")
@@ -687,6 +691,40 @@ async def auth_cli_approve(
         return await auth_use_cases.approve_cli_login(
             treg_session, body.login_id, body.code, body.org,
         )
+    except auth_use_cases.CliPairingError as exc:
+        raise _cli_http_error(exc) from exc
+
+
+class SetupCodeIn(BaseModel):
+    org: str
+
+
+class SetupCodeExchangeIn(BaseModel):
+    code: str
+    signed_in_as: str | None = None
+
+
+@app.post("/auth/setup-code")
+async def auth_setup_code(
+    request: Request, body: SetupCodeIn, treg_session: str = Cookie(default=""),
+) -> dict:
+    """Mint a one-time code for the setup text a signed-in person pastes to their agent. Only a
+    browser session can: a key cannot mint its own successor."""
+    if not _same_origin(request):
+        raise HTTPException(status_code=403, detail="cross-origin request rejected")
+    try:
+        return await auth_use_cases.issue_setup_code(treg_session, body.org)
+    except auth_use_cases.CliPairingError as exc:
+        raise _cli_http_error(exc) from exc
+
+
+@app.post("/auth/setup-code/exchange")
+async def auth_setup_code_exchange(request: Request, body: SetupCodeExchangeIn) -> dict:
+    """The CLI trades a setup code for the team's Default key, once. The code travels only in this
+    body, never in a URL. `signed_in_as` is the account the CLI already holds: a code for another
+    one is refused and stays usable. A lost answer needs a new code."""
+    try:
+        return await auth_use_cases.exchange_setup_code(body.code, _client_ip(request), body.signed_in_as or "")
     except auth_use_cases.CliPairingError as exc:
         raise _cli_http_error(exc) from exc
 

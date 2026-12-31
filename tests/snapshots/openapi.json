@@ -1997,6 +1997,43 @@
         "title": "SecretUpdate",
         "type": "object"
       },
+      "SetupCodeExchangeIn": {
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "signed_in_as": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Signed In As"
+          }
+        },
+        "required": [
+          "code"
+        ],
+        "title": "SetupCodeExchangeIn",
+        "type": "object"
+      },
+      "SetupCodeIn": {
+        "properties": {
+          "org": {
+            "title": "Org",
+            "type": "string"
+          }
+        },
+        "required": [
+          "org"
+        ],
+        "title": "SetupCodeIn",
+        "type": "object"
+      },
       "SkillAnalyzeIn": {
         "properties": {
           "files": {
@@ -5921,6 +5958,100 @@
           }
         },
         "summary": "Auth Revoke Tokens"
+      }
+    },
+    "/auth/setup-code": {
+      "post": {
+        "description": "Mint a one-time code for the setup text a signed-in person pastes to their agent. Only a\nbrowser session can: a key cannot mint its own successor.",
+        "operationId": "auth_setup_code_auth_setup_code_post",
+        "parameters": [
+          {
+            "in": "cookie",
+            "name": "treg_session",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Treg Session",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetupCodeIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Auth Setup Code Auth Setup Code Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Auth Setup Code"
+      }
+    },
+    "/auth/setup-code/exchange": {
+      "post": {
+        "description": "The CLI trades a setup code for the team's Default key, once. The code travels only in this\nbody, never in a URL. `signed_in_as` is the account the CLI already holds: a code for another\none is refused and stays usable. A lost answer needs a new code.",
+        "operationId": "auth_setup_code_exchange_auth_setup_code_exchange_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetupCodeExchangeIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Auth Setup Code Exchange Auth Setup Code Exchange Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Auth Setup Code Exchange"
       }
     },
     "/auth/social/check": {
