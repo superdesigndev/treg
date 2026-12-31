@@ -281,7 +281,7 @@ iterates each row once, so search and browse show ids only.
   overflow routes do. Nothing is rewritten, so a rename can be undone.
 - **Ids held outside the database are resolved where they are read**: a page cursor a caller keeps, a
   saved Arena attempt, the quality file, an endpoint quota rule.
-- **A deployment setting that lists ids must name both before the rename** (`TREG_ARCHIVE_SERVE_ENDPOINTS`,
+- **A deployment setting that lists ids must name both before the rename** (`TREG_ARCHIVE_SERVE_ENDPOINTS`, `TREG_CALL_STORE_ENDPOINTS`,
   `TREG_ARCHIVE_SERVE_MAX_AGE_S`, an extension's sponsor pools): they match the tool's id as text. The
   startup check accepts an alias alone for a direct listing, and the tool then is not free.
   A routed pool may list a child's alias only alongside the current ID of that same child.

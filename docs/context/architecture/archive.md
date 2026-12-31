@@ -17,6 +17,10 @@ sources:
   - src/treg/domain/governance/call_object_cutoffs.py
   - tests/test_call_object_cutoffs.py
   - src/treg/application/call_objects.py
+  - src/treg/application/call_object_check.py
+  - tests/test_call_object_check.py
+  - src/treg/application/call_object_writer.py
+  - tests/test_call_object_writer.py
   - src/treg/application/call_object_worker.py
   - src/treg/application/call_object_erasure.py
   - tests/test_call_object_worker.py
@@ -752,7 +756,7 @@ Per-process counters reset on restart and are not fleet totals.
 
 A second way to keep a call: one object per call, `calls/<org id>/<call ref>`. A call is kept so when
 its row's `request_text` is not NULL ([data model](data-model.md), "The request on a call's row").
-Nothing writes these objects yet.
+Which calls: those to the endpoints that `TREG_CALL_STORE_ENDPOINTS` names, none by default ("Writing" below).
 
 - **A name is written once.** `create_call` stores only under a free name, so a call's object never
   changes under a reader. The same bytes already there are a success (an upload that timed out may
@@ -783,6 +787,47 @@ bytes, or a delete. `domain/governance/call_object_jobs.py` is its only writer.
 - **A database error on a put is replaced** (`NotQueued`): the original can quote the frame.
 - **What can never succeed is parked**, with a reason and no due time. A parked put stays readable.
 
+**A call without a row.** When the audit writer drops the row of such a call, under back-pressure, because the
+database refused it or because its team is being deleted (which can still fail), it queues a delete of the object (`audit._rowless`): nothing would lead to it. When that fails
+too, it waits for the next audit row; what still waits at shutdown is logged and stays in the bucket until the team goes.
+
+**Writing** (`application/call_object_writer.py`) takes the calls that the recorder would have taken, for the
+endpoints in `TREG_CALL_STORE_ENDPOINTS`: exact ids, `capability:<prefix>` or `*`.
+
+- **An endpoint that `TREG_ARCHIVE_SERVE_ENDPOINTS` names stays in the tables**, since only they can answer another
+  call. With its default `*` no endpoint is kept as objects; the startup log says how many are.
+- **The way is decided once per endpoint call**, for each child of a routed call on its own. A hit, an async task's
+  answer (`treg://`) and a team outside the archive never have an object.
+- **Such a call writes no `archivekey`, `archivesnapshot`, `archivekeyorg` or running total**, so its endpoint has no
+  change observation, no learned lifetime and no history of a question. The hashes on its row stay.
+- **The frame is handed over where its audit row is queued**, so no object exists without a row on its way. A row
+  that is dropped has its object deleted.
+- **Budgets are the writer's own** (`MAX_WAITING`, `MAX_WAITING_BYTES`, `UPLOADS_AT_ONCE`). A call over them is `shed`:
+  its row has a NULL `request_text` and so promises nothing.
+- **An upload is tried twice and then left to the queue table**, one insert at a time through the background pool,
+  so an outage of storage takes one connection per process and not more. When the database refuses too, the call is `lost`, as
+  a recording is.
+- **The queue table has a limit**, `TREG_CALL_STORE_QUEUE_MAX_BYTES`. Over it a call whose upload failed is `no_room`:
+  its row already promises an object, so its result reads as not there yet and later as expired. A process looks
+  every `_LOOK_EVERY_S` or `_LOOK_EVERY_BYTES`. The limit counts the frames that wait and not the table's file, which stays
+  large after an outage and would keep the limit on.
+- **After `PAUSE_AFTER` failed uploads in a row nothing is uploaded for `PAUSE_S`**, then one upload tries. What is
+  skipped meanwhile does not extend the pause, so uploads are back within `PAUSE_S` and one try of storage
+  answering again, however much traffic there is.
+- **An uploaded call is asked about once more** (`_check_landed`), since an erasure can commit during the upload.
+- **A call is in memory for less than two minutes**, waits and tries included. `UPLOADED_WITHIN` and
+  `DELETE_AGAIN_AFTER` must stay above that.
+- **A stopping process** uploads for some seconds, then hands over what is left (`drain`, after audit's). The archive,
+  the call events and the analytics drain after it, so it ends within `_DRAIN_UPLOADS_S` + `_DRAIN_REST_S` even when
+  neither storage nor the database answers.
+- **Counts** are per process: one log line a minute (`treg.call_object_counts`) while there is something new, and
+  `call_objects` in `GET /admin/archive`, whose `pending` is the shared queue. They name no team, call or endpoint.
+- **`treg-worker archive check-call-objects --endpoint ID`** reads the objects of an endpoint's newest calls and says how
+  many are there and of the question and answer their rows name. It changes nothing and names no call. A call that was
+  shed counts as `tables`: its row looks the same.
+- **Startup refuses the setting** without a bucket, and without `TREG_OLD_CALLS_REQUEST_TEXT` where old calls are read
+  from ClickHouse.
+
 **The worker** (`treg-worker archive call-objects`, `application/call_object_worker.py`) does this work. Several
 may run at once.
 
@@ -812,7 +857,8 @@ may run at once.
 - **A late row of a call kept in the tables stays whole** (`request_text` NULL): its hashes are the only way to its
   request, answer and paid mark there, and the next erasure that names it needs them.
 - **An erasure and the audit batches with such calls never overlap** (`team_guard.ERASURE_GUARD`, exclusive against shared): the
-  erasure finds the row of a batch that was first, and a later batch sees the erasure. An erasure of
+  erasure finds the row of a batch that was first, and a later batch sees the erasure. A process has one audit
+  writer, so the rows of all teams wait with such a batch: it logs a wait of `audit._LONG_WAIT_S` or more. An erasure of
   named calls looks for their children once more under it, and refuses when there is a new one.
 - **A cutoff row stays for good** and its moments never move back. `due_at` says that a pass over the team's
   objects is still to do; the last one begins after `again_at`, for uploads that landed late.

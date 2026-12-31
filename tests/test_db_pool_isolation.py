@@ -133,6 +133,9 @@ EXPECTED_MAKERS: dict[str, set[str]] = {
     # Runs only inside `treg-worker`; same reasoning as `worker.py`. No session is open around storage.
     "application/call_object_worker.py": {API},
     "application/call_object_erasure.py": {API},
+    "application/call_object_check.py": {"read_session_maker", API},
+    # Off-request: the queue for uploads that failed, and the check of those that landed.
+    "application/call_object_writer.py": {BACKGROUND},
     # Runs only inside `treg-worker reviews body-audit`; same reasoning as `worker.py`.
     "application/review_body_audit.py": {API},
     # Runs only inside `treg-worker spend rollup`; same reasoning as `worker.py`.
@@ -231,11 +234,13 @@ def test_the_background_pool_fits_every_consumer_not_just_the_throttled_ones():
     trips — drew on the same slots. A guard that names a property it does not check is worse than
     no guard, so this walks `BACKGROUND_CONSUMERS` and the two semaphores must match their entries."""
     from treg import archive, audit
+    from treg.application import call_object_writer
     from treg.application.call import first_free_call, idempotency
 
     consumers = infra_db.BACKGROUND_CONSUMERS
     assert consumers["first_free_call._record"] == first_free_call.MAX_WRITES
     assert consumers["idempotency._start_storing"] == idempotency.MAX_STORING_WRITES
+    assert consumers["call_object_writer"] == call_object_writer.MAX_WRITES
     assert consumers["audit._flush"] == audit._MAX_CONCURRENT_WRITES
     assert consumers["archive._store/_touch"] == archive._MAX_CONCURRENT_WRITES
     assert infra_db.POOL_SPECS["background"]["pool_size"] >= sum(consumers.values())
@@ -269,6 +274,7 @@ BACKGROUND_SITES = {
     "bootstrap.py:_lifespan.lifespan": "adsconv.worker",
     "bootstrap.py:create_app": "catalog observation refresh",
     "audit.py:_write_batch": "audit._flush",
+    "audit.py:_delete_rowless": "audit._flush",
     "archive.py:_store_first": "archive._store/_touch",
     "archive.py:_store_locked": "archive._store/_touch",
     "archive.py:_touch_write": "archive._store/_touch",
@@ -278,6 +284,8 @@ BACKGROUND_SITES = {
     "archive.py:flush_stats": "archive._store/_touch",
     "archive_bodies.py:_db_fallback": "archive._store/_touch",
     "archive.py:prune_once": "archive.prune_worker",
+    "application/call_object_writer.py:_handed_over": "call_object_writer",
+    "application/call_object_writer.py:_check_landed": "call_object_writer",
     "application/allowance_sweep.py:worker": "allowance_sweep.worker",
     "application/affiliates.py:worker": "affiliates.worker",
     "application/call/first_free_call.py:_record": "first_free_call._record",

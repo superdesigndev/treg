@@ -1211,6 +1211,14 @@ class Settings(BaseSettings):
     archive_serve_endpoints: str = "*"
     # Stable team/endpoint cohorts; 0 disables serving, 100 includes every team.
     archive_serve_percent: int = 100
+    # Endpoints whose archived calls are each kept as one object in the archive's bucket
+    # (docs/context/architecture/archive.md, "Call objects"), not in the archive's tables. The same
+    # entries as above; empty, the default, is none. An endpoint that `archive_serve_endpoints` names
+    # too stays in the tables, so with its "*" no endpoint is kept this way.
+    call_store_endpoints: str = ""
+    # What the frames of calls whose upload failed may take in the database (`callobjectpending`), over all
+    # processes. Past it a call is not kept, so that an outage of storage cannot fill the primary.
+    call_store_queue_max_bytes: int = Field(default=5 * 1024**3, gt=0)
     # What a metered REPEAT hit costs, as a percentage of the live price: a team's first call on a
     # question pays full price whether the vendor or the archive answered it; from its second call
     # on, a hit pays this share. 100 restores "a hit bills exactly like a live call".

@@ -19,6 +19,9 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import os
+import time
+import traceback
 from collections import deque
 from datetime import datetime, timedelta
 
@@ -41,6 +44,12 @@ _MAX_CONCURRENT_WRITES = 1
 _MAX_PENDING = 5000          # shed load past this: drop the audit row rather than grow unbounded
 _BATCH = 200                 # queued operations per batch; a failed batch retries one by one
 _queue: deque[tuple[type, dict]] = deque()
+# (org, call ref) of dropped rows whose call is kept as an object: nothing leads to it without its row,
+# so it must be deleted (docs/context/architecture/archive.md, "Call objects").
+_rowless: deque[tuple[int, str]] = deque()
+_MAX_ROWLESS = 20_000
+_PACKAGE = os.path.dirname(__file__) + os.sep
+_LONG_WAIT_S = 1.0      # for an erasure, while the rows of every team wait behind the batch
 
 
 class _AsyncHitUpdate:
@@ -184,6 +193,7 @@ def _enqueue(model, fields: dict) -> None:
     where rows wait now; `_pending` holds at most the one writer task."""
     if len(_queue) >= _MAX_PENDING:
         _shed_one()
+        _delete_object_of(model, fields)
         return
     _queue.append((model, fields))
     if not _pending:
@@ -199,6 +209,29 @@ def _shed_one() -> None:
             _shed, _MAX_PENDING)
 
 
+def _delete_object_of(model, fields: dict) -> None:
+    if model is not CallRecord or fields.get("request_text") is None or fields["org_id"] is None:
+        return
+    if len(_rowless) >= _MAX_ROWLESS:
+        logging.getLogger("treg.audit").error("a call object without a row stays: too many wait to be deleted")
+        return
+    _rowless.append((fields["org_id"], fields["call_ref"]))
+
+
+async def _delete_rowless() -> bool:
+    """Queue the deletes of `_rowless` -> False when the database refused; they wait for the next run."""
+    calls = [_rowless.popleft() for _ in range(min(_BATCH, len(_rowless)))]
+    try:
+        async with background_session_maker() as session:
+            await _delete_objects(session, set(calls))
+            await session.commit()
+        return True
+    except Exception as exc:  # noqa: BLE001 - tried again by the next run
+        _rowless.extendleft(reversed(calls))
+        logging.getLogger("treg.audit").error("deletes of %d call objects not queued: %s", len(calls), _why(exc))
+        return False
+
+
 async def _flush() -> None:
     """Drain the queue in batches until it is empty, then exit. One connection for the whole run.
 
@@ -207,11 +240,15 @@ async def _flush() -> None:
     burst is exactly what such a burst must not take down with it.
     """
     async with _get_sem():
-        while _queue:
+        deleting = True
+        while _queue or (_rowless and deleting):
+            if _rowless and deleting:
+                deleting = await _delete_rowless()
             batch = [_queue.popleft() for _ in range(min(_BATCH, len(_queue)))]
-            if not await _write_batch(batch):
+            if batch and not await _write_batch(batch):
                 for row in batch:
-                    await _write_batch([row])
+                    if not await _write_batch([row]):
+                        _delete_object_of(*row)
 
 
 async def _insert(session, records: list) -> None:
@@ -236,10 +273,13 @@ async def _write_batch(rows: list[tuple[type, dict]]) -> bool:
         async with background_session_maker() as session:
             # For calls kept as objects, until the commit: an erasure of a team that stays waits for this
             # batch, or is seen by it. Before any row is locked, since the erasure locks task rows too.
+            began = time.monotonic()
             await team_guard.share_all(session, {
                 fields["org_id"] for model, fields in rows
                 if model is CallRecord and fields.get("request_text") is not None and fields.get("org_id") is not None},
                 guard=team_guard.ERASURE_GUARD)
+            if (waited_s := time.monotonic() - began) >= _LONG_WAIT_S:
+                logging.getLogger("treg.audit").warning("an audit batch waited %.1f s for an erasure", waited_s)
             # Lock task rows before reading their verdicts. The terminal finalizer holds the
             # same row lock while committing its verdict, so whichever side wins the race,
             # the inserted CallRecord gets the terminal hit or the later update finds it.
@@ -250,12 +290,13 @@ async def _write_batch(rows: list[tuple[type, dict]]) -> bool:
                 tasks = {row.call_id: row for row in (await session.execute(
                     select(AsyncTaskRecord).where(AsyncTaskRecord.call_id.in_(async_ids))
                     .with_for_update())).scalars()}
-            rows = await _rows_of_teams_still_there(session, rows)
+            asked = rows
+            rows = await _rows_of_teams_still_there(session, asked)
             erased = await call_removals.erased(session, [
                 (fields["org_id"], fields["call_ref"], fields.get("_called_at")) for model, fields in rows
                 if model is CallRecord and fields.get("request_text") is not None])
             removed = await call_removals.removed(session, erased)
-            await _delete_late_objects(session, erased)
+            await _delete_objects(session, erased)
             records = []
             dirty: set[tuple[str, str]] = set()
             for model, fields in rows:
@@ -293,25 +334,43 @@ async def _write_batch(rows: list[tuple[type, dict]]) -> bool:
                     call_removals.erase_from(record, trim=removed.get(call, False))
             await _insert(session, records)
             await mark_dirty(session, dirty)
-            await commit_loss_tolerant(session)
+            await (session.commit() if erased else commit_loss_tolerant(session))   # a delete may not be lost
+        written = {id(fields) for _, fields in rows}
+        for model, fields in asked:
+            if id(fields) not in written:
+                _delete_object_of(model, fields)    # the team's deletion can still fail, and the team stay
         return True
-    except Exception:
+    except Exception as exc:  # noqa: BLE001 - see below
         # Swallowed on purpose, but neither silent nor local: the row is lost — that is the
         # contract — and ERROR is what puts that loss in front of someone. At WARNING it stayed
         # in the container's stdout, below the fault handler's threshold, so the only way to
         # learn that audit was dropping rows was to already suspect it and go grep.
         if len(rows) == 1:
             logging.getLogger("treg.audit").error(
-                "audit write dropped for %s", rows[0][0].__name__, exc_info=True)
+                "audit write dropped for %s: %s", rows[0][0].__name__, _why(exc))
         return False
 
 
-async def _delete_late_objects(session, erased: set[tuple[int, str]]) -> None:
-    """The object of a call whose row comes after its erasure: the erasure may not have known the call."""
-    for org_id in sorted({org_id for org_id, _ in erased}):
+async def _delete_objects(session, calls: set[tuple[int, str]]) -> None:
+    """The objects of calls that were erased before their row came, or that lost it: nothing else may know them."""
+    for org_id in sorted({org_id for org_id, _ in calls}):
         await call_object_jobs.queue_deletes(
-            session, org_id=org_id, call_refs=[ref for org, ref in erased if org == org_id],
+            session, org_id=org_id, call_refs=[ref for org, ref in calls if org == org_id],
             again_at=utcnow_naive() + call_object_jobs.DELETE_AGAIN_AFTER)
+
+
+def _why(exc: Exception) -> str:
+    """The kind of failure and where it came from. Not the exception itself: the database's message
+    and SQLAlchemy's both quote the row, which holds what a customer asked."""
+    driver = getattr(exc, "orig", None)
+    driver = getattr(driver, "__cause__", None) or driver
+    named = [type(e).__name__ for e in (exc, driver) if e is not None]
+    named += [f"{key}={value}" for key in ("sqlstate", "constraint_name", "column_name")
+              if (value := getattr(driver, key, None))]
+    # By this package's own directory: a checkout named `treg` has the libraries under `/treg/` too.
+    ours = [f for f in traceback.extract_tb(exc.__traceback__) if f.filename.startswith(_PACKAGE)]
+    named += [f"{f.filename.removeprefix(_PACKAGE)}:{f.lineno}" for f in ours[-1:]]
+    return " ".join(named)
 
 
 async def _rows_of_teams_still_there(session, rows: list[tuple[type, dict]]) -> list[tuple[type, dict]]:
@@ -350,6 +409,11 @@ async def drain() -> None:
             await asyncio.gather(*tasks, return_exceptions=True)
             _pending.difference_update(tasks)
             continue
-        if not _queue:
-            return
-        await _flush()
+        if _queue:
+            await _flush()
+            continue
+        if _rowless:
+            await _flush()
+            if _rowless:
+                logging.getLogger("treg.audit").error("%d call objects without a row stay", len(_rowless))
+        return

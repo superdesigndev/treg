@@ -26,7 +26,7 @@ from starlette.routing import BaseRoute, Mount
 
 from . import adsconv, analytics, archive, audit, call_events
 from .application.call import route as routed_call
-from .application import arena, find_index, images, media
+from .application import arena, call_object_writer, find_index, images, media
 from .application.call import idempotency
 from .application.old_calls import OldCallsUnavailable
 from . import bootstrap_handlers, page_media, policy
@@ -958,6 +958,7 @@ def _lifespan(role: AppRole):
                     archive_object_store(getattr(app.state, "archive_object_store", None))):
             media.validate_configuration()
             idempotency.validate_configuration()
+            call_object_writer.validate_configuration()
             await verify_db()
             log_connection_budget()
             announce_process(role)
@@ -1075,11 +1076,11 @@ def _lifespan(role: AppRole):
                     await endpoint_observations.aclose()
                     # analytics LAST: it is the sink the other two report their losses into, and a
                     # drop during their drain is the one most worth hearing about.
-                    await audit.drain()
-                    await media.drain()
-                    await idempotency.drain()
-                    await archive.drain()
-                    await call_events.drain()
+                    for sink in (audit, media, idempotency, call_object_writer, archive, call_events):
+                        try:
+                            await sink.drain()
+                        except Exception as exc:  # noqa: BLE001 - what the others hold must not go with it
+                            logging.getLogger("treg").error("drain of %s failed: %s", sink.__name__, type(exc).__name__)
                     if gauge_task is not None:
                         _emit_money_timings()
                     if rate_task is not None:

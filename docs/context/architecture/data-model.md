@@ -537,7 +537,7 @@ place before it.
 ## The request on a call's row
 
 `callrecord.request_text` is for a call whose record is one object in storage ([archive](archive.md),
-"Call objects"): the query and body it was made with, cut to a bound. Nothing writes it yet.
+"Call objects"): the query and body it was made with, cut to a bound (`call_object_writer.request_text`).
 
 - **It also says where the call is kept.** NULL: in the archive's tables, or nowhere. Not NULL, also
   `''`: in an object. So `''` and NULL must stay apart in every copy.
@@ -1001,6 +1001,7 @@ It is never for:
   is already in object storage, since team erasure finds that object only through its snapshot;
 - the pruner, which pairs its rows with object deletes.
 
+An audit batch that queues the delete of an erased call's object commits durably.
 `tests/test_loss_tolerant_commit.py` names the callers and the tables they may write, and runs a
 metered call to show reserve and settle stay synchronous.
 
