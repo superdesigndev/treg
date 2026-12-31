@@ -1,4 +1,4 @@
-"""Which calls nothing may be kept of, the cutoff row of a team, and migration 0179."""
+"""Which calls nothing may be kept of, the cutoff row of a team, and migration 0180."""
 
 from __future__ import annotations
 
@@ -99,7 +99,7 @@ async def test_a_pass_does_not_end_an_erasure_asked_for_meanwhile(org):
 
 async def test_the_migration_builds_the_index_and_can_run_again(clients):
     import importlib
-    revision = importlib.import_module("treg.alembic.versions.0179_call_object_cutoff")
+    revision = importlib.import_module("treg.alembic.versions.0180_call_object_cutoff")
 
     async def there() -> bool:
         async with session_maker() as db:

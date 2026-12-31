@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from functools import lru_cache
 import hashlib
 import html as _html
@@ -4515,12 +4515,11 @@ async def jev_xboost_judge(request: Request, db: AsyncSession = Depends(get_sess
         body = {}
     url = (body or {}).get("url") if isinstance(body, dict) else None
     try:
-        jev_xboost.parse_post_url(url or "")
+        _, post_id = jev_xboost.parse_post_url(url)
     except jev_xboost.XboostError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from None
     # A post already on the board (daily run or an earlier visitor) answers from the store: no
     # second fetch, no second bill, no duplicate card.
-    _, post_id = jev_xboost.parse_post_url(url)
     run = await _xboost_run(db)
     for known in [*(run.get("manual") or []), *(run.get("posts") or [])]:
         if str(known.get("id")) == post_id:
@@ -4569,6 +4568,23 @@ def _skill_frontmatter(name: str = "skill.md") -> dict:
         raise HTTPException(status_code=404, detail=f"{name} has no frontmatter")
     fm = yaml.safe_load(text.split("---", 2)[1])
     return fm if isinstance(fm, dict) else {}
+
+
+@app.get("/.well-known/security.txt", include_in_schema=False)
+async def security_txt():
+    """Where to report a vulnerability (RFC 9116); the contacts are SECURITY.md's. Hosted only: another
+    deployment's operator is somebody else. `Expires` moves with the request, so it never lapses."""
+    if not _hosted():
+        raise HTTPException(status_code=404, detail="not configured")
+    expires = (datetime.now(timezone.utc) + timedelta(days=180)).strftime("%Y-%m-%dT00:00:00Z")
+    repo = "https://github.com/superdesigndev/treg"
+    return PlainTextResponse(
+        f"Contact: {repo}/security/advisories/new\n"
+        "Contact: mailto:jason@superdesign.dev\n"
+        f"Expires: {expires}\n"
+        f"Policy: {repo}/blob/main/SECURITY.md\n"
+        "Preferred-Languages: en\n",
+        headers={"Cache-Control": "max-age=3600"})
 
 
 @app.get("/.well-known/skills/index.json", include_in_schema=False)

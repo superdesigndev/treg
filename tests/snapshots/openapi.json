@@ -1816,6 +1816,20 @@
         "title": "ReviewIn",
         "type": "object"
       },
+      "ReviewOffersIn": {
+        "additionalProperties": false,
+        "properties": {
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "enabled"
+        ],
+        "title": "ReviewOffersIn",
+        "type": "object"
+      },
       "RoleIn": {
         "properties": {
           "role": {
@@ -10581,6 +10595,69 @@
           }
         },
         "summary": "Submit Mark"
+      }
+    },
+    "/me/review-offers": {
+      "put": {
+        "description": "Whether agents may offer to post a review on your behalf. Yours, in every team.",
+        "operationId": "set_review_offers_me_review_offers_put",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-treg-token",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "X-Treg-Token",
+              "type": "string"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "treg_session",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Treg Session",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReviewOffersIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Set Review Offers Me Review Offers Put",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Set Review Offers"
       }
     },
     "/media": {

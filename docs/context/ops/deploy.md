@@ -198,13 +198,13 @@ retry resumes at the revision that timed out. Any other error fails the deploy a
 
 **An `ALTER` of the partitioned `callrecord`** locks the table and then every week, and `lock_timeout`
 limits each wait, not their sum: behind busy weeks it would hold up call records several times as long.
-Take two locks first, as `0178` does. The advisory lock of `call_record_partitions._attach` keeps a
+Take two locks first, as `0179` does. The advisory lock of `call_record_partitions._attach` keeps a
 week from being made meanwhile, which would deadlock. `SHARE UPDATE EXCLUSIVE` on the table waits for
 the autovacuums, which give way, while records are written and read. The `ALTER` then waits for the
 open statements on the table, up to `lock_timeout`, and up to that again for each week that a session
 reads by its own name, as the drop of old weeks does. Records wait meanwhile.
 
-**A release that adds a column to `callrecord`** (`0178` adds `request_text`) comes after whatever copies
+**A release that adds a column to `callrecord`** (`0179` adds `request_text`) comes after whatever copies
 that table elsewhere, such as the job behind [old calls](../architecture/old-calls.md): give the copy
 the column and make the job accept it first. A job that meets a column it does not know can stop, or
 leave it out unseen, and `TREG_CALLRECORD_RETENTION_DAYS` drops no week whose copy is not equal.
@@ -514,6 +514,9 @@ meaning is not obvious from the field:
   day while no sign-in used the last one. It is sent with `otp_retry_resend_api_key` (empty uses
   `resend_api_key`). When the provider refuses that send, the code goes from `email_from`; a later
   bounce is not retried. The code email carries no link or image, which could get it refused.
+- `otp_retry_first_domains` lists recipient domains whose first code already goes from
+  `otp_retry_from`, for mail hosts that refuse `email_from`. Subdomains are listed separately. Keep it
+  short: the second sender stays useful only while it carries little mail.
 - `TREG_PLATFORM_PROVIDERS` is the shared-serving allow-list; most providers also need a platform
   key, but a `platform_auth: anonymous` endpoint needs only the allow-list.
 - `TREG_PLATFORM_DAILY_CAP_USD` is the default per-UTC-day shared-provider limit for a team without
