@@ -24,8 +24,8 @@ endpoints:
     scope: any_account
     method: GET
     path: /jobs
-    name: "Search jobs from company career sites and ATS job boards"
-    summary: "Search about 3 million live job postings, remote and on-site, from Workday, Greenhouse, Lever, Ashby and other hiring systems by title, place, category, seniority or date. Returns job listings with apply link, locations, posted pay, company domain and, on request, the full description."
+    name: "Search jobs with descriptions from company career sites"
+    summary: "Search about 3 million live jobs from Greenhouse, Lever, Ashby, Workday, SmartRecruiters, SEEK and Reed by title, category, seniority or date: US, UK, Indian, Australian and remote jobs, with new jobs added every hour. Returns apply link, locations, posted pay and, on request, description."
     input:
       queryParams:
         keywords: {type: string, required: false, note: "comma-separated, matched against title and company; any entry matches, and an entry with spaces needs all its words", example: "data engineer"}
@@ -73,7 +73,7 @@ endpoints:
     method: GET
     path: /jobs
     name: "A company's open jobs and roles"
-    summary: "List the open job postings of a company by its name, newest first. Returns apply links, locations, seniority, posted pay and, on request, full descriptions."
+    summary: "List the open job postings of a company by its name, newest first, with description on request, apply link, locations, seniority and posted pay"
     input:
       queryParams:
         company: {type: string, required: true, note: "the exact company name, case ignored: 'Stripe' never returns another company's jobs. Comma-separated for several", example: "Stripe"}
@@ -101,8 +101,8 @@ endpoints:
     scope: any_account
     method: GET
     path: /jobs
-    name: "New job postings since a date"
-    summary: "Get new jobs first found on or after a day, with the same filters as the job search, for daily job alerts and to keep a job board or database in sync"
+    name: "Fresh jobs, added every hour"
+    summary: "Get new jobs first found on or after a day, with descriptions on request and the same filters as the job search, for daily job alerts and to keep a job board or database in sync"
     input:
       queryParams:
         foundAfter: {type: string, required: true, note: "YYYY-MM-DD in UTC, inclusive: the day of your last pull", example: "2026-12-30"}
