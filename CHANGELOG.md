@@ -10,6 +10,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- **`required_fields` on `treg.people.enrich`.** An optional body key: the output fields the caller
+  cannot do without. An answer missing one asks at most two more providers, each billed at its own
+  price, and `_treg.missing_fields` names what is still missing. Without it nothing changes.
+
 - **Old call records can be dropped (off by default).** With `TREG_CALLRECORD_RETENTION_DAYS=N` on
   PostgreSQL, `treg-worker usage rollup` drops each week of `callrecord` whose calls are all older than N
   days. Where old calls are kept in ClickHouse, a week stays until each of its days was compared equal
