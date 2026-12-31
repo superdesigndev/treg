@@ -1,0 +1,151 @@
+provider: ats-jobs-api
+source:
+  docs: https://ats-jobs-api.bond/docs
+  openapi: https://api.ats-jobs-api.bond/v1/openapi.json
+  curated: 2026-12-31
+# One credit is one job. A job counts once a calendar month per account, and every /jobs answer reports what it
+# counted in data.quota.counted, so job rows hold limit jobs and settle that figure.
+limits: "60 requests a minute and 1,000 jobs a page on paid plans (Free: 30 a minute, 500 a page); 250 jobs a page with descriptions"
+pricing_url: https://ats-jobs-api.bond/pricing
+proposed_capabilities:
+  jobs.market.stats: "Count open jobs across a job market, by category and country"
+  jobs.filters.list: "List the filter values a job search accepts"
+proposed_people_data:
+  jobs.market.stats: false
+  jobs.filters.list: false
+defaults:
+  provenance: {source: docs, source_url: 'https://ats-jobs-api.bond/pricing', checked: '2026-12-31', confidence: documented}
+endpoints:
+  - id: ats-jobs-api.companies.jobs.search
+    added: '2026-12-31'
+    capability: companies.jobs.search
+    people_data: true
+    domain: jobs
+    scope: any_account
+    method: GET
+    path: /jobs
+    name: "Search jobs with descriptions from company career sites"
+    summary: "Search about 3 million live jobs from Greenhouse, Lever, Ashby, Workday, SmartRecruiters, SEEK and Reed by title, category, seniority or date: US, UK, Indian, Australian and remote jobs, with new jobs added every hour. Returns apply link, locations, posted pay and, on request, description."
+    input:
+      queryParams:
+        keywords: {type: string, required: false, note: "comma-separated, matched against title and company; any entry matches, and an entry with spaces needs all its words", example: "data engineer"}
+        excludeKeywords: {type: string, required: false, note: "comma-separated; drops jobs with any of these in title or company", example: "intern"}
+        categories: {type: string, required: false, note: "names from ats-jobs-api.jobs.filters.list, comma-separated; write a name in full, with its own commas", example: "Data & AI"}
+        subcategories: {type: string, required: false, example: "Backend"}
+        experienceLevels: {type: string, required: false, note: "comma-separated: Fresher, Junior, Mid-level, Senior, Staff+", example: "Senior"}
+        experienceMaxYears: {type: integer, required: false, min: 0, max: 50, note: "most years asked for; jobs that state none are kept unless includeUnstatedExperience=false", example: 2}
+        includeUnstatedExperience: {type: boolean, required: false, default: true}
+        employmentTypes: {type: string, required: false, note: "comma-separated: full_time, part_time, contract, temporary, internship, freelance, unspecified. Jobs that name no type are left out unless includeUnstatedEmploymentType=true", example: "full_time"}
+        includeUnstatedEmploymentType: {type: boolean, required: false, default: false}
+        countries: {type: string, required: false, note: "comma-separated names or two-letter codes", example: "US"}
+        states: {type: string, required: false, example: "Texas"}
+        city: {type: string, required: false, note: "comma-separated; spelling variants match (Bangalore finds Bengaluru)", example: "London"}
+        workModes: {type: string, required: false, note: "comma-separated: remote, hybrid, onsite, freelance, unspecified. onsite includes jobs that give a place and no work mode", example: "remote"}
+        includeWorldwideRemote: {type: boolean, required: false, note: "with a country filter, adds remote jobs open worldwide"}
+        maxCountries: {type: integer, required: false, min: 1, max: 300, note: "1 keeps jobs listed in a single country", example: 1}
+        postedWithinDays: {type: integer, required: false, min: 1, note: "without it or postedAfter, jobs posted more than 90 days ago are left out", example: 7}
+        postedAfter: {type: string, required: false, note: "YYYY-MM-DD, inclusive"}
+        lastSeenWithinHours: {type: integer, required: false, min: 1, note: "only jobs seen live on their source in the last N hours; default 7 days", example: 36}
+        sources: {type: string, required: false, note: "comma-separated ATS or board names", example: "greenhouse,workday"}
+        excludeSources: {type: string, required: false, note: "comma-separated; the job boards' apply links go to the board, not the employer", example: "himalayas,jobicy,remoteok"}
+        languages: {type: string, required: false, note: "comma-separated codes of the description's language; jobs without a description are left out", example: "en"}
+        includeDescription: {type: boolean, required: false, default: false, note: "adds the plain-text description, where the posting has one, at no extra charge", example: true}
+        minDescriptionLength: {type: integer, required: false, min: 1, note: "only jobs whose description has this many characters; 500 leaves out short previews", example: 500}
+        maxPerCompany: {type: integer, required: false, min: 1, max: 100, note: "at most N jobs of one company on a page", example: 5}
+        collapse: {type: boolean, required: false, note: "one job for repeats of the same company, title and place, with the number of openings"}
+        limit: {type: integer, required: false, default: 100, min: 1, max: 1000, note: "jobs per page, and the most this call can cost", example: 10}
+        cursor: {type: string, required: false, note: "data.nextCursor of the previous page, sent with the same filters"}
+      note: "Newest first. A misspelled parameter name (country for countries) is ignored without an error, so the results are unfiltered. Fields with no value are left out of a job."
+    test_request:
+      queryParams: {keywords: "data engineer", countries: "US", postedWithinDays: 7, includeDescription: true, limit: 1}
+    price: {value: '1', currency: credit, per: 1, unit: result, note: "One credit per job not already pulled this calendar month; descriptions are included, repeats and empty pages are free. The hold is limit jobs (100 when omitted)."}
+    reserve: {rows: {param: query.limit, default: {value: 100, source: docs}, max: 1000}}
+    settle: {reported: {path: response.data.quota.counted, unit: credit}}
+    miss: {when: {path: response.data.jobs, op: empty}}
+    docs_url: https://ats-jobs-api.bond/docs/search-jobs
+
+  - id: ats-jobs-api.companies.jobs
+    added: '2026-12-31'
+    capability: companies.jobs
+    people_data: true
+    domain: jobs
+    scope: any_account
+    method: GET
+    path: /jobs
+    name: "A company's open jobs and roles"
+    summary: "List the open job postings of a company by its name, newest first, with description on request, apply link, locations, seniority and posted pay"
+    input:
+      queryParams:
+        company: {type: string, required: true, note: "the exact company name, case ignored: 'Stripe' never returns another company's jobs. Comma-separated for several", example: "Stripe"}
+        keywords: {type: string, required: false, note: "comma-separated title words", example: "engineer"}
+        countries: {type: string, required: false, note: "comma-separated names or two-letter codes", example: "US"}
+        categories: {type: string, required: false, note: "names from ats-jobs-api.jobs.filters.list", example: "Software Engineering"}
+        postedWithinDays: {type: integer, required: false, min: 1, note: "without it, jobs posted more than 90 days ago are left out", example: 30}
+        includeDescription: {type: boolean, required: false, default: false, note: "adds the plain-text description, where the posting has one, at no extra charge", example: true}
+        limit: {type: integer, required: false, default: 100, min: 1, max: 1000, note: "jobs per page, and the most this call can cost", example: 10}
+        cursor: {type: string, required: false, note: "data.nextCursor of the previous page, sent with the same filters"}
+      note: "Accepts every ats-jobs-api.companies.jobs.search filter."
+    test_request:
+      queryParams: {company: "Stripe", includeDescription: true, limit: 1}
+    price: {value: '1', currency: credit, per: 1, unit: result, note: "One credit per job not already pulled this calendar month; descriptions are included, repeats and empty pages are free. The hold is limit jobs (100 when omitted)."}
+    reserve: {rows: {param: query.limit, default: {value: 100, source: docs}, max: 1000}}
+    settle: {reported: {path: response.data.quota.counted, unit: credit}}
+    miss: {when: {path: response.data.jobs, op: empty}}
+    docs_url: https://ats-jobs-api.bond/docs/search-jobs
+
+  - id: ats-jobs-api.companies.jobs.new
+    added: '2026-12-31'
+    capability: companies.jobs.new
+    people_data: true
+    domain: jobs
+    scope: any_account
+    method: GET
+    path: /jobs
+    name: "Fresh jobs, added every hour"
+    summary: "Get new jobs first found on or after a day, with descriptions on request and the same filters as the job search, for daily job alerts and to keep a job board or database in sync"
+    input:
+      queryParams:
+        foundAfter: {type: string, required: true, note: "YYYY-MM-DD in UTC, inclusive: the day of your last pull", example: "2026-12-30"}
+        keywords: {type: string, required: false, note: "comma-separated, matched against title and company", example: "nurse"}
+        countries: {type: string, required: false, note: "comma-separated names or two-letter codes", example: "GB"}
+        categories: {type: string, required: false, note: "names from ats-jobs-api.jobs.filters.list", example: "Healthcare & Life Sciences"}
+        workModes: {type: string, required: false, note: "comma-separated: remote, hybrid, onsite, freelance, unspecified", example: "remote"}
+        includeDescription: {type: boolean, required: false, default: false, note: "adds the plain-text description, where the posting has one, at no extra charge", example: true}
+        limit: {type: integer, required: false, default: 100, min: 1, max: 1000, note: "jobs per page, and the most this call can cost", example: 10}
+        cursor: {type: string, required: false, note: "data.nextCursor of the previous page, sent with the same filters"}
+      note: "Accepts every ats-jobs-api.companies.jobs.search filter. Job ids never change: drop the ids you already have from the first day."
+    test_request:
+      queryParams: {foundAfter: "2026-12-30", keywords: "nurse", countries: "GB", limit: 1}
+    price: {value: '1', currency: credit, per: 1, unit: result, note: "One credit per job not already pulled this calendar month; descriptions are included, repeats and empty pages are free. The hold is limit jobs (100 when omitted)."}
+    reserve: {rows: {param: query.limit, default: {value: 100, source: docs}, max: 1000}}
+    settle: {reported: {path: response.data.quota.counted, unit: credit}}
+    miss: {when: {path: response.data.jobs, op: empty}}
+    docs_url: https://ats-jobs-api.bond/docs/keep-in-sync
+
+  - id: ats-jobs-api.jobs.market.stats
+    added: '2026-12-31'
+    capability: jobs.market.stats
+    domain: jobs
+    kind: utility
+    scope: any_account
+    method: GET
+    path: /stats
+    name: "Job market counts"
+    summary: "Count open jobs worldwide by category and subcategory and in the top hiring countries, with totals for companies, remote jobs and jobs posted in the last 7 days"
+    test_request: {queryParams: {}}
+    price: {value: '0', currency: USD, unit: call}
+    docs_url: https://ats-jobs-api.bond/docs/endpoints
+
+  - id: ats-jobs-api.jobs.filters.list
+    added: '2026-12-31'
+    capability: jobs.filters.list
+    domain: jobs
+    kind: utility
+    scope: any_account
+    method: GET
+    path: /categories
+    name: "Job search filter values"
+    summary: "List the job categories, subcategories, experience levels, sources, work modes and employment types the job search accepts"
+    test_request: {queryParams: {}}
+    price: {value: '0', currency: USD, unit: call}
+    docs_url: https://ats-jobs-api.bond/docs/endpoints

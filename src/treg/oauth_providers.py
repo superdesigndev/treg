@@ -3026,6 +3026,33 @@ THEIRSTACK = OAuthProvider(
 )
 
 
+ATS_JOBS_API = OAuthProvider(
+    service="ats-jobs-api",
+    display_name="ATS Jobs API",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="your ATS Jobs API key",
+    token_header="x-api-key",
+    token_format="{secret}",
+    setup_url="https://ats-jobs-api.bond/signin",
+    setup_action_label="Get your ATS Jobs API key",
+    setup_steps=(
+        "Sign in with Google at ats-jobs-api.bond. The free plan gives 500 jobs a month and needs no card.",
+        "Copy your API key from the dashboard.",
+    ),
+    setup_note="Each job counts once a calendar month: reading it again, an empty search, the filter lists and the live counts are free.",
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Jobs data",
+    summary="Search about 3 million open jobs from company career sites and applicant tracking systems (Workday, Greenhouse, Lever, Ashby, SmartRecruiters and more), with descriptions, apply links, posted pay, seniority and remote status.",
+    base_url="https://api.ats-jobs-api.bond/v1",
+    docs_url="https://ats-jobs-api.bond/docs",
+    # free: no company has this name, so no job is returned or counted; a bad key gets 401
+    probe_path="/jobs?company=key%20check&limit=1",
+)
+
+
 JOBSPIPE = OAuthProvider(
     service="jobspipe", display_name="JobsPipe", auth_kind="key",
     token_label="API key", token_placeholder="your JobsPipe API key (jp_live_…)",
@@ -5213,7 +5240,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         DATAFORSEO, SERANKING, MOZ, MAJESTIC, SERPSTAT, EXA, SEARCH1API, TAVILY, OCTEN, LINKUP, PARALLEL, YOU, VALYU, KEENABLE, OLOSTEP, FIRECRAWL, CRAWL4AI, SPIDERCLOUD, PERPLEXITY,
         SCRAPEGRAPHAI, SERPER, SEARCHAPI, BRAVESEARCH, TASTELABS, LITESCRAPE, CLORO, LOCALFALCON,
         # more Enrichment API-key providers
-        LUSHA, CORESIGNAL, DIFFBOT, THECOMPANIESAPI, LEADMAGIC, ENRICHLAYER, FIBER_AI, CRUSTDATA, THEIRSTACK, JOBSPIPE, AVIATO,
+        LUSHA, CORESIGNAL, DIFFBOT, THECOMPANIESAPI, LEADMAGIC, ENRICHLAYER, FIBER_AI, CRUSTDATA, THEIRSTACK, JOBSPIPE, ATS_JOBS_API, AVIATO,
         COMPANYENRICH, FUNDABLE, CORPOAPI, OCEANIO, ADYNTEL, TOMBA, TRESTLEIQ, HLRLOOKUP, FORAGER, PREDICTLEADS, FINDYMAIL, MILLIONPHONES, DESCOVO, DATALEGION, UPCELL, SURFE, ANYMAILFINDER, ENROW, FILTRAT, FILTRAT_FINDER, DROPCONTACT, BRANDDEV, ICYPEAS, LEADSFORGE, MAPSDATA, FIRMABLE,
         INFLUENCERSCLUB, LEEWOU, VILLAGE,
         # Places: intent-scored local search
