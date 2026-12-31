@@ -303,7 +303,7 @@ endpoints:
         "revenue_range[max]": {type: integer, required: false, note: "annual revenue ceiling"}
         page: {type: integer, required: false, note: "1-based; max 500 pages", example: 1}
         per_page: {type: integer, required: false, note: "max 100", example: 1}
-      note: "query-string params on a POST, with arrays in field[]=value form. RETURNS NO EMAILS OR PHONE NUMBERS AT ALL — that is why it is free. Pipe the person ids into apollo.people.enrich to get contact data, which is where the credits go. Result set is capped at 50,000 records"
+      note: "Send query parameters on a POST with arrays in field[]=value form. Search rows show only a masked surname in last_name_obfuscated and omit email addresses and phone numbers. Pass person IDs to apollo.people.enrich for paid contact details. Results are capped at 50,000 records."
     price:
       value: '0'
       currency: USD
