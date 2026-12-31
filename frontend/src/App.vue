@@ -166,6 +166,8 @@ export default { ...controller, components: { ...controller.components, ...dialo
 
     <!-- FIRST-RUN WELCOME: pick your agent → the setup line → a first prompt (the team is already made) -->
     <WelcomeDialog v-if="welcome.on" />
+    <CrustdataDialog v-else-if="crustdataDeal && !firstTeam.busy && !firstTeam.err && !inviteChoice"
+      :key="activeOrgId" />
 
     <!-- CREATE TEAM -->
     <div class="scrim" role="dialog" aria-labelledby="new-team-title" aria-modal="true" v-if="newOrg" v-dialog="() => { newOrg=false }" @click.self="newOrg=false">

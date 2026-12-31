@@ -76,6 +76,18 @@ keep the allowlisted destination in this tab's session storage. A signed-in boot
 after any pending SSO link, without overriding explicit links, invites or payment returns.
 Explicit sign-out clears the destination and goes to `/`.
 
+## Crustdata credits
+
+`/crustdata-deal` opens the dashboard's sign-in dialog with a campaign header and returns here after
+OAuth or SSO. A new team goes through the existing agent picker and setup instructions first. The
+claim dialog replaces the last example step. Returning users see the claim dialog directly.
+
+`TREG_CRUSTDATA_DEAL_URL` sets the external HTTPS purchase destination. It defaults to Crustdata's
+homepage. Only Crustdata can apply a discount or confirm a purchase. Treg's signed-in
+`/crustdata-deal/checkout` stops returning the link at expiry. Connecting a key remains available
+through `POST /connections/token` and uses the current team. A successful check confirms the
+connection, not the purchase. The social card is a frame from the partnership video.
+
 ## Views
 
 | View | URL | Page |

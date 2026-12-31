@@ -32,7 +32,7 @@ export default {
             <p class="sub">Choose your agent for the best setup instructions.</p>
             <treg-agent-picker v-model="welcome.agent" :icon="agentIcon"></treg-agent-picker>
             <div class="wc-foot">
-              <a href="#" class="sub" @click.prevent="welcomeFinish">Skip</a>
+              <a href="#" class="sub" @click.prevent="welcomeFinish">{{crustdataDeal?'Skip to Crustdata':'Skip'}}</a>
               <button class="btn primary" @click="track('onboarding_agent_picked',{agent:welcome.agent}); welcome.step=2">Next →</button>
             </div>
           </template>
@@ -40,7 +40,8 @@ export default {
             <treg-setup-instructions :agent="welcomeAgent" :icon="agentIcon" :command="welcomeSetupCmd" :base="proxy" :team="activeSlugNow || '<team-slug>'" :token="myToken" :show-token="startTokenShow" :copied="startCopied==='wc'" @copy="track('onboarding_setup_copied',{agent:welcome.agent}); copyStart($event,'wc')" @toggle-token="startTokenShow=!startTokenShow" @plugin="track('onboarding_plugin_install_clicked',{agent:welcome.agent})" @connector="track('onboarding_connector_add_clicked',{agent:welcome.agent})"></treg-setup-instructions>
             <div class="wc-foot">
               <a href="#" class="sub" @click.prevent="welcome.step=1">← Back</a>
-              <button class="btn primary" @click="welcome.step=3">Next →</button>
+              <button v-if="crustdataDeal" class="btn primary" @click="welcomeFinish">Continue to Crustdata →</button>
+              <button v-else class="btn primary" @click="welcome.step=3">Next →</button>
             </div>
           </template>
           <template v-else>

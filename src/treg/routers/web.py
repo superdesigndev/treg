@@ -36,7 +36,7 @@ from ..domain.catalog import stats as endpoint_stats
 from .catalog import (_endpoint_observation_reader, _observed_or_empty, _platform_rows,
                       _provider_display, platform_answer,
                       _platforms_payload)
-from ..domain.identity.access import user_from_session
+from ..domain.identity.access import require_member, user_from_session
 from ..domain.identity.promotions import campaign_code
 from .auth_helpers import OAUTH_RETURN_COOKIE, _is_https, _same_origin, _take_oauth_return
 from .signup_cookies import _remember_affiliate_click, _remember_promo, _remember_referral, _take_promo
@@ -3525,6 +3525,45 @@ async def dashboard_asset(name: str):
     return _dashboard_asset(_WEB_DIR / "dashboard" / "assets", name)
 
 
+_CRUSTDATA_END = datetime(2027, 1, 1, 8, tzinfo=timezone.utc)
+
+
+def _crustdata_document(document: str) -> str:
+    base = get_settings().public_url.rstrip("/")
+    image, alt = og_image(base, "/crustdata-deal", "Treg × Crustdata")
+    title = "Treg × Crustdata"
+    description = "Connect your Crustdata account to Treg."
+    if datetime.now(timezone.utc) < _CRUSTDATA_END:
+        title += " · 35% off Crustdata credits"
+        description = "For Treg users through Dec 31, 11:59 pm PT."
+    meta = (
+        f'<title>{title}</title>'
+        f'<meta property="og:title" content="{title}"/>'
+        f'<meta property="og:description" content="{description}"/>'
+        f'<meta property="og:url" content="{_esc_html(base)}/crustdata-deal"/>'
+        f'<meta property="og:image" content="{_esc_html(image)}"/>'
+        f'<meta property="og:image:alt" content="{_esc_html(alt)}"/>'
+        '<meta name="twitter:card" content="summary_large_image"/>'
+        f'<meta name="twitter:image" content="{_esc_html(image)}"/>'
+    )
+    return re.sub(r"<title>.*?</title>", lambda _: meta, document, count=1, flags=re.I | re.S)
+
+
+@app.get("/crustdata-deal/checkout", include_in_schema=False, dependencies=[Depends(require_member)])
+async def crustdata_checkout():
+    # The advertised last minute is Dec 31, 11:59 pm Pacific, inclusive.
+    end = _CRUSTDATA_END
+    now = datetime.now(timezone.utc)
+    url = get_settings().crustdata_deal_url.strip()
+    if not url.startswith("https://") or now >= end:
+        url = ""
+    return JSONResponse(
+        {"url": url, "remaining_ms": max(0, int((end - now).total_seconds() * 1000))},
+        headers={"Cache-Control": "private, no-store"},
+    )
+
+
+@app.get("/crustdata-deal", include_in_schema=False)
 @app.get("/app", include_in_schema=False)
 async def dashboard(
     request: Request, treg_session: str = Cookie(default=""),
@@ -3551,7 +3590,10 @@ async def dashboard(
     index = _dashboard_index()
     if not index.exists():
         raise HTTPException(503, "Dashboard not bundled")
-    resp = HTMLResponse(_dashboard_document(index), headers={"Cache-Control": "private, no-store", "Vary": "Cookie"})
+    document = _dashboard_document(index)
+    if request.url.path == "/crustdata-deal":
+        document = _crustdata_document(document)
+    resp = HTMLResponse(document, headers={"Cache-Control": "private, no-store", "Vary": "Cookie"})
     if owner is not None:
         resp.set_cookie(sess.COOKIE, sess.make_session(owner.id, token_version=owner.token_version),
                         httponly=True, samesite="lax",

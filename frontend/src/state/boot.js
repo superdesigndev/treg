@@ -1,4 +1,4 @@
-import { parseTabHash, recoveryTarget } from './navigation.js'
+import { DEAL_PATH, parseTabHash, recoveryTarget } from './navigation.js'
 import { storageSet, sessionGet, sessionRemove } from './storage.js'
 export default async function boot(){
     const lifecycle = new AbortController();
@@ -106,7 +106,9 @@ export default async function boot(){
         route=this.routeFromPath(stashed); mkRoute=this.mkFromPath(stashed);
         if(route || mkRoute || recoveryTarget(stashed)) history.replaceState(null,'',stashed);
       }
+      this.crustdataDeal=location.pathname===DEAL_PATH;
       this.sessionMode=true; this.me=me.email; this.signupCredit=me.signup_credit||''; this.onboarded=!!me.onboarded; this.icHash=me.intercom_user_hash||''; this.meAvatar=me.avatar_url||null; this.reviewOffers=me.review_offers!==false; this.uploadsOn=!!me.uploads; await this.loadAll(); this.followStripeReturn(stripeReturn); this.analyticsIdentify(); this.initIntercom();
+      if(this.crustdataDeal){ this.go('start',true); this.maybeOnboard(); return; }
       if(welcomeReplay && (this.onboarded || !this.inviteFirstRun)){ this.welcome.replay=true; this.welcome.on=true; }
       // Share-born arrival (/app/skills/x?invite_org=N from the invite email): accept silently and
       // enter that team — the emailed "Sign in & accept" click was the consent. Otherwise the normal
@@ -133,6 +135,7 @@ export default async function boot(){
       else { const hv=this.viewFromHash(); if(hv) this.go(hv, true);
         else { this.go('start', true); history.replaceState({view:'start'},'','/app#start'); } }  // no deep link → Getting started is the default landing
       return; }  // GitHub/email session
+    this.crustdataDeal=location.pathname===DEAL_PATH;
     if(this.token){ await this.loadAll(); this.followStripeReturn(stripeReturn); this.initIntercom();  // token mode: no email/hash → anonymous visitor chat
       // A token holder on a /catalog URL is a member, not a public visitor: same treatment as the
       // session branch. Without this the route falls through to viewFromHash() — which is null for
@@ -140,6 +143,7 @@ export default async function boot(){
       if(catRoute){ this.publicCatalog=catRoute.view==='find';
         this.openCatalogRoute(catRoute);
         return; }
+      if(this.crustdataDeal){ this.go('start',true); return; }
       const pfTok=this.platformFromHash();
       if(runRoute){ this.openRun(runRoute, true); return; }
       if(mkRoute) this.openProvider(mkRoute, true); else if(pfTok) this.openPlatform(pfTok, true); else if(route) this.openDetail(route.kind, route.name, true);
@@ -158,7 +162,7 @@ export default async function boot(){
       // renders blank in an incognito window.
       if(catRoute.view==='find'){ this.view='find'; this.loadPlatforms(); } else if(catRoute.slug) this.openPlatform(catRoute.slug, true); else { this.view='catalog'; this.loadConnections(); }
       return; }
-    if(!recovery && !inv && !linkOrg && !route && !qs.get('invite_expired') && !ref && !oauthSignin){ location.replace('/'); return; }  // logged-out plain visit → the marketing landing owns the front door. `ref` is a use-case page's CTA (/app?ref=p1), so keep that attribution while opening sign-in in place.
+    if(!this.crustdataDeal && !recovery && !inv && !linkOrg && !route && !qs.get('invite_expired') && !ref && !oauthSignin){ location.replace('/'); return; }  // logged-out plain visit → the marketing landing owns the front door. `ref` is a use-case page's CTA (/app?ref=p1), so keep that attribution while opening sign-in in place.
     if(route){ this.shareGate=route; this.demo.signin=true; }  // shared link while logged out: the focused gate (no tour); after sign-in the boot lands on it (email verify reloads in place; OAuth restores via the treg-next stash)
     else this.demo.signin=true;  // OAuth returns, use-case CTA arrivals (?ref=) and every other logged-out flow open sign-in
     if(inv){ this.invitePrefill=inv; this.emailInput=inv; this.emailStage=false; this.demo.signin=true; }  // legacy code link while logged out: prefill + open sign-in; the invite auto-accepts after login (maybeOnboard)

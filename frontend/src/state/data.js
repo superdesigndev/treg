@@ -20,7 +20,7 @@ export default function data(){
       // unauthenticated, so the same catalog views render for a signed-out visitor - that is
       // what makes the catalog indexable without maintaining a second copy of the UI. Everything
       // that needs a session (org switcher, vault, activity, team, try-it) is hidden on `authed`.
-      publicCatalog:false, oauthSignin:false,
+      publicCatalog:false, oauthSignin:false, crustdataDeal:false,
       cfg, tokenInput:'', busy:false, loginErr:'', addOrg:false, orgMenu:false, orgMenuStyle:null,
       emailInput:'', codeInput:'', emailStage:false, devCode:'', resending:false, resendWait:0, resendTimer:0, resendNote:'', pendingInvites:[], invitePrefill:'', inviteChoice:false, inviteBusy:false,
       inviteSel:{}, inviteLinkOrg:null, inviteErr:'',  // multi-select accept: checked ids, the org_id the clicked email link was for, partial-failure note

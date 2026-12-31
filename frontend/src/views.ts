@@ -75,6 +75,7 @@ export const pages = {
 type View = keyof typeof pages
 
 export const dialogs = {
+  CrustdataDialog: lazy(() => import('./dialogs/CrustdataDialog.vue')),
   FishVoiceDialog: lazy(() => import('./dialogs/FishVoiceDialog.vue')),
   SandboxDialog: lazy(() => import('./dialogs/SandboxDialog.vue')),
   ConnectTokenDialog: lazy(() => import('./dialogs/ConnectTokenDialog.vue')),
