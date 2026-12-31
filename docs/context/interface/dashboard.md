@@ -86,8 +86,9 @@ Until the end of Dec 31, 2026 Pacific time, a bottom-right toast opens the same 
 place on the signed-in dashboard. Opening the dialog hides the toast for the tab session.
 Dismissing the toast hides it in that browser for the campaign. The direct link still works.
 
-`TREG_CRUSTDATA_DEAL_URL` sets the external HTTPS purchase destination. It defaults to Crustdata's
-homepage. Only Crustdata can apply a discount or confirm a purchase. Treg's signed-in
+The purchase button opens Crustdata's partner offer with Treg's campaign parameters.
+`TREG_CRUSTDATA_DEAL_URL` overrides that HTTPS destination. Set it to an empty string to disable
+checkout. Only Crustdata can apply a discount or confirm a purchase. Treg's signed-in
 `/crustdata-deal/checkout` stops returning the link at expiry. Connecting a key remains available
 through `POST /connections/token` and uses the current team. A successful check confirms the
 connection, not the purchase. The social card is a frame from the partnership video.

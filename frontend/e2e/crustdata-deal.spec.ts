@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test'
 import { fitsWidth, json, signIn } from './helpers'
 
-const checkout = 'https://app.crustdata.com/test-checkout'
+const checkout = 'https://crustdata.com/offer?utm_source=treg&utm_medium=partner&utm_campaign=treg_eoy_2026'
 const path = '/crustdata-deal'
 const offer = { url: checkout, remaining_ms: 3600000 }
 
@@ -52,11 +52,11 @@ test('an email signup goes through agent setup, team key verification and prompt
 test('a member lands directly on the offer on a phone, including after OAuth', async ({page}) => {
   await signIn(page,'offer-existing')
   await page.setViewportSize({width:375,height:690})
-  await page.route(path+'/checkout', r => r.fulfill(json({...offer, url:'https://crustdata.com/'})))
+  await page.route(path+'/checkout', r => r.fulfill(json(offer)))
   await page.goto(path)
   const dialog = page.getByRole('dialog', {name:'Crustdata credits'})
-  const link = dialog.getByRole('link',{name:/Open Crustdata/})
-  await expect(link).toHaveAttribute('href','https://crustdata.com/')
+  const link = dialog.getByRole('link',{name:/Buy Crustdata credits/})
+  await expect(link).toHaveAttribute('href',checkout)
   await expect(link).toHaveAttribute('target','_blank')
   expect(await fitsWidth(page)).toBe(true)
   await page.keyboard.press('Escape')

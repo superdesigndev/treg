@@ -639,7 +639,9 @@ class Settings(BaseSettings):
     # The signup gift, in micro-USD (1e-6 USD): $1 buys ~1,600 catalog calls, enough for an agent to
     # get real work done before it ever sees a payment form. Granted once per verified user, when creating an eligible team.
     promo_grant_micro: int = 1_000_000
-    crustdata_deal_url: str = "https://crustdata.com/"
+    crustdata_deal_url: str = (
+        "https://crustdata.com/offer?utm_source=treg&utm_medium=partner&utm_campaign=treg_eoy_2026"
+    )
     # Upstream HTTP timeout for a relayed call (the shared httpx client). Also the base of the hold
     # reaper's cutoff: a hold older than call_timeout_s + hold_grace_s belongs to a call that can no
     # longer be settling, so the reaper returns it (see money.reap_stale_holds).

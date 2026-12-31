@@ -119,7 +119,7 @@ async function connect() {
           <h3>Buy credits on Crustdata</h3>
           <p>Choose any amount. Confirm the 35% discount before you pay, then return here.</p>
           <a v-if="checkout" class="purchase" :href="checkout" target="_blank" rel="noopener noreferrer"
-             @click="Date.now() >= deadline! && $event.preventDefault()">{{ checkout === 'https://crustdata.com/' ? 'Open Crustdata' : 'Buy Crustdata credits' }} ↗</a>
+             @click="Date.now() >= deadline! && $event.preventDefault()">Buy Crustdata credits ↗</a>
           <template v-else>
             <button class="purchase" disabled>Buy Crustdata credits ↗</button>
             <p role="status">The checkout link isn’t available yet.</p>

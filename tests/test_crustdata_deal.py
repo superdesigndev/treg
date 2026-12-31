@@ -1,7 +1,7 @@
 from datetime import datetime, timezone
 from unittest.mock import patch
 
-from treg.config import get_settings
+from treg.config import Settings, get_settings
 
 
 async def test_only_signed_in_visitors_see_the_purchase_link(clients, monkeypatch):
@@ -22,7 +22,8 @@ async def test_only_signed_in_visitors_see_the_purchase_link(clients, monkeypatc
 
 
 async def test_checkout_stops_after_the_last_pacific_minute(clients, monkeypatch):
-    url = "https://app.crustdata.com/test-checkout"
+    url = Settings.model_fields["crustdata_deal_url"].default
+    assert url == "https://crustdata.com/offer?utm_source=treg&utm_medium=partner&utm_campaign=treg_eoy_2026"
     path = "/crustdata-deal/checkout"
     with patch("treg.routers.web.datetime", wraps=datetime) as clock:
         clock.now.return_value = datetime(2027, 1, 1, 7, 59, 59, tzinfo=timezone.utc)
