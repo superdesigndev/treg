@@ -171,7 +171,7 @@ pick treg, Authenticate), then stop.
 | `balance` | the team's prepaid balance and money held for calls in progress |
 | `my_tools` | list your own tools registered by your team |
 | `resources_list` | list persistent provider resources your team created through treg |
-| `catalog_request` | record a request when the catalog has nothing for the task (free) |
+| `catalog_request` | record a request when the catalog has nothing for the task (free), **once the user agrees** |
 | `feedback` | send a problem report or suggestion to treg **only when the user asks** |
 | `review` | rate the usefulness of a call's result **only when the user asks** |
 | `mark` | flag correct or incorrect results **only when the user asks** |
@@ -255,7 +255,7 @@ provider call, run `catalog_get` with `endpoint_id: "treg.web.search"`.
 | `balance` | check the team's prepaid balance and holds |
 | `my_tools` | list your own tools registered by your team |
 | `resources_list` | list durable provider resources your team created, such as voices |
-| `catalog_request` | request a tool when the catalog has no match |
+| `catalog_request` | request a tool the catalog lacks, **once the user agrees** |
 | `feedback` | send a problem report or suggestion to treg **only when the user asks** |
 | `review` | rate the usefulness of a call result **only when the user asks** |
 | `mark` | flag an outcome on a call **only when the user asks** |
@@ -264,8 +264,8 @@ provider call, run `catalog_get` with `endpoint_id: "treg.web.search"`.
 
 1. Search by job in plain words with `catalog_search`. Read `verdict` and `results`. `strong`
    means the returned tools can do the job. `closest` means inspect the candidates for gaps with
-   `catalog_get`. On `none`, file a one-line `catalog_request` (and check any `matches` in its
-   reply) before telling the human.
+   `catalog_get`. On `none`, tell the human and offer to file a one-line `catalog_request`
+   (check any `matches` in its reply).
 2. Prefer a routed `treg.<capability>` tool when it fits. Common examples are `treg.web.search`,
    `treg.web.extract`, `treg.google.serp.organic`, `treg.google.serp.maps`, `treg.people.email.find`
    and `treg.people.email.verify`. Pick a specific provider when you need its inputs or options.

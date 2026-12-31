@@ -67,10 +67,11 @@ async def get_team(session, org_id: int) -> Org:
 
 
 async def add_later_team_tables(session) -> None:
-    """The team tables newer than this schema, which today's team deletion also clears."""
+    """The team tables and user column newer than this schema, which today's models read and write."""
     connection = await session.connection()
     for model in (EndpointRefusalHour, TeamConfigVersion):
         await connection.run_sync(model.__table__.create)
+    await connection.exec_driver_sql('ALTER TABLE "user" ADD COLUMN review_offers_off_at TIMESTAMP')
 
 
 async def add_later_call_columns() -> None:
@@ -982,7 +983,8 @@ async def test_the_swap_is_refused_while_the_api_pool_goes_through_a_pooler(befo
 async def test_the_swap_finishes_while_readers_never_pause(before_swap):
     """Readers run back-to-back transactions of up to 0.3 s on `callrecord`. Each poll for quiet
     must see the sessions as they are now (the activity snapshot is cleared), so the swap finds
-    its moment instead of waiting out its window."""
+    its moment instead of waiting out its window. Two readers: the lock needs all of them to let go
+    within `_LOCK_TRY`, and with four that alone took over a minute in about 1 run of 200."""
     stop = asyncio.Event()
 
     async def reader(seed: int):
@@ -993,7 +995,7 @@ async def test_the_swap_finishes_while_readers_never_pause(before_swap):
                 await connection.execute(text(f"SELECT pg_sleep({rng.uniform(0, 0.3):.3f})"))
                 await connection.commit()
 
-    readers = [asyncio.create_task(reader(seed)) for seed in (1, 2, 3, 4)]
+    readers = [asyncio.create_task(reader(seed)) for seed in (1, 2)]
     await asyncio.sleep(0.5)
     started = time.monotonic()
     try:

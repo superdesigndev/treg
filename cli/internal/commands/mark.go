@@ -19,7 +19,7 @@ var (
 	markField    = regexp.MustCompile(`^[A-Za-z0-9_.\[\]-]{1,120}$`)
 )
 
-const markDescription = "Mark what you found wrong, or confirmed right, in a call's result once you know: " +
+const markDescription = "Mark which rows of a call's result were wrong or right, only when the user asks you to: " +
 	"an email bounced, another source disagreed, or the user corrected it. Each item is " +
 	"[INDEX][/FIELD]:VERDICT, INDEX the 0-based row; a bare VERDICT is the whole result. Say how you know " +
 	"with --basis. Rows you did not mark carry no conclusion. Marks are private and never change charges. " +

@@ -80,7 +80,8 @@ sources:
   - src/treg/alembic/versions/0172_endpoint_refusals.py
   - src/treg/alembic/versions/0176_team_config_version.py
   - src/treg/alembic/versions/0177_call_object_pending.py
-  - src/treg/alembic/versions/0178_callrecord_request_text.py
+  - src/treg/alembic/versions/0178_review_offers_off.py
+  - src/treg/alembic/versions/0179_callrecord_request_text.py
   - tests/test_callrecord_request_text.py
   - src/treg/infra/team_config_version.py
   - src/treg/application/call_record_partitions.py
@@ -191,6 +192,7 @@ Single writers (AGENTS.md lists the money, audit and showcase ones):
 | `Feedback` | `domain.feedback` inserts, `application.feedback` commits ([feedback](feedback.md)) |
 | `FeedbackHandling`, `FeedbackHandlingEvent` | the private admin service only |
 | `Referral`, `ReferralAffiliateEvent` | `domain/referrals.py`; its money goes through `ledger.grant` |
+| `User.review_offers_off_at` | `application/review_offers.py` ([feedback](feedback.md)) |
 | `LifecycleEmail`, `User.lifecycle_email_off_at` | `application/lifecycle_email.py` ([lifecycle email](lifecycle-email.md)) |
 
 Rollups and analytics tables are optional read models: they never determine a money transaction.
@@ -1226,11 +1228,12 @@ For `unknown_argument`, `unknown_arguments` holds up to
 ten undeclared top-level names in sorted input order, each capped at 64 printable ASCII characters.
 It is null for other refusals or when no name survives filtering. Values and nested keys are omitted.
 
-`mcp_call_recovery_shown` records fresh treg 400 guidance on `call`. It names the `tool`, receipt's `call_ref` when available, catalog `endpoint_id`,
-`provider`, `capability` and `error_code` (`catalog_parameter_invalid` or `method_mismatch`).
+`mcp_call_recovery_shown` records fresh treg 400 and routed 422 guidance on `call`. It names the
+`tool`, receipt's `call_ref` when available, catalog `endpoint_id`, `provider`, `capability` and
+`error_code` (`catalog_parameter_invalid`, `method_mismatch` or a recognized routed `detail.error`).
 `rule` is a fixed classification of the refusal, with `other` for unrecognized rules.
 `slot_kind` is `url`, `body`, `headers`, `query_only` or `other`. `has_call_template` and `has_reason`
-indicate whether recovery supplied a template and prepended a specific parameter reason.
+indicate whether recovery supplied a template and explained the refusal.
 The event omits parameter names and values, error text, templates and bodies.
 
 Sponsored calls report `funding=sponsored` on `tool_called`,

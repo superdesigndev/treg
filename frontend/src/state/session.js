@@ -21,6 +21,9 @@ async api(path, opts={}){
 reportApi(path){ return withReportRetry(() => this.api(path)); },
 save(){ storageSet(LS, JSON.stringify(this.cfg)); },
 connected(slug){ return this.sessionMode || !!this.cfg.orgs[slug]; },
+async toggleReviewOffers(){
+      try{ this.reviewOffers=(await this.api('/me/review-offers',{method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify({enabled:!this.reviewOffers})})).review_offers; }
+      catch(e){ this.err='Review offers were not changed: '+(e.detail||e.status); } },
 toggleTheme(){ this.theme=this.theme==='dark'?'light':'dark'; document.documentElement.dataset.theme=this.theme; storageSet('treg-theme',this.theme); },
 _stashNext(){
       const path=location.pathname;
@@ -106,7 +109,7 @@ async loadAll(){ const live=this.ticket('all', false); this.err=''; this.loading
         const invites=this.sessionMode ? this.api('/invites/mine').catch(()=>[]) : null;
         const orgs=await this.api('/orgs'); if(!live()) return;
         this.myOrgs=orgs;
-        if(!this.sessionMode && !this.me){ const who=await this.api('/auth/me').catch(()=>null); if(!live()) return; if(who){ this.me=who.email; this.signupCredit=who.signup_credit||''; this.meAvatar=who.avatar_url||null; this.uploadsOn=!!who.uploads; } }  // token mode: learn our own email (isPersonal / join-by-code)
+        if(!this.sessionMode && !this.me){ const who=await this.api('/auth/me').catch(()=>null); if(!live()) return; if(who){ this.me=who.email; this.signupCredit=who.signup_credit||''; this.meAvatar=who.avatar_url||null; this.reviewOffers=who.review_offers!==false; this.uploadsOn=!!who.uploads; } }  // token mode: learn our own email (isPersonal / join-by-code)
         if(this.sessionMode && (!this.activeSlug || !this.myOrgs.some(o=>o.slug===this.activeSlug)) && this.myOrgs.length){
           // Land on the org that actually has tools (most first). Tie / all-empty -> prefer a TEAM over
           // the personal org.

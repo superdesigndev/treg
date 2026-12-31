@@ -158,6 +158,10 @@ Rows needing a team label, caller email, headers, or omitted path/body parameter
 preserved, and the caller decides whether to retry. A `route_max_cost` refusal recommends the same
 ceiling control as `catalog_get` and suggests narrowing filters or result count when supported.
 
+For a fresh routed 422, team `call` uses the structured `detail.error` to explain which inputs,
+paging keys or routing headers to change. Only identity and parameter corrections can include
+an example template. An existing refusal hint takes precedence.
+
 When an endpoint id misses, `call` and `catalog_get` suggest nearby available catalog ids
 when possible and point to `catalog_search`. If the provider is paused, `catalog_get` names an available routed
 endpoint or another visible provider for the same capability when one exists.
@@ -463,8 +467,8 @@ database or HTTP requests ([episode join](data-model.md#product-analytics-writer
 The call tools also queue `mcp_call_refused` for scope, argument and other preflight refusals,
 including failures of the main service's forward. For an undeclared argument, `_UnknownCallArguments`
 reports only bounded, identifier-shaped top-level names in `unknown_arguments`. Unknown endpoint
-IDs contribute only structural counts and flags. Fresh treg 400 parameter or
-method guidance queues `mcp_call_recovery_shown` with the call reference and fixed classifications.
+IDs contribute only structural counts and flags. Fresh treg guidance for 400 parameter or
+method errors and routed 422 errors queues `mcp_call_recovery_shown` with the call reference and fixed classifications.
 A refusal from the sponsored call itself
 belongs to that service's `tool_called` event. See [analytics fields](data-model.md#product-analytics-writer-analyticspy).
 For responses carrying an invitation header, `mcp_hint_rendered` measures whether the MCP result

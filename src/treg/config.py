@@ -307,6 +307,9 @@ class Settings(BaseSettings):
     review_target_window_days: int = Field(default=14, ge=1)
     review_target_team_cap: int = Field(default=10, ge=1)
     review_target_new_team_rate: float = Field(default=0, ge=0, le=1)
+    # Days between two review offers to one person (application/review_offers.py), one entry per
+    # offer they left unanswered; past the last, no more offers. Empty = no per-person limit.
+    review_offer_gap_days: tuple[int, ...] = (1, 7, 30)
     # A second hourly budget a team's invitations draw on only once `review_budget_per_hour` is
     # spent, and only for a boosted call (`review_targets.boosted`: an endpoint short of its target,
     # or a team new to it). 0 = off.
@@ -2040,6 +2043,10 @@ class Settings(BaseSettings):
         return frozenset(p.strip().lower() for p in self.oauth_billed_providers.split(",") if p.strip())
 
     @property
+    def otp_retry_first_domains_set(self) -> frozenset[str]:
+        return frozenset(d.strip().lower() for d in self.otp_retry_first_domains.split(",") if d.strip())
+
+    @property
     def end_user_paused_set(self) -> frozenset[str]:
         return frozenset(p.strip().lower() for p in self.end_user_paused_providers.split(",") if p.strip())
 
@@ -2093,6 +2100,9 @@ class Settings(BaseSettings):
     # key is read only with a From; empty = `resend_api_key`, which must be allowed that domain.
     otp_retry_from: str = ""
     otp_retry_resend_api_key: str = ""
+    # Comma-separated recipient domains, matched exactly, whose first code also goes from
+    # `otp_retry_from`. Empty = only a retry does.
+    otp_retry_first_domains: str = ""
     # The owner email of `treg-worker billing autotopup-blocked` (application/autotopup_notice.py):
     # its own From, Reply-To and Resend key. An empty From sends no such email. Resend refuses a key
     # for a domain it is not allowed to send from, so a From outside treg.to needs its own key; the

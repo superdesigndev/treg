@@ -1,7 +1,7 @@
 """callrecord.request_text: what a call asked, on its own row
 
-Revision ID: 0178
-Revises: 0177
+Revision ID: 0179
+Revises: 0178
 Create Date: 2026-12-30
 
 One nullable text column with no default: a catalog-only ALTER, no table rewrite. Nothing writes it
@@ -27,8 +27,8 @@ from collections.abc import Sequence
 import sqlalchemy as sa
 from alembic import op
 
-revision: str = "0178"
-down_revision: str | Sequence[str] | None = "0177"
+revision: str = "0179"
+down_revision: str | Sequence[str] | None = "0178"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

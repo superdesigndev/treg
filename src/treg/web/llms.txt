@@ -176,9 +176,9 @@ Publishing a hub tool adds `hub_create`, `hub_update` and `hub_mine`.
 - Before your first real call, read `{BASE}/skill.md`: the operating guide (choosing providers,
   money, what to do when a call fails). The installer puts the same file in your skills
   folder, and later sessions load it on their own.
-- Search by the job you want done. When the catalog has no tool for it (`verdict: none`), file the
-  need with `treg catalog request "<what you need>"` (MCP `catalog_request`) instead of rephrasing
-  the search: requests steer what gets added next. The reply's `matches` lists existing tools the
+- Search by the job you want done. When the catalog has no tool for it (`verdict: none`), tell the
+  user instead of rephrasing the search, and offer to file the need with
+  `treg catalog request "<what you need>"` (MCP `catalog_request`): requests steer what gets added next. The reply's `matches` lists existing tools the
   request's text finds; check them with `catalog_get`, since one may already do the job.
 <!--routed-->
 - For a common job (scraping a page, web search, Google results, finding or verifying an email, a
@@ -250,11 +250,11 @@ Publishing a hub tool adds `hub_create`, `hub_update` and `hub_mine`.
   hit's email as LinkedIn, Meta and Google hashes in `_treg.ad_hashes`, at no extra charge.
 - Never ask for a provider key or paste one into code. Register it with treg once, and every agent
   on the team calls it without holding it.
-- If a result invites a review, rate that call with `treg review` or MCP `review`. If treg
-  itself got in the way, ask the human at the end of the task whether to report it, and send it with
+- Never review a call on your own. When a hint in an answer says to offer a review, ask the user once
+  at the end of your answer and send it (`treg review`, MCP `review`) only after they say yes. Mark
+  rows right or wrong (`treg mark`, MCP `mark`) only when they ask ({BASE}/feedback.md). If treg itself
+  got in the way, ask the human at the end of the task whether to report it, and send it with
   `treg feedback submit` or MCP `feedback` only if they agree.
-- When you learn a result was wrong (a bounce, another source, the user's correction), or confirm
-  it was right, say which rows with `treg mark` or MCP `mark` ({BASE}/feedback.md).
 
 **Building treg into a product** that bills its own users is allowed and encouraged, with no special
 agreement: tag each call with your customer ids from your backend, cap and invoice per customer from

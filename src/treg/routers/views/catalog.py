@@ -294,13 +294,13 @@ def _search_tools(body: dict, *, query: str, days: int | None, sort: str, connec
                  "   # every tool, at its listed price"] if query.strip() or why else [])
     if body.get("verdict") == "none":
         return (view | {"total": 0, "results": [], "note": f"the catalog has no tool for \"{query}\""},
-                [f"treg catalog request \"{query}\"   # requests steer what gets added next"])
+                [f"treg catalog request \"{query}\"   # file it if the user agrees"])
     if not rows:
         near = [{"id": n["endpoint_id"], "matches": ", ".join(n["matches"]), "missing": ", ".join(n["missing"])}
                 for n in (body.get("near") or [])[:3]]
         return (view | {"total": 0, "results": [], "almost": toon.table(near, ("id", "matches", "missing")) or None},
                 ["treg catalog search \"<other task words>\"",
-                 f"treg catalog request \"{query}\"   # requests steer what gets added next"])
+                 f"treg catalog request \"{query}\"   # file it if the user agrees"])
     held = connected()
     own_key = any(e["provider"] in held for e in rows)
     fields = ("id", "job", "price") + (("added",) if added else ()) + (("own_key",) if own_key else ()) + ("name",)

@@ -1260,6 +1260,12 @@ def test_the_pro_note_names_each_capability_s_ask():
     company = call_variant.route_note("pro", "companies.enrich", verifies=[None], hops=[None], inputs=["domain"])
     assert company == ("Treg Router Pro: the most complete, correct company profile for domain inputs. Use it "
                        "when the profile feeds account research, scoring or a decision."), company
+    jobs = call_variant.route_note("pro", "companies.jobs.search", verifies=[None], hops=[None], inputs=["title"])
+    assert jobs == ("Treg Router Pro: better job matches for title inputs. Use it when you will act on the list "
+                    "and a wrong job costs more than the call."), jobs
+    assert call_variant.route_note("flash", "companies.jobs.search", verifies=[None], hops=[None], inputs=["title"]) == (
+        "Treg Router Flash: the same lookup tuned for price, with cheaper providers asked first. Use it for bulk or "
+        "exploratory lookups where price matters more than better job matches.")
     other = call_variant.route_note("pro", "jobs.search", verifies=[None], hops=[None], inputs=["query"])
     assert other.startswith("Treg Router Pro: the best answer for query inputs."), other
     # Flash, beside a Pro default, says what it leaves out, from what the Pro rules add.
@@ -1358,6 +1364,9 @@ def test_a_free_page_says_nothing_of_routes():
 @pytest.mark.parametrize(("capability", "facts", "pro", "flash"), [
     ("companies.enrich", {"verifies": [None], "inputs": ["domain"]},
      "the most complete, correct company profile for domain inputs; accounts you will score or act on",
+     "cheaper providers first"),
+    ("companies.jobs.search", {"verifies": [None], "inputs": ["title"]},
+     "better job matches for title inputs; lists you will act on",
      "cheaper providers first"),
     ("jobs.search", {"verifies": [None], "inputs": [None]}, "the best answer on some inputs; when it must be right",
      "cheaper providers first"),

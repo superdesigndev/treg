@@ -6,6 +6,7 @@ import asyncio
 import ipaddress
 import logging
 import socket
+from collections.abc import Iterable
 from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass
 from urllib.parse import urlsplit
@@ -23,6 +24,21 @@ def _is_public_ip(ip: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
     return ip.is_global and not ip.is_multicast and not ip.is_reserved
 
 
+def callable_url(url: str, params: Iterable[tuple[str, str]] = ()) -> httpx.URL:
+    """`url` with `params` added, as the HTTP client will use it, or `httpx.InvalidURL`. httpx decodes
+    the host and opens the port only when it sends, so a bad one is found here instead."""
+    try:
+        parsed = httpx.URL(url)
+        for k, v in params:
+            parsed = parsed.copy_add_param(k, v)
+        parsed.host  # noqa: B018 - decoding it is the check
+    except UnicodeError as exc:
+        raise httpx.InvalidURL(f"Invalid hostname or character: {exc}") from None
+    if parsed.port is not None and not 0 <= parsed.port <= 65535:
+        raise httpx.InvalidURL("Invalid port: outside 0-65535")
+    return parsed
+
+
 def safe_webhook_url(url: str | None, *, fold_trailing_dot: bool = True) -> bool:
     """Allow only globally routable unicast addresses for HTTP(S) webhook targets.
 
@@ -36,6 +52,10 @@ def safe_webhook_url(url: str | None, *, fold_trailing_dot: bool = True) -> bool
     except ValueError:
         return False
     if u.scheme not in ("http", "https") or not u.hostname:
+        return False
+    try:
+        callable_url(url)  # the client that will call it reads some hosts more strictly than urlsplit
+    except httpx.InvalidURL:
         return False
     host = u.hostname.lower()
     if fold_trailing_dot:
