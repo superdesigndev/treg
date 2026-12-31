@@ -76,7 +76,8 @@ async def test_an_erasure_and_an_audit_batch_with_the_calls_task(clients, team, 
     await while_erasing(team, monkeypatch, other)
     assert written == [(2, True)]
     async with session_maker() as db:
-        assert (await db.execute(select(CallRecord.call_ref).where(CallRecord.tool_name == "x"))).scalars().all() == [A, B]
+        assert (await db.execute(select(CallRecord.call_ref).where(CallRecord.tool_name == "x")
+                                 .order_by(CallRecord.call_ref))).scalars().all() == [A, B]
         assert "someone" not in str((await db.execute(select(AsyncTaskRecord.settlement_basis))).scalar_one())
 
 
