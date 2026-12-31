@@ -49,8 +49,10 @@ export default {
  watch:{
     // Dialog focus (in on open, trapped, back to the trigger on close) and Escape: v-dialog (dialogs/dialog.ts)
     'welcome.agent'(v){ storageSet('treg-agent', v); },  // see _restoreAgent
+    view:{ flush:'sync', handler(){ if(this.epTry) this.closeEpTry(); } },
     credentialScope:{ flush:'sync', handler(scope, previous){
       if(scope.every((value,i)=>value===previous[i])) return;
+      if(this.epTry) this.closeEpTry();
       this.resetOrgCredentials(previous[0]);
       this.resetRenameForm();
       this.resumeCredentialIssue();

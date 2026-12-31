@@ -10,6 +10,7 @@ from sqlalchemy import case, func, literal_column
 from sqlalchemy.orm import load_only
 from sqlmodel import select
 
+from ..config import get_settings
 from ..infra.db import read_session_maker
 from ..models import CallRecord, Org
 from . import old_calls
@@ -41,6 +42,13 @@ async def _ours(scope: Scope, line: datetime, limit: int, *, by_time: bool) -> l
             select(CallRecord).options(load_only(*(getattr(CallRecord, c) for c in COLUMNS)))
             .where(CallRecord.created_at >= since, *old)
             .order_by(*order).limit(limit))).scalars())
+
+
+async def _requests(calls: list[CallRecord]) -> dict[int, str | None]:
+    async with read_session_maker() as db:
+        rows = await db.execute(select(CallRecord.id, CallRecord.request_text).where(
+            CallRecord.id.in_([call.id for call in calls]), CallRecord.created_at.in_([call.created_at for call in calls])))
+        return {call_id: asked for call_id, asked in rows}
 
 
 async def check(*, orgs: list[int], teams: int, limit: int) -> dict:
@@ -75,8 +83,12 @@ async def check(*, orgs: list[int], teams: int, limit: int) -> dict:
             compare(by_id, await old_calls.newest_by_id(scope, line, limit=limit))
             compare(await _ours(scope, line, limit, by_time=True),
                     await old_calls.newest_by_time(scope, line, limit=limit))
+            asked = await _requests(by_id[:_SINGLE_CALLS]) if get_settings().old_calls_request_text else {}
             for call in by_id[:_SINGLE_CALLS]:
-                compare([call], [c for c in [await old_calls.by_id(scope, line, call.id)] if c])
+                there = await old_calls.by_id(scope, line, call.id, request_text=True)
+                compare([call], [there] if there else [])
+                if there and call.id in asked and asked[call.id] != there.request_text:
+                    fields["request_text"] += 1
                 # Several rows can share a reference: that one of them is found is all there is to compare.
                 if call.call_ref and await old_calls.by_ref(scope, line, call.call_ref) is None:
                     out["missing"] += 1

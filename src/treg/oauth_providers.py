@@ -181,6 +181,7 @@ class OAuthProvider:
     client_id_param: str = "client_id"  # TikTok: "client_key"
     scope_separator: str = " "  # TikTok: ","
     consent_only_scopes: tuple[str, ...] = ()
+    unreported_scopes: tuple[str, ...] = ()
     # Meta hands back a ~1-2 HOUR user token from the authorization-code exchange and never issues
     # a refresh_token. Left alone, every Meta connection would be dead before the user finished
     # reading the success page. A second call — grant_type=fb_exchange_token — swaps it for a
@@ -498,7 +499,7 @@ class OAuthProvider:
         Providers do not backfill scopes onto an issued grant, so adding a capability later means
         re-consenting. Comparing what was granted against what each capability needs is how we know
         to prompt for that instead of letting the call fail with an opaque 403."""
-        have = set(granted)
+        have = set(granted).union(self.unreported_scopes)
         return [cap for cap, needed in sorted(self.scopes.items()) if set(needed) <= have]
 
     def scopes_for(self, capability: str) -> list[str]:
@@ -910,6 +911,8 @@ X = OAuthProvider(
     display_name="X (Twitter)",
     auth_uri="https://x.com/i/oauth2/authorize",
     token_uri="https://api.x.com/2/oauth2/token",
+    # X can omit media.write from the token response even when media uploads succeed.
+    unreported_scopes=("media.write",),
     # offline.access is what makes the credential auto-refreshable; without it every connection
     # becomes a manual-reconnect chore in ~2 hours.
     default_capability_name="write",
@@ -2640,6 +2643,35 @@ VIRLOAI = OAuthProvider(
     docs_url="https://dev.virlo.ai/docs",
     # Free: 200 with the balance for a good key; 401 invalid_api_key or missing_api_key otherwise.
     probe_path="/account/balance",
+)
+
+
+UNLIMITEDSCRAPERS = OAuthProvider(
+    service="unlimitedscrapers",
+    display_name="Unlimited Scrapers",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="usk_...",
+    token_header="x-api-key",
+    token_format="{secret}",
+    setup_url="https://unlimitedscrapers.com/login?next=/dashboard/keys",
+    setup_action_label="Get your Unlimited Scrapers API key",
+    setup_steps=(
+        "Sign in to unlimitedscrapers.com by email and open Dashboard, then Keys.",
+        "Create a key and copy it.",
+    ),
+    setup_note=("Calls are paid from a prepaid USD wallet; the key check is free. A missing, private "
+                "or empty target is charged like any other answer."),
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Social media",
+    summary=("Read public TikTok data: profiles, videos, followers, comments and replies, sounds, "
+             "hashtags, and video, user, hashtag and keyword search."),
+    base_url="https://api.unlimitedscrapers.com/v1",
+    docs_url="https://unlimitedscrapers.com/docs",
+    # Free, even at a zero balance: 200 with the wallet balance for a good key; 401 invalid_api_key otherwise.
+    probe_path="/usage?days=1",
 )
 
 
@@ -5213,7 +5245,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         REPLICATE,
         REAPI, PIAPI, GOOGLE_AI, TINYFISH,
         TIKHUB, GETXAPI, BRIGHTDATA, SEMRUSH, JUSTONEAPI, EVERYINFRA,
-        SCRAPECREATORS, VIRLOAI,
+        SCRAPECREATORS, VIRLOAI, UNLIMITEDSCRAPERS,
         # SEO API-key providers
         DATAFORSEO, SERANKING, MOZ, MAJESTIC, SERPSTAT, EXA, SEARCH1API, TAVILY, OCTEN, LINKUP, PARALLEL, YOU, VALYU, KEENABLE, OLOSTEP, FIRECRAWL, CRAWL4AI, SPIDERCLOUD, PERPLEXITY,
         SCRAPEGRAPHAI, SERPER, SEARCHAPI, BRAVESEARCH, TASTELABS, LITESCRAPE, CLORO, LOCALFALCON,

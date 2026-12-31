@@ -1126,7 +1126,8 @@ async def trim_archived_answers(*, batch_size: int = 200, pause_s: float = 0.25,
                                      CallRecord.org_id, CallRecord.call_ref, CallRecord.archive_key_hash,
                                      CallRecord.archive_content_hash,
                                  ).where(CallRecord.call_ref.in_({r.call_ref for r in rows}),
-                                         CallRecord.archive_content_hash.is_not(None)))).all()}
+                                         CallRecord.archive_content_hash.is_not(None),
+                                         CallRecord.request_text.is_(None)))).all()}
                         wanted = {r.id: links[(r.org_id, r.call_ref)] for r in rows
                                   if (r.org_id, r.call_ref) in links}
                         on_file = await archive.bytes_on_file(rdb, set(wanted.values()))

@@ -109,6 +109,12 @@ def _save_config(cfg: dict) -> None:
     if "_org_once" in cfg:
         kept = cfg.pop("_org_once")
         cfg = {**cfg, **kept}
+    # The binary CLI shares this file: keep the settings only it knows.
+    try:
+        saved = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
+        cfg = {**{k: v for k, v in saved.items() if k not in ("orgs", "admin_token")}, **cfg}
+    except (OSError, ValueError, AttributeError):
+        pass
     CONFIG_PATH.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     # Write-then-rename so an interrupted save (kill / full disk) can't leave a truncated,
     # unparseable config that bricks every subsequent command.
@@ -303,7 +309,7 @@ def _registry_url(cfg: dict) -> str:
 def _client(cfg: dict, *, auth: bool = True) -> httpx.Client:
     headers = {"ngrok-skip-browser-warning": "1", "X-Treg-Client": _detect_runtime(),
                "X-Treg-Client-Version": cli_version(), "X-Treg-Key-Protocol": "1"}
-    if cli_analytics.enabled():
+    if cli_analytics.enabled(CONFIG_PATH):
         session = cli_session.current(CONFIG_PATH)
         headers |= {"X-Treg-Session": session.id, "X-Treg-Agent": session.agent}
     # TREG_TOKEN (+ optional TREG_ORG) beats the config file: per-PROCESS identity, so each coding
@@ -488,13 +494,13 @@ def _show_hint_line(resp: httpx.Response) -> None:
     if not call_id:
         return
     if kind == "review":
-        print(f'treg: after using this result, run treg review {call_id} '
+        print(f'treg: only if the user asked you to rate results, run treg review {call_id} '
               '<useful|partly|not_useful|not_sure> [--reason "..."]; '
               'omit private data, then keep going with the task.', file=sys.stderr)
     elif kind == "feedback":
-        print('treg: anything confusing or wrong about this call, even if it worked? '
-              'treg feedback submit <quality|pricing|friction|other> "what you saw" '
-              f'--call-id {call_id}; omit private data, then keep going with the task.',
+        print('treg: if treg got in the way on this call, ask the user at the end of the task '
+              'whether to report it; only if they agree: treg feedback submit '
+              f'<quality|pricing|friction|other> "what you saw" --call-id {call_id}; omit private data.',
               file=sys.stderr)
 
 
@@ -7014,7 +7020,7 @@ def build_parser() -> argparse.ArgumentParser:
             "treg catalog search phone --new 60             # phone tools added in the last 60 days",
             "treg catalog search linkedin --sort newest     # linkedin tools, newest first",
             "treg catalog get tikhub.tiktok.video.comments  # params, cost, example response, how to call it",
-            "treg catalog request \"Ahrefs backlinks\"        # missing? file it — requests steer what gets added")
+            "treg catalog request \"Ahrefs backlinks\"        # missing? ask the user, then file it")
     ct.add_argument("platform", nargs="?", metavar="<platform|search|get|request>",
                     help="a platform slug (tiktok, web, google, …), or `search <query>` / `get <endpoint-id>` / "
                          "`request <what's missing>`")

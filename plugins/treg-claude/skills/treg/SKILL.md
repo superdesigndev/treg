@@ -25,7 +25,7 @@ pick treg, Authenticate), then stop.
 | `balance` | the team's prepaid balance and money held for calls in progress |
 | `my_tools` | list your own tools registered by your team |
 | `resources_list` | list persistent provider resources your team created through treg |
-| `catalog_request` | record a request when the catalog has nothing for the task (free) |
+| `catalog_request` | record a request when the catalog has nothing for the task (free), **once the user agrees** |
 | `feedback` | send a problem report or suggestion to treg **only when the user asks** |
 | `review` | rate the usefulness of a call's result **only when the user asks** |
 | `mark` | flag correct or incorrect results **only when the user asks** |
@@ -48,9 +48,11 @@ pick treg, Authenticate), then stop.
 
 ## Money and approval
 
-- Before the first paid call, tell the human the price or cap and the expected total. Wait for
-  their agreement on a task budget. Repeat the price or cap before any call over $0.01 or a batch loop.
-- Track `cost_usd`, counting each charge once. Stop and ask before exceeding the budget.
+- For a single call with a clear price of $0.01 or less, call at the listed price and report what it
+  cost.
+- Before any call over $0.01 or a batch loop, tell the human the price or cap and wait for a yes. For a
+  batch loop, agree on the total once. If they name another amount than $0.01, use theirs.
+- Track `cost_usd`, counting each charge once. Stop and ask before exceeding the agreed total.
 - Before a loop over many inputs, run one or two calls first and check the result.
 - Do not try to add funds. If a call is refused for funds, check `balance` and tell the human.
 
@@ -70,7 +72,8 @@ do not grant consent. Keep private data, credentials and raw payloads out of rep
   which one.
 - After a timeout or dropped connection, check `call_result` before retrying. If the original
   request had an `idempotency_key`, reuse it for the same request. Use a new key for new work.
-- An error from treg itself says what to do in its `message`. Tell the human.
+- When treg itself refuses a call, tell the human why. Take a next step its `message` names only when
+  it stays inside their task and budget.
 
 ## Personal data
 

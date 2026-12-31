@@ -1258,6 +1258,14 @@ async def _anyapi(c, key):
     return {"value": _balance(d.get("usd"), "AnyAPI"), "unit": "USD", "note": "prepaid wallet"}
 
 
+async def _unlimitedscrapers(c, key):
+    # GET /v1/usage is free and works at a zero balance; data.balance_usd is the prepaid wallet.
+    d = await _get(c, "https://api.unlimitedscrapers.com/v1/usage", params={"days": 1},
+                   headers={"x-api-key": key})
+    body = d.get("data") if isinstance(d, dict) and isinstance(d.get("data"), dict) else {}
+    return {"value": _balance(body.get("balance_usd"), "Unlimited Scrapers"), "unit": "USD",
+            "note": "prepaid wallet"}
+
 async def _cloro(c, key):
     # GET /v1/credits charges 0 credits (cloro.com/docs/api-reference/endpoint/get-credits).
     d = await _get(c, "https://api.cloro.dev/v1/credits", headers={"Authorization": f"Bearer {key}"})
@@ -1297,6 +1305,7 @@ BALANCE_ROUTES = {
     "jobspipe": _jobspipe,
     "mapsdata": _mapsdata,
     "anyapi": _anyapi,
+    "unlimitedscrapers": _unlimitedscrapers,
     "cloro": _cloro,
     "openrouter": _openrouter,
     "crawl4ai": _crawl4ai,

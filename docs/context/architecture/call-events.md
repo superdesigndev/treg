@@ -147,7 +147,8 @@ The stream has no map type; they travel as JSON objects (`json` columns):
   offset, `page` on a later page (a cursor is opaque and not recorded). A routed
   parent also carries `route_order` and `route_retry_order` (what decided its order) and, with published rules on,
   `route_rules_version` and `route_rule`, plus `route_max_hops` and `route_stop` when the rule caps
-  the walk, and `route_variant` (with `route_variant_default` when the call named none and got the
+  the walk, `route_required_fields` and `route_missing_fields` (names only) when the caller sent
+  `required_fields`, and `route_variant` (with `route_variant_default` when the call named none and got the
   default, and `route_variant_fallback` when that variant's rules did not order it) on a paid
   routed call ([route-rules.md](route-rules.md)). A sponsored call carries
   `funding` (`sponsored`) and `key_slot` (the platform key slot that served it)

@@ -1569,3 +1569,14 @@ def test_connect_help_does_not_call_the_bare_search_console_example_read_only(ca
     if provider.connect_default_capability != "read":
         assert all("read" not in line.split("#", 1)[-1] for line in bare), bare
     assert any("--provider google-search-console --capability read" in line for line in out.splitlines()), out
+
+
+def test_saving_keeps_the_settings_only_the_binary_cli_knows(tmp_path, monkeypatch):
+    path = tmp_path / "config.json"
+    path.write_text(json.dumps({"base_url": "https://r.example", "token": "t", "admin_token": "old", "ask_above_usd": 0.5,
+                                "telemetry": True}))
+    monkeypatch.setattr(cli, "CONFIG_PATH", path)
+    cli._save_config({**cli._load_config(), "token": None})
+    saved = json.loads(path.read_text())
+    assert (saved["token"], saved["ask_above_usd"], saved["telemetry"]) == (None, 0.5, True)
+    assert "admin_token" not in saved

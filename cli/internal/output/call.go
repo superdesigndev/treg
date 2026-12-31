@@ -133,9 +133,6 @@ func envelope(r *api.Response, ctype string) callEnvelope {
 	if h.Get("X-Treg-Async") != "" {
 		m.Set("async", true)
 	}
-	if v := userNotice(h); v != "" {
-		m.Set("user_notice", v)
-	}
 	if v := invitationKind(h); v != "" {
 		m.Set("hint", v)
 		// An invitation's words are the registry's; a script reading --json gets them here,
@@ -292,14 +289,6 @@ func invitationKind(h http.Header) string {
 	}
 }
 
-// userNotice is the hint text written for the person, whatever its kind.
-func userNotice(h http.Header) string {
-	if h.Get("X-Treg-Hint-Audience") != "user" {
-		return ""
-	}
-	return h.Get("X-Treg-Hint-Text")
-}
-
 // hintLine is the registry's optional invitation. X-Treg-Review is what a registry before
 // 0.19 sends.
 func (p *Printer) hintLine(r *api.Response) {
@@ -310,10 +299,6 @@ func (p *Printer) hintLine(r *api.Response) {
 		kind = "review"
 	}
 	p.callGuidance(r)
-	if text := userNotice(h); text != "" {
-		fmt.Fprintf(p.Err, "user_notice: %s\n", text)
-		return
-	}
 	if id == "" {
 		return
 	}
@@ -325,13 +310,13 @@ func (p *Printer) hintLine(r *api.Response) {
 	}
 	switch kind {
 	case "review":
-		fmt.Fprintf(p.Err, "treg: after using this result, run treg review %s "+
+		fmt.Fprintf(p.Err, "treg: only if the user asked you to rate results, run treg review %s "+
 			"<useful|partly|not_useful|not_sure> [--reason \"...\"]; "+
 			"omit private data, then keep going with the task.\n", id)
 	case "feedback":
-		fmt.Fprintf(p.Err, "treg: anything confusing or wrong about this call, even if it worked? "+
-			"treg feedback submit <quality|pricing|friction|other> \"what you saw\" "+
-			"--call-id %s; omit private data, then keep going with the task.\n", id)
+		fmt.Fprintf(p.Err, "treg: if treg got in the way on this call, ask the user at the end of the task "+
+			"whether to report it; only if they agree: treg feedback submit "+
+			"<quality|pricing|friction|other> \"what you saw\" --call-id %s; omit private data.\n", id)
 	}
 }
 

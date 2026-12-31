@@ -506,6 +506,7 @@ def test_app_lifespan_does_not_run_release_backfills(at_head):
     result = _run(["-c", script], env)
 
     assert result.returncode == 0, result.stderr
+    assert result.stderr.count("event=process_started role=all ") == 1
     assert _companion_count(database) == 0
 
 
