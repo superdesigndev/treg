@@ -191,15 +191,16 @@ kind() {
 }
 # fetch <archive url> [checksums url]: the archive in $TMP, matching the sum the registry named or,
 # without one, the release's SHA256SUMS. A transfer that stalls is given up so the mirror gets its
-# turn. On failure REASON says which step and DETAIL why: curl's exit code, or what the
-# mismatching file holds.
+# turn. curl writes to a relative path: a Windows curl.exe under Git Bash cannot open /tmp/... when
+# MSYS_NO_PATHCONV is set. On failure REASON says which step and DETAIL why: curl's exit code, or
+# what the mismatching file holds.
 fetch() {
   rm -f "$TMP/$ARCHIVE" "$TMP/SHA256SUMS"
-  curl -fsSL --connect-timeout 15 --speed-limit 10240 --speed-time 30 -o "$TMP/$ARCHIVE" "$1" || {
+  (cd "$TMP" && curl -fsSL --connect-timeout 15 --speed-limit 10240 --speed-time 30 -o "$ARCHIVE" "$1") || {
     rc=$?; REASON=download; DETAIL="curl_$rc"; return 1; }
   want=$SHA256
   if [ -z "$want" ]; then
-    curl -fsSL --connect-timeout 15 --max-time 60 -o "$TMP/SHA256SUMS" "$2" || {
+    (cd "$TMP" && curl -fsSL --connect-timeout 15 --max-time 60 -o SHA256SUMS "$2") || {
       rc=$?; REASON=download; DETAIL="curl_$rc"; return 1; }
     want=$(awk -v f="$ARCHIVE" '$2 == f || $2 == "*"f {print $1}' "$TMP/SHA256SUMS")
     [ -n "$want" ] || { REASON=checksum; DETAIL=sums_missing; return 1; }
@@ -235,9 +236,12 @@ else
 fi
 
 mkdir -p "$TMP/x"
+# Not every Git Bash has unzip, and its own tar reads no zip; Windows' tar.exe does. -o: as root,
+# tar would give the file the build machine's owner, which some sandboxes refuse.
 case "$ARCHIVE" in
-  *.zip) (cd "$TMP/x" && { unzip -q "../$ARCHIVE" 2>/dev/null || tar -xf "../$ARCHIVE"; }) ;;
-  *) tar -xzf "$TMP/$ARCHIVE" -C "$TMP/x" ;;
+  *.zip) (cd "$TMP/x" && { unzip -q "../$ARCHIVE" 2>/dev/null ||
+    "${SYSTEMROOT:-C:/Windows}/System32/tar.exe" -xf "../$ARCHIVE"; }) ;;
+  *) tar -xozf "$TMP/$ARCHIVE" -C "$TMP/x" ;;
 esac || { REASON=archive; fail "cannot unpack $ARCHIVE"; }
 [ -f "$TMP/x/$EXE" ] || { REASON=archive; fail "the archive holds no $EXE"; }
 mkdir -p "$DIR" || { REASON=install_dir; fail "cannot create $DIR"; }
