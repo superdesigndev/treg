@@ -8,6 +8,7 @@ budget in the shared store caps HOW MANY a team is asked about, whatever its cal
 hammering one endpoint 2,000 times in an hour is asked `review_budget_per_hour` times, not 100.
 Once that budget is spent, a call on an endpoint short of reviews (or new to the team) may draw
 on a second, smaller one, `review_target_budget_per_hour`.
+The invitation tells the agent to ask its user, so `review_offers` limits it per person as well.
 The feedback hint only suggests asking the user whether to report, and stays purely sampled. A
 custom invitation (a configured campaign) comes first; its arm is fixed per team, and a control
 team is recorded, never asked.
@@ -27,7 +28,7 @@ from ...hints import (
     accepted_kinds as accepted_kinds,
 )
 from ...infra import kv
-from .. import review_targets
+from .. import review_offers, review_targets
 from .types import CallContext
 
 Kind = Literal["custom", "review", "mark", "feedback"]
@@ -118,7 +119,8 @@ async def invitation(context: CallContext, status: int, *, replayed: bool,
     routed = marketplace is None and context.route_summary is not None
     org_id = context.input.caller.org_id
     if ("review" in accepts and (platform or routed)
-            and review_targets.sampled(context.call_ref, review_endpoint(context), org_id)):
+            and review_targets.sampled(context.call_ref, review_endpoint(context), org_id)
+            and await review_offers.due(context.input.caller.user)):
         settings = get_settings()
         budgets = [(budget_key(org_id), settings.review_budget_per_hour)]
         if (settings.review_target_budget_per_hour > 0
@@ -128,7 +130,7 @@ async def invitation(context: CallContext, status: int, *, replayed: bool,
             used = 0 if await kv.store().take(*budgets[0], BUDGET_WINDOW_S) else None
         else:
             used = await kv.store().take_first(budgets, BUDGET_WINDOW_S)
-        if used is not None:
+        if used is not None and await review_offers.claim(context.input.caller.user):
             context.review_budget = ("main", "extra")[used]
             return "review"
     # A mark asks for later work, only once the agent knows; capped per team like a review.

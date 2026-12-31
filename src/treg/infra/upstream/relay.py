@@ -70,7 +70,7 @@ from ...application.call.types import GatewayFailed, UpstreamRequest, UpstreamRe
 from ...config import TREG_USER_AGENT, get_settings
 from ...models import Secret, Tool
 from . import injectors, pathsegment
-from .ssrf import AddressLookupTimedOut
+from .ssrf import AddressLookupTimedOut, callable_url
 
 # Connection-level headers that belong to a single hop and must NOT be forwarded as-is.
 _HOP_BY_HOP = frozenset(
@@ -368,9 +368,11 @@ async def relay(
     # query whenever params is given (even an empty list), which silently stripped a catalog path's
     # own query — LinkedIn's `/rest/images?action=initializeUpload`, Facebook's `?is_hidden=true`.
     # Same trap, same fix as the health probe (health.py).
-    url = httpx.URL(upstream_url)
-    for k, v in params:
-        url = url.copy_add_param(k, v)
+    try:
+        url = callable_url(upstream_url, params)
+    except httpx.InvalidURL as exc:
+        raise GatewayFailed(
+            "invalid_url", status_code=400, detail=f"the upstream URL is not valid: {exc}") from None
     upstream_req = client.build_request(request.method, url, headers=headers, content=content)
     # Call-time SSRF guard: resolve the upstream host NOW and refuse an internal target — defeats DNS
     # rebinding (base_url was public at registration, its DNS now points at 169.254.169.254 / localhost).

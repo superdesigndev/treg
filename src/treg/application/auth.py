@@ -210,6 +210,7 @@ class CurrentIdentity:
     org: str | None = None
     role: str | None = None
     avatar_key: str | None = None
+    review_offers: bool = True
     user_id: int | None = None
     is_person: bool = False
 
@@ -1040,6 +1041,7 @@ async def current_identity(x_treg_token: str, session_cookie: str) -> CurrentIde
         return CurrentIdentity(
             email=user.email,
             avatar_key=user.avatar_key,
+            review_offers=user.review_offers_off_at is None,
             onboarded=user.onboarded,
             github=bool(get_settings().github_client_id),
             org_id=membership.org_id if membership else None,

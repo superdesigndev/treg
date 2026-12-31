@@ -494,7 +494,7 @@ def _show_hint_line(resp: httpx.Response) -> None:
     if not call_id:
         return
     if kind == "review":
-        print(f'treg: after using this result, run treg review {call_id} '
+        print(f'treg: only if the user asked you to rate results, run treg review {call_id} '
               '<useful|partly|not_useful|not_sure> [--reason "..."]; '
               'omit private data, then keep going with the task.', file=sys.stderr)
     elif kind == "feedback":
@@ -7020,7 +7020,7 @@ def build_parser() -> argparse.ArgumentParser:
             "treg catalog search phone --new 60             # phone tools added in the last 60 days",
             "treg catalog search linkedin --sort newest     # linkedin tools, newest first",
             "treg catalog get tikhub.tiktok.video.comments  # params, cost, example response, how to call it",
-            "treg catalog request \"Ahrefs backlinks\"        # missing? file it — requests steer what gets added")
+            "treg catalog request \"Ahrefs backlinks\"        # missing? ask the user, then file it")
     ct.add_argument("platform", nargs="?", metavar="<platform|search|get|request>",
                     help="a platform slug (tiktok, web, google, …), or `search <query>` / `get <endpoint-id>` / "
                          "`request <what's missing>`")

@@ -227,10 +227,10 @@ async def test_mcp_review_schema():
     from treg.feedback_contract import REVIEW_ROWS_DESCRIPTION, REVIEW_USEFULNESS
 
     tool = next(tool for tool in await mcp.list_tools() if tool.name == 'review')
-    assert tool.description == REVIEW_ROWS_DESCRIPTION
+    assert tool.description.startswith(REVIEW_ROWS_DESCRIPTION) and 'stop_asking' in tool.description
     assert 'rows' in tool.input_schema['properties']
-    assert tool.input_schema['properties']['usefulness']['enum'] == list(REVIEW_USEFULNESS)
-    assert tool.input_schema['required'] == ['call_id', 'usefulness']
+    assert tool.input_schema['properties']['usefulness']['anyOf'][0]['enum'] == list(REVIEW_USEFULNESS)
+    assert tool.input_schema['required'] == ['call_id']
     assert tool.annotations.read_only_hint is False
     assert tool.annotations.destructive_hint is False
     assert tool.annotations.open_world_hint is True
@@ -365,7 +365,7 @@ async def test_review_errors_and_analytics_failure_are_independent(clients, monk
     with monkeypatch.context() as patch:
         patch.setattr(mcp.feedback_app, 'review_from', failed_record)
         with pytest.raises(RuntimeError, match='private error'):
-            await mcp.review('review-call', 'useful', ctx)
+            await mcp.review('review-call', ctx, 'useful')
     event, = await posthog_events('mcp_review_submitted')
     assert event['properties']['outcome'] == 'error' and event['properties']['error_kind'] == 'unexpected'
     assert 'private error' not in str(event) and await rows() == []
@@ -374,7 +374,7 @@ async def test_review_errors_and_analytics_failure_are_independent(clients, monk
         raise RuntimeError('capture failed')
 
     monkeypatch.setattr(mcp, '_capture_mcp_event', fail_capture)
-    assert (await mcp.review('review-call', 'useful', ctx))['status'] == 'received'
+    assert (await mcp.review('review-call', ctx, 'useful'))['status'] == 'received'
     assert len(await rows()) == 1
 
 

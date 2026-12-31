@@ -1,7 +1,7 @@
 """callobjectcutoff, and an index to look a call up among the removals
 
-Revision ID: 0179
-Revises: 0178
+Revision ID: 0180
+Revises: 0179
 Create Date: 2026-12-30
 
 Additive: a new empty table with no foreign key and no backfill, and an index on
@@ -20,8 +20,8 @@ from collections.abc import Sequence
 import sqlalchemy as sa
 from alembic import op
 
-revision: str = "0179"
-down_revision: str | Sequence[str] | None = "0178"
+revision: str = "0180"
+down_revision: str | Sequence[str] | None = "0179"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
