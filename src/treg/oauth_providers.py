@@ -2606,11 +2606,11 @@ SIGNALQUB = OAuthProvider(
     scopes={},
     client_id_setting="", client_secret_setting="",
     category="Social media",
-    summary="Search Reddit and read public Instagram profiles, posts, YouTube channels and videos.",
+    summary="Read public YouTube, Instagram, Facebook and LinkedIn profiles, posts and videos.",
     base_url="https://api.signalqub.com",
     docs_url="https://signalqub.com/docs",
-    # Without a subreddit, a valid key returns 400 and an invalid key returns 403.
-    probe_path="/v1/reddit/subreddit/details",
+    # Without a channel identifier, a valid key returns 400 and an invalid key returns 403.
+    probe_path="/v1/youtube/channel",
     probe_reject_statuses=(401, 403),
 )
 
