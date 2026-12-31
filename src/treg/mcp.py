@@ -5188,7 +5188,9 @@ def _no_candidate_hint(detail: dict, variant: str | None, headers: dict) -> tupl
         return "body", hint + " Omit the filter only if optional for your task."
 
     scope = next((d["why"] for d in dropped if d.get("why", "").startswith("cannot scope by ")), None)
-    if scope:
+    if "required_fields" in message:
+        hint = "No provider returns every field in `params.required_fields`. Name fewer."
+    elif scope:
         hint = f"No provider accepts these keys together. One provider {scope.partition(';')[0]}. Send fewer keys."
     else:
         keys = ", ".join(detail.get("identity_variant", []))
@@ -5220,6 +5222,9 @@ def _routed_recovery_hint(ep: dict, detail: dict, variant: str | None, headers: 
             action = "Remove " + ", ".join(f"params.{key}" for key in detail["fields"]) + "."
         return "body", (f"{action} For the next page, copy the previous answer's `output.next_cursor` exactly "
                         "into `params.cursor` with the same body otherwise. Stop if it is null.")
+    if error == "route_required_fields_unsupported":
+        return "body", ("Correct `params.required_fields`, or remove it to retry without it. "
+                        + detail.get("message", "").removesuffix(" Nothing was charged."))
     if error == "route_sponsored_unsupported":
         return "headers", "To keep `:free`, remove `X-Treg-Route-Verify` and `X-Treg-Route-Upgrade` from `headers`."
     if header := _ROUTE_OPTION_HEADERS.get(error):
@@ -5245,7 +5250,8 @@ def _recovery_rule(error_code: str, detail: str | dict) -> str:
         return error_code
     if error_code == "route_cursor_invalid":
         return "cursor"
-    if error_code in _ROUTE_OPTION_HEADERS or error_code in ("route_paging_unsupported", "route_sponsored_unsupported"):
+    if error_code in _ROUTE_OPTION_HEADERS or error_code in (
+            "route_paging_unsupported", "route_required_fields_unsupported", "route_sponsored_unsupported"):
         return "unsupported"
     if isinstance(detail, str):
         return "text"
