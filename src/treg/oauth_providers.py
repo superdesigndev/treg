@@ -4785,6 +4785,33 @@ FINANCIALDATASETS = OAuthProvider(
 )
 
 
+
+STAYAPI = OAuthProvider(
+    service="stayapi",
+    display_name="StayAPI",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="your StayAPI API key",
+    token_header="x-api-key",
+    token_format="{secret}",
+    setup_url="https://stayapi.com/dashboard",
+    setup_action_label="Get your StayAPI API key",
+    setup_steps=(
+        "Sign up or sign in at stayapi.com (50 free requests on signup, no card required).",
+        "Open your dashboard and copy your API key.",
+    ),
+    setup_note="Every data call costs 1 credit (including 404 misses); the /v1/account/usage key check is free.",
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Market data",
+    summary="Live hotel and vacation-rental search, room availability, rates, details, and reviews across Booking.com, Tripadvisor, Airbnb, Google Hotels, Expedia, and Agoda.",
+    base_url="https://api.stayapi.com",
+    docs_url="https://stayapi.com/docs",
+    probe_path="/v1/account/usage",  # free; invalid key gets HTTP 401
+)
+
+
 # Alpha Vantage is DELIBERATELY absent. Its API serves real quote data to a garbage key (bogus
 # key -> HTTP 200 with the IBM quote; even premium endpoints answer 200 with an upsell note), so a
 # pasted key can never be validated at connect - the ScrapeCreators rule:
@@ -5219,6 +5246,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         # Places: intent-scored local search
         ATLY,
         # Market data API-key providers
+        STAYAPI,
         COINGECKO, POLYGON, FINNHUB, TWELVEDATA, FMP, EODHD, MARKETSTACK, TIINGO,
         FINANCIALDATASETS,
         # Advertising: API-key ad intelligence + unconfigured OAuth ad platforms
