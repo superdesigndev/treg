@@ -11,16 +11,19 @@ export default { setup: useDashboard }
                cash tier is hand-approved on purpose — hand-approval IS the anti-gaming design
                (money.md §Referrals) — so it is a form, not a self-serve toggle, and it shows to
                everyone, team or not, so a partner without a team yet can still apply. -->
-          <h1>{{refTab==='partner' ? 'Affiliate partner' : 'Refer a friend'}}</h1>
-          <p class="sub" v-if="refTab==='partner'">Revenue share, paid in cash. Reviewed applications.</p>
-          <p class="sub" v-else :style="ref.loaded ? null : {visibility:'hidden'}">They get {{money(ref.terms.referred_micro)}} when they add
-            {{money(ref.terms.min_topup_micro)}}. You get {{money(ref.terms.referrer_micro)}},
-            {{ref.terms.hold_days}} days later.</p>
-          <div class="tabs" style="max-width:720px">
-            <button :class="{active:refTab==='friend'}" @click="refTab='friend'">Refer a friend</button>
-            <button :class="{active:refTab==='partner'}" @click="refTab='partner'">Affiliate partner</button>
-          </div>
-          <div v-if="refTab==='partner'" style="max-width:720px">
+<div class="pl referrals">
+  <header class="pl-hero">
+    <h1>{{refTab==='partner' ? 'Affiliate partner' : 'Refer a friend'}}</h1>
+    <p class="pl-lede" v-if="refTab==='partner'">Revenue share, paid in cash. Reviewed applications.</p>
+    <p class="pl-lede" v-else :style="ref.loaded ? null : {visibility:'hidden'}">They get {{money(ref.terms.referred_micro)}} when they add
+      {{money(ref.terms.min_topup_micro)}}. You get {{money(ref.terms.referrer_micro)}},
+      {{ref.terms.hold_days}} days later.</p>
+  </header>
+  <nav class="tabs pl-tabs" aria-label="Referral programs">
+    <button :aria-current="refTab==='friend'?'page':null" @click="refTab='friend'">Refer a friend</button>
+    <button :aria-current="refTab==='partner'?'page':null" @click="refTab='partner'">Affiliate partner</button>
+  </nav>
+          <div v-if="refTab==='partner'">
             <div class="card">
               <div class="lbl">Who it's for</div>
               <p class="sub" style="margin:6px 0 0">People who send real volume: an audience, a newsletter,
@@ -48,7 +51,7 @@ export default { setup: useDashboard }
           <!-- ONE column for the whole view. The children carry no max-width of their own: three
                different ones is what made the card, the tiles and the table start and end at three
                different x-positions. -->
-          <div v-else style="max-width:720px">
+          <div v-else>
             <!-- Everyone with a team gets a link — including free-tier users, who on a product
                  pitched as "$1.00 free, no card" are most users and the likeliest to tell a friend.
                  This branch is now only the degenerate case (no team to pay the reward into), kept
@@ -62,24 +65,16 @@ export default { setup: useDashboard }
 
             <template v-else>
               <div class="card" style="margin-top:14px">
-                <div class="lbl">Your link</div>
-                <div style="display:flex;gap:8px;margin-top:8px">
-                  <input readonly :value="ref.link" @focus="$event.target.select()"
-                         style="flex:1;min-width:0;font-family:var(--mono);font-size:12px">
-                  <button class="btn sm" @click="copyRefLink" style="flex:none">{{refCopied?'Copied':'Copy'}}</button>
+                <label for="ref-link">Your link</label>
+                <div class="field">
+                  <input id="ref-link" readonly :value="ref.link" @focus="$event.target.select()"/>
+                  <button class="btn primary" @click="copyRefLink">{{refCopied?'Copied':'Copy'}}</button>
                 </div>
                 <p class="sub" style="margin:10px 0 0" v-if="ref.credit_org">
                   Your reward lands in <b>{{ref.credit_org.name}}</b>.</p>
               </div>
 
-              <!-- `.stat` expects `.n` (the figure) then `.l` (the label), in that order — any other
-                   class names render as unstyled text, which is exactly what a hand-rolled k/v pair
-                   did here. -->
-              <!-- auto-FIT, not the sheet's auto-fill: at this width auto-fill lays out four 150px
-                   tracks and leaves the fourth empty, so three tiles stop short of the column's
-                   right edge while the card above and the table below reach it. auto-fit collapses
-                   the empty track and the three stretch to fill. -->
-              <div class="statgrid" style="margin-top:14px;grid-template-columns:repeat(auto-fit,minmax(150px,1fr))">
+              <div class="statgrid">
                 <div class="stat"><div class="n">{{ref.totals.signed_up}}</div><div class="l">signed up</div></div>
                 <div class="stat"><div class="n">{{ref.totals.topped_up}}</div><div class="l">topped up</div></div>
                 <div class="stat"><div class="n">{{money(ref.totals.earned_micro)}}</div><div class="l">earned</div></div>
@@ -97,7 +92,7 @@ export default { setup: useDashboard }
                   If you're sending real volume, switch to the Affiliate partner tab above — we pay affiliate partners in cash.</p>
               </div>
 
-              <div class="grp" style="margin:20px 0 8px">Your referrals</div>
+              <h2>Your referrals</h2>
               <p v-if="!ref.referrals.length" class="sub" style="margin:0">
                 Nobody yet. Share your link above.</p>
               <!-- House-style table: bare `<table>` is ALREADY a card (background, border, radius)
@@ -119,4 +114,23 @@ export default { setup: useDashboard }
           </div>
           </template>
 
+</div>
 </template>
+
+<style scoped>
+.referrals { max-width:780px; }
+.referrals .card { padding:20px; }
+.referrals label, .referrals h2 { font-weight:600; }
+.referrals .field { margin-top:10px; }
+.referrals .field input { font:13px var(--mono); text-overflow:ellipsis; }
+.referrals .statgrid { grid-template-columns:repeat(3,minmax(0,1fr)); margin:16px 0 28px; }
+.referrals .n { overflow-wrap:anywhere; }
+.referrals .l { font-size:13px; }
+.referrals h2 { margin:0 0 6px; }
+@media(max-width:620px) {
+  .referrals .statgrid { gap:8px; }
+  .referrals .stat { padding:12px 10px; }
+  .referrals .n { font-size:clamp(15px,4vw,22px); }
+  .referrals .l { font-size:12px; }
+}
+</style>

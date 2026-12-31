@@ -73,8 +73,7 @@ export default {
 <section class="ma" aria-labelledby="ma-title">
   <header class="ma-head">
     <div>
-      <div class="lbl">Your product</div>
-      <h2 id="ma-title">Managed Auth</h2>
+      <h2 id="ma-title" class="team-title">Managed Auth</h2>
       <p>Your end users connect their own accounts, and your agent acts for one of them with the
         <span class="mono">X-Treg-End-User</span> header. Their accounts never serve your team's own calls.</p>
     </div>
@@ -179,7 +178,7 @@ export default {
 <style scoped>
 .ma { display: grid; gap: 18px; margin: 8px 0 40px; }
 .ma-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 20px; flex-wrap: wrap; padding: 4px 2px 2px; }
-.ma-head h2 { font-size: 28px; letter-spacing: -.04em; line-height: 1.1; margin: 7px 0 8px; }
+.ma-head h2 { margin-bottom: 5px; }
 .ma-head p { max-width: 650px; margin: 0; color: var(--muted); line-height: 1.5; font-size: 13px; }
 .ma-head .mono { white-space: nowrap; }
 .ma-head .seg { flex: none; margin: 0; }

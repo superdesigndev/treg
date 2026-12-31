@@ -4,9 +4,12 @@ export default { setup: useDashboard }
 </script>
 
 <template>
+<div class="pl hub-page">
           <template v-if="!hub.tool">
-            <h1>Hub - {{activeName}}</h1>
-            <p class="sub">Tools your team published for other people's agents: a JSON steps recipe or a script in a sandbox. Every step runs through your own tools and keys; callers pay the steps and your price.</p>
+            <header class="pl-hero">
+              <h1>Hub</h1>
+              <p class="pl-lede">Tools published by {{activeName}} for other agents. Each step uses your team’s tools and keys. Callers pay for the steps and your price.</p>
+            </header>
             <p v-if="hub.err" class="err">{{hub.err}}</p>
             <p v-if="hub.note" class="sub">{{hub.note}}</p>
             <div class="statgrid" style="margin:12px 0;grid-template-columns:repeat(auto-fit,minmax(150px,1fr))">
@@ -21,7 +24,7 @@ export default { setup: useDashboard }
             <table v-else>
               <tr><th>Tool</th><th>Ver</th><th>Status</th><th>Kind</th><th>Price</th><th>Health</th><th style="text-align:right">Runs 30d</th><th style="text-align:right">Earned 30d</th></tr>
               <tr v-for="t in hubNewest()" :key="t.tool_id" class="act-row" @click="openHubTool(t)">
-                <td><b>{{t.tool_id}}</b><div class="muted" style="font-size:11px;max-width:52ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{t.summary}}</div></td>
+                <td><button class="hub-name" @click.stop="openHubTool(t)">{{t.tool_id}}</button><div class="muted" style="font-size:11px;max-width:52ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{t.summary}}</div></td>
                 <td>{{t.version}}</td>
                 <td><span :class="{ok:t.status==='live', warn:t.status==='failed', muted:t.status==='retired'}">{{t.status}}</span></td>
                 <td>{{t.kind}}</td>
@@ -181,9 +184,12 @@ POST {{proxy}}/call/{{hub.tool.tool_id}}    X-Treg-Token · JSON body of inputs<
               </template>
             </template>
           </template>
+</div>
 </template>
 
 <style scoped>
+.hub-name { padding:0; border:0; background:none; color:inherit; font-weight:600; }
+.hub-name:hover { text-decoration:underline; }
 /* the hub's state words (live / failing / an error line), on these pages only */
 .ok{color:var(--green)} .warn{color:var(--amber)} p.err{color:var(--red)}
 </style>

@@ -70,7 +70,7 @@ export default { ...controller, components: { ...controller.components, ...dialo
         <SearchPage v-if="view==='find'" />
 
         <!-- CATALOG: one integration -->
-        <ProviderPage v-if="view==='provider' && (mkProvider || mkPaused)" />
+        <ProviderPage v-if="view==='provider'" />
 
         <!-- CATALOG: one platform, from the endpoint catalog -->
         <PlatformPage v-if="view==='platform'" />

@@ -166,8 +166,8 @@ export default {
 <section class="sc" aria-labelledby="sc-title">
   <div class="sc-head">
     <div>
-      <h2 id="sc-title" class="lbl" style="margin:0">Showcase</h2>
-      <p class="sub" style="margin:4px 0 0;font-size:12px;max-width:640px">
+      <h2 id="sc-title" class="team-title">Showcase</h2>
+      <p class="team-description" v-if="!scClosed">
         List an app your team built with treg on the public showcase. Nothing is public until treg approves it.
         An edit to a live app is reviewed too; the live version stays until the change is approved.
       </p>
@@ -178,7 +178,7 @@ export default {
     </div>
   </div>
 
-  <p v-if="scClosed" class="sub">The showcase is not open on this registry.</p>
+  <p v-if="scClosed" class="team-description">The showcase is not open on this registry.</p>
   <template v-else>
     <p v-if="scFull" class="tut-notice" role="status" style="margin:10px 0 0">Your team uses all {{MAX_APPS}} places. Withdraw or remove an entry to apply with another. Rejected entries do not count.</p>
     <div v-if="scErr" class="banner" role="alert" style="margin-top:10px">{{scErr}}</div>
@@ -354,7 +354,6 @@ export default {
   border-radius:10px; padding:9px 11px; font:400 13.5px var(--sans); }
 .sc-field input, .sc-field select { height:40px; }
 .sc-field textarea { resize:vertical; min-height:76px; line-height:1.45; }
-.sc-field input:focus, .sc-field textarea:focus, .sc-field select:focus { outline:none; border-color:var(--ink); }
 .sc-field input::placeholder, .sc-field textarea::placeholder { color:var(--muted2); }
 .sc-wide { grid-column:1 / -1; }
 .sc-hint { font-size:12px; margin:2px 0 8px; }

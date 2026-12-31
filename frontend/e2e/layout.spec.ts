@@ -149,3 +149,101 @@ test('the top bar never paints one item over another', async ({ page }) => {
     expect(found, `${width}px`).toEqual([])
   }
 })
+
+test('a narrow screen shows the current page and team section on a deep link and resize', async ({ page }) => {
+  await signIn(page, 'team-tabs')
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('about:blank')
+  await page.goto('/app#orgs/settings')
+  const primary = page.getByRole('navigation', { name: 'Primary navigation' })
+  const team = primary.getByRole('button', { name: 'Team', exact: true })
+  const settings = page.getByRole('button', { name: 'Team settings', exact: true })
+  for (const width of [390, 1280, 320]) {
+    await page.setViewportSize({ width, height: 844 })
+    await expect(team).toBeInViewport({ ratio: 1 })
+    await expect(settings).toBeInViewport({ ratio: 1 })
+    await team.focus()
+    await page.keyboard.press('Shift+Tab')
+    await page.keyboard.press('Tab')
+    await expect(team).toBeFocused()
+    expect(await team.evaluate(el => {
+      const style = getComputedStyle(el)
+      return style.outlineStyle !== 'none' && style.outlineColor !== style.backgroundColor
+    })).toBe(true)
+    await expect(page.getByRole('heading', { name: 'General' })).toBeInViewport()
+    await expectClean(page, 'team settings')
+  }
+})
+
+test('team form focus stays on the field edge, including grouped inputs and high contrast', async ({ page }) => {
+  await signIn(page, 'field-focus')
+  await page.goto('about:blank')
+  await page.goto('/app#orgs/keys')
+  const name = page.getByPlaceholder('New key name')
+  const border = await name.evaluate(el => getComputedStyle(el).borderColor)
+  await name.click()
+  await expect(name).toBeFocused()
+  await expect(name).not.toHaveCSS('border-color', border)
+  await expect(name).toHaveCSS('outline-style', 'none')
+  await page.keyboard.press('Tab')
+  await expect(page.getByRole('button', { name: 'Create key' })).toBeFocused()
+  await page.getByRole('button', { name: 'Team settings' }).click()
+  const amount = page.getByRole('spinbutton', { name: 'Team daily spend limit in USD' })
+  await amount.click()
+  const group = page.locator('label').filter({ has: amount })
+  await expect(group).not.toHaveCSS('box-shadow', 'none')
+  await expect(amount).toHaveCSS('box-shadow', 'none')
+  await page.emulateMedia({ forcedColors: 'active' })
+  await expect(group).toHaveCSS('outline-style', 'solid')
+})
+
+test('an unavailable provider link has a way back to Connections', async ({ page }) => {
+  await signIn(page, 'missing-provider')
+  await page.goto('/app/marketplace/missing-provider')
+  await expect(page.getByRole('heading', { name: 'Provider unavailable' })).toBeVisible()
+  await page.getByRole('main').getByRole('link', { name: 'Back to connections' }).click()
+  await expect(page.getByRole('heading', { name: 'Connections', exact: true })).toBeVisible()
+})
+
+test('a phone shows key status and actions without sideways scrolling', async ({ page }) => {
+  await signIn(page, 'narrow-keys')
+  const keyName = 'northwind-production-' + 'a'.repeat(48)
+  await page.route(url => url.pathname.endsWith('/api-keys'), async route => {
+    const keys = await (await route.fetch()).json()
+    await route.fulfill({ json: keys.map((key: object) => ({ ...key, name: keyName })) })
+  })
+  await page.setViewportSize({ width: 320, height: 840 })
+  await page.goto('about:blank')
+  await page.goto('/app#orgs/keys')
+  const key = page.getByRole('row').filter({ hasText: keyName }).first()
+  await expect(key.getByText('active', { exact: true })).toBeInViewport({ ratio: 1 })
+  await expect(key.getByRole('button', { name: 'Rotate' })).toBeInViewport({ ratio: 1 })
+  await expectClean(page, 'key actions on a phone')
+})
+
+test('the Add tool choices work from the keyboard', async ({ page }) => {
+  await signIn(page, 'add-tool-menu')
+  await page.goto('/app#tools')
+  const add = page.getByRole('button', { name: 'Add tool', exact: true })
+  await add.press('Enter')
+  await page.keyboard.press('Tab')
+  await expect(page.getByRole('button', { name: /^Endpoint/ })).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(add).toBeFocused()
+  await expect(add).toHaveAttribute('aria-expanded', 'false')
+  await add.press('Enter')
+  await page.keyboard.press('Tab')
+  await page.keyboard.press('Enter')
+  await expect(page.getByPlaceholder('e.g. openai', { exact: true })).toBeVisible()
+})
+
+test('a phone shows a member and their role together', async ({ page }) => {
+  await signIn(page, 'long-member-address')
+  await page.goto('/app#orgs/members')
+  const role = page.getByRole('combobox', { name: /^Role of long-member-address/ })
+  for (const width of [390, 320]) {
+    await page.setViewportSize({ width, height: 844 })
+    await expect(role).toBeInViewport({ ratio: 1 })
+    await expectClean(page, 'member role on a phone')
+  }
+})

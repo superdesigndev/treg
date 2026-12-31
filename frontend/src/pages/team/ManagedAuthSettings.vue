@@ -114,7 +114,6 @@ export default {
 .ma-fields > div { flex: 1; min-width: 0; display: grid; align-content: end; gap: 6px; font-size: 12.5px; color: var(--muted); }
 .ma-fields input, .ma-fields textarea { width: 100%; font: inherit; font-size: 13px; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 9px 11px; }
 .ma-fields textarea { font-family: var(--mono); resize: vertical; }
-.ma-fields input:focus, .ma-fields textarea:focus { outline: none; border-color: var(--ink); }
 @media (max-width: 720px) {
   .ma-grid { grid-template-columns: 1fr; }
   .ma-card { padding: 17px; }

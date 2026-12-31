@@ -75,8 +75,7 @@ export default {
   <section class="sso-page" aria-label="Single sign-on settings">
     <header class="sso-heading">
       <div>
-        <div class="lbl">TEAM ACCESS</div>
-        <h2>Company sign-in</h2>
+        <h2 class="team-title">Company sign-in</h2>
         <p v-if="owner">Let employees join this team through your company's identity provider. They join as members; you can change their roles in Members.</p>
         <p v-else>Your team has company sign-in connected. Use the employee link for a future sign-in or share it with a coworker.</p>
       </div>
@@ -203,7 +202,7 @@ export default {
 <style scoped>
 .sso-page{width:100%;margin:8px 0 40px;display:grid;gap:18px}
 .sso-heading{display:flex;justify-content:space-between;align-items:flex-end;gap:20px;padding:4px 2px 2px}
-.sso-heading h2{font-size:28px;letter-spacing:-.04em;line-height:1.1;margin:7px 0 8px}
+.sso-heading h2{margin-bottom:5px}
 .sso-heading p,.sso-section-head p{max-width:650px;margin:0;color:var(--muted);line-height:1.5;font-size:13px}
 .sso-progress{flex:none;font-size:12px;font-weight:650;color:var(--muted);padding-bottom:3px}
 .sso-panel{background:var(--surface,var(--panel));border:1px solid var(--line);border-radius:18px;padding:22px;box-shadow:var(--shadow-sm)}

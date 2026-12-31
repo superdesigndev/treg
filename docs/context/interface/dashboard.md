@@ -92,7 +92,9 @@ Explicit sign-out clears the destination and goes to `/`.
 | Connections; a provider | `#connections`; `/app/marketplace/<service>` | `ConnectionsPage.vue`, `ProviderPage.vue` |
 | Your own tools | `#tools`, `#secrets`, `#resources` | `ToolsPage.vue`, `SecretsPage.vue`, `TeamResourcesPage.vue` |
 | A shared skill or tool | `/app/skills/<name>`, `/app/tools/<name>` | `DetailPage.vue` |
-| Activity, Team, Hub, Referrals, Admin; find a tool | `#activity`, `#orgs`, `#hub`, `#referrals`, `#admin`; public `/search` | the matching page, `SearchPage.vue` |
+| Activity, Team, Referrals, Help | `#activity`, `#orgs`, `#referrals`, `#help` | `ActivityPage.vue`, `TeamPage.vue`, `ReferralsPage.vue`, `HelpPage.vue` |
+| Hub and run details | `#hub`, `/app/runs/<id>` | `HubPage.vue`, `HubRunPage.vue` |
+| Find a tool | public `/search` | `SearchPage.vue` |
 
 Activity and Team carry their tab in the address (`state/navigation.js`, `parseTabHash`:
 `#activity/calls?key=7`, `#orgs/keys`, ...); a tab change rewrites the current history entry, so Back

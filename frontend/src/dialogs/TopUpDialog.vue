@@ -25,9 +25,9 @@ export default { setup: useDashboard }
           </button>
         </div>
         <div v-if="topupPick==='other'" style="margin-top:12px">
-          <div style="display:flex;align-items:center;border:1px solid var(--line);border-radius:var(--rb);background:var(--bg);padding:0 14px">
+          <div class="topup-amount">
             <span style="font-family:var(--mono);font-size:22px;color:var(--muted)">$</span>
-            <input type="number" :min="billing.topup.min_usd" :max="billing.topup.max_usd" step="1" v-model.number="topupOther" placeholder="0" autocomplete="off" data-lpignore="true"
+            <input type="number" aria-label="Top-up amount in USD" :min="billing.topup.min_usd" :max="billing.topup.max_usd" step="1" v-model.number="topupOther" placeholder="0" autocomplete="off" data-lpignore="true"
                    style="flex:1;border:0;background:transparent;color:var(--ink);font-family:var(--mono);font-size:22px;font-weight:700;padding:12px 8px;outline:none;min-width:0"/>
           </div>
           <p class="sub" style="margin:6px 0 0">Whole dollars, ${{billing.topup.min_usd}}–${{billing.topup.max_usd.toLocaleString()}}.</p>

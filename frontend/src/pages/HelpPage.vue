@@ -5,25 +5,31 @@ export default { setup: useDashboard }
 
 <template>
 
-          <!-- chooser -->
-          <template v-if="!helpMode">
-            <h1>Tutorial</h1><p class="sub">Four ways to learn treg - pick one.</p>
-            <div class="grid" style="max-width:680px">
-              <div class="card" @click="helpMode='cli'" style="cursor:pointer">
-                <h3>▤ CLI tutorial</h3><p class="muted" style="font-family:var(--sans);margin:7px 0 0">The whole registry from your terminal - copy each command and follow along. {{tutSteps.length}} steps.</p>
-              </div>
-              <div class="card" @click="helpMode='dashboard'; tourI=0" style="cursor:pointer">
-                <h3>▚ Dashboard tour</h3><p class="muted" style="font-family:var(--sans);margin:7px 0 0">Everything you can do in this web UI, a screenshot per step. {{tourSteps.length}} steps.</p>
-              </div>
-              <div class="card" @click="helpMode='import-shell'; xtut.i=0" style="cursor:pointer">
-                <h3>▞ Import &amp; shell</h3><p class="muted" style="font-family:var(--sans);margin:7px 0 0">Turn the CLIs on your machine into team tools, then use them in a shell where they just work - plus the security sandbox. {{(tutData.importShell||[]).length}} steps.</p>
-              </div>
-              <div class="card" @click="helpMode='access'; xtut.i=0" style="cursor:pointer">
-                <h3>▟ Team access control</h3><p class="muted" style="font-family:var(--sans);margin:7px 0 0">Choose which tools each member may use, and whether they may run CLIs locally. {{(tutData.access||[]).length}} steps.</p>
-              </div>
-            </div>
-            <p v-if="onboarded" class="sub" style="margin-top:14px;font-size:12px">Tried the demo? <a href="#" @click.prevent="resetDemo" style="color:var(--accent)">Remove demo teammates →</a></p>
-          </template>
+<div v-if="!helpMode" class="pl guides">
+  <header class="pl-hero">
+    <h1>Tutorials</h1>
+    <p class="pl-lede">Follow a guide in the dashboard or work through the commands in your terminal.</p>
+  </header>
+  <div class="guide-list">
+    <button class="pl-card" @click="helpMode='cli'">
+      <strong>CLI tutorial</strong><span>Install the CLI, connect your agent and make a call.</span>
+      <small>{{tutSteps.length}} steps</small>
+    </button>
+    <button class="pl-card" @click="helpMode='dashboard'; tourI=0">
+      <strong>Dashboard tour</strong><span>Explore the dashboard one screenshot at a time.</span>
+      <small>{{tourSteps.length}} steps</small>
+    </button>
+    <button class="pl-card" @click="helpMode='import-shell'; xtut.i=0">
+      <strong>Import &amp; shell</strong><span>Turn local CLIs into team tools and run them in a sandbox.</span>
+      <small>{{(tutData.importShell||[]).length}} steps</small>
+    </button>
+    <button class="pl-card" @click="helpMode='access'; xtut.i=0">
+      <strong>Team access control</strong><span>Choose which tools each member can use and who can run CLIs locally.</span>
+      <small>{{(tutData.access||[]).length}} steps</small>
+    </button>
+  </div>
+  <p v-if="onboarded" class="sub">Tried the demo? <a href="#" @click.prevent="resetDemo">Remove demo teammates</a></p>
+</div>
           <!-- CLI tutorial -->
           <template v-else-if="helpMode==='cli'">
           <div class="tut-head">
@@ -130,3 +136,13 @@ export default { setup: useDashboard }
           </template>
 
 </template>
+
+<style scoped>
+.guides { max-width:900px; }
+.guides .pl-hero { padding-bottom:26px; }
+.guide-list { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr)); gap:14px; margin-bottom:22px; }
+.guide-list button { padding:22px; gap:8px; }
+.guide-list strong { font-size:16px; font-weight:600; }
+.guide-list span { color:var(--muted); }
+.guide-list small { margin-top:auto; padding-top:12px; font:12px var(--mono); }
+</style>
