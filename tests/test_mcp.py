@@ -4088,12 +4088,14 @@ async def test_routed_call_template(clients, monkeypatch, provider, status, para
                 if mapped is None:
                     assert "call_template" not in result
                     assert "Prefer it next time" in result["suggestion"]
+                    assert "Charges can include misses and verification." in result["suggestion"]
                     return
                 if provider == "dataforseo":
                     assert result["upstream_failed"]
                     assert "result_state" not in result
                 if hit is not None:
                     assert result["result_state"] == "empty"
+                    assert "Charges can include misses and verification." in result["suggestion"]
                 assert "`call_template` directly to `call(...)`" in result["suggestion"]
                 args = json.loads(result["call_template"])
                 assert args == {"endpoint_id": routed, "method": "POST", "params": mapped, "max_cost_usd": 0.5}

@@ -1058,7 +1058,8 @@ adapters:
   serpapi.google.serp.organic:
     accepts: [[q]]
     in:  {q: queryParams.q}
-    in_expr: {queryParams.gl: "lower(country)", queryParams.hl: language, queryParams.num: limit}
+    # This engine pages by start offset and has no num parameter for page size.
+    in_expr: {queryParams.gl: "lower(country)", queryParams.hl: language}
     const: {queryParams.engine: google}
     out: {results: organic_results, count: search_information.total_results}
   serpapi.google-light:

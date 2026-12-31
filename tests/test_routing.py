@@ -5100,6 +5100,15 @@ async def test_routed_web_search_miss_emits_empty_results_list_not_null(clients,
     get_settings.cache_clear()
 
 
+def test_serpapi_google_organic_does_not_send_num_for_a_routed_limit():
+    cat = catalog_store.load()
+    identity, variant = canonical_identity(cat.contracts["google.serp.organic"], {
+        "q": "coffee", "country": "CA", "language": "fr", "limit": 20,
+    })
+    query, _ = cat.adapters["serpapi.google.serp.organic"].to_upstream(identity, variant)
+    assert query == {"engine": "google", "q": "coffee", "gl": "ca", "hl": "fr"}
+
+
 def test_every_iso_country_reaches_dataforseo_as_its_own_location():
     """`country` on a routed SEO capability once reached DataForSEO as the United States for every
     country outside a short hand-written table: a Thai or Russian volume question was answered with
