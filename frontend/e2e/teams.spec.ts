@@ -79,9 +79,9 @@ test("the team's daily spend limit saves, survives a reload and clears", async (
   await page.getByRole('navigation', { name: 'Primary navigation' }).getByRole('button', { name: 'Team', exact: true }).click()
   await page.getByRole('button', { name: 'Team settings' }).click()
   const limit = page.getByRole('spinbutton', { name: 'Team daily spend limit in USD' })
-  const save = limit.locator('xpath=following-sibling::button[1]')
+  const save = limit.locator('xpath=../following-sibling::button[1]')
   await expect(save).toHaveText('Save')
-  for (const [typed, shown, micro] of [['5', 'now $5.00', 5_000_000], ['', 'now no limit', 0]] as const) {
+  for (const [typed, shown, micro] of [['5', '5.00', 5_000_000], ['', '', 0]] as const) {
     await limit.fill(typed)
     const saved = page.waitForResponse(response => /^\/orgs\/\d+\/settings$/.test(new URL(response.url()).pathname)
       && response.request().method() === 'PATCH')
@@ -89,10 +89,46 @@ test("the team's daily spend limit saves, survives a reload and clears", async (
     const response = await saved
     expect(response.ok()).toBe(true)
     expect(response.request().postDataJSON()).toEqual({ daily_cap_micro: micro })
-    await expect(page.getByText(shown)).toBeVisible()
+    await expect(limit).toHaveValue(shown)
     await page.reload()
-    await expect(page.getByText(shown)).toBeVisible()
+    await expect(limit).toHaveValue(shown)
   }
+})
+
+test('an admin turns public skills off and on again', async ({ page }) => {
+  await signIn(page, 'team-public-skills')
+  await page.getByRole('navigation', { name: 'Primary navigation' }).getByRole('button', { name: 'Team', exact: true }).click()
+  await page.getByRole('button', { name: 'Team settings' }).click()
+  const toggle = page.getByRole('switch', { name: 'Public skills' })
+  await expect(toggle).toBeChecked()
+  for (const on of [false, true]) {
+    const saved = page.waitForResponse(response => /^\/orgs\/\d+\/settings$/.test(new URL(response.url()).pathname)
+      && response.request().method() === 'PATCH')
+    await toggle.click()
+    expect((await saved).request().postDataJSON()).toEqual({ public_skills: on })
+    await page.reload()
+    await expect(toggle).toBeChecked({ checked: on })
+  }
+})
+
+test('a limit by tag waits for the tag names, so it never goes out without one', async ({ page }) => {
+  await signIn(page, 'team-tag-limit')
+  const held: (() => void)[] = []
+  await page.route('**/tag-keys', async route => {
+    await new Promise<void>(release => held.push(release))
+    await route.fallback()
+  })
+  await page.goto('/app')
+  await page.getByRole('navigation', { name: 'Primary navigation' }).getByRole('button', { name: 'Team', exact: true }).click()
+  await page.getByRole('button', { name: 'Team settings' }).click()
+  await page.getByLabel('Daily limit in USD', { exact: true }).fill('1.25')
+  const set = page.getByRole('button', { name: 'Set limit' })
+  await expect(set).toBeDisabled()
+  await expect.poll(() => held.length).toBeGreaterThan(0)
+  await page.unroute('**/tag-keys')
+  held.splice(0).forEach(release => release())
+  await set.click()
+  await expect(page.getByText('$1.25/day')).toBeVisible()
 })
 
 test('a daily spend limit typed before a slow settings answer is the one saved', async ({ page }) => {

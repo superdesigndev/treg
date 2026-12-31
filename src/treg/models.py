@@ -189,6 +189,9 @@ class Org(SQLModel, table=True):
     # sets `first_call_at`: the ads conversion reads that one as a call on the paid path. Set once.
     # NULL also for a team whose free calls all came before this column. Appended last.
     first_free_call_at: NaiveUTC | None = Field(default=None)
+    # Opt-OUT of the public skills (public-skills.md, "A team can turn them off"). Appended last.
+    public_skills_disabled: bool = Field(
+        default=False, sa_column=Column(Boolean, nullable=False, server_default=text("false")))
 
 
 class OrgFlowControlVersion(SQLModel, table=True):

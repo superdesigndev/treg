@@ -74,6 +74,7 @@ EXPECTED_MAKERS: dict[str, set[str]] = {
     "application/feedback.py": {API},
     # One small aggregate of callreview per worker every ten minutes (targeted review invitations).
     "application/review_targets.py": {API},
+    "application/public_skills.py": {API},  # one short read: did the team turn public skills off
     "application/review_offers.py": {API},  # one write when a person turns review offers off or on
     "application/suppression.py": {ADMIN},  # staff adds and reads of the opt-out list
     "application/media.py": {API},  # `treg host`: one short write, one short read, no upstream wait

@@ -5,6 +5,7 @@ sources:
   - src/treg/domain/public_skills.py
   - src/treg/application/public_skills.py
   - src/treg/application/skill_suggestion.py
+  - src/treg/alembic/versions/0181_org_public_skills_disabled.py
   - src/treg/routers/catalog.py
   - src/treg/routers/views/catalog.py
   - src/treg/mcp.py
@@ -45,6 +46,10 @@ everything here off. A team's own uploaded skills are a separate thing, called *
   Without a list `catalog_search` does not offer `task`.
 - **`get <name>`** answers `{"skill": ...}` with the SKILL.md as written. A catalog id wins over a skill
   of the same name; skill names have no dot, hub tool and job ids do.
+- **A team can turn them off** (`PATCH /orgs/{id}/settings {"public_skills": false}`, admins only;
+  `Org.public_skills_disabled`): no search names one, a `task` is not sent to the judge, and `get <name>`
+  is a 403 `public_skills_off`. `skill_matched` is then null, so such a team is in no arm's comparison.
+  What MCP clients are told about `skill` does not change, and the open list and the skill site still show them.
 - **`call <name>`** stays a miss that says to read the skill with `get`. A team's own tool of that name
   is called as usual.
 - `catalog_search_called.skill_matched` is the skill a search picked, `skill_shown` the one its answer

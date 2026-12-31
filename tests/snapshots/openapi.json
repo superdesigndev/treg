@@ -1414,6 +1414,17 @@
               }
             ],
             "title": "Primary Dim"
+          },
+          "public_skills": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Public Skills"
           }
         },
         "title": "OrgSettingsIn",
