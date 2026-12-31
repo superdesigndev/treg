@@ -1880,6 +1880,15 @@
       "GET",
       "HEAD"
     ],
+    "name": "security_txt",
+    "path": "/.well-known/security.txt"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
     "name": "well_known_skills_index",
     "path": "/.well-known/skills/index.json"
   },

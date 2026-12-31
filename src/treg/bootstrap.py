@@ -334,6 +334,7 @@ _CONTROL_ROUTE_KEYS: frozenset[RouteKey] = frozenset({
     ('/.well-known/oauth-protected-resource', ('GET',), 'oauth_protected_resource'),
     ('/.well-known/oauth-authorization-server', ('GET',), 'oauth_authorization_server'),
     ('/.well-known/openai-apps-challenge', ('GET',), 'openai_apps_challenge'),
+    ('/.well-known/security.txt', ('GET',), 'security_txt'),
     ('/.well-known/skills/index.json', ('GET',), 'well_known_skills_index'),
     ('/.well-known/skills/treg/SKILL.md', ('GET',), 'well_known_skill_md'),
     ('/.well-known/skills/make-ugc/SKILL.md', ('GET',), 'well_known_make_ugc_md'),
