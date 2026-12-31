@@ -32,7 +32,8 @@ from treg.config import get_settings
 from treg.domain.governance.teams import cascade_delete_org
 from treg.infra import db
 from treg.models import (
-    CallObjectCutoff, CallObjectPending, CallRecord, CallUsageCursor, EndpointRefusalHour, Org, TeamConfigVersion)
+    CallObjectCutoff, CallObjectPending, CallRecord, CallUsageCursor, EndpointRefusalHour, GatewayTeam, Org,
+    TeamConfigVersion)
 from treg.timeutil import utcnow_naive
 from tests.test_alembic_baseline import _drop_everything, _upgrade_to
 
@@ -70,7 +71,7 @@ async def get_team(session, org_id: int) -> Org:
 async def add_later_team_tables(session) -> None:
     """The team tables and user column newer than this schema, which today's models read and write."""
     connection = await session.connection()
-    for model in (EndpointRefusalHour, TeamConfigVersion, CallObjectPending, CallObjectCutoff):
+    for model in (EndpointRefusalHour, TeamConfigVersion, CallObjectPending, CallObjectCutoff, GatewayTeam):
         await connection.run_sync(model.__table__.create)
     await connection.exec_driver_sql('ALTER TABLE "user" ADD COLUMN review_offers_off_at TIMESTAMP')
 

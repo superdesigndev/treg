@@ -17,6 +17,7 @@ from cryptography.hazmat.primitives.hpke import AEAD, KDF, KEM, Suite
 from sqlalchemy import select, update
 
 from treg.application import gateway_export, suppression
+from treg.application.call import service as call_service
 from treg.config import get_settings
 from treg.domain import gateway, money
 from treg.domain import suppression as rules
@@ -24,6 +25,9 @@ from treg.infra import credential_cipher
 from treg.infra.db import session_maker
 from treg.models import CapabilityPin, GatewayTeam, Hold, Membership, Org, Secret, TagBudget, TeamAccount, Tool
 from treg.timeutil import utcnow_naive
+
+from test_hub import _publish_live, hub_on  # noqa: F401
+from test_marketplace_call import _fake_relay, platform_on  # noqa: F401
 
 ADMIN = {"X-Treg-Token": "gateway-admin"}
 GATEWAY = {"Authorization": "Bearer gateway-token"}
@@ -298,3 +302,17 @@ async def test_the_opt_out_list_goes_along(clients, monkeypatch):
     assert (await export(clients))["opt_outs"]["digests"] == [digest]
     monkeypatch.setattr(get_settings(), "suppression_key", "another")
     assert (await clients.get("/gateway", headers=GATEWAY)).status_code == 503
+
+
+async def test_a_hub_tool_does_not_run_the_makers_own_tools_here(clients, team, platform_on, hub_on, monkeypatch):
+    monkeypatch.setattr(call_service, "relay", _fake_relay(200, b'{"data": {}, "body": [1]}'))
+    clients.headers["X-Treg-Token"] = team["owner"]["X-Treg-Token"]
+    tool = await _publish_live(clients)
+    buyer = {"X-Treg-Token": (await funded_user(clients, "buyer@gateway.example"))["token"]}
+    ask = {"json": {"domain": "a.example"}, "headers": buyer}
+    before = await clients.post(f"/call/{tool}", **ask)
+    assert before.status_code == 200, before.text
+    await change(org=(team["org"], {"on_gateway": True}))
+    refused = await clients.post(f"/call/{tool}", **ask)
+    detail = refused.json()["detail"]
+    assert (detail["error"], detail["step"], detail["status"]) == ("hub_step_failed", "rows", 409)
