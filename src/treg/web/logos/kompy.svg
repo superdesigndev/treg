@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" viewBox="0 0 32 32" shape-rendering="crispEdges">
+  <!-- Generated from brand/logo.svg by scripts/brand.mjs. Do not edit. -->
+  <title>kompy</title>
+  <g id="background" inkscape:groupmode="layer" inkscape:label="background" data-name="background">
+    <rect id="background-square" width="32" height="32" fill="#D4FF3F"/>
+  </g>
+  <g id="mark" inkscape:groupmode="layer" inkscape:label="mark" data-name="mark">
+    <path id="mark-k" fill="#161616" d="M6 6H10V14H14V10H18V6H26V10H22V14H18V18H22V22H26V26H18V22H14V18H10V26H6Z"/>
+  </g>
+</svg>

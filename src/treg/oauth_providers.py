@@ -5193,6 +5193,31 @@ TASTELABS = OAuthProvider(
     probe_path="/v2/account",  # free; an invalid key gets 401 UNAUTHORIZED
 )
 
+KOMPY = OAuthProvider(
+    service="kompy",
+    display_name="Kompy",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="wmp_...",
+    token_header="X-API-Key",
+    token_format="{secret}",
+    setup_url="https://kompy.io/dashboard",
+    setup_action_label="Get your Kompy API key",
+    setup_steps=(
+        "Sign in to Kompy and open the dashboard.",
+        "Create an API key (it starts with wmp_) and copy it.",
+    ),
+    setup_note="Each successful call uses one credit; the account check is free.",
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Market data",
+    summary="Live and historical Walmart data API: price history, products, search, reviews, sellers, stock and sales estimates.",
+    base_url="https://api.kompy.io/api/v1",
+    docs_url="https://kompy.io/docs",
+    probe_path="/account",  # free; an invalid key gets 401 {"error":"invalid API key"}
+)
+
 REGISTRY: dict[str, OAuthProvider] = {
     p.service: p
     for p in (
@@ -5220,7 +5245,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         ATLY,
         # Market data API-key providers
         COINGECKO, POLYGON, FINNHUB, TWELVEDATA, FMP, EODHD, MARKETSTACK, TIINGO,
-        FINANCIALDATASETS,
+        FINANCIALDATASETS, KOMPY,
         # Advertising: API-key ad intelligence + unconfigured OAuth ad platforms
         SPYFU, APIFY, META_AD_LIBRARY, SERPAPI, DANSUGC, UPSPRING,
         MICROSOFT_ADS, SNAPCHAT_ADS, TIKTOK_ADS, PINTEREST_ADS,
