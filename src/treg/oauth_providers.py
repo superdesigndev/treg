@@ -5193,6 +5193,43 @@ TASTELABS = OAuthProvider(
     probe_path="/v2/account",  # free; an invalid key gets 401 UNAUTHORIZED
 )
 
+CANOPYAPI = OAuthProvider(
+    service="canopyapi",
+    display_name="Canopy API",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="your Canopy API key",
+    token_header="API-KEY",
+    token_format="{secret}",
+    setup_url="https://www.canopyapi.co/dashboard",
+    setup_action_label="Get your Canopy API key",
+    setup_steps=(
+        "Sign up or sign in at canopyapi.co and choose a plan (Hobby includes 100 free requests a month).",
+        "Open the Dashboard and copy your API key.",
+    ),
+    setup_note=(
+        "100 free requests a month on Hobby or Pay As You Go, then $0.01 per request "
+        "($0.02 for stock estimates). Connection verification sends an invalid ASIN "
+        "request, which returns HTTP 400 for a valid key and costs nothing."
+    ),
+    auth_uri="",
+    token_uri="",
+    scopes={},
+    client_id_setting="",
+    client_secret_setting="",
+    category="Research & public data",
+    summary=(
+        "Real-time Amazon product details, search, offers, variants, best sellers, "
+        "deals, categories, sellers, stock estimates and GTIN lookups across 24 marketplaces."
+    ),
+    base_url="https://rest.canopyapi.co",
+    docs_url="https://docs.canopyapi.co",
+    # Invalid key gets 401; inactive or exhausted plan gets 402; valid key fails
+    # ASIN format validation with 400 before billing (0 requests charged).
+    probe_path="/api/amazon/product?asin=INVALID",
+    probe_reject_statuses=(401, 402, 403, 500, 502, 503, 504),
+)
+
 REGISTRY: dict[str, OAuthProvider] = {
     p.service: p
     for p in (
@@ -5217,7 +5254,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         COMPANYENRICH, FUNDABLE, CORPOAPI, OCEANIO, ADYNTEL, TOMBA, TRESTLEIQ, HLRLOOKUP, FORAGER, PREDICTLEADS, FINDYMAIL, MILLIONPHONES, DESCOVO, DATALEGION, UPCELL, SURFE, ANYMAILFINDER, ENROW, FILTRAT, FILTRAT_FINDER, DROPCONTACT, BRANDDEV, ICYPEAS, LEADSFORGE, MAPSDATA, FIRMABLE,
         INFLUENCERSCLUB, LEEWOU, VILLAGE,
         # Places: intent-scored local search
-        ATLY,
+        ATLY, CANOPYAPI,
         # Market data API-key providers
         COINGECKO, POLYGON, FINNHUB, TWELVEDATA, FMP, EODHD, MARKETSTACK, TIINGO,
         FINANCIALDATASETS,
