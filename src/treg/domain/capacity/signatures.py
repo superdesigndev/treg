@@ -79,6 +79,10 @@ _TABLE: list[Signature] = [
     Signature("mapsdata", 402, r"lead_limit_reached", "balance", tripwire=True),
     Signature("mapsdata", 402, r"org_past_due", "balance", tripwire=True),
     Signature("leadocean", 429, r"fair-use pace reached", "quota"),
+    # Quantisnow: a key past its plan's monthly calls is a 429 {"error": {"code": "quota_exceeded", ...}};
+    # going too fast is a 429 rate_limited. The partner account has no monthly cap.
+    Signature("quantisnow", 429, r'"code"\s*:\s*"quota_exceeded"', "quota"),
+    Signature("quantisnow", 429, r'"code"\s*:\s*"rate_limited"', "burst"),
     # MobiusEngine.ai Jobs Data: an empty prepaid balance is a 402 {"error": {"code": "insufficient_balance", ...}}.
     Signature("mobiusengine-jobs", 402, r"insufficient_balance", "balance", tripwire=True),
     # Hirebase: a spent monthly meter is a 429 with `X-Billing-Code: limit_exceeded` and "You've reached your

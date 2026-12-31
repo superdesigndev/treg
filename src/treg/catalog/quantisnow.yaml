@@ -56,7 +56,7 @@ proposed_capabilities:
   stocks.hiring.trend: 'How many roles a listed employer has open over time'
 endpoints:
   - id: quantisnow.stocks.filings.search
-    added: '2026-12-29'
+    added: '2026-12-31'
     capability: stocks.filings.search
     scope: any_account
     people_data: false
@@ -77,7 +77,7 @@ endpoints:
     docs_url: https://www.quantisnow.com/developers/filings-search
 
   - id: quantisnow.stocks.filings.events
-    added: '2026-12-29'
+    added: '2026-12-31'
     capability: stocks.filings.events
     scope: any_account
     people_data: false
@@ -98,7 +98,7 @@ endpoints:
     docs_url: https://www.quantisnow.com/developers/8-k-events
 
   - id: quantisnow.stocks.insider-trades.list
-    added: '2026-12-29'
+    added: '2026-12-31'
     capability: stocks.insider-trades.list
     scope: any_account
     people_data: false
@@ -120,7 +120,7 @@ endpoints:
     docs_url: https://www.quantisnow.com/developers/insider-trading
 
   - id: quantisnow.stocks.ownership.stakes
-    added: '2026-12-29'
+    added: '2026-12-31'
     capability: stocks.ownership.stakes
     scope: any_account
     people_data: false
@@ -141,7 +141,7 @@ endpoints:
     docs_url: https://www.quantisnow.com/developers/beneficial-ownership
 
   - id: quantisnow.stocks.institutional-holdings.list
-    added: '2026-12-29'
+    added: '2026-12-31'
     capability: stocks.institutional-holdings.list
     scope: any_account
     people_data: false
@@ -162,7 +162,7 @@ endpoints:
     docs_url: https://www.quantisnow.com/developers/13f-holdings
 
   - id: quantisnow.stocks.financials.all
-    added: '2026-12-29'
+    added: '2026-12-31'
     capability: stocks.financials.all
     scope: any_account
     people_data: false
@@ -184,7 +184,7 @@ endpoints:
     docs_url: https://www.quantisnow.com/developers/financial-statements
 
   - id: quantisnow.stocks.congress-trades.list
-    added: '2026-12-29'
+    added: '2026-12-31'
     capability: stocks.congress-trades.list
     scope: any_account
     people_data: false
@@ -206,7 +206,7 @@ endpoints:
     docs_url: https://www.quantisnow.com/developers/congress-trades
 
   - id: quantisnow.stocks.filings.search.fulltext
-    added: '2026-12-29'
+    added: '2026-12-31'
     capability: stocks.filings.search
     scope: any_account
     people_data: false
