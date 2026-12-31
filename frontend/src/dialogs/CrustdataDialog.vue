@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { nextTick, onMounted, onUnmounted, ref } from 'vue'
 import { useDashboard } from '../state/context'
+import { DEAL_PATH } from '../state/navigation.js'
 import CrustdataHeader from '../components/CrustdataHeader.vue'
 
 const vm = useDashboard()
@@ -49,6 +50,10 @@ onMounted(load)
 function leave(view = 'start') {
   if (busy.value) return
   vm.crustdataDeal = false
+  if (location.pathname !== DEAL_PATH) {
+    if (view !== 'start') vm.go(view)
+    return
+  }
   vm.go(view, true)
   history.replaceState({view}, '', vm.tabUrl(view))
 }

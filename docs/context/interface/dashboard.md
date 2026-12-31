@@ -82,6 +82,10 @@ Explicit sign-out clears the destination and goes to `/`.
 OAuth or SSO. A new team goes through the existing agent picker and setup instructions first. The
 claim dialog replaces the last example step. Returning users see the claim dialog directly.
 
+Until the end of Dec 31, 2026 Pacific time, a bottom-right toast opens the same dialog in
+place on the signed-in dashboard. Opening the dialog hides the toast for the tab session.
+Dismissing the toast hides it in that browser for the campaign. The direct link still works.
+
 `TREG_CRUSTDATA_DEAL_URL` sets the external HTTPS purchase destination. It defaults to Crustdata's
 homepage. Only Crustdata can apply a discount or confirm a purchase. Treg's signed-in
 `/crustdata-deal/checkout` stops returning the link at expiry. Connecting a key remains available

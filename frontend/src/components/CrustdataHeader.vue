@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onUnmounted, ref, watch } from 'vue'
+import { DEAL_END } from '../state/navigation.js'
 import BrandMark from './BrandMark.vue'
 import lockup from '../assets/crustdata-lockup.png'
 
@@ -8,7 +9,7 @@ const emit = defineEmits<{ expired: [] }>()
 const now = ref(Date.now())
 const timer = window.setInterval(() => { now.value = Date.now() }, 1000)
 onUnmounted(() => clearInterval(timer))
-const seconds = computed(() => Math.max(0, Math.ceil(((props.deadline ?? Date.UTC(2027, 0, 1, 8)) - now.value) / 1000)))
+const seconds = computed(() => Math.max(0, Math.ceil(((props.deadline ?? DEAL_END) - now.value) / 1000)))
 watch(seconds, value => { if (value === 0) emit('expired') }, { immediate:true })
 const clock = computed(() => {
   const s = seconds.value

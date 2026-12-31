@@ -15,6 +15,7 @@ export function parseTabHash(hash){ const m=/^#?(activity|orgs)(?:\/([a-z-]+))?(
 }
 
 export const DEAL_PATH = '/crustdata-deal'
+export const DEAL_END = Date.UTC(2027, 0, 1, 8) // Midnight Pacific after Dec 31
 
 export function recoveryTarget(path){
   if(path===DEAL_PATH) return path;
