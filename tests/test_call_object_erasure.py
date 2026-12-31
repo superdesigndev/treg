@@ -457,6 +457,21 @@ async def test_rows_that_share_a_reference_do_not_hide_the_calls_after_them(clie
     assert await call_object_erasure.kept(team) == sorted([A, B])
 
 
+async def test_a_cut_answer_of_clickhouse_is_refused_though_an_erasure_shortens_it(clients, team, bucket, monkeypatch):
+    monkeypatch.setattr(call_object_erasure, "LISTED_MAX", 3)
+    monkeypatch.setattr(call_object_erasure.old_calls, "line", lambda: utcnow_naive() + timedelta(days=1))
+    monkeypatch.setattr(get_settings(), "old_calls_request_text", True)
+
+    async def full(*_, limit, **__):
+        async with session_maker() as db:       # one of them is erased by name meanwhile
+            await call_removals.record_calls(db, team, unlinked=[f"{0:032x}"], trimmed=[])
+            await db.commit()
+        return {f"{n:032x}" for n in range(limit)}
+    monkeypatch.setattr(call_object_erasure.old_calls, "kept_as_objects", full)
+    with pytest.raises(call_object_erasure.Refused, match="over 3 calls"):
+        await call_object_erasure.kept(team)
+
+
 async def test_nothing_is_changed_while_clickhouse_cannot_be_read(
         clients, team, failing, bucket, monkeypatch, capsys):
     async def at_once(_):

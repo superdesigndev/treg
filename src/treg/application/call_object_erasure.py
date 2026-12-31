@@ -182,6 +182,9 @@ async def _kept_in_clickhouse(org_id: int, line: datetime) -> AsyncIterator[set[
             old_calls.kept_as_objects, old_calls.Scope(org_id, since, None, None), line,
             since=since, until=since + _OLD_WALK, limit=LISTED_MAX + 1))
         took = time.monotonic() - began
+        if len(found) > LISTED_MAX:     # cut off: an erasure meanwhile could bring it below the limit again
+            raise Refused(f"over {LISTED_MAX} calls of one week are kept as objects, more than ClickHouse's copy may take; "
+                          "it needs removals by team and time first; nothing was erased")
         async with session_maker() as db:
             yield found - {ref for _, ref in await call_removals.removed(db, [(org_id, ref) for ref in found])}
         since += _OLD_WALK
