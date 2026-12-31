@@ -240,8 +240,7 @@ mkdir -p "$TMP/x"
 # tar would give the file the build machine's owner, which some sandboxes refuse.
 case "$ARCHIVE" in
   *.zip) (cd "$TMP/x" && { unzip -q "../$ARCHIVE" 2>/dev/null ||
-    "${SYSTEMROOT:-C:/Windows}/System32/tar.exe" -xf "../$ARCHIVE" 2>/dev/null ||
-    tar -xf "../$ARCHIVE"; }) ;;
+    "${SYSTEMROOT:-C:/Windows}/System32/tar.exe" -xf "../$ARCHIVE"; }) ;;
   *) tar -xozf "$TMP/$ARCHIVE" -C "$TMP/x" ;;
 esac || { REASON=archive; fail "cannot unpack $ARCHIVE"; }
 [ -f "$TMP/x/$EXE" ] || { REASON=archive; fail "the archive holds no $EXE"; }
