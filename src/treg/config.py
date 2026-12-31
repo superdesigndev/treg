@@ -390,6 +390,10 @@ class Settings(BaseSettings):
         return self
 
     # A new suppression_key means emptying the list and adding it again (docs/context/architecture/suppression.md).
+    # A call gateway that runs some teams' calls (docs/context/architecture/gateway.md): the token it asks
+    # with, and its X25519 public key, base64, that credentials are locked under. Both empty: no gateway.
+    gateway_token: str = ""
+    gateway_public_key: str = ""
     suppression_enabled: bool = False
     suppression_key: str = ""
     suppression_refresh_s: float = Field(default=60.0, ge=5, le=600)

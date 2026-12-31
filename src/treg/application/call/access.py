@@ -25,7 +25,7 @@ from .resolve import (
     CatalogCredentials,
     _anonymous_offer,
     _anonymous_refusal,
-    _catalog_provider_profile,
+    catalog_profile,
     _credential_expired,
     _enforce_catalog_status,
     _oauth_billed_provider,
@@ -122,11 +122,11 @@ async def catalog_endpoint_access(
                 if exc.status_code != 428:
                     raise
                 return _missing_access(endpoint, registry_provider, provider, (method,), service, existing=True)
-            _catalog_provider_profile(endpoint, registry_provider.profile_for_authorization(method))
+            catalog_profile(endpoint, registry_provider.profile_for_authorization(method))
             access = await _own_key_access(endpoint, caller, db, tool or secret, credentials)
             return {**access, "authorization_method": method}
     else:
-        provider = _catalog_provider_profile(endpoint, provider)
+        provider = catalog_profile(endpoint, provider)
         if tool is not None or secret is not None:
             direct = await _own_key_access(endpoint, caller, db, tool or secret, credentials)
             if (direct["tier"] in _OWN_KEY_TIERS and not direct.get("metered")

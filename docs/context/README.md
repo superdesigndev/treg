@@ -23,6 +23,7 @@ Regenerate this index with `python3 .agents/skills/tools-registry-context/script
 | [Managed Auth - a team's end users connect their accounts, calls act as one of them](architecture/end-user-connections.md) | shipped |
 | [Feedback - private intake for problems and suggestions](architecture/feedback.md) | shipped |
 | [Find tools for a job - /catalog/find, the agent search, recall by job and one judge request](architecture/find.md) | building |
+| [Call gateway - a separate service that runs some teams' calls](architecture/gateway.md) | building |
 | [The tool hub - tools a maker publishes, made of other tools](architecture/hub.md) | shipped |
 | [Enforced import boundaries](architecture/import-boundaries.md) | shipped |
 | [Instagram OAuth - direct Login and optional Facebook Page tools](architecture/instagram-oauth.md) | built |

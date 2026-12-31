@@ -83,6 +83,8 @@ EXPECTED_MAKERS: dict[str, set[str]] = {
 
     # Referral page journeys use API; authenticated affiliate administration stays in ADMIN.
     "application/referrals.py": {API, ADMIN}, "application/signup.py": {API},
+    # What a call gateway polls, and staff moving a team there: neither may take a slot from a call.
+    "application/gateway_export.py": {ADMIN}, "application/gateway_teams.py": {ADMIN},
     # Staff create, change and list promo campaigns; the landing page reads one on the caller's session.
     "application/promo_campaigns.py": {ADMIN},
     "application/onboard/__init__.py": {API},

@@ -2435,6 +2435,41 @@
       "GET",
       "HEAD"
     ],
+    "name": "gateway_snapshot",
+    "path": "/gateway"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "gateway_companies",
+    "path": "/gateway/companies/{sha}"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "gateway_teams_list",
+    "path": "/admin/gateway/teams"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "POST"
+    ],
+    "name": "gateway_move_team",
+    "path": "/admin/gateway/teams/{org_id}/{step}"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
     "name": "sso_status",
     "path": "/orgs/{org_id}/sso"
   },

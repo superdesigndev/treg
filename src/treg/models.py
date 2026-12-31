@@ -192,6 +192,10 @@ class Org(SQLModel, table=True):
     # Opt-OUT of the public skills (public-skills.md, "A team can turn them off"). Appended last.
     public_skills_disabled: bool = Field(
         default=False, sa_column=Column(Boolean, nullable=False, server_default=text("false")))
+    # A call gateway runs this team's calls and spends its balance, so treg runs none (gateway.md).
+    # Written only by `domain/gateway.py`, with the team's `GatewayTeam` row. Appended last.
+    on_gateway: bool = Field(
+        default=False, sa_column=Column(Boolean, nullable=False, server_default=text("false")))
 
 
 class OrgFlowControlVersion(SQLModel, table=True):
@@ -3451,3 +3455,28 @@ class ShadowPair(SQLModel, table=True):
     shadow_ms: int | None = Field(default=None)
     shadow_units: float | None = Field(default=None)
     served_cost_micro: int = Field(default=0)
+
+
+class GatewayTeam(SQLModel, table=True):
+    """A team whose calls a call gateway runs (docs/context/architecture/gateway.md). Written only by
+    `domain/gateway.py`. `moved_at` is null while treg waits for the team's last calls to settle."""
+
+    org_id: int = Field(primary_key=True, sa_column_kwargs={"autoincrement": False})
+    account: str = Field(unique=True)  # the team's id at the gateway, a UUID
+    started_at: NaiveUTC = Field(default_factory=_now)
+    moved_at: NaiveUTC | None = Field(default=None)
+    opening_micro: int = Field(default=0, sa_type=BigInteger)  # the balance handed over at `moved_at`
+    # The recent grant and topup entries that `opening_micro` already holds.
+    counted: list = Field(default_factory=list, sa_column=Column(JSON, nullable=False))
+
+
+class GatewayExport(SQLModel, table=True):
+    """The version of what gateways are told, and the digest of its content. One row, id 1."""
+
+    id: int = Field(primary_key=True, sa_column_kwargs={"autoincrement": False})
+    version: int = Field(default=0, sa_type=BigInteger)
+    digest: str = Field(default="")
+    rules: str = Field(default="[]")  # the route rules and the table that were last read from the shared store,
+    companies: str = Field(default="")  # sent on while it cannot be read
+    # [account, provider] of each credential that did not open. They are tried again: the key may have been wrong.
+    unopened: list = Field(default_factory=list, sa_column=Column(JSON, nullable=False))

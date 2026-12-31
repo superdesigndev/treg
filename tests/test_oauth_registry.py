@@ -241,10 +241,10 @@ def test_a_catalog_call_reaches_the_host_its_row_declares():
     from urllib.parse import urlsplit
 
     from treg import oauth_providers as P
-    from treg.application.call.resolve import _catalog_provider_profile
+    from treg.application.call.resolve import catalog_profile
     from treg.domain.catalog import store as catalog_store
 
     wrong = [ep["id"] for ep in catalog_store.load().endpoints
              if ep.get("host") and (provider := P.get(ep["provider"]))
-             and urlsplit(_catalog_provider_profile(ep, provider).base_url).hostname != ep["host"]]
+             and urlsplit(catalog_profile(ep, provider).base_url).hostname != ep["host"]]
     assert wrong == []

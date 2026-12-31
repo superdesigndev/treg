@@ -96,7 +96,8 @@ class Reader:
         self.suppressed_failure_logs = 0
         self.next_failure_log = _clock() + _LOG_INTERVAL_S
 
-    async def _refresh(self) -> None:
+    async def _refresh(self) -> bool:
+        """Whether the shared store was read, and `snapshot` is what it holds."""
         try:
             async with asyncio.timeout(_READ_TIMEOUT_S):
                 raw = await _store().read_route_rules()
@@ -106,34 +107,35 @@ class Reader:
             raw = kv.FlowControlReadFailure.UNAVAILABLE
         if raw is kv.FlowControlReadFailure.UNAVAILABLE:
             self._failed("redis_unavailable")
-            return
+            return False
         if raw is kv.FlowControlReadFailure.INVALID:
             self._failed("invalid_config")
-            return
+            return False
         if raw is None:
             if self.snapshot is not None or not self.observed:
                 _emit("route_rules_version_observed", rules_version=0)
             self.snapshot, self.observed, self.last_raw = None, True, None
-            return
+            return True
         cat = catalog_store.load()
         if raw == self.last_raw and cat is self.last_catalog:
-            return
+            return True
         try:
             parsed = route_rules.parse(raw)
             route_rules.check_against(parsed, cat.contracts, _servers_of, call_events.segment_checks)
         except (ValueError, TypeError, RecursionError, OverflowError):
             self._failed("invalid_config")
-            return
+            return False
         current = self.snapshot
         if current is not None and (parsed.version < current.version or (
                 parsed.version == current.version and parsed.canonical != current.canonical)):
             self._failed("version_conflict")
-            return
+            return False
         self.last_raw, self.last_catalog, self.observed = raw, cat, True
         if current is None or parsed.version > current.version:
             self.snapshot = parsed
             _emit("route_rules_version_observed", rules_version=parsed.version,
                   enabled=parsed.enabled, rules=len(parsed.rules))
+        return True
 
     def current(self, refresh_s: float) -> tuple[bool, route_rules.RuleSet | None]:
         """(a read has landed, the snapshot), at once; a stale snapshot starts one refresh."""
@@ -170,6 +172,16 @@ def reset() -> None:
 
 def enabled() -> bool:
     return get_settings().route_rules_enabled
+
+
+async def published() -> list[dict] | None:
+    """The rules in force as an operator published them, read from the shared store now; None when it cannot be read."""
+    if not enabled():
+        return []
+    if not await _reader._refresh():
+        return None
+    snapshot = _reader.snapshot
+    return json.loads(snapshot.canonical)["rules"] if snapshot and snapshot.enabled else []
 
 
 def variant_rules(capability: str, variant: str) -> tuple[route_rules.Rule, ...]:

@@ -86,6 +86,7 @@ from ...models import (
     TagSpendDay,
     TableDoc,
     TeamDatabase,
+    GatewayTeam,
     Tool,
     ToolRequest,
     TrialUsage,
@@ -400,7 +401,7 @@ async def list_user_orgs(
 # IdempotentCall before Membership, Membership last.
 ORG_SCOPED_MODELS = (
     ArenaEvaluation, ArenaRun, WebArenaRun,
-    TableDoc, TeamDatabase,
+    TableDoc, TeamDatabase, GatewayTeam,
     Tool, Secret, EndUserJob, EndUser, Bundle, PendingOAuth, CallRecord, RunRecord, Invite, DenyRule, Project,
     ApiKeyEvent, ApiKey,
     ApiKeySpendDay,  # the spend rollup: a deleted team's history goes with it

@@ -47,6 +47,7 @@ class Control(Enum):
     ORG_RATE = "org_rate"
     SUSPENDED_ORG = "suspended_org"
     SUSPENDED_USER = "suspended_user"
+    ON_GATEWAY = "on_gateway"
     SSO_REQUIRED = "sso_required"
     TOOL_ACCESS = "tool_access"
     DENY_RULES = "deny_rules"
@@ -136,6 +137,8 @@ TABLE: dict[Control, dict[Entry, Rule]] = {
         arena_leg=(P, "the routes that plan and start a run refuse it"),
         provider_resources=(P, _ROUTE),
     ),
+    # A gateway spends the team's balance, so no call may run here, whoever starts it.
+    Control.ON_GATEWAY: _row(**{entry.value: (E, "`execute_call` refuses it first") for entry in Entry}),
     Control.SSO_REQUIRED: _row(
         http=(E, _ROUTE),
         mcp=(E, "the MCP session refuses the token"),

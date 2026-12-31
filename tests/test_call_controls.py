@@ -372,6 +372,11 @@ async def _suspend_org(env, context=None):
     return context
 
 
+async def _move_to_gateway(env, context=None):
+    await _set(Org, Org.id == env.org_id, on_gateway=True)
+    return _snapshot(context, org={"on_gateway": True})
+
+
 async def _suspend_user(env, context=None):
     await _set(User, User.id == env.user_id, suspended=True)
     return context
@@ -535,6 +540,7 @@ SPECS: dict[Control, Spec] = {
     Control.ORG_CONCURRENCY: Spec(_busy, ("org_concurrency_limit",)),
     Control.ORG_RATE: Spec(_rate_limited, ("org_rate_limit",)),
     Control.SUSPENDED_ORG: Spec(_suspend_org, ("org suspended",)),
+    Control.ON_GATEWAY: Spec(_move_to_gateway, ("team_on_gateway",)),
     # The MCP session refuses a suspended account's token as it refuses any token it cannot use.
     Control.SUSPENDED_USER: Spec(_suspend_user, ("account suspended", "not signed in, or this token is invalid")),
     Control.SSO_REQUIRED: Spec(_require_sso, ("sign in through this team's SSO",)),

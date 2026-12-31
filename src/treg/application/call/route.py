@@ -215,7 +215,7 @@ async def _route_quality(capability: str) -> route_quality.Snapshot | None:
         return None
 
 
-async def _observed_stats(endpoint_ids: list[str]) -> endpoint_stats.ObservationSnapshot:
+async def observed_stats(endpoint_ids: list[str]) -> endpoint_stats.ObservationSnapshot:
     """Read advisory routing evidence without making the request wait for its DB aggregate."""
     reader = _endpoint_observation_reader
     if reader is None:
@@ -1373,7 +1373,7 @@ async def build_plan(ep: dict, identity_given: dict, caller, options: RouteOptio
             scoped.append((e, ad, v))
     raw = scoped
     ids = [e["id"] for e, _, _ in raw]
-    stats = await _observed_stats(ids)
+    stats = await observed_stats(ids)
     own: set[str] = set()
     own_tools: set[str] = set()
     tool_hosts: set[str] = set()  # hosts the team registered a tool for (a row on another host is not covered)
