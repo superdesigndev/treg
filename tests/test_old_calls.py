@@ -1597,3 +1597,96 @@ async def test_not_configured_every_reader_reads_this_database_alone(clients, te
     for path, body in (("/reviews", {"call_id": "aa", "usefulness": "useful"}), ("/marks", mark),
                        ("/feedback", {"category": "other", "message": "m", "call_ids": ["aa", "x"]})):
         assert (await clients.post(path, json=body)).status_code == 201
+
+
+# --- the request on a call's row ----------------------------------------------------------------
+
+
+ASKED = {"asked:r0": "q=someone", "empty:r0": "", "none:r0": None}
+
+
+@pytest.fixture
+async def with_text(database, ch, monkeypatch):
+    """The table and the login have the column, and it holds what this database does."""
+    monkeypatch.setattr(get_settings(), "old_calls_request_text", True)
+    calls = [call(1, -60, call_ref=ref, archive_key_hash="k", request_text=asked) for ref, asked in ASKED.items()]
+    await store(*calls)
+    _admin("SYSTEM START MERGES callrecord", ch)   # stopped by `copy`, and an ALTER waits for them
+    _admin("ALTER TABLE callrecord ADD COLUMN request_text Nullable(String)", ch)
+    _admin(f"GRANT SELECT(request_text) ON {ch}.callrecord TO {ch}")
+    async with session_maker() as db:
+        rows = (await db.execute(select(CallRecord))).scalars().all()
+        texts = dict((await db.execute(select(CallRecord.id, CallRecord.request_text))).all())
+    COPIED.append("request_text")
+    try:
+        copies = [{**{c: getattr(r, c) for c in old_calls.COLUMNS}, "request_text": texts[r.id]} for r in rows]
+        _insert(ch, copies, TODAY)
+        yield copies
+    finally:
+        COPIED.remove("request_text")
+        _admin(f"REVOKE SELECT(request_text) ON {ch}.callrecord FROM {ch}")
+        _admin("ALTER TABLE callrecord DROP COLUMN request_text", ch)
+
+
+@needs_clickhouse
+async def test_only_a_read_that_asks_for_the_request_gets_it(with_text, monkeypatch):
+    sent, query = [], clickhouse.query
+
+    async def seen(sql, *args, **kwargs):
+        sent.append(sql)
+        return await query(sql, *args, **kwargs)
+
+    monkeypatch.setattr(clickhouse, "query", seen)
+    for made in with_text:
+        ref = made["call_ref"]
+        parent = call(1, -1, call_ref=ref.split(":")[0])
+        since = LINE - timedelta(hours=2)
+        found = [await old_calls.by_id(scope(), LINE, made["id"], request_text=True),
+                 await old_calls.by_ref(scope(), LINE, ref, request_text=True),
+                 *await old_calls.children(scope(), LINE, parent, since, request_text=True)]
+        assert [c.request_text for c in found] == [ASKED[ref]] * 3
+    assert sent and all("request_text" in sql for sql in sent)
+    sent.clear()
+    await old_calls.newest_by_time(scope(), LINE, limit=9)
+    await old_calls.newest_by_id(scope(), LINE, limit=9)
+    await old_calls.oldest_by_time(scope(), LINE, limit=9, since=SINCE)
+    await old_calls.by_refs(scope(), LINE, [*ASKED])
+    # Nor does a reader of single calls that has no use for it.
+    await old_calls.by_id(scope(), LINE, made["id"])
+    await old_calls.by_ref(scope(), LINE, ref)
+    await old_calls.children(scope(), LINE, parent, since)
+    assert len(sent) == 7 and not any("request_text" in sql for sql in sent)
+
+
+@needs_clickhouse
+async def test_an_erased_request_is_gone_before_clickhouse_knows(with_text):
+    await store(CallRecordRemoval(org_id=1, call_ref="asked:r0", trimmed=False))
+    found = await old_calls.by_ref(scope(), LINE, "asked:r0", request_text=True)
+    assert (found.request_text, found.archive_key_hash) == (None, None)
+
+
+@needs_clickhouse
+async def test_the_check_compares_the_request_of_named_calls(with_text, ch):
+    async with session_maker() as db:   # the check reads from when the team was made
+        await db.execute(update(Org).values(created_at=SINCE))
+        await db.commit()
+    out = await old_calls_check.check(orgs=[1], teams=1, limit=9)
+    assert (out["different_fields"], out["calls"]) == ({}, 9)   # two lists of three, and three one by one
+    [empty] = [c for c in with_text if c["call_ref"] == "empty:r0"]
+    _insert(ch, [{**empty, "request_text": None}], TODAY + timedelta(hours=1))
+    out = await old_calls_check.check(orgs=[1], teams=1, limit=9)
+    assert out["different_fields"] == {"request_text": 1} and "someone" not in str(out)
+
+
+@needs_clickhouse
+async def test_without_the_setting_the_column_is_not_asked_for(database, ch):
+    """The table and the login of this test lack it."""
+    made = call(1, -60, call_ref="asked:r0", request_text="q=someone")
+    await store(made)
+    await copy(ch)
+    assert (await old_calls.by_ref(scope(), LINE, "asked:r0", request_text=True)).request_text is None
+
+
+def test_the_request_setting_needs_a_clickhouse():
+    with pytest.raises(ValidationError, match="old_calls_request_text needs old_calls_url"):
+        Settings(old_calls_request_text=True)

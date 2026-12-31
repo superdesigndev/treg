@@ -74,6 +74,15 @@ async def add_later_team_tables(session) -> None:
     await connection.exec_driver_sql('ALTER TABLE "user" ADD COLUMN review_offers_off_at TIMESTAMP')
 
 
+async def add_later_call_columns() -> None:
+    """The columns of `callrecord` newer than this schema, which today's writer and erasure name. Upgrade
+    to 0169 then, not to the head, which adds them itself."""
+    async with db.session_maker() as session:
+        for name in ("callrecord", "callrecord_partitioned"):
+            await session.execute(text(f"ALTER TABLE IF EXISTS {name} ADD COLUMN request_text text"))
+        await session.commit()
+
+
 async def _swap_in_process() -> None:
     """Run 0169 here, not through Alembic's own loader, so a test can change its constants."""
     def run(connection):
@@ -166,8 +175,9 @@ async def test_swap_keeps_every_id_and_lets_ids_pass_32_bits(before_swap):
 async def test_audit_rows_written_during_the_swap_all_land_in_the_new_table(before_swap):
     """The writer's connection prepared its INSERT against the old table. The INSERT returns
     nothing, so the id's change of type under it cannot refuse it, and every row lands."""
+    await add_later_call_columns()
     written = 0
-    upgrade = asyncio.create_task(_upgrade_to("head"))
+    upgrade = asyncio.create_task(_upgrade_to("0169"))
     while not upgrade.done():
         audit.record_call(org_id=before_swap, user_email="w@example.test", tool_name="during-swap",
                           method="GET", path="/", status_code=200)
@@ -189,6 +199,7 @@ async def test_every_pooled_writer_connection_lands_its_first_row_after_the_swap
     transaction pooler that statement lives on, one per query text, after the swap; it returns
     nothing, so the id's change of type cannot refuse it. Writers on several such connections at
     once land every row, and none is logged as dropped."""
+    await add_later_call_columns()
     writers = 6
     fields = dict(org_id=before_swap, user_email="w@example.test", tool_name="stale-plan",
                   method="GET", path="/", status_code=200)
@@ -798,6 +809,7 @@ async def test_the_lock_never_stalls_inserts_behind_reports_or_a_long_transactio
     """A report runs 3 s at a time with short gaps, and a transaction keeps reading for 20 s.
     The swap waits for quiet without queuing, then tries its locks 50 ms at a time: inserts never
     stall for longer than about 0.2 s, and every one lands."""
+    await add_later_call_columns()
     stop = asyncio.Event()
 
     async def reports():
@@ -818,7 +830,7 @@ async def test_the_lock_never_stalls_inserts_behind_reports_or_a_long_transactio
 
     readers = [asyncio.create_task(reports()), asyncio.create_task(long_transaction())]
     await asyncio.sleep(1.0)
-    upgrade = asyncio.create_task(_upgrade_to("head"))
+    upgrade = asyncio.create_task(_upgrade_to("0169"))
     slowest, written = 0.0, 0
     try:
         while not upgrade.done():
@@ -876,9 +888,10 @@ async def test_data_erased_before_the_swap_does_not_come_back_with_it(before_swa
         await session.execute(_STORED)
         await session.commit()
     await _upgrade_to("0168")
+    await add_later_call_columns()
     await partitions.backfill(35, batch_rows=10, pause=0)
     assert await _erase(before_swap, "ref-40") == (1, 1, 1)
-    await _upgrade_to("head")
+    await _upgrade_to("0169")
     assert await _parts("callrecord", "ref-40") == _GONE
     assert await _parts("callrecord_legacy", "ref-40") == _GONE
     assert (await _parts("callrecord", "ref-39"))[2] == "GET /people?name=someone"
@@ -887,6 +900,7 @@ async def test_data_erased_before_the_swap_does_not_come_back_with_it(before_swa
 async def test_an_erasure_waits_for_the_swap_to_commit_what_it_copied(before_swap, monkeypatch):
     """A row the swap copied in its own transaction is invisible to an erasure until the commit.
     The erasure waits for it, then erases the row in the table readers read."""
+    await add_later_call_columns()
     async with db.session_maker() as session:
         await session.execute(_STORED)
         await session.commit()

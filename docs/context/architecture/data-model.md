@@ -81,6 +81,8 @@ sources:
   - src/treg/alembic/versions/0176_team_config_version.py
   - src/treg/alembic/versions/0177_call_object_pending.py
   - src/treg/alembic/versions/0178_review_offers_off.py
+  - src/treg/alembic/versions/0179_callrecord_request_text.py
+  - tests/test_callrecord_request_text.py
   - src/treg/infra/team_config_version.py
   - src/treg/application/call_record_partitions.py
   - src/treg/domain/governance/call_removals.py
@@ -530,6 +532,21 @@ statements ahead of the deploy, one table at a time; `upgrade()` reads `pg_class
 value. Downgrade resets what the revision added and keeps `idempotentcall`'s values, which were in
 place before it.
 
+## The request on a call's row
+
+`callrecord.request_text` is for a call whose record is one object in storage ([archive](archive.md),
+"Call objects"): the query and body it was made with, cut to a bound. Nothing writes it yet.
+
+- **It also says where the call is kept.** NULL: in the archive's tables, or nowhere. Not NULL, also
+  `''`: in an object. So `''` and NULL must stay apart in every copy.
+- **It is what a customer asked, so no list, feed, page or export shows it.** The model defers it:
+  `select(CallRecord)` leaves it out and using it unread raises. A reader that needs it names it
+  (`undefer`, `load_only`, or the column itself) and answers for who sees it.
+- **An erasure sets it to NULL with the hashes** (`evidence_retention.erase_for_calls`), in every copy
+  of `callrecord` that has the column. `callrecord_legacy` and a detached week can lack it.
+- **A copy of `callrecord` outside this database must accept the column before a release adds it**
+  ([deploy](../ops/deploy.md)).
+
 ## Removals of call records
 
 A copy of `callrecord` kept outside this database cannot see what is deleted or erased here, so
@@ -550,7 +567,8 @@ For a reader of the table:
 - Match on `(org_id, call_ref)`; a team row covers every call of the team, with all its fields.
 - Keep applying every row, also to call records copied later: a queued audit row can commit after
   the erasure. A call can be listed more than once, and is trimmed if any of its rows says so.
-- A listed call loses `archive_key_hash`, `archive_content_hash` and `served_content_hash`; a trimmed
+- A listed call loses `request_text`, `archive_key_hash`, `archive_content_hash` and
+  `served_content_hash`; a trimmed
   one also loses `params_hash` and all of `path` but its origin.
 - A lower `id` can become visible after a higher one, and `created_at` is no commit order either: do
   not read by the highest `id` or time alone.

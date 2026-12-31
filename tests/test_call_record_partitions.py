@@ -24,7 +24,7 @@ from treg.infra import db
 from treg.models import ApiKeySpendDay, CallRecord, LedgerEntry, Membership, User
 from treg.timeutil import utcnow_naive
 from tests.test_alembic_baseline import _drop_everything, _upgrade_to
-from tests.test_call_record_swap import add_later_team_tables, get_team, insert_team
+from tests.test_call_record_swap import add_later_call_columns, add_later_team_tables, get_team, insert_team
 
 
 real_backfill = partitions.backfill
@@ -52,6 +52,7 @@ async def before_swap(monkeypatch):
     await _drop_everything()
     try:
         await _upgrade_to("0168")   # team deletion and erasure write `callrecordremoval`
+        await add_later_call_columns()
         async with db.session_maker() as session:
             await add_later_team_tables(session)
             org_id = await insert_team(session, "swap")

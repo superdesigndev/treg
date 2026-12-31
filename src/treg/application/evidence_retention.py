@@ -126,7 +126,8 @@ async def erase_for_calls(db: AsyncSession, org_id: int, *, evidence: list[str],
     Evidence the row holds becomes the erased sentinel; a column that never held any stays NULL,
     so a successful call does not start to look like a failure. The archive pointers go, so
     `/calls/{id}/result` answers expired. The stored upstream URL keeps only its origin and the
-    params hash goes, as on a call recorded with `forget_request`. The rest of the row is the
+    params hash goes, as on a call recorded with `forget_request`. The request of an unlinked or trimmed
+    call goes too, with every hash, so the row leads to no stored answer. The rest of the row is the
     audit trail and stays.
 
     A copy of `callrecord` (`governance.teams.call_record_copies`) gets the same statements in the same
@@ -140,8 +141,10 @@ async def erase_for_calls(db: AsyncSession, org_id: int, *, evidence: list[str],
     # Read after the statements above took their lock on `callrecord`: the tables cannot trade
     # names between them and the ones below.
     for name in await call_record_copies(db):
-        await _erase_in(db, table(name, *(column(c) for c in _ERASURE_COLUMNS)),
-                        org_id, evidence, unlink, trim)
+        names = [*_ERASURE_COLUMNS]
+        if await call_record_partitions.has_column(db, name, "request_text"):
+            names.append("request_text")
+        await _erase_in(db, table(name, *(column(c) for c in names)), org_id, evidence, unlink, trim)
     await call_removals.record_calls(db, org_id, unlinked=unlink, trimmed=trim)
     return counts
 
@@ -150,6 +153,7 @@ def erase_from(call: CallRecord, *, trim: bool) -> None:
     """What `_erase_in` does to an unlinked and, with `trim`, trimmed row, on a call read from a copy
     outside this database that its removal may not have reached yet."""
     call.archive_key_hash = call.archive_content_hash = call.served_content_hash = None
+    call.request_text = None
     if trim:
         call.path, call.params_hash = _origin(call.path or ""), None
 
@@ -186,4 +190,11 @@ async def _erase_in(db: AsyncSession, calls, org_id: int, evidence: list[str],
                              .values(path=cut, params_hash=None)
                              .execution_options(synchronize_session=False))
             trimmed += 1
+    if (unlink or trim) and "request_text" in c:
+        await db.execute(
+            update(calls)
+            .where(*mine([*{*unlink, *trim}]), c.request_text.is_not(None))
+            .values(request_text=None, archive_key_hash=None, archive_content_hash=None,
+                    served_content_hash=None)
+            .execution_options(synchronize_session=False))
     return scrubbed, unlinked, trimmed

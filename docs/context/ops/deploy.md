@@ -196,6 +196,19 @@ pausing a random time between half and all of `TREG_MIGRATION_LOCK_RETRY_PAUSE_S
 transactions drain, and `env.py` commits each revision on its own (`transaction_per_migration`) so a
 retry resumes at the revision that timed out. Any other error fails the deploy at once.
 
+**An `ALTER` of the partitioned `callrecord`** locks the table and then every week, and `lock_timeout`
+limits each wait, not their sum: behind busy weeks it would hold up call records several times as long.
+Take two locks first, as `0179` does. The advisory lock of `call_record_partitions._attach` keeps a
+week from being made meanwhile, which would deadlock. `SHARE UPDATE EXCLUSIVE` on the table waits for
+the autovacuums, which give way, while records are written and read. The `ALTER` then waits for the
+open statements on the table, up to `lock_timeout`, and up to that again for each week that a session
+reads by its own name, as the drop of old weeks does. Records wait meanwhile.
+
+**A release that adds a column to `callrecord`** (`0179` adds `request_text`) comes after whatever copies
+that table elsewhere, such as the job behind [old calls](../architecture/old-calls.md): give the copy
+the column and make the job accept it first. A job that meets a column it does not know can stop, or
+leave it out unseen, and `TREG_CALLRECORD_RETENTION_DAYS` drops no week whose copy is not equal.
+
 **Dropping a constraint ahead of the deploy.** A revision that drops a constraint and reads
 `pg_constraint` first (0140) takes no lock when the constraint is already gone, so an operator may
 drop it at a quiet moment before the deploy. That avoids the release's `ALTER`, not the check below:
