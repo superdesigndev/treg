@@ -67,10 +67,11 @@ async def get_team(session, org_id: int) -> Org:
 
 
 async def add_later_team_tables(session) -> None:
-    """The team tables newer than this schema, which today's team deletion also clears."""
+    """The team tables and user column newer than this schema, which today's models read and write."""
     connection = await session.connection()
     for model in (EndpointRefusalHour, TeamConfigVersion):
         await connection.run_sync(model.__table__.create)
+    await connection.exec_driver_sql('ALTER TABLE "user" ADD COLUMN review_offers_off_at TIMESTAMP')
 
 
 async def _swap_in_process() -> None:

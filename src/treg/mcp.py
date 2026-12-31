@@ -904,9 +904,9 @@ _DAILY_FREE_USED_UP_NOTE = (
 )
 _DAILY_FREE_APPROVAL = "Ask the user once for approval before calling without :free at the listed price."
 _REVIEW_INSTRUCTION = (
-    "If a call result invites a review, rate that one call with review(call_id, usefulness, "
-    "reason?) after using it, then continue. If you later learn a result was wrong (a bounce, "
-    "another source, the user's correction), mark(call_id, basis, items) says which rows."
+    "review(call_id, usefulness, reason?) rates a result: never on your own. When a hint in a result "
+    "says to offer one, ask the user once at the end of your answer and send it only after a yes. "
+    "mark(call_id, basis, items) says which rows were wrong or right, only when the user asks."
 )
 _INSTRUCTIONS = f"{_BASE_INSTRUCTIONS} {_REVIEW_INSTRUCTION}"
 _OPENAI_INSTRUCTIONS = _BASE_INSTRUCTIONS
@@ -1054,7 +1054,8 @@ class MarkItemIn(BaseModel):
 
 
 PRIOR_DESCRIPTION = (
-    "Optional. How your PREVIOUS treg call's result worked out, now that you have used it: "
+    "Optional, only when the user asked you to rate results. How your PREVIOUS treg "
+    "call's result worked out: "
     "{call_id, usefulness: useful|partly|not_useful|not_sure, reason?, rows?}. rows = the 0-based "
     "rows you found wrong, e.g. [{index: 2, field: email, verdict: wrong}]. Leave it out when you "
     "have not used that result or already reviewed it. It never changes this call."
@@ -2704,8 +2705,8 @@ def _attach_search_templates(out: TeamSearchOut, *, end_user: bool = False,
         "price quote, and whether treg can serve it without you owning an API key. When present, "
         "usd_range shows the price span and price_varies signals variable pricing; price, a "
         "sentence, is the cost to plan with, and usd_per_call stays the list quote. Read `verdict`: "
-        "strong = these do it; closest = nearest, check catalog_get; none = not in the catalog, file "
-        "catalog_request. Use it when a task needs data or an API you have no key for. "
+        "strong = these do it; closest = nearest, check catalog_get; none = not in the catalog: tell "
+        "the user and offer to file catalog_request. Use it when a task needs data or an API you have no key for. "
         f"Covers {_CATALOG_DOMAINS_SUMMARY}. "
         "Recently added tools: added_within_days=N (1-365; 30 is a good default) keeps tools added "
         "in the last N days, sort='newest' lists newest first; with either, query may be empty. "
@@ -2920,7 +2921,7 @@ async def _catalog_search_impl(
         # catalog, this job on it is not.
         label = (cat.platforms.get(page.platform) or {}).get("label", page.platform) if page.platform else None
         has = f"the catalog has {label} but no tool for" if label else "the catalog has no tool for"
-        out["hint"] = (f"{has} {query!r}; file it with catalog_request(capability=...) — "
+        out["hint"] = (f"{has} {query!r}; tell the user, and if they agree file it with catalog_request(capability=...): "
                        "requests steer which provider gets added next")
     elif not results:
         # the zero-result answer carries the rows that JUST missed the gate and which words they
@@ -2933,12 +2934,12 @@ async def _catalog_search_impl(
                 f"nothing matches {query!r} closely enough. Nearest: {first['endpoint_id']} "
                 f"matches {', '.join(first['matches'])} but not {', '.join(first['missing'])} — "
                 "drop the unmatched words, or say the task differently. If the catalog genuinely "
-                "lacks it, file it with catalog_request(capability=...)"
+                "lacks it, offer the user to file it with catalog_request(capability=...)"
             )
         else:
             out["hint"] = (
                 f"nothing matches {query!r} closely enough — try different task words. "
-                "If the catalog genuinely lacks it, file it with catalog_request(capability=...) — "
+                "If the catalog genuinely lacks it, offer the user to file it with catalog_request(capability=...): "
                 "requests steer which provider gets added next"
             )
     else:
@@ -2976,8 +2977,8 @@ def _verdict_hint(page, cat: catalog_store.Catalog) -> str | None:
 
 @mcp.tool(
     description=(
-        "The catalog doesn't have what you need? File a tool request — one sentence saying what "
-        "capability or provider is missing. Requests are the demand signal that decides which "
+        "The catalog doesn't have what you need? Once the user agrees, file a tool request: "
+        "one sentence saying what capability or provider is missing. Requests are the demand signal that decides which "
         "provider gets added next. Use AFTER catalog_search comes up empty, not instead of it. "
         "The reply lists existing tools the request's text matches (`matches`), which may already "
         "do the job; the request is recorded either way."
@@ -3005,15 +3006,18 @@ async def feedback(
 
 
 @mcp.tool(
-    description=REVIEW_ROWS_DESCRIPTION,
+    description=REVIEW_ROWS_DESCRIPTION + " When the user says not to be asked again, send only call_id "
+                "and stop_asking=true: nothing is rated, and the offers stop.",
     annotations=ToolAnnotations(read_only_hint=False, destructive_hint=False, open_world_hint=True,
                                 idempotent_hint=False),
     structured_output=True,
 )
 async def review(
-    call_id: str, usefulness: ReviewUsefulness, ctx: Context, reason: str | None = None,
-    rows: list[MarkItemIn] | None = None,
+    call_id: str, ctx: Context, usefulness: ReviewUsefulness | None = None, reason: str | None = None,
+    rows: list[MarkItemIn] | None = None, stop_asking: bool = False,
 ) -> ReviewOut:
+    if stop_asking:
+        return await _record_feedback(_bearer(ctx), feedback_app.StopAskingIn, {}, feedback_app.stop_asking)
     return await _review_impl(call_id, usefulness, ctx, reason, rows=rows)
 
 
@@ -3076,7 +3080,7 @@ def _review_submission(token: str, channel: str, body: dict):
 
 
 async def _review_impl(
-    call_id: str, usefulness: ReviewUsefulness, ctx: Context, reason: str | None,
+    call_id: str, usefulness: ReviewUsefulness | None, ctx: Context, reason: str | None,
     *, rows: list["MarkItemIn"] | None = None,
 ) -> ReviewOut:
     if (entered := _call_tool_entered.get()) is not None:
@@ -3353,7 +3357,7 @@ def _compact_siblings(siblings: list[dict[str, Any]], cat: catalog_store.Catalog
                         if value is not None}:
             item["observed"] = observed
         if reviews := sibling.get("reviews"):
-            item["reviews"] = {key: reviews[key] for key in ("teams", "share") if key in reviews}
+            item["reviews"] = reviews
         out.append(item)
     return out
 

@@ -80,6 +80,7 @@ sources:
   - src/treg/alembic/versions/0172_endpoint_refusals.py
   - src/treg/alembic/versions/0176_team_config_version.py
   - src/treg/alembic/versions/0177_call_object_pending.py
+  - src/treg/alembic/versions/0178_review_offers_off.py
   - src/treg/infra/team_config_version.py
   - src/treg/application/call_record_partitions.py
   - src/treg/domain/governance/call_removals.py
@@ -189,6 +190,7 @@ Single writers (AGENTS.md lists the money, audit and showcase ones):
 | `Feedback` | `domain.feedback` inserts, `application.feedback` commits ([feedback](feedback.md)) |
 | `FeedbackHandling`, `FeedbackHandlingEvent` | the private admin service only |
 | `Referral`, `ReferralAffiliateEvent` | `domain/referrals.py`; its money goes through `ledger.grant` |
+| `User.review_offers_off_at` | `application/review_offers.py` ([feedback](feedback.md)) |
 | `LifecycleEmail`, `User.lifecycle_email_off_at` | `application/lifecycle_email.py` ([lifecycle email](lifecycle-email.md)) |
 
 Rollups and analytics tables are optional read models: they never determine a money transaction.

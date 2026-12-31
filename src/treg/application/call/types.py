@@ -267,6 +267,7 @@ class BytesBody:
 class UserSnapshot:
     id: int | None
     email: str
+    review_offers_off: bool = False
 
 
 @dataclass(frozen=True)
@@ -357,7 +358,8 @@ class CallerSnapshot:
                              if membership.pinned_tags is not None else None),
                 daily_spend_cap_micro=membership.daily_spend_cap_micro,
             ),
-            user=UserSnapshot(id=caller.user.id, email=caller.user.email),
+            user=UserSnapshot(id=caller.user.id, email=caller.user.email,
+                              review_offers_off=caller.user.review_offers_off_at is not None),
             org=OrgSnapshot(
                 id=org.id,
                 slug=org.slug,

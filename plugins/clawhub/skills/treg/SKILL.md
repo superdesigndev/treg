@@ -51,7 +51,8 @@ top-up first.
   `usd_per_call` is fixed or you cap spend with `max_cost_usd`. Replace example values with real
   inputs. Use `catalog_get` when the row has no template, when `price_varies` is true and you
   need pricing details or a routing plan, or when you need optional parameters or the full
-  provider ranking. On `verdict: none`, file `catalog_request` and check its `matches`.
+  provider ranking. On `verdict: none`, say so and offer to file `catalog_request`; check its
+  `matches`.
 - what is new → `catalog_search` with `added_within_days` or `sort: "newest"`; `query` may be empty.
 - call it → `call` with the tool id, or `<tool-name>/<path>` for one of the team's own tools. Use
   `call_media` with `body` only for raw `audio/*` responses; JSON that carries audio is `call`.
@@ -68,7 +69,7 @@ treg catalog search "subreddit posts"                    # tools that do the job
 treg catalog search --new                                # added in the last 30 days, newest first
 treg catalog get scrapecreators.reddit.subreddit.posts   # parameters, price, a ready call line
 treg call scrapecreators.reddit.subreddit.posts --query subreddit=news
-treg catalog request "<what you need>"                   # searched and it is not there: file it
+treg catalog request "<what you need>"                   # not there: file it if the user agrees
 ```
 
 `treg call` prints the provider's answer as it came. `treg` and `treg catalog` print their own views:

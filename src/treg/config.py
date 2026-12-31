@@ -307,6 +307,9 @@ class Settings(BaseSettings):
     review_target_window_days: int = Field(default=14, ge=1)
     review_target_team_cap: int = Field(default=10, ge=1)
     review_target_new_team_rate: float = Field(default=0, ge=0, le=1)
+    # Days between two review offers to one person (application/review_offers.py), one entry per
+    # offer they left unanswered; past the last, no more offers. Empty = no per-person limit.
+    review_offer_gap_days: tuple[int, ...] = (1, 7, 30)
     # A second hourly budget a team's invitations draw on only once `review_budget_per_hour` is
     # spent, and only for a boosted call (`review_targets.boosted`: an endpoint short of its target,
     # or a team new to it). 0 = off.

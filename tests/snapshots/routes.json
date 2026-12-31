@@ -710,6 +710,14 @@
   {
     "kind": "APIRoute",
     "methods": [
+      "PUT"
+    ],
+    "name": "set_review_offers",
+    "path": "/me/review-offers"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
       "GET",
       "HEAD"
     ],

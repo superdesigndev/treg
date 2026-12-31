@@ -22,14 +22,14 @@ settings and wait for sign-in.
 | `resources_list` | List durable provider resources the team created on treg's credentials, such as voices. |
 | `balance` | Check the team's prepaid balance and holds. |
 | `my_tools` | List the tools and connections the team registered. |
-| `catalog_request` | Request a capability if the catalog has no match. |
+| `catalog_request` | Request a capability the catalog lacks, **once the user agrees**. |
 | `feedback` | Send a problem report or suggestion to treg **only when the user asks**. |
 
 ## Flow
 
 1. Search with `catalog_search` using the task in plain words. A `strong` verdict means the tools
-   fit, and `closest` means check their inputs before choosing. If nothing fits, file a one-line
-   `catalog_request`, check any `matches` in its reply, and tell the human.
+   fit, and `closest` means check their inputs before choosing. If nothing fits, tell the human and
+   offer to file a one-line `catalog_request`; check any `matches` in its reply.
 2. Prefer a routed `treg.<capability>` endpoint when it fits. Examples include `treg.web.search`,
    `treg.web.extract`, `treg.google.serp.maps`, `treg.people.email.find`, and
    `treg.people.email.verify`. treg selects a provider and can fall back when it fails or misses.

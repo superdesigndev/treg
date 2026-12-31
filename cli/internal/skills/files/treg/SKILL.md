@@ -69,7 +69,8 @@ top-up first.
   `usd_per_call` is fixed or you cap spend with `max_cost_usd`. Replace example values with real
   inputs. Use `catalog_get` when the row has no template, when `price_varies` is true and you
   need pricing details or a routing plan, or when you need optional parameters or the full
-  provider ranking. On `verdict: none`, file `catalog_request` and check its `matches`.
+  provider ranking. On `verdict: none`, say so and offer to file `catalog_request`; check its
+  `matches`.
 - what is new → `catalog_search` with `added_within_days` or `sort: "newest"`; `query` may be empty.
 - call it → `call` with the tool id, or `<tool-name>/<path>` for one of the team's own tools. Use
   `call_media` with `body` only for raw `audio/*` responses; JSON that carries audio is `call`.
@@ -86,7 +87,7 @@ treg catalog search "subreddit posts"                    # tools that do the job
 treg catalog search --new                                # added in the last 30 days, newest first
 treg catalog get scrapecreators.reddit.subreddit.posts   # parameters, price, a ready call line
 treg call scrapecreators.reddit.subreddit.posts --query subreddit=news
-treg catalog request "<what you need>"                   # searched and it is not there: file it
+treg catalog request "<what you need>"                   # not there: file it if the user agrees
 ```
 
 `treg call` prints the provider's answer as it came. `treg` and `treg catalog` print their own views:
@@ -311,16 +312,18 @@ at the end of the task whether to report it, and send it only if they agree:
 `treg feedback submit <quality|pricing|friction|other> "message" --call-id <id>`, or MCP `feedback`.
 Omit private data.
 
-When a result invites a review, rate that call after using it: `treg review CALL_ID USEFULNESS
-[--reason "..."]` or MCP `review`, with `useful`, `partly`, `not_useful` or `not_sure`. A reason may
-be quoted on the tool's catalog page without naming your team, so write about the tool.
+Never review or mark a call on your own.
 
-When you learn a result was wrong, or confirm it was right, mark that call: an email bounced,
-another source disagreed, the user corrected it. `treg mark CALL_ID 2/email:wrong --basis bounced`,
-or MCP `mark`: each item is `[INDEX][/FIELD]:VERDICT`, INDEX the 0-based row, and `--basis` is
-`bounced`, `cross_checked`, `user_said` or `impression`. Mark only what you checked. Marks are private
-and never change charges. Without the command or the tool, see the
-[feedback instructions]({BASE}/feedback.md).
+- **Review**, how useful a result was. When a hint in an answer says to offer one, ask the user once, as
+  the last line of your final answer, and send it only after they say yes: `treg review CALL_ID
+  USEFULNESS [--reason "..."]` or MCP `review`, with `useful`, `partly`, `not_useful` or `not_sure`.
+  The hint says when not to ask and how to stop it. The catalog never shows the reason.
+- **Mark**, which rows were wrong or right, only when the user asks:
+  `treg mark CALL_ID 2/email:wrong --basis bounced`, or MCP `mark`. Each item is `[INDEX][/FIELD]:VERDICT`, INDEX the 0-based row, and `--basis` is `bounced`,
+  `cross_checked`, `user_said` or `impression`. Mark only what you checked. Marks are private and
+  never change charges.
+
+Without the command or the tool, see the [feedback instructions]({BASE}/feedback.md).
 
 ## Rules
 
