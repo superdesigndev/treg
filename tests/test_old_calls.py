@@ -10,6 +10,7 @@ import contextlib
 import itertools
 import json
 import os
+import time
 from datetime import datetime, timedelta
 from types import SimpleNamespace
 from urllib.parse import urlsplit
@@ -140,7 +141,7 @@ async def store(*rows) -> None:
 @contextlib.asynccontextmanager
 async def server(monkeypatch, answer):
     """A ClickHouse that gives every query the bytes of `answer`, a list of them a piece at a time,
-    or waits while it is None."""
+    or waits while it is None. A function gives the answer to the query of that number, from 1."""
     asked: list[bytes] = []
 
     async def serve(reader, writer):
@@ -149,12 +150,13 @@ async def server(monkeypatch, answer):
             length = next(int(part.split(b":")[1]) for part in head.lower().split(b"\r\n")
                           if part.startswith(b"content-length"))
             asked.append(head + await reader.readexactly(length))
-            if answer is None:
+            given = answer(len(asked)) if callable(answer) else answer
+            if given is None:
                 await asyncio.sleep(30)
-            for piece in answer if isinstance(answer, list) else [answer]:
+            for piece in given if isinstance(given, list) else [given]:
                 writer.write(piece)
                 await writer.drain()
-                if isinstance(answer, list):
+                if isinstance(given, list):
                     await asyncio.sleep(0.05)
         writer.close()
 
@@ -720,6 +722,168 @@ async def test_the_wait_is_part_of_the_reads_time(held, monkeypatch):
     held[2].set(), held[3].set()
     await asyncio.gather(*burst)
     assert clickhouse.TIMEOUT_S * (1 - old_calls._WAIT_SHARE) < given[2] <= clickhouse.TIMEOUT_S - 0.29
+
+
+# --- no free place for the login ---------------------------------------------------------------
+
+NO_PLACE = _http("Code: 202. DB::Exception: secret-value", "500 Internal Server Error",
+                 "X-ClickHouse-Exception-Code: 202\r\n")
+
+
+@pytest.fixture
+def messages(monkeypatch, caplog):
+    """What the client logs, as if it had logged nothing before."""
+    monkeypatch.setattr(clickhouse, "_waited", (None, 0, 0))
+    return lambda: [r.getMessage() for r in caplog.records if r.name == "treg.clickhouse"]
+
+
+@pytest.fixture
+def longest_pauses(monkeypatch):
+    """No jitter: with it a request can be under way just when the time ends, which is another failure."""
+    monkeypatch.setattr(clickhouse, "random", SimpleNamespace(uniform=lambda _low, high: high))
+
+
+async def test_a_query_without_a_free_place_is_sent_again(database, monkeypatch, messages):
+    async with server(monkeypatch, lambda n: NO_PLACE if n < 4 else EMPTY) as asked:
+        assert await old_calls.by_id(scope(), LINE, 1) is None
+    assert len(asked) == 4 and messages() == ["event=clickhouse_no_free_place queries=1 refusals=3"]
+
+
+async def test_a_place_that_never_comes_free_fails_within_the_reads_time(database, monkeypatch, messages, longest_pauses):
+    monkeypatch.setattr(clickhouse, "TIMEOUT_S", 1)
+    clock = asyncio.get_running_loop().time
+    async with server(monkeypatch, NO_PLACE) as asked:
+        began = clock()
+        with pytest.raises(OldCallsUnavailable):
+            await old_calls.by_id(scope(), LINE, 1)
+        took = clock() - began
+    assert 1 - clickhouse._MAX_PAUSE_S - 0.1 < took < 1.1
+    assert len(asked) == 7   # the pauses grow: 25, 50, 100, 200, 250 and 250 ms
+    assert messages()[1:] == ["ClickHouse query failed: HTTP 500, exception code 202"]
+
+
+async def test_a_query_that_got_its_place_late_has_only_the_time_left(database, monkeypatch, messages):
+    monkeypatch.setattr(clickhouse, "TIMEOUT_S", 1)
+    clock = asyncio.get_running_loop().time
+    async with server(monkeypatch, lambda n: NO_PLACE if n < 6 else None) as asked:
+        began = clock()
+        with pytest.raises(OldCallsUnavailable):
+            await old_calls.by_id(scope(), LINE, 1)
+        took = clock() - began
+    assert len(asked) == 6 and 0.9 < took < 1.2
+    assert messages()[1:] == ["ClickHouse query failed: TimeoutError"]
+
+
+async def test_another_failure_is_not_tried_again(database, monkeypatch, messages):
+    async with server(monkeypatch, FAILURES["error"]) as asked:
+        with pytest.raises(OldCallsUnavailable):
+            await old_calls.by_id(scope(), LINE, 1)
+    assert len(asked) == 1 and messages() == ["ClickHouse query failed: HTTP 500, exception code 241"]
+
+
+async def test_queries_that_wait_for_a_place_keep_their_slots(database, monkeypatch):
+    async with server(monkeypatch, NO_PLACE) as asked:
+        waiting = [asyncio.create_task(old_calls.by_id(scope(org), LINE, org)) for org in range(1, 9)]
+        await until(lambda: len(asked) >= 5 * clickhouse._SLOTS)
+        teams = {body.split(b'name="param_org_id"')[1].split(b"\r\n")[2] for body in asked}
+        for t in waiting:
+            t.cancel()
+        await asyncio.gather(*waiting, return_exceptions=True)
+    assert len(teams) == clickhouse._SLOTS
+
+
+@pytest.fixture
+def rounds(monkeypatch):
+    """The queries that a job began, each with its own time."""
+    monkeypatch.setattr(clickhouse, "JOB_TIMEOUT_S", 0.5)
+    monkeypatch.setattr(clickhouse, "JOB_RETRY_S", 0)
+    begun, real = [], clickhouse.query
+
+    async def query(*args, **limits):
+        begun.append(args)
+        return await real(*args, **limits)
+
+    monkeypatch.setattr(clickhouse, "query", query)
+    return begun
+
+
+async def test_a_job_that_found_no_place_in_its_time_does_not_begin_again(monkeypatch, rounds, longest_pauses):
+    async with server(monkeypatch, NO_PLACE):
+        with pytest.raises(clickhouse.ClickHouseBusy):
+            await clickhouse.job_query("SELECT 1", {})
+    assert len(rounds) == 1
+
+
+@pytest.mark.parametrize("left_s", [0, 0.05], ids=["ended", "cut off"])
+async def test_a_pause_that_outlasts_the_time_is_still_no_place(monkeypatch, rounds, messages, left_s):
+    """The event loop is busy past the end of the time while a query pauses."""
+    pauses, real = [], asyncio.sleep
+
+    async def sleep(seconds):
+        pauses.append(seconds)
+        if len(pauses) == 2:
+            time.sleep(clickhouse.JOB_TIMEOUT_S)
+            seconds = left_s
+        await real(seconds)
+
+    async with server(monkeypatch, NO_PLACE) as asked:
+        monkeypatch.setattr(clickhouse, "asyncio", SimpleNamespace(**{**vars(asyncio), "sleep": sleep}))
+        with pytest.raises(clickhouse.ClickHouseBusy):
+            await clickhouse.job_query("SELECT 1", {})
+    assert len(rounds) == 1 and len(asked) == len(pauses) == 2
+    assert messages()[1:] == ["ClickHouse query failed: HTTP 500, exception code 202"]
+
+
+async def test_a_job_begins_again_after_any_other_failure(monkeypatch, rounds):
+    async with server(monkeypatch, FAILURES["error"]):
+        with pytest.raises(clickhouse.ClickHouseUnavailable):
+            await clickhouse.job_query("SELECT 1", {})
+    assert len(rounds) == clickhouse.JOB_TRIES
+    rounds.clear()
+    async with server(monkeypatch, lambda n: NO_PLACE if n % 2 else None):   # refused, then no answer
+        with pytest.raises(clickhouse.ClickHouseUnavailable):
+            await clickhouse.job_query("SELECT 1", {})
+    assert len(rounds) == clickhouse.JOB_TRIES
+
+
+async def test_a_job_cancelled_while_it_waits_for_a_place_is_cancelled(monkeypatch, rounds):
+    monkeypatch.setattr(clickhouse, "JOB_TIMEOUT_S", 5)
+    monkeypatch.setattr(clickhouse, "_PAUSE_S", 1)
+    monkeypatch.setattr(clickhouse, "_MAX_PAUSE_S", 1)
+    async with server(monkeypatch, NO_PLACE) as asked:
+        job = asyncio.create_task(clickhouse.job_query("SELECT 1", {}))
+        await until(lambda: asked)
+        await asyncio.sleep(0.2)
+        job.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await job
+    assert len(rounds) == len(asked) == 1
+
+
+async def test_waits_for_a_place_are_logged_rarely(database, monkeypatch, messages):
+    clock = SimpleNamespace(now=100.0)
+    monkeypatch.setattr(clickhouse, "time", SimpleNamespace(monotonic=lambda: clock.now))
+    async with server(monkeypatch, lambda n: NO_PLACE if n % 3 else EMPTY):   # each is refused twice
+        for wait in (0, 0, 0, clickhouse._WAITED_LOG_EVERY_S):
+            clock.now += wait
+            await old_calls.by_id(scope(), LINE, 1)
+    assert messages() == ["event=clickhouse_no_free_place queries=1 refusals=2",
+                          "event=clickhouse_no_free_place queries=3 refusals=6"]
+
+
+@needs_clickhouse
+async def test_reads_wait_for_the_place_of_a_login_with_one(database, ch, clickhouse_login, messages):
+    name, url = clickhouse_login
+    _admin(f"ALTER USER {name} SETTINGS readonly = 2, max_concurrent_queries_for_user = 1")
+    try:
+        async with httpx.AsyncClient(auth=(name, "reader"), timeout=10) as client:
+            running = asyncio.create_task(client.post(url, content="SELECT sleep(1)"))
+            await asyncio.sleep(0.3)
+            assert await asyncio.gather(*reads(6)) == [None] * 6
+            assert (await running).status_code == 200
+    finally:
+        _admin(f"ALTER USER {name} SETTINGS readonly = 2")
+    assert messages() and all(m.startswith("event=clickhouse_no_free_place") for m in messages())
 
 
 # --- configuration ----------------------------------------------------------------------------
