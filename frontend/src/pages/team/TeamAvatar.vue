@@ -41,9 +41,9 @@ export default {
 </script>
 
 <template>
-<SettingRow title="Avatar" :error="taErr">
+<SettingRow title="Avatar" :error="taErr" :busy="taBusy">
   <template #note>
-    <template v-if="!uploadsOn || taOff">Uploads are not enabled on this registry, so the team shows its initials.</template>
+    <template v-if="!uploadsOn || taOff">Uploads are off on this registry, so the team shows its initials.</template>
     <template v-else>{{taHint}}</template>
   </template>
   <Avatar v-if="!uploadsOn || taOff" :name="activeName" :size="40" />

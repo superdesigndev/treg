@@ -111,6 +111,26 @@ test('an admin turns public skills off and on again', async ({ page }) => {
   }
 })
 
+test('a limit by tag waits for the tag names, so it never goes out without one', async ({ page }) => {
+  await signIn(page, 'team-tag-limit')
+  const held: (() => void)[] = []
+  await page.route('**/tag-keys', async route => {
+    await new Promise<void>(release => held.push(release))
+    await route.fallback()
+  })
+  await page.goto('/app')
+  await page.getByRole('navigation', { name: 'Primary navigation' }).getByRole('button', { name: 'Team', exact: true }).click()
+  await page.getByRole('button', { name: 'Team settings' }).click()
+  await page.getByLabel('Daily limit in USD', { exact: true }).fill('20')
+  const set = page.getByRole('button', { name: 'Set limit' })
+  await expect(set).toBeDisabled()
+  await expect.poll(() => held.length).toBeGreaterThan(0)
+  await page.unroute('**/tag-keys')
+  held.splice(0).forEach(release => release())
+  await set.click()
+  await expect(page.getByText('$20.00/day')).toBeVisible()
+})
+
 test('a daily spend limit typed before a slow settings answer is the one saved', async ({ page }) => {
   await signIn(page, 'team-slow-limit')
   const settings = (url: URL) => /^\/orgs\/\d+\/settings$/.test(url.pathname)
