@@ -5193,6 +5193,40 @@ TASTELABS = OAuthProvider(
     probe_path="/v2/account",  # free; an invalid key gets 401 UNAUTHORIZED
 )
 
+FSOME = OAuthProvider(
+    service="fsome",
+    display_name="FSOME",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="your FSOME API key",
+    token_header="Authorization",
+    token_format="Bearer {secret}",
+    setup_url="https://fsome.com/api-docs",
+    setup_action_label="Get your FSOME API key",
+    setup_steps=(
+        "Start the 7-day free trial or sign in at fsome.com, then open My account, then API keys.",
+        "Create an API key with the read scope and copy it. It is shown once.",
+    ),
+    setup_note=(
+        "Each record returned is billed in US dollars: contacts $0.04, companies $0.005, and founder, "
+        "executive and investor profiles, funding rounds, acquisitions, investments and news $0.01. "
+        "Empty results, counts, usage and metadata are free. The same key works on the FSOME MCP "
+        "server at https://fsome.com/mcp."
+    ),
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Enrichment",
+    summary=(
+        "Search and look up verified B2B contacts with work emails and mobiles, companies, "
+        "founders and investors, funding rounds, acquisitions, investments and company news."
+    ),
+    base_url="https://fsome.com/api/v2",
+    docs_url="https://fsome.com/api-docs",
+    probe_path="/usage",  # free; an invalid key gets a 401 invalid_api_key here
+)
+
+
 REGISTRY: dict[str, OAuthProvider] = {
     p.service: p
     for p in (
@@ -5214,7 +5248,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         SCRAPEGRAPHAI, SERPER, SEARCHAPI, BRAVESEARCH, TASTELABS, LITESCRAPE, CLORO, LOCALFALCON,
         # more Enrichment API-key providers
         LUSHA, CORESIGNAL, DIFFBOT, THECOMPANIESAPI, LEADMAGIC, ENRICHLAYER, FIBER_AI, CRUSTDATA, THEIRSTACK, JOBSPIPE, AVIATO,
-        COMPANYENRICH, FUNDABLE, CORPOAPI, OCEANIO, ADYNTEL, TOMBA, TRESTLEIQ, HLRLOOKUP, FORAGER, PREDICTLEADS, FINDYMAIL, MILLIONPHONES, DESCOVO, DATALEGION, UPCELL, SURFE, ANYMAILFINDER, ENROW, FILTRAT, FILTRAT_FINDER, DROPCONTACT, BRANDDEV, ICYPEAS, LEADSFORGE, MAPSDATA, FIRMABLE,
+        FSOME, COMPANYENRICH, FUNDABLE, CORPOAPI, OCEANIO, ADYNTEL, TOMBA, TRESTLEIQ, HLRLOOKUP, FORAGER, PREDICTLEADS, FINDYMAIL, MILLIONPHONES, DESCOVO, DATALEGION, UPCELL, SURFE, ANYMAILFINDER, ENROW, FILTRAT, FILTRAT_FINDER, DROPCONTACT, BRANDDEV, ICYPEAS, LEADSFORGE, MAPSDATA, FIRMABLE,
         INFLUENCERSCLUB, LEEWOU, VILLAGE,
         # Places: intent-scored local search
         ATLY,
