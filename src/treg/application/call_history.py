@@ -18,15 +18,16 @@ from ..domain.governance.access import pinned_tag_predicates
 from ..domain.governance.usage import day_start_utc
 from ..domain.identity.access import Caller
 from ..ids import PG_INT64_MAX
-from ..infra.db import get_report_session
+from ..infra.db import admin_session_maker, get_report_session
 from ..infra.object_store import ObjectStoreError
-from ..models import AsyncTaskRecord, CallRecord, CallTask, Media
+from ..models import AsyncTaskRecord, CallRecord, CallTask, Media, Org
 from ..timeutil import utcnow_naive
 from . import asynctasks as async_task_app
 from . import end_users as end_user_app
 from . import call_objects, media, old_calls
 from .call import service as call_service
 from .call import suppression_answer
+from .call.evidence import platform_answer_mask
 
 RESULT_PAGE_MAX_CHARS = 2_097_152
 
@@ -213,6 +214,42 @@ async def result(db: AsyncSession, caller: Caller, call_id: str, *, offset: int 
     if offset is not None or limit is not None:
         _page_result(out, offset or 0, limit or RESULT_PAGE_MAX_CHARS)
     return out
+
+
+async def staff_answer(db: AsyncSession, org_id: int, row_id: int) -> dict | None:
+    """What one call kept as an object asked and got, for staff, by the id of its row: attempts can share
+    a call ref. None when the team has no such call or the call is not kept so. treg's own credentials
+    are masked as in `GET /admin/archive/body`."""
+    line = old_calls.line()
+    row = (await db.execute(
+        select(CallRecord)
+        .options(defer(CallRecord.error_request), defer(CallRecord.error_response), undefer(CallRecord.request_text))
+        .where(CallRecord.org_id == org_id, CallRecord.id == row_id,
+               *([CallRecord.created_at >= line] if line is not None else [])))).scalars().first()
+    team_since = None if row is not None or line is None else await db.scalar(select(Org.created_at).where(Org.id == org_id))
+    await db.close()  # no connection while ClickHouse or object storage answers
+    if team_since is not None:
+        row = await old_calls.by_id(old_calls.Scope(org_id, team_since, pinned_tags=None, end_user=None), line, row_id,
+                                    request_text=True, session_factory=admin_session_maker)
+    if row is None or row.request_text is None:
+        return None
+    out = {"org_id": org_id, "id": row.id, "call_ref": row.call_ref, "endpoint_id": row.endpoint_id,
+           "created_at": row.created_at.isoformat(), "stored": False, "note": None, "request": None, "response": None}
+    try:
+        frame = await call_objects.read(row, session_factory=admin_session_maker)
+    except call_objects.Unreachable:
+        return out | {"note": _UNREACHABLE}
+    if frame is None:
+        return out | {"note": _MAY_STILL_COME if call_objects.may_still_come(row.created_at) else
+                      "expired: this answer is no longer on file"}
+    found = call_objects.as_result(frame)
+    if (text := found["response"]["body_text"]) is not None:
+        found["response"]["body_text"] = platform_answer_mask(row.provider).answer(text.encode("utf-8")).decode("utf-8")
+    notes = [f"the {what} is not UTF-8 text and is not shown" for what, body, shown in (
+        ("request", frame.request.data, found["request"]["body_text"]), ("answer", frame.answer.data, text)) if body and shown is None]
+    if not found["stored"]:
+        notes.append("the bytes of this answer were not kept")
+    return out | found | {"note": "; ".join(notes) or None}
 
 
 def _pending_note(ref: str) -> str:

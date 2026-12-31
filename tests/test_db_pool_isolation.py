@@ -32,6 +32,8 @@ API, ADMIN, BACKGROUND = "session_maker", "admin_session_maker", "background_ses
 EXPECTED_MAKERS: dict[str, set[str]] = {
     # Request path.
     "api.py": {API}, "mcp.py": {API}, "routers/resources.py": {API},
+    # A staff read of one call's object. The team's own reads take the session of their route.
+    "application/call_history.py": {ADMIN},
     # Caller cache misses read on the API pool. Key usage writes use the background pool.
     "application/callers.py": {API, BACKGROUND},
     # The CLI's judged search: the caller and the hub's reader in short sessions, closed before the judge.
