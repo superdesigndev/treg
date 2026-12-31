@@ -7,6 +7,7 @@
 # `treg update`, so it must work that way too.
 #
 #   --token <t>    sign in non-interactively (also TREG_TOKEN) and register the MCP server
+#   --code <c>     sign in with a one-time setup code and register the MCP server
 #   --skills <s>   passed to `treg skill bootstrap`
 #   --channel <c>  stable or beta (default {CHANNEL})
 #   --ref <code>   an affiliate partner's code for the team created next (also TREG_REF)
@@ -16,12 +17,15 @@ BASE="{BASE}"
 AD_LINK="{AD_LINK}"
 CHANNEL="${TREG_CHANNEL:-{CHANNEL}}"
 TOKEN="${TREG_TOKEN:-}"
+CODE=""
 SKILLS=""
 REF="${TREG_REF:-}"
 while [ $# -gt 0 ]; do
   case "$1" in
     --token) TOKEN="${2:-}"; shift 2 ;;
     --token=*) TOKEN="${1#*=}"; shift ;;
+    --code) CODE="${2:-}"; [ $# -gt 1 ] && shift; shift ;;
+    --code=*) CODE="${1#*=}"; shift ;;
     --skills) SKILLS="${2:-}"; shift 2 ;;
     --skills=*) SKILLS="${1#*=}"; shift ;;
     --channel) CHANNEL="${2:-}"; shift 2 ;;
@@ -121,6 +125,19 @@ EXE=treg
 DIR="${TREG_INSTALL_DIR:-$HOME/.local/bin}"
 BIN="$DIR/$EXE"
 
+SIGNED_IN=""
+sign_in() {  # sign_in <treg>: a failure leaves the install as it is
+  if [ -n "$CODE" ]; then
+    "$1" login --code "$CODE" || return 0
+  elif [ -n "$TOKEN" ]; then
+    TREG_TOKEN="" "$1" login --token "$TOKEN" || return 0
+  else
+    return 0
+  fi
+  SIGNED_IN=1
+  "$1" mcp install || true
+}
+
 # A Homebrew install on PATH is upgraded by Homebrew: installing a second copy would leave PATH
 # order to decide which one runs.
 current=$(command -v treg 2>/dev/null || true)
@@ -128,6 +145,14 @@ case "$current" in
   */Cellar/*|/opt/homebrew/*|/home/linuxbrew/*|*/.linuxbrew/*)
     if [ "$CHANNEL" = stable ]; then
       say "treg is installed with Homebrew ($current). Upgrade it with: brew upgrade treg"
+      if [ -n "$CODE" ]; then
+        if "$current" login --help 2>/dev/null | grep -q -e '--code'; then
+          "$current" config --base-url "$BASE" >/dev/null && sign_in "$current"
+          [ -n "$SIGNED_IN" ] || "$current" whoami >/dev/null 2>&1 || say "Next: treg login"
+        else
+          say "This version cannot use a setup code, so the code was not used. Upgrade, then run this command again."
+        fi
+      fi
       report installed
       exit 0
     fi ;;
@@ -250,9 +275,7 @@ if [ -n "$SKILLS" ]; then
 else
   "$RUN" skill bootstrap || true
 fi
-if [ -n "$TOKEN" ]; then
-  TREG_TOKEN="" "$RUN" login --token "$TOKEN" && "$RUN" mcp install || true
-fi
+sign_in "$RUN"
 report installed
 
 say ""
@@ -262,7 +285,7 @@ else
   say "Installed treg $VERSION; it replaces $(shown "$BIN") as soon as the running treg exits"
 fi
 if [ "$ON_PATH" = true ]; then
-  [ -n "$TOKEN" ] || "$RUN" whoami >/dev/null 2>&1 || say "Next: treg login"
+  [ -n "$SIGNED_IN" ] || "$RUN" whoami >/dev/null 2>&1 || say "Next: treg login"
 else
   case "${SHELL:-}" in
     */zsh) rc="$HOME/.zshrc" ;;
@@ -286,7 +309,7 @@ else
   else
     say "  echo 'export PATH=\"$entry:\$PATH\"' >> $(shown "$rc") && . $(shown "$rc")"
   fi
-  say "Then: treg login"
+  [ -n "$SIGNED_IN" ] || say "Then: treg login"
 fi
 if [ "$RUN" != "$BIN" ]; then
   # shellcheck disable=SC2016 # expanded by the waiter's own sh

@@ -77,13 +77,13 @@ def _bin(tmp_path: Path, *, uv_exit: int | None) -> Path:
     return bin_dir
 
 
-def _run(script: str, tmp_path: Path, bin_dir: Path, **env: str) -> tuple[int, list[dict]]:
+def _run(script: str, tmp_path: Path, bin_dir: Path, *args: str, **env: str) -> tuple[int, list[dict]]:
     (tmp_path / "home").mkdir(exist_ok=True)
     log = tmp_path / "curl.log"
     log.unlink(missing_ok=True)
     (tmp_path / "run.log").unlink(missing_ok=True)
     result = subprocess.run(
-        ["sh", "-c", script], capture_output=True, text=True, timeout=30,
+        ["sh", "-c", script, "sh", *args], capture_output=True, text=True, timeout=30,
         env={"PATH": str(bin_dir), "HOME": str(tmp_path / "home"), "CURL_LOG": str(log),
              "FAKE_TREG_SRC": str(tmp_path / "treg-src"), "TREG_BIN_DIR": str(bin_dir),
              "FAKE_BIN_INSTALLER": str(tmp_path / "bin-installer"), "RUN_LOG": str(tmp_path / "run.log"),
@@ -227,3 +227,36 @@ async def test_the_binary_is_never_replaced_by_the_python_cli(clients: AsyncClie
     assert code == 1 and _ran(tmp_path) == ["install-bin --channel stable"]
     assert (events[-1]["properties"]["install_step"], events[-1]["properties"]["reason"]) == (
         "failed", "binary_install")
+
+
+@pytest.mark.parametrize("prior", [None, "0.27.0", "1.9.0"])
+async def test_a_setup_code_picks_the_binary_which_alone_can_use_it(
+        clients: AsyncClient, posthog_on, tmp_path, prior):
+    script = (await clients.get("/install.sh")).text
+    bin_dir = _installed(tmp_path) if prior else _bin(tmp_path, uv_exit=0)
+    code, events = _run(script, tmp_path, bin_dir, "--code", "tsc_abc", TREG_FAKE_VERSION=prior or "")
+    assert code == 0 and _ran(tmp_path) == ["install-bin --channel stable --code tsc_abc"]
+    assert "tsc_abc" not in json.dumps(events)
+
+
+@pytest.mark.parametrize(("flags", "login_exit", "ran"), [
+    ("--code", "0", ["login --code tsc_abc", "mcp install"]),
+    ("--code", "1", ["login --code tsc_abc", "whoami"]),
+    ("--token", "0", []),
+], ids=["signed-in", "refused", "too-old-for-codes"])
+async def test_a_setup_code_signs_in_a_homebrew_install(
+        clients: AsyncClient, tmp_path, flags, login_exit, ran):
+    script = (await clients.get("/install.sh?channel=beta")).text
+    bin_dir = _bin(tmp_path, uv_exit=None)
+    brew = tmp_path / ".linuxbrew" / "bin"
+    brew.mkdir(parents=True)
+    (brew / "treg").write_text("""#!/bin/sh
+case "$1" in --version) echo "treg 1.9.0"; exit 0 ;; config) exit 0 ;; esac
+[ "$*" != "login --help" ] || { echo "  $FLAGS string"; exit 0; }
+echo "$*" >> "$RUN_LOG"
+[ "$1" != login ] || exit "$LOGIN_EXIT"
+""")
+    (brew / "treg").chmod(0o755)
+    code, _ = _run(script, tmp_path, bin_dir, "--channel", "stable", "--code", "tsc_abc",
+                   PATH=f"{brew}:{bin_dir}", LOGIN_EXIT=login_exit, FLAGS=flags)
+    assert code == 0 and _ran(tmp_path) == ran
