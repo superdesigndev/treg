@@ -1093,7 +1093,9 @@ so a per-endpoint change rate weighs each event by its `sample_weight`.
 `GET /admin/archive` reports totals and per-endpoint rows from the running totals. `hits` alone counts
 call records, so only from `hits_since` on (null: from the first call on).
 `/admin/archive/keys` reads versions in one columns-only query (`body IS NOT NULL`), never loading
-bodies.
+bodies. `/admin/archive/body` reads one version. A call kept as an object has none:
+`/admin/archive/call?org_id=&id=` reads its object by the id of its row, of an old call too, with treg's own
+credentials masked in the answer.
 
 ## What the archive must never touch
 

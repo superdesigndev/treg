@@ -13,7 +13,7 @@ import contextlib
 import json
 import logging
 import time
-from collections.abc import AsyncIterator, Iterable, Iterator
+from collections.abc import AsyncIterator, Callable, Iterable, Iterator
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 
@@ -162,9 +162,10 @@ async def kept_as_objects(scope: Scope, line: datetime, *, since: datetime, unti
     return {ref for ref, in rows}
 
 
-async def by_id(scope: Scope, line: datetime, call_id: int, *, request_text: bool = False) -> CallRecord | None:
+async def by_id(scope: Scope, line: datetime, call_id: int, *, request_text: bool = False,
+                session_factory: Callable | None = None) -> CallRecord | None:
     return next(iter(await _read(scope, line, ["id = {id:Int64}"], {"id": call_id}, order="id", limit=1,
-                                      columns=_columns(request_text))), None)
+                                      columns=_columns(request_text), session_factory=session_factory)), None)
 
 
 async def by_ref(scope: Scope, line: datetime, call_ref: str, *, request_text: bool = False) -> CallRecord | None:
@@ -309,13 +310,13 @@ async def _read_whole(scope: Scope, line: datetime, where: list[str], params: di
 
 async def _read(scope: Scope, line: datetime, where: list[str], params: dict, *, order: str, limit: int,
                 since: datetime | None = None, api_key_id: int | None = None,
-                columns: tuple[str, ...] = COLUMNS) -> list[CallRecord]:
+                columns: tuple[str, ...] = COLUMNS, session_factory: Callable | None = None) -> list[CallRecord]:
     rows = await _select(scope, line, list(columns), where, params, tail=f"ORDER BY {order}", limit=limit,
                          since=since, api_key_id=api_key_id)
     calls = [_call(row, columns) for row in rows]
     if any(call.org_id != scope.org_id for call in calls):
         raise RuntimeError("old calls of another team were read")
-    await _apply_removals(scope.org_id, calls)
+    await _apply_removals(scope.org_id, calls, session_factory or session_maker)
     return calls
 
 
@@ -400,7 +401,7 @@ def _call(row: list, columns: tuple[str, ...]) -> CallRecord:
     return CallRecord(**values)
 
 
-async def _apply_removals(org_id: int, calls: list[CallRecord]) -> None:
+async def _apply_removals(org_id: int, calls: list[CallRecord], session_factory: Callable) -> None:
     """An erasure reaches ClickHouse later than it is recorded here, so it is applied to what was
     read. The row of a deleted team is left out: its id can be another team's now, whose reads
     begin after it (`Scope.team_since`). Only a call kept as an object goes with a call it was made for: the
@@ -408,7 +409,7 @@ async def _apply_removals(org_id: int, calls: list[CallRecord]) -> None:
     refs = {call.call_ref for call in calls if call.call_ref}
     if not refs:
         return
-    async with session_maker() as db:
+    async with session_factory() as db:
         removed = await call_removals.of_calls(db, {org_id}, refs) | await call_removals.removed(
             db, {(org_id, call.call_ref) for call in calls if call.call_ref and call.request_text is not None})
     for call in calls:

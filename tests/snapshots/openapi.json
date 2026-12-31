@@ -2832,6 +2832,70 @@
         "summary": "Admin Archive Body"
       }
     },
+    "/admin/archive/call": {
+      "get": {
+        "description": "What one call kept as an object asked and got. `id` is the call's row, not its call ref.",
+        "operationId": "admin_archive_call_admin_archive_call_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "title": "Org Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-treg-token",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "X-Treg-Token",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Admin Archive Call Admin Archive Call Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Admin Archive Call"
+      }
+    },
     "/admin/archive/keys": {
       "get": {
         "description": "The panel's inspector feed: this endpoint's keys (most recently demanded first), each with\nits timer state and its last versions, plus the endpoint's recent call events (served hits and\nlive calls, from the audit rows). Read-only; superadmin like every /admin route.",

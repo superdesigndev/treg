@@ -414,6 +414,91 @@ async def test_an_old_call_is_read_from_its_object(clients, org, ch, text_column
 
 
 
+# --- staff ----------------------------------------------------------------------------------------
+
+STAFF = {"X-Treg-Token": "ADM-TOKEN"}
+
+
+@pytest.fixture
+def staff(monkeypatch):
+    monkeypatch.setattr(get_settings(), "admin_token", "ADM-TOKEN")
+
+
+def _no_api_pool(monkeypatch) -> None:
+    """The API pool is for customers: a staff read that takes from it fails here."""
+    from treg.application import old_calls
+
+    def refused():
+        raise AssertionError("a staff read used the API pool")
+    monkeypatch.setattr(old_calls, "session_maker", refused)
+    monkeypatch.setattr(call_objects.read, "__kwdefaults__", {"session_factory": refused})
+
+
+async def test_staff_read_a_call_by_its_row_with_tregs_key_masked(clients, org, bucket, staff, monkeypatch, connections_held_here):
+    from treg.application import call_history
+    from treg.application.call.evidence import AnswerMask
+    monkeypatch.setattr(call_history, "platform_answer_mask", lambda provider: AnswerMask(["TREG-OWN-KEY"]))
+    answer = b'{"next":"/p?token=TREG-OWN-KEY"}'
+    await add(row(org, id=41, answer=answer), row(org, "plain", id=42, request_text=None))
+    bucket.objects[call_name(org, REF)] = pack(frame(org, answer=answer))
+    held = []
+
+    async def look():
+        held.append(connections_held_here())
+    bucket.before = look
+    _no_api_pool(monkeypatch)
+    url = f"/admin/archive/call?org_id={org}&id="
+    assert (await clients.get(url + "41")).status_code == 403
+    got = (await clients.get(url + "41", headers=STAFF)).json()
+    assert got["stored"] is True and got["call_ref"] == REF and held == [0]
+    assert got["request"]["body_text"] == '{"q":1}' and got["response"]["body_text"] == '{"next":"/p?token=***"}'
+    for missing in (url + "42", url + "43", f"/admin/archive/call?org_id={org + 1}&id=41"):
+        assert (await clients.get(missing, headers=STAFF)).status_code == 404
+
+
+async def test_staff_are_told_what_cannot_be_shown_as_text(clients, org, bucket, staff):
+    image = b"\x89PNG\xff"
+    await add(row(org, id=41, answer=image))
+    bucket.objects[call_name(org, REF)] = pack(frame(org, answer=image, request=b"\xff\xfe"))
+    got = (await clients.get(f"/admin/archive/call?org_id={org}&id=41", headers=STAFF)).json()
+    assert got["stored"] is True and got["response"]["body_text"] is None and got["request"]["body_text"] is None
+    assert "request is not UTF-8" in got["note"] and "answer is not UTF-8" in got["note"]
+
+
+async def test_staff_are_told_why_there_is_no_answer(clients, org, bucket, staff):
+    await add(row(org, id=41), row(org, "f" * 32, id=42, age=timedelta(0)))
+    url = f"/admin/archive/call?org_id={org}&id="
+
+    async def note(row_id):
+        got = (await clients.get(f"{url}{row_id}", headers=STAFF)).json()
+        assert got["stored"] is False and got["response"] is None
+        return got["note"]
+    assert "no longer on file" in await note(41)
+    assert "no longer on file" not in await note(42)   # its upload may still be under way
+
+    async def fail():
+        raise ObjectStoreError("access_denied")
+    bucket.before = fail
+    assert "no longer on file" not in await note(41)
+
+
+@needs_clickhouse
+async def test_staff_read_a_call_whose_row_is_in_clickhouse_only(clients, org, ch, text_column, bucket, staff, monkeypatch):
+    from treg.models import Org
+    async with session_maker() as db:
+        await db.execute(update(Org).values(created_at=LINE - timedelta(days=9)))
+        await db.commit()
+    monkeypatch.setattr(get_settings(), "old_calls_request_text", True)
+    made = call(org, -60, id=5, call_ref=REF, credential_tier="platform", archive_key_hash="k",
+                endpoint_id="apollo.people.search", archive_content_hash=archive.content_hash(ANSWER))
+    _insert(ch, [{**{c: getattr(made, c) for c in COPIED[:-1]}, "cached": False, "budget_dim": "", "budget_val": "",
+                  "client": "", "request_text": ""}], LINE)
+    bucket.objects[call_name(org, REF)] = pack(frame(org))
+    _no_api_pool(monkeypatch)
+    got = (await clients.get(f"/admin/archive/call?org_id={org}&id=5", headers=STAFF)).json()
+    assert got["stored"] is True and got["response"]["body_text"] == ANSWER.decode()
+
+
 # --- the other readers ----------------------------------------------------------------------------
 
 

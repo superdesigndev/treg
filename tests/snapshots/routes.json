@@ -3505,6 +3505,15 @@
       "GET",
       "HEAD"
     ],
+    "name": "admin_archive_call",
+    "path": "/admin/archive/call"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
     "name": "admin_referrals",
     "path": "/admin/referrals"
   },
