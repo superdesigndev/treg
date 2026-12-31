@@ -1,5 +1,7 @@
 # Treg (OpenRouter for Tools)
 
+[![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-superdesigndev-treg-8b01562a/badge.svg)](https://www.tensorblock.co/mcp/servers/github-superdesigndev-treg-8b01562a)
+
 ![treg — the tool catalog for your agent](docs/assets/treg-hero.png)
 
 **OpenRouter, but for agent tools instead of models.** Point an agent at one base URL with one token
