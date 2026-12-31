@@ -14,3 +14,7 @@
 /src/treg/web/install.ps1     @unclecode @stonexer
 /src/treg/web/selfhost.sh     @unclecode @stonexer
 /.github/                @unclecode @stonexer
+
+# The keys a catalog file may use, and the test that holds the code to them.
+/src/treg/domain/catalog/schema/fields.yaml @unclecode @stonexer @WorksOnMyVM
+/tests/test_catalog_fields.py               @unclecode @stonexer @WorksOnMyVM

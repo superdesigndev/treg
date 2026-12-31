@@ -11,6 +11,7 @@ sources:
   - src/treg/domain/catalog/schema/files.py
   - src/treg/domain/catalog/schema/violations.py
   - src/treg/domain/catalog/schema/violations.yaml
+  - src/treg/domain/catalog/schema/fields.yaml
   - src/treg/domain/catalog/schema/export.py
   - src/treg/domain/catalog/params.py
   - src/treg/domain/catalog/outcome.py
@@ -21,6 +22,7 @@ sources:
   - scripts/catalog_shrink_only.py
   - scripts/catalog_param_types.py
   - tests/test_catalog_schema.py
+  - tests/test_catalog_fields.py
   - tests/test_catalog_params.py
   - tests/test_catalog_v2_runtime.py
   - tests/plugins/test_anyapi.py
@@ -44,6 +46,10 @@ endpoint file through them, so the two can no longer disagree about a key, a typ
 - **A file or row the models refuse fails the load**, never an empty provider; so does a duplicate
   endpoint id, and a `contracts.yaml` or `adapters.yaml` with an unknown key or an expression that
   does not parse. A missing catalog directory is still an empty catalog.
+- **Every key is listed** in `schema/fields.yaml` with what it says: the models', a contract's and an
+  adapter's. `tests/test_catalog_fields.py` fails when the code and the list differ, and the list has
+  code owners, so a new key is a decision of its own. The keys inside a mapping no model describes
+  (`async`, `cache`, `resource_ownership`, a contract's `check`, `row` and `verdict`) are not listed.
 - **The models own keys, types and shapes.** Completeness rules that depend on the tier (a core row
   needs a capability and a price; a file cites its sources) stay validator rules
   with their messages.
