@@ -195,6 +195,16 @@ and returns credentials only after commit; a pending or unknown poll never write
 at-most-once, not guaranteed delivery: a lost response means a new login. Store failures return a
 generic non-cacheable 503 with no local fallback. All workers need the same database and secrets.
 
+`POST /auth/setup-code` mints a one-time code for the setup text a person pastes to an agent, and
+`POST /auth/setup-code/exchange` trades it for that team's Default key. Only a same-origin browser
+session mints; the exchange needs no credential, so the code alone must resist guessing across every
+live code (100 random bits), and limits per address only bound abuse. The code travels in the body and
+must never appear in a URL, because link previews and prefetching send GET. The row stores the
+code's hash and what it was minted for; the exchange takes it with `DELETE RETURNING` and rechecks
+the user, team, membership, SSO proof and key generation in the same transaction, so any refusal
+or failure rolls back and leaves the code usable. `signed_in_as` lets the CLI refuse a code for an
+account other than the one it holds. As above, a lost response needs a new code.
+
 ## Managed API keys
 
 A human membership has one signed, team-specific Default key. Only its assigned person can
@@ -402,7 +412,7 @@ the provider.
 | `X-Treg-Cost-Micro` | The metered charge; on an async submission the reservation; explicit `0` for a reserved call that failed before a provider answer (the balance can lag it if the release fails, [money](../architecture/money.md)) and for owned free polls. Absent on own-key and own-tool calls. |
 | `X-Treg-Reserved-Micro` | The deferred hold amount in micro-USD on a metered pending async submission (direct deferred `when: terminal` calls and routed `202` pending calls). Stripped from upstream responses when not pending. |
 | `X-Treg-Error: 1` | treg's own refusal on `/call/` and `/table/`, so a caller can tell treg's 404 from the vendor's. Status and body untouched. |
-| `X-Treg-Error-Code` | The refusal's kind in one word: a `CallFailure` kind, a token refusal (`revoked_key`) or an `/end-users/*` error. The body is unchanged. |
+| `X-Treg-Error-Code` | The refusal's kind in one word: a `CallFailure` kind, a token refusal (`revoked_key`), an `/end-users/*` error, or a CLI pairing or setup-code refusal. The body is unchanged. |
 | `X-Treg-Async` | The effective async descriptor as compact JSON, attached before streaming; the router reads no provider bytes. |
 | `X-Treg-Served-Via` | `overflow:<aggregator>` when served through an overflow relay ([proxy-model](../architecture/proxy-model.md), Overflow); `own-key-fallback` when treg's key served a catalog call the team's own key failed ([proxy-model](../architecture/proxy-model.md), Own-key fallback), with `X-Treg-Own-Key-Status` naming what the own key answered and `X-Treg-Fallback-Call-Id` the child's call id. MCP results carry `served_via`. |
 | `X-Treg-Result-State: empty` | A metered direct response classified as no match, including a declared 4xx miss. The status, body, and charge still report the original result. |

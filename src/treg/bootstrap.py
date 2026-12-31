@@ -165,6 +165,8 @@ _CONTROL_ROUTE_KEYS: frozenset[RouteKey] = frozenset({
     ('/auth/github/device/poll', ('POST',), 'auth_github_device_poll'),
     ('/auth/cli/orgs', ('GET',), 'auth_cli_orgs'),
     ('/auth/cli/approve', ('POST',), 'auth_cli_approve'),
+    ('/auth/setup-code', ('POST',), 'auth_setup_code'),
+    ('/auth/setup-code/exchange', ('POST',), 'auth_setup_code_exchange'),
     ('/login', ('GET',), 'login_page'),
     ('/auth/me', ('GET',), 'auth_me'),
     ('/auth/sso/callback', ('GET',), 'sso_callback'),
