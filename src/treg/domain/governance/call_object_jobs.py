@@ -47,6 +47,19 @@ def _insert(db: AsyncSession):
     return insert(CallObjectPending)
 
 
+@dataclass(frozen=True)
+class Queued:
+    action: Literal["put", "delete"]
+    body: bytes | None
+
+
+async def queued(db: AsyncSession, org_id: int, call_ref: str) -> Queued | None:
+    """What is still to be done for this call, parked work included: a parked put is readable."""
+    row = (await db.execute(select(CallObjectPending.action, CallObjectPending.body).where(
+        CallObjectPending.org_id == org_id, CallObjectPending.call_ref == call_ref))).first()
+    return None if row is None else Queued(*row)
+
+
 async def queue_put(db: AsyncSession, *, org_id: int, call_ref: str, body: bytes,
                     called_at: datetime) -> Literal["queued", "deleting", "conflict"]:
     """Keep a frame until a worker has uploaded it. `deleting`: a delete of this call is queued and

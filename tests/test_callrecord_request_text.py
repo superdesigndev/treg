@@ -34,6 +34,7 @@ ASKED = "email=somebody%40example.test"
 async def asked(clients, monkeypatch) -> tuple[int, int]:
     """(team, call id) of calls and a failed call that all carry a request."""
     monkeypatch.setattr(get_settings(), "admin_token", "sa-token")
+    monkeypatch.setattr(get_settings(), "archive_object_store_bucket", "")
     org_id = (await clients.get("/orgs")).json()[0]["org_id"]
     async with db.session_maker() as session:
         rows = [CallRecord(org_id=org_id, user_email="member@example.test", tool_name="echo", path="https://api.example.test",
@@ -49,12 +50,13 @@ async def asked(clients, monkeypatch) -> tuple[int, int]:
         return org_id, rows[0].id
 
 
-async def test_no_page_reads_or_shows_what_a_call_asked(clients, asked):
+async def test_no_page_shows_what_a_call_asked_and_only_a_result_reads_it(clients, asked):
     org_id, call_id = asked
-    selects: list[str] = []
+    """A result needs to know whether the call is kept as an object; no other page asks."""
+    selects: list[tuple[str, str]] = []
 
     def seen(conn, cursor, statement, *_):
-        selects.append(statement)
+        selects.append((path, statement))
 
     event.listen(Engine, "before_cursor_execute", seen)
     try:
@@ -67,8 +69,9 @@ async def test_no_page_reads_or_shows_what_a_call_asked(clients, asked):
             assert "somebody" not in answer.text and "request_text" not in answer.text, path
     finally:
         event.remove(Engine, "before_cursor_execute", seen)
-    assert any("FROM callrecord" in s for s in selects)
-    assert not [s for s in selects if "request_text" in s]
+    assert any("FROM callrecord" in s for _, s in selects)
+    assert {p for p, s in selects if "request_text" in s} == {
+        f"/calls/{call_id}/result", "/calls/ref-0/result", "/calls/ref-3/result"}
 
 
 async def test_a_read_must_ask_for_the_request(asked):

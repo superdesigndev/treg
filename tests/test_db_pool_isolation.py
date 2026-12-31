@@ -128,6 +128,8 @@ EXPECTED_MAKERS: dict[str, set[str]] = {
     # Read only by the review judge, pilot and audit, which run only inside `treg-worker reviews`;
     # same reasoning as `worker.py`. One short read per review, closed before the archive read.
     "application/review_answers.py": {API},
+    # One lookup by key before and after the object read of a single call, closed around that read.
+    "application/call_objects.py": {API},
     # Runs only inside `treg-worker reviews body-audit`; same reasoning as `worker.py`.
     "application/review_body_audit.py": {API},
     # Runs only inside `treg-worker spend rollup`; same reasoning as `worker.py`.
