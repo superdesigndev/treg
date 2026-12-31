@@ -356,6 +356,33 @@ async def test_a_caller_never_takes_a_read_that_began_before_the_change_it_must_
     assert _hosts(await second) == {"late"}
 
 
+async def test_a_caller_that_finds_a_read_just_finished_starts_its_own(team, monkeypatch):
+    """The read is done and its callback has not run yet: waiting on it again would never yield."""
+    class Building(dict):
+        asked = 0
+
+        def get(self, *key):
+            self.asked += 1
+            assert self.asked < 20, "asks for the finished read for ever"
+            return super().get(*key)
+
+    monkeypatch.setattr(team_config, "_building", Building())
+    build, late = team_config._build, []
+
+    async def built(org_id):
+        snapshot = await build(org_id)
+        if not late:
+            await _add(DenyRule(org_id=1, host="late"))
+            async with session_maker() as db:
+                version = await versions.read(db, org_id)
+            late.append(asyncio.create_task(team_config._built(org_id, version)))
+        return snapshot
+
+    monkeypatch.setattr(team_config, "_build", built)
+    await team_config.current(1)
+    assert [rule.host for rule in (await late[0]).deny_rules] == ["late"]
+
+
 async def test_concurrent_misses_share_one_read_and_a_cancelled_one_harms_nobody(team, monkeypatch):
     build, builds = team_config._build, []
 
