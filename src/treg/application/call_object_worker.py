@@ -37,15 +37,8 @@ async def run(*, max_seconds: float) -> dict:
     out: dict = {}
     bucket = call_objects.store(timeout_s=REQUEST_TIMEOUT_S)
     if bucket is not None:
-        while time.monotonic() < deadline:
-            async with session_maker() as db:
-                claimed = await call_object_jobs.claim(db, limit=_AT_ONCE, lease=_LEASE)
-                await db.commit()
-            if not claimed:
-                break
-            async with asyncio.TaskGroup() as group:
-                for job in claimed:
-                    group.create_task(_do(bucket, job, done))
+        # Half the time at most, so that a queue that never empties cannot keep the teams from their turn.
+        await _work_queue(bucket, done, until=deadline - max_seconds / 2)
         async with session_maker() as db:
             teams = await call_object_cutoffs.due(db)
         for team in teams:
@@ -56,11 +49,24 @@ async def run(*, max_seconds: float) -> dict:
             except Exception as exc:  # noqa: BLE001 - it stays due, and the other teams have their turn
                 done["failed"] += 1
                 log.error("call objects of a team not deleted: %s", type(exc).__name__)
+        await _work_queue(bucket, done, until=deadline)
     async with session_maker() as db:
         out["open"] = {**await call_object_jobs.open_counts(db), "teams": await call_object_cutoffs.open_count(db)}
     if bucket is None and any(out["open"].values()):
         out["error"] = "no bucket is configured (archive_object_store_*), so nothing was done"
     return {**done, **out}
+
+
+async def _work_queue(bucket: CallObjectStore, done: Counter[str], *, until: float) -> None:
+    while time.monotonic() < until:
+        async with session_maker() as db:
+            claimed = await call_object_jobs.claim(db, limit=_AT_ONCE, lease=_LEASE)
+            await db.commit()
+        if not claimed:
+            break
+        async with asyncio.TaskGroup() as group:
+            for job in claimed:
+                group.create_task(_do(bucket, job, done))
 
 
 async def _erase_team(bucket: CallObjectStore, team: Cutoff, done: Counter[str], deadline: float) -> None:
