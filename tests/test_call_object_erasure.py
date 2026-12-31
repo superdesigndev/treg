@@ -448,6 +448,15 @@ async def test_calls_that_only_clickhouse_has_are_listed_too(
     assert sorted(await removals()) == [(ref, False) for ref in (A, B, "c" * 32)]
 
 
+async def test_rows_that_share_a_reference_do_not_hide_the_calls_after_them(clients, team, bucket, monkeypatch):
+    """The limit is one of calls: rows cut off before they are counted as calls would be missed unseen."""
+    monkeypatch.setattr(call_object_erasure, "LISTED_MAX", 3)
+    monkeypatch.setattr(call_object_erasure.old_calls, "line", lambda: utcnow_naive() - timedelta(days=3650))
+    monkeypatch.setattr(get_settings(), "old_calls_request_text", True)
+    await store(*(kept_as_object(team, HOUR, A, "q=1") for _ in range(5)), kept_as_object(team, HOUR, B, "q=2"))
+    assert await call_object_erasure.kept(team) == sorted([A, B])
+
+
 async def test_nothing_is_changed_while_clickhouse_cannot_be_read(
         clients, team, failing, bucket, monkeypatch, capsys):
     async def at_once(_):
