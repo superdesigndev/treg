@@ -2243,16 +2243,18 @@ still pay the provider twice.
   is 422. A JSON body enters the fingerprint as its canonical serialization (`_canonical_json`), so
   key order and whitespace do not make a retry a different request; a body over
   `_CANONICAL_MAX_BYTES`, or one whose parse could merge two requests, keeps its raw bytes.
-- Metered successes keep status, body, charge and call id for 24 hours.
+- Metered successes and billed failures keep status, body, charge and call id for 24 hours.
   `response_retention: forbidden` keeps a body-free 410 receipt instead, for BYOK and for an own
   tool whose provider forbids it ([catalog](catalog.md)). Uncharged
-  failures (including every routed failure and a 2xx that fails the endpoint's `expect` rule and
+  failures (including uncharged routed failures and a 2xx that fails the endpoint's `expect` rule and
   whose settlement committed at zero with no provider-reported or billable cost), other BYOK calls
   and owned free polls release the label at once. A 2xx failing `expect` that was charged, whose
   provider reported a cost the team's balance did not cover, or whose settlement is unconfirmed, is
   kept, so a retry cannot pay the provider twice.
 - Replays return `X-Treg-Idempotent-Replay: true`, `X-Treg-Cost-Micro: 0` and the first figure in
-  `X-Treg-Original-Cost-Micro`; MCP returns `replayed: true`.
+  `X-Treg-Original-Cost-Micro`; MCP returns `replayed: true`. Replayed treg 410 receipts and
+  terminal routed/hub failures keep `X-Treg-Error: 1`; replayed billed provider 4xx answers omit it
+  so HTTP and MCP callers keep attributing them to the provider.
 - Refusal and cancellation cleanup return an acquired label, except a cancelled call whose
   allowance charge was already handed to the charge writer (`allowance_charged`): that charge is
   written whatever happens to the request, so the label stays pending for the stale check.

@@ -122,7 +122,7 @@ for automatic fallback. On other successful direct calls it suggests the tool fo
 | you see | charged | what to do |
 |---|---|---|
 | `X-Treg-Result-State: empty` (`result_state: "empty"` over MCP) | read the actual charge | The provider accepted the request and found no match. For wider coverage, try another provider or follow the routed suggestion if present. |
-| a 4xx from the provider without an empty result state, other than 424 and 429 | no | Fix your request. |
+| a 4xx from the provider without an empty result state, other than 424 and 429 | no, unless the endpoint's price note says the provider bills that error (`X-Treg-Cost-Micro`) | Fix your request. |
 | a 4xx with `X-Treg-Review-Pending` (`hint` over MCP) | no | The provider may not yet have approved treg's app for the scopes it names. If the call needs one of them, reconnecting does not help; tell the user the permission waits for the provider's app review. |
 | a 424 from the provider | read the actual charge | Use the routed suggestion if present, or try another provider for the job. A failed direct `call` on team `/mcp/` may name alternatives in `suggestion`. |
 | a 429 or 5xx from the provider | no | Use the routed suggestion if present, or try another provider for the job. A failed direct `call` on team `/mcp/` may name alternatives in `suggestion`. |
@@ -179,7 +179,7 @@ key or tool treg keeps no answer, so a repeat can reach the provider again.
 - Use a new idempotency key, or none, for new work, even with the same parameters: asking again to
   see what changed is a new call, and the old key would hand back the old answer. Reusing one for a
   different request is refused (422).
-- Idempotency keys belong to the caller and last 24 hours; a call that fails frees its key at once.
+- Idempotency keys belong to the caller and last 24 hours; an uncharged failure frees its key at once, while a billed failure keeps its replay so a retry with the same key is not charged again.
 - 409: the original call is still running; retry with the same key after `Retry-After`. The
   body names that call's `call_id`.
 - 503 (`idempotency_response_unavailable`): the stored answer cannot be read right now; retry with

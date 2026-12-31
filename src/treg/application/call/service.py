@@ -77,7 +77,7 @@ from .evidence import (
     redact_error_response,
 )
 from .idempotency import (
-    IDEMPOTENCY_HEADER, _hold_claim_lease, _store_idempotent, lost_replay, open_answer_replay,
+    IDEMPOTENCY_HEADER, _hold_claim_lease, _store_idempotent, is_idempotency_receipt, lost_replay, open_answer_replay,
 )
 from .intake import _parse_call_meta, _tag_telemetry, for_end_user, prepare_call_intake
 from .reserve import (
@@ -1485,7 +1485,9 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
     if intake.replay is not None:
         replayed = intake.replay
         request.context.replay_of = replayed.call_ref or None
-        replay_ep = _replay_endpoint(rest, request) if suppression.enabled() or replayed.answer_copy else None
+        replay_ep = (_replay_endpoint(rest, request)
+                     if suppression.enabled() or replayed.answer_copy or replayed.status_code >= 400
+                     else None)
         if suppression.watches(replay_ep):
             await _check_suppression(request, replay_ep, await _scan_read(request))
         stream = None
@@ -1504,6 +1506,9 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                 own_key=False)
             replay_body = checked.body
             removed = checked.removed + await suppression_answer.removed_before(replayed.call_ref)
+        treg_error = (replayed.status_code >= 400
+                      and (is_idempotency_receipt(replayed.status_code, replay_body)
+                           or replay_ep is None or replay_ep.get("kind") == "routed"))
         replay_response = _bytes_response(
             replay_body,
             status_code=replayed.status_code,
@@ -1517,7 +1522,9 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                      # stored 410 with no charge found): its original cost is not known.
                      **({} if replayed.status_code == 410 and not replayed.charged_micro
                         else {"X-Treg-Original-Cost-Micro": str(replayed.charged_micro)}),
-                     **({"X-Treg-Error": "1"} if replayed.status_code >= 400 else {}),
+                     # Only treg's own receipts and terminal routed/hub failures carry X-Treg-Error;
+                     # a replayed billed provider 4xx stays attributed to the provider.
+                     **({"X-Treg-Error": "1"} if treg_error else {}),
                      # The order that ran the first time, not what the rules say now.
                      **({"X-Treg-Route-Variant": replayed.route_variant} if replayed.route_variant else {}),
                      **({"X-Treg-Call-Id": replayed.call_ref} if replayed.call_ref else {})},
