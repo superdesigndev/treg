@@ -787,7 +787,8 @@ bytes, or a delete. `domain/governance/call_object_jobs.py` is its only writer.
 may run at once.
 
 - **The queue gets half of a run at most before the teams' erasures**, and what is left after them. A backlog
-  of uploads delays an erasure, and never keeps it from its turn.
+  of uploads so delays an erasure and does not stop it. The time is looked at between batches: keep
+  `--max-seconds` well above twice the longest one, which `REQUEST_TIMEOUT_S` bounds at some two minutes.
 - **It asks about an erasure before and after an upload**, and turns the job into a delete. After, too:
   the erasure can commit while the bytes are on their way.
 - **Each delete also erases the row once more** (`evidence_retention.erase_late`), by the rules of the erasure
