@@ -136,6 +136,7 @@ platforms:
   seek: {label: "SEEK", category: "Enrichment", summary: "Job listings across Australia, New Zealand and Southeast Asia."}
   upwork: {label: "Upwork", category: "Enrichment", summary: "Freelance projects, budgets and contract types on Upwork."}
   jobs: {label: "Jobs & salaries", category: "Enrichment", summary: "Match open jobs to a candidate profile and benchmark salaries from posted pay."}
+  ip: {label: "IP address risk", category: "Enrichment", summary: "Fraud score, proxy, VPN, Tor and bot detection, and geolocation for any IP address."}
 
   ebay: {label: "eBay", category: "E-commerce", summary: "Product listings and search results from eBay."}
   walmart: {label: "Walmart", category: "E-commerce", summary: "Product listings and search results from Walmart."}
