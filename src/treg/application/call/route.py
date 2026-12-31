@@ -2277,6 +2277,7 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
     answers: list[tuple] = []      # every attempt that returned rows, for X-Treg-Route-Merge
     weak_hits = 0
     wall_seen = False   # a question_miss or strict-emptied answer was kept: every later answer counts toward the bound
+    not_found_misses = 0   # declared 404 misses so far; contract.not_found_stop ends the walk at its count
     best: tuple[int, tuple[Candidate, dict, dict, bytes]] | None = None   # best WEAK answer seen
     other_subject: list[tuple[_OtherSubject, tuple]] = []   # X-Treg-Route-Complete: answers about another subject, never returned unconfirmed
     cost_capped = False            # true when any candidate was skipped due to max-cost ceiling
@@ -2746,6 +2747,10 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
             # not a 502 `route_failed`, and a caller can tell "nobody has it" from "treg broke".
             tried.append(Attempt(cand.endpoint["id"], cand.endpoint["provider"], "miss", response.status, charged, ignored=ignored))
             if options.waterfall:
+                if response.status == 404 and plan.contract.not_found_stop > 1:
+                    not_found_misses += 1
+                    if not_found_misses >= plan.contract.not_found_stop:
+                        break
                 continue
             answered_by.pop(id(cand), None)   # the router writes this `raw`, not the provider
             winner = (cand, {}, {}, raw)

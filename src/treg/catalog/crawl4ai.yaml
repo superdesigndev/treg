@@ -2897,7 +2897,7 @@ endpoints:
       checked: '2026-12-16'
       confidence: verified
     error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
-    miss: {when: {path: response.rows.0.name, op: absent}}
+    miss: {status: [404], ok_when: {path: response.rows.0.name, op: absent}, means: "Crawl4AI has no LinkedIn company page for that URL or slug"}
     docs_url: https://crawl4ai.com/llms.txt
     test_request:
       body:

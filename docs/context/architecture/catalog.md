@@ -1025,7 +1025,9 @@ team's own key are unaffected.
 - **`miss` and `not_found` ride on the endpoint row**: a miss status means "asked and answered: no
   result"; `not_found` means the target does not exist, so every other provider can only find the
   same nothing and a routed call ends. Annotate only what the wire has demonstrated; `route.py`
-  never names a provider.
+  never names a provider. A capability may set `not_found_stop: 2`: after that many providers
+  return a declared 404 miss, the route ends as a normal 200 miss and does not ask later providers
+  that bill misses.
 
 ### Search scoring - most words must match, and the rare ones decide
 
