@@ -4515,12 +4515,11 @@ async def jev_xboost_judge(request: Request, db: AsyncSession = Depends(get_sess
         body = {}
     url = (body or {}).get("url") if isinstance(body, dict) else None
     try:
-        jev_xboost.parse_post_url(url or "")
+        _, post_id = jev_xboost.parse_post_url(url)
     except jev_xboost.XboostError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from None
     # A post already on the board (daily run or an earlier visitor) answers from the store: no
     # second fetch, no second bill, no duplicate card.
-    _, post_id = jev_xboost.parse_post_url(url)
     run = await _xboost_run(db)
     for known in [*(run.get("manual") or []), *(run.get("posts") or [])]:
         if str(known.get("id")) == post_id:
