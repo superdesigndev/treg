@@ -2674,6 +2674,38 @@ UNLIMITEDSCRAPERS = OAuthProvider(
     probe_path="/usage?days=1",
 )
 
+FEEDROWS = OAuthProvider(
+    service="feedrows",
+    display_name="FeedRows",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="fr_…",
+    token_header="x-api-key",
+    token_format="{secret}",
+    setup_url="https://feedrows.com/key/",
+    setup_action_label="Get your FeedRows API key",
+    setup_steps=(
+        "Open the key page and make a free key; it needs no account and no e-mail.",
+        "Copy the key (it starts with fr_). The licence on a receipt works as a key too.",
+    ),
+    setup_note=(
+        "Prepaid credits: most calls cost one. An answer without rows, an error and the balance "
+        "check cost none."
+    ),
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Social media",
+    summary=(
+        "Search public Facebook and Threads posts, Google and Meta ads, Amazon products, Indeed "
+        "jobs and SEC filings, a page of rows per call."
+    ),
+    base_url="https://feedrows.com/api/v1",
+    docs_url="https://feedrows.com/docs/",
+    # Free: 200 with the key's credits; a made-up key gets 401 {"error": {"code": "invalid_key"}}.
+    probe_path="/balance",
+)
+
 
 DATAFORSEO = OAuthProvider(
     service="dataforseo",
@@ -5208,7 +5240,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         REPLICATE,
         REAPI, PIAPI, GOOGLE_AI, TINYFISH,
         TIKHUB, GETXAPI, BRIGHTDATA, SEMRUSH, JUSTONEAPI, EVERYINFRA,
-        SCRAPECREATORS, VIRLOAI, UNLIMITEDSCRAPERS,
+        SCRAPECREATORS, VIRLOAI, UNLIMITEDSCRAPERS, FEEDROWS,
         # SEO API-key providers
         DATAFORSEO, SERANKING, MOZ, MAJESTIC, SERPSTAT, EXA, SEARCH1API, TAVILY, OCTEN, LINKUP, PARALLEL, YOU, VALYU, KEENABLE, OLOSTEP, FIRECRAWL, CRAWL4AI, SPIDERCLOUD, PERPLEXITY,
         SCRAPEGRAPHAI, SERPER, SEARCHAPI, BRAVESEARCH, TASTELABS, LITESCRAPE, CLORO, LOCALFALCON,

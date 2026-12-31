@@ -1,0 +1,359 @@
+# FeedRows public API. Prices are in FeedRows credits at the smallest public pack (see fx.yaml).
+# Every answer states its own charge in `meta.credits_charged`; an answer without rows and an error
+# state 0. Lists come in pages: `next_cursor` of one answer is `cursor` of the next call.
+provider: feedrows
+source:
+  docs: https://feedrows.com/docs/
+  openapi: https://feedrows.com/openapi.json
+  curated: 2026-12-31
+limits: "5 calls a second per key in bursts of up to 20; a free key 1 a second in bursts of up to 5 and 100 calls a day"
+pricing_url: https://feedrows.com/pricing/
+proposed_capabilities:
+  google.ads.advertiser.search: "Find a Google advertiser and its id by name"
+  indeed.search.jobs: "Indeed job search results"
+  stocks.filings.list: "List SEC filings"
+  stocks.financials.all: "Get standardized company financial statements"
+  stocks.insider-trades.list: "List insider trades"
+  stocks.institutional-holdings.list: "List institutional holdings"
+defaults:
+  provenance: {source: docs, source_url: 'https://feedrows.com/pricing/', checked: '2026-12-31', confidence: documented}
+  expect: {path: response.ok, op: equals, value: true}
+  settle: {reported: {path: response.meta.credits_charged, unit: credit}}
+endpoints:
+  - id: feedrows.google.ads.transparency
+    added: '2026-12-31'
+    capability: google.ads.transparency
+    domain: advertising
+    scope: any_account
+    method: GET
+    path: /adlibrary/google/ads
+    name: "Google ads of a website or an advertiser"
+    summary: "List a website's or advertiser's ads from Google's Ads Transparency Center, up to 100 a page: format, first and last day shown, image or video, link"
+    note: "Give one of `domain`, `advertiser_id`, `advertiser` or `url`. `domain` returns the ads of every advertiser that leads to the website."
+    input:
+      queryParams:
+        domain: {type: string, required: false, maxLength: 500, note: "a website", example: "lululemon.com"}
+        advertiser_id: {type: string, required: false, note: "AR and 20 digits, from the advertiser search", example: "AR16735076323512287233"}
+        advertiser: {type: string, required: false, maxLength: 200, note: "an advertiser's name; its best match is used", example: "Nike"}
+        url: {type: string, required: false, maxLength: 500, note: "a link copied from adstransparency.google.com; its filters are kept"}
+        region: {type: string, required: false, default: anywhere, note: "where the ads were shown: a two-letter country code or a country name", example: "US"}
+        platform: {type: string, required: false, enum: [all, search, youtube, shopping, maps, play], default: all, example: "youtube"}
+        format: {type: string, required: false, enum: [all, text, image, video], default: all, example: "video"}
+        date_from: {type: string, required: false, note: "shown on or after this day: a date (YYYY-MM-DD) or an age (30 days)", example: "30 days"}
+        date_to: {type: string, required: false, note: "shown on or before this day: a date (YYYY-MM-DD) or an age (7 days)", example: "7 days"}
+        limit: {type: integer, required: false, min: 1, max: 100, default: 40, note: "ads a page; the price is the same", example: 100}
+        cursor: {type: string, required: false, maxLength: 8000, note: "`next_cursor` of the previous page, sent alone"}
+    test_request:
+      queryParams: {domain: "lululemon.com", limit: 100}
+    price: {value: '1', currency: credit, per: 1, unit: call}
+    miss: {when: {path: response.data.items, op: empty}}
+    docs_url: https://feedrows.com/platforms/ad-libraries/google-ads/
+
+  - id: feedrows.google.ads.advertiser.search
+    added: '2026-12-31'
+    capability: google.ads.advertiser.search
+    domain: advertising
+    scope: any_account
+    method: GET
+    path: /adlibrary/google/advertisers
+    name: "Find a Google advertiser"
+    summary: "Find advertisers in Google's Ads Transparency Center by name, up to 100: advertiser id, name, country and Google's count of their ads"
+    input:
+      queryParams:
+        q: {type: string, required: true, maxLength: 100, note: "an advertiser's name or a part of it", example: "nike"}
+        region: {type: string, required: false, default: anywhere, note: "a two-letter country code or a country name", example: "US"}
+    test_request:
+      queryParams: {q: "nike"}
+    price: {value: '1', currency: credit, per: 1, unit: call}
+    miss: {when: {path: response.data.items, op: empty}}
+    docs_url: https://feedrows.com/platforms/ad-libraries/google-advertisers/
+
+  - id: feedrows.meta-ads.library.ad.detail
+    added: '2026-12-31'
+    capability: meta-ads.library.ad.detail
+    domain: advertising
+    scope: any_account
+    people_data: false
+    method: GET
+    path: /facebook/ad
+    name: "One ad from Meta's Ad Library"
+    summary: "Get one Meta Ad Library ad by id or link: every version's text, headline, link and button, images and videos, dates, platforms and its Page"
+    note: "Give `id` or `url`."
+    input:
+      queryParams:
+        id: {type: string, required: false, maxLength: 25, note: "the ad's number in the Ad Library", example: "1684525769838547"}
+        url: {type: string, required: false, maxLength: 2000, note: "the ad's link in the Ad Library, in place of `id`", example: "https://www.facebook.com/ads/library/?id=1684525769838547"}
+    test_request:
+      queryParams: {id: "1684525769838547"}
+    price: {value: '1', currency: credit, per: 1, unit: call}
+    miss: {status: [404], means: "the Ad Library has no ad with this id"}
+    docs_url: https://feedrows.com/platforms/facebook/ad/
+
+  - id: feedrows.meta-ads.library.advertisers.search
+    added: '2026-12-31'
+    capability: meta-ads.library.advertisers.search
+    domain: advertising
+    scope: any_account
+    method: GET
+    path: /facebook/advertisers
+    name: "Find advertisers in Meta's Ad Library"
+    summary: "Find Facebook and Instagram advertisers by name, up to about 15: Page id, category, likes, verified badge, Instagram account and its followers"
+    input:
+      queryParams:
+        query: {type: string, required: true, maxLength: 300, note: "an advertiser's name or a part of it", example: "museum"}
+    test_request:
+      queryParams: {query: "museum"}
+    price: {value: '1', currency: credit, per: 1, unit: call}
+    miss: {when: {path: response.data.items, op: empty}}
+    docs_url: https://feedrows.com/platforms/facebook/advertisers/
+
+  - id: feedrows.facebook.search.posts
+    added: '2026-12-31'
+    capability: facebook.search.posts
+    scope: any_account
+    method: GET
+    path: /facebook/post-search
+    name: "Search public Facebook posts"
+    summary: "Search public Facebook posts by keyword and get text, time, author, reactions, comments, shares, media and link"
+    note: "One page holds 5 or 6 posts. Facebook mixes in related posts: `textMatchesQuery` is true when the post's text holds every searched word, so filter on it."
+    input:
+      queryParams:
+        q: {type: string, required: true, maxLength: 200, note: "words to search for", example: "electric bikes"}
+        sort: {type: string, required: false, enum: [top, recent], default: top, note: "top is Facebook's relevance order, recent the newest first", example: "recent"}
+        date_from: {type: string, required: false, note: "first day: a date (YYYY-MM-DD) or an age (30 days, 2w, 3 months)", example: "30 days"}
+        date_to: {type: string, required: false, note: "last day: a date (YYYY-MM-DD) or an age (7 days)", example: "7 days"}
+        cursor: {type: string, required: false, maxLength: 8000, note: "`next_cursor` of the previous page; it keeps the search's order and dates"}
+    test_request:
+      queryParams: {q: "electric bikes"}
+    price: {value: '1', currency: credit, per: 1, unit: call}
+    miss: {when: {path: response.data.items, op: empty}}
+    docs_url: https://feedrows.com/platforms/facebook/post-search/
+
+  - id: feedrows.threads.search.posts
+    added: '2026-12-31'
+    capability: threads.search.posts
+    scope: any_account
+    method: GET
+    path: /threads/search
+    name: "Search Threads posts, page after page"
+    summary: "Search public Threads posts by keyword or #tag: text, author, time, likes, replies, reposts, quotes, shares, views, media and links"
+    note: "The first page is Threads' own list; each `cursor` goes further back in time. Threads search has no operators (OR, quotes): one call holds one search."
+    input:
+      queryParams:
+        query: {type: string, required: true, maxLength: 500, note: "words, or one #tag; at most 100 characters", example: "space telescope"}
+        sort: {type: string, required: false, enum: [top, recent], default: top, note: "keep the same order for every page of a search", example: "recent"}
+        cursor: {type: string, required: false, maxLength: 6000, note: "`next_cursor` of the previous page"}
+    test_request:
+      queryParams: {query: "space telescope"}
+    price: {value: '1', currency: credit, per: 1, unit: call}
+    miss: {when: {path: response.data.items, op: empty}}
+    docs_url: https://feedrows.com/platforms/threads/search/
+
+  - id: feedrows.amazon.search.products
+    added: '2026-12-31'
+    capability: amazon.search.products
+    scope: any_account
+    method: GET
+    path: /amazon/search
+    name: "Search Amazon products"
+    summary: "Search Amazon products by keyword in 22 stores and get ASIN, title, price, list price, rating, reviews, badges and delivery"
+    note: "One page holds 16 to 60 products, as Amazon fills it; `cursor` reads on, up to page 20. Sponsored results carry `isSponsored`: true."
+    input:
+      queryParams:
+        query: {type: string, required: true, maxLength: 200, note: "words to search for", example: "usb c cable"}
+        country: {type: string, required: false, enum: [US, UK, DE, FR, IT, ES, CA, IN, JP, AU, MX, BR, NL, SE, PL, TR, BE, IE, AE, SA, SG, EG], default: US, note: "the Amazon store", example: "US"}
+        page: {type: integer, required: false, min: 1, max: 20, default: 1, note: "page of results; ignored with `cursor`", example: 1}
+        sort: {type: string, required: false, enum: [relevance, price-asc, price-desc, rating, newest, best-sellers], default: relevance, example: "rating"}
+        min_price: {type: integer, required: false, min: 0, note: "in whole units of the store's currency", example: 10}
+        max_price: {type: integer, required: false, min: 0, note: "in whole units of the store's currency", example: 50}
+        department: {type: string, required: false, maxLength: 60, note: "a search department as Amazon's address names it (electronics, stripbooks, fashion)", example: "electronics"}
+        zip_code: {type: string, required: false, maxLength: 60, note: "where the products would be delivered: a postcode of the store (10001, SW1A 1AA), or a city in AE, SA and EG; default a central address in the store's country; not for NL and BE", example: "10001"}
+        cursor: {type: string, required: false, maxLength: 800, note: "`next_cursor` of the previous page; the other parameters are then ignored"}
+    test_request:
+      queryParams: {query: "usb c cable", country: "US"}
+    price: {value: '2', currency: credit, per: 1, unit: call}
+    miss: {when: {path: response.data.products, op: empty}}
+    docs_url: https://feedrows.com/platforms/amazon/search/
+
+  - id: feedrows.amazon.bestsellers.list
+    added: '2026-12-31'
+    capability: amazon.bestsellers.list
+    scope: any_account
+    method: GET
+    path: /amazon/bestsellers
+    name: "Amazon Best Sellers and other ranked lists"
+    summary: "List 50 ranked products of an Amazon category: Best Sellers, New Releases, Movers & Shakers, Most Wished For or Gift Ideas"
+    note: "`subcategories` lists the categories one level below with the `category` value that reads each. `cursor` reads ranks 51 to 100."
+    input:
+      queryParams:
+        category: {type: string, required: true, maxLength: 500, note: "a department (electronics), a department with a category number (electronics/172541) or a Best Sellers link", example: "electronics"}
+        type: {type: string, required: false, enum: [bestsellers, new-releases, movers-and-shakers, most-wished-for, gift-ideas], default: bestsellers, example: "new-releases"}
+        country: {type: string, required: false, enum: [US, UK, DE, FR, IT, ES, CA, IN, JP, AU, MX, BR, NL, SE, PL, TR, BE, IE, AE, SA, SG, EG], default: US, note: "the Amazon store", example: "US"}
+        zip_code: {type: string, required: false, maxLength: 60, note: "where the products would be delivered: a postcode of the store (10001, SW1A 1AA), or a city in AE, SA and EG; default a central address in the store's country; not for NL and BE", example: "10001"}
+        page: {type: integer, required: false, min: 1, max: 2, default: 1, note: "2 reads ranks 51 to 100", example: 1}
+        cursor: {type: string, required: false, maxLength: 800, note: "`next_cursor` of the previous page; the other parameters are then ignored"}
+    test_request:
+      queryParams: {category: "electronics", country: "US"}
+    price: {value: '1', currency: credit, per: 1, unit: call}
+    miss: {status: [404], means: "the store has no such category"}
+    docs_url: https://feedrows.com/platforms/amazon/bestsellers/
+
+  - id: feedrows.amazon.product.sellers
+    added: '2026-12-31'
+    capability: amazon.product.sellers
+    scope: any_account
+    method: GET
+    path: /amazon/offers
+    name: "Sellers and offers of an Amazon product"
+    summary: "List every seller's offer for an Amazon product in 22 stores, featured offer first: price, condition, delivery, seller, seller rating and fulfilment"
+    note: "A page holds the featured offer and up to 10 others, new and used; `cursor` reads on."
+    input:
+      queryParams:
+        asin: {type: string, required: true, maxLength: 500, note: "the product's 10-character ASIN or its link on any Amazon store; a link names its store", example: "B07CMS5Q6P"}
+        country: {type: string, required: false, enum: [US, UK, DE, FR, IT, ES, CA, IN, JP, AU, MX, BR, NL, SE, PL, TR, BE, IE, AE, SA, SG, EG], default: US, note: "the Amazon store", example: "US"}
+        page: {type: integer, required: false, min: 1, max: 20, default: 1, note: "10 offers a page; ignored with `cursor`", example: 1}
+        zip_code: {type: string, required: false, maxLength: 60, note: "where the product would be delivered: a postcode of the store (10001, SW1A 1AA), or a city in AE, SA and EG; default a central address in the store's country", example: "10001"}
+        cursor: {type: string, required: false, maxLength: 800, note: "`next_cursor` of the previous page; the other parameters are then ignored"}
+    test_request:
+      queryParams: {asin: "B07CMS5Q6P", country: "US"}
+    price: {value: '1', currency: credit, per: 1, unit: call}
+    miss: {when: {path: response.data.offers, op: empty}}
+    docs_url: https://feedrows.com/platforms/amazon/offers/
+
+  - id: feedrows.indeed.search.jobs
+    added: '2026-12-31'
+    capability: indeed.search.jobs
+    domain: jobs
+    scope: any_account
+    people_data: true
+    method: GET
+    path: /jobs/indeed/search
+    name: "Search Indeed in 62 countries"
+    summary: "Search Indeed job ads in 62 countries, up to 50 a page, each with its full description, pay, job type, company, rating and apply link"
+    note: "Give `keywords`, `location` or `url`. Each row already holds the full description, so no second call per job is needed."
+    input:
+      queryParams:
+        keywords: {type: string, required: false, maxLength: 200, note: "a job title, skill or company", example: "nurse"}
+        location: {type: string, required: false, maxLength: 200, note: "a city, state, postal code or region of the country", example: "Austin, TX"}
+        country: {type: string, required: false, maxLength: 40, default: US, note: "Indeed's country site, a two-letter code (US, GB, CA, IN, DE, AU)", example: "US"}
+        radius: {type: integer, required: false, min: 0, max: 200, default: 25, note: "distance from the location in the site's unit, miles or km", example: 25}
+        sort: {type: string, required: false, enum: [relevance, date], default: relevance, example: "date"}
+        job_type: {type: string, required: false, maxLength: 40, note: "one of full_time, part_time, permanent, contract, temporary, internship, seasonal, apprenticeship, fixed_term, casual, per_diem, prn, freelance, graduate, volunteer", example: "full_time"}
+        remote: {type: boolean, required: false, default: false, note: "remote jobs only", example: true}
+        date_posted: {type: string, required: false, maxLength: 20, note: "hour, day, 3days, week, 2weeks, month, any, or a number with h or d (12h, 5d)", example: "week"}
+        limit: {type: integer, required: false, min: 1, max: 50, default: 20, note: "jobs a page; the price is the same", example: 50}
+        url: {type: string, required: false, maxLength: 2000, note: "an Indeed search link; its filters are kept"}
+        cursor: {type: string, required: false, maxLength: 4000, note: "`next_cursor` of the previous page, sent alone"}
+    test_request:
+      queryParams: {keywords: "nurse", location: "Austin, TX", country: "US", limit: 50}
+    price: {value: '1', currency: credit, per: 1, unit: call}
+    miss: {when: {path: response.data.items, op: empty}}
+    docs_url: https://feedrows.com/platforms/jobs/indeed-search/
+
+  - id: feedrows.stocks.financials.all
+    added: '2026-12-31'
+    capability: stocks.financials.all
+    domain: stocks
+    scope: any_account
+    method: GET
+    path: /stocks/financials
+    name: "Financial statements of a company"
+    summary: "Get a company's income statements, balance sheets and cash flows by year or quarter, as filed with the SEC, with margins and free cash flow"
+    input:
+      queryParams:
+        symbol: {type: string, required: true, note: "ticker of a company that reports in the United States (AAPL, BRK-B)", example: "AAPL"}
+        period: {type: string, required: false, enum: [annual, quarterly], default: annual, example: "annual"}
+        limit: {type: integer, required: false, min: 1, max: 40, note: "periods to return, default 5 years or 8 quarters; the price is the same", example: 2}
+    test_request:
+      queryParams: {symbol: "AAPL", period: "annual", limit: 2}
+    price: {value: '1', currency: credit, per: 1, unit: call}
+    miss: {status: [404], means: "no company that reports to the SEC has this ticker"}
+    docs_url: https://feedrows.com/platforms/stocks/financials/
+
+  - id: feedrows.stocks.filings.list
+    added: '2026-12-31'
+    capability: stocks.filings.list
+    domain: stocks
+    scope: any_account
+    method: GET
+    path: /stocks/filings
+    name: "SEC filings of a company"
+    summary: "List a company's SEC filings, newest first: form, filing and report date, what an 8-K is about, and links to the document and the filing"
+    input:
+      queryParams:
+        symbol: {type: string, required: true, note: "ticker of a company that reports in the United States (AAPL, BRK-B)", example: "TSLA"}
+        form: {type: string, required: false, note: "only this form (10-K, 10-Q, 8-K, 4, DEF 14A); default all", example: "8-K"}
+        from: {type: string, required: false, note: "only since this day (YYYY-MM-DD)", example: "2026-01-01"}
+        limit: {type: integer, required: false, min: 1, max: 200, default: 25, note: "filings to return; the price is the same", example: 10}
+    test_request:
+      queryParams: {symbol: "TSLA", form: "8-K", limit: 10}
+    price: {value: '1', currency: credit, per: 1, unit: call}
+    miss: {status: [404], means: "no company that reports to the SEC has this ticker"}
+    docs_url: https://feedrows.com/platforms/stocks/filings/
+
+  - id: feedrows.stocks.insider-trades.list
+    added: '2026-12-31'
+    capability: stocks.insider-trades.list
+    domain: stocks
+    scope: any_account
+    method: GET
+    path: /stocks/insider-trades
+    name: "Insider trades of a company"
+    summary: "List what a company's directors, officers and large owners bought, sold or were given: shares, price, value, holding afterwards and 10b5-1 plan"
+    note: "`limit` counts filings, and one filing can hold several trades."
+    input:
+      queryParams:
+        symbol: {type: string, required: true, note: "ticker of a company that reports in the United States (AAPL, BRK-B)", example: "NVDA"}
+        type: {type: string, required: false, enum: [purchase, sale], note: "only these; default every kind", example: "sale"}
+        limit: {type: integer, required: false, min: 1, max: 20, default: 8, note: "filings to read; the price is the same", example: 5}
+    test_request:
+      queryParams: {symbol: "NVDA", limit: 5}
+    price: {value: '1', currency: credit, per: 1, unit: call}
+    miss: {status: [404], means: "no company that reports to the SEC has this ticker"}
+    docs_url: https://feedrows.com/platforms/stocks/insider-trades/
+
+  - id: feedrows.stocks.institutional-holdings.list
+    added: '2026-12-31'
+    capability: stocks.institutional-holdings.list
+    domain: stocks
+    scope: any_account
+    method: GET
+    path: /stocks/holdings
+    name: "Holdings of a fund (13F)"
+    summary: "List a fund's 13F positions at the last quarter end: value, shares, share of the whole, change since the quarter before and what it sold off"
+    note: "Looks up a fund, not a stock. A name that fits several funds is answered with their names."
+    input:
+      queryParams:
+        investor: {type: string, required: true, note: "the fund's name, the name of its well-known head, or its number at the SEC (CIK)", example: "berkshire hathaway"}
+        limit: {type: integer, required: false, min: 1, max: 1000, default: 100, note: "positions to return, largest first; the price is the same", example: 20}
+    test_request:
+      queryParams: {investor: "berkshire hathaway", limit: 20}
+    price: {value: '1', currency: credit, per: 1, unit: call}
+    miss: {status: [404], means: "no fund with this name or number reports to the SEC"}
+    docs_url: https://feedrows.com/platforms/stocks/holdings/
+
+  - id: feedrows.google.keywords.trends
+    added: '2026-12-31'
+    capability: google.keywords.trends
+    domain: search
+    scope: any_account
+    method: GET
+    path: /googletrends/interest-over-time
+    name: "Google Trends interest over time"
+    summary: "Get Google Trends' own interest over time (0 to 100) for up to five terms on one scale, by country, region or metro area, since 2004"
+    note: "A term with too few searches answers 404 `no_data`: widen the place or the time range."
+    input:
+      queryParams:
+        q: {type: string, required: true, maxLength: 2000, note: "one term, or up to five separated by commas to compare them", example: "coffee"}
+        geo: {type: string, required: false, note: "a country, region or US metro code (US, US-CA, US-CA-807) or a place name; default worldwide", example: "US"}
+        time: {type: string, required: false, default: "today 12-m", note: "now 1-H, now 4-H, now 1-d, now 7-d, today 1-m, today 3-m, today 12-m, today 5-y, all, or two dates", example: "today 5-y"}
+        start_date: {type: string, required: false, note: "in place of `time`: the first day (YYYY-MM-DD)", example: "2024-01-01"}
+        end_date: {type: string, required: false, note: "in place of `time`: the last day (YYYY-MM-DD)", example: "2024-12-31"}
+        category: {type: string, required: false, note: "a Google Trends category by number or name; default all", example: "71"}
+        property: {type: string, required: false, enum: [web, images, news, youtube, shopping], default: web, note: "the kind of search", example: "youtube"}
+        hl: {type: string, required: false, default: en-US, note: "language of the names in the answer", example: "en-US"}
+    test_request:
+      queryParams: {q: "coffee", geo: "US"}
+    price: {value: '1', currency: credit, per: 1, unit: call}
+    miss: {status: [404], means: "Google Trends has too few searches for the term"}
+    docs_url: https://feedrows.com/platforms/google-trends/interest-over-time/
