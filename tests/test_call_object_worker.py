@@ -334,6 +334,24 @@ async def test_a_teams_objects_are_tried_again_after_a_failure_and_go_on_after_t
     assert bucket.objects == {}
 
 
+async def test_a_queue_that_never_empties_leaves_time_for_a_teams_erasure(clients, org, bucket, monkeypatch):
+    other = (await clients.post("/orgs", json={"name": "Other"})).json()["org_id"]
+    bucket.objects[call_name(org, REF)] = (frame(org), utcnow_naive() - timedelta(hours=1))
+    await do(call_object_cutoffs.erase_before, org, utcnow_naive(), again_at=utcnow_naive())
+    clock, refs = [0.0], iter(f"{n:032x}" for n in range(1, 1000))
+    await put(other, next(refs))
+
+    async def another(step):
+        if step == "create":        # each upload takes a second, and one more is waiting after it
+            clock[0] += 1
+            await put(other, next(refs))
+    bucket.during = another
+    monkeypatch.setattr(call_object_worker, "time", SimpleNamespace(monotonic=lambda: clock[0]))
+    result = await run()
+    assert call_name(org, REF) not in bucket.objects
+    assert result["uploaded"] == 20 and result["open"]["put"] == 1      # and the queue gets the rest of the time
+
+
 async def test_a_pass_goes_on_where_it_ended_and_another_team_has_its_turn(clients, org, bucket, monkeypatch):
     """What a pass keeps stays in the listing: from the start each time it would never get past it."""
     other = (await clients.post("/orgs", json={"name": "Other"})).json()["org_id"]

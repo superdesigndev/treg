@@ -831,6 +831,8 @@ endpoints in `TREG_CALL_STORE_ENDPOINTS`: exact ids, `capability:<prefix>` or `*
 **The worker** (`treg-worker archive call-objects`, `application/call_object_worker.py`) does this work. Several
 may run at once.
 
+- **The queue gets half of a run at most before the teams' erasures**, and what is left after them. A backlog
+  of uploads delays an erasure, and never keeps it from its turn.
 - **It asks about an erasure before and after an upload**, and turns the job into a delete. After, too:
   the erasure can commit while the bytes are on their way.
 - **Each delete also erases the row once more** (`evidence_retention.erase_late`), by the rules of the erasure
