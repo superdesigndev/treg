@@ -1,0 +1,27 @@
+{
+  "ok": true,
+  "success": true,
+  "data": [
+    {
+      "language": "en",
+      "position": 0,
+      "score": 0.04110054,
+      "text": "pasta recipes"
+    },
+    {
+      "language": "pt",
+      "position": 1,
+      "score": 0.008534997,
+      "text": "pasta"
+    },
+    "… 8 more item(s) truncated"
+  ],
+  "cursor": null,
+  "has_more": false,
+  "cost_usd": 0.000135,
+  "endpoint": "suggestions",
+  "meta": {
+    "attempts": 1,
+    "duration_ms": 2060
+  }
+}

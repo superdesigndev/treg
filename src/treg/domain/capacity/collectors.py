@@ -29,6 +29,15 @@ async def _get(c: httpx.AsyncClient, url: str, **kw) -> dict:
     return r.json()
 
 
+async def _everyinfra(c, key):
+    d = await _get(c, "https://api.everyinfra.com/api/v1/account",
+                   headers={"Authorization": f"Bearer {key}"})
+    balance = d.get("balance") if isinstance(d, dict) else None
+    # EveryInfra includes both paid and bonus funds in total_usd.
+    total = balance.get("total_usd") if isinstance(balance, dict) else None
+    return {"value": _balance(total, "EveryInfra"), "unit": "USD", "note": ""}
+
+
 async def _orbisearch(c, key):
     d = await _get(c, "https://api.orbisearch.com/v1/credits",
                    headers={"X-API-Key": key})
@@ -1249,6 +1258,14 @@ async def _anyapi(c, key):
     return {"value": _balance(d.get("usd"), "AnyAPI"), "unit": "USD", "note": "prepaid wallet"}
 
 
+async def _unlimitedscrapers(c, key):
+    # GET /v1/usage is free and works at a zero balance; data.balance_usd is the prepaid wallet.
+    d = await _get(c, "https://api.unlimitedscrapers.com/v1/usage", params={"days": 1},
+                   headers={"x-api-key": key})
+    body = d.get("data") if isinstance(d, dict) and isinstance(d.get("data"), dict) else {}
+    return {"value": _balance(body.get("balance_usd"), "Unlimited Scrapers"), "unit": "USD",
+            "note": "prepaid wallet"}
+
 async def _cloro(c, key):
     # GET /v1/credits charges 0 credits (cloro.com/docs/api-reference/endpoint/get-credits).
     d = await _get(c, "https://api.cloro.dev/v1/credits", headers={"Authorization": f"Bearer {key}"})
@@ -1280,6 +1297,7 @@ async def _piapi(c, key):
 
 
 BALANCE_ROUTES = {
+    "everyinfra": _everyinfra,
     "orbisearch": _orbisearch,
     "airscale": _airscale,
     "dropcontact": _dropcontact,
@@ -1287,6 +1305,7 @@ BALANCE_ROUTES = {
     "jobspipe": _jobspipe,
     "mapsdata": _mapsdata,
     "anyapi": _anyapi,
+    "unlimitedscrapers": _unlimitedscrapers,
     "cloro": _cloro,
     "openrouter": _openrouter,
     "crawl4ai": _crawl4ai,

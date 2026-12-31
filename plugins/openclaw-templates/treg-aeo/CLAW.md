@@ -3,9 +3,10 @@ schemaVersion: 1
 agent:
   id: treg-aeo
   name: "AEO"
+  description: "Use treg to find buyer questions, measure which products AI recommends, and draft a plan to earn a place on the pages those answers cite."
   identity:
     avatar: avatars/treg-aeo.svg
-categories: [research, productivity]
+categories: [product, research]
 workspace:
   files:
     - source: assets/icon.png

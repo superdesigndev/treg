@@ -446,6 +446,15 @@ async def test_a_members_tool_limits_hold_for_end_user_calls(clients: AsyncClien
     assert len(await _end_user_secrets("cust_42")) == 1 and used == []
 
 
+@pytest.mark.parametrize("access", [[f"{GSC}.sites"], ["catalog:all"], [f"catalog:{GSC}"]])
+async def test_catalog_grants_never_open_an_end_user_connection(clients: AsyncClient, treg_google_app, used, access):
+    await _end_user_connects(clients, "cust_42")
+    await _member(role="member", tool_access=access)
+    refused = await clients.get(f"/call/{GSC}.sites", headers=_as("cust_42"))
+    assert refused.status_code == 403 and refused.headers["x-treg-error-code"] == "tool_access_denied"
+    assert used == []
+
+
 async def test_turned_off_refuses_links_and_calls_and_keeps_the_connections(
     clients: AsyncClient, treg_google_app, used, monkeypatch,
 ):

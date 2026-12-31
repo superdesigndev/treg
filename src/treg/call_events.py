@@ -25,8 +25,7 @@ until it runs, so their total is bounded too (`_MAX_RETAINED_BYTES`): past it th
 queued, without its builder (counted as `unbuilt`).
 
 One flusher task per process micro-batches the queue (at most `_BATCH_MAX` events or about
-`_BATCH_BYTES` per POST, at most every `_FLUSH_INTERVAL_S`). The HTTP client is opened per
-flush, as in analytics.py: a loop-bound client cached at module level breaks across test loops.
+`_BATCH_BYTES` per POST, at most every `_FLUSH_INTERVAL_S`). Each flush opens its own HTTP client.
 """
 
 from __future__ import annotations
@@ -43,6 +42,7 @@ from typing import Callable
 import httpx
 
 from .config import get_settings
+from .infra.tls import cached_ssl_context
 
 log = logging.getLogger("treg.call_events")
 
@@ -50,6 +50,7 @@ _MAX_PENDING = 5000            # events waiting to be sent; past this a new even
 _MAX_RETAINED_BYTES = 8 << 20  # body bytes builders may keep alive while they wait
 _BATCH_MAX = 200               # events per POST
 _BATCH_BYTES = 900_000         # a POST stays under the stream's request size limit
+_BATCH_YIELD_S = 0.005
 _FLUSH_INTERVAL_S = 2.0        # max staleness before a flush
 _POST_TIMEOUT_S = 10.0
 _RETRY_DELAYS_S = (1.0, 4.0)   # waits before the 2nd and 3rd attempt of one batch
@@ -65,9 +66,10 @@ class _Pending:
     retained: int
 
 
-_queue: deque[_Pending] = deque()
+_queue: deque[_Pending | bytes] = deque()
 _retained = 0
 _flusher: asyncio.Task | None = None
+_draining = False
 # False after a batch exhausted its retries: later batches get one attempt each until one lands,
 # so a stream outage costs one try per batch instead of stalling the flusher on backoffs.
 _healthy = True
@@ -118,15 +120,10 @@ def _drop(kind: str, n: int = 1) -> None:
 
 def _ensure_flusher(loop: asyncio.AbstractEventLoop) -> None:
     global _flusher
+    if _draining:
+        return
     if _flusher is None or _flusher.done() or _flusher.get_loop() is not loop:
         _flusher = loop.create_task(_flush_loop())
-
-
-def _take() -> _Pending:
-    global _retained
-    item = _queue.popleft()
-    _retained -= item.retained
-    return item
 
 
 def _materialize(item: _Pending) -> dict:
@@ -140,25 +137,43 @@ def _materialize(item: _Pending) -> dict:
     return event
 
 
-def _next_batch() -> list[bytes]:
+def _line_at(index: int) -> bytes | None:
+    global _retained
+    item = _queue[index]
+    if isinstance(item, bytes):
+        return item
+    _retained -= item.retained
+    try:
+        # An omitted field lands as SQL NULL; an explicit null in a `json` column would
+        # land as the string 'null'.
+        event = {k: v for k, v in _materialize(item).items() if v is not None}
+        line = json.dumps(event, separators=(",", ":"),
+                          ensure_ascii=False, allow_nan=False, default=str).encode()
+    except Exception:  # noqa: BLE001 - a bad event must not block the queue
+        del _queue[index]
+        counters["dropped_unserializable"] += 1
+        return None
+    _queue[index] = line
+    return line
+
+
+async def _next_batch() -> list[bytes]:
     batch: list[bytes] = []
     size = 2
-    while _queue and len(batch) < _BATCH_MAX:
-        try:
-            # An omitted field lands as SQL NULL; an explicit null in a `json` column would
-            # land as the string 'null'.
-            event = {k: v for k, v in _materialize(_take()).items() if v is not None}
-            line = json.dumps(event, separators=(",", ":"),
-                              ensure_ascii=False, allow_nan=False, default=str).encode()
-        except (TypeError, ValueError):
-            counters["dropped_unserializable"] += 1
+    last_yield = time.monotonic()
+    while len(batch) < len(_queue) and len(batch) < _BATCH_MAX:
+        line = _line_at(len(batch))
+        if time.monotonic() - last_yield >= _BATCH_YIELD_S:
+            await asyncio.sleep(0)
+            last_yield = time.monotonic()
+        if line is None:
             continue
         if batch and size + len(line) + 1 > _BATCH_BYTES:
-            # Over the size budget: this one goes first in the next batch.
-            _queue.appendleft(_Pending(json.loads(line), None, 0))
             break
         batch.append(line)
         size += len(line) + 1
+    for _ in batch:
+        _queue.popleft()
     return batch
 
 
@@ -170,7 +185,7 @@ async def _flush_loop() -> None:
 
 async def _flush_all(*, retry: bool = True) -> None:
     while _queue:
-        batch = _next_batch()
+        batch = await _next_batch()
         if batch:
             await _post(batch, retry=retry)
     _log_stats()
@@ -205,7 +220,7 @@ async def _post(batch: list[bytes], *, retry: bool = True) -> None:
             counters["retried"] += 1
             await asyncio.sleep(delays[attempt - 1])
         try:
-            async with httpx.AsyncClient(timeout=_POST_TIMEOUT_S) as client:
+            async with httpx.AsyncClient(timeout=_POST_TIMEOUT_S, verify=cached_ssl_context()) as client:
                 response = await client.post(s.call_events_url, headers=headers, content=content)
         except Exception as exc:  # noqa: BLE001 — a stream hiccup costs this batch, nothing else
             log.warning("call events POST failed: %s (attempt %d)", type(exc).__name__, attempt + 1)
@@ -225,26 +240,30 @@ async def _post(batch: list[bytes], *, retry: bool = True) -> None:
 async def drain() -> None:
     """Best-effort flush of whatever is queued (shutdown / tests). One attempt per batch, so a
     stream outage cannot hold up shutdown; the final counters go to the log."""
-    global _flusher
-    if _flusher is not None and not _flusher.done():
-        _flusher.cancel()
-        try:
-            await _flusher
-        except (asyncio.CancelledError, Exception):  # noqa: BLE001
-            pass
-    _flusher = None
+    global _flusher, _draining
+    _draining = True
     try:
-        await _flush_all(retry=False)
-        if counters["queued"]:
-            _log_stats(force=True)
-    except Exception:  # noqa: BLE001 — drain runs in lifespan shutdown; never mask teardown
-        pass
+        if _flusher is not None and not _flusher.done():
+            _flusher.cancel()
+            try:
+                await _flusher
+            except (asyncio.CancelledError, Exception):  # noqa: BLE001
+                pass
+        _flusher = None
+        try:
+            await _flush_all(retry=False)
+            if counters["queued"]:
+                _log_stats(force=True)
+        except Exception:  # noqa: BLE001 — drain runs in lifespan shutdown; never mask teardown
+            pass
+    finally:
+        _draining = False
 
 
 def reset() -> None:
     """Tests: forget queued events and counters."""
-    global _retained, _flusher, _healthy, _last_stats
-    _healthy, _last_stats = True, None
+    global _retained, _flusher, _draining, _healthy, _last_stats
+    _healthy, _last_stats, _draining = True, None, False
     _queue.clear()
     _retained = 0
     if _flusher is not None and not _flusher.done():

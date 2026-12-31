@@ -3,9 +3,10 @@ schemaVersion: 1
 agent:
   id: treg-reviews
   name: "Reviews API"
+  description: "Use treg to turn public reviews into counted themes, short linked excerpts, and draft product work that a reader can trace to the evidence."
   identity:
     avatar: avatars/treg-reviews.svg
-categories: [research, productivity]
+categories: [product, research]
 workspace:
   files:
     - source: assets/icon.png

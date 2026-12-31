@@ -121,9 +121,10 @@ async def _deliver(to: str, subject: str, html: str, text: str, *, sender: str =
 
 
 async def send_otp(email: str, code: str, ttl_minutes: int = 10, *, retry: bool = False) -> bool:
-    """A `retry` goes from `otp_retry_from` when set; if Resend does not accept that send, the same
-    code goes from `email_from`. No link or image: mail filters also check the domains a message links to, so a
-    link to a blocked domain would get the code refused whatever domain it is sent from."""
+    """A `retry`, or any code to an `otp_retry_first_domains` address, goes from `otp_retry_from` when
+    set; if Resend does not accept that send, the same code goes from `email_from`. No link or image:
+    mail filters also check the domains a message links to, so a link to a blocked domain would get the
+    code refused whatever domain it is sent from."""
     body = (
         f'<p style="{_H}">Your sign-in code</p>'
         f'<p style="{_P}">Enter this to sign in to treg. It expires in {ttl_minutes} minutes.</p>'
@@ -135,7 +136,8 @@ async def send_otp(email: str, code: str, ttl_minutes: int = 10, *, retry: bool 
     text = f"Your treg sign-in code is: {code}\nIt expires in {ttl_minutes} minutes. If you didn't request it, ignore this email."
     subject = f"{code} is your treg sign-in code"
     s = get_settings()
-    if retry and s.otp_retry_from and await _send(
+    alternate = retry or email.rsplit("@", 1)[-1].lower() in s.otp_retry_first_domains_set
+    if alternate and s.otp_retry_from and await _send(
             email, subject, html, text, sender=s.otp_retry_from, api_key=s.otp_retry_resend_api_key):
         return True
     return await _send(email, subject, html, text)
@@ -500,6 +502,49 @@ async def send_balance_refused(email: str, org_name: str, *, unsubscribe_url: st
     return await _deliver(email, f"Calls on {org_name} are being refused: the balance is too low",
                           _wrap(body, footer), text, sender=sender, reply_to=reply_to, api_key=api_key,
                           headers=headers, idempotency_key=idempotency_key)
+
+
+# What `send_second_day` says per kind of tool: what the agent did, and a related job. General on
+# purpose: never a person, a company, a query or the name of a tool.
+JOBS: dict[str | None, tuple[str, str]] = {
+    "people": ("look up details about people",
+               "collect the latest news about a company before you write to someone there"),
+    "companies": ("look up details about companies", "find the right person to talk to at one of those companies"),
+    "web": ("look something up on the web", "collect the main facts from several pages into one table"),
+    "search": ("look something up in a search engine", "list the questions people search for about your topic"),
+    "social": ("get data from social media", "compare what people say about one topic on two social networks"),
+    "video": ("work on a video", "find popular short videos about your topic, for new ideas"),
+    "image": ("work on an image", "find popular posts about your topic, for new ideas"),
+    "audio": ("work on audio", "find popular short videos about your topic, for new ideas"),
+    "markets": ("look up market data", "collect the latest news about one market you follow"),
+    "shops": ("look up products in online shops", "compare the price of one product in several shops"),
+    "places": ("look up local places", "sum up what reviewers say about one place"),
+    "ads": ("look up ads", "compare the ads of two brands"),
+    "apps": ("look up mobile apps", "sum up what users say in the reviews of one app"),
+    "jobs": ("look up job listings", "look up details about a company that is hiring"),
+    "ai_answers": ("check what AI assistants answer", "list what people search for on the same topic"),
+    None: ("call a tool", "find new TikTok videos about a topic you like"),
+}
+
+
+async def send_second_day(email: str, job: str | None, *, unsubscribe_url: str, sender: str, reply_to: str = "",
+                          api_key: str = "", idempotency_key: str = "") -> str | None:
+    """A team that used treg on one day, two days ago, and kept most of its credit. `job` is a key of
+    `JOBS`. It names no figure, so the body depends on `job` alone.
+    Returns Resend's id, or None when the email was not accepted."""
+    did, related = JOBS[job]
+    url = f"{get_settings().public_url.rstrip('/')}/app"
+    before = [f"Your agent used treg two days ago to {did}. Your team still has most of its credit.",
+              f"Here is something to try next: ask your agent to {related}."]
+    after = "Was it not what you needed? Just reply and tell us what was missing."
+    why = "You get this because you own a team on treg."
+    body = ("".join(f'<p style="{_P}">{p}</p>' for p in before) + _button(url, "Open treg")
+            + f'<p style="{_P};margin:18px 0 0">{after}</p>')
+    footer = f'{why} <a href="{_esc(unsubscribe_url)}" style="color:#6e6e6e">Unsubscribe</a>'
+    text = "\n\n".join([*before, f"Open treg: {url}", after, f"{why}\nUnsubscribe: {unsubscribe_url}"])
+    headers = {"List-Unsubscribe": f"<{unsubscribe_url}>", "List-Unsubscribe-Post": "List-Unsubscribe=One-Click"}
+    return await _deliver(email, "One more thing your agent can do", _wrap(body, footer), text, sender=sender,
+                          reply_to=reply_to, api_key=api_key, headers=headers, idempotency_key=idempotency_key)
 
 
 def _money(amount_micro: int) -> str:

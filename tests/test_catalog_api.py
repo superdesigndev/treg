@@ -55,6 +55,23 @@ async def test_platforms_lists_the_curated_shelves_busiest_first(clients: AsyncC
     assert body["providers"]["dataforseo"] == "DataForSEO" and "treg" not in body["providers"]
 
 
+async def test_platforms_count_what_each_provider_grant_opens(clients: AsyncClient, monkeypatch):
+    """The access picker says how many tools `catalog:<provider>` and `catalog:all` grant, so the
+    counts cover every live row, account tools and treg's routed ones included, and no other."""
+    body = (await clients.get("/catalog/platforms")).json()
+    counts, cat = body["provider_counts"], cs.load()
+    assert set(counts) == {ep["provider"] for ep in cat.endpoints}
+    assert counts["treg"] == sum(ep["kind"] == "routed" for ep in cat.endpoints) > 0
+    assert counts["tikhub"] == sum(ep["provider"] == "tikhub" for ep in cat.by_id.values() if not ep["status"])
+    assert body["total_endpoints"] == sum(counts.values()) == len(cat.endpoints)
+
+    monkeypatch.setattr(cs, "paused_providers", lambda: frozenset(counts.keys() - {"treg", "exa"}))
+    paused = (await clients.get("/catalog/platforms")).json()
+    assert paused["provider_counts"]["exa"] == counts["exa"]
+    assert set(paused["provider_counts"]) <= {"treg", "exa"}, "a paused provider is not offered"
+    assert paused["provider_counts"].get("treg", 0) < counts["treg"], "nor a route left with nobody to ask"
+
+
 async def test_platform_listing_hides_taxonomy_entries_nobody_implements(clients: AsyncClient):
     rows = (await clients.get("/catalog/platforms")).json()["platforms"]
     assert all(p["endpoints"] > 0 for p in rows)
@@ -366,7 +383,7 @@ async def test_search_finds_the_job_across_providers_best_first(clients: AsyncCl
         "anyapi.tiktok.video.comments",
         "tikhub.tiktok.video.comments",
         "scrapecreators.tiktok.video.comments",
-        "virloai.tiktok.video.comments",
+        "unlimitedscrapers.tiktok.video.comments",
     }
     # anyapi is the fourth seller of this job and ranks on price like the rest; it carries no
     # `verified` stamp yet because a vendor never stamps its own rows — the maintainers' own

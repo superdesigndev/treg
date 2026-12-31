@@ -27,6 +27,7 @@ def targeting(monkeypatch):
     monkeypatch.setattr(settings, 'review_target_reviews', 100)
     monkeypatch.setattr(settings, 'review_target_rate', 1.0)
     monkeypatch.setattr(settings, 'review_target_team_cap', 10)
+    monkeypatch.setattr(settings, 'review_offer_gap_days', ())  # the per-person limit has its own tests
     return settings
 
 

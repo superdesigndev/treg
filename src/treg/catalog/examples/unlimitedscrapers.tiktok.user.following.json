@@ -1,0 +1,48 @@
+{
+  "ok": true,
+  "success": true,
+  "data": [
+    {
+      "avatar": "REDACTED",
+      "bio": "REDACTED",
+      "followers": 5380483,
+      "following": 246,
+      "likes": 246732757,
+      "nickname": "REDACTED",
+      "sec_uid": "REDACTED",
+      "url": "REDACTED",
+      "user_id": "100",
+      "username": "REDACTED",
+      "verified": false,
+      "videos": 1179
+    },
+    {
+      "avatar": "REDACTED",
+      "bio": "REDACTED",
+      "followers": 14404,
+      "following": 0,
+      "likes": 88004,
+      "nickname": "REDACTED",
+      "sec_uid": "REDACTED",
+      "url": "REDACTED",
+      "user_id": "100",
+      "username": "REDACTED",
+      "verified": false,
+      "videos": 293
+    },
+    "… 3 more item(s) truncated"
+  ],
+  "cursor": "eyJtYXhfdGltZSI6IjE3NzM5MjgwNDAiLCJvZmZzZXQiOiI1IiwicGFnZV90b2tlbiI6ImV5SnRZWGhmWTNWeWMyOXlJam94TnpreU16ZzFNVFU0TENKdGFXNWZZM1Z5YzI5eUlqb3hOemN6T1RJNE1EUXdMQ0ptYVc1cGMyaGZhVzV6WlhKMFgyMWhaaUk2ZEhKMVpYMD0ifQ",
+  "has_more": true,
+  "cost_usd": 0.000135,
+  "endpoint": "following",
+  "target": {
+    "sec_uid": "MS4wLjABAAAAwAg0rSzO65WQfz4RzQgGv2Xdv108BgPXhRrrmNVIHQZ9PO8-flwwRtEppYTS0OjA",
+    "user_id": "127905465618821121",
+    "username": "khaby.lame"
+  },
+  "meta": {
+    "attempts": 1,
+    "duration_ms": 2095
+  }
+}

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from functools import lru_cache
 import hashlib
 import html as _html
@@ -22,7 +22,7 @@ from sqlmodel import select
 import yaml
 
 from ..timeutil import utcnow_naive as _utcnow_naive
-from .. import adsconv, agent_pages, analytics, client_ip, oauth_providers
+from .. import adsconv, agent_pages, analytics, client_ip, oauth_providers, router_page
 from ..domain import referrals
 from ..domain.catalog import store as catalog_store
 from ..domain.identity import session as sess
@@ -39,7 +39,8 @@ from .catalog import (_endpoint_observation_reader, _observed_or_empty, _platfor
 from ..domain.identity.access import user_from_session
 from ..domain.identity.promotions import campaign_code
 from .auth_helpers import OAUTH_RETURN_COOKIE, _is_https, _same_origin, _take_oauth_return
-from .signup_cookies import _remember_affiliate_click, _remember_promo, _remember_referral, _take_promo
+from .signup_cookies import (_remember_affiliate_click, _remember_promo, _remember_referral, _take_affiliate_click,
+                             _take_partner_code, _take_promo, _take_referral)
 
 
 def _dashboard_index() -> Path:
@@ -94,7 +95,8 @@ app = catalog_pages_router
 # /catalog/endpoints/… and /catalog/examples/… keep matching first. Registration order alone is a
 # thin guarantee, so the reserved names are also refused explicitly below, and the comparison page's
 # convertor (`_ShelfSlug`) never matches them. Every `/catalog/<segment>` API prefix belongs here.
-_CATALOG_RESERVED = frozenset({"pricing", "platforms", "search", "find", "endpoints", "examples", "call", "providers"})
+_CATALOG_RESERVED = frozenset({"pricing", "platforms", "search", "find", "endpoints", "examples", "call", "providers",
+                               "daily-free"})
 
 _GH = "https://github.com/superdesigndev/treg"
 # The brand mark: same geometry as web/favicon.svg and the dashboard's BrandMark.vue, so it follows
@@ -3383,26 +3385,70 @@ def _usd_label(micro: int) -> str:
     return f"${cents // 100}" if cents % 100 == 0 else f"${cents // 100}.{cents % 100:02d}"
 
 
-def _promo_banner(html: str, amount_micro: int) -> str:
-    """A bar pinned to the bottom of the viewport saying what a promo link gives, and the same offer in
-    the sign-in dialog's subtitle. Both landing arms pin their navigation to the top, so the bottom
-    keeps it clear; its z-index sits above the page and below the sign-in dialogs (100 and 120). It
-    overlays the footer's last strip, which holds no links. Both arms define `openSignin`."""
-    label = _usd_label(amount_micro)
-    badge = ('<span style="display:inline-block;margin-top:8px;padding:3px 10px;border:1px solid #a7dcb8;'
-             'border-radius:6px;background:#effaf2;color:#15803d;'
-             f'font:600 12.5px/1.4 system-ui,-apple-system,sans-serif">{label} free from your link</span>')
-    html = html.replace("<p>first sign-in creates your account</p>",
-                        f"<p>first sign-in creates your account<br>{badge}</p>", 1)
+def _offer_bar(html: str, text: str, button: str, onclick: str, *, script: str = "") -> str:
+    """A bar pinned to the bottom of the viewport. Both landing arms pin their navigation to the top,
+    so the bottom keeps it clear; its z-index sits above the page and below the sign-in dialogs (100
+    and 120). It overlays the footer's last strip, which holds no links. `text` is trusted HTML."""
     bar = ('<div role="note" style="position:fixed;left:0;right:0;bottom:0;z-index:95;display:flex;'
            'flex-wrap:wrap;gap:8px 14px;align-items:center;justify-content:center;padding:12px 16px;'
            'background:#1a1a1a;color:#f8f8f7;font:500 14px/1.4 system-ui,-apple-system,sans-serif;'
            'text-align:center;box-shadow:0 -4px 16px rgba(0,0,0,.18)">'
-           f'<span>New treg accounts made through this link get <b>{label} in free credit</b>.</span>'
-           '<button type="button" onclick="openSignin()" style="border:0;border-radius:999px;padding:6px 14px;'
-           f'background:#f8f8f7;color:#1a1a1a;font:600 13px/1 system-ui,sans-serif;cursor:pointer">Create account</button>'
-           '</div>')
+           f'<span>{text}</span>'
+           f'<button type="button" onclick="{onclick}" style="border:0;border-radius:999px;padding:6px 14px;'
+           f'background:#f8f8f7;color:#1a1a1a;font:600 13px/1 system-ui,sans-serif;cursor:pointer">{button}</button>'
+           f'</div>{script}')
     return re.sub(r"(</body>)", lambda m: bar + m.group(1), html, count=1)
+
+
+def _signin_badge(html: str, text: str) -> str:
+    badge = ('<span style="display:inline-block;margin-top:8px;padding:3px 10px;border:1px solid #a7dcb8;'
+             'border-radius:6px;background:#effaf2;color:#15803d;'
+             f'font:600 12.5px/1.4 system-ui,-apple-system,sans-serif">{text}</span>')
+    return html.replace("<p>first sign-in creates your account</p>",
+                        f"<p>first sign-in creates your account<br>{badge}</p>", 1)
+
+
+def _promo_banner(html: str, amount_micro: int) -> str:
+    """What a promo link gives, on the bar and in the sign-in dialog. Both arms define `openSignin`."""
+    label = _usd_label(amount_micro)
+    return _offer_bar(_signin_badge(html, f"{label} free from your link"),
+                      f"New treg accounts made through this link get <b>{label} in free credit</b>.",
+                      "Create account", "openSignin()")
+
+
+def _referral_script(role: str, code: str, from_link: bool, body: str) -> str:
+    props = json.dumps({"role": role, "code": code, "from_link": from_link})
+    return ("<script>(function(){var props=" + props + ";"
+            "function track(name){if(window.TregTracking)TregTracking.capture(name,props);}"
+            "track('referral_landing_viewed');" + body + "})();</script>")
+
+
+def _referral_friend_bar(html: str, code: str, from_link: bool) -> str:
+    s = get_settings()
+    reward, minimum = _usd_label(s.referral_referred_micro), _usd_label(s.referral_min_topup_micro)
+    return _offer_bar(
+        _signin_badge(html, f"Referral: +{reward} credit on a {minimum}+ top-up"),
+        f"You were invited to treg. Create an account and top up {minimum}+ to get <b>{reward} in extra credit</b>.",
+        "Accept invite", "tregAcceptInvite()",
+        script=_referral_script("friend", code, from_link,
+                                "window.tregAcceptInvite=function(){track('referral_invite_accepted');openSignin();};"))
+
+
+def _referral_owner_bar(html: str, code: str) -> str:
+    s = get_settings()
+    friend, owner = _usd_label(s.referral_referred_micro), _usd_label(s.referral_referrer_micro)
+    rewards = (f"you each get <b>{friend} credit</b>" if friend == owner
+               else f"they get <b>{friend} credit</b> and you get <b>{owner}</b>")
+    link = json.dumps(f"{s.public_url.rstrip('/')}/?ref={code}").replace("<", "\\u003c")
+    return _offer_bar(
+        html,
+        "Your link works. Send it to a friend: when they sign up and top up "
+        f"{_usd_label(s.referral_min_topup_micro)}+, {rewards}.",
+        "Copy link", "tregCopyReferral(this)",
+        script=_referral_script("owner", code, True,
+                                "window.tregCopyReferral=function(button){"
+                                f"navigator.clipboard.writeText({link}).then(function(){{"
+                                "button.textContent='Link copied';track('referral_link_copied');});};"))
 
 
 _SHARE_LINK_PARAMS = frozenset({"ref", "promo", "via", "dub_id", "gclid", "gbraid", "wbraid", "fbclid", "msclkid"})
@@ -3468,7 +3514,8 @@ async def landing(request: Request, treg_session: str = Cookie(default=""),
         page = _WEB_DIR / _HOME_PAGES[arm]
         if not page.exists():
             return await dashboard(request, treg_session, db)
-        signed_in = bool(treg_session and await user_from_session(treg_session, db))
+        user = await user_from_session(treg_session, db) if treg_session else None
+        signed_in = user is not None
         # The email-code door signs in on the page that opened it and reloads there, and the
         # OAuth sign-in modal opens on `/`, so a parked authorization must resume here as well.
         if signed_in and (resume := _resume_parked_authorization(request)) is not None:
@@ -3480,9 +3527,15 @@ async def landing(request: Request, treg_session: str = Cookie(default=""),
         html = html.replace("{START_LABEL}", "Open dashboard" if signed_in else "Start free")
         if signed_in:
             html = re.sub(r"<!--signed-out-->.*?<!--/signed-out-->", "", html, flags=re.S)
+            if ref and ref == user.referral_code and await referrals.paying_referrer(db, ref):
+                html = _referral_owner_bar(html, ref)
         elif ((shown := promo or _take_promo(request))
               and (offer := await promo_campaigns.landing_offer(db, shown)) is not None):
             html = _promo_banner(html, offer)
+        elif (not (dub_click or _take_affiliate_click(request) or _take_partner_code(request))
+              and (invited := ref or _take_referral(request))
+              and await referrals.paying_referrer(db, invited)):
+            html = _referral_friend_bar(html, invited, from_link=bool(ref))
         # The footer's hub links point at hosted-only pages; a self-hosted landing drops them.
         if not _hosted():
             html = re.sub(r"<!--hosted-->.*?<!--/hosted-->", "", html, flags=re.S)
@@ -3515,7 +3568,7 @@ def _dashboard_asset(directory: Path, name: str) -> FileResponse:
               if p.is_file() and p.resolve().is_relative_to(root)}
     asset = assets.get(name)
     if asset is None:
-        raise HTTPException(404)
+        raise HTTPException(404, headers={"Cache-Control": "no-store"})
     return FileResponse(asset, headers={"Cache-Control": "public, max-age=31536000, immutable"})
 
 
@@ -4390,6 +4443,7 @@ async def treg_router_page(
     """Public Smart Router benchmarks with the homepage's session-aware navigation."""
     signed_in = bool(treg_session and await user_from_session(treg_session, db))
     response = _static_page("treg-router.html", request, {
+        **router_page.fill(get_settings().public_url.rstrip("/")),
         "{SIGN_IN_LINK}": "" if signed_in else '<a href="/app?ref=treg-router">Sign in</a>',
         "{START_HREF}": "/app" if signed_in else "/app?ref=treg-router",
         "{START_LABEL}": "Open dashboard" if signed_in else "Setup",
@@ -4537,12 +4591,11 @@ async def jev_xboost_judge(request: Request, db: AsyncSession = Depends(get_sess
         body = {}
     url = (body or {}).get("url") if isinstance(body, dict) else None
     try:
-        jev_xboost.parse_post_url(url or "")
+        _, post_id = jev_xboost.parse_post_url(url)
     except jev_xboost.XboostError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from None
     # A post already on the board (daily run or an earlier visitor) answers from the store: no
     # second fetch, no second bill, no duplicate card.
-    _, post_id = jev_xboost.parse_post_url(url)
     run = await _xboost_run(db)
     for known in [*(run.get("manual") or []), *(run.get("posts") or [])]:
         if str(known.get("id")) == post_id:
@@ -4591,6 +4644,23 @@ def _skill_frontmatter(name: str = "skill.md") -> dict:
         raise HTTPException(status_code=404, detail=f"{name} has no frontmatter")
     fm = yaml.safe_load(text.split("---", 2)[1])
     return fm if isinstance(fm, dict) else {}
+
+
+@app.get("/.well-known/security.txt", include_in_schema=False)
+async def security_txt():
+    """Where to report a vulnerability (RFC 9116); the contacts are SECURITY.md's. Hosted only: another
+    deployment's operator is somebody else. `Expires` moves with the request, so it never lapses."""
+    if not _hosted():
+        raise HTTPException(status_code=404, detail="not configured")
+    expires = (datetime.now(timezone.utc) + timedelta(days=180)).strftime("%Y-%m-%dT00:00:00Z")
+    repo = "https://github.com/superdesigndev/treg"
+    return PlainTextResponse(
+        f"Contact: {repo}/security/advisories/new\n"
+        "Contact: mailto:jason@superdesign.dev\n"
+        f"Expires: {expires}\n"
+        f"Policy: {repo}/blob/main/SECURITY.md\n"
+        "Preferred-Languages: en\n",
+        headers={"Cache-Control": "max-age=3600"})
 
 
 @app.get("/.well-known/skills/index.json", include_in_schema=False)

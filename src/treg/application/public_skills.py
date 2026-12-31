@@ -12,10 +12,13 @@ from dataclasses import replace
 from urllib.parse import urljoin, urlsplit
 
 import httpx
+from sqlalchemy import select
 
 from ..config import get_settings
 from ..domain import public_skills as domain
 from ..domain.public_skills import Skill
+from ..infra.db import session_maker
+from ..models import Org
 
 log = logging.getLogger("treg.public_skills")
 REFRESH_S = 60.0
@@ -40,6 +43,14 @@ def shelf_url() -> str:
 
 def named(name: str) -> Skill | None:
     return _skills.get(name)
+
+
+async def turned_off(org_id: int | None) -> bool:
+    """Whether this team's admin turned the public skills off."""
+    if org_id is None:
+        return False
+    async with session_maker() as db:
+        return bool(await db.scalar(select(Org.public_skills_disabled).where(Org.id == org_id)))
 
 
 def reset(*skills: Skill) -> None:

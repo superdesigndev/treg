@@ -20,14 +20,15 @@ from sqlalchemy import select
 
 from .. import jsontext
 from ..domain import asynctasks
-from ..domain.governance.access import pinned_tag_predicates
+from ..domain.governance.access import pinned_tag_predicates, restricted
 from ..infra import org_traffic
 from ..infra.db import session_maker
 from ..models import CallTask, EndUser, EndUserJob
 from ..timeutil import utcnow_naive
+from .call.authorize import check_saved_access
 from .call.evidence import _decompress_for_scan
 from .call.run import CallRefused, CallResult, run_call
-from .call.types import (FAILURE_KINDS, BytesBody, CallerSnapshot, CallInput, CallOptions, ClientInfo,
+from .call.types import (FAILURE_KINDS, AuthorizationFailed, BytesBody, CallerSnapshot, CallInput, CallOptions, ClientInfo,
                          EmptyBody, Origin, UpstreamResponse)
 
 MAX_POLL_ANSWER_BYTES = 8 * 1024 * 1024
@@ -78,7 +79,7 @@ async def look(call_id: str, caller: CallerSnapshot, upstream_client: httpx.Asyn
                client: ClientInfo = _DEFAULT_CLIENT, options: CallOptions = _DEFAULT_OPTIONS,
                traffic: org_traffic.Observation | None = None) -> TaskLook:
     """Follow the caller's task once, keeping the poll and snapshot references separate."""
-    task = await find(call_id, caller.org_id, caller.membership.pinned_tags, options.end_user)
+    task = await find(call_id, caller, options.end_user)
     if task is None:
         raise TaskNotFound(call_id)
     if not pollable(task):
@@ -112,17 +113,28 @@ async def look(call_id: str, caller: CallerSnapshot, upstream_client: httpx.Asyn
                         refusal_kind=kind, refusal_retry_after_s=delay, refused=ended)
 
 
-async def find(call_id: str, org_id: int, pinned_tags: dict | None,
+async def find(call_id: str, caller: CallerSnapshot,
                end_user: str | None = None) -> CallTask | None:
     """The team's task for `call_id`; a pinned caller sees only tasks made under its pin, and a
     request for an end user only a task an answer gave to that end user."""
     async with session_maker() as db:
         row = (await db.execute(select(CallTask).where(
-            CallTask.call_id == call_id, CallTask.org_id == org_id,
-            *pinned_tag_predicates(CallTask.tags, pinned_tags)))).scalar_one_or_none()
+            CallTask.call_id == call_id, CallTask.org_id == caller.org_id,
+            *pinned_tag_predicates(CallTask.tags, caller.membership.pinned_tags)))).scalar_one_or_none()
         if row is None or (end_user is not None and pollable(row)
                            and not await _gave_to(db, row, end_user)):
             return None
+        if restricted(caller):
+            poll = (row.descriptor or {}).get("poll") or {}
+            target = poll.get("endpoint") or row.poll_url or row.endpoint_id
+            try:
+                query = ()
+                if poll.get("endpoint") and pollable(row):
+                    query, _ = asynctasks.poll_inputs(poll.get("param") or {}, row.task_id)
+                await check_saved_access(caller, db, target, catalog_only=bool(poll.get("endpoint") or not row.poll_url),
+                                         query=query, end_user=end_user is not None)
+            except AuthorizationFailed:
+                return None
         return row.model_copy()
 
 

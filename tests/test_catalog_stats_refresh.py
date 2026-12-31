@@ -495,7 +495,7 @@ async def test_a_rows_own_outcome_decides_before_its_status_on_both_paths(client
     provider; `not_found` decides nothing. Rows without it keep the status rule, so the fold and
     the live query agree on a window that mixes both."""
     from treg.domain.catalog import store as catalog_store
-    strict, plain = "branddev.web.scrape", EP
+    strict, plain = "contextdev.web.scrape", EP
     assert catalog_store.empty_is_failure(strict) and not catalog_store.empty_is_failure(plain)
     old = timedelta(days=2)
     for _ in range(3):
@@ -609,7 +609,7 @@ def test_a_declaration_judges_only_what_it_decides():
     import json
 
     from treg.domain.catalog.results import judged_outcome
-    scrape = "branddev.web.scrape"
+    scrape = "contextdev.web.scrape"
 
     def answer(fmt: str, **part) -> bytes:
         empty = {"requested": False, "success": None, "data": None}

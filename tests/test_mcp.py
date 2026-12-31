@@ -1792,6 +1792,7 @@ async def test_team_call_tools_keep_transient_retry_after(clients, monkeypatch, 
             out = await _call_tool(c, tool, {"endpoint_id": "exa.web.search", "body": {"query": "treg"}}, token)
             assert out["status"] == status and out["whose_error"] == "treg"
             assert out["retry_after"] == delay
+            assert "hint" not in out and "suggestion" not in out
 
 
 @pytest.mark.parametrize("tool", ["call", "call_media"])
@@ -2871,7 +2872,7 @@ async def test_catalog_get_preserves_sibling_order_and_comparison_evidence(clien
 
     observations = {
         "anyapi.web.scrape": {"samples": 10_000, "ok_rate": 0.4, "p50_ms": 100},
-        "branddev.web.scrape": {"samples": 10_000, "decided": 1, "ok_rate": 1.0, "p50_ms": 100},
+        "contextdev.web.scrape": {"samples": 10_000, "decided": 1, "ok_rate": 1.0, "p50_ms": 100},
         "exa.web.contents.get": {"samples": 10_000, "ok_rate": 0.999, "p50_ms": 1400},
         "olostep.web.scrape": {"samples": 10_000, "ok_rate": 0.998, "p50_ms": 1400},
         "linkup.web.fetch": {
@@ -2885,8 +2886,7 @@ async def test_catalog_get_preserves_sibling_order_and_comparison_evidence(clien
         return {key: observations[key] for key in ids if key in observations}
 
     async def verdicts():
-        return {"olostep.web.scrape": reviews, "anyapi.web.scrape": reviews,
-                "exa.web.contents.get": {"teams": 0, "samples": [{"reason": "early quote"}]}}
+        return {"olostep.web.scrape": reviews, "anyapi.web.scrape": reviews}
 
     monkeypatch.setattr(app.state.endpoint_observation_reader, "get_many", get_many)
     monkeypatch.setattr(catalog.feedback_app, "endpoint_verdicts", verdicts)
@@ -2904,7 +2904,7 @@ async def test_catalog_get_preserves_sibling_order_and_comparison_evidence(clien
     ids = [row["id"] for row in out["siblings"]]
     assert ids == [row["id"] for row in rest["siblings"]]
     assert ids[:4] == ["treg.web.extract", "linkup.web.fetch", "exa.web.contents.get", "olostep.web.scrape"]
-    assert ids.index("branddev.web.scrape") < ids.index("anyapi.web.scrape")
+    assert ids.index("contextdev.web.scrape") < ids.index("anyapi.web.scrape")
     for hints in (rest["hints"], out["hints"]):
         assert "treg.web.extract" in hints[-1] and "falls back automatically" in hints[-1]
     cli, hints = cli_catalog.endpoint(rest, access=None, pinned=lambda _: None, limit=None, base_url="http://registry")
@@ -2915,7 +2915,7 @@ async def test_catalog_get_preserves_sibling_order_and_comparison_evidence(clien
     assert "params" not in top
     assert top["observed"] == {"samples": 10_000, "decided": 1_000, "ok_rate": 0.985, "p50_ms": 1100,
                                "p95_ms": 1900, "last_ok_days": 0, "hit_rate": 0, "hit_samples": 50}
-    assert out["siblings"][2]["reviews"] == {"teams": 0}
+    assert "reviews" not in out["siblings"][2]
     assert out["siblings"][3]["reviews"] == reviews
 
 
@@ -3249,6 +3249,94 @@ def provider_failure_call(monkeypatch):
                            now=now, observed=observed)
 
 
+def _assert_rate_limit_wait(result, field, delay):
+    guidance = result[field]
+    assert guidance.count("Do not retry the same call immediately") == 1
+    assert "before retrying once" in guidance
+    assert result.get("retry_after") == delay
+    if delay:
+        assert "retry_after" in guidance and "seconds" in guidance
+    else:
+        assert "pause" in guidance.lower() and "retry_after" not in guidance
+    assert ("hint" in result) != ("suggestion" in result)
+
+
+@pytest.mark.parametrize("delay", [None, "17"])
+@pytest.mark.parametrize("fallback", ["routed", "siblings", "none"])
+async def test_provider_rate_limit_recovery(catalog_provider_failure, monkeypatch, fallback, delay):
+    case = catalog_provider_failure
+    if fallback == "routed":
+        monkeypatch.setattr(case.settings, "routed_discovery", "on")
+    elif fallback == "none":
+        monkeypatch.setattr(case.settings, "platform_providers", _FAILING_CATALOG_ENDPOINT.split(".")[0])
+    result = await case.call(status=429, response_headers={"Retry-After": delay} if delay else {})
+    assert len(case.seen) == 1
+    assert result["whose_error"] == "provider" and result["body"] == _PROVIDER_FAILURE_BODY
+    if fallback == "none":
+        _assert_rate_limit_wait(result, "hint", delay)
+        assert "catalog_search" in result["hint"]
+    else:
+        _assert_rate_limit_wait(result, "suggestion", delay)
+        if fallback == "routed":
+            assert json.loads(result["call_template"])["endpoint_id"] == result["routed_tool"]
+            assert "`call_template` directly to `call(...)` for automatic fallback" in result["suggestion"]
+        else:
+            assert "Other providers" in result["suggestion"] and "catalog_get(" in result["suggestion"]
+
+
+@pytest.mark.parametrize("tool", ["call", "call_media"])
+@pytest.mark.parametrize("routed", [False, True])
+async def test_rate_limit_without_a_template(clients, monkeypatch, tool, routed):
+    headers = {"Retry-After": "12"}
+    if routed:
+        headers["X-Treg-Routed-Tool"] = "example.lookup"
+    stub_mcp_calls(monkeypatch, lambda _: httpx.Response(429, headers=headers, json={}))
+    token = clients.headers["X-Treg-Token"]
+    async with mcp_session(clients) as client:
+        result = await _call_tool(client, tool, {"endpoint_id": "example/lookup", "body": {}}, token)
+    assert "call_template" not in result
+    if routed:
+        _assert_rate_limit_wait(result, "suggestion", "12")
+        assert "catalog_get(endpoint_id='example.lookup')" in result["suggestion"]
+    else:
+        _assert_rate_limit_wait(result, "hint", "12")
+        assert "catalog_search" in result["hint"]
+
+
+async def test_treg_rate_limit_without_siblings(provider_failure_call, monkeypatch):
+    case = provider_failure_call
+    monkeypatch.setattr(case.settings, "platform_providers", case.cat.endpoints[0]["provider"])
+    result = await case.run(429, body={"detail": {"error": "provider_rate_limited"}},
+                            headers={"X-Treg-Error": "1"}, reached_provider=False)
+    _assert_rate_limit_wait(result, "hint", None)
+    assert "catalog_search" in result["hint"]
+
+
+@pytest.mark.parametrize("replay", ["true", "1"])
+async def test_rate_limit_replay_keeps_original_guidance(provider_failure_call, replay):
+    result = await provider_failure_call.run(429, headers={"X-Treg-Idempotent-Replay": replay})
+    assert "suggestion" not in result
+    if replay == "true":
+        assert "stored answer" in result["hint"]
+    else:
+        assert "hint" not in result
+
+
+@pytest.mark.parametrize("code", ["org_endpoint_quota_exceeded", "sponsored_refused", "team_backpressure"])
+async def test_other_429_refusals_keep_their_own_message(provider_failure_call, code):
+    body = {"detail": {"error": code}}
+    headers = {"X-Treg-Error": "1", "X-Treg-Error-Code": code, "Retry-After": "7"}
+    result = await provider_failure_call.run(429, body=body, headers=headers, reached_provider=False)
+    assert result["body"] == body and result["retry_after"] == "7"
+    assert "hint" not in result and "suggestion" not in result
+
+
+async def test_rate_limit_preserves_review_guidance(provider_failure_call):
+    review = "Review is pending."
+    result = await provider_failure_call.run(429, headers={"X-Treg-Review-Pending-Text": review}, with_call_id=False)
+    assert result["hint"] == review and "suggestion" not in result
+
+
 @pytest.mark.parametrize("status", [424, 429, 502, 503])
 async def test_provider_failure_suggests_two_distinct_providers_in_observation_order(provider_failure_call, status):
     case = provider_failure_call
@@ -3295,6 +3383,10 @@ async def test_treg_capacity_refusal_suggests_other_providers_before_egress(
     assert result["whose_error"] == "treg" and result["retry_after"] == "7"
     assert result["body"] == body and result["call_id"] == "provider-call"
     suggestion = result["suggestion"]
+    if status == 429:
+        _assert_rate_limit_wait(result, "suggestion", "7")
+    else:
+        assert "retry" not in suggestion and "hint" not in result
     assert suggestion.startswith(f"{reason} (HTTP {status}), and nothing was charged.")
     assert "example.lookup: ashby.lookup.public (free), apollo.lookup.direct (~$0.005/call)" in suggestion
     assert "tomba" not in suggestion and "catalog_get" in suggestion
@@ -3656,6 +3748,9 @@ async def test_mcp_capacity_refusal_preserves_resolution_and_pins(
     assert not case.seen and "body" in result, result
     assert result["body"]["detail"]["error"] == code and result["whose_error"] == "treg"
     assert result["call_id"] and result["retry_after"]
+    if code == "provider_rate_limited":
+        _assert_rate_limit_wait(result, "hint" if pinned else "suggestion", result["retry_after"])
+        assert "catalog_search" not in result.get("hint", "")
     if pinned:
         assert "suggestion" not in result and not case.events
     else:
@@ -3665,8 +3760,11 @@ async def test_mcp_capacity_refusal_preserves_resolution_and_pins(
         assert set(event["suggested_ids"]) == {"anymailfinder.people.email.find", "hunter.people.email.find"}
 
 
+@pytest.mark.parametrize("status", [429, 503])
 @pytest.mark.parametrize("session", ["own-tool", "capability-pin", "end-user"])
-async def test_mcp_provider_failure_skips_alternatives_for_resolved_session(clients, catalog_provider_failure, session):
+async def test_mcp_provider_failure_skips_alternatives_for_resolved_session(
+    clients, catalog_provider_failure, session, status,
+):
     from treg.infra.db import session_maker
     from treg.models import CapabilityPin, EndUser, Org
 
@@ -3686,14 +3784,20 @@ async def test_mcp_provider_failure_skips_alternatives_for_resolved_session(clie
             headers["X-Treg-End-User"] = "example-user"
         await db.commit()
 
-    result = await case.call(headers)
+    result = await case.call(headers, status=status)
     [request] = case.seen
     assert (request.url.host == "upstream") is (session == "own-tool")
-    assert result["status"] == 503
+    assert result["status"] == status
     assert result["whose_error"] == "provider"
     assert result["body"] == _PROVIDER_FAILURE_BODY
     assert result["call_id"]
     assert "suggestion" not in result
+    if status == 429:
+        _assert_rate_limit_wait(result, "hint", None)
+        if session != "own-tool":
+            assert "catalog_search" not in result["hint"]
+    else:
+        assert "hint" not in result
     assert case.events == []
 
 
@@ -3953,7 +4057,10 @@ async def test_team_mcp_2xx_empty_composes_with_invitations(clients, monkeypatch
                           "language_code": "en", "depth": 20}],
      {"tasks": [{"status_code": 40501, "result": None}], "cost": 0},
      {"q": "coastal weather stations", "language": "en", "limit": 20}, None),
-], ids=["get-empty", "post-empty", "rate-limited", "unavailable", "success", "failed-2xx"])
+    # one provider field for a country or a state: the adapter's `in_read` says which it holds
+    ("predictleads", 200, {"company_id_or_domain": "example.org", "location": "Texas", "active_only": True},
+     {"data": []}, {"domain": "example.org", "country": "US", "location": "Texas"}, None),
+], ids=["get-empty", "post-empty", "rate-limited", "unavailable", "success", "failed-2xx", "read-back"])
 async def test_routed_call_template(clients, monkeypatch, provider, status, params, response, mapped, hit):
     from treg.application.call import service
     from treg.config import get_settings
@@ -3961,8 +4068,10 @@ async def test_routed_call_template(clients, monkeypatch, provider, status, para
     from test_marketplace_call import _fake_relay
     from test_mcp_directory import _checked_call_reply, paired_mcp_session
 
-    capability = {"tomba": "people.email.find", "tavily": "web.search", "dataforseo": "google.serp.organic"}[provider]
-    endpoint_id, routed = f"{provider}.{capability}", f"treg.{capability}"
+    capability = {"tomba": "people.email.find", "tavily": "web.search", "dataforseo": "google.serp.organic",
+                  "predictleads": "companies.jobs.search"}[provider]
+    endpoint_id = "predictleads.companies.job_openings" if provider == "predictleads" else f"{provider}.{capability}"
+    routed = f"treg.{capability}"
     with monkeypatch.context() as env:
         env.setenv(f"TREG_PLATFORM_KEY_{provider.upper()}", "test-key")
         env.setenv(f"TREG_PLATFORM_KEY_{provider.upper()}_SECRET", "test-secret")
@@ -4043,14 +4152,14 @@ async def test_routed_call_template_keeps_catalog_guidance_when_inputs_cannot_ma
     ("tikhub.bilibili-web-fetch-comment-reply", {}, ("Required", "params.bv_id", "params.rpid")),
     ("perplexity.web.research.status", {}, ("Required: params.id.",)),
     ("perplexity.web.research.status", {"params": {"id": "%2e%2e"}}, ("params.id", "path segment")),
-    ("branddev.web.map", {}, ("Required: params.domain, params.maxLinks.",)),
-    ("branddev.web.map", {"params": {"domain": "example.org", "maxLinks": "private-input"}},
+    ("contextdev.web.map", {}, ("Required: params.domain, params.maxLinks.",)),
+    ("contextdev.web.map", {"params": {"domain": "example.org", "maxLinks": "private-input"}},
      ("params.maxLinks", "10, 25, 50, 100")),
-    ("branddev.web.map", {"params": {"domain": ["private-input", "private-input"]}},
+    ("contextdev.web.map", {"params": {"domain": ["private-input", "private-input"]}},
      ("params.domain", "once")),
-    ("branddev.web.map", {"params": {"unknown": "private-input"}},
+    ("contextdev.web.map", {"params": {"unknown": "private-input"}},
      ("Undeclared", "params.unknown", "Accepted", "params.domain", "params.maxLinks")),
-    ("branddev.web.map", {"params": {"--query private-input": "private-input"}},
+    ("contextdev.web.map", {"params": {"--query private-input": "private-input"}},
      ("Undeclared", "Accepted", "params.domain")),
     ("justoneapi.douyin-hot-search-v1", {"params": {"contentType": "private-input"}},
      ("params.contentType", "ALL", "FASHION")),
@@ -4273,6 +4382,150 @@ async def test_replayed_parameter_refusal_keeps_the_replay_hint(call_with_routed
                               headers={"X-Treg-Error": "1", "X-Treg-Idempotent-Replay": "true"})
     result = await call_with_routed_reply(response, endpoint_id="tikhub.tiktok.video.comments")
     assert "stored answer" in result["hint"] and "call_template" not in result
+
+
+async def _routed_refusal(clients, endpoint, **args):
+    token = clients.headers["X-Treg-Token"]
+    async with mcp_session(clients) as client:
+        out = await _call_tool(client, "call", {"endpoint_id": endpoint, **args}, token)
+    assert out["status"] == 422 and out["whose_error"] == "treg", out
+    return out
+
+
+@pytest.mark.parametrize("endpoint,params,code", [
+    ("treg.people.email.find:flash", {"full_name": "Example"}, "identity_incomplete"),
+    ("treg.people.search:free", {"q": 42, "platform": "private-input"}, "invalid_identity"),
+])
+async def test_routed_422_identity_recovery_keeps_the_variant(clients, endpoint, params, code):
+    out = await _routed_refusal(clients, endpoint, params=params)
+    detail = out["body"]["detail"]
+    assert detail["error"] == code
+    hint = out["hint"]
+    assert "params" in hint and "call_template" in hint
+    template = json.loads(out["call_template"])
+    assert template["endpoint_id"] == endpoint and template["params"]
+    if code == "identity_incomplete":
+        assert "exactly one" in hint
+        assert all("{" + ", ".join(keys) + "}" in hint for keys in detail["variants"])
+    else:
+        assert all(f"params.{item['field']}" in hint and item["type"] in hint for item in detail["invalid"])
+        assert "placeholder" in hint and "omit" in hint.lower()
+        assert "private-input" in json.dumps(detail) and "private-input" not in hint
+
+
+async def test_routed_422_template_keeps_header_only_free_route(clients):
+    from treg import mcp
+
+    endpoint = "treg.companies.jobs"
+    out = await _routed_refusal(clients, endpoint, headers={"x-treg-ROUTE": "free", "X-Extra": "private-input"})
+    template = json.loads(out["call_template"])
+    assert template["endpoint_id"] == endpoint and template["headers"] == {"X-Treg-Route": "free"}
+    ep = mcp.catalog_store.load().by_id[endpoint]
+    assert template["params"] == mcp.catalog_store.zero_price_example(ep)["test_request"]["body"]
+    assert "private-input" not in out["call_template"]
+
+
+@pytest.mark.parametrize("params,code,fields", [
+    ({"cursor": "private-input"}, "route_cursor_invalid", []),
+    ({"offset": 10, "page": 2}, "route_paging_unsupported", ["offset", "page"]),
+])
+async def test_routed_422_paging_recovery(clients, params, code, fields):
+    out = await _routed_refusal(clients, "treg.people.search", params=params)
+    assert out["body"]["detail"]["error"] == code
+    assert all(word in out["hint"] for word in (*fields, "params.cursor", "output.next_cursor", "same", "null"))
+    assert "call_template" not in out and "private-input" not in out["hint"]
+
+
+@pytest.mark.parametrize("option,value,code", [
+    ("Verify", "name", "route_verify_unsupported"),
+    ("Confirm", "true", "route_confirm_unsupported"),
+    ("Decisive", "true", "route_decisive_unsupported"),
+    ("Domain-Match", "strict", "route_domain_match_unsupported"),
+    ("Ad-Hashes", "true", "route_ad_hashes_unsupported"),
+    ("Upgrade", "private-input", "route_upgrade_unsupported"),
+])
+async def test_routed_422_header_recovery(clients, option, value, code):
+    header = f"X-Treg-Route-{option}"
+    out = await _routed_refusal(clients, "treg.web.search", headers={header: value})
+    assert out["body"]["detail"]["error"] == code
+    assert header in out["hint"] and "headers" in out["hint"] and "remove" in out["hint"].lower()
+    assert "private-input" not in out["hint"] and "call_template" not in out
+
+
+@pytest.mark.parametrize("endpoint,option,value", [
+    ("treg.people.phone.find", "Verify", "name"),
+    ("treg.people.email.find", "Verify", "strict"),
+    ("treg.people.email.find", "Confirm", "true"),
+    ("treg.people.email.find", "Domain-Match", "strict"),
+    ("treg.people.email.verify", "Decisive", "true"),
+])
+async def test_routed_422_waterfall_recovery_keeps_the_requested_check(clients, endpoint, option, value):
+    header = f"X-Treg-Route-{option}"
+    headers = {header: value, "X-Treg-Route-Waterfall": "0"}
+    out = await _routed_refusal(clients, endpoint, headers=headers)
+    assert "call_template" not in out
+    assert header in out["hint"] and "X-Treg-Route-Waterfall" in out["hint"] and "remove" in out["hint"].lower()
+
+
+@pytest.mark.parametrize("variant,headers,dropped,expected", [
+    (":free", {}, [], (":free", "approval", "max_cost_usd")),
+    ("", {"X-Treg-Route": "free"}, [], ("X-Treg-Route", "approval")),
+    ("", {}, [{"strict": True, "why": "cannot express country (X-Treg-Route-Strict-Filters)"}],
+     ("country", "X-Treg-Route-Strict-Filters", "looser")),
+    ("", {}, [{"strict": True, "why": "cannot express platform, which the contract requires when sent"}],
+     ("platform", "filter")),
+    ("", {}, [{"why": "cannot scope by title"}], ("title", "fewer")),
+    ("", {"x-treg-route-exclude": "example"}, [{"why": "cannot scope by title"}],
+     ("X-Treg-Route-Exclude", "fewer")),
+    ("", {"X-Treg-Route-Exclude": "example"}, [], ("X-Treg-Route-Exclude",)),
+    ("", {}, [{"why": "needs {work email}"}], ("work email", "catalog_get")),
+    ("", {}, [], ("full_name", "catalog_get")),
+])
+async def test_routed_422_no_candidate_recovery(call_with_routed_reply, variant, headers, dropped, expected):
+    detail = {"error": "no_route_candidate", "identity_variant": ["full_name"], "dropped": dropped}
+    response = httpx.Response(422, json={"detail": detail}, headers={"X-Treg-Error": "1"})
+    out = await call_with_routed_reply(response, endpoint_id="treg.people.search" + variant, headers=headers)
+    assert all(word in out["hint"] for word in expected)
+    if dropped and dropped[0].get("strict") and "looser" not in expected:
+        assert "Strict-Filters" not in out["hint"]
+    assert "call_template" not in out and out["body"]["detail"] == detail
+
+
+@pytest.mark.parametrize("code,expected", [
+    ("route_sponsored_unsupported", (":free", "X-Treg-Route-Verify", "X-Treg-Route-Upgrade")),
+    ("route_caller_fault", ("provider_response", "request")),
+    ("route_not_found", ("target",)),
+])
+async def test_routed_422_recovery_omits_raw_provider_text(call_with_routed_reply, code, expected):
+    detail = {"error": code, "provider_response": "private-input"}
+    response = httpx.Response(422, json={"detail": detail}, headers={"X-Treg-Error": "1"})
+    out = await call_with_routed_reply(response, endpoint_id="treg.people.search")
+    assert all(word in out["hint"] for word in expected)
+    assert "private-input" not in out["hint"] and "call_template" not in out and out["body"]["detail"] == detail
+
+
+@pytest.mark.parametrize("field,rule,reason", [
+    ("title", "array_length", "takes at most 5 titles"), ("limit", "range", "needs limit from 1 to 5"),
+    ("full_name", "type", "must be text"),
+])
+async def test_routed_422_catalog_parameter_recovery(call_with_routed_reply, field, rule, reason):
+    detail = {"error": "catalog_parameter_invalid", "rule": rule, "parameter": f"body.{field}", "message": reason}
+    response = httpx.Response(422, json={"detail": detail}, headers={"X-Treg-Error": "1"})
+    out = await call_with_routed_reply(response, endpoint_id="treg.people.search:free")
+    assert f"params.{field}" in out["hint"] and reason in out["hint"]
+    assert json.loads(out["call_template"])["endpoint_id"] == "treg.people.search:free"
+
+
+@pytest.mark.parametrize("kind,prior", [("hub", None), ("routed", "Keep the free handoff guidance.")])
+def test_routed_422_skips_hubs_and_existing_guidance(kind, prior):
+    from treg import mcp
+
+    out = {"whose_error": "treg", "body": {"detail": {"error": "identity_incomplete", "variants": [["q"]]}}}
+    if prior:
+        out["hint"] = prior
+    ep = {"id": "example.search", "kind": kind, "method": "POST"}
+    assert mcp._call_recovery_guidance(out, httpx.Response(422), ep) is None
+    assert out.get("hint") == prior and "call_template" not in out
 
 
 async def test_routed_call_template_preserves_parameter_recovery(call_with_routed_reply):

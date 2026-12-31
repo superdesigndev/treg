@@ -1,0 +1,124 @@
+{
+  "code": 0,
+  "data": {
+    "site": "TW",
+    "market": "Taiwan",
+    "data": {
+      "error": null,
+      "error_msg": null,
+      "data": [
+        {
+          "channel_ic": "ic_paymentoption_ccinstallment",
+          "channel_name": "label_cc_installment",
+          "is_cc": true,
+          "plans": [],
+          "banks": [
+            {
+              "bank_id": 160,
+              "bank_name": "遠東國際商業銀行",
+              "bank_logo": "",
+              "sub_options": [
+                {
+                  "data": {
+                    "name": "3x @ 0.00%",
+                    "channel_id": 3000501,
+                    "tenure": 3,
+                    "total_amount": 59000000,
+                    "down_payment": 0,
+                    "interest_rate": 0,
+                    "installment_amount": 59000000,
+                    "monthly_installment": 19666000,
+                    "bank_id": 160,
+                    "bank_name": "遠東國際商業銀行",
+                    "has_buyer_transaction_fee": true
+                  },
+                  "name": "Airpay CC Installment [遠東國際商業銀行 @3x]",
+                  "option_info": "3000501-80",
+                  "disabled_reason_key": null,
+                  "disabled_reason": null,
+                  "disabled_reason_data": null,
+                  "sub_title": null
+                }
+              ]
+            },
+            {
+              "bank_id": 245,
+              "bank_name": "玉山商業銀行",
+              "bank_logo": "",
+              "sub_options": [
+                {
+                  "data": {
+                    "name": "3x @ 0.00%",
+                    "channel_id": 3000501,
+                    "tenure": 3,
+                    "total_amount": 59000000,
+                    "down_payment": 0,
+                    "interest_rate": 0,
+                    "installment_amount": 59000000,
+                    "monthly_installment": 19666000,
+                    "bank_id": 245,
+                    "bank_name": "玉山商業銀行",
+                    "has_buyer_transaction_fee": true
+                  },
+                  "name": "Airpay CC Installment [玉山商業銀行 @3x]",
+                  "option_info": "3000501-21",
+                  "disabled_reason_key": null,
+                  "disabled_reason": null,
+                  "disabled_reason_data": null,
+                  "sub_title": null
+                }
+              ]
+            },
+            "… 22 more item(s) truncated"
+          ],
+          "plan_groups": [
+            {
+              "tenure": 3,
+              "monthly_installment": 19666000,
+              "name": "3x @ 0.00%",
+              "bank_sub_options": [
+                {
+                  "name": "Airpay CC Installment [遠東國際商業銀行 @3x]",
+                  "channel_id": 3000501,
+                  "option_info": "3000501-80",
+                  "sub_option_name": "3x @ 0.00%",
+                  "tenure": 3,
+                  "disabled_reason": "",
+                  "total_amount": 59000000,
+                  "down_payment": 0,
+                  "interest_rate": 0,
+                  "installment_amount": 59000000,
+                  "monthly_installment": 19666000,
+                  "bank_id": 160,
+                  "bank_name": "遠東國際商業銀行",
+                  "bank_logo": ""
+                },
+                {
+                  "name": "Airpay CC Installment [玉山商業銀行 @3x]",
+                  "channel_id": 3000501,
+                  "option_info": "3000501-21",
+                  "sub_option_name": "3x @ 0.00%",
+                  "tenure": 3,
+                  "disabled_reason": "",
+                  "total_amount": 59000000,
+                  "down_payment": 0,
+                  "interest_rate": 0,
+                  "installment_amount": 59000000,
+                  "monthly_installment": 19666000,
+                  "bank_id": 245,
+                  "bank_name": "玉山商業銀行",
+                  "bank_logo": ""
+                },
+                "… 22 more item(s) truncated"
+              ]
+            }
+          ]
+        }
+      ],
+      "detail_level": 0,
+      "removed_fields": null
+    }
+  },
+  "message": null,
+  "recordTime": "2026-12-28T23:20:00.151162813"
+}

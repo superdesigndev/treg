@@ -23,6 +23,7 @@ FAILURE_KINDS: dict[str, tuple[Blame, str]] = {
     "metadata_pin_mismatch": ("caller", "caller_input"),
     "idempotency_mismatch": ("caller", "caller_input"),
     "idempotency_in_progress": ("treg", "treg_capacity"),
+    "idempotency_response_unavailable": ("treg", "treg_error"),
     "invalid_target": ("caller", "caller_input"),
     "tool_access_denied": ("caller", "caller_policy"),
     "target_not_found": ("caller", "not_found"),
@@ -91,6 +92,8 @@ FAILURE_KINDS: dict[str, tuple[Blame, str]] = {
     "platform_account_split": ("treg", "our_provider_account"),
     "platform_account_unavailable": ("treg", "our_provider_account"),
     "ssrf_refused": ("treg", "treg_error"),
+    # The tool's address with the caller's path and query is no URL httpx can call, or is too long.
+    "invalid_url": ("caller", "caller_input"),
     # No connection to the provider was free within the pool wait, or this process already has the
     # provider's cap of calls in flight: nothing was sent, not charged, retry shortly.
     "upstream_busy": ("treg", "treg_capacity"),
@@ -264,6 +267,7 @@ class BytesBody:
 class UserSnapshot:
     id: int | None
     email: str
+    review_offers_off: bool = False
 
 
 @dataclass(frozen=True)
@@ -354,7 +358,8 @@ class CallerSnapshot:
                              if membership.pinned_tags is not None else None),
                 daily_spend_cap_micro=membership.daily_spend_cap_micro,
             ),
-            user=UserSnapshot(id=caller.user.id, email=caller.user.email),
+            user=UserSnapshot(id=caller.user.id, email=caller.user.email,
+                              review_offers_off=caller.user.review_offers_off_at is not None),
             org=OrgSnapshot(
                 id=org.id,
                 slug=org.slug,
@@ -480,6 +485,8 @@ class CallInput:
     child_of: str | None = None
     # Set on every child call of a routed call.
     routed_child: bool = False
+    # Server-only root routed endpoint ID, distinct from the caller's routing options.
+    route: str | None = None
     # Set on the one child an own-key fallback sends: it resolves on treg's key only.
     own_key_fallback: bool = False
     # Set on a sponsored call: treg's key only, no money moved, nothing recorded but its call event.
@@ -509,6 +516,8 @@ class CallContext:
     answer_copy: Awaitable[Media | None] | None = None
     answer_files_allowed: bool = False
     streaming_free_result: bool = False
+    # The team's setup this call resolves and authorizes with (`team_config.TeamConfig`), when kept.
+    team: Any = None
     target: Any = None
     marketplace: Any = None
     credentials: dict[int, Any] | None = None
@@ -564,7 +573,11 @@ class CallContext:
     routed_async_wait_started: float | None = None
     routed_attempts: int = 0
     routed_async_polls: int = 0
+    routed_final_async_polls: int = 0
+    routed_async_skipped_budget: int = 0
     routed_budget_exhausted: bool = False
+    routed_check_pending: bool = False
+    routed_check_reason: str | None = None
     # A routed parent's served child (`CallRecord.served_call_ref`): set by the router before it
     # writes the parent row; a routed `:u` upgrade's own value is read back by its parent.
     served_call_ref: str | None = None
@@ -622,6 +635,8 @@ class IdempotentReplay:
     # `(key_hash, content_hash)` when the row dropped its own copy: the bytes are read by
     # `idempotency.resolve_archived_replay` AFTER the request's session closes (non-negotiable 3).
     archive: tuple[str, str] | None = None
+    # The object holding a large answer, read by the same function at the same point.
+    object_name: str | None = None
     # A completed row without inline or archive bytes points to the copy by call_ref.
     answer_copy: bool = False
     # The first answer's `X-Treg-Route-Variant`, restated on replay.

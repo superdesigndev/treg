@@ -1,0 +1,89 @@
+{
+  "ok": true,
+  "success": true,
+  "data": [
+    {
+      "author": {
+        "avatar": "REDACTED",
+        "nickname": "REDACTED",
+        "sec_uid": "REDACTED",
+        "user_id": "100",
+        "username": "REDACTED",
+        "verified": false
+      },
+      "cover": "REDACTED",
+      "create_time": "2026-12-16T00:52:04Z",
+      "desc": "REDACTED",
+      "duration_ms": 62484,
+      "hashtags": [
+        "boursin",
+        "pasta",
+        "… 3 more item(s) truncated"
+      ],
+      "id": "100",
+      "is_pinned": false,
+      "music": {
+        "author": "REDACTED",
+        "id": "100",
+        "title": "REDACTED"
+      },
+      "region": "US",
+      "stats": {
+        "comments": 87,
+        "likes": 21035,
+        "saves": 19027,
+        "shares": 6617,
+        "views": 406693
+      },
+      "url": "REDACTED"
+    },
+    {
+      "author": {
+        "avatar": "REDACTED",
+        "nickname": "REDACTED",
+        "sec_uid": "REDACTED",
+        "user_id": "100",
+        "username": "REDACTED",
+        "verified": false
+      },
+      "cover": "REDACTED",
+      "create_time": "2026-12-14T16:55:03Z",
+      "desc": "REDACTED",
+      "duration_ms": 90766,
+      "hashtags": [
+        "franksinatra",
+        "pasta",
+        "… 2 more item(s) truncated"
+      ],
+      "id": "100",
+      "is_pinned": false,
+      "music": {
+        "author": "REDACTED",
+        "id": "100",
+        "title": "REDACTED"
+      },
+      "region": "US",
+      "stats": {
+        "comments": 398,
+        "likes": 40354,
+        "saves": 18686,
+        "shares": 8323,
+        "views": 686312
+      },
+      "url": "REDACTED"
+    },
+    "… 3 more item(s) truncated"
+  ],
+  "cursor": "5",
+  "has_more": true,
+  "cost_usd": 0.000135,
+  "endpoint": "hashtag_videos",
+  "target": {
+    "ch_id": "20431",
+    "hashtag": "pasta"
+  },
+  "meta": {
+    "attempts": 1,
+    "duration_ms": 2602
+  }
+}

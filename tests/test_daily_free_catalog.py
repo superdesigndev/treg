@@ -75,6 +75,15 @@ def sponsor(monkeypatch):
                     "acme": policy.PoolBalance(99, 100, unavailable_until=RESET)}
         return {"house": policy.PoolBalance(left=221, limit=300), "acme": policy.PoolBalance(left=99, limit=100)}
 
+    async def total(ctx):
+        mode = state["mode"]
+        if mode == "raise":
+            raise RuntimeError("kv down")
+        if mode == "partial":
+            return None
+        return policy.PoolBalance(0 if mode == "used_up" else 312, 400,
+                                  unavailable_until=RESET if mode == "paused" else None)
+
     async def admission(ctx):
         return policy.SponsorGrant()
 
@@ -84,7 +93,7 @@ def sponsor(monkeypatch):
     registry = policy.PolicyRegistry()
     registry.on_sponsor(pools=[policy.SponsorPool(id="house", endpoints=[SERP, DEEP]),
                                policy.SponsorPool(id="acme", endpoints=[FETCHIN, TEMPLATED], label="Acme")],
-                        admission=admission, finish=finish, balance=balance)
+                        admission=admission, finish=finish, balance=balance, total=total)
     monkeypatch.setattr(policy, "registry", registry)
     monkeypatch.setenv("TREG_SPONSORED_FORWARD_URL", "http://sponsored.internal")
     monkeypatch.setenv("TREG_SPONSORED_FORWARD_TOKEN", "forward-secret")
@@ -106,6 +115,31 @@ def _rows(body: dict) -> dict[str, dict]:
 async def _signed_in_ids(c: AsyncClient) -> tuple[int, str]:
     me = (await c.get("/auth/me")).json()
     return (await c.get("/orgs")).json()[0]["org_id"], me["email"]
+
+
+# ---- the team's total ----------------------------------------------------------------------------
+
+@pytest.mark.parametrize("mode, answer", [
+    ("answer", {"left": 312, "limit": 400}),
+    ("used_up", {"left": 0, "limit": 400}),
+    ("paused", {"left": 312, "limit": 400, "unavailable_until": "2030-01-01T15:00:00Z"}),
+    ("partial", {"left": None, "limit": None}),
+    ("raise", {"left": None, "limit": None}),
+])
+async def test_the_team_reads_its_calls_left_over_every_pool(clients, sponsor, mode, answer):
+    sponsor["mode"] = mode
+    r = await clients.get("/catalog/daily-free")
+    assert (r.status_code, r.json()) == (200, answer)
+    assert r.headers["cache-control"] == "private, no-store"
+
+
+@pytest.mark.parametrize("headers", [ANONYMOUS, {"X-Treg-End-User": "eu-1"}])
+async def test_a_reader_who_can_make_no_sponsored_call_reads_no_total(clients, sponsor, headers):
+    assert (await clients.get("/catalog/daily-free", headers=headers)).json() == {"left": None, "limit": None}
+
+
+async def test_a_deployment_without_a_sponsor_has_no_total(clients):
+    assert (await clients.get("/catalog/daily-free")).json() == {"left": None, "limit": None}
 
 
 # ---- search --------------------------------------------------------------------------------------

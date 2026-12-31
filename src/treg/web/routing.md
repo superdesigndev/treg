@@ -59,6 +59,11 @@ reference for its `X-Treg-Route-*` options and the `_treg` fields of its answer.
   `treg catalog get` says what counts as nothing), even a thin one. When you need more, send
   `X-Treg-Route-Complete: 1`: it keeps going until an answer fills every `complete` field
   (`catalog_get` names them under that option); the fullest so far wins if none does.
+- On `treg.people.enrich` you can name the fields yourself: `"required_fields": ["title", "linkedin_url"]`
+  in the body. Name only what the answer is useless without. Providers that cannot return one are
+  skipped, and an answer missing one asks at most 2 more, each answer billed at its own price. The
+  answer with the most of them comes back; `_treg.missing_fields` lists what it lacks (`[]`: nothing).
+  It does not combine with `X-Treg-Route-Upgrade`.
 - Choose who answers with `X-Treg-Route-Prefer` or `X-Treg-Route-Exclude`: comma-separated
   provider names, the part of an id before its first dot. `X-Treg-Route-Confirm: true` on
   `treg.people.email.find` counts a hit only once a second provider returns the same address, each

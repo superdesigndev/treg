@@ -10,6 +10,22 @@ sources:
   - tests/test_archive_batch.py
   - tests/test_archive_batch_postgres.py
   - src/treg/archive_bodies.py
+  - src/treg/call_frames.py
+  - tests/test_call_frames.py
+  - src/treg/domain/governance/call_object_jobs.py
+  - tests/test_call_object_jobs.py
+  - src/treg/domain/governance/call_object_cutoffs.py
+  - tests/test_call_object_cutoffs.py
+  - src/treg/application/call_objects.py
+  - src/treg/application/call_object_check.py
+  - tests/test_call_object_check.py
+  - src/treg/application/call_object_writer.py
+  - tests/test_call_object_writer.py
+  - src/treg/application/call_object_worker.py
+  - src/treg/application/call_object_erasure.py
+  - tests/test_call_object_worker.py
+  - tests/test_call_object_erasure.py
+  - tests/test_call_objects.py
   - src/treg/config.py
   - src/treg/infra/object_store.py
   - src/treg/alembic/versions/0032_archive_body_storage.py
@@ -155,7 +171,7 @@ bytes. For an omitted body:
 - a hit answers as for any other key;
 - `resolve_result` returns `request.body_text: null` with `request.body_omitted: {sha256,
   size_bytes}`, so the absence is never read as a request without a body;
-- arena and shadow evidence (`application/arena_insights._evidence`) leaves the call out, as it
+- shadow evidence (`application/arena_insights._evidence`) leaves the call out, as it
   does a call whose key is gone.
 
 Rows written before the limit keep their bytes and read as before.
@@ -313,6 +329,9 @@ pairs, `\/`), so a name an ASCII-only encoder wrote is found, and a comparison i
 searched for the values as such an encoder writes them. Read-only: it
 walks the window by time, reads pages of capped statements with a pause between them, and
 the values never reach the command line or the output: only call refs and where each matched.
+A call kept as an object ("Call objects") is searched by its row's `request_text`, and by its object where
+the text ends with `call_objects.CUT`. When storage does not answer, the search is an error, not a shorter
+list; `searched_in_part` names the calls whose request is nowhere whole.
 
 **Erase.** `treg-worker admin erase-call-data --org <id> --call <ref>... [--review <id>] [--mark <id>]`
 is a dry run that prints what would go and a fingerprint; the same command with
@@ -360,10 +379,20 @@ ended, does not block, and is not listed: it keeps that copy unless it is named.
   a key another team has also paid for stays, and only this team's `ArchiveKeyOrg` marks go;
 - object bodies go before rows, and only bodies no other key's snapshot points at
   (`archive_bodies_only_under`); a failed object delete stops before any row changes;
-- a finished `IdempotentCall` on the calls keeps its money but answers a retry with 410 `erased`,
+- an `IdempotentCall` on the calls, finished or still storing its answer, keeps its money but answers a retry with 410 `erased`,
   never an empty success or the erased archive answer;
 - the team's reviews and marks on the calls, comparisons with the calls on either side, and any
-  `--review`/`--mark` named go.
+  `--review`/`--mark` named go;
+- an object of its own ("Call objects") is unreadable at once and queued for deletion, now and again after
+  `DELETE_AGAIN_AFTER`. `call_object_deletes_open` counts these: **the erasure is complete when
+  `treg-worker archive call-objects` reports no open delete**, not when this command ends.
+
+**Calls kept as one object.** The hash on such a row leads to other calls' copies of the same question only, so
+it neither deletes a key of the archive's tables nor keeps one. A call with no row and no task can be named by
+its own reference while its object or queued upload exists; its children are looked for around the moment the
+frame says it began. `call_objects` in the plan also lists, where a bucket is configured, calls whose row does
+not say how they are kept (`TREG_OLD_CALLS_REQUEST_TEXT` off). When storage does not answer a question the plan
+needs, it is an error and nothing is erased.
 
 **Old calls.** Where old call records are read from ClickHouse ([old-calls](old-calls.md)), the plan
 asks there too, by the same line, before it opens its own session: for the named calls, the calls
@@ -395,6 +424,8 @@ What the operator sees:
 - Calls that `TREG_CALLRECORD_RETENTION_DAYS` dropped, with no legacy table and no ClickHouse, are gone: they are not
   found, and the commands do not say that there were any. Nor do they when an operator's ClickHouse has them
   and only the settings are missing.
+- While a week is being dropped, which takes some minutes, both refuse with "a week of callrecord is being dropped":
+  its calls and their error evidence are out of sight but still there. Run the command again.
 - When ClickHouse is down, slow, busy or answers in part, the output has the one error "the older
   call records in ClickHouse could not be read", no fingerprint, no list of calls and exit status 1. Nothing was erased,
   no object either: run the same command again. The execute reads ClickHouse for its own plan and
@@ -404,6 +435,8 @@ What the operator sees:
 - `old_call_refs` in the dry run names the calls that lose what is stored of them and that ClickHouse has;
   `old_calls_listed` in the result counts them. `calls_scrubbed`, `calls_unlinked` and `calls_trimmed` count
   rows of this database, so for a call that only ClickHouse has they are 0.
+- `old_request_texts_searched: false` in the search means that `TREG_OLD_CALLS_REQUEST_TEXT` is off: of a
+  call kept as an object that only ClickHouse has, the request was not searched.
 - A dry run's fingerprint does not depend on which side has a call, so it stays valid over midnight.
   It changes when error evidence goes with the rows that are dropped here: run the dry run again.
 - Where `TREG_CALLRECORD_RETENTION_DAYS` equals `TREG_OLD_CALLS_AFTER_DAYS`, run `find-call-data` again if it
@@ -668,10 +701,12 @@ answers by size and time could show a team another team's answer, or undo an era
 
 `archive_bodies` owns body preparation, object reads, the upload queue and storage observations;
 `archive.py` owns keys, snapshots, transactions, learning and pruning.
-`infra.object_store.ObjectStore` exposes put, get, head and delete. Every object name is the raw
+`infra.object_store.ObjectStore` exposes put, get, head and delete. An archive body's name is the raw
 body's SHA-256 with no prefix; PUT sends a SHA256 checksum and GET verifies size and the full hash
-before returning bytes. `ArchiveSnapshot.body_storage` is `db`, `both` or `r2`; NULL is the legacy
-DB path and does not promise bytes were retained. R2-only snapshots have no `body_of`.
+before returning bytes. The bucket also holds named objects, such as hosted media and call objects
+(below), whose name is not the hash of their bytes, so a read cannot verify them by name.
+`ArchiveSnapshot.body_storage` is `db`, `both` or `r2`; NULL is the legacy DB path and does not
+promise bytes were retained. R2-only snapshots have no `body_of`.
 
 | Setting (`TREG_` prefix) | Values | Default |
 |---|---|---|
@@ -716,6 +751,165 @@ from its configured source, each in one attempt) is sent at `TREG_ARCHIVE_BODY_E
 (default 1); a timeout, failure, drop, retry or fallback is always sent. A record timeout is
 expected shedding and logs a warning, not an error: its `archive_body_stored` event is the record.
 Per-process counters reset on restart and are not fleet totals.
+
+## Call objects
+
+A second way to keep a call: one object per call, `calls/<org id>/<call ref>`. A call is kept so when
+its row's `request_text` is not NULL ([data model](data-model.md), "The request on a call's row").
+Which calls: those to the endpoints that `TREG_CALL_STORE_ENDPOINTS` names, none by default ("Writing" below).
+
+- **A name is written once.** `create_call` stores only under a free name, so a call's object never
+  changes under a reader. The same bytes already there are a success (an upload that timed out may
+  have been stored); other bytes raise `conflict` and stay as they are.
+- **A team is listed by its exact prefix**, `calls/7/` and never `calls/70/`, so a team's objects
+  can be deleted without a row that names them.
+- **A frame proves whose it is.** `call_frames` packs the call's facts, request and answer into one
+  byte string and reads it back only for the org and ref it names, with both hashes checked. A body
+  left out keeps its size and hash; one never read has neither; an empty one is kept.
+- **Its limits are fixed, not settings**: a lower archive limit must not make a stored frame
+  unreadable. The store that reads frames is built with `call_frames.MAX_FRAME_BYTES`, since a frame
+  is larger than the answer in it.
+- **A frame can hold a credential** that a provider echoed on an unmarked row, as an archived body
+  can. A reader masks it, and no log or error quotes it.
+
+`callobjectpending` holds the work still to do, at most one row per call: a put with the frame's
+bytes, or a delete. `domain/governance/call_object_jobs.py` is its only writer.
+
+- **A worker holds no session during the upload or delete.** It claims rows for a lease, commits,
+  works, and then finishes, retries or parks each one. Each of these names the version it claimed
+  and does nothing when the row moved, so a slow worker cannot finish a job that is no longer its.
+- **A delete replaces a put, never the reverse.** It drops the put's bytes at once and moves the
+  version. An upload already running can still land after that delete, so a worker whose `finish`
+  returns false after an upload must check whether the call was deleted, and delete again.
+- **A delete can be promised once more** (`again_at`): object storage may still store an upload that
+  timed out, after the first delete found nothing. The row stays until a delete began after that time.
+  A later request can move the time further away, never nearer, and no delete before it ends the job.
+- **A database error on a put is replaced** (`NotQueued`): the original can quote the frame.
+- **What can never succeed is parked**, with a reason and no due time. A parked put stays readable.
+
+**A call without a row.** When the audit writer drops the row of such a call, under back-pressure, because the
+database refused it or because its team is being deleted (which can still fail), it queues a delete of the object (`audit._rowless`): nothing would lead to it. When that fails
+too, it waits for the next audit row; what still waits at shutdown is logged and stays in the bucket until the team goes.
+
+**Writing** (`application/call_object_writer.py`) takes the calls that the recorder would have taken, for the
+endpoints in `TREG_CALL_STORE_ENDPOINTS`: exact ids, `capability:<prefix>` or `*`.
+
+- **An endpoint that `TREG_ARCHIVE_SERVE_ENDPOINTS` names stays in the tables**, since only they can answer another
+  call. With its default `*` no endpoint is kept as objects; the startup log says how many are.
+- **The way is decided once per endpoint call**, for each child of a routed call on its own. A hit, an async task's
+  answer (`treg://`) and a team outside the archive never have an object.
+- **Such a call writes no `archivekey`, `archivesnapshot`, `archivekeyorg` or running total**, so its endpoint has no
+  change observation, no learned lifetime and no history of a question. The hashes on its row stay.
+- **The frame is handed over where its audit row is queued**, so no object exists without a row on its way. A row
+  that is dropped has its object deleted.
+- **Budgets are the writer's own** (`MAX_WAITING`, `MAX_WAITING_BYTES`, `UPLOADS_AT_ONCE`). A call over them is `shed`:
+  its row has a NULL `request_text` and so promises nothing.
+- **An upload is tried twice and then left to the queue table**, one insert at a time through the background pool,
+  so an outage of storage takes one connection per process and not more. When the database refuses too, the call is `lost`, as
+  a recording is.
+- **The queue table has a limit**, `TREG_CALL_STORE_QUEUE_MAX_BYTES`. Over it a call whose upload failed is `no_room`:
+  its row already promises an object, so its result reads as not there yet and later as expired. A process looks
+  every `_LOOK_EVERY_S` or `_LOOK_EVERY_BYTES`. The limit counts the frames that wait and not the table's file, which stays
+  large after an outage and would keep the limit on.
+- **After `PAUSE_AFTER` failed uploads in a row nothing is uploaded for `PAUSE_S`**, then one upload tries. What is
+  skipped meanwhile does not extend the pause, so uploads are back within `PAUSE_S` and one try of storage
+  answering again, however much traffic there is.
+- **An uploaded call is asked about once more** (`_check_landed`), since an erasure can commit during the upload.
+- **A call is in memory for less than two minutes**, waits and tries included. `UPLOADED_WITHIN` and
+  `DELETE_AGAIN_AFTER` must stay above that.
+- **A stopping process** uploads for some seconds, then hands over what is left (`drain`, after audit's). The archive,
+  the call events and the analytics drain after it, so it ends within `_DRAIN_UPLOADS_S` + `_DRAIN_REST_S` even when
+  neither storage nor the database answers.
+- **Counts** are per process: one log line a minute (`treg.call_object_counts`) while there is something new, and
+  `call_objects` in `GET /admin/archive`, whose `pending` is the shared queue. They name no team, call or endpoint.
+- **`treg-worker archive check-call-objects --endpoint ID`** reads the objects of an endpoint's newest calls and says how
+  many are there and of the question and answer their rows name. It changes nothing and names no call. A call that was
+  shed counts as `tables`: its row looks the same.
+- **Startup refuses the setting** without a bucket, and without `TREG_OLD_CALLS_REQUEST_TEXT` where old calls are read
+  from ClickHouse.
+
+**The worker** (`treg-worker archive call-objects`, `application/call_object_worker.py`) does this work. Several
+may run at once.
+
+- **The queue gets half of a run at most before the teams' erasures**, and what is left after them. A backlog
+  of uploads so delays an erasure and does not stop it. The time is looked at between batches: keep
+  `--max-seconds` well above twice the longest one, which `REQUEST_TIMEOUT_S` bounds at some two minutes.
+- **It asks about an erasure before and after an upload**, and turns the job into a delete. After, too:
+  the erasure can commit while the bytes are on their way.
+- **Each delete also erases the row once more** (`evidence_retention.erase_late`), by the rules of the erasure
+  that named the call, where the row says that the call is kept as an object. A delete is also queued for calls
+  of which nobody knew how they are kept.
+- **A queued frame is read before its upload**, and parked as `unreadable` when it is damaged.
+- **A failure costs its job or team only**, never the run, and waits longer each time, up to an hour. One that no later try can change is parked.
+- **`open` in its output is the honest state**: an erasure is complete when its deletes are not in it. The
+  second delete is no proof that a timed-out upload never lands, but no row leads to such an object.
+
+**Erased calls.** `call_removals.erased` is the one answer to "may anything be kept of this call":
+
+- **The team is gone**, or has a row in `callobjectcutoff` whose `before` is later than the call's start.
+  `CallRecord.created_at` does not say when a call began: the audit writer sets it.
+- **The call is in `callrecordremoval`**, or a call it was made on behalf of is there as `trimmed`: that
+  one was erased whole. A parent that only lost its answer leaves its other children alone.
+- **It sees committed rows only.** Whoever stores something of a call asks again afterwards.
+- **A late audit row of a call kept as an object** gets what the erasure would have done to it
+  (`call_removals.erase_from`): the hashes and `request_text` go, and for a call or parent erased whole also the path, the params
+  hash and the error evidence. It queues a delete of its object, which the erasure may not have known.
+- **A late row of a call kept in the tables stays whole** (`request_text` NULL): its hashes are the only way to its
+  request, answer and paid mark there, and the next erasure that names it needs them.
+- **An erasure and the audit batches with such calls never overlap** (`team_guard.ERASURE_GUARD`, exclusive against shared): the
+  erasure finds the row of a batch that was first, and a later batch sees the erasure. A process has one audit
+  writer, so the rows of all teams wait with such a batch: it logs a wait of `audit._LONG_WAIT_S` or more. An erasure of
+  named calls looks for their children once more under it, and refuses when there is a new one.
+- **A cutoff row stays for good** and its moments never move back. `due_at` says that a pass over the team's
+  objects is still to do; the last one begins after `again_at`, for uploads that landed late.
+- **A deleted team** gets a cutoff in `cascade_delete_org`, so on every way a team goes, and loses its queue.
+  No row leads to its objects any more: the worker lists the team's prefix and deletes them
+  (`call_object_erasure.erase_team`).
+- **A pass that is cut short goes on where it ended** (`position`), after the other teams that are due: what it
+  keeps stays in the listing, and from the start it might never get past it. `pass_began_at` is
+  when its first part began. A cutoff that moves starts from the first object.
+- **"Erase what you stored of us", and the team stays** (`erase-archive`, `call_object_erasure.erase_archive`): the
+  cutoff commits first, so nothing is readable from then on; then the rows are cleared in batches, each call
+  listed in `callrecordremoval`; the worker deletes the objects. Opting in again does not remove the cutoff.
+  A run that broke off is started again; when the team has opted in meanwhile it is still refused, but first
+  clears the rows from before the cutoff that exists. The command never says that the objects are gone.
+- **It refuses before any change** when it could not be complete: calls kept as objects and no bucket here, or
+  ClickHouse without `TREG_OLD_CALLS_REQUEST_TEXT`; more than `LISTED_MAX` removals in all where ClickHouse has
+  old calls, since its copy reads the whole list each time (so one run at a time there); or a team that opted in or was deleted meanwhile.
+- **The cutoff is the moment it is written**, under the erasure guard: rows of the batches before are looked for
+  there once more, and any later row sees it.
+- **Neither erasure asks object storage about a call that a row here or in ClickHouse knows**, and a queued delete
+  is no sign that a team has calls kept as objects. A registry with none may not let its bucket be read or
+  listed, and its erasures must work as ever. Without `TREG_OLD_CALLS_REQUEST_TEXT` the team's result says
+  `not_asked`, and a named call that only ClickHouse has gets a delete, in case.
+- **An object is judged by when it was stored**, and one stored from a minute before the cutoff to
+  `DELETE_AGAIN_AFTER` after it by the start of its call: it can be of a newer call, also of a new team that
+  SQLite gave the same id. One that cannot be read is counted as `unreadable`, and stays.
+
+**Reading** (`application/call_objects.py`) begins at a call row the reader may see, never at a name that
+somebody gave.
+
+- **The queue, then the object, then the queue again**, also when storage failed: an uploader can hand a
+  frame over between the first two looks. A queued delete means the call is gone, though its object may still be there.
+- **It never falls back to the archive's tables.** They can hold the very same bytes, but for another
+  call, and what that call's team erases must not be needed here.
+- **Found nowhere is not gone** while the row is younger than `UPLOADED_WITHIN`: no process sees the
+  uploads another one still has in hand. Storage that does not answer raises `Unreachable`, never None.
+- **A frame counts only if it is this call's**: the org, the ref, both hashes, and the row's
+  `endpoint_id`, `archive_key_hash` and `archive_content_hash`. Any other is logged by its reason alone and reads as none.
+- **A frame's facts must hold** `endpoint_id`, `key_hash` (the row's `archive_key_hash`), `called_at` (when the
+  call began, UTC with no offset), `method`, `url`, `status_code`, `media_type` and `fetched_at`.
+- **An erased call reads as none**, asked last, so an erasure that commits during the read counts.
+- **`GET /calls/{id}/result`** answers from it as from the archive, a routed call's served child too.
+  Its note says `not stored yet` while the call may still come, `unreachable` when storage did not
+  answer, `expired` when it is nowhere, and `hash-only` when the answer was left out of the frame.
+- **The review judge** (`review_answers.answer_of`) treats a call it cannot find as unreadable now, and
+  tries again later.
+- **The shadow run's evidence** (`arena_insights._evidence`) leaves out a call whose object or question
+  it cannot read. It reads each row again first: one erased since the batch was read is left out, since
+  its old hashes could lead to another call's copy. `_evidence_pointers` alone knows only the archive's tables.
+- **The bucket is opened whenever one is configured**, whatever the archive's switches say, so a call
+  stays readable after its endpoint went back to the old way.
 
 ## The running totals
 
@@ -899,7 +1093,9 @@ so a per-endpoint change rate weighs each event by its `sample_weight`.
 `GET /admin/archive` reports totals and per-endpoint rows from the running totals. `hits` alone counts
 call records, so only from `hits_since` on (null: from the first call on).
 `/admin/archive/keys` reads versions in one columns-only query (`body IS NOT NULL`), never loading
-bodies.
+bodies. `/admin/archive/body` reads one version. A call kept as an object has none:
+`/admin/archive/call?org_id=&id=` reads its object by the id of its row, of an old call too, with treg's own
+credentials masked in the answer.
 
 ## What the archive must never touch
 

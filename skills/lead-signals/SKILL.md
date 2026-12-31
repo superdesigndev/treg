@@ -87,7 +87,7 @@ The catalog changes every week, so never trust a remembered endpoint id.
 3. `treg catalog get <id>`: the price, the **hit rate** (it found something), not just works (it
    returned 200), and the row's note.
 4. One small call first. Read the reported charge and `_treg.served_by`, then scale.
-5. Nothing fits: `treg catalog request "<what is missing>"`.
+5. Nothing fits: say so, and offer to file `treg catalog request "<what is missing>"`.
 
 For emails use the routed finder, `treg.people.email.find`, and always send
 `X-Treg-Route-Max-Cost: 0.05`; uncapped, a miss can walk up to the dearest provider.

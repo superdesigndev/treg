@@ -922,9 +922,9 @@ async def test_reconnect_cannot_be_aimed_at_another_provider(clients: AsyncClien
     """connection_id comes from the browser. Without the provider check, a Slack consent could be
     pointed at a Google connection and overwrite it with a token for a different service."""
     gsc = await _connect_byo(clients, provider="google-search-console", capability="read")
-    r = await clients.post("/oauth/start", json={**BYO, "provider": "linkedin",
-                                                 "connection_id": gsc["secret_id"]})
-    assert r.status_code == 422, r.text
+    for options in ({"provider": "linkedin"}, {}):
+        r = await clients.post("/oauth/start", json={**BYO, **options, "connection_id": gsc["secret_id"]})
+        assert r.status_code == 422, r.text
 
 
 async def test_enabling_write_keeps_read(clients: AsyncClient, treg_google_app):
@@ -1337,3 +1337,80 @@ async def test_a_lookup_timeout_before_the_code_is_sent_keeps_the_callback_retry
     again = await clients.get(f"/oauth/callback?code=AUTHCODE&state={state}")
     assert again.status_code == 200, again.text
     assert (await clients.get(f"/oauth/status/{state}")).json()["status"] == "done"
+
+
+async def test_shared_resource_login_prompts_before_consent_and_protects_access(clients, treg_google_app):
+    provider = "google-search-console"
+    first = await _connect_byo(clients, provider=provider, capability="write", name="client-site")
+    body = {"provider": provider, "capability": "read"}
+    check = {"X-Treg-Check-Connections": "1"}
+    reply = (await clients.post("/oauth/start", json=body, headers=check)).json()
+    assert reply == {"capability": "read", "existing_connections": [
+        {"id": first["secret_id"], "name": "client-site", "resource_name": "", "keeps_access": False},
+    ]}
+    before = (await clients.get("/connections")).json()
+    start = (await clients.post("/oauth/start", headers=check, json={
+        **body, "connection_id": first["secret_id"],
+    })).json()
+    callback = await clients.get(f"/oauth/callback?code=AUTHCODE&state={start['state']}")
+    assert callback.status_code == 409
+    assert (await clients.get("/connections")).json() == before
+    assert "state" in (await clients.post("/oauth/start", headers=check, json={
+        "provider": "google-analytics",
+    })).json()
+
+
+async def test_reconnect_clears_the_previous_grants_failed_probe(clients, treg_google_app):
+    options = {"provider": "google-search-console", "capability": "read"}
+    first = await _connect_byo(clients, **options)
+    async with session_maker() as db:
+        row = await db.get(Secret, first["secret_id"])
+        row.health_status = "invalid"
+        row.health_detail = "oauth refresh failed: token endpoint answered 400"
+        row.last_error = "token endpoint answered 400"
+        await db.commit()
+    await _connect_byo(clients, **options, connection_id=first["secret_id"])
+    connection, = (await clients.get("/connections")).json()
+    assert connection["health"] == "unknown"
+    assert not connection["health_detail"] and not connection["last_error"]
+
+
+async def test_microsoft_reconnect_checks_api_access_separately_from_consent_scopes(clients, monkeypatch):
+    from treg import oauth_providers
+
+    monkeypatch.setattr(oauth_providers, "credentials", lambda *args: ("app", "secret"))
+    permission = "https://ads.microsoft.com/msads.manage"
+    reported = permission
+
+    async def exchange(*args):
+        return {"client_id": "app", "client_secret": "secret", "access_token": "access",
+                "refresh_token": "renew", "reported_scope": reported}
+
+    monkeypatch.setattr(connect_use_cases.HTTPXOAuthExchangePort, "exchange_code", exchange)
+    first = await _connect_byo(clients, provider="microsoft-ads", name="ads")
+    row, = (await clients.get("/connections")).json()
+    assert "manage" in row["capabilities"]
+    again = await _connect_byo(clients, provider="microsoft-ads", connection_id=first["secret_id"])
+    assert again["secret_id"] == first["secret_id"]
+    reported = "openid"
+    start = (await clients.post("/oauth/start", json={
+        "provider": "microsoft-ads", "connection_id": first["secret_id"],
+    })).json()
+    refused = await clients.get(f"/oauth/callback?code=AUTHCODE&state={start['state']}")
+    assert refused.status_code == 409
+
+
+async def test_replacing_revoked_oauth_secret_clears_renewal_error(clients):
+    first = await _connect_byo(clients)
+    sid = first["secret_id"]
+    async with session_maker() as db:
+        secret = await db.get(Secret, sid)
+        secret.last_error = "token endpoint answered 400: invalid_grant"
+        secret.health_status = "invalid"
+        secret.expires_at = connect_use_cases._utcnow_naive()
+        await db.commit()
+    response = await clients.patch(f"/secrets/{sid}", json={"value": json.dumps({"access_token": "replacement"})})
+    assert response.status_code == 200, response.text
+    row, = (await clients.get("/connections")).json()
+    assert row["health"] == "unknown" and not row["needs_reconnect"]
+    assert not row["last_error"] and row["expires_at"] is None

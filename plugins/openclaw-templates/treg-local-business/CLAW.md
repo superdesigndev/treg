@@ -3,9 +3,10 @@ schemaVersion: 1
 agent:
   id: treg-local-business
   name: "Local Lead Finder"
+  description: "Use treg to find local businesses that match map filters and rank them with evidence from reviews, ads, social pages and nearby competitors."
   identity:
     avatar: avatars/treg-local-business.svg
-categories: [research, productivity]
+categories: [sales, research]
 workspace:
   files:
     - source: assets/icon.png

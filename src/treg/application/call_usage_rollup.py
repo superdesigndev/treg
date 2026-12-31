@@ -36,11 +36,13 @@ from datetime import datetime, timedelta
 from sqlalchemy import case, column, delete, func, select, table, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ..domain.governance.teams import call_record_copies
+from ..domain.money.tag_rollup import live_orgs
 from ..infra import team_guard
 from ..infra.db import read_session_maker, session_maker
 from ..models import CallRecord, CallUsageCursor, CallUsageDay, Membership, Org, User
 from ..timeutil import utcnow_naive
-from .call_record_partitions import LEGACY, TABLE, copies, reads_a_replica, whole_from
+from .call_record_partitions import LEGACY, TABLE, reads_a_replica, whole_from
 from .catalog_stats import _first_id_at
 
 CURSOR_ID = "callrecord"
@@ -93,6 +95,15 @@ async def _lock_cursor(db: AsyncSession) -> CallUsageCursor | None:
         .execution_options(synchronize_session=False))).scalar_one_or_none()
 
 
+async def _hold_teams(db: AsyncSession, orgs: set[int]) -> set[int] | None:
+    """The teams of `orgs` that exist, none of which can be deleted until this transaction ends; None when
+    one is being deleted right now. The deletion takes this guard before its walk, so it neither misses a day
+    row written here nor waits for one while this transaction waits for it."""
+    if await team_guard.try_share(db, orgs, guard=team_guard.AUDIT_GUARD) != orgs:
+        return None
+    return await live_orgs(db, orgs)
+
+
 async def refresh(session_factory=session_maker, *, max_rows: int = 500_000,
                   batch_rows: int = BATCH_ROWS, now: datetime | None = None) -> dict:
     """One scheduled pass: fold up to `max_rows` new audit rows. Returns
@@ -125,7 +136,8 @@ async def refresh(session_factory=session_maker, *, max_rows: int = 500_000,
                 await db.execute(delete(CallUsageDay).where(CallUsageDay.day >= state.history_from))
             buckets: dict[Bucket, list] = {}
             last: tuple[int, datetime] | None = None
-            deferred = False
+            deferred, before = False, consumed
+            cursor_id = state.cursor_id
             for row_id, org_id, created_at, email, kind, tool, client in rows:
                 if created_at >= young:
                     deferred = True     # still inside the commit lag: this row and everything after it wait
@@ -138,6 +150,11 @@ async def refresh(session_factory=session_maker, *, max_rows: int = 500_000,
                     (int(org_id), _day(created_at), email, kind, tool, client or ""), [0, created_at])
                 bucket[0] += 1
                 bucket[1] = max(bucket[1], created_at)
+            live = await _hold_teams(db, {bucket[0] for bucket in buckets})
+            if live is None:
+                consumed = before   # nothing of this batch is stored: the next run folds it
+                break
+            buckets = {bucket: count for bucket, count in buckets.items() if bucket[0] in live}
             if buckets:
                 await _upsert(db, buckets, at)
             touched |= set(buckets)
@@ -201,7 +218,7 @@ async def _last_before(db: AsyncSession, of: str, begins: datetime, after: int, 
     no activity since, with when its team was made."""
     if db.get_bind().dialect.name == "postgresql":
         await db.execute(text(f"SET LOCAL statement_timeout = '{LAST_SEEN_TIMEOUT}'"))
-    calls = table(LEGACY if LEGACY in await copies(db) else TABLE,
+    calls = table(LEGACY if LEGACY in await call_record_copies(db) else TABLE,
                   *(column(c.name, c.type) for c in CallRecord.__table__.columns))
     last = select(calls.c.id).where(calls.c.created_at < begins).limit(1)
     if of == "members":

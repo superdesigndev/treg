@@ -31,7 +31,10 @@ def check_sponsored_endpoints(endpoint_ids: Iterable[str], cat: Catalog,
             bad.append(f"{route} (not a routed endpoint)")
             continue
         listed = set(listed)
-        bad += [f"{child} (not routed by {route})" for child in sorted(listed - set(ep.get("routed_children") or ()))]
+        routed = set(ep.get("routed_children") or ())
+        for child in sorted(listed - routed):
+            if cat.id_of(child) not in routed & listed:
+                bad.append(f"{child} (not routed by {route})")
         children |= listed
     for endpoint_id in sorted({*endpoint_ids, *children}):
         ep = cat.by_id.get(endpoint_id)

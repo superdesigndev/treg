@@ -1,0 +1,31 @@
+{
+  "platform": "shopee",
+  "action": "flash_sales",
+  "count": 16,
+  "results": [
+    {
+      "item_id": 123456,
+      "shop_id": 123456,
+      "name": "Example name",
+      "url": "https://example.com/item/123456",
+      "country": "id",
+      "price": 1565095.0,
+      "original_price": 2780000.0,
+      "discount_pct": 44,
+      "currency": "IDR",
+      "rating": 4.95,
+      "rating_count": 347,
+      "sold_count": 759,
+      "in_stock": true,
+      "is_official_shop": true,
+      "sessions": [
+        {
+          "id": "123456",
+          "name": "Example name"
+        }
+      ],
+      "platform": "shopee",
+      "rating_scale": 5
+    }
+  ]
+}

@@ -18675,6 +18675,7 @@ endpoints:
 - id: tikhub.tiktok-app-v3-fetch-user-search-result
   method: GET
   path: /api/v1/tiktok/app/v3/fetch_user_search_result
+  miss: {when: {any: [{path: response.data.user_list, op: absent}, {path: response.data.user_list, op: empty}]}}
   summary: Get user search results of specified keywords
   name: "Search TikTok users by keyword"
   price: {value: '0.001', currency: USD, per: 1, unit: call}

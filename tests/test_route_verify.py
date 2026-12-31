@@ -319,11 +319,12 @@ async def test_catalog_get_names_the_header_only_where_a_check_exists(clients: A
 
 
 def test_the_header_never_reaches_a_child():
-    parent = type("P", (), {})()
+    parent = type("P", (), {"endpoint_id": "treg.x"})()
     parent.input = CallInput(method="POST", raw_rest="x", raw_headers=((b"x-other", b"1"),), query_items=(),
                              raw_query="", body=None, caller=None,
                              options=CallOptions(route=(("x-treg-route-verify", "true"),)))
     child = call_route._child_input(parent, {"method": "POST", "id": "x"}, {}, {"email": "a@b.c"})
+    assert child.route == "treg.x" and child.catalog_only
     assert child.options.route_option("x-treg-route-verify") is None
     assert (b"x-other", b"1") in child.raw_headers
 
@@ -334,7 +335,7 @@ def test_the_header_never_reaches_a_child():
 async def test_a_refused_check_says_why_and_costs_nothing(kind, reason):
     async def refuse(child, client):
         raise CallFailure(kind, status_code=402, detail={})
-    parent = type("P", (), {})()
+    parent = type("P", (), {"endpoint_id": "treg.x"})()
     parent.call_ref = "c1"
     parent.meta = None
     parent.quota_admissions = set()

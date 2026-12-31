@@ -3,9 +3,10 @@ schemaVersion: 1
 agent:
   id: treg-recruit
   name: "Recruiter"
+  description: "Use treg to source candidates from a job post, check their public work against the brief and prepare a shortlist for human review."
   identity:
     avatar: avatars/treg-recruit.svg
-categories: [research, productivity]
+categories: [operations, research]
 workspace:
   files:
     - source: assets/icon.png

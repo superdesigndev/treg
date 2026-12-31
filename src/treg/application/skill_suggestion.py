@@ -59,17 +59,27 @@ async def suggest(query: str, task: str | None, *, plain: bool, by_task: bool,
                   identify: catalog_search.Identify, client_ip: str | None) -> Suggestion:
     """The one skill to name beside a search. `by_task` lets the judge pick it from a `task`: its "none
     fits" is final, and one that does not answer leaves the choice to the publishers' phrases. Without
-    `by_task` the query's words pick, and what the judge made of the task is only reported."""
-    skills = {skill.name: skill for skill in public_skills.listed()}
+    `by_task` the query's words pick, and what the judge made of the task is only reported. A team that
+    turned the public skills off gets no suggestion, and its task is not sent to the judge."""
+    skills = {skill.name: skill for skill in public_skills.listed() if skill.searchable}
     if not plain or not skills:
         return Suggestion()
     task = " ".join((task or "").split())[:TASK_MAX_CHARS]
+    if not task and match(query, skills.values()) is None:
+        return Suggestion(None, "query")
+    try:
+        org_id, email = await identify()
+        if await public_skills.turned_off(org_id):
+            return Suggestion()
+    except Exception as exc:  # noqa: BLE001 - a suggestion never fails the search it rides on
+        log.warning("event=public_skill_not_checked error=%s", type(exc).__name__)
+        return Suggestion()
     if not task:
         return Suggestion(match(query, skills.values()), "query")
     fits = None
     try:
         async with asyncio.timeout(float(get_settings().typesafe_timeout_s)):
-            fits = await _judged(task, skills, identify, client_ip)
+            fits = await _judged(task, skills, catalog_search.judge_cap_key(org_id, email, client_ip))
     except Exception as exc:  # noqa: BLE001 - a suggestion never fails the search it rides on
         log.warning("event=public_skill_not_judged error=%s", type(exc).__name__)
     best = max(fits, key=fits.__getitem__) if fits else None
@@ -83,12 +93,10 @@ async def suggest(query: str, task: str | None, *, plain: bool, by_task: bool,
     return Suggestion(picked, by, True, best, fit)
 
 
-async def _judged(task: str, skills: dict[str, Skill], identify: catalog_search.Identify,
-                  client_ip: str | None) -> dict[str, float] | None:
+async def _judged(task: str, skills: dict[str, Skill], caller: str) -> dict[str, float] | None:
     settings = get_settings()
     if not settings.typesafe_api_key:
         return None
-    caller = catalog_search.judge_cap_key(*await identify(), client_ip)
     if not await catalog_search.judge_cap(caller, ns=RATE_NS):
         return None
     state = {"task": task, "skills": {name: {"title": s.title, "result": s.summary, "use_when": s.description[:600]}

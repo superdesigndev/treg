@@ -65,7 +65,7 @@ from ..timeutil import utcnow_naive
 from .call_record_partitions import whole_from
 
 CURSOR_ID = "callrecord"
-LAG = timedelta(seconds=60)      # same allowance the Arena collector gives audit commits
+LAG = timedelta(seconds=60)      # how late an audit commit may be
 BATCH_ROWS = 5_000
 MAX_DIRTY_BUCKETS = 20
 MAX_REPAIR_SECONDS = 60.0

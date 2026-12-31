@@ -12,7 +12,6 @@ groups the calls that are alike in all that decides, and `Tally.count` judges ea
 
 from __future__ import annotations
 
-import asyncio
 import logging
 import time
 from collections.abc import Iterable
@@ -33,10 +32,6 @@ from ..timeutil import utcnow_naive
 from .catalog_stats import DayCounts, _day
 
 SLICE = timedelta(hours=12)   # of a day that one query reads. A smaller one reads nearly as much: calls are stored by team
-QUERY_S = 10
-TRIES = 3
-RETRY_S = 2.0
-MAX_ROWS = 500_000
 SETTLED = timedelta(minutes=15)   # after this a call has all its neighbours: a copy is made every few minutes
 # A copy may take results that came late only once a night. By this hour (UTC) it has, and the last
 # RECOUNT_DAYS days are counted once more.
@@ -76,25 +71,13 @@ async def _state(session_factory) -> EndpointStatCursor | None:
         return await db.get(EndpointStatCursor, catalog_stats.CURSOR_ID)
 
 
-async def _query(sql: str, params: dict) -> list[list]:
-    """An answer, tried again a few times: customers' reads can hold every place for a moment."""
-    for left in reversed(range(TRIES)):
-        try:
-            return await clickhouse.query(sql, params, max_rows=MAX_ROWS, timeout_s=QUERY_S, limit_s=QUERY_S)
-        except clickhouse.ClickHouseUnavailable:
-            if not left:
-                raise
-            await asyncio.sleep(RETRY_S)
-    raise AssertionError("unreachable")
-
-
 _NEWEST = ("SELECT count(), max(id), max(created_at) FROM callrecord WHERE "
            "created_at >= {since:DateTime64(6, 'UTC')} AND created_at < {until:DateTime64(6, 'UTC')}")
 
 
 async def _newest(since: datetime, until: datetime) -> tuple[int, datetime] | None:
     """The highest id and the latest time of the calls made in between."""
-    [[calls, call_id, made]] = await _query(_NEWEST, {"since": since, "until": until})
+    [[calls, call_id, made]] = await clickhouse.job_query(_NEWEST, {"since": since, "until": until})
     return (int(call_id), datetime.fromisoformat(made)) if calls else None
 
 
@@ -120,7 +103,7 @@ async def read_day(day: datetime, upto: int, at: datetime) -> DayCounts:
     since = day
     while since < min(day + timedelta(days=1), at):
         params = {"since": since, "until": since + SLICE, "upto": upto}
-        for endpoint_id, status, hit, outcome, verdict, cost, calls, last, timed, sample in await _query(_CALLS, params):
+        for endpoint_id, status, hit, outcome, verdict, cost, calls, last, timed, sample in await clickhouse.job_query(_CALLS, params):
             tally = counts.tallies.setdefault(endpoint_id, stats.Tally())
             success = tally.count(calls, last=datetime.fromisoformat(last), status_code=status, hit=None if hit is None else bool(hit),
                                   cost_observed_micro=cost, verdict=verdict, outcome=outcome,
@@ -129,11 +112,11 @@ async def read_day(day: datetime, upto: int, at: datetime) -> DayCounts:
             if success and timed:
                 tally.latency_seen += timed
                 samples.setdefault(endpoint_id, []).append((timed, sample))
-        for endpoint_id, org_id, calls, hits, charged in await _query(_COSTS, params):
+        for endpoint_id, org_id, calls, hits, charged in await clickhouse.job_query(_COSTS, params):
             if not call_events_app.is_eval(org_id):
                 total = costs.setdefault((endpoint_id, org_id), [0, 0, 0])
                 total[:] = total[0] + calls, total[1] + hits, total[2] + charged
-        for endpoint_id, hour, org_id, status, tier, refused_by, outcome, kind, calls in await _query(_REFUSALS, params):
+        for endpoint_id, hour, org_id, status, tier, refused_by, outcome, kind, calls in await clickhouse.job_query(_REFUSALS, params):
             if stats.refused_by_provider(status_code=status, credential_tier=tier, refused_by=refused_by,
                                          outcome=outcome, kind=kind) \
                     and (cat.by_id.get(cat.id_of(endpoint_id)) or {}).get("kind") != "utility":

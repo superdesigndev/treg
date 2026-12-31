@@ -74,7 +74,7 @@ endpoints:
       currency: credit
       per: 1
       unit: call
-      note: Quick Reveal (default). Work email 2, personal email 2, phone 3, all emails 3, all contacts (emails+phones) 5. Metered at the 2-credit work-email-only call treg's test_request makes. A miss / failed validation is free. Reconcile with chargeInfo.creditsCharged.
+      note: Quick Reveal (default). Work email 2, personal email 2, phone 3, all emails 3, all contacts (emails+phones) 5. Metered at the 2-credit work-email-only call treg's test_request makes. A miss / failed validation is free. Reconcile with chargeInfo.creditsCharged. On treg's key, a retry without the original `Idempotency-Key` is billed as a new call.
     provenance:
       source: docs
       source_url: https://api.fiber.ai/ai-docs/syncQuickContactReveal.md
@@ -127,7 +127,7 @@ endpoints:
       currency: credit
       per: 1
       unit: call
-      note: Personal email 2 credits on a hit; live personal-only calls reported chargeInfo.creditsCharged 2 on a hit and 0 on a miss.
+      note: Personal email 2 credits on a hit; live personal-only calls reported chargeInfo.creditsCharged 2 on a hit and 0 on a miss. On treg's key, a retry without the original `Idempotency-Key` is billed as a new call.
     provenance:
       source: observed
       source_url: https://api.fiber.ai/ai-docs/syncQuickContactReveal.md
@@ -182,7 +182,7 @@ endpoints:
       currency: credit
       per: 1
       unit: call
-      note: Phone 3 credits on a hit; a found profile with no number and an unknown profile (404) are free.
+      note: Phone 3 credits on a hit; a found profile with no number and an unknown profile (404) are free. On treg's key, a retry without the original `Idempotency-Key` is billed as a new call.
     provenance:
       source: observed
       source_url: https://api.fiber.ai/ai-docs/syncQuickContactReveal.md
@@ -238,7 +238,7 @@ endpoints:
       currency: credit
       per: 1
       unit: call
-      note: Turbo. Work email 3, personal email 3, phone 5, all emails 5, all contacts 7. Metered at the 3-credit work-email-only test_request. A miss is free. Timeout budget ~90s vs ~2min on standard.
+      note: Turbo. Work email 3, personal email 3, phone 5, all emails 5, all contacts 7. Metered at the 3-credit work-email-only test_request. A miss is free. Timeout budget ~90s vs ~2min on standard. On treg's key, a retry without the original `Idempotency-Key` is billed as a new call.
     provenance:
       source: docs
       source_url: https://api.fiber.ai/ai-docs/syncTurboContactEnrichment.md

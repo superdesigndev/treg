@@ -2,6 +2,7 @@
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
+from datetime import datetime
 import hashlib
 import re
 from typing import Protocol
@@ -45,6 +46,7 @@ _RANGE_BYTES = 4 * 1024 * 1024
 class StreamedObjectStore(Protocol):
     """Named objects too large to buffer whole (`treg host` media): read as a stream, deleted by name."""
     async def put_named(self, name: str, body: bytes) -> None: ...
+    async def get_named(self, name: str) -> bytes | None: ...
     async def put_named_stream(self, name: str, chunks: AsyncIterator[bytes], size: int) -> None: ...
     async def open_named_range(self, name: str, start: int, end: int) -> tuple[int, AsyncIterator[bytes]] | None: ...
     async def open_named(self, name: str) -> tuple[int, AsyncIterator[bytes]] | None: ...
@@ -59,6 +61,35 @@ NAMED_RE = re.compile(r"[a-z][a-z0-9-]{0,63}/[a-z0-9][a-z0-9._-]{0,127}/[0-9a-f]
 def _named_key(name: str) -> str:
     if not NAMED_RE.fullmatch(name):
         raise ValueError("invalid object name")
+    return name
+
+
+# One object per call: `calls/<org id>/<call ref>`. The ref is made by treg: 32 hex characters and
+# the suffixes of its children (`:r1:p2`, `:fallback`, `:s2.0`).
+_CALL_RE = re.compile(r"calls/[1-9][0-9]{0,18}/[0-9a-f]{32}(?::[a-z]{1,16}[0-9]{0,6}(?:\.[0-9]{1,6})?){0,6}")
+
+
+@dataclass(frozen=True)
+class CallObject:
+    name: str
+    size: int
+    modified_at: datetime
+
+
+class CallObjectStore(Protocol):
+    async def create_call(self, name: str, body: bytes) -> None: ...
+    async def get_call(self, name: str) -> bytes | None: ...
+    async def delete_call(self, name: str) -> None: ...
+    def list_calls(self, org_id: int, *, after: str | None = None) -> AsyncIterator[CallObject]: ...
+
+
+def call_name(org_id: int, call_ref: str) -> str:
+    return _call_key(f"calls/{org_id}/{call_ref}")
+
+
+def _call_key(name: str) -> str:
+    if not _CALL_RE.fullmatch(name):
+        raise ValueError("invalid call object name")
     return name
 
 
@@ -80,11 +111,11 @@ class ObjectStoreError(ValueError):
 
 _FAILURE_REASONS = frozenset({"not_found", "timeout", "permission_denied", "hash_mismatch",
                               "too_large", "store_unavailable", "store_error", "rate_limited",
-                              "upstream_error"})
+                              "upstream_error", "conflict"})
 # obstore 0.11 GenericError has no status attribute. Match only its transport prefix, never a
 # bare number or provider response body. The SDK exception text must not leave this boundary.
 _HTTP_STATUS = re.compile(
-    r"^Generic S3 error: Error performing (?:PUT|POST|GET|HEAD) \S+ in [^\r\n]+?"
+    r"^Generic S3 error: (?:Error performing list request: )?Error performing (?:PUT|POST|GET|HEAD) \S+ in [^\r\n]+?"
     r" - Server returned non-2xx status code: ([0-9]{3})\b")
 
 
@@ -105,23 +136,26 @@ def exception_name(exc: Exception) -> str:
 
 
 class R2ObjectStore:
-    def __init__(self, client, max_body_bytes: int, *, multipart_client=None, auth_errors=(), status_errors=()):
+    def __init__(self, client, max_body_bytes: int, *, multipart_client=None, auth_errors=(), status_errors=(),
+                 exists_errors=()):
         self._client, self._max_bytes = client, max_body_bytes
         self._multipart_client = multipart_client or client
         self._auth_errors = (PermissionError, *auth_errors)
         self._status_errors = status_errors
+        self._exists_errors = exists_errors
 
     async def put(self, body: bytes, *, content_hash: str | None = None) -> ObjectInfo:
         key = _key(content_hash) if content_hash is not None else hashlib.sha256(body).hexdigest()
         await self._put(key, body)
         return ObjectInfo(key, len(body))
 
-    async def _put(self, key: str, body: bytes) -> None:
+    async def _put(self, key: str, body: bytes, **options) -> None:
         if len(body) > self._max_bytes:
             raise ValueError("object body too large")
         try:
             await self._client.put_async(
-                key, body, attributes={"Content-Type": "application/octet-stream"}, use_multipart=False)
+                key, body, attributes={"Content-Type": "application/octet-stream"}, use_multipart=False,
+                **options)
         except Exception as exc:  # noqa: BLE001 - wrap every storage failure; from None keeps keys out
             raise self._failure(exc) from None
 
@@ -138,6 +172,14 @@ class R2ObjectStore:
             return None
         except ObjectStoreError:
             raise
+        except Exception as exc:  # noqa: BLE001 - wrap every storage failure; from None keeps keys out
+            raise self._failure(exc) from None
+
+    async def _delete(self, key: str) -> None:
+        try:
+            await self._client.delete_async(key)
+        except FileNotFoundError:
+            return
         except Exception as exc:  # noqa: BLE001 - wrap every storage failure; from None keeps keys out
             raise self._failure(exc) from None
 
@@ -163,13 +205,7 @@ class R2ObjectStore:
         alone (application/archive_erasure.py): a content-addressed object may carry bytes for
         several snapshots, so the caller proves no row still points at it before calling.
         A missing object is already deleted, not an error."""
-        key = _key(content_hash)
-        try:
-            await self._client.delete_async(key)
-        except FileNotFoundError:
-            return
-        except Exception as exc:  # noqa: BLE001 - wrap every storage failure; from None keeps keys out
-            raise self._failure(exc) from None
+        await self._delete(_key(content_hash))
 
     async def put_named(self, name: str, body: bytes) -> None:
         """A named object has no content address to verify on read: its body must carry its own
@@ -265,11 +301,37 @@ class R2ObjectStore:
 
     async def delete_named(self, name: str) -> None:
         """A missing object is already deleted, not an error."""
-        key = _named_key(name)
+        await self._delete(_named_key(name))
+
+    async def create_call(self, name: str, body: bytes) -> None:
+        """Store a call's object under a name that is still free. The same bytes already there are a
+        success, since an upload that timed out may have been stored; other bytes stay as they are
+        and this raises `conflict`."""
+        key = _call_key(name)
         try:
-            await self._client.delete_async(key)
-        except FileNotFoundError:
-            return
+            await self._put(key, body, mode="create")
+        except ObjectStoreError as exc:
+            if exc.reason != "conflict":
+                raise
+            stored = await self._get(key)
+            if stored is None:
+                raise ObjectStoreError("store_error") from None
+            if stored != body:
+                raise
+
+    async def get_call(self, name: str) -> bytes | None:
+        return await self._get(_call_key(name))
+
+    async def delete_call(self, name: str) -> None:
+        """A missing object is already deleted, not an error."""
+        await self._delete(_call_key(name))
+
+    async def list_calls(self, org_id: int, *, after: str | None = None) -> AsyncIterator[CallObject]:
+        """Every call object of one team, whether or not a row names it, by name, from after `after` on."""
+        try:
+            async for page in self._client.list(f"calls/{int(org_id)}/", offset=after, chunk_size=1000):
+                for item in page:
+                    yield CallObject(item["path"], int(item["size"]), item["last_modified"])
         except Exception as exc:  # noqa: BLE001 - wrap every storage failure; from None keeps keys out
             raise self._failure(exc) from None
 
@@ -277,6 +339,8 @@ class R2ObjectStore:
         reason, status = failure_reason(exc), None
         if isinstance(exc, self._auth_errors):
             reason = "permission_denied"
+        elif isinstance(exc, self._exists_errors):
+            reason = "conflict"
         elif isinstance(exc, self._status_errors):
             match = _HTTP_STATUS.match(str(exc))
             if match:
@@ -291,7 +355,7 @@ class R2ObjectStore:
 def build_r2(settings, *, max_body_bytes: int, timeout_s: float) -> R2ObjectStore:
     """A store on the archive's bucket and credentials. `timeout_s` bounds a whole request,
     body transfer included."""
-    from obstore.exceptions import GenericError, PermissionDeniedError, UnauthenticatedError
+    from obstore.exceptions import AlreadyExistsError, GenericError, PermissionDeniedError, UnauthenticatedError
     from obstore.store import S3Store
 
     def client(**checksum):
@@ -309,7 +373,8 @@ def build_r2(settings, *, max_body_bytes: int, timeout_s: float) -> R2ObjectStor
     # R2 answers 501 to UploadPart with x-amz-checksum-sha256. The signed x-amz-content-sha256
     # still covers every part.
     return R2ObjectStore(client(checksum_algorithm="SHA256"), max_body_bytes, multipart_client=client(),
-                         auth_errors=(PermissionDeniedError, UnauthenticatedError), status_errors=(GenericError,))
+                         auth_errors=(PermissionDeniedError, UnauthenticatedError), status_errors=(GenericError,),
+                         exists_errors=(AlreadyExistsError,))
 
 
 @asynccontextmanager

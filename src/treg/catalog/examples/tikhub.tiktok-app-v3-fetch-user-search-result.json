@@ -1,13 +1,26 @@
 {
   "code": 200,
-  "request_id": "b95e36bc-e33d-416e-b898-5475f24f0acb",
   "message": "Request successful. This request will incur a charge.",
-  "message_zh": "请求成功，本次请求将被计费。",
-  "support": "Discord: https://discord.gg/aMEAS8Xsvz",
-  "time": "2026-07-27 23:30:06",
-  "time_stamp": 1785220206,
-  "time_zone": "America/Los_Angeles",
-  "docs": "https://api.tikhub.io/#/TikTok-App-V3-API/fetch_user_search_… [116 chars]",
-  "cache_message": "This response is cached and accessible via the URL below for… [215 chars]",
-  "…": "5 more field(s) truncated"
+  "router": "/api/v1/tiktok/app/v3/fetch_user_search_result",
+  "params": {
+    "keyword": "Cat",
+    "offset": "0",
+    "count": "5"
+  },
+  "data": {
+    "cursor": 5,
+    "has_more": 1,
+    "status_code": 0,
+    "user_list": [
+      {
+        "user_info": {
+          "unique_id": "catbaby0",
+          "nickname": "CatĐángYêu❀",
+          "follower_count": 4096725,
+          "aweme_count": 1795,
+          "verification_type": 1
+        }
+      }
+    ]
+  }
 }

@@ -3,6 +3,7 @@ title: Call events - one pseudonymous event per call, to an Iceberg table outsid
 status: shipped
 sources:
   - src/treg/call_events.py
+  - src/treg/infra/tls.py
   - src/treg/application/call_events.py
   - src/treg/domain/catalog/routing/segments.py
   - src/treg/domain/catalog/routing/contracts.py
@@ -42,7 +43,10 @@ treg reads the table back.
 - **Retried, then dropped.** A transient POST failure (timeout, transport error, 429, 5xx) is
   retried with backoff (`_RETRY_DELAYS_S`); a refusal (other 4xx) is not. Once a batch exhausts its retries,
   later batches get one attempt each until one lands, so a stream outage never stalls the
-  flusher on backoffs. Shutdown drains with one attempt per batch.
+  flusher on backoffs. Shutdown drains with one attempt per batch. Batch assembly yields to the
+  event loop and keeps serialized events in the queue until the batch is ready, so shutdown can
+  interrupt it without losing events or running builders twice. Only the TLS context is shared
+  across flushes, since the HTTP client belongs to its event loop.
 - **Duplicates are possible; deduplicate on `event_id`.** A timed-out attempt may still have been
   accepted by the stream, so its retry can land the same batch twice. Every event carries a unique
   `event_id`; readers count distinct ids.
@@ -143,7 +147,8 @@ The stream has no map type; they travel as JSON objects (`json` columns):
   offset, `page` on a later page (a cursor is opaque and not recorded). A routed
   parent also carries `route_order` and `route_retry_order` (what decided its order) and, with published rules on,
   `route_rules_version` and `route_rule`, plus `route_max_hops` and `route_stop` when the rule caps
-  the walk, and `route_variant` (with `route_variant_default` when the call named none and got the
+  the walk, `route_required_fields` and `route_missing_fields` (names only) when the caller sent
+  `required_fields`, and `route_variant` (with `route_variant_default` when the call named none and got the
   default, and `route_variant_fallback` when that variant's rules did not order it) on a paid
   routed call ([route-rules.md](route-rules.md)). A sponsored call carries
   `funding` (`sponsored`) and `key_slot` (the platform key slot that served it)

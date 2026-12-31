@@ -1,0 +1,24 @@
+{
+  "platform": "jd",
+  "action": "product_detail",
+  "results": {
+    "item_id": "100465869088",
+    "title": "美的（Midea）【AI智能】调因师全自动咖啡机新品冷热双萃研磨一体机家用意式浓缩奶泡机磨豆机MA-ACCXE35",
+    "price": 3799,
+    "price_masked": true,
+    "currency": "CNY",
+    "shop_name": "Example store",
+    "category_id": "761",
+    "stock": 49,
+    "stock_state": "presale_or_booking",
+    "color": "【27年重磅新品】美的调因师XE35",
+    "weight": "11.1kg",
+    "brand": "美的（Midea）",
+    "model": "MA-ACCXE35",
+    "upc": "6936718355788",
+    "warranty": "3年质保",
+    "is_jd_express": false,
+    "variant_count": 7,
+    "platform": "jd"
+  }
+}

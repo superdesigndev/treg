@@ -12,6 +12,7 @@ from ...config import get_settings
 from ...domain import money
 from ...domain.governance import access as access_policy
 from ...infra.db import session_maker
+from ...domain.catalog.routing.plan import call_fee_micro
 from ...domain.catalog.store import Catalog, load as load_catalog, zero_price
 from . import first_free_call
 from .admission import _read_team_facts
@@ -190,7 +191,7 @@ def fewer_rows_fit(endpoint: dict, cap_micro: int) -> bool:
     usd = cost.get("usd")
     if cost.get("type") != "per_result" or not isinstance(usd, (int, float)):
         return False
-    return math.ceil(round(usd * (cost.get("per") or 1) * 1_000_000, 3)) <= cap_micro
+    return call_fee_micro(cost) + math.ceil(round(usd * (cost.get("per") or 1) * 1_000_000, 3)) <= cap_micro
 
 
 async def admit(context: CallContext, mk: MarketplaceCall) -> None:
@@ -206,11 +207,11 @@ async def admit(context: CallContext, mk: MarketplaceCall) -> None:
         raise ResolutionFailed("sponsored_not_offered", status_code=400, detail={
             "error": "sponsored_not_offered", "endpoint_id": mk.endpoint_id,
             "message": f"`{mk.endpoint_id}` has no free calls. {paid_call(mk.endpoint_id)}"})
+    named = facts.route or mk.endpoint_id
     if pool.call_max_micro is not None and mk.held_micro > pool.call_max_micro:
-        named = facts.route or mk.endpoint_id
         fewer = fewer_rows_fit(_catalog_endpoint_for(mk.endpoint_id) or {}, pool.call_max_micro)
         raise AuthorizationFailed("sponsored_over_cap", status_code=400, detail={
-            "error": "sponsored_over_cap", "endpoint_id": mk.endpoint_id,
+            "error": "sponsored_over_cap", "endpoint_id": named, "paid_retry": {"endpoint_id": named},
             "estimated_cost_usd": money.usd(mk.held_micro), "free_call_max_usd": money.usd(pool.call_max_micro),
             "message": f"This request can cost ${money.usd(mk.held_micro):g}; a free call covers up to "
                        f"${money.usd(pool.call_max_micro):g}. "
@@ -239,9 +240,13 @@ async def admit(context: CallContext, mk: MarketplaceCall) -> None:
         context.sponsorship = (ask, answer)
         return
     kind = "sponsored_unavailable" if answer.status == 503 else "sponsored_refused"
+    detail = {"error": kind, "endpoint_id": named, "message": answer.message}
+    if answer.scope is not None:
+        detail["limit_scope"] = answer.scope
+        if answer.scope in ("endpoint", "team"):
+            detail["paid_retry"] = {"endpoint_id": named}
     raise AuthorizationFailed(kind, status_code=answer.status, retry_after_s=answer.retry_after_s,
-                              sponsor_reason=answer.reason,
-                              detail={"error": kind, "endpoint_id": mk.endpoint_id, "message": answer.message})
+                              sponsor_reason=answer.reason, detail=detail)
 
 
 def _cancelling() -> bool:

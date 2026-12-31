@@ -87,6 +87,7 @@ def test_a_provider_named_with_a_task_is_a_focus_and_a_bare_name_is_not():
     assert catalog_store.provider_focus("find the work email of a person", cat) is None
     # a domain is part of a name: "you.com" is You.com, while "you" and "context" alone are words
     assert catalog_store.provider_focus("you.com web search", cat) == ({"you"}, "web search")
+    assert catalog_store.provider_focus("context.dev web search", cat) == ({"branddev"}, "web search")
     assert catalog_store.provider_focus("context of a web page", cat) is None
 
 

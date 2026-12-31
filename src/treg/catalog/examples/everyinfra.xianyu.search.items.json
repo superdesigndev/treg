@@ -1,0 +1,25 @@
+{
+  "platform": "xianyu",
+  "action": "search",
+  "count": 20,
+  "pagination": {
+    "page": 1,
+    "has_more": false,
+    "stop_reason": "depth_limit"
+  },
+  "next_page_token": null,
+  "results": [
+    {
+      "item_id": "1000000000000000000",
+      "title": "Example post",
+      "price": 3700,
+      "currency": "CNY",
+      "want_count": 3,
+      "category_id": "50025387",
+      "free_shipping": true,
+      "has_video": false,
+      "posted_at": "2026-05-10T03:04:13+00:00",
+      "platform": "xianyu"
+    }
+  ]
+}

@@ -19,3 +19,11 @@ def check_tool_name(name: str) -> str:
     if ":" in name:
         raise ValueError("a tool name cannot contain ':'")
     return name
+
+
+def check_skill_name(name: str) -> str:
+    """Skills may hold ':', except the reserved 'catalog:' access prefix."""
+    check_name(name)
+    if name.startswith("catalog:"):
+        raise ValueError("a skill name cannot start with 'catalog:'")
+    return name
