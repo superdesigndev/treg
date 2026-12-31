@@ -63,8 +63,7 @@ class Asker:
     def properties(self) -> dict[str, Any]:
         arms = self.arms
         if self.source != "mcp":
-            arms = {name: arm for name, arm in arms.items()
-                    if name not in ("mcp_get_siblings", "mcp_media_lift")}
+            arms = {name: arm for name, arm in arms.items() if not name.startswith("mcp_")}
         return {"source": self.source, "auth_kind": self.auth_kind, "team": self.team or None,
                 "mcp_caller": self.mcp_caller or None, "session": (self.session or "")[:64] or None,
                 "mcp_client": self.mcp_client, "mcp_user_agent": self.mcp_user_agent,
@@ -165,6 +164,7 @@ def get_properties(
     *, outcome: str, status_code: int | None, body: Any, started: float, cat: catalog_store.Catalog,
     raw_ep: dict | None, variant: str | None, call_template_variant: str | None = None,
     requested_limit: int | None = None, routed_providers_truncated: bool | None = None,
+    siblings_eligible: bool | None = None,
 ) -> dict[str, Any]:
     """`catalog_get_called`'s properties for one answer: `body` is what the caller was shown."""
     endpoint_id = capability = provider = kind = None
@@ -215,6 +215,7 @@ def get_properties(
         "hub_listed": hub_listed,
         "has_routed_alternative": has_routed_alternative,
         "siblings_count": len(answer.get("siblings") or []) if outcome == "ok" and body is not None else None,
+        "siblings_eligible": siblings_eligible,
         "routing_plan_count": len(plan) if isinstance(plan, list) else None,
         "routed_providers_truncated": routed_providers_truncated,
         "did_you_mean_count": len(answer.get("did_you_mean") or []) if outcome == "unknown" and body is not None else None,

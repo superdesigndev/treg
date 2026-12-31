@@ -2,6 +2,7 @@ import { recoveryTarget } from './navigation.js'
 import { storageSet, storageRemove, sessionSet, sessionRemove } from './storage.js'
 import { requestJson, withReportRetry } from '../api'
 import { LS } from './constants.js'
+import { parseToolAccess, unchosenToolAccess } from '../toolAccess'
 
 export default {
 servedOn(tier){ return ({anonymous:'public provider route (no key)',platform:'treg key',credential:'your key',tool:'your registered tool','platform-overflow':'treg overflow'})[tier]||tier; },
@@ -82,14 +83,15 @@ resetOrgCredentials(previous){
       }
       this.snipAgent=null; this.confirmAgent=null; this.agentBusy=false; this.agentErr='';
       this.agents=[]; this.observedAgents=[]; this.orgMembers=[]; this.orgMembersLoaded=false;
-      this.editAccess=null; this.promotePending=null; this.promoteHint=''; this.showAddAgent=false;
+      this.editAccess=null; this.accessMember=null; this.accessBusy=false; this.promotePending=null; this.promoteHint=''; this.showAddAgent=false; this.showInvite=false;
+      this.accessDraft=null; this.agentAccess=unchosenToolAccess([]); this.inviteAccess=parseToolAccess(null, []);  // drafts name the previous team's tools
       this.resetActivity();
     },
 switchOrg(o){ this.orgMenu=false;
       if(!this.connected(o.slug)){ this.addOrg=true; return; }
       // The previous team's balance and auto top-up settings must not be shown, or paid against,
       // while the new team's load: they arrive with loadBilling.
-      this.billing=null; this.billingNote=''; this.topupOpen=false;
+      this.billing=null; this.freeCalls=null; this.billingNote=''; this.topupOpen=false;
       if(this.sessionMode){ this.activeSlug=o.slug; storageSet('treg-active',o.slug); }
       else { this.cfg.active=o.slug; this.save(); }
       this.resetEndUsers();
@@ -113,6 +115,7 @@ async loadAll(){ const live=this.ticket('all', false); this.err=''; this.loading
           this.activeSlug=byTools[0].slug; storageSet('treg-active',this.activeSlug);
         }
         this.probeHub();   // the Hub entry follows the active team (TREG_HUB_TEAMS), so it asks once that team is settled; not awaited
+        this.loadFreeCalls();   // not awaited
         this.refreshPlatformOffers();   // a shelf on screen shows this team's daily free calls; not awaited
         // Re-mint the bearer whenever the ACTIVE org changes: the token bakes the org slug in
         // (so it works as a bare MCP Authorization bearer), and a stale one would name the old team.

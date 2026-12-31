@@ -8,8 +8,9 @@ budget in the shared store caps HOW MANY a team is asked about, whatever its cal
 hammering one endpoint 2,000 times in an hour is asked `review_budget_per_hour` times, not 100.
 Once that budget is spent, a call on an endpoint short of reviews (or new to the team) may draw
 on a second, smaller one, `review_target_budget_per_hour`.
-The feedback hint asks for nothing and stays purely sampled. A custom invitation (a configured
-campaign) comes first; its arm is fixed per team, and a control team is recorded, never asked.
+The feedback hint only suggests asking the user whether to report, and stays purely sampled. A
+custom invitation (a configured campaign) comes first; its arm is fixed per team, and a control
+team is recorded, never asked.
 """
 from __future__ import annotations
 
@@ -184,14 +185,12 @@ async def _campaign(context: CallContext, state: AnswerState) -> bool:
     return False
 
 
-def campaign_words(context: CallContext) -> tuple[int, str, bool]:
-    """(variant, text, whether it is written for the person) of the custom invitation `_campaign`
-    chose for this call."""
+def campaign_words(context: CallContext) -> tuple[int, str]:
+    """(variant, text) of the custom invitation `_campaign` chose for this call."""
     campaign_id, host, _ = context.hint_campaign
     campaign = next(c for c in get_settings().hint_campaigns if c.id == campaign_id)
-    variant, text = hints.campaign_text(campaign, host, context.input.caller.org_id, context.call_ref,
-                                        context.hint_campaign_facts)
-    return variant, text, campaign.audience == "user"
+    return hints.campaign_text(campaign, host, context.input.caller.org_id, context.call_ref,
+                               context.hint_campaign_facts)
 
 
 async def _earlier_days(campaign: HintCampaign, org_id: int, capability: str) -> tuple[int, ...]:

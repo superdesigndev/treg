@@ -10,6 +10,10 @@ sources:
   - tests/test_archive_batch.py
   - tests/test_archive_batch_postgres.py
   - src/treg/archive_bodies.py
+  - src/treg/call_frames.py
+  - tests/test_call_frames.py
+  - src/treg/domain/governance/call_object_jobs.py
+  - tests/test_call_object_jobs.py
   - src/treg/config.py
   - src/treg/infra/object_store.py
   - src/treg/alembic/versions/0032_archive_body_storage.py
@@ -155,7 +159,7 @@ bytes. For an omitted body:
 - a hit answers as for any other key;
 - `resolve_result` returns `request.body_text: null` with `request.body_omitted: {sha256,
   size_bytes}`, so the absence is never read as a request without a body;
-- arena and shadow evidence (`application/arena_insights._evidence`) leaves the call out, as it
+- shadow evidence (`application/arena_insights._evidence`) leaves the call out, as it
   does a call whose key is gone.
 
 Rows written before the limit keep their bytes and read as before.
@@ -360,7 +364,7 @@ ended, does not block, and is not listed: it keeps that copy unless it is named.
   a key another team has also paid for stays, and only this team's `ArchiveKeyOrg` marks go;
 - object bodies go before rows, and only bodies no other key's snapshot points at
   (`archive_bodies_only_under`); a failed object delete stops before any row changes;
-- a finished `IdempotentCall` on the calls keeps its money but answers a retry with 410 `erased`,
+- an `IdempotentCall` on the calls, finished or still storing its answer, keeps its money but answers a retry with 410 `erased`,
   never an empty success or the erased archive answer;
 - the team's reviews and marks on the calls, comparisons with the calls on either side, and any
   `--review`/`--mark` named go.
@@ -395,6 +399,8 @@ What the operator sees:
 - Calls that `TREG_CALLRECORD_RETENTION_DAYS` dropped, with no legacy table and no ClickHouse, are gone: they are not
   found, and the commands do not say that there were any. Nor do they when an operator's ClickHouse has them
   and only the settings are missing.
+- While a week is being dropped, which takes some minutes, both refuse with "a week of callrecord is being dropped":
+  its calls and their error evidence are out of sight but still there. Run the command again.
 - When ClickHouse is down, slow, busy or answers in part, the output has the one error "the older
   call records in ClickHouse could not be read", no fingerprint, no list of calls and exit status 1. Nothing was erased,
   no object either: run the same command again. The execute reads ClickHouse for its own plan and
@@ -668,10 +674,12 @@ answers by size and time could show a team another team's answer, or undo an era
 
 `archive_bodies` owns body preparation, object reads, the upload queue and storage observations;
 `archive.py` owns keys, snapshots, transactions, learning and pruning.
-`infra.object_store.ObjectStore` exposes put, get, head and delete. Every object name is the raw
-body's SHA-256 with no prefix, whichever form is stored ("Compressed objects" below); PUT sends a
-SHA256 checksum and GET verifies size and the full hash before returning bytes. `ArchiveSnapshot.body_storage` is `db`, `both` or `r2`; NULL is the legacy
-DB path and does not promise bytes were retained. R2-only snapshots have no `body_of`.
+`infra.object_store.ObjectStore` exposes put, get, head and delete. An archive body's name is the raw
+body's SHA-256 with no prefix, whichever form is stored ("Compressed objects" below); PUT sends a SHA256 checksum and GET verifies size and the full hash
+before returning bytes. The bucket also holds named objects, such as hosted media and call objects
+(below), whose name is not the hash of their bytes, so a read cannot verify them by name.
+`ArchiveSnapshot.body_storage` is `db`, `both` or `r2`; NULL is the legacy DB path and does not
+promise bytes were retained. R2-only snapshots have no `body_of`.
 
 | Setting (`TREG_` prefix) | Values | Default |
 |---|---|---|
@@ -679,8 +687,10 @@ DB path and does not promise bytes were retained. R2-only snapshots have no `bod
 | `ARCHIVE_BODY_READ_LOOKUP` / `_RESULT` / `_TERMINAL` | `db`, `r2-first` | `db` |
 | `ARCHIVE_BODY_COMPRESS` | `true`, `false` | `false` |
 
-Startup refuses `r2` writes unless all three reads are `r2-first`, and refuses any R2 switch
+Server startup refuses `r2` writes unless all three reads are `r2-first`, and refuses any R2 switch
 without the four `ARCHIVE_OBJECT_STORE_*` settings, before opening DB connections.
+When R2 writes are enabled, `treg-worker asynctasks settle` opens the store for terminal answers.
+If credentials are missing, it warns, continues settling holds and saves terminal answers in the database.
 `scripts/smoke_archive_r2.py` runs a real PUT/HEAD/GET outside CI against the dev bucket only.
 
 Invariants:
@@ -720,7 +730,7 @@ Per-process counters reset on restart and are not fleet totals.
 
 With `TREG_ARCHIVE_BODY_COMPRESS` on, an answer is uploaded as one gzip when that is smaller;
 answers under 256 bytes and those that do not shrink stay plain. Only hash-named objects are
-compressed, never named ones (card vectors, `treg host` files, answer copies).
+compressed, never named ones (card vectors, `treg host` files, answer copies, call objects).
 
 - **One name for both forms**: the SHA-256 of the answer itself. So equal answers still share one
   object, either form may overwrite the other, and erasure and row retention delete by the same name.
@@ -748,6 +758,40 @@ wrong bytes, but an R2-only answer is then unavailable to it.
 
 To go back, turn the setting off: new uploads are plain and stored gzips stay readable. **After step
 3, never roll back to a build from before step 1.** Objects already stored are not rewritten.
+
+## Call objects
+
+The parts of a second way to keep a call: one object per call, `calls/<org id>/<call ref>`. Nothing
+writes or reads these objects yet.
+
+- **A name is written once.** `create_call` stores only under a free name, so a call's object never
+  changes under a reader. The same bytes already there are a success (an upload that timed out may
+  have been stored); other bytes raise `conflict` and stay as they are.
+- **A team is listed by its exact prefix**, `calls/7/` and never `calls/70/`, so a team's objects
+  can be deleted without a row that names them.
+- **A frame proves whose it is.** `call_frames` packs the call's facts, request and answer into one
+  byte string and reads it back only for the org and ref it names, with both hashes checked. A body
+  left out keeps its size and hash; one never read has neither; an empty one is kept.
+- **Its limits are fixed, not settings**: a lower archive limit must not make a stored frame
+  unreadable. The store that reads frames is built with `call_frames.MAX_FRAME_BYTES`, since a frame
+  is larger than the answer in it.
+- **A frame can hold a credential** that a provider echoed on an unmarked row, as an archived body
+  can. A reader masks it, and no log or error quotes it.
+
+`callobjectpending` holds the work still to do, at most one row per call: a put with the frame's
+bytes, or a delete. `domain/governance/call_object_jobs.py` is its only writer.
+
+- **A worker holds no session during the upload or delete.** It claims rows for a lease, commits,
+  works, and then finishes, retries or parks each one. Each of these names the version it claimed
+  and does nothing when the row moved, so a slow worker cannot finish a job that is no longer its.
+- **A delete replaces a put, never the reverse.** It drops the put's bytes at once and moves the
+  version. An upload already running can still land after that delete, so a worker whose `finish`
+  returns false after an upload must check whether the call was deleted, and delete again.
+- **A delete can be promised once more** (`again_at`): object storage may still store an upload that
+  timed out, after the first delete found nothing. The row stays until a delete began after that time.
+  A later request can move the time further away, never nearer, and no delete before it ends the job.
+- **A database error on a put is replaced** (`NotQueued`): the original can quote the frame.
+- **What can never succeed is parked**, with a reason and no due time. A parked put stays readable.
 
 ## The running totals
 

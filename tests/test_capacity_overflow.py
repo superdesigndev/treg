@@ -338,7 +338,7 @@ async def test_request_error_after_send_preserves_unknown_budget_estimate(
 
 
 async def test_vendor_500_cost_reported_by_aggregator_is_counted_in_daily_spend(
-    clients: AsyncClient, overflow_on, monkeypatch,
+    clients: AsyncClient, overflow_on, monkeypatch, posthog_events,
 ):
     await _route(price_micro=3_000)
     monkeypatch.setattr(call_service, "relay", _fake_relay(402, b'{"detail":"out"}'))
@@ -354,6 +354,10 @@ async def test_vendor_500_cost_reported_by_aggregator_is_counted_in_daily_spend(
     response = await clients.get(f"/call/{EP}?aweme_id=7")
 
     assert response.status_code == 500
+    event, = await posthog_events()
+    p = event["properties"]
+    assert (p["status_code"], p["tier"], p["outcome"]) == (500, "platform-overflow", "vendor_error")
+    assert (p["result_state"], p["result_reason"], p["hit"]) == ("error", "http_error", None)
     spend = await _rows(OverflowSpend)
     assert len(spend) == 1
     assert (spend[0].calls, spend[0].cost_micro) == (1, 3_000)
@@ -1084,13 +1088,42 @@ async def test_an_overflow_attempt_is_one_event_saying_what_the_caller_got(
     assert {k: p[k] for k in props} == props
     if "served_via" in props:
         assert r.headers["X-Treg-Served-Via"] == props["served_via"]
+        result = call_service.catalog_results.classify(EP, r.status_code, r.content)
+        assert (p["result_state"], p["result_reason"], p["hit"]) == (result.state, result.reason, result.hit)
+        assert p["result_state"] != "error" and p["cache_admission"] != "error"
+        assert not p.get("failure_kind") and not p.get("error")
     else:
         assert "served_via" not in p
+        if not skip_direct:
+            assert (p["result_state"], p["result_reason"]) == ("error", "http_error")
     if skip_direct and status == 200:
         assert p["call_ref"] == r.headers["X-Treg-Call-Id"]
         await audit.drain()
         rows = [x for x in (await clients.get("/calls")).json() if x["tool_name"] == EP]
         assert {x.get("credential_tier") for x in rows} == {"platform", "platform-overflow"}, "both DB rows stay"
+
+
+async def test_served_overflow_replaces_a_direct_miss_with_the_child_hit(
+        clients, overflow_on, monkeypatch, posthog_events):
+    from treg.domain.catalog import results
+
+    await _route()
+    monkeypatch.setattr(call_service, "relay", _fake_relay(402, b'{"detail":"nope"}'))
+    monkeypatch.setattr(O, "_send", _orthogonal([OK_ANSWER], []))
+    monkeypatch.setattr(results, "has_result_rules", lambda endpoint_id: True)
+
+    def classify(endpoint_id, status, body):
+        if status == 200 and json.loads(body) == VENDOR_BODY:
+            return results.Result("found", "adapter_hit")
+        return results.Result("error", "provider_error", empty=True)
+
+    monkeypatch.setattr(results, "classify", classify)
+    r = await clients.get(f"/call/{EP}?aweme_id=7")
+    assert r.status_code == 200 and r.json() == VENDOR_BODY
+    event, = await posthog_events()
+    p = event["properties"]
+    assert (p["result_state"], p["result_reason"], p["hit"]) == ("found", "adapter_hit", True)
+    assert p["cache_admission"] == "eligible" and p["refused_by"] is None and p["outcome"] == "ok"
 
 
 # ---- the weekly verify: renewals are held to their own cap and the run to a budget -------------

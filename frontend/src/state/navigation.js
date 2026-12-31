@@ -63,7 +63,8 @@ go(v, fromPop){ this.resetConfirms(); this.mobileNav=false; this.drawerTool=null
       else if(v==='activity' || v==='orgs') this.syncTabUrl();  // e.g. '#usage' or '#billing' landed: name the tab
       if(!fromPop) window.scrollTo(0,0);
       this.startAgentOpen=false; this.orgMenu=false;
-      if(this.elements.accountMenu) this.elements.accountMenu.open=false; },
+      if(this.elements.accountMenu) this.elements.accountMenu.open=false;
+      this.elements.walletMenu?.close(); },
     routeFromPath(path){ const m=/^\/app\/(skills|tools)\/(.+)$/.exec(path||'');
       return m ? {kind:m[1]==='skills'?'skill':'tool', name:decodeURIComponent(m[2])} : null; },
 // Provider deep links (/app/marketplace/<service>) are their own route: they resolve against `providers` (already in

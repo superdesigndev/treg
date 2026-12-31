@@ -1,0 +1,9 @@
+{
+  "name": "treg-doomscroll",
+  "version": "0.1.1",
+  "openclaw": {
+    "template": "CLAW.md"
+  },
+  "description": "Use treg to turn a topic and a time window into a short cross-platform digest of new stories, watchable clips, and linked firsthand reactions.",
+  "homepage": "https://treg.to/doomscroll"
+}

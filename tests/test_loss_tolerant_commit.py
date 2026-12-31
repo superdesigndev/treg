@@ -1,7 +1,7 @@
 """Commits that do not wait for the WAL flush (`infra.db.commit_loss_tolerant`).
 
 Only transactions whose every row a primary crash may lose use it: audit, the archive's cache
-recordings, demand touches and running totals, and the arena observations. A metered call runs
+recordings, demand touches and running totals. A metered call runs
 reserve and settle around those writes; this pins that none of the money or idempotency rows ever
 rides a commit that does not wait.
 """
@@ -17,7 +17,6 @@ from sqlalchemy.orm import Session
 from sqlalchemy.sql.dml import UpdateBase
 
 from treg import archive, audit
-from treg.application import arena_insights
 from treg.config import get_settings
 from treg.domain.catalog import store as catalog_store
 from treg.infra import db as infra_db
@@ -32,11 +31,10 @@ SRC = pathlib.Path(__file__).resolve().parents[1] / "src" / "treg"
 LOSS_TOLERANT_TABLES = {
     "callrecord", "runrecord", "searchlog", "searchmiss", "endpointstatdirty",
     "archivekey", "archivesnapshot", "archiveendpointstat",
-    "arenaobservation", "arenaobservationday", "arenainsightstate",
 }
 
 # The modules allowed to call the helper.
-CALLERS = {"audit.py", "archive.py", "application/arena_insights.py"}
+CALLERS = {"audit.py", "archive.py"}
 
 EP = "tikhub.tiktok.video.comments"
 
@@ -96,7 +94,7 @@ def written(monkeypatch):
         commits.append(set(session.sync_session.info.get("written", ())))
         await real(session)
 
-    for module in (infra_db, audit, arena_insights):
+    for module in (infra_db, audit):
         monkeypatch.setattr(module, "commit_loss_tolerant", spy)
     yield commits
     for name, fn in hooks:
@@ -142,11 +140,6 @@ async def test_a_recording_that_is_not_a_callers_answer_commits_durably(clients,
         snapshot = (await s.execute(select(ArchiveSnapshot))).scalars().one()
     assert snapshot.origin == origin
     assert not any("archivesnapshot" in tables for tables in written)
-
-
-async def test_arena_observations_commit_without_waiting(clients, written):
-    await arena_insights.collect_batch(session_maker)
-    assert written and all(tables <= LOSS_TOLERANT_TABLES for tables in written)
 
 
 @pytest.mark.skipif(infra_db._is_sqlite, reason="synchronous_commit is a PostgreSQL setting")

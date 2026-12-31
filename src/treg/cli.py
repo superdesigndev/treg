@@ -109,6 +109,12 @@ def _save_config(cfg: dict) -> None:
     if "_org_once" in cfg:
         kept = cfg.pop("_org_once")
         cfg = {**cfg, **kept}
+    # The binary CLI shares this file: keep the settings only it knows.
+    try:
+        saved = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
+        cfg = {**{k: v for k, v in saved.items() if k not in ("orgs", "admin_token")}, **cfg}
+    except (OSError, ValueError, AttributeError):
+        pass
     CONFIG_PATH.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     # Write-then-rename so an interrupted save (kill / full disk) can't leave a truncated,
     # unparseable config that bricks every subsequent command.
@@ -303,7 +309,7 @@ def _registry_url(cfg: dict) -> str:
 def _client(cfg: dict, *, auth: bool = True) -> httpx.Client:
     headers = {"ngrok-skip-browser-warning": "1", "X-Treg-Client": _detect_runtime(),
                "X-Treg-Client-Version": cli_version(), "X-Treg-Key-Protocol": "1"}
-    if cli_analytics.enabled():
+    if cli_analytics.enabled(CONFIG_PATH):
         session = cli_session.current(CONFIG_PATH)
         headers |= {"X-Treg-Session": session.id, "X-Treg-Agent": session.agent}
     # TREG_TOKEN (+ optional TREG_ORG) beats the config file: per-PROCESS identity, so each coding
@@ -492,9 +498,9 @@ def _show_hint_line(resp: httpx.Response) -> None:
               '<useful|partly|not_useful|not_sure> [--reason "..."]; '
               'omit private data, then keep going with the task.', file=sys.stderr)
     elif kind == "feedback":
-        print('treg: anything confusing or wrong about this call, even if it worked? '
-              'treg feedback submit <quality|pricing|friction|other> "what you saw" '
-              f'--call-id {call_id}; omit private data, then keep going with the task.',
+        print('treg: if treg got in the way on this call, ask the user at the end of the task '
+              'whether to report it; only if they agree: treg feedback submit '
+              f'<quality|pricing|friction|other> "what you saw" --call-id {call_id}; omit private data.',
               file=sys.stderr)
 
 
@@ -5527,8 +5533,8 @@ def cmd_review(args, cfg) -> None:
     if not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", call_id):
         _feedback_error("invalid_call_id", "Use the call ID from the catalog call response.")
     reason = args.reason.strip() if args.reason is not None else None
-    if reason is not None and not 1 <= len(reason) <= 200:
-        _feedback_error("invalid_reason", "Reason must contain 1-200 characters after trimming. Omit private data.")
+    if reason == "":
+        _feedback_error("invalid_reason", "Reason cannot be blank. Omit private data.")
     body = {"call_id": call_id, "usefulness": args.usefulness}
     if reason is not None:
         body["reason"] = reason
@@ -6906,7 +6912,7 @@ def build_parser() -> argparse.ArgumentParser:
                 'treg review CALL_ID useful --reason "Helped answer the question."')
     review.add_argument("call_id", help="the call ID from a catalog call response")
     review.add_argument("usefulness", choices=REVIEW_USEFULNESS, help="how the result helped your task")
-    review.add_argument("--reason", help="optional sanitized reason, 1-200 characters")
+    review.add_argument("--reason", help="optional sanitized reason, shortened to at most 200 characters")
     review.set_defaults(fn=cmd_review)
 
     ho = mk(sub, "host", "Host a reference file (image / audio / video) at a public URL that a vendor can fetch: "

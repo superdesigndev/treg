@@ -19,7 +19,6 @@ from sqlalchemy import func, select, text
 from treg import audit, worker
 from treg.application import call_record_partitions as partitions
 from treg.application import evidence_retention, key_spend_rollup
-from treg.config import get_settings
 from treg.domain.governance.teams import cascade_delete_org
 from treg.infra import db
 from treg.models import ApiKeySpendDay, CallRecord, LedgerEntry, Membership, User
@@ -426,6 +425,9 @@ async def test_a_recount_under_way_when_the_table_is_swapped_keeps_the_keys(befo
                                    path="/", status_code=200, call_ref=f"c{age}", api_key_id=7, created_at=at))
             session.add(LedgerEntry(id=f"e{age}", org_id=before_swap, kind="settle", amount_micro=-5,
                                     call_id=f"c{age}", endpoint_id="exa.search", created_at=at))
+        # A charge with no call: what makes this team one the recount recounts.
+        session.add(LedgerEntry(id="keyless", org_id=before_swap, kind="settle", amount_micro=-2,
+                                endpoint_id="exa.search", created_at=today - timedelta(days=1, hours=-9)))
         await session.commit()
     await partitions.ensure([(today - timedelta(days=age)).date() for age in range(4)], parent=partitions.STAGED)
 
@@ -435,6 +437,7 @@ async def test_a_recount_under_way_when_the_table_is_swapped_keeps_the_keys(befo
                     for row in (await session.execute(select(ApiKeySpendDay))).scalars()}
     await key_spend_rollup.refresh(db.session_maker, now=today + timedelta(minutes=1))     # folded, not recounted
     right = {(f"{today - timedelta(days=age):%Y-%m-%d}", 7): 5 for age in (1, 2, 3)}
+    right[(f"{today - timedelta(days=1):%Y-%m-%d}", key_spend_rollup.NOT_ATTRIBUTED)] = 2
     assert await spend() == right
     real, swapped = key_spend_rollup._recount_team, []
 
@@ -450,23 +453,11 @@ async def test_a_recount_under_way_when_the_table_is_swapped_keeps_the_keys(befo
     assert await spend() == right
 
 
-async def test_retention_is_refused_on_the_partitioned_table(before_swap, monkeypatch):
-    monkeypatch.setattr(get_settings(), "callrecord_retention_days", 14)
-    assert (await partitions.maintain())["dropped"] == []       # a plain table has nothing to drop
-    await _trade_names()
-    async with db.session_maker() as session:
-        assert await partitions.whole_from(session) is None                    # no call was left out
-    with pytest.raises(RuntimeError, match="TREG_CALLRECORD_RETENTION_DAYS must stay 0"):
-        await partitions.maintain()
-    async with db.session_maker() as session:                                  # the coming weeks are there all the same
-        assert len(await partitions._week_tables(session)) == partitions.WEEKS_AHEAD + 1
-
-
 async def test_without_partitions_every_step_is_a_no_op():
     """SQLite, and a PostgreSQL database built from the models (as the other tests use)."""
     await db.reset_db()
-    assert await partitions.maintain() == {"created": [], "dropped": [], "analyzed": False}
-    assert await partitions.drop_expired(1) == []
+    assert await partitions.maintain() == {"created": [], "dropped": None, "kept": None, "analyzed": False}
+    assert await partitions.drop_expired(1) == (None, None)
     assert (await partitions.backfill(30))["copied"] == 0
     async with db.session_maker() as session:
         session.add(CallRecord(user_email="a@example.test", tool_name="echo", method="GET",

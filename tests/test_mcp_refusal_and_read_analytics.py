@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import json
 from types import SimpleNamespace
+from unittest.mock import AsyncMock, Mock
 
 import httpx
 import pytest
@@ -16,6 +18,7 @@ from test_archive import _large_call, platform_on as platform_on, shadow as shad
 from test_mcp_directory import _call_tool, _rpc, paired_mcp_session
 
 from treg import analytics, audit, mcp
+from treg.application import call_history, old_calls
 from treg.application.call_history import RESULT_PAGE_MAX_CHARS
 from treg.application.caller_keys import caller_key
 from treg.config import get_settings
@@ -63,7 +66,7 @@ def _assert_event(captured, token, *, source="mcp", auth_kind="token", slug=None
     assert p["auth_kind"] == auth_kind
     assert captured["distinct_id"] == (caller_key(token) or "anonymous")
     assert p["mcp_caller"] == mcp._mcp_caller_id(token)
-    assert p.get("$groups") == ({"team": slug} if slug else None)
+    assert "$groups" not in p and p.get("team") == slug
     assert p["mcp_user_agent"] == user_agent
     assert p["mcp_client"] == client
     if duration:
@@ -514,6 +517,17 @@ async def test_media_preflight_and_sdk_validation(clients, posthog_events):
     assert PRIVATE_ID not in json.dumps(events)
 
 
+async def test_capture_mcp_event_prefers_resolved_team_and_omits_groups(posthog_events):
+    token = session.make_identity(1, org="pinned")
+    for slug in ("resolved", "", None):
+        mcp._capture_mcp_event(HINT, token, {}, team_slug=slug)
+    mcp._capture_mcp_event(HINT, "", {})
+    events = [e["properties"] for e in await posthog_events(HINT)]
+    assert [p.get("team") for p in events] == ["resolved", "pinned", "pinned", None]
+    assert "team" not in events[-1]
+    assert all("$groups" not in p and p["$geoip_disable"] and not p["$process_person_profile"] for p in events)
+
+
 async def test_disabled_capture_does_not_inspect_auth_or_catalog(monkeypatch):
     monkeypatch.setattr(get_settings(), "posthog_key", "")
 
@@ -553,7 +567,7 @@ async def test_tool_usage_success_and_missing_token(clients, posthog_events, too
     assert {k: p[k] for k in extra} == extra
     q = _assert_event(refused, "", auth_kind="anonymous")
     assert q["tool"] == tool and q["outcome"] == "missing_token"
-    common = {"$lib", "$process_person_profile", "$geoip_disable", "$groups", "archive_config", "build",
+    common = {"$lib", "$process_person_profile", "$geoip_disable", "team", "archive_config", "build",
               "source", "mcp_caller", "auth_kind", "mcp_client", "mcp_user_agent", "tool", "outcome", "duration_ms"}
     assert (p.keys() | q.keys()) == common | extra.keys()
     for private in (token, "caller-value", "private-filter", "private-call", "private.endpoint"):
@@ -588,7 +602,8 @@ async def test_alias_balance_usage(clients, posthog_events):
     assert set(out) == {"team", "team_name", "identity", "balance_micro", "balance_usd", "holds_micro"}
     event, = await posthog_events("mcp_balance_called")
     p = _assert_event(event, token, auth_kind="identity", slug=out["team"])
-    assert p["outcome"] == "ok" and not p.keys() & out.keys()
+    assert p["outcome"] == "ok" and p.keys() & out.keys() == {"team"}
+    assert p["team"] == out["team"]
     assert "failure_kind" not in p and "http_status" not in p
 
 
@@ -684,12 +699,61 @@ async def test_parameter_recovery_matches_the_call_and_shown_hint(
     if ep.get("kind") != "routed":
         called, = await posthog_events()
         assert p["call_ref"] == called["properties"]["call_ref"]
-    assert (p["endpoint_id"], p["provider"], p["capability"]) == (endpoint, ep["provider"], ep.get("capability"))
+    assert (p["endpoint_id"], p["provider"], p["capability"]) == (ep["id"], ep["provider"], ep.get("capability"))
     assert p["error_code"] == ("method_mismatch" if rule == "method_mismatch" else "catalog_parameter_invalid")
     assert p["rule"] == rule and p["slot_kind"] == slot
     assert p["has_call_template"] is template and p["has_reason"] is reason
     for private in ("private-value", "private-field", "example.org", "poll_only", "maxLinks", "Nothing was charged", token):
         assert private not in json.dumps(captured)
+
+
+@pytest.mark.parametrize("detail,rule,slot,template", [
+    ({"error": "identity_incomplete", "variants": [["private-field"]]}, "identity_incomplete", "body", True),
+    ({"error": "invalid_identity", "invalid": [{"field": "q", "type": "text", "value": "private-input"}]},
+     "invalid_identity", "body", True),
+    ({"error": "no_route_candidate", "identity_variant": ["private-field"], "dropped": []},
+     "no_route_candidate", "body", False),
+    ({"error": "route_cursor_invalid"}, "cursor", "body", False),
+    ({"error": "route_paging_unsupported", "fields": ["offset"]}, "unsupported", "body", False),
+    ({"error": "route_verify_unsupported"}, "unsupported", "headers", False),
+    ({"error": "route_sponsored_unsupported"}, "unsupported", "headers", False),
+    ({"error": "catalog_parameter_invalid", "constraint": {"parameter": "body.limit", "rule": "range"}},
+     "range", "body", True),
+])
+async def test_routed_422_recovery_event(clients, monkeypatch, posthog_events, detail, rule, slot, template):
+    headers = {"X-Treg-Error": "1", "X-Treg-Call-Id": CALL_ID, "X-Treg-Error-Code": "catalog_parameter_invalid"}
+    body = {"detail": {**detail, "message": "private-message"}}
+    stub_mcp_calls(monkeypatch, lambda _: httpx.Response(422, json=body, headers=headers))
+    out = await mcp.call("treg.people.search", ctx=_context(clients.headers["X-Treg-Token"]))
+    assert out["hint"] and out["body"] == body and ("call_template" in out) is template
+    captured, = await posthog_events(RECOVERY)
+    p = captured["properties"]
+    assert p["error_code"] == detail["error"] and p["call_ref"] == CALL_ID
+    assert p["rule"] == rule and p["slot_kind"] == slot
+    assert p["has_call_template"] is template and p["has_reason"] is True
+    assert "private-" not in json.dumps(captured)
+
+
+async def test_routed_422_recovery_requires_fresh_unhandled_treg_refusal(clients, monkeypatch, posthog_events):
+    endpoint = "treg.people.search"
+    ctx = _context(clients.headers["X-Treg-Token"])
+    error = {"X-Treg-Error": "1"}
+    detail = {"error": "identity_incomplete", "variants": [["q"]]}
+    for target, status, refusal, headers, hint in (
+        (endpoint, 422, detail, {}, None),
+        (endpoint, 422, detail, {**error, "X-Treg-Idempotent-Replay": "true"}, "stored answer"),
+        (endpoint, 422, detail, {**error, "X-Treg-Review-Pending-Text": "prior hint"}, "prior hint"),
+        (WRITE_ID, 422, {"error": "catalog_parameter_invalid", "parameter": "body.q"}, error, None),
+        (endpoint, 503, {"error": "no_route_candidate"}, error, None),
+        (endpoint, 422, {"error": "private-code"}, error, None),
+        (endpoint, 422, [{"msg": "validation error"}], error, None),
+    ):
+        response = httpx.Response(status, json={"detail": refusal}, headers=headers)
+        stub_mcp_calls(monkeypatch, lambda _, response=response: response)
+        out = await mcp.call(target, ctx=ctx)
+        assert out["body"]["detail"] == refusal and "call_template" not in out
+        assert hint in out["hint"] if hint else "hint" not in out
+    assert await posthog_events(RECOVERY) == []
 
 
 async def test_recovery_omits_free_text_and_unrecognized_rules(clients, monkeypatch, posthog_events):
@@ -794,16 +858,9 @@ async def test_hint_rendering(clients, monkeypatch, posthog_events, kind, drop, 
             assert "hint" not in result
 
 
-async def test_words_for_the_person_arrive_as_a_user_notice(clients, monkeypatch, posthog_events):
-    token = clients.headers["X-Treg-Token"]
-    stub_mcp_calls(monkeypatch, lambda _: httpx.Response(200, json={"ok": True}, headers={
-        "X-Treg-Hint": "custom", "X-Treg-Hint-Text": "Your team did this before.",
-        "X-Treg-Hint-Audience": "user", "X-Treg-Call-Id": CALL_ID}))
-    async with paired_mcp_session() as client:
-        out = await _call_tool(client, "call", {"endpoint_id": READ_ID}, token, {"User-Agent": UA}, path="/mcp/")
-    assert out["user_notice"] == "Your team did this before." and "hint" not in out
-    event, = await posthog_events(HINT)
-    assert (event["properties"]["kind"], event["properties"]["rendered"]) == ("custom", True)
+def _assert_result_state(p, *, failure=None, status=None, stored=None, routed=None, reason=None):
+    assert p["failure_kind"] == failure and p["http_status"] == status
+    assert p["stored"] is stored and p["routed"] is routed and p["unavailable_reason"] == reason
 
 
 async def test_call_result_list_and_page_outcomes(clients, shadow, posthog_events, monkeypatch):
@@ -847,32 +904,98 @@ async def test_call_result_list_and_page_outcomes(clients, shadow, posthog_event
             event_token, kind, slug = "", "anonymous", None
         p = _assert_event(captured, event_token, auth_kind=kind, slug=slug)
         assert tuple(p[key] for key in ("mode", "outcome", "paged", "has_more", "max_chars")) == expected
+        if p["mode"] == "read" and p["outcome"] == "ok":
+            _assert_result_state(p, stored=True, routed=False)
+        else:
+            _assert_result_state(p, failure="dead_key" if p["outcome"] == "org_error" else None)
         assert p["call_id"] == (call_id if i in (1, 2) else None)
+        assert p["call_ref"] == p["call_id"]
+        assert not p["has_download"] and p["files"] == 0 and p["file_indexes"] == p["file_classes"] == []
         assert "caller-value" not in json.dumps(p) and "missing-call" not in json.dumps(p)
 
 
-@pytest.mark.parametrize(("args", "raises"), [
-    ({}, True),
-    ({"call_id": "call-id"}, False),
+@pytest.mark.parametrize(("tier", "note", "reason"), [
+    ("routed", "The response is the served child call's raw provider answer.", None),
+    ("routed", "No provider answer was linked to this routed call and no child calls are on file.", "not_linked"),
+    ("routed", "not stored: the routed call was a miss and returned no linked provider answer", "routed_miss"),
+    ("routed", call_history._pending_note("private-ref"), "pending"),
+    ("platform", "hash-only: the provider's licence or the size cap did not allow keeping the bytes", "hash_only"),
 ])
-async def test_read_errors_keep_existing_results(clients, monkeypatch, posthog_events, args, raises):
+async def test_call_result_storage_state_keeps_notes_private(clients, monkeypatch, posthog_events, tier, note, reason):
+    token = clients.headers["X-Treg-Token"]
+    body = {"call_ref": "matched", "stored": reason is None, "credential_tier": tier, "note": note}
+    monkeypatch.setattr(mcp, "_call_history", AsyncMock(return_value=(200, body)))
+    out = await mcp.call_result(_context(token), call_id="lookup")
+    assert out["result"] == body and "unavailable_reason" not in out["result"]
+    captured, = await posthog_events(RESULT)
+    p = captured["properties"]
+    assert p["outcome"] == "ok" and p["call_id"] == "matched"
+    _assert_result_state(p, stored=reason is None, routed=tier == "routed", reason=reason)
+    assert note not in json.dumps(p) and "private-ref" not in json.dumps(p)
+
+
+async def test_call_result_member_refusal(clients, monkeypatch, posthog_events):
+    monkeypatch.setattr(mcp, "_member", AsyncMock(side_effect=HTTPException(403, "private-detail")))
+    out = await mcp.call_result(_context(clients.headers["X-Treg-Token"]), call_id="lookup")
+    assert out == {"error": "could not read the call", "detail": "private-detail"}
+    captured, = await posthog_events(RESULT)
+    assert captured["properties"]["outcome"] == "error" and "private-detail" not in json.dumps(captured)
+    _assert_result_state(captured["properties"], failure="member_forbidden", status=403)
+
+
+@pytest.mark.parametrize(("reason", "failure"), [
+    ("busy", "report_busy"),
+    ("timeout", "report_timeout"),
+    ("conflict", "report_conflict"),
+    ("private-detail", "history_failed"),
+])
+async def test_call_result_report_busy(clients, monkeypatch, posthog_events, reason, failure):
+    monkeypatch.setattr(call_history, "recent", AsyncMock(side_effect=db.ReportBusy(reason)))
+    out = await mcp.call_result(_context(clients.headers["X-Treg-Token"]))
+    assert out["detail"]["report_busy"] == reason
+    captured, = await posthog_events(RESULT)
+    assert captured["properties"]["outcome"] == "error" and "private-detail" not in json.dumps(captured)
+    _assert_result_state(captured["properties"], failure=failure, status=429)
+
+
+async def test_read_errors_keep_existing_results(clients, monkeypatch, posthog_events):
     team = await _team(clients)
     token = clients.headers["X-Treg-Token"]
-
-    async def read(grant, slug, call_id, **page):
-        if raises:
-            raise ConnectionError("caller-value")
-        return 503, {"detail": "caller-value"}
-
-    monkeypatch.setattr(mcp, "_call_history", read)
-    if raises:
-        with pytest.raises(ConnectionError):
-            await mcp.call_result(_context(token), **args)
-    else:
-        out = await mcp.call_result(_context(token), **args)
-        assert "caller-value" in json.dumps(out)
+    monkeypatch.setattr(mcp, "_call_history", AsyncMock(return_value=(503, {"detail": "caller-value"})))
+    out = await mcp.call_result(_context(token), call_id="call-id")
+    assert out == {"error": "could not read the call", "detail": {"detail": "caller-value"}}
     captured, = await posthog_events(RESULT)
     p = _assert_event(captured, token, auth_kind="identity", slug=team["slug"])
+    _assert_result_state(p, failure="history_failed", status=503)
+    assert p["call_id"] is None and p["outcome"] == "error" and "caller-value" not in json.dumps(p)
+
+
+@pytest.mark.parametrize(("exc", "failure", "error", "component"), [
+    (old_calls.OldCallsUnavailable(), "old_calls_unavailable", "old_calls_unavailable", None),
+    (db.PoolTimeoutError(), "db_pool", "treg_saturated", "db_pool"),
+    (asyncio.CancelledError(), "cancelled", None, None),
+    (ConnectionError("caller-value"), "unexpected_exception", None, "mcp_tool"),
+])
+async def test_call_result_exceptions(clients, monkeypatch, posthog_events, exc, failure, error, component):
+    team = await _team(clients)
+    token = clients.headers["X-Treg-Token"]
+    fault = Mock()
+    monkeypatch.setattr(analytics, "capture_fault", fault)
+    monkeypatch.setattr(mcp, "_call_history", AsyncMock(side_effect=exc))
+    if error is None:
+        with pytest.raises(type(exc)) as caught:
+            await mcp.call_result(_context(token))
+        assert caught.value is exc
+    else:
+        out = await mcp.call_result(_context(token))
+        assert out.is_error and out.structured_content["error"] == error and out.structured_content["status"] == 503
+    if component is None:
+        fault.assert_not_called()
+    else:
+        fault.assert_called_once_with(exc, component=component)
+    captured, = await posthog_events(RESULT)
+    p = _assert_event(captured, token, auth_kind="identity", slug=team["slug"])
+    _assert_result_state(p, failure=failure, status=503 if error else None)
     assert p["call_id"] is None
     assert p["outcome"] == "error" and "caller-value" not in json.dumps(p)
 
@@ -954,7 +1077,7 @@ async def test_enabled_analytics_adds_no_queries_or_internal_requests(clients, m
     assert unknown["properties"]["variant"] == "free" and "caller-value" not in json.dumps(unknown)
     _assert_refusal(media["properties"], "unknown_argument", "call_media")
     for item in await posthog_events(RESULT):
-        assert item["properties"]["$groups"] == {"team": team["slug"]}
+        assert item["properties"]["team"] == team["slug"] and "$groups" not in item["properties"]
 
 
 async def test_balance_sampling_samples_only_ok_and_keeps_errors(clients, monkeypatch, posthog_events):

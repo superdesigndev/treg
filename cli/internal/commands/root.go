@@ -27,6 +27,7 @@ func Root(env *Env) *cobra.Command {
 		SilenceUsage:  true,
 		Args:          cobra.NoArgs,
 		PersistentPreRunE: func(cmd *cobra.Command, _ []string) error {
+			env.skillNotice(cmd.CommandPath())
 			return env.useOrgOnce(cmd)
 		},
 		RunE: func(*cobra.Command, []string) error {
@@ -59,6 +60,7 @@ func Root(env *Env) *cobra.Command {
 		toolCmd(env),
 		secretCmd(env),
 		connectionsCmd(env),
+		dmCmd(env),
 		oauthCmd(env),
 		resourcesCmd(env),
 		auditCmd(env),
@@ -68,6 +70,7 @@ func Root(env *Env) *cobra.Command {
 		feedbackCmd(env),
 		skillCmd(env),
 		mcpCmd(env),
+		mcpHeadersCmd(env),
 		hostCmd(env),
 		usageCmd(env),
 		topupCmd(env),

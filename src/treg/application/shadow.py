@@ -1,7 +1,7 @@
 """The shadow provider run: ask a candidate the same question a served call asked, after the fact,
 and record how the two answers compare (`domain.catalog.shadow` holds the rules).
 
-It reads the audit table and the archive the way the arena collector does, so it is never on a
+It reads the audit table and the archive from the worker, so it is never on a
 customer's request path and never touches a team's balance: the candidate is called with its own
 key, from the worker, and its answer is compared and dropped. Only yes/no comparisons, counts,
 timings and a salted subject hash are stored. Off unless `shadow_provider` is set.

@@ -28,12 +28,16 @@ export default {
       // their first render already has the shelves; read it once and fall back to the request.
       const inline=document.getElementById('catalog-platforms');
       if(inline){ inline.remove();
-        try{ const d=JSON.parse(inline.textContent); this.plats.list=d.platforms||[]; this.plats.providers=d.providers||{}; this.plats.loaded=this.plats.settled=true; return; }
+        try{ this.readPlatforms(JSON.parse(inline.textContent)); this.plats.settled=true; return; }
         catch(e){} }
       this.plats.loading=true;
-      try{ const d=await this.api('/catalog/platforms'); this.plats.list=(d&&d.platforms)||[]; this.plats.providers=(d&&d.providers)||{}; this.plats.loaded=true; }
+      try{ this.readPlatforms(await this.api('/catalog/platforms')||{}); }
       catch(e){ this.plats.list=[]; }
       finally{ this.plats.loading=false; this.plats.settled=true; } },
+readPlatforms(d){ this.plats.list=d.platforms||[]; this.plats.providers=d.providers||{};
+      // How many tools `catalog:<provider>` and `catalog:all` grant now, for the access picker.
+      this.plats.providerCounts=d.provider_counts||{}; this.plats.totalEndpoints=d.total_endpoints||0;
+      this.plats.loaded=true; },
 // Platform pages are hash routes (/app#platform/<slug>): unlike /app/marketplace/<service> there
     // is no server route to serve the SPA on a hard reload of a /app/platforms/<slug> path.
     platformFromHash(){ const m=/^#platform\/([^/]+)/.exec(location.hash||''); return m?decodeURIComponent(m[1]):null; },

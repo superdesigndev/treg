@@ -1,5 +1,5 @@
 {
- "version": 30,
+ "version": 31,
  "providers": [
   {
    "provider": "Google Ads",
@@ -666,6 +666,17 @@
    }
   },
   {
+   "provider": "EveryInfra",
+   "tokens": [
+    "EVERYINFRA"
+   ],
+   "base_url": "https://api.everyinfra.com",
+   "auth": {
+    "shape": "bearer"
+   },
+   "probe": "api/v1/account"
+  },
+  {
    "provider": "Virlo",
    "tokens": [
     "VIRLOAI",
@@ -676,6 +687,18 @@
     "shape": "bearer"
    },
    "probe": "account/balance"
+  },
+  {
+   "provider": "Unlimited Scrapers",
+   "tokens": [
+    "UNLIMITEDSCRAPERS"
+   ],
+   "base_url": "https://api.unlimitedscrapers.com/v1",
+   "auth": {
+    "shape": "api_key_header",
+    "header": "x-api-key"
+   },
+   "probe": "usage?days=1"
   },
   {
    "provider": "Taste Labs",

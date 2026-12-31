@@ -19,7 +19,9 @@ UNMEASURED_HIT_PRIOR = 0.5
 
 
 def used_keys(adapter: Adapter) -> set[str]:
-    return set(adapter.in_map) | {n for e in (adapter.in_expr or {}).values() for n in re.findall(r"[A-Za-z_]\w*", e)}
+    # A quoted text is the provider's own field name ('location.country'), never a key.
+    return set(adapter.in_map) | {n for e in (adapter.in_expr or {}).values()
+                                  for n in re.findall(r"[A-Za-z_]\w*", re.sub(r"'[^']*'", "", e))}
 
 
 def ignored_filters(adapter: Adapter, contract: Contract, identity: dict[str, Any],
@@ -43,15 +45,19 @@ def ignored_filters(adapter: Adapter, contract: Contract, identity: dict[str, An
 
     A key the adapter declares soft (`Adapter.soft`) reaches the provider only as a hint, so its rows
     need not match it: it counts as not applied, a scoping key the caller sent included. `soft=False`
-    leaves those keys out: what ranking reads, so a declaration discloses without reordering."""
+    leaves those keys out: what ranking reads, so a declaration discloses without reordering. It also
+    leaves out a filter sent with the contract's own default (`language: en`): the request is the one
+    that omitting it builds, so it ranks the same, while the answer and strict filters still name it."""
     # An `always` row filter is applied to the answer's rows, whatever the provider takes.
     used = used_keys(adapter) | {f.key for f in contract.row_filters if f.always}
     # A filter written into a stand-in's text (`q` "… in Germany") reaches the provider there.
     for k in _stand_in_sent(adapter, identity):
         used |= _carried(contract, k, identity)
+    ranking = not soft
     soft = set(getattr(adapter, "soft", None) or ()) if soft else set()
     keys = (*(contract.filters or ()), *(k for k in contract.scoping if k in soft))
     return tuple(k for k in dict.fromkeys(keys) if k != "limit"
+                 and not (ranking and identity.get(k) == (contract.filters.get(k) or {}).get("default"))
                  and identity.get(k) not in (None, "") and (given is None or k in given)
                  and (k not in used or k in soft or _unmappable(adapter, k, identity)))
 
@@ -68,9 +74,9 @@ def _unmappable(adapter: Adapter, key: str, identity: dict[str, Any]) -> bool:
             if e[:m.start()].count("'") % 2:  # a string literal ('country' as a field name), not the key
                 continue
             start, end, depth = m.start(), m.end(), 0
-            while (call := re.search(r"\w+\($", e[:start])) is not None:
+            while e[end + depth:end + depth + 1] == ")" and (call := re.search(r"\w+\($", e[:start])) is not None:
                 start, depth = call.start(), depth + 1
-            if depth == 0 or e[end:end + depth] != ")" * depth:
+            if depth == 0:
                 return False  # sent as given somewhere (`obj('x', key)`, `choose(key, …)`)
             chains.append(e[start:end + depth])
     if not chains:

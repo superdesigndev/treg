@@ -40,7 +40,7 @@ from datetime import datetime
 from enum import StrEnum
 from importlib.metadata import entry_points
 from types import MappingProxyType
-from typing import TYPE_CHECKING, Protocol
+from typing import TYPE_CHECKING, Literal, Protocol, TypeVar
 
 from . import analytics
 from .infra import kv
@@ -58,6 +58,7 @@ SPONSOR_BALANCE_BUDGET_S = 0.1
 SPONSOR_BALANCE_SLOW_S = 0.05
 SPONSOR_BALANCE_REST_S = 5.0
 _clock = time.monotonic
+_T = TypeVar("_T")
 SPONSOR_REFUSAL_STATUSES = frozenset({400, 403, 429, 503})
 _FAILED_LOG_EVERY_S = 10.0
 
@@ -219,11 +220,13 @@ class SponsorRefusal:
     """No sponsored call. `status` is 400 (the endpoint is not sponsored), 403 (this team cannot get
     a sponsored call until something it can change, such as a payment, lifts it; never retried), 429
     (a limit that resets) or 503 (unavailable for now). `message` reaches the caller as written, and
-    `retry_after_s` becomes `Retry-After`. `reason` is a machine label for internal telemetry only."""
+    `retry_after_s` becomes `Retry-After`. `reason` is a machine label for internal telemetry only.
+    A 429 may name a public `scope`. Only `team` rules out every other sponsored candidate."""
     status: int
     message: str
     retry_after_s: int | None = None
     reason: str | None = None
+    scope: Literal["concurrency", "endpoint", "team"] | None = None
 
 
 class SponsorOutcome(StrEnum):
@@ -252,6 +255,7 @@ CallAdmissionHandler = Callable[[CallAdmissionContext], Awaitable[CallDecision]]
 SponsorAdmissionHandler = Callable[[CallAdmissionContext], Awaitable[SponsorGrant | SponsorRefusal]]
 SponsorFinishHandler = Callable[..., Awaitable[None]]  # (ctx, grant, outcome) or (..., cost_micro=...)
 SponsorBalanceHandler = Callable[[SponsorBalanceContext], Awaitable[Mapping[str, PoolBalance]]]
+SponsorTotalHandler = Callable[[SponsorBalanceContext], Awaitable[PoolBalance | None]]
 _NO_BALANCE: Mapping[str, PoolBalance] = MappingProxyType({})
 
 
@@ -264,6 +268,7 @@ class _Sponsor:
     finish: SponsorFinishHandler
     balance: SponsorBalanceHandler
     finish_takes_cost: bool = False
+    total: SponsorTotalHandler | None = None
 
 
 def _takes_cost(handler: SponsorFinishHandler) -> bool:
@@ -392,11 +397,12 @@ class PolicyRegistry:
         self._call_admission = handler
 
     def on_sponsor(self, *, pools: Iterable[SponsorPool], admission: SponsorAdmissionHandler,
-                   finish: SponsorFinishHandler, balance: SponsorBalanceHandler) -> None:
+                   finish: SponsorFinishHandler, balance: SponsorBalanceHandler,
+                   total: SponsorTotalHandler | None = None) -> None:
         """Offer sponsored calls on the endpoints and routes of `pools`. An endpoint or route is in at
         most one pool for every team, and in source pools whose sources do not overlap; a team's own
         source pool pays before the one for every team. They come together, so nothing is granted
-        that cannot be finished. Pools that contradict themselves raise here, naming every problem;
+        that cannot be finished. `total`, when given, answers `sponsor_total`. Pools that contradict themselves raise here, naming every problem;
         `bootstrap` then checks their endpoints against the catalog."""
         if self._sponsor is not None:
             raise RuntimeError("sponsor handlers are already registered")
@@ -408,7 +414,7 @@ class PolicyRegistry:
         if problems := _pool_problems(pools):
             raise ValueError(f"sponsor pools are invalid: {', '.join(problems)}")
         self._sponsor = _Sponsor(pools, _pool_of(pools), _route_of(pools), admission, finish, balance,
-                                 _takes_cost(finish))
+                                 _takes_cost(finish), total)
 
     def close_sponsored_endpoints(self, endpoint_ids: Iterable[str]) -> None:
         """Take `endpoint_ids` out of their pools for the life of the process, so nothing reads them
@@ -465,39 +471,70 @@ class PolicyRegistry:
         that took `SPONSOR_BALANCE_SLOW_S` or more, it rests `SPONSOR_BALANCE_REST_S`, answering empty,
         so a store that hangs costs one request its wait, not every request, even when the extension
         hides its own timeout behind an empty answer."""
-        if self._sponsor is None or _clock() < self._balance_rests_until:
+        if self._sponsor is None:
             return _NO_BALANCE
-        started = _clock()
+        pools = {pool.id: pool for pool in self._sponsor.pools}
+        balances = await self._read_balance("sponsor_balance", self._sponsor.balance, ctx,
+                                            lambda answer: _valid_balances(answer, pools))
+        return _NO_BALANCE if balances is None else MappingProxyType(balances)
+
+    async def sponsor_total(self, ctx: SponsorBalanceContext) -> PoolBalance | None:
+        """The calls this team has left today over every pool together, of its daily limit on them all,
+        with `unavailable_until` while all of them are paused. None when the extension has no such
+        limit or gives no number. It rests with `sponsor_balance`: both read one store."""
+        if self._sponsor is None or self._sponsor.total is None:
+            return None
+        found = await self._read_balance("sponsor_total", self._sponsor.total, ctx,
+                                         lambda answer: (answer,) if answer is None or _valid_balance(answer) else None)
+        return found[0] if found else None
+
+    async def _read_balance(self, point: str, handler: Callable[[SponsorBalanceContext], Awaitable[object]],
+                            ctx: SponsorBalanceContext, valid: Callable[[object], _T | None]) -> _T | None:
+        """What `valid` makes of the handler's answer; None while resting and on any failure."""
+        if (started := _clock()) < self._balance_rests_until:
+            return None
+        budget_s = SPONSOR_BALANCE_BUDGET_S
         try:
-            async with asyncio.timeout(SPONSOR_BALANCE_BUDGET_S):
-                answer = await self._sponsor.balance(ctx)
+            async with asyncio.timeout(budget_s):
+                answer = await handler(ctx)
         except Exception as exc:  # noqa: BLE001 - any extension failure shows no numbers
-            self._balance_rests_until = _clock() + SPONSOR_BALANCE_REST_S
-            return _failed("sponsor_balance", type(exc).__name__, _NO_BALANCE, "empty")
-        if _clock() - started >= SPONSOR_BALANCE_SLOW_S:
-            self._balance_rests_until = _clock() + SPONSOR_BALANCE_REST_S
-            _failed("sponsor_balance", "Slow", None, "rest")
-        balances = _valid_balances(answer, {pool.id: pool for pool in self._sponsor.pools})
-        if balances is None:
-            return _failed("sponsor_balance", "BadOutcome", _NO_BALANCE, "empty")
-        return MappingProxyType(balances)
+            ended = _clock()
+            self._balance_rests_until = ended + SPONSOR_BALANCE_REST_S
+            return _failed(point, type(exc).__name__, None, "empty",
+                           elapsed_ms=(ended - started) * 1000, budget_ms=budget_s * 1000)
+        ended = _clock()
+        if ended - started >= SPONSOR_BALANCE_SLOW_S:
+            self._balance_rests_until = ended + SPONSOR_BALANCE_REST_S
+            _failed(point, "Slow", None, "rest", elapsed_ms=(ended - started) * 1000, budget_ms=budget_s * 1000)
+        if (found := valid(answer)) is None:
+            return _failed(point, "BadOutcome", None, "empty",
+                           elapsed_ms=(ended - started) * 1000, budget_ms=budget_s * 1000)
+        return found
 
     async def sponsor_admission(self, ctx: CallAdmissionContext) -> SponsorGrant | SponsorRefusal:
         """Default `SPONSOR_NOT_OFFERED`; failure `SPONSOR_UNAVAILABLE`, never a grant."""
         if self._sponsor is None:
             return SPONSOR_NOT_OFFERED
+        budget_s = SPONSOR_ADMISSION_BUDGET_S
+        started = _clock()
         try:
-            async with asyncio.timeout(SPONSOR_ADMISSION_BUDGET_S):
+            async with asyncio.timeout(budget_s):
                 answer = await self._sponsor.admission(ctx)
         except Exception as exc:  # noqa: BLE001 - any extension failure refuses
-            return _failed("sponsor_admission", type(exc).__name__, SPONSOR_UNAVAILABLE, "unavailable")
+            return _failed("sponsor_admission", type(exc).__name__, SPONSOR_UNAVAILABLE, "unavailable",
+                           elapsed_ms=(_clock() - started) * 1000, budget_ms=budget_s * 1000)
         if isinstance(answer, SponsorGrant):
             global _unfinished
             _unfinished += 1
             return answer
         if isinstance(answer, SponsorRefusal) and _valid_refusal(answer):
+            # An unfamiliar scope must not turn a valid refusal into an outage.
+            if answer.scope is not None and (answer.status != 429 or type(answer.scope) is not str
+                                             or answer.scope not in ("concurrency", "endpoint", "team")):
+                return replace(answer, scope=None)
             return answer
-        return _failed("sponsor_admission", "BadOutcome", SPONSOR_UNAVAILABLE, "unavailable")
+        return _failed("sponsor_admission", "BadOutcome", SPONSOR_UNAVAILABLE, "unavailable",
+                       elapsed_ms=(_clock() - started) * 1000, budget_ms=budget_s * 1000)
 
     async def sponsor_finish(self, ctx: CallAdmissionContext, grant: SponsorGrant, outcome: SponsorOutcome,
                              *, cost_micro: int | None = None) -> None:
@@ -540,42 +577,48 @@ async def drain_sponsor_finishes() -> None:
 
 async def _finish(handler: SponsorFinishHandler, ctx: CallAdmissionContext, grant: SponsorGrant,
                   outcome: SponsorOutcome, extra: dict[str, int]) -> None:
+    budget_s = SPONSOR_FINISH_BUDGET_S
+    started = _clock()
     try:
-        async with asyncio.timeout(SPONSOR_FINISH_BUDGET_S):
+        async with asyncio.timeout(budget_s):
             await handler(ctx, grant, outcome, **extra)
     except Exception as exc:  # noqa: BLE001 - nothing left to decide; report it
-        _failed("sponsor_finish", type(exc).__name__, None, "dropped")
+        _failed("sponsor_finish", type(exc).__name__, None, "dropped",
+                elapsed_ms=(_clock() - started) * 1000, budget_ms=budget_s * 1000)
 
 
 async def _ask(point: str, handler, ctx, budget_s: float, default):
     if handler is None:
         return default
+    started = _clock()
     try:
         async with asyncio.timeout(budget_s):
             decision = await handler(ctx)
     except Exception as exc:  # noqa: BLE001 - any extension failure takes the default
-        return _failed(point, type(exc).__name__, default)
+        return _failed(point, type(exc).__name__, default,
+                       elapsed_ms=(_clock() - started) * 1000, budget_ms=budget_s * 1000)
     if not isinstance(decision, type(default)):
-        return _failed(point, "BadOutcome", default)
+        return _failed(point, "BadOutcome", default,
+                       elapsed_ms=(_clock() - started) * 1000, budget_ms=budget_s * 1000)
     return decision
 
 
-def _failed(point: str, error: str, fallback, outcome: str | None = None):
+def _failed(point: str, error: str, fallback, outcome: str | None = None, *, elapsed_ms: float, budget_ms: float):
     """Report an extension failure and return the point's default. Only the exception TYPE is
     recorded: an extension's message might name one of its private rules.
 
     `call_admission` fails at the call rate when an extension breaks, so the log line is written at
     most once per `_FAILED_LOG_EVERY_S` for each point and error, counting the ones it held back.
     The fault event rolls repeats up on its own (`analytics.capture_fault`)."""
-    now = time.monotonic()
+    now = _clock()
     last, held = _failed_logged.get((point, error), (None, 0))
     if last is None or now - last >= _FAILED_LOG_EVERY_S:
-        _log.warning("event=policy_failed point=%s error=%s outcome=%s suppressed=%d",
-                     point, error, fallback if outcome is None else outcome, held)
+        _log.warning("event=policy_failed point=%s error=%s outcome=%s suppressed=%d elapsed_ms=%.1f budget_ms=%.1f",
+                     point, error, fallback if outcome is None else outcome, held, elapsed_ms, budget_ms)
         _failed_logged[(point, error)] = (now, 0)
     else:
         _failed_logged[(point, error)] = (last, held + 1)
-    analytics.capture_fault(component="policy", fault_type="PolicyFailed", value=f"{point} {error}")
+    analytics.capture_fault(component=f"policy.{point}.{error}", fault_type="PolicyFailed", value=f"{point} {error}")
     return fallback
 
 

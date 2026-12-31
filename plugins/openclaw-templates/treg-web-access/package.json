@@ -1,0 +1,9 @@
+{
+  "name": "treg-web-access",
+  "version": "0.1.1",
+  "openclaw": {
+    "template": "CLAW.md"
+  },
+  "description": "Use treg to search and read the public web, returning the source data alongside the route that actually delivered it.",
+  "homepage": "https://treg.to/web-access"
+}

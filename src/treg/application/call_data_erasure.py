@@ -31,10 +31,11 @@ from sqlalchemy import column, func, or_, select, table, text
 from .. import archive, archive_bodies, audit
 from ..domain.feedback import comparisons, marks, reviews
 from ..domain.governance.teams import (
-    ErasedArchive, finish_archive_erasure,
+    CALL_RECORD_COPIES, ErasedArchive, finish_archive_erasure,
     archive_bodies_only_under, archive_keys_of_questions, archive_snapshots_under,
-    erase_archive_keys, erase_org_archive_marks_on, still_unshared,
+    call_record_copies, erase_archive_keys, erase_org_archive_marks_on, still_unshared,
 )
+from ..infra import team_guard
 from ..infra.db import session_maker
 from ..models import ArchiveKey, ArchiveSnapshot, AsyncTaskRecord, CallComparison, CallRecord, IdempotentCall, Org
 from ..timeutil import utcnow_naive
@@ -58,6 +59,8 @@ OLD_CALLS_NOT_SEARCHED = (
     "miss calls; nothing was erased, run it with the web service's TREG_OLD_CALLS_URL, TREG_OLD_CALLS_USER, "
     "TREG_OLD_CALLS_PASSWORD and TREG_OLD_CALLS_AFTER_DAYS; where there is no ClickHouse, drop callrecord_legacy "
     "once it is no longer needed")
+WEEK_HALF_DROPPED = ("a week of callrecord is being dropped, so this would miss calls; nothing was erased, run it again "
+                     "in some minutes. `treg-worker usage rollup` finishes the drop, and logs why when it cannot")
 
 
 @dataclass
@@ -146,9 +149,15 @@ async def _bounded(db) -> None:
         await db.execute(text(f"SET LOCAL statement_timeout = {_STATEMENT_TIMEOUT_MS}"))
 
 
+async def _half_dropped(db) -> list[str]:
+    """The error to answer with while a week is neither in `callrecord` nor gone. Ask after reading: a week that
+    is gone by then had nothing left to erase."""
+    return [WEEK_HALF_DROPPED] if set(await call_record_copies(db)) - set(CALL_RECORD_COPIES) else []
+
+
 async def _replaced_table(db):
     """The table that `callrecord` replaced, while there is one (`call_record_partitions.LEGACY`)."""
-    if call_record_partitions.LEGACY not in await call_record_partitions.copies(db):
+    if call_record_partitions.LEGACY not in await call_record_copies(db):
         return None
     return table(call_record_partitions.LEGACY, *(column(c) for c in (
         "id", "org_id", "call_ref", "created_at", "error_request", "error_response")))
@@ -410,6 +419,7 @@ async def _plan(org_id: int, call_ids: list[str], review_ids: list[int], mark_id
         plan.errors += await _owned(db, org_id, "review", plan.review_ids, reviews.org_of)
         plan.errors += await _owned(db, org_id, "mark", plan.mark_ids, marks.org_of)
         if plan.errors:
+            plan.errors = await _half_dropped(db) or plan.errors
             return plan
         plan.call_refs = sorted(refs)
         # Only the named calls bring their descendants: a parent's other children are other
@@ -443,8 +453,7 @@ async def _plan(org_id: int, call_ids: list[str], review_ids: list[int], mark_id
             terminal = {archive.cache_key("GET", endpoint_id, f"treg://asynctasks/{ref}", b"", {})
                         for ref, endpoint_id in asked if endpoint_id}
             replays = (await db.execute(select(IdempotentCall.call_ref, IdempotentCall.archive_key_hash).where(
-                IdempotentCall.org_id == org_id, IdempotentCall.call_ref.in_(touched),
-                IdempotentCall.status == "done"))).all()
+                IdempotentCall.org_id == org_id, IdempotentCall.call_ref.in_(touched)))).all()
             plan.replays = len(replays)
             key_hashes = ({h for ref, *_, h in rows if h and ref in answered}
                           | {h for ref, h in replays if h and ref in answered} | terminal)
@@ -474,6 +483,9 @@ async def _plan(org_id: int, call_ids: list[str], review_ids: list[int], mark_id
                             for ref in running]
         plan.reviews = sorted(set(plan.review_ids) | set(await reviews.ids_for_calls(db, org_id, full)))
         plan.marks = sorted(set(plan.mark_ids) | set(await marks.ids_for_calls(db, org_id, full)))
+        if hidden := await _half_dropped(db):
+            plan.errors = hidden
+            return plan
     plan.fingerprint = _fingerprint(plan)
     return plan
 
@@ -527,6 +539,8 @@ async def execute(org_id: int, call_ids: list[str], fingerprint: str, *,
     answered = sorted(set(full) | set(plan.parent_answer_refs))
     async with session_factory() as db:
         await _bounded(db)
+        # Before any row is locked: a deletion of the team locks the same rows in another order.
+        await team_guard.share(db, org_id, guard=team_guard.AUDIT_GUARD)
         # Another team may have paid for a question since the plan: its key then stays. Its body
         # may already be gone, which reads back as "bytes not on file" (archive.md).
         key_ids = await still_unshared(db, org_id, plan.archive_key_ids)
@@ -551,7 +565,7 @@ async def execute(org_id: int, call_ids: list[str], fingerprint: str, *,
         result.replays_lost = late
         # A parent's replay and error answer wrap or quote the named call's answer; its archive
         # link goes only when its answer is a named call's answer.
-        result.replays_erased = await idempotency.erase_replays(db, org_id, touched)
+        result.replays_erased, replay_objects = await idempotency.erase_replays(db, org_id, touched)
         (result.calls_scrubbed, result.calls_unlinked,
          result.calls_trimmed) = await evidence_retention.erase_for_calls(
             db, org_id, evidence=touched, unlink=answered, trim=full)
@@ -564,6 +578,7 @@ async def execute(org_id: int, call_ids: list[str], fingerprint: str, *,
         keys = await media.delete_answer_rows(db, org_id, answered)
         await finish_archive_erasure(db, erased)
         await db.commit()
+    keys.extend(replay_objects)
     await media.delete_objects(keys)
     _log.info("call data erasure for org %s: %s", org_id, json.dumps(result.to_json(), sort_keys=True))
     return result
@@ -691,7 +706,7 @@ async def find_calls(org_id: int, values: list[str], *, days: int = 30,
     For locating what an erasure request covers. Read-only, and the values never appear in the
     output: only call refs and where each matched. Pages of the team's calls, one capped
     statement each. Calls that ClickHouse has are searched there too; when it cannot be read whole,
-    or old calls are known to be out of reach, the answer is an `error` and no list."""
+    old calls are known to be out of reach or a week is being dropped, the answer is an `error` and no list."""
     days = max(1, min(int(days), FIND_MAX_DAYS))
     needles = _needles(values)
     if not needles:
@@ -766,6 +781,8 @@ async def find_calls(org_id: int, values: list[str], *, days: int = 30,
 
     async with session_factory() as db:
         await _bounded(db)
+        if hidden := await _half_dropped(db):
+            return {"org_id": org_id, "days": days, "error": hidden[0]}
         rows = (await db.execute(
             select(CallComparison.call_ref, CallComparison.input)
             .where(CallComparison.org_id == org_id, CallComparison.created_at >= since,

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import gc
 import json
 from pathlib import Path
 
@@ -9,7 +10,7 @@ import pytest
 from fastapi.routing import APIRoute
 from starlette.routing import Mount
 
-from treg import api
+from treg import api, bootstrap
 from treg.bootstrap import create_app
 
 
@@ -114,3 +115,15 @@ def test_factory_routes_bind_dependency_overrides_to_the_created_app():
 def test_unknown_role_is_refused():
     with pytest.raises(ValueError, match="unknown app role"):
         create_app("worker")
+
+
+async def test_only_the_outer_lifespan_freezes_the_startup_heap(clients):
+    app = create_app("control")
+    before = gc.get_freeze_count()
+    async with app.router.lifespan_context(app):
+        assert gc.get_freeze_count() > before
+        request = []
+        with bootstrap.frozen_startup_heap():
+            assert any(obj is request for obj in gc.get_objects())
+        assert gc.get_freeze_count() > before
+    assert gc.get_freeze_count() == 0

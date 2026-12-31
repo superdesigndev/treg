@@ -7,6 +7,7 @@ import itertools
 import json
 from dataclasses import replace
 from pathlib import Path
+from types import SimpleNamespace
 
 import httpx
 import pytest
@@ -98,9 +99,61 @@ async def test_a_serialized_batch_carries_no_nulls(events_on):
     # A null in a `json` column is stored as the string 'null'; an omitted one reads as NULL.
     sink.emit({"call_ref": "x", "hit": None, "answer_values": None},
               lambda: {"input_meta": None, "verdict": "valid"})
-    batch = sink._next_batch()
+    batch = await sink._next_batch()
     assert [json.loads(line) for line in batch] == [{"call_ref": "x", "verdict": "valid"}]
     assert all(b"null" not in line for line in batch)
+
+
+async def test_batch_building_yields_after_each_time_slice(events_on, monkeypatch):
+    ms = 0
+    turns = []
+    monkeypatch.setattr(sink, "time", SimpleNamespace(monotonic=lambda: ms / 1000))
+
+    def build():
+        nonlocal ms
+        ms += 3
+        asyncio.get_running_loop().call_soon(lambda: turns.append(ms))
+        return {"built": ms}
+
+    for i in range(5):
+        sink.emit({"i": i}, build)
+    batch = await sink._next_batch()
+    assert turns == [6, 6, 12, 12]
+    assert [json.loads(line) for line in batch] == [{"i": i, "built": (i + 1) * 3} for i in range(5)]
+
+
+async def test_drain_cancels_mid_batch_without_losing_or_rebuilding_events(events_on, monkeypatch):
+    started = asyncio.Event()
+    builds = 0
+    monkeypatch.setattr(sink, "_FLUSH_INTERVAL_S", 0)
+    monkeypatch.setattr(sink, "time", SimpleNamespace(monotonic=lambda: builds * 0.003))
+
+    def build():
+        nonlocal builds
+        builds += 1
+        started.set()
+        return {"built": builds}
+
+    for i in range(3):
+        sink.emit({"i": i}, build, retained_bytes=1)
+    async with asyncio.timeout(1):
+        await started.wait()
+        assert builds == 2 and not events_on
+        await sink.drain()
+    assert events_on == [{"i": i, "built": i + 1} for i in range(3)]
+    assert builds == 3 and sink._retained == 0 and not sink._queue
+
+
+async def test_batch_skips_a_bad_event_and_keeps_the_next_line_for_later(events_on, monkeypatch):
+    monkeypatch.setattr(sink, "_BATCH_BYTES", 16)
+    builds = itertools.count(1)
+    sink.emit({"i": 0})
+    sink.emit({}, lambda: {"i": float("nan")}, retained_bytes=1)
+    sink.emit({}, lambda: {"i": next(builds)}, retained_bytes=1)
+    assert await sink._next_batch() == [b'{"i":0}']
+    assert sink.counters["dropped_unserializable"] == 1 and sink._retained == 0
+    assert await _flushed(events_on) == [{"i": 1}]
+    assert next(builds) == 2
 
 
 async def test_a_failed_post_drops_the_batch_and_never_raises(monkeypatch):

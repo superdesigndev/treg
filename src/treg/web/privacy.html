@@ -29,7 +29,7 @@
   <div class="eyebrow">Legal</div>
   <h1>Treg Privacy Policy</h1>
   <div class="stamp">
-    <span>Last updated: 28 December 2026</span>
+    <span>Last updated: 30 December 2026</span>
     <span>Effective: 22 July 2026</span>
   </div>
 
@@ -85,6 +85,9 @@
       path, status code, and timestamp.</li>
     <li>For each catalog search an agent makes: the caller's email, the search text, the description of the
       whole job when the agent sends one, and the tools shown.</li>
+    <li><b>CLI usage data, only if you turn it on:</b> which commands ran, errors, timing and versions, under a
+      random installation id. A session id lets us link it to your account's calls. It never includes
+      request content or keys. Older CLI versions send it unless you turned it off.</li>
   </ul>
   <div class="note">
     <p>We may keep a copy of a provider's answer so the same question can be answered without a new
@@ -110,6 +113,7 @@
     <tr><td>Search records</td><td>Improve which tools and skills a search shows</td><td>Legitimate interests</td></tr>
     <tr><td>Payment records</td><td>Take payments; keep accounting records</td><td>Contract / Legal obligation</td></tr>
     <tr><td>Product analytics, support chat</td><td>Improve the product; answer support questions</td><td>Legitimate interests</td></tr>
+    <tr><td>CLI usage data</td><td>Find and fix problems in the CLI</td><td>Consent: off unless you turn it on, and <code>treg config --telemetry off</code> stops it</td></tr>
     <tr><td>Server logs, rate-limit counters</td><td>Security, abuse prevention, service reliability</td><td>Legitimate interests</td></tr>
     <tr><td>Skills and tool definitions</td><td>Store and share what you asked us to share</td><td>Contract</td></tr>
   </table></div>
@@ -204,7 +208,7 @@
     <tr><td>Amazon Web Services</td><td>Encryption keys and secrets</td><td>Key management</td><td>USA (Oregon)</td></tr>
     <tr><td>Cloudflare</td><td>Traffic to treg.to; stored data</td><td>Edge network and storage</td><td>USA</td></tr>
     <tr><td>Stripe</td><td>Payment details when your team adds funds</td><td>Payments</td><td>USA</td></tr>
-    <tr><td>PostHog</td><td>Usage of the site and dashboard, including your email address once you sign in</td><td>Product analytics</td><td>European Union</td></tr>
+    <tr><td>PostHog</td><td>Usage of the site and dashboard, including your email address once you sign in. CLI usage data (commands run, errors, timing, versions; never request content or keys) if you turned it on. Older CLI versions send it unless you turned it off</td><td>Product analytics</td><td>European Union</td></tr>
     <tr><td>Intercom</td><td>Your email address and support messages</td><td>Support chat</td><td>USA</td></tr>
     <tr><td>Grafana</td><td>Service logs, without credentials</td><td>Monitoring</td><td>USA</td></tr>
     <tr><td>Vercel AI Gateway</td><td>Requests to language-model features, which it passes on to the model provider that answers them (Anthropic or OpenAI)</td><td>Language models</td><td>USA</td></tr>

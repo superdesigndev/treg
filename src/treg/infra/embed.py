@@ -18,6 +18,8 @@ from dataclasses import dataclass
 
 import httpx
 
+from .tls import cached_ssl_context
+
 log = logging.getLogger("treg.embed")
 
 _CACHE_MAX = 5000
@@ -58,7 +60,7 @@ async def embed(texts: list[str], *, api_key: str, model: str, url: str, timeout
     def ms() -> int:
         return int((time.perf_counter() - t0) * 1000)
     try:
-        async with httpx.AsyncClient(timeout=timeout_s, transport=transport) as client:
+        async with httpx.AsyncClient(timeout=timeout_s, transport=transport, verify=cached_ssl_context()) as client:
             r = await client.post(url, json={"model": model, "input": texts},
                                   headers={"Authorization": f"Bearer {api_key}"})
         if r.status_code != 200:

@@ -40,6 +40,15 @@ CONTRACTS_FILE = "contracts.yaml"   # capability contracts (routing)
 ADAPTERS_FILE = "adapters.yaml"     # per-endpoint adapters (routing)
 ID_ALIASES_FILE = "id_aliases.yaml"  # another id a tool answers to -> its id
 
+PROVIDER_BY_PREFIX = {"contextdev": "branddev"}
+PROVIDER_SEARCH_NAMES = {"branddev": ("context.dev",)}
+
+
+def provider_for_id(endpoint_id: str) -> str:
+    prefix = endpoint_id.partition(".")[0]
+    return PROVIDER_BY_PREFIX.get(prefix, prefix)
+
+
 # What an endpoint IS, so the marketplace can browse the useful surface and tuck the plumbing away:
 #   data    — fetch/scrape/enrich a resource (the DEFAULT when `kind:` is absent).
 #   action  — a meaningful WRITE on the connected user's own account (post, reply, update a budget).
@@ -161,6 +170,7 @@ class Catalog:
     _retention_forbidden: frozenset | None = field(default=None, init=False, repr=False, compare=False)  # see retention_forbidden()
     _async_references: dict | None = field(default=None, init=False, repr=False, compare=False)  # see async_references()
     _capability_rows: dict | None = field(default=None, init=False, repr=False, compare=False)  # see for_capability()
+    _grants: object | None = field(default=None, init=False, repr=False, compare=False)  # see grants._index()
     by_id: dict[str, dict] = field(default_factory=dict)
     provider_meta: dict[str, dict] = field(default_factory=dict)  # service -> {limits, pricing_url, docs}
     # service -> {in, name, unit}: a caller ceiling forwarded as an upstream query param.
@@ -1322,7 +1332,7 @@ def _id_shape(endpoint_id: str) -> tuple[str, list[str]]:
     head, _, rest = endpoint_id.strip().lower().partition(".")
     if head != "treg" and rest.startswith("x."):
         rest = rest[2:]
-    return head, [t for t in _SPLIT.split(rest) if t]
+    return provider_for_id(head), [t for t in _SPLIT.split(rest) if t]
 
 
 def _provider_spelling(provider: str) -> str:
@@ -1674,8 +1684,8 @@ def configure_provider_labels(label: Callable[[str], str]) -> None:
 
 def provider_phrases(cat: Catalog) -> list[tuple[tuple[str, ...], str]]:
     """Every way a query names a provider, as search tokens, longest first: its id ("pdl",
-    "brightdata") and its display name whole ("people data labs", "you com" for You.com, "context
-    dev" for Context.dev: the domain is part of the name, and "you" or "context" alone is a word). A
+    "brightdata") and its display name whole ("people data labs"). Where the name is an ordinary
+    word, use its domain ("context dev") in task queries. A
     phrase that is a platform's name ("tiktok", "google ads") names the platform instead; one made
     only of short or function words ("x", "you") names nothing."""
     cached = cat._provider_phrases
@@ -1685,7 +1695,7 @@ def provider_phrases(cat: Catalog) -> list[tuple[tuple[str, ...], str]]:
                       for w in (slug.replace("-", " "), p.get("label", ""))}
     by_phrase: dict[tuple[str, ...], str] = {}
     for prov in sorted({ep["provider"] for ep in cat.endpoints} - {"treg"}):
-        for name in (prov, _provider_label(prov)):
+        for name in (prov, *PROVIDER_SEARCH_NAMES.get(prov, (_provider_label(prov),))):
             phrase = tuple(_tokens(name))
             if (phrase and phrase not in platform_words
                     and any(t not in _STOPWORDS and len(t) >= 3 for t in phrase)):
@@ -2136,6 +2146,7 @@ class CallTemplateParts:
     body: Any
     body_type: str | None
     files: dict
+    headers: dict = field(default_factory=dict)
 
 
 def call_template_parts(
@@ -2175,7 +2186,37 @@ def call_template_parts(
         body=body,
         body_type=test.get("bodyType") or inp.get("bodyType"),
         files=test.get("files") or {},
+        headers=_required_headers(ep, auth),
     )
+
+
+def _required_headers(ep: dict, authorization_method: str = "") -> dict:
+    """Headers a call must send: declared required `input.headers`, plus headers a
+    `platform_request` pin requires on treg's key. Valued by `test_request.headers` first, then the
+    documented example, then the pinned value. Optional headers are left out, as for other slots."""
+    inp = ep.get("input") or {}
+    declared = inp.get("headers") if isinstance(inp.get("headers"), dict) else {}
+    tested = (ep.get("test_request") or {}).get("headers")
+    tested = {str(k).lower(): v for k, v in tested.items()} if isinstance(tested, dict) else {}
+    out: dict = {}
+    for name, spec in declared.items():
+        if not isinstance(spec, dict) or not spec.get("required"):
+            continue
+        if spec.get("authorization_methods") and authorization_method not in spec["authorization_methods"]:
+            continue
+        value = tested.get(str(name).lower())
+        out[name] = value if value is not None else _placeholder(spec)
+    for path, expected in (ep.get("platform_request") or {}).items():
+        if not str(path).startswith("headers.") or expected is None:
+            continue
+        name = str(path).split(".", 1)[1]
+        if any(str(k).lower() == name.lower() for k in out):
+            continue
+        value = tested.get(name.lower())
+        if value is None:
+            value = expected[0] if isinstance(expected, list) and expected else expected
+        out[name] = value
+    return out
 
 
 def zero_price(ep: dict) -> bool:
@@ -2226,6 +2267,9 @@ def call_template(ep: dict, variant: str = "") -> str:
             # `name=two words` split into two arguments. shlex.quote makes the printed command the
             # same request the structured MCP path sends.
             parts += ["--query", shlex.quote(f"{name}={encoded}")]
+
+    for name, value in template.headers.items():
+        parts += ["--header", shlex.quote(f"{name}: {wire_value(value)}")]
 
     body = template.body
     # `is not None`, not truthiness: `body: {}` is a real stored test request — a POST that takes no

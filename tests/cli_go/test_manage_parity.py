@@ -348,7 +348,7 @@ CASES: dict[str, Case] = {
     "feedback_server_error": Case(["feedback", "submit", "other", "hi"], {"/feedback": [Canned(500, {}, b"")]}),
     "feedback_bad_category": Case(["feedback", "submit", "praise", "hi"]),
     "feedback_unknown": Case(["feedback", "praise", "hi"]),
-    "feedback_bare": Case(["feedback"], help="Proactively share problems and suggestions about treg."),
+    "feedback_bare": Case(["feedback"], help="Report a problem or suggestion about treg to the treg team, only after the user agrees."),
     # host
     "host": Case(["host", "face.JPG"], {"/media": [Canned(201, {}, json.dumps({
         "url": "https://treg.to/m/abc", "token": "abc", "content_type": "image/jpeg", "size": 9,
@@ -421,7 +421,7 @@ CASES: dict[str, Case] = {
         "/oauth/start": [Canned(200, {}, b'{"state": "s4", "redirect_uri": "r", "consent_url": "c"}')],
         "/oauth/status/s4": [Canned(502, {}, b"<html>"), Canned(200, {}, b'{"status": "pending"}'),
                              Canned(200, {}, b'{"status": "done", "secret_id": 1, "name": null}')]}),
-    "review_long_reason": Case(["review", "c1", "useful", "--reason", "é" * 201]),
+    "review_long_reason": Case(["review", "c1", "useful", "--reason", "é" * 201], {"/reviews": [Canned(201, {}, b"{}")]}),
     "review_max_reason": Case(["review", "c1", "useful", "--reason", "é" * 200], {"/reviews": [Canned(201, {}, b"{}")]}),
     "feedback_max_unicode": Case(["feedback", "submit", "other", "é" * 2000], {"/feedback": [Canned(201, {}, b"{}")]}),
     "usage_bad_days": Case(["usage", "--days", "week"]),
@@ -512,6 +512,10 @@ def test_command(fake, tmp_path, go_bin, name):
         lookup = go_seen.pop()
         assert (lookup.method, lookup.path, lookup.headers["x-treg-org"]) == ("GET", "/auth/cli-token", "nope")
     expected = _requests(py_seen)
+    if name.startswith("connect_oauth"):
+        method, path, headers, body = expected[1]
+        assert (method, path) == ("POST", "/oauth/start")
+        headers["x-treg-check-connections"] = "1"
     if name in GO_AGENT_BODIES:
         method, path, headers, body = expected[-1]
         assert (method, path) == ("POST", "/orgs/7/agents")
@@ -524,6 +528,14 @@ def test_command(fake, tmp_path, go_bin, name):
     else:
         assert py_cfg == go_cfg
     assert py_files == go_files
+
+
+def test_binary_mark_forwards_long_note(fake, tmp_path, go_bin):
+    note = "é" * 650
+    case = Case(["mark", "c1", "wrong", "--basis", "bounced", "--note", note], {"/marks": [Canned(201, {}, b"{}")]})
+    go, seen, _, _ = _run(fake, tmp_path, "go", [str(go_bin)], case)
+    assert go.code == 0, go
+    assert as_json(seen[-1].body)["note"] == note
 
 
 @pytest.mark.parametrize("argv", [["audit", "--limit", "-2"], ["topup", " 1_000.5 "], ["secret", "rm", " 4"],

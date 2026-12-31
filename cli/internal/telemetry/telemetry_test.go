@@ -21,7 +21,7 @@ func sandbox(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
 	t.Setenv("TREG_CONFIG", filepath.Join(dir, "config.json"))
-	t.Setenv("TREG_TELEMETRY", "")
+	t.Setenv("TREG_TELEMETRY", "1")
 	t.Setenv("DO_NOT_TRACK", "")
 	t.Setenv("TREG_SESSION_ID", "task-1")
 	return dir
@@ -271,5 +271,39 @@ func TestABacklogNeverOutgrowsTheQueueLimit(t *testing.T) {
 		if total > maxQueue {
 			t.Fatalf("the unsent backlog holds %d bytes", total)
 		}
+	}
+}
+
+func TestNothingIsRecordedOrSentUntilTheUserAgrees(t *testing.T) {
+	dir := sandbox(t)
+	t.Setenv("TREG_TELEMETRY", "")
+	r := newRelay(t)
+	queue := filepath.Join(dir, queueName)
+	Command("call", 0, 0, nil, "")
+	if entries, _ := os.ReadDir(dir); len(entries) != 0 {
+		t.Fatalf("unanswered but wrote %v", entries)
+	}
+	// What a release that did not ask left behind is deleted, not sent.
+	if err := os.WriteFile(queue, []byte("{\"event\":\"old\"}\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	Flush(t.Context(), r.srv.URL, http.DefaultTransport)
+	if _, err := os.Stat(queue); err == nil || len(r.events) != 0 {
+		t.Fatal("events from before the answer were kept or sent")
+	}
+	for answer, want := range map[string]int{"false": 0, "true": 1} {
+		r.events = nil
+		if err := os.WriteFile(filepath.Join(dir, "config.json"), []byte(`{"telemetry": `+answer+`}`), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		Command("call", 0, 0, nil, "")
+		Flush(t.Context(), r.srv.URL, http.DefaultTransport)
+		if len(r.events) != want {
+			t.Fatalf("telemetry %s sent %d events", answer, len(r.events))
+		}
+	}
+	t.Setenv("DO_NOT_TRACK", "1")
+	if Enabled() {
+		t.Fatal("DO_NOT_TRACK lost to the saved answer")
 	}
 }

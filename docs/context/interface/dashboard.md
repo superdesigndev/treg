@@ -52,6 +52,9 @@ this page keeps what no single file shows. The look follows the root `design.md`
   wheel ships and refuses to build without. `scripts/dev-local.sh up` runs Python and Vite.
 - `_dashboard_index` (`routers/web.py`) serves one entry for `/app`, shared links and `/catalog`,
   signed in or not, `no-store` with `Vary: Cookie`; hashed assets are immutable under `/app/ui/assets/`.
+  A missing one answers `no-store`: during a rolling deploy an old instance is asked for a new build's
+  file, and a CDN that kept that 404 would break the dashboard for everyone behind it. The page reloads
+  itself up to three times when its own files fail to load.
   `/meta`'s version is the bundle hash, so an open tab offers a refresh after a deploy.
 - Each page and dialog is its own chunk (`views.ts`): the one for the opened URL loads during boot,
   the rest in idle time, so navigation never shows a blank frame. Vue's runtime is bundled, no CDN.
@@ -164,6 +167,8 @@ Admins also see the team's "No API key" total (`NO_KEY` in `state/constants.js`)
   and pages them by one cursor, `(created_at, source, id)`, so Load older never lands rows above
   ones already shown; `/calls` and `/runs` stay for the CLI and API callers. While old records
   cannot be read, the page shows the feed's `old_records` sentence and keeps Load older as the retry.
+  For catalog calls the feed resolves the recorded endpoint ID to the current name and logo.
+  A team's own tool can have the same name, so never infer the provider from the tool name.
 - **Every credential for a catalog provider is a Connections card**: a connection, or a secret named
   exactly for a pasted-key provider, which the credential ladder uses the same way. Secrets lists
   only what the team's own tools use. Telling the two apart compares lists, so `loadConnections`

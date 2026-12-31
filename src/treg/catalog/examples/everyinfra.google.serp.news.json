@@ -1,0 +1,16 @@
+{
+  "platform": "google_news",
+  "action": "search",
+  "count": 20,
+  "results": [
+    {
+      "rank": 1,
+      "title": "Example title",
+      "url": "https://example.com/item/123456",
+      "source": "Example source",
+      "text": "Example text",
+      "published_at": "2026-12-28T02:27:00Z",
+      "platform": "google_news"
+    }
+  ]
+}

@@ -1,0 +1,9 @@
+{
+  "name": "treg-rea-seo",
+  "version": "0.1.2",
+  "openclaw": {
+    "template": "CLAW.md"
+  },
+  "description": "Use treg to trace a company’s Google visits and AI recommendations to the exact queries, pages and sources behind them, then build a stage-fit playbook.",
+  "homepage": "https://treg.to/rea-seo"
+}

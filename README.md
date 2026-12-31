@@ -276,12 +276,22 @@ treg oauth connect gsc --client-secret client_secret.json \
   --scopes https://www.googleapis.com/auth/webmasters.readonly
 ```
 
+Use **Reconnect** to keep a tool’s name and existing automations. When a provider identifies
+the account at sign-in, treg reuses its connection automatically. For other providers, the
+dashboard and Go CLI ask you to choose an existing tool or add a separate login.
+For X and Instagram, find your sending account with `treg connections ls`, then run
+`treg dm list ID --inbound`. See [how to reply and automate inbox checks](USAGE.md#x-and-instagram-messages-go-cli).
+For SMS and MMS, use the AgentLine catalog tools. Sending requires your team's AgentLine key.
+
 Full options for every command: [`USAGE.md`](USAGE.md).
 
-The CLI and its installer send anonymous usage to PostHog when using treg.to (which command ran and
-how it ended, never request content or credentials).
-Disable with `TREG_TELEMETRY=0` or `DO_NOT_TRACK=1`.
-See [analytics details](USAGE.md#anonymous-usage-analytics).
+The CLI sends usage data (which command ran and how it ended, never request content or credentials)
+only if you turn it on with `treg config --telemetry on` (binary CLI). See [usage data](USAGE.md#usage-data).
+
+Your agent asks before a single call over $0.01. Set your own threshold with the
+binary CLI's `treg config --ask-above <usd>` (`0` asks before every paid call), which also writes the number into
+the treg skill your agents have. It guides the agent; to have treg refuse a call above a price, send
+`X-Treg-Route-Max-Cost`.
 
 ## Teams
 

@@ -3,7 +3,6 @@ package commands
 import (
 	"regexp"
 	"strings"
-	"unicode/utf8"
 
 	"github.com/spf13/cobra"
 
@@ -16,8 +15,9 @@ var reviewUsefulness = []string{"useful", "partly", "not_useful", "not_sure"}
 
 const reviewDescription = "Rate a catalog call after you have used its result; not_sure is fine when you cannot tell. " +
 	"The reason may be quoted on the endpoint's catalog page without naming your team, so write " +
-	"about the endpoint. Use feedback for anything confusing or wrong, omit private information, " +
-	"credentials and raw requests, responses or logs, and keep going with the task afterward. " +
+	"about the endpoint. If treg itself got in the way, ask the user whether to send feedback. Omit " +
+	"private information, credentials and raw requests, responses or logs, and keep going with the " +
+	"task afterward. " +
 	"When it was partly or not useful, add --rows with the 0-based rows you found wrong, e.g. " +
 	"--rows 2/email:wrong,5:missing (INDEX[/FIELD]:VERDICT; FIELD:VERDICT or VERDICT alone for the " +
 	"whole result). Only rows you looked at."
@@ -31,7 +31,7 @@ func reviewCmd(env *Env) *cobra.Command {
 			`treg review CALL_ID partly --rows 2/email:wrong,5:missing`)
 	cmd.Short = "Rate a catalog call after using its result."
 	cmd.Args = cobra.ExactArgs(2)
-	cmd.Flags().StringVar(&reason, "reason", "", "optional sanitized reason, 1-200 characters")
+	cmd.Flags().StringVar(&reason, "reason", "", "optional sanitized reason, shortened to at most 200 characters")
 	cmd.Flags().StringVar(&rows, "rows", "", "rows you found wrong, comma-separated INDEX[/FIELD]:VERDICT (0-based)")
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
 		if err := choice("usefulness", args[1], reviewUsefulness...); err != nil {
@@ -44,8 +44,8 @@ func reviewCmd(env *Env) *cobra.Command {
 		b := ojson.Ordered("call_id", callID, "usefulness", args[1])
 		if cmd.Flags().Changed("reason") {
 			reason = providers.Strip(reason)
-			if n := utf8.RuneCountInString(reason); n < 1 || n > 200 {
-				return feedbackError("invalid_reason", "Reason must contain 1-200 characters after trimming. Omit private data.", nil)
+			if reason == "" {
+				return feedbackError("invalid_reason", "Reason cannot be blank. Omit private data.", nil)
 			}
 			b.Set("reason", reason)
 		}

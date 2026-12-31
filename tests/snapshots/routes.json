@@ -95,6 +95,15 @@
       "GET",
       "HEAD"
     ],
+    "name": "catalog_daily_free",
+    "path": "/catalog/daily-free"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
     "name": "catalog_skills",
     "path": "/catalog/skills"
   },
@@ -622,6 +631,22 @@
     ],
     "name": "auth_google_callback",
     "path": "/auth/google/callback"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "POST"
+    ],
+    "name": "auth_google_one_tap_start",
+    "path": "/auth/google/one-tap/start"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "POST"
+    ],
+    "name": "auth_google_one_tap_callback",
+    "path": "/auth/google/one-tap/callback"
   },
   {
     "kind": "APIRoute",
@@ -1848,6 +1873,15 @@
     ],
     "name": "openai_apps_challenge",
     "path": "/.well-known/openai-apps-challenge"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "security_txt",
+    "path": "/.well-known/security.txt"
   },
   {
     "kind": "APIRoute",
@@ -3368,22 +3402,6 @@
     ],
     "name": "admin_credit_org",
     "path": "/admin/orgs/{org_id}/credit"
-  },
-  {
-    "kind": "APIRoute",
-    "methods": [
-      "PUT"
-    ],
-    "name": "admin_leave_user_notice",
-    "path": "/admin/orgs/{org_id}/user-notice"
-  },
-  {
-    "kind": "APIRoute",
-    "methods": [
-      "DELETE"
-    ],
-    "name": "admin_withdraw_user_notice",
-    "path": "/admin/orgs/{org_id}/user-notice"
   },
   {
     "kind": "APIRoute",

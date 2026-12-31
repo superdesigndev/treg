@@ -1,4 +1,4 @@
-// Package telemetry records the CLI's anonymous usage events in a local queue and sends them to the
+// Package telemetry records the CLI's usage events, once the user agreed to share them, in a local queue and sends them to the
 // registry's relay during a later command, so no command waits on analytics and none is lost to a
 // process that exits first. Only the fixed vocabulary in docs/context/interface/cli.md is recorded:
 // never an argument, query, body, path, token, email or team identifier.
@@ -42,14 +42,35 @@ type Event struct {
 	Properties map[string]any `json:"properties"`
 }
 
-// Enabled is false under TREG_TELEMETRY=0|false|off or DO_NOT_TRACK=1: then nothing is written,
-// sent, or read from the process tree.
+// Enabled is true only once the user agreed: `treg config --telemetry on`, or TREG_TELEMETRY=1|true|on
+// in the environment. TREG_TELEMETRY=0|false|off and DO_NOT_TRACK=1 win over both. Otherwise nothing is
+// written, sent, or read from the process tree.
 func Enabled() bool {
+	if os.Getenv("DO_NOT_TRACK") == "1" {
+		return false
+	}
 	switch strings.ToLower(os.Getenv("TREG_TELEMETRY")) {
 	case "0", "false", "off":
 		return false
+	case "1", "true", "on":
+		return true
 	}
-	return os.Getenv("DO_NOT_TRACK") != "1"
+	on := config.Load().Telemetry
+	return on != nil && *on
+}
+
+// Discard deletes unsent events: those recorded before the user agreed, or by a release that did
+// not ask, are never sent.
+func Discard() {
+	for _, name := range []string{queueName, takenName, pendingName} {
+		_ = os.Remove(config.Sibling(name))
+	}
+}
+
+// Forget deletes unsent events and the installation id.
+func Forget() {
+	Discard()
+	_ = os.Remove(config.Sibling("analytics-id"))
 }
 
 // InstallationID is the random id in analytics-id beside the config, the one the installer and
@@ -168,6 +189,7 @@ func record(e Event) {
 // read only up to maxQueue, so a backlog never costs more disk or memory than that.
 func Flush(ctx context.Context, registry string, transport http.RoundTripper) {
 	if !Enabled() {
+		Discard()
 		return
 	}
 	dir := filepath.Dir(config.Path())

@@ -9,11 +9,13 @@ from urllib.parse import urlencode
 
 import pytest
 
-from test_daily_free_catalog import SEARCH as FREE_SEARCH, sponsor as sponsor
+from test_catalog_params import _upstream, tavily_on as tavily_on
+from test_cli_discovery_analytics import CLI
+from test_daily_free_catalog import JOB, LINKEDIN_JOB, SEARCH as FREE_SEARCH, sponsor as sponsor
 from test_mcp_directory import _call_tool, _rpc, paired_mcp_session
 from test_mcp_search_byok import _add_connected_tool, _org_and_user
 
-from treg import mcp, oauth_providers
+from treg import archive, audit, mcp, oauth_providers
 from treg.application.call import resolve
 from treg.config import get_settings
 from treg.domain.catalog import store
@@ -121,7 +123,7 @@ def test_templates_attach_to_eligible_rows_only(monkeypatch):
 
 @pytest.mark.parametrize("broken", [False, True])
 def test_no_guidance_when_no_template_can_be_attached(monkeypatch, broken):
-    def template(_ep):
+    def template(_ep, **kwargs):
         if broken:
             raise ValueError("malformed catalog example")
         return ""
@@ -130,6 +132,113 @@ def test_no_guidance_when_no_template_can_be_attached(monkeypatch, broken):
     out = {"results": [{"endpoint_id": "treg.instagram.user.profile"}], "next": "catalog_get"}
     mcp._attach_search_templates(out)
     assert out == {"results": [{"endpoint_id": "treg.instagram.user.profile"}], "next": "catalog_get"}
+
+
+def _list_experiment(monkeypatch, arm="output_only"):
+    weight = 100 if arm == "output_only" else 0
+    config = {"mcp_routed_list_template": {"arms": {"control": 100 - weight, "output_only": weight},
+                                           "salt": "list-template"}}
+    monkeypatch.setattr(get_settings(), "output_experiments", json.dumps(config) if arm else "")
+
+
+@pytest.mark.parametrize(("endpoint_id", "arm", "projected"), [
+    ("treg.people.search", None, False),
+    ("treg.people.search", "control", False),
+    ("treg.people.search", "output_only", True),
+    ("treg.companies.search", "output_only", True),
+    ("treg.web.search", "output_only", True),
+    ("treg.people.email.verify", "output_only", False),
+    ("treg.ai-search.chatgpt.scrape", "output_only", False),  # optional sources
+    ("coingecko.search.trending", "output_only", False),
+])
+async def test_routed_list_templates_follow_the_callers_arm(
+        clients, monkeypatch, posthog_events, endpoint_id, arm, projected):
+    _list_experiment(monkeypatch, arm)
+    token = clients.headers["X-Treg-Token"]
+    async with paired_mcp_session() as client:
+        page = await _call_tool(client, "catalog_search", {"query": endpoint_id}, token)
+        got = await _call_tool(client, "catalog_get", {"endpoint_id": endpoint_id}, token)
+    row = next(r for r in page["results"] if r["endpoint_id"] == endpoint_id)
+    plain = mcp._mcp_call_template(store.load().by_id[endpoint_id])
+    for template in (row["call_template"], got["call_template"]):
+        if projected:
+            assert json.loads(template) == json.loads(plain) | {"response_fields": ["output"]}
+        else:
+            assert template == plain and "response_fields" not in json.loads(template)
+    for event in ("catalog_search_called", "catalog_get_called"):
+        captured, = await posthog_events(event)
+        assert captured["properties"].get("exp_mcp_routed_list_template") == arm
+
+
+async def test_routed_list_templates_keep_the_selection_on_free_calls(clients, sponsor, monkeypatch):
+    _list_experiment(monkeypatch)
+    token = clients.headers["X-Treg-Token"]
+    async with paired_mcp_session() as client:
+        page = await _call_tool(client, "catalog_search", {"query": "", "free": True}, token)
+        rows = {r["endpoint_id"]: r for r in page["results"]}
+        for endpoint_id in (JOB, LINKEDIN_JOB):
+            free_id = f"{endpoint_id}:free"
+            got = await _call_tool(client, "catalog_get", {"endpoint_id": free_id}, token)
+            for answer in (rows[endpoint_id], got):
+                args = json.loads(answer["call_template"])
+                assert args["endpoint_id"] == free_id
+                if endpoint_id == JOB:
+                    assert args["response_fields"] == ["output"]
+                else:
+                    assert "response_fields" not in args
+
+
+def test_routed_list_selection_requires_the_route_and_its_contract():
+    cat = store.load()
+    ep = cat.by_id["treg.web.search"]
+    arms = {"mcp_routed_list_template": "output_only"}
+    child = cat.by_id[ep["routed_children"][0]]
+    assert mcp._template_response_fields(cat, child, arms) is None
+    assert mcp._template_response_fields(replace(cat, contracts={}), ep, arms) is None
+
+
+def test_routed_list_selection_never_supplies_missing_inputs_or_changes_media_or_recovery():
+    cat = store.load()
+    ep = cat.by_id["treg.web.search"]
+    arms = {"mcp_routed_list_template": "output_only"}
+    assert mcp._search_call_template(cat, ep | {"test_request": {}}, arms=arms) is None
+    assert "response_fields" not in json.loads(mcp._mcp_call_template(ep, media=True, response_fields=["output"]))
+    assert "response_fields" not in json.loads(mcp._recovery_call_template(ep, "body"))
+
+
+async def test_routed_list_template_projects_only_the_mcp_reply(clients, tavily_on, monkeypatch):
+    _list_experiment(monkeypatch)
+    monkeypatch.setattr(get_settings(), "archive_mode", "shadow")
+    raw = {"results": [{"title": "Example"}], "usage": {"credits": 1}, "extra": "provider detail"}
+    seen = _upstream(monkeypatch, raw)
+    token = clients.headers["X-Treg-Token"]
+    async with paired_mcp_session() as client:
+        got = await _call_tool(client, "catalog_get", {"endpoint_id": "treg.web.search"}, token)
+        args = json.loads(got["call_template"])
+        args["params"]["q"] = "example query"
+        reply = await _call_tool(client, "call", args, token)
+        assert reply["projection"]["applied"] and reply["body"].keys() == {"output", "_treg"}
+        assert reply["body"]["output"]["results"] == raw["results"]
+        assert reply["body"]["_treg"]["served_by"] == "tavily.web.search"
+        await archive.drain()
+        await audit.drain()
+        saved = await _call_tool(client, "call_result", {"call_id": reply["call_id"]}, token)
+    assert json.loads(saved["result"]["response"]["body_text"]) == raw
+    full = await clients.post("/call/treg.web.search", json=args["params"])
+    assert full.json()["raw"] == raw and full.json()["output"] == reply["body"]["output"]
+    assert len(seen) == 2 and seen[0] == seen[1]
+
+
+async def test_routed_list_experiment_stays_off_cli_views_and_events(clients, monkeypatch, posthog_events):
+    _list_experiment(monkeypatch)
+    headers = CLI | {"X-Treg-View": "1"}
+    for path in ("/catalog/search?q=treg.web.search", "/catalog/endpoints/treg.web.search"):
+        answer = await clients.get(path, headers=headers)
+        assert answer.is_success and "response_fields" not in answer.text
+    for event in ("catalog_search_called", "catalog_get_called"):
+        captured, = await posthog_events(event)
+        assert captured["properties"]["source"] == "cli"
+        assert "exp_mcp_routed_list_template" not in captured["properties"]
 
 
 async def test_team_search_keeps_connected_key_guidance_and_end_user_boundary(clients):

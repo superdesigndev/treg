@@ -22,6 +22,7 @@ import (
 	"github.com/superdesigndev/treg/cli/internal/config"
 	"github.com/superdesigndev/treg/cli/internal/ojson"
 	"github.com/superdesigndev/treg/cli/internal/output"
+	"github.com/superdesigndev/treg/cli/internal/telemetry"
 )
 
 func versionCmd(env *Env) *cobra.Command {
@@ -36,12 +37,24 @@ func versionCmd(env *Env) *cobra.Command {
 	}
 }
 
+// answered is a setting as `treg config` shows it: null until the user chose.
+func answered[T any](v *T) any {
+	if v == nil {
+		return nil
+	}
+	return *v
+}
+
 func configCmd(env *Env) *cobra.Command {
-	var baseURL, channel string
-	cmd := &cobra.Command{
+	var baseURL, channel, telemetryAnswer string
+	var askAbove float64
+	var cmd *cobra.Command
+	cmd = &cobra.Command{
 		Use:   "config",
-		Short: "Show or set the registry this CLI talks to (base URL).",
+		Short: "Show or set this machine's settings: registry, spending threshold, telemetry.",
 		Example: "  treg config                                    # show current base URL\n" +
+			"  treg config --ask-above 0.05                   # the agent asks before a call over $0.05 (0: every paid call)\n" +
+			"  treg config --telemetry on                     # share CLI usage data (off unless turned on)\n" +
 			"  treg config --base-url https://treg.to",
 		Args: cobra.NoArgs,
 		RunE: func(*cobra.Command, []string) error {
@@ -49,27 +62,61 @@ func configCmd(env *Env) *cobra.Command {
 			if channel != "" && channel != "stable" && channel != "beta" {
 				return output.Fail("treg: --channel is stable or beta")
 			}
-			if baseURL != "" || channel != "" {
+			setAskAbove := cmd.Flags().Changed("ask-above")
+			if setAskAbove && !(askAbove >= 0 && askAbove <= 1_000_000) {
+				return output.Fail("treg: --ask-above is a price in USD, 0 or more")
+			}
+			if telemetryAnswer != "" {
+				if err := choice("--telemetry", telemetryAnswer, "on", "off"); err != nil {
+					return err
+				}
+			}
+			if baseURL != "" || channel != "" || setAskAbove || telemetryAnswer != "" {
 				if baseURL != "" {
 					cfg.BaseURL = baseURL
 				}
 				if channel != "" {
 					cfg.Channel = channel
 				}
+				if setAskAbove {
+					cfg.AskAbove = &askAbove
+				}
+				if telemetryAnswer != "" {
+					on := telemetryAnswer == "on"
+					cfg.Telemetry = &on
+				}
 				if err := env.Save(); err != nil {
 					return err
 				}
+				switch telemetryAnswer {
+				case "on":
+					telemetry.Discard()
+				case "off":
+					telemetry.Forget()
+				}
 			}
 			view := ojson.Ordered("base_url", cfg.BaseURL, "email", nullable(cfg.Email),
-				"active_org", nullable(cfg.ActiveOrg), "logged_in", cfg.Token != "")
+				"active_org", nullable(cfg.ActiveOrg), "logged_in", cfg.Token != "",
+				"ask_above_usd", answered(cfg.AskAbove), "telemetry", answered(cfg.Telemetry))
 			if cfg.Channel != "" {
 				view.Set("channel", cfg.Channel)
 			}
 			env.Out.ShowJSON(view)
+			if setAskAbove {
+				s := env.syncLimit()
+				for _, line := range s.lines() {
+					errln(line)
+				}
+				if s.failed() {
+					return &output.Exit{Code: 1}
+				}
+			}
 			return nil
 		},
 	}
 	cmd.Flags().StringVar(&baseURL, "base-url", "", "point the CLI at this registry URL")
+	cmd.Flags().Float64Var(&askAbove, "ask-above", config.DefaultAskAbove, "price in USD above which your agent asks before a call; 0 asks before every paid call")
+	cmd.Flags().StringVar(&telemetryAnswer, "telemetry", "", "share CLI usage data with treg: on or off (default off)")
 	cmd.Flags().StringVar(&channel, "channel", "", "the release channel `treg update` follows: stable or beta")
 	return cmd
 }

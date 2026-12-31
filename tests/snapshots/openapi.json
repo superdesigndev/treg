@@ -265,6 +265,17 @@
         "title": "AutoTopupIn",
         "type": "object"
       },
+      "Body_auth_google_one_tap_callback_auth_google_one_tap_callback_post": {
+        "properties": {
+          "credential": {
+            "default": "",
+            "title": "Credential",
+            "type": "string"
+          }
+        },
+        "title": "Body_auth_google_one_tap_callback_auth_google_one_tap_callback_post",
+        "type": "object"
+      },
       "Body_auth_social_check_auth_social_check_post": {
         "properties": {
           "captcha_token": {
@@ -1037,7 +1048,6 @@
           "note": {
             "anyOf": [
               {
-                "maxLength": 500,
                 "minLength": 1,
                 "type": "string"
               },
@@ -1771,7 +1781,6 @@
           "reason": {
             "anyOf": [
               {
-                "maxLength": 200,
                 "minLength": 1,
                 "type": "string"
               },
@@ -2540,36 +2549,6 @@
           "decision"
         ],
         "title": "UpdateDecisionIn",
-        "type": "object"
-      },
-      "UserNoticeIn": {
-        "additionalProperties": false,
-        "properties": {
-          "days": {
-            "default": 30,
-            "maximum": 90.0,
-            "minimum": 1.0,
-            "title": "Days",
-            "type": "integer"
-          },
-          "id": {
-            "pattern": "^[a-z0-9][a-z0-9-]{0,63}$",
-            "title": "Id",
-            "type": "string"
-          },
-          "text": {
-            "maxLength": 400,
-            "minLength": 1,
-            "pattern": "^[ -~]+$",
-            "title": "Text",
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "text"
-        ],
-        "title": "UserNoticeIn",
         "type": "object"
       },
       "ValidationError": {
@@ -3811,117 +3790,6 @@
           }
         },
         "summary": "Admin Suspend Org"
-      }
-    },
-    "/admin/orgs/{org_id}/user-notice": {
-      "delete": {
-        "operationId": "admin_withdraw_user_notice_admin_orgs__org_id__user_notice_delete",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "org_id",
-            "required": true,
-            "schema": {
-              "title": "Org Id",
-              "type": "integer"
-            }
-          },
-          {
-            "in": "header",
-            "name": "x-treg-token",
-            "required": false,
-            "schema": {
-              "default": "",
-              "title": "X-Treg-Token",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Admin Withdraw User Notice Admin Orgs  Org Id  User Notice Delete",
-                  "type": "object"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Admin Withdraw User Notice"
-      },
-      "put": {
-        "description": "Leave a team one line for its person, carried once by its next fresh answer.",
-        "operationId": "admin_leave_user_notice_admin_orgs__org_id__user_notice_put",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "org_id",
-            "required": true,
-            "schema": {
-              "title": "Org Id",
-              "type": "integer"
-            }
-          },
-          {
-            "in": "header",
-            "name": "x-treg-token",
-            "required": false,
-            "schema": {
-              "default": "",
-              "title": "X-Treg-Token",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/UserNoticeIn"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Admin Leave User Notice Admin Orgs  Org Id  User Notice Put",
-                  "type": "object"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Admin Leave User Notice"
       }
     },
     "/admin/promo-campaigns": {
@@ -5727,6 +5595,62 @@
           }
         },
         "summary": "Auth Google Callback"
+      }
+    },
+    "/auth/google/one-tap/callback": {
+      "post": {
+        "operationId": "auth_google_one_tap_callback_auth_google_one_tap_callback_post",
+        "requestBody": {
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_auth_google_one_tap_callback_auth_google_one_tap_callback_post"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Auth Google One Tap Callback"
+      }
+    },
+    "/auth/google/one-tap/start": {
+      "post": {
+        "description": "What `/media/one-tap.js` needs to ask Google for a prompt; 404 while One Tap is off.",
+        "operationId": "auth_google_one_tap_start_auth_google_one_tap_start_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Auth Google One Tap Start Auth Google One Tap Start Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Auth Google One Tap Start"
       }
     },
     "/auth/invite-signin": {
@@ -7641,6 +7565,27 @@
         "summary": "Get Call"
       }
     },
+    "/catalog/daily-free": {
+      "get": {
+        "description": "The caller's team's calls left today over every pool (`daily_free.total`).",
+        "operationId": "catalog_daily_free_catalog_daily_free_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Catalog Daily Free Catalog Daily Free Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Catalog Daily Free"
+      }
+    },
     "/catalog/endpoints/{endpoint_id}": {
       "get": {
         "description": "Open: everything about ONE endpoint — the INSPECT half of the loop.\n\nDeliberately one round-trip: params, cost, the sibling providers offering the same capability\n(so a price/verification comparison needs no second call), a paste-ready `call_template`, and the\ncaptured example response inline — an agent shouldn't have to fetch /catalog/examples to learn\nthe response shape it is about to parse.",
@@ -7986,7 +7931,7 @@
     },
     "/cli/events": {
       "post": {
-        "description": "Anonymous CLI usage, batched by the CLI. Always 204 for a well-formed request: an event the\nvocabulary does not know is dropped, never reported back.",
+        "description": "CLI usage, once the user agreed, batched by the CLI. Always 204 for a well-formed request: an event the\nvocabulary does not know is dropped, never reported back.",
         "operationId": "cli_events_cli_events_post",
         "responses": {
           "204": {

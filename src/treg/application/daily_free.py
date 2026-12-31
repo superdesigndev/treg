@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from collections.abc import Awaitable, Callable, Iterable, Mapping
 from dataclasses import dataclass, field
-from datetime import UTC
+from datetime import UTC, datetime
 
 from .. import call_variant, policy
 from ..config import get_settings
@@ -41,6 +41,12 @@ def offered() -> bool:
     """Whether this deployment offers daily free at all: it `forwards`, and a pool opens an endpoint
     or a route."""
     return forwards() and any(pool.endpoints or pool.routes for pool in policy.registry.sponsor_pools)
+
+
+def offered_to_everyone() -> bool:
+    """Whether some pool here is open to a team whatever its signup source."""
+    return forwards() and any(
+        (pool.endpoints or pool.routes) and not pool.sources for pool in policy.registry.sponsor_pools)
 
 
 def _any_pool(endpoint: dict) -> bool:
@@ -99,8 +105,12 @@ def terms(pools: Iterable[policy.SponsorPool], balances: Mapping[str, policy.Poo
         offer["call_max_usd"] = money.usd(min(caps))
     resets = [b.unavailable_until for b in found if b.left > 0] if known else []
     if resets and all(resets):
-        offer["unavailable_until"] = min(resets).astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+        offer["unavailable_until"] = _utc(min(resets))
     return offer
+
+
+def _utc(moment: datetime) -> str:
+    return moment.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def used_up(offer: dict) -> bool:
@@ -156,3 +166,19 @@ async def offers(endpoint_ids: Iterable[str], who: Callable[[], Awaitable[Known 
     balances: Mapping[str, policy.PoolBalance] = (
         await policy.registry.sponsor_balance(balance_context(*known)) if known is not None and pools else {})
     return Offers({i: terms(found, balances, i) for i, found in pools.items()})
+
+
+async def total(who: Callable[[], Awaitable[Known | None]], reader: CatalogReader) -> dict:
+    """The team's calls left today over every pool, `{left, limit}`, with `unavailable_until` while they
+    are all paused. Both None when `who()` names no team, `unsupported` rules the request out, or the
+    deployment gives no number."""
+    nothing = {"left": None, "limit": None}
+    if unsupported(reader) or (known := await who()) is None or unsupported(reader, known[0]):
+        return nothing
+    found = await policy.registry.sponsor_total(balance_context(*known))
+    if found is None:
+        return nothing
+    answer = {"left": found.left, "limit": found.limit}
+    if found.left and found.unavailable_until is not None:
+        answer["unavailable_until"] = _utc(found.unavailable_until)
+    return answer

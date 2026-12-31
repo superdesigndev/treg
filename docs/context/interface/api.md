@@ -249,6 +249,11 @@ The first match in this sequence of indexed `EXISTS` checks sets `connected` to 
   every other org route, so a client normalizing `..` turns `DELETE /orgs/{id}/<x>/..` into it
   before the request leaves; server-side validation cannot see that. Keep user-supplied values out
   of path segments for the same reason.
+- `PATCH /orgs/{org_id}/members/{user_id}/access` preserves omitted fields. Send
+  `{"tool_access": ["my-tool", "exa.web.search", "catalog:harvestapi"]}` to grant a team
+  tool, an endpoint and a provider. An explicit list stays restricted. `catalog:all` covers
+  the catalog, `[]` grants nothing and `null` clears the tool restriction.
+  See [multi-tenancy](../architecture/multi-tenancy.md) for credential and project checks.
 - Deleting a project removes its id from every member's `project_access`, leaving `[]` (NULL would
   mean every project).
 - An all-empty deny rule is refused (it would freeze the org); a full URL is reduced to its host.
@@ -308,11 +313,17 @@ gives the UTC reset and the explicit `<id>:free` lookup omits the call template.
 and shows the balance. An unoffered `:free` request keeps the plain template and adds a hint
 about the listed price. Unknown variants return 404.
 
+`GET /catalog/daily-free` (a team credential) answers `{left, limit}`: the team's `:free` calls left
+today over every pool, with `unavailable_until` during a pause and nulls when there is no such number.
+It backs the dashboard's count and is never cached (`architecture/policy-extensions.md`).
+
 `GET /catalog/endpoints/{id}/access` previews which service tier would serve a catalog endpoint
 for the caller's team. It accepts an optional `authorization_method`. The shared access use case
 checks team capability pins (`tier: "restricted"` when pinned to another provider), the selected
 binding's grant readiness, whether treg meters that credential, and whether a metered own-key
-fallback is offered (`fallback: true`). Team deny rules remain evaluated at call time.
+fallback is offered (`fallback: true`). Tool access refusals return `tier: "restricted"`
+and a `detail` message. A routed preview omits unauthorized candidates from its plan.
+Team deny rules remain evaluated at call time.
 
 `POST /catalog/endpoints/access` checks the default authorization for up to 50 IDs in
 `{"endpoint_ids": [...]}` for an authenticated team member. It deduplicates IDs and returns
@@ -331,8 +342,11 @@ sponsored call may name (a routed one over a sponsored provider included) the an
 `pasted_secret_provider`, naming `POST /connections/token`) and stashes every per-provider auth
 quirk on the `PendingOAuth` so the callback exchanges the code exactly as the consent URL was built.
 `redirect_uri` is pinned to treg's own callback (consent-phishing guard). `connection_id` targets
-one existing connection to reconnect or widen instead of adding an account. The callback
-auto-provisions the provider tool; its `examples` stamp only verified core endpoints, because an
+one existing connection to reconnect or widen. Without an ID, a verified sign-in can still
+reuse a team connection. Clients that send `X-Treg-Check-Connections: 1` must handle
+`existing_connections` in place of a consent URL when the login needs a choice
+([matching rules](../architecture/auth-secrets.md)). A conflicting callback returns 409 and
+records the reason for the status poll. The callback auto-provisions the provider tool; its `examples` stamp only verified core endpoints, because an
 example promises the call works. `TREG_OAUTH_REVIEW_PENDING` and Instagram's strategies are in
 [instagram-oauth](../architecture/instagram-oauth.md); an unmet grant fails before relay with a
 typed 428 naming the required method, scopes and the CLI/dashboard action.
@@ -346,12 +360,14 @@ bindings. `PATCH /connections/{id}` renames the account, which is the tool name 
 secret, main and companion tools and `tool_access` lists move in one transaction, the old name
 stops resolving (no alias), and a taken name or a live hub recipe `uses` naming the old tool is a
 409 (a published version is never rewritten). `PATCH /secrets/{id}` refuses renaming a provider
-connection for the same reason.
+connection for the same reason. Renaming a tool updates only team grants. A catalog ID that
+matches the old name keeps granting the catalog endpoint.
 
 `GET /orgs/{id}/provider-resources?source=platform` returns only rows the org owns; the
 dashboard's Team resources tab uses it so BYOK account objects are never shown as treg-owned. With
-`source=auto` a team Fish credential relays Fish's own voice list, and `X-Treg-Resource-Source`
-says `byok` or `platform`. A resource that ends by itself leaves the list once it has;
+`source=auto`, a caller allowed to use the team's Fish credential can list voices from Fish.
+A restricted access decision returns 403. On success `X-Treg-Resource-Source` says `byok`
+or `platform`. A resource that ends by itself leaves the list once it has;
 `include_ended=true` adds the latest ones. The raw `/call/fishaudio.voices.list` remains a faithful BYOK relay.
 `GET /orgs/{id}/provider-resources/status` is the dashboard's live read of the team's resources that
 lapse, end by themselves or spend a prepaid balance (renewal or end date, balance left,
@@ -447,7 +463,8 @@ X-Treg-Original-Cost-Micro: <charge>     what the first call cost (or reserved)
 request is compared by method, path, query and body; a JSON body by its parsed value, so the same
 object with its keys in another order or other whitespace is the same request
 (`_canonical_json`, bodies up to `_CANONICAL_MAX_BYTES`). The 409 (`idempotency_in_progress`) carries `Retry-After` and names the first
-call in `detail.call_id`. Over MCP it is the `idempotency_key` argument and a replay carries
+call in `detail.call_id`; it also covers the moment a large answer is being stored. A stored answer that cannot be read right now is a
+503 (`idempotency_response_unavailable`) with `Retry-After`. Over MCP it is the `idempotency_key` argument and a replay carries
 `replayed: true`; `call_result` lists the team's recent calls and reads one's stored answer
 (`GET /calls`, `GET /calls/{call_ref}`, `GET /calls/{id}/result`), and only one end user's with `X-Treg-End-User`. Storage rules: [money](../architecture/money.md).
 
@@ -533,7 +550,8 @@ Unknown and other teams' ids are 404 `task_not_found` with
 `X-Treg-Error: 1`. Mechanism and fields: [tasks](../architecture/tasks.md).
 
 Team MCP `call` and `call_media` expose pending submissions as `async_task`. For a catalog poll,
-wait the indicated interval and pass the submission's `call_id` to `task_status` for one poll.
+pass the submission's `call_id` to `task_status` for one immediate check. Set `wait_seconds`
+to 1-30 to let the server repeat free owned checks while the task is pending.
 For stored answers, use `call_result` with the owning submission or routed child ID. See
 [MCP](../architecture/mcp-oauth.md).
 
@@ -645,7 +663,7 @@ runs (a rejected token) or by an exception handler is rendered too. Routes with 
   advertises itself. `/.well-known/skills/index.json` reads its `description` from the skill's
   frontmatter at request time, never a second copy ([skill](skill.md)).
 - `/install.sh?channel=beta` and `/install.ps1` install the binary CLI; `/cli/latest` names its
-  release per channel and platform, `/cli/latest/<os>-<arch>` redirects to that archive, and `/cli/events` relays its anonymous usage events
+  release per channel and platform, `/cli/latest/<os>-<arch>` redirects to that archive, and `/cli/events` relays its usage events
   ([cli-binary](cli-binary.md)).
 - `/privacy` is the URL given to OAuth providers at app verification; never rename it.
 - `/use-cases/{slug}`: an unknown slug is a 404, not the SPA, so a typo in a live ad is visible,
@@ -700,10 +718,7 @@ is audited and advances the version. The event principal is `env-admin`, the sha
 which cannot prove which individual approved an operation; the reason is context, not
 authenticated identity.
 
-**`user_notice` is a line for the person, not the agent** (user notices and `audience: "user"` hints,
-[feedback](../architecture/feedback.md)). Team `/mcp/` returns it only on a `call` answer. Agents relay
-it because of one sentence, `user_notice.RULE`, in the team server's instructions, the `call`
-description and the skill: a line inside a tool result alone is not relayed. A team MCP 402 drops
+A team MCP 402 drops
 `topup_url` and every line carrying a URL (`mcp._without_purchase_pointers`), the ChatGPT listing's
 "no link out to buy a digital good" answer.
 

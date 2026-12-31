@@ -441,6 +441,28 @@ _WITHHELD = {
 }
 
 
+def unavailable_reason(result: dict) -> str | None:
+    if result.get("stored"):
+        return None
+    note = result.get("note")
+    if not isinstance(note, str):
+        return "other"
+    for prefix, reason in (
+        ("expired:", "expired"),
+        ("hash-only:", "hash_only"),
+        ("withheld:", "withheld"),
+        ("not stored yet:", "pending"),
+        ("The routed call returned while the task was still pending", "pending"),
+        ("not stored: the routed call was a miss", "routed_miss"),
+        ("No provider answer was linked to this routed call", "not_linked"),
+        ("The served child's answer ", "unverified"),
+        ("not stored:", "not_stored"),
+    ):
+        if note.startswith(prefix):
+            return reason
+    return "other"
+
+
 def _page_result(out: dict, start: int, size: int) -> None:
     response = out.get("response") or {}
     if (text := response.get("body_text")) is None:

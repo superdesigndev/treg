@@ -535,10 +535,14 @@ def _bytes_relay(payload: bytes):
     return relay
 
 
-async def _found_with(clients, monkeypatch, extra: bytes, encoding: str = "utf-8"):
+async def _found_with(clients, monkeypatch, extra: bytes, encoding: str = "utf-8", *, size: int | None = None):
     monkeypatch.setattr(get_settings(), "archive_mode", "shadow")
-    text = json.dumps(TOMBA_HIT[1])[:-1] + ", " + extra.decode() + "}"
-    body = text.encode(encoding)
+    text = json.dumps(TOMBA_HIT[1])[:-1] + ", " + extra.decode()
+    if size is not None:
+        text = (text + ', "note": "').ljust(size - 2, "x") + '"'
+    body = (text + "}").encode(encoding)
+    if size is not None:
+        assert len(body) == size
     monkeypatch.setattr(call_service, "relay", _bytes_relay(body))
     r = await clients.post(f"/call/{FIND}", json=ASK, headers={"X-Treg-Route-Prefer": "tomba"})
     assert r.status_code == 200 and r.json()["_treg"]["outcome"] == "hit", r.text
@@ -613,10 +617,66 @@ async def test_a_number_the_check_cannot_read_costs_the_link_not_the_call(client
     assert parent.served_call_ref is None
 
 
-async def test_an_answer_too_large_to_check_is_served_unchanged_and_not_linked(clients, verifiers_on, monkeypatch):
-    """Past `SERVED_CHECK_MAX` the router does no extra work: the answer is served as before and
-    the parent row records no link."""
-    padding = "x" * (call_route.SERVED_CHECK_MAX + 1)
-    r, parent = await _found_with(clients, monkeypatch, f'"note": "{padding}"'.encode())
-    assert r.status_code == 200 and r.json()["raw"]["note"] == padding
+@pytest.mark.parametrize(("size", "linked"), [(256 * 1024, True), (256 * 1024 + 1, False)])
+async def test_served_check_byte_boundary(clients, verifiers_on, monkeypatch, size, linked):
+    r, parent = await _found_with(clients, monkeypatch, b'"measure": 0.5', size=size)
+    child = await _row(f"{parent.call_ref}:r0")
+    assert await _archived(child) == r.json()["raw"]
+    assert parent.served_call_ref == (child.call_ref if linked else None)
+    assert parent.served_content_hash == (child.archive_content_hash if linked else None)
+
+
+async def test_large_answer_reads_back_by_parent_over_http_and_mcp(clients, verifiers_on, monkeypatch):
+    from test_mcp import _call_tool, mcp_session
+
+    r, parent = await _found_with(clients, monkeypatch, b'"measure": 0.5', size=186 * 1024)
+    ref = parent.call_ref
+    receipt = (await clients.get(f"/calls/{ref}/result")).json()
+    assert receipt["stored"] and receipt["served_call_ref"] == f"{ref}:r0"
+    text = receipt["response"]["body_text"]
+    assert len(text.encode()) == 186 * 1024 and _exactly(text) == _exactly(r.content)["raw"]
+
+    token = clients.headers["X-Treg-Token"]
+    pages, offset = [], 0
+    async with mcp_session(clients) as client:
+        while offset is not None:
+            reply = await _call_tool(client, "call_result", {"call_id": ref, "offset": offset}, token)
+            result = reply["result"]
+            assert result["stored"] and result["served_call_ref"] == receipt["served_call_ref"]
+            assert result["children"] == receipt["children"]
+            pages.append(result["response"]["body_text"])
+            assert reply["page"]["next_offset"] is None or reply["page"]["next_offset"] > offset
+            offset = reply["page"]["next_offset"]
+    assert "".join(pages) == text
+
+
+@pytest.mark.parametrize("measure", [b"1.234567890123456789", b"1e1000000", b'[{"n":1,"n":2}]'])
+async def test_large_inexact_answer_is_not_linked(clients, verifiers_on, monkeypatch, measure):
+    _, parent = await _found_with(clients, monkeypatch, b'"measure": ' + measure, size=186 * 1024)
     assert parent.served_call_ref is None and parent.served_content_hash is None
+
+
+@pytest.mark.parametrize("raw", [b"0.5", b"-0.0", b"1e20", b"5e-324", b'"\\ud835"', b'[true,1,null]'])
+def test_exact_json_survives_delivery(raw):
+    assert call_route._delivered_as_received(raw, json.loads(raw))
+
+
+@pytest.mark.parametrize("raw", [
+    b"1e-400", b"1e500", b"1e1000000", b"1.234567890123456789", b"NaN", b"Infinity", b"-Infinity",
+    b'{"rows":[{"x":1,"x":1}]}', b'"\xed\xa0\x80\\udc00"',
+])
+def test_lossy_or_nonstandard_json_cannot_link(raw):
+    assert not call_route._delivered_as_received(raw, json.loads(raw))
+
+
+@pytest.mark.parametrize("raw", [b'"\xff"', b'{"x":', pytest.param(b"[" * 2000 + b"]" * 2000, id="too-deep")])
+def test_unreadable_json_cannot_link(raw):
+    assert not call_route._delivered_as_received(raw, {})
+
+
+@pytest.mark.parametrize("replacement", [2, True, Decimal(1)])
+def test_mutation_after_parse_breaks_the_link(replacement):
+    raw = b'{"values":[1]}'
+    doc = json.loads(raw)
+    doc["values"][0] = replacement
+    assert not call_route._delivered_as_received(raw, doc)
