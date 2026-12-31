@@ -71,6 +71,7 @@ async def test_replay_is_byte_exact_and_evidence_is_the_declared_keys():
     assert await _drain(response) == BODY
     await response.close()
     await response.close()  # close is idempotent: the router may close twice
+    await asyncio.sleep(0)  # a read that finished before the loop awaited it lets go one turn later
     assert settle._spool_in_use == 0
 
 
