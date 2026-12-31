@@ -1748,8 +1748,10 @@ declined card, a limit, or treg switching it off): one that switched it off itse
 on and pays by hand, chose that and appears only in the JSON report (`chosen_by_team`). A posted team
 goes to `TREG_OPS_SLACK_WEBHOOK_URL` on the hour it starts being refused (under the floor the hour
 before) and, while it stays refused, once a day at `--digest-hour`.
-It pages the candidates by id and reads the replica when one is configured, one short transaction
-per team under a statement timeout, and changes no setting; the counts inherit the audit table's loss. A team above its
+It pages the candidates by id and reads the replica when one is configured, one short session
+per team under a statement timeout, and changes no setting. A read the replica cancels, or whose
+connection it closes, to go on replaying the primary's WAL runs again on the replica after 5, 15 and
+30 seconds, and the run fails when the last try is interrupted too; the counts inherit the audit table's loss. A team above its
 threshold but below one call's price (`above_threshold`) is refused without a refill and is not
 reported.
 

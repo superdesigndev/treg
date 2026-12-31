@@ -6,11 +6,14 @@ from __future__ import annotations
 import argparse
 import json
 import uuid
+from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
 
 import pytest
+from asyncpg.exceptions import InterfaceError, QueryCanceledError, SerializationError
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import update
+from sqlalchemy.exc import DBAPIError
 
 from conftest import verified_signup
 
@@ -106,6 +109,73 @@ async def test_the_check_moves_no_money(c):
     async with session_maker() as db:
         org = await db.get(Org, org_id)
         assert org.balance_micro == before and org.autotopup_last_attempt_at is None
+
+
+def _wrapped(error: Exception) -> DBAPIError:
+    return DBAPIError("SELECT 1", {}, error)
+
+
+CONFLICT = _wrapped(SerializationError("canceling statement due to conflict with recovery"))
+
+
+def _interrupted(monkeypatch, *, session: int, error: Exception, times: int):
+    """Fail the query of the `session`-th read session, and of the `times` - 1 after it, with `error`.
+    Returns the waits as (seconds, sessions open meanwhile)."""
+    opened = open_now = 0
+    waits: list[tuple[float, int]] = []
+
+    @asynccontextmanager
+    async def read_session():
+        nonlocal opened, open_now
+        opened += 1
+        async with session_maker() as db:
+            open_now += 1
+            try:
+                if session <= opened < session + times:
+                    run = db.execute
+
+                    async def execute(statement, *args, **kwargs):
+                        if "statement_timeout" in str(statement):
+                            return await run(statement, *args, **kwargs)
+                        raise error
+                    db.execute = execute
+                yield db
+            finally:
+                open_now -= 1
+
+    async def sleep(seconds):
+        waits.append((seconds, open_now))
+
+    monkeypatch.setattr(watch, "read_session_maker", read_session)
+    monkeypatch.setattr(watch.asyncio, "sleep", sleep)
+    return waits
+
+
+# Session 1 reads the candidates, session 2 the first team.
+@pytest.mark.parametrize("session", [1, 2])
+@pytest.mark.parametrize("error", [CONFLICT, InterfaceError("connection is closed")])
+async def test_a_read_the_replica_interrupts_is_tried_again_with_no_session_open(c, monkeypatch, session, error):
+    teams = {await _team(c, f"t{i}@x.dev", refused=30, autotopup_failures=3) for i in range(2)}
+    waits = _interrupted(monkeypatch, session=session, error=error, times=3)
+    assert sorted(b.org_id for b in await watch.find_blocked(min_refusals=20)) == sorted(teams)
+    assert waits == [(s, 0) for s in watch._CONFLICT_WAITS_S]
+
+
+async def test_a_replica_conflict_that_lasts_fails_the_run(c, monkeypatch):
+    await _team(c, "t@x.dev", refused=30, autotopup_failures=3)
+    waits = _interrupted(monkeypatch, session=2, error=CONFLICT, times=4)
+    with pytest.raises(DBAPIError, match="conflict with recovery"):
+        await watch.find_blocked(min_refusals=20)
+    assert len(waits) == len(watch._CONFLICT_WAITS_S)
+
+
+async def test_a_statement_timeout_is_not_tried_again(c, monkeypatch):
+    await _team(c, "t@x.dev", refused=30, autotopup_failures=3)
+    timeout = _wrapped(QueryCanceledError("canceling statement due to statement timeout"))
+    waits = _interrupted(monkeypatch, session=2, error=timeout, times=1)
+    with pytest.raises(DBAPIError, match="statement timeout"):
+        await watch.find_blocked(min_refusals=20)
+    assert waits == []
 
 
 async def test_the_worker_posts_new_teams_every_run_and_standing_ones_once_a_day(c, monkeypatch, capsys):
