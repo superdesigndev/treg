@@ -1,0 +1,164 @@
+# Every endpoint acts on the workspace that owns the connected SocialBirds key.
+#
+# An account's `id` from socialbirds.accounts.list is the accountId every other endpoint takes. The
+# usual flow: list accounts, check `apiPublishingReady`, create a post, then follow it in the jobs list.
+provider: socialbirds
+source:
+  docs: https://socialbirds.app/developers/docs
+  openapi: https://socialbirds.app/api/automation/v1/openapi.json
+  curated: 2026-12-22
+
+limits: "120 requests a minute per key, and a daily call limit set by the plan (1,000 on Starter); posts made through the API count towards the plan's monthly allowance"
+pricing_url: https://socialbirds.app/#pricing
+defaults:
+  provenance: {source: docs, source_url: 'https://socialbirds.app/#pricing', checked: '2026-12-22', confidence: documented}
+  price: {value: '0', currency: USD, unit: call, note: "included with the connected workspace's paid SocialBirds plan"}
+
+proposed_capabilities:
+  socialbirds.accounts.list: "List your connected social accounts"
+  socialbirds.groups.list: "List your account groups and their members"
+  socialbirds.posts.list: "List the posts in your workspace"
+  socialbirds.post.detail: "Get one post with its accounts, media and status"
+  socialbirds.post.create: "Draft, schedule or publish a post"
+  socialbirds.jobs.list: "List scheduled and finished publishing jobs"
+  socialbirds.analytics.summary: "Get totals and trends across your accounts"
+
+endpoints:
+  - id: socialbirds.socialbirds.accounts.list
+    added: '2026-12-22'
+    capability: socialbirds.accounts.list
+    platform: socialbirds
+    scope: own_account
+    method: GET
+    path: /accounts
+    name: "Your SocialBirds accounts: id, platform, readiness"
+    summary: "List the social accounts connected to your SocialBirds workspace, with id, platform, connection health and whether each can publish"
+    input:
+      queryParams:
+        platform: {type: string, required: false, note: "only this platform, case-insensitive", example: "Instagram"}
+        search: {type: string, required: false, maxLength: 120, note: "matches handle, name, brand or account group", example: "studio"}
+        compact: {type: boolean, required: false, note: "true leaves out the publishing requirements of each platform", example: true}
+      note: "an account with apiPublishingReady false cannot publish through the API"
+    test_request: {queryParams: {compact: true}}
+    people_data: false
+    docs_url: https://socialbirds.app/developers/docs
+
+  - id: socialbirds.socialbirds.groups.list
+    added: '2026-12-22'
+    capability: socialbirds.groups.list
+    platform: socialbirds
+    scope: own_account
+    method: GET
+    path: /groups
+    name: "Your SocialBirds account groups and members"
+    summary: "List your account groups, the accounts in each and their readiness"
+    input:
+      queryParams:
+        search: {type: string, required: false, maxLength: 128, note: "a group id, or part of a group or brand name", example: "studio"}
+        compact: {type: boolean, required: false, note: "true leaves out the detailed scheduling rules", example: true}
+    test_request: {queryParams: {compact: true}}
+    people_data: false
+    docs_url: https://socialbirds.app/developers/docs
+
+  - id: socialbirds.socialbirds.posts.list
+    added: '2026-12-22'
+    capability: socialbirds.posts.list
+    platform: socialbirds
+    scope: own_account
+    method: GET
+    path: /content
+    name: "Your SocialBirds posts, by account or text"
+    summary: "List the posts in your workspace, filtered by account, brand or text, one page at a time"
+    input:
+      queryParams:
+        accountId: {type: string, required: false, note: "an id from socialbirds.accounts.list", example: "your-account-id"}
+        query: {type: string, required: false, maxLength: 200, note: "text in the title, caption or description", example: "launch"}
+        archived: {type: boolean, required: false, note: "true for only archived posts, false for only active ones", example: false}
+        limit: {type: integer, required: false, min: 1, max: 100, default: 50, example: 10}
+        after: {type: string, required: false, note: "nextCursor from the previous page", example: "previous-next-cursor"}
+      note: "posts come in id order; a filtered page can be empty while nextCursor is still set"
+    test_request: {queryParams: {limit: 1}}
+    people_data: false
+    docs_url: https://socialbirds.app/developers/docs
+
+  - id: socialbirds.socialbirds.post.detail
+    added: '2026-12-22'
+    capability: socialbirds.post.detail
+    platform: socialbirds
+    scope: own_account
+    method: GET
+    path: /content/{contentId}
+    name: "One SocialBirds post by id"
+    summary: "Get one post with its version for each account, its media and its publishing jobs"
+    input:
+      pathParams:
+        contentId: {type: string, required: true, note: "a post id from socialbirds.posts.list", example: "your-content-id"}
+    unverified: "the path takes an id from the connected workspace"
+    people_data: false
+    docs_url: https://socialbirds.app/developers/docs
+
+  - id: socialbirds.socialbirds.post.create
+    added: '2026-12-22'
+    kind: action
+    capability: socialbirds.post.create
+    platform: socialbirds
+    scope: own_account
+    method: POST
+    path: /posts
+    name: "Draft, schedule or publish a SocialBirds post"
+    summary: "Create a post for one connected account: a draft by default, scheduled when a time is given, or published now"
+    input:
+      queryParams:
+        dryRun: {type: boolean, required: false, note: "true checks the post without saving it", example: true}
+      body:
+        automationKey: {type: string, required: true, minLength: 1, maxLength: 200, note: "your own unique value; the same value and body return the first result instead of posting twice", example: "launch-post-1"}
+        accountId: {type: string, required: true, maxLength: 128, note: "an id from socialbirds.accounts.list", example: "your-account-id"}
+        text: {type: string, required: false, maxLength: 10000, note: "the caption; each platform has its own shorter limit", example: "Our new site is live."}
+        media: {type: array, required: false, items: {type: object}, note: "up to 4 {url, assetType: image|video|link, label} items, all three fields required, at public HTTPS links", example: []}
+        scheduledAt: {type: string, required: false, note: "ISO 8601 date-time with an offset; leave out to save a draft", example: "2027-01-14T10:00:00Z"}
+        publishNow: {type: boolean, required: false, default: false, note: "true publishes at once; leave scheduledAt out", example: false}
+        publishOptions: {type: object, required: false, note: "choices some platforms require, such as TikTok privacy or YouTube visibility; socialbirds.accounts.list names them", example: {provider: "x", madeWithAi: false, paidPartnership: false}}
+        confirmPaidOperation: {type: boolean, required: false, note: "X only: true once the owner has agreed to the X charge", example: false}
+    unverified: "write action: publishes to real social accounts, so it needs a deliberate manual test"
+    price: {value: '0', currency: USD, unit: call, note: "included with the connected workspace's SocialBirds plan; counts towards its monthly API posts"}
+    people_data: false
+    docs_url: https://socialbirds.app/developers/docs
+
+  - id: socialbirds.socialbirds.jobs.list
+    added: '2026-12-22'
+    capability: socialbirds.jobs.list
+    platform: socialbirds
+    scope: own_account
+    method: GET
+    path: /jobs
+    name: "Your SocialBirds publishing jobs by date range"
+    summary: "List scheduled, published and failed publishing jobs between two times"
+    input:
+      queryParams:
+        from: {type: string, required: true, note: "ISO 8601 date-time with an offset", example: "2026-12-01T00:00:00Z"}
+        to: {type: string, required: true, note: "ISO 8601 date-time with an offset, at most 92 days after `from`", example: "2026-12-08T00:00:00Z"}
+        state: {type: string, required: false, enum: [pending, processing, succeeded, failed, cancelled, dead-letter], example: "pending"}
+        limit: {type: integer, required: false, min: 1, max: 500, default: 200, example: 10}
+    test_request:
+      queryParams: {from: "2026-12-01T00:00:00Z", to: "2026-12-02T00:00:00Z", limit: 1}
+    people_data: false
+    docs_url: https://socialbirds.app/developers/docs
+
+  - id: socialbirds.socialbirds.analytics.summary
+    added: '2026-12-22'
+    capability: socialbirds.analytics.summary
+    platform: socialbirds
+    scope: own_account
+    method: GET
+    path: /analytics/summary
+    name: "Your SocialBirds analytics: totals and trends"
+    summary: "Get totals and trends across your connected accounts from the latest sync"
+    input:
+      queryParams:
+        accountId: {type: string, required: false, note: "only this account", example: "your-account-id"}
+        platform: {type: string, required: false, note: "only this platform", example: "Instagram"}
+        denominator: {type: string, required: false, enum: [views, reach], default: views, note: "what engagement rate is divided by", example: "views"}
+      note: "YouTube figures are reported separately"
+    test_request: {queryParams: {}}
+    people_data: false
+    docs_url: https://socialbirds.app/developers/docs
