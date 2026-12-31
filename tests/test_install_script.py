@@ -6,11 +6,15 @@ own uv or pip3 can never leak into a run.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import shutil
 import subprocess
+import sys
+import tarfile
 import uuid
+import zipfile
 from pathlib import Path
 
 import pytest
@@ -260,3 +264,53 @@ echo "$*" >> "$RUN_LOG"
     code, _ = _run(script, tmp_path, bin_dir, "--channel", "stable", "--code", "tsc_abc",
                    PATH=f"{brew}:{bin_dir}", LOGIN_EXIT=login_exit, FLAGS=flags)
     assert code == 0 and _ran(tmp_path) == ran
+
+
+@pytest.mark.parametrize(("system", "archive"), [
+    ("Linux", "treg_9.9.9_linux_amd64.tar.gz"),
+    ("MINGW64_NT-10.0-26300", "treg_9.9.9_windows_amd64.zip"),
+])
+async def test_the_binary_unpacks_where_the_tools_are_limited(
+        clients: AsyncClient, tmp_path, system, archive):
+    """A curl that cannot open an absolute path (Git Bash with MSYS_NO_PATHCONV), a tar that may not
+    change owners (a sandbox's root) and reads no zip (Git Bash's), and no unzip."""
+    bin_dir = _bin(tmp_path, uv_exit=None)
+    for tool in ("rm", "mv", "mktemp", "date", "basename", "sleep"):
+        (bin_dir / tool).symlink_to(shutil.which(tool))
+    built = tmp_path / "build" / ("treg.exe" if system.startswith("MINGW") else "treg")
+    built.parent.mkdir()
+    built.write_text(FAKE_TREG)
+    built.chmod(0o755)
+    download = tmp_path / archive
+    if archive.endswith(".zip"):
+        with zipfile.ZipFile(download, "w") as packed:
+            packed.write(built, built.name)
+    else:
+        with tarfile.open(download, "w:gz") as packed:
+            packed.add(built, built.name)
+    windows = tmp_path / "Windows" / "System32"
+    windows.mkdir(parents=True)
+    manifest = json.dumps({"version": "9.9.9", "url": f"https://dl.example/{archive}", "archive": archive,
+                           "checksums_url": "https://dl.example/SHA256SUMS"})
+    digest = hashlib.sha256(download.read_bytes()).hexdigest()
+    (bin_dir / "uname").unlink()
+    (bin_dir / "gzip").symlink_to(shutil.which("gzip"))
+    real_tar = shutil.which("tar")
+    for path, body in {
+        bin_dir / "uname": f'[ "$1" = -m ] && echo x86_64 || echo {system}',
+        bin_dir / "sha256sum": f"""exec "{sys.executable}" -c 'import hashlib, sys
+print(hashlib.sha256(open(sys.argv[1], "rb").read()).hexdigest())' "$1\"""",
+        bin_dir / "curl": f"""out=""
+while [ $# -gt 0 ]; do case "$1" in -o) out=$2; shift ;; esac; shift; done
+case "$out" in "") printf '%s' '{manifest}' ;; /*) exit 23 ;;
+  SHA256SUMS) echo "{digest}  {archive}" >"$out" ;; *) cp "{download}" "$out" ;; esac""",
+        bin_dir / "tar": f"""case "$*" in *.zip*) exit 2 ;; -xozf*) exec "{real_tar}" "$@" ;; esac
+echo "tar: Cannot change ownership" >&2; exit 2""",
+        windows / "tar.exe": f"""case "$1 $2" in "-xf /"*) exit 1 ;; "-xf "*) exec "{sys.executable}" -m zipfile -e "$2" . ;; esac
+exit 1""",
+    }.items():
+        path.write_text(f"#!/bin/sh\n{body}\n")
+        path.chmod(0o755)
+    script = (await clients.get("/install.sh?channel=beta")).text
+    code, _ = _run(script, tmp_path, bin_dir, SYSTEMROOT=str(windows.parent), TREG_TELEMETRY="0")
+    assert code == 0 and (tmp_path / "home" / ".local" / "bin" / built.name).exists()
