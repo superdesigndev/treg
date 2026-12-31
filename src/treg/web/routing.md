@@ -25,6 +25,9 @@ reference for its `X-Treg-Route-*` options and the `_treg` fields of its answer.
 - A filter the serving provider could not apply is named in `X-Treg-Ignored-Filters` and
   `_treg.ignored_filters`: filter the rows yourself, or send `X-Treg-Route-Strict-Filters: 1` to be
   refused with an unbilled 422 instead.
+- A parameter the contract does not know at all — not a recognized identity or filter — is named
+  in `X-Treg-Unknown-Inputs` and `_treg.unknown_inputs`. It was silently dropped; the contract's
+  `treg catalog get` lists its identity and filter fields.
 - Provider search filters and operators (a place, a domain list, `site:`, quoted phrases) are
   best-effort: check the rows against your filters. A parameter `treg catalog get` notes as "a
   hint, not a filter" steers the ranking only. On routed people search, a provider known to take a

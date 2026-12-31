@@ -2121,6 +2121,7 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
                             **({"cursor": cursor} if paged else {})}
     contract = catalog_store.load().contracts.get(ep["capability"])
     declared = set(contract.identity_specs) | set(contract.filters or {}) if contract else set()
+    unknown_inputs = sorted(k for k in given if k not in declared) if contract else []
     if paging := sorted(k for k in given if k in _PAGING_KEYS and k not in declared):
         # Dropped silently, the next "page" is page one again and bills again.
         raise ResolutionFailed("catalog_parameter_invalid", status_code=422, rule="unsupported", detail={
@@ -2679,6 +2680,7 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
                         "call_ref": child.call_ref, "async": async_view,
                         "reserved_micro": reserved, "charged_micro": None,
                         **({"kept": _kept_view(held, tried, marks)} if (held := kept()) is not None else {}),
+                        **({"unknown_inputs": unknown_inputs} if unknown_inputs else {}),
                         **({"dropped": plan.dropped} if plan.dropped else {}),
                     },
                 }
@@ -2696,6 +2698,7 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
                     "X-Treg-Reserved-Micro": str(reserved),
                     "X-Treg-Async": json.dumps(async_view, separators=(",", ":")),
                     "X-Treg-Child-Call-Id": child.call_ref,
+                    **({"X-Treg-Unknown-Inputs": ",".join(unknown_inputs)} if unknown_inputs else {}),
                     **_variant_header(plan),
                 }), spent
             if waited.response is not None:
@@ -3135,6 +3138,7 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
                                   **({"capped": True} if cost_capped else {}),
                                   **stop,
                                   **hop_note,
+                                  **({"unknown_inputs": unknown_inputs} if unknown_inputs else {}),
                                   **({"dropped": plan.dropped} if plan.dropped else {})}}
             # The event reads the empty answer the caller got, so its counts say 0 rather than
             # nothing (`rows: 0` on a people search that found no one).
@@ -3142,6 +3146,7 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
             headers = {"X-Treg-Providers-Tried": ",".join(t.provider for t in tried), "X-Treg-Route-Outcome": "miss",
                        **({"X-Treg-Route-Incomplete": "true"} if incomplete else {}),
                        **({"X-Treg-Route-Capped": "true"} if cost_capped else {}),
+                       **({"X-Treg-Unknown-Inputs": ",".join(unknown_inputs)} if unknown_inputs else {}),
                        **({"X-Treg-Route-Stopped": free_stop} if free_stop else {}), **_variant_header(plan)}
             return _json(body_out, 200, headers), spent
         _summarize(parent, tried_count=len(tried))
@@ -3324,6 +3329,7 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
                           **({"capped": True} if cost_capped else {}),
                           **hop_note,
                           **({"ignored_filters": ignored} if ignored else {}),
+                          **({"unknown_inputs": unknown_inputs} if unknown_inputs else {}),
                           **({"strict_filtered": strict_filtered} if strict_filtered else {}),
                           **({"limit_exceeded": limit_exceeded} if limit_exceeded else {}),
                           **({"query_operators": query_operators} if query_operators else {}),
@@ -3338,6 +3344,7 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
     return _json(body_out, 200, {"X-Treg-Served-By": served, "X-Treg-Providers-Tried": ",".join(t.provider for t in tried),
                                  **({"X-Treg-Merged-From": ",".join(merged_from)} if merged_from else {}),
                                  **({"X-Treg-Ignored-Filters": ",".join(ignored)} if ignored else {}),
+                                 **({"X-Treg-Unknown-Inputs": ",".join(unknown_inputs)} if unknown_inputs else {}),
                                  **({"X-Treg-Strict-Filtered": f"removed={strict_filtered['removed']},kept={strict_filtered['kept']}"}
                                     if strict_filtered else {}),
                                  **({"X-Treg-Limit-Exceeded":
