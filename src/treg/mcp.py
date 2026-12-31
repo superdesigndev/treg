@@ -961,6 +961,7 @@ class SearchResult(TypedDict, total=False):
     score: float | None          # the lexical score; null on a judged answer (no probability is shown)
     works: float | None          # measured success rate, or null when there isn't enough evidence
     samples: int | None          # at least how many real calls that rate stands on
+    typical_time_ms: int | None  # median duration of successful calls, or null when not measured
 
 
 class SearchJob(TypedDict, total=False):
@@ -2870,6 +2871,7 @@ async def _catalog_search_impl(
             # The measured half of the answer, at the step where the agent is choosing.
             "works": obs.get("ok_rate"),
             "samples": call_band(obs.get("samples") or 0),
+            "typical_time_ms": obs.get("p50_ms"),
         })
     out = {"query": query, "count": len(results), "total_matches": total, "results": results}
     next_call = "follow its hints" if any(_uses_call_media(ep) for ep, _ in ranked) else "call(...)"

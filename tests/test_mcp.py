@@ -2510,6 +2510,33 @@ async def test_the_SEARCH_TOOL_itself_ranks_on_evidence_not_just_the_helper(clie
     assert good_row["works"] == 0.8 and broken_row["works"] == 0.0
 
 
+async def test_search_rows_carry_the_measured_typical_time(clients):
+    """`typical_time_ms` is the endpoint's observed p50, and null where no latency is measured."""
+    from treg.application import catalog_stats
+    from treg.infra.db import session_maker
+    from treg.models import CallRecord
+    from treg.timeutil import utcnow_naive
+    from datetime import timedelta
+
+    measured = "tikhub.tiktok-ads-search-ads"
+    unmeasured = "apify.tiktok-ads.library.search"
+    async with session_maker() as db:
+        for ms in (100, 200, 300, 400, 500):
+            db.add(CallRecord(org_id=1, user_email="a@b.c", tool_name=measured, method="GET", path="/x",
+                              status_code=200, endpoint_id=measured, duration_ms=ms))
+        await db.commit()
+    assert (await catalog_stats.refresh(session_maker, now=utcnow_naive() + timedelta(minutes=2)))["caught_up"]
+
+    token = (await verified_signup(clients, json={"email": "timer@superdesign.dev"})).json()["token"]
+    async with mcp_session(clients) as c:
+        await _call_tool(c, "catalog_search", {"query": "tiktok ads", "limit": 25}, token=token)
+        await app.state.endpoint_observation_reader.wait_for_idle()
+        out = await _call_tool(c, "catalog_search", {"query": "tiktok ads", "limit": 25}, token=token)
+    rows = {r["endpoint_id"]: r for r in out["results"]}
+    assert rows[measured]["typical_time_ms"] == 300
+    assert rows[unmeasured]["typical_time_ms"] is None
+
+
 
 from test_marketplace_call import platform_on  # noqa: E402 — tier 4 on for the check run
 

@@ -937,7 +937,9 @@ canonical schema ("Routing" below).
 What treg adds is what only it sees: success rate, p50/p95 latency, last success and sample size per
 endpoint, on `/catalog/endpoints/{id}` for the endpoint **and every sibling**, because that page is
 where the choice is made. Endpoint detail lists the routed sibling first, then siblings callable on
-treg's key with approved hub tools, then siblings that need another credential.
+treg's key with approved hub tools, then siblings that need another credential. Each MCP
+`catalog_search` row carries the endpoint's own success rate (`works`), banded `samples` and p50
+(`typical_time_ms`), null where unmeasured, at the step where an agent picks a row.
 
 Call counts leave the server only as bands (`stats.banded`), on every open answer and page: exact ones,
 summed over the catalog, are the registry's whole traffic. Rank and weight on the exact observation
