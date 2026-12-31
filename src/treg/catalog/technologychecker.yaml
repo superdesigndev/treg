@@ -1,0 +1,167 @@
+provider: technologychecker
+source:
+  docs: https://technologychecker.io/docs/api-reference/introduction
+  openapi: https://technologychecker.io/docs/api-reference/openapi.json
+  curated: 2026-12-28
+limits: "per key: 60 requests a minute on Free, 300 on Pro and Scale, 1,000 on Enterprise"
+pricing_url: https://technologychecker.io/pricing
+# Every credit-priced answer states its charge in X-Credits-Charged. A request that passes the key
+# check is billed on a 400 or 404 too; a 401, 402, 403, 429 or 5xx costs nothing.
+defaults:
+  # Each price was confirmed on 2026-12-28 against X-Credits-Charged and the balance.
+  provenance: {source: docs, source_url: 'https://technologychecker.io/docs/api-reference/credits', checked: '2026-12-28', confidence: verified}
+  settle: {reported: {header: x-credits-charged, unit: credit}}
+  bill: {miss: charged, error: charged}
+proposed_capabilities:
+  companies.tech_stack.changes: "See which technologies a company recently added or dropped"
+  companies.technologies.detail: "Get one tracked technology by ID or name"
+  companies.technologies.stats: "Count the websites that use a technology"
+endpoints:
+  - id: technologychecker.companies.tech_stack
+    added: '2026-12-28'
+    domain: companies
+    capability: companies.tech_stack
+    scope: any_account
+    method: GET
+    path: /v1/domain/{domain}
+    name: "A website's tech stack by domain"
+    summary: "List the technologies running on a domain and its subdomains, each with category, first-seen and last-seen date"
+    note: "Answers from the latest crawl: a domain not crawled yet answers 404, so scan it with technologychecker.companies.tech_stack.live."
+    input:
+      pathParams:
+        domain: {type: string, required: true, note: "registrable domain, no protocol or www", example: "stripe.com"}
+    test_request:
+      pathParams: {domain: "stripe.com"}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: "a domain with no record costs 1 credit too"}
+    miss: {status: [404], ok_when: {path: response.data.active_technologies, op: empty}, means: "no technology on record for this domain"}
+    docs_url: https://technologychecker.io/docs/api-reference/domain-technologies/get-domain-technologies-api
+
+  - id: technologychecker.companies.tech_stack.live
+    added: '2026-12-28'
+    domain: companies
+    capability: companies.tech_stack
+    people_data: true
+    scope: any_account
+    method: POST
+    path: /v1/technology-lookup-live
+    name: "Scan a URL's tech stack live"
+    summary: "Load a URL now and detect its technologies, each with confidence, version and categories"
+    note: "A domain that does not exist still answers 200 and can list Cloudflare: ignore the result when `stats.dnsRecordTypes` is 0."
+    input:
+      body:
+        url: {type: string, required: true, note: "full URL with http:// or https://", example: "https://stripe.com"}
+        options: {type: object, required: false, note: "`mode`: browser (default, runs JavaScript) or fetch (HTML only, faster). `interact` (browser mode): false, basic (scrolls) or full (also accepts cookie banners)", example: {mode: fetch}}
+    test_request:
+      body: {url: "https://stripe.com", options: {mode: fetch}}
+    price: {value: '5', currency: credit, per: 1, unit: call, note: "a site that cannot be reached costs 5 credits too"}
+    miss: {when: {any: [{path: response.data.technologies, op: empty}, {path: response.data.stats.dnsRecordTypes, op: equals, value: 0}]}, means: "no technology found, or the domain has no DNS records"}
+    docs_url: https://technologychecker.io/docs/api-reference/live-detection/technology-lookup-live-api
+
+  - id: technologychecker.companies.tech_stack.changes
+    added: '2026-12-28'
+    domain: companies
+    capability: companies.tech_stack.changes
+    scope: any_account
+    method: GET
+    path: /v1/domain/{domain}/changes
+    name: "Technologies a domain added or dropped"
+    summary: "List the technologies a domain adopted or removed in the last days, each with date, host and confidence score, plus 30-day and 90-day counts"
+    note: "An empty `events` list means no change in the window. A dropped technology with a low confidence label can be a failed crawl: filter on `confidence.label`."
+    input:
+      pathParams:
+        domain: {type: string, required: true, note: "registrable domain, no protocol or www", example: "stripe.com"}
+      queryParams:
+        window: {type: integer, required: false, default: 90, min: 1, max: 365, note: "days to look back", example: 90}
+        include_first_seen: {type: boolean, required: false, default: false, note: "true also counts technologies found on a subdomain's first crawl as adopted", example: false}
+    test_request:
+      pathParams: {domain: "stripe.com"}
+      queryParams: {window: 90}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: "a domain with no record costs 1 credit too"}
+    miss: {status: [404], means: "the domain has not been crawled"}
+    docs_url: https://technologychecker.io/docs/api-reference/domain-technologies/get-domain-changes-api
+
+  - id: technologychecker.companies.tech_stack.taxonomy
+    added: '2026-12-28'
+    kind: utility
+    domain: companies
+    capability: companies.tech_stack.taxonomy
+    scope: any_account
+    method: GET
+    path: /v1/leads/technologies/search
+    name: "Search technologies by name (free)"
+    summary: "Find detectable technologies by part of their name, each with ID, category and the number of domains using it"
+    note: "`limit` keeps the first matches by name, then sorts those by domain count: use 50 for a common word, or the best-known match can be missing."
+    input:
+      queryParams:
+        q: {type: string, required: true, minLength: 2, note: "part of a technology name", example: "shopify"}
+        limit: {type: integer, required: false, default: 20, min: 1, max: 50, example: 50}
+    test_request:
+      queryParams: {q: "shopify", limit: 5}
+    price: {value: '0', currency: USD, unit: call}
+    settle: null
+    bill: null
+    miss: {when: {path: response.data.technologies, op: empty}}
+    docs_url: https://technologychecker.io/docs/api-reference/lead-lists/search-technologies-api
+
+  - id: technologychecker.companies.technologies.detail
+    added: '2026-12-28'
+    domain: companies
+    capability: companies.technologies.detail
+    scope: any_account
+    method: GET
+    path: /v1/technology/{id}/info
+    name: "Get a technology by ID"
+    summary: "Get a technology's description, website, icon, category and group"
+    input:
+      pathParams:
+        id: {type: integer, required: true, note: "technology ID, from technologychecker.companies.tech_stack.taxonomy (free)", example: 268}
+    test_request:
+      pathParams: {id: 268}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: "an unknown ID costs 1 credit too"}
+    miss: {status: [404], means: "no detectable technology has this ID"}
+    docs_url: https://technologychecker.io/docs/api-reference/technology-data/get-technology-info-extended-api
+
+  - id: technologychecker.companies.technologies.stats
+    added: '2026-12-28'
+    domain: companies
+    capability: companies.technologies.stats
+    scope: any_account
+    method: GET
+    path: /v1/technology/{id}/stats
+    name: "Count the domains using a technology"
+    summary: "Count the domains that use a technology now and the domains it was ever detected on"
+    input:
+      pathParams:
+        id: {type: integer, required: true, note: "technology ID, from technologychecker.companies.tech_stack.taxonomy (free)", example: 268}
+    test_request:
+      pathParams: {id: 268}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: "an unknown ID costs 1 credit too"}
+    miss: {when: {path: response.data.name, op: absent}}
+    docs_url: https://technologychecker.io/docs/api-reference/market-intelligence/technology-stats-api
+
+  - id: technologychecker.companies.search.count
+    added: '2026-12-28'
+    kind: utility
+    domain: companies
+    capability: companies.search.count
+    people_data: false
+    scope: any_account
+    method: POST
+    path: /v1/leads/preview-count
+    name: "Estimate how many companies use a technology (free)"
+    summary: "Estimate the number of companies that use the given technologies, by country, industry and headcount"
+    note: "An estimate from each technology's domain count and average company shares, not a count of matching rows: use it to compare filters."
+    input:
+      body:
+        technologies: {type: object, required: true, note: "`ids`: technology IDs from technologychecker.companies.tech_stack.taxonomy (free). `logic`: or (default), and, and_not (has the first, none of the rest)", example: {ids: [268], logic: or}}
+        countries: {type: array, items: {type: string}, required: false, note: "country names in English", example: ["United States", "Germany"]}
+        industries: {type: array, items: {type: string}, required: false, note: "LinkedIn industry names", example: ["Software Development"]}
+        employees: {type: array, items: {type: string}, required: false, note: "headcount bands: 1-1, 1-10, 2-10, 11-50, 51-200, 201-500, 501-1000, 1001-5000, 5001-10000, 10001+", example: ["51-200"]}
+        has_email: {type: boolean, required: false, note: "only sites that publish an email address"}
+        has_phone: {type: boolean, required: false, note: "only sites that publish a phone number"}
+    test_request:
+      body: {technologies: {ids: [268], logic: or}, countries: ["United States"]}
+    price: {value: '0', currency: USD, unit: call}
+    settle: null
+    bill: null
+    docs_url: https://technologychecker.io/docs/api-reference/lead-lists/preview-count-api

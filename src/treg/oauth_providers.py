@@ -3026,6 +3026,24 @@ THEIRSTACK = OAuthProvider(
 )
 
 
+TECHNOLOGYCHECKER = OAuthProvider(
+    service="technologychecker", display_name="TechnologyChecker", auth_kind="key",
+    token_label="API key", token_placeholder="your TechnologyChecker API key (tapi_live_…)",
+    token_header="Authorization", token_format="Bearer {secret}",
+    setup_url="https://app.technologychecker.io/auth/sign-up",
+    setup_action_label="Get your TechnologyChecker API key",
+    setup_steps=("Sign in to TechnologyChecker and open Settings, then Developers.",
+                 "Click Create API key and copy the key; it is shown once."),
+    setup_note="Most lookups cost 1 credit and a live scan costs 5. The credit balance, technology search and count estimate are free.",
+    auth_uri="", token_uri="", scopes={}, client_id_setting="", client_secret_setting="",
+    category="Enrichment",
+    summary="See which technologies a website runs and what it recently added or dropped.",
+    base_url="https://api.technologychecker.io",
+    docs_url="https://technologychecker.io/docs/api-reference/introduction",
+    probe_path="/v1/credits",  # free; an invalid key gets a 401 here
+)
+
+
 JOBSPIPE = OAuthProvider(
     service="jobspipe", display_name="JobsPipe", auth_kind="key",
     token_label="API key", token_placeholder="your JobsPipe API key (jp_live_…)",
@@ -5213,7 +5231,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         DATAFORSEO, SERANKING, MOZ, MAJESTIC, SERPSTAT, EXA, SEARCH1API, TAVILY, OCTEN, LINKUP, PARALLEL, YOU, VALYU, KEENABLE, OLOSTEP, FIRECRAWL, CRAWL4AI, SPIDERCLOUD, PERPLEXITY,
         SCRAPEGRAPHAI, SERPER, SEARCHAPI, BRAVESEARCH, TASTELABS, LITESCRAPE, CLORO, LOCALFALCON,
         # more Enrichment API-key providers
-        LUSHA, CORESIGNAL, DIFFBOT, THECOMPANIESAPI, LEADMAGIC, ENRICHLAYER, FIBER_AI, CRUSTDATA, THEIRSTACK, JOBSPIPE, AVIATO,
+        LUSHA, CORESIGNAL, DIFFBOT, THECOMPANIESAPI, LEADMAGIC, ENRICHLAYER, FIBER_AI, CRUSTDATA, THEIRSTACK, TECHNOLOGYCHECKER, JOBSPIPE, AVIATO,
         COMPANYENRICH, FUNDABLE, CORPOAPI, OCEANIO, ADYNTEL, TOMBA, TRESTLEIQ, HLRLOOKUP, FORAGER, PREDICTLEADS, FINDYMAIL, MILLIONPHONES, DESCOVO, DATALEGION, UPCELL, SURFE, ANYMAILFINDER, ENROW, FILTRAT, FILTRAT_FINDER, DROPCONTACT, BRANDDEV, ICYPEAS, LEADSFORGE, MAPSDATA, FIRMABLE,
         INFLUENCERSCLUB, LEEWOU, VILLAGE,
         # Places: intent-scored local search
