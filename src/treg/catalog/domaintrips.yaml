@@ -1,0 +1,301 @@
+provider: domaintrips
+source:
+  docs: https://domaintrips.com/docs
+  openapi: https://api.domaintrips.com/v1/openapi.json
+  curated: '2026-12-31'
+pricing_url: https://domaintrips.com/pricing
+limits: >-
+  Prepaid credits, 1 credit = $0.0001 on the Growth plan ($9 a month for 90,000 credits). Only a
+  successful call is charged; every answer carries its charge in credits.charged and the balance
+  left in credits.remaining.
+defaults:
+  provenance: {source: docs, source_url: 'https://domaintrips.com/pricing', checked: '2026-12-31', confidence: documented}
+  settle: {reported: {path: response.credits.charged, unit: credit}}
+  expect: {path: response.success, op: equals, value: true}
+proposed_capabilities:
+  domains.dns.records: "Read a domain's DNS records"
+  domains.mail.security: "Check a domain's mail security (SPF, DMARC, DKIM)"
+  domains.whois.lookup: "Get a domain's registration record (whois)"
+  domains.availability.check: "Check whether domain names are taken"
+  domains.ssl.check: "Grade a server's SSL/TLS setup and certificate chain"
+  domains.dns.propagation: "Check whether a DNS change has reached resolvers worldwide"
+  domains.subdomains.list: "Find the subdomains of a domain"
+  domains.blocklist.check: "Check an IP address or domain against DNS blocklists"
+  domains.ip.lookup: "Look up an IP address's location, network owner and ASN"
+  web.headers.security: "Grade a website's HTTP security headers"
+  web.redirects.trace: "Follow a URL's redirect chain hop by hop"
+  web.url.phishing: "Score a URL for phishing risk"
+endpoints:
+  # --- Domains & DNS ---------------------------------------------------------------------------
+  - id: domaintrips.domains.whois.lookup
+    added: '2026-12-31'
+    capability: domains.whois.lookup
+    scope: any_account
+    method: POST
+    path: /v1/tools/whois-lookup
+    name: Registration record of a domain (RDAP and WHOIS)
+    summary: "Get a domain's registration record: registrar, registry, created, updated and expiry dates, lifecycle phase, status codes explained, name servers and DNSSEC."
+    note: "Registrant, admin, tech and billing contacts are never returned. An unregistered domain answers with registered false."
+    people_data: false
+    input:
+      bodyType: json
+      body:
+        domain: {type: string, required: true, maxLength: 253, note: "a domain name without the protocol or a path", example: github.com}
+    test_request: {body: {domain: github.com}}
+    price: {value: '19', currency: credit, per: 1, unit: call, note: "An unregistered domain is charged like any other answer."}
+    miss: {when: {path: response.data.registered, op: equals, value: false}}
+    bill: {miss: charged}
+    docs_url: https://domaintrips.com/docs
+
+  - id: domaintrips.domains.dns.records
+    added: '2026-12-31'
+    capability: domains.dns.records
+    scope: any_account
+    method: POST
+    path: /v1/tools/dns-lookup
+    name: DNS records of a host
+    summary: "Read DNS records of the exact host from a public resolver and from the zone's authoritative name servers, with TTLs, timings, the DNSSEC AD flag and whether both answers match."
+    people_data: false
+    input:
+      bodyType: json
+      body:
+        domain: {type: string, required: true, maxLength: 253, note: "a domain or host name", example: github.com}
+        types: {type: array, items: {type: string}, required: false, note: "record types such as A, AAAA, MX, NS, TXT, CNAME, SOA or CAA; up to 20", example: [A, MX]}
+    test_request: {body: {domain: github.com, types: [A]}}
+    price: {value: '9', currency: credit, per: 1, unit: call, note: "Only a successful call is charged."}
+    docs_url: https://domaintrips.com/docs
+
+  - id: domaintrips.domains.mail.security
+    added: '2026-12-31'
+    capability: domains.mail.security
+    scope: any_account
+    method: POST
+    path: /v1/tools/spf-dkim-dmarc-checker
+    name: Mail security of a domain (SPF, DKIM, DMARC)
+    summary: "Check a domain's SPF with its DNS lookup count against the limit of 10, find DKIM keys and their strength, parse DMARC and explain alignment, with a score."
+    note: "Only DNS is read; no mail is sent. Common DKIM selectors are always tried."
+    people_data: false
+    input:
+      bodyType: json
+      body:
+        domain: {type: string, required: true, maxLength: 253, note: "a domain name", example: github.com}
+        dkim_selectors: {type: array, items: {type: string}, required: false, note: "extra DKIM selectors to check, such as google or selector1", example: [google]}
+    test_request: {body: {domain: github.com}}
+    price: {value: '11', currency: credit, per: 1, unit: call, note: "Only a successful call is charged."}
+    docs_url: https://domaintrips.com/docs
+
+  - id: domaintrips.domains.availability.check
+    added: '2026-12-31'
+    capability: domains.availability.check
+    scope: any_account
+    method: POST
+    path: /v1/tools/bulk-domain-checker
+    name: Registration check for up to 50 domains
+    summary: "Check up to 50 domains in one call and return for each whether it is registered, when it expires and which registrar manages it."
+    note: "Unregistered means the registry has no record of the name; it can still be reserved or premium priced."
+    people_data: false
+    input:
+      bodyType: json
+      body:
+        domains: {type: array, items: {type: string}, required: true, note: "up to 50 domain names", example: [github.com, bbc.co.uk]}
+    test_request: {body: {domains: [github.com]}}
+    price: {value: '6', currency: credit, per: 1, unit: record, note: "6 credits for each domain checked; only a successful call is charged."}
+    reserve: {entities: {from: body.domains, max: 50}}
+    docs_url: https://domaintrips.com/docs
+
+  - id: domaintrips.domains.ssl.check
+    added: '2026-12-31'
+    capability: domains.ssl.check
+    scope: any_account
+    method: POST
+    path: /v1/tools/ssl-checker
+    name: SSL/TLS audit of a server, graded A+ to F
+    summary: "Audit a TLS server: protocol versions, TLS 1.2 cipher suites, certificate chain and trust, expiry, key, OCSP stapling, Certificate Transparency and HSTS, graded A+ to F."
+    people_data: false
+    input:
+      bodyType: json
+      body:
+        host: {type: string, required: true, maxLength: 253, note: "a host name without the protocol or a path", example: github.com}
+        port: {type: integer, required: false, min: 1, max: 65535, default: 443, note: "TCP port, default 443", example: 443}
+    test_request: {body: {host: github.com}}
+    price: {value: '11', currency: credit, per: 1, unit: call, note: "Only a successful call is charged."}
+    docs_url: https://domaintrips.com/docs
+
+  - id: domaintrips.domains.dns.propagation
+    added: '2026-12-31'
+    capability: domains.dns.propagation
+    scope: any_account
+    method: POST
+    path: /v1/tools/dns-propagation
+    name: DNS propagation check
+    summary: "Ask public DNS resolvers around the world for a record and compare each answer with the zone's authoritative answer, to show whether a change has propagated."
+    people_data: false
+    input:
+      bodyType: json
+      body:
+        domain: {type: string, required: true, maxLength: 253, note: "a domain or host name", example: github.com}
+        type: {type: string, required: false, note: "record type such as A, AAAA, CNAME, MX, NS or TXT", example: A}
+    test_request: {body: {domain: github.com, type: A}}
+    price: {value: '20', currency: credit, per: 1, unit: call, note: "Only a successful call is charged."}
+    docs_url: https://domaintrips.com/docs
+
+  - id: domaintrips.domains.subdomains.list
+    added: '2026-12-31'
+    capability: domains.subdomains.list
+    scope: any_account
+    method: POST
+    path: /v1/tools/subdomain-finder
+    name: Subdomains of a domain
+    summary: "Find subdomains of a domain from a built-in wordlist, zone transfer and NSEC walking attempts and names referenced in DNS records and the home page, with wildcard DNS noise filtered out."
+    note: "Only names that exist in DNS are listed; found_by shows every method that found a name."
+    people_data: false
+    input:
+      bodyType: json
+      body:
+        domain: {type: string, required: true, maxLength: 253, note: "a domain name", example: github.com}
+        depth: {type: string, required: false, note: "how thorough the search is; fast gives the quickest answer", example: fast}
+    test_request: {body: {domain: github.com, depth: fast}}
+    price: {value: '60', currency: credit, per: 1, unit: call, note: "Only a successful call is charged."}
+    miss: {status: [404], means: "the domain does not exist in DNS (code domain_not_found); not charged"}
+    docs_url: https://domaintrips.com/docs
+
+  - id: domaintrips.domains.blocklist.check
+    added: '2026-12-31'
+    capability: domains.blocklist.check
+    scope: any_account
+    method: POST
+    path: /v1/tools/blacklist-checker
+    name: DNS blocklist check of an IP or domain
+    summary: "Check an IP address or domain against DNS blocklists and explain each listing, with a clean or listed verdict and counts."
+    people_data: false
+    input:
+      bodyType: json
+      body:
+        query: {type: string, required: true, note: "an IP address or a domain", example: '8.8.8.8'}
+    test_request: {body: {query: '8.8.8.8'}}
+    price: {value: '90', currency: credit, per: 1, unit: call, note: "Only a successful call is charged."}
+    docs_url: https://domaintrips.com/docs
+
+  - id: domaintrips.domains.ip.lookup
+    added: '2026-12-31'
+    capability: domains.ip.lookup
+    scope: any_account
+    method: POST
+    path: /v1/tools/ip-lookup
+    name: IP address lookup
+    summary: "Look up an IP address, domain or ASN and return location, network owner, ASN, reverse DNS and hosting flags."
+    people_data: false
+    input:
+      bodyType: json
+      body:
+        query: {type: string, required: true, note: "an IP address, a domain or an ASN", example: '8.8.8.8'}
+    test_request: {body: {query: '8.8.8.8'}}
+    price: {value: '2', currency: credit, per: 1, unit: call, note: "Only a successful call is charged."}
+    docs_url: https://domaintrips.com/docs
+
+  # --- Websites --------------------------------------------------------------------------------
+  - id: domaintrips.web.headers.security
+    added: '2026-12-31'
+    capability: web.headers.security
+    scope: any_account
+    method: POST
+    path: /v1/tools/security-headers
+    name: Security headers grade of a website
+    summary: "Grade a site's HTTP security headers from A+ to F with a score breakdown, findings and the change that fixes each one."
+    people_data: true
+    input:
+      bodyType: json
+      body:
+        url: {type: string, required: true, maxLength: 2048, note: "a full http or https URL", example: 'https://github.com'}
+    test_request: {body: {url: 'https://github.com'}}
+    price: {value: '9', currency: credit, per: 1, unit: call, note: "Only a successful call is charged."}
+    docs_url: https://domaintrips.com/docs
+
+  - id: domaintrips.web.redirects.trace
+    added: '2026-12-31'
+    capability: web.redirects.trace
+    scope: any_account
+    method: POST
+    path: /v1/tools/redirect-checker
+    name: Redirect chain of a URL
+    summary: "Follow a URL's redirect chain hop by hop with status codes and timing, and report loops, HTTPS and www changes, and meta refresh or JavaScript redirects on the final page."
+    people_data: true
+    input:
+      bodyType: json
+      body:
+        url: {type: string, required: true, maxLength: 2048, note: "a full http or https URL", example: 'http://github.com'}
+    test_request: {body: {url: 'http://github.com'}}
+    price: {value: '4', currency: credit, per: 1, unit: call, note: "Only a successful call is charged."}
+    docs_url: https://domaintrips.com/docs
+
+  - id: domaintrips.web.url.phishing
+    added: '2026-12-31'
+    capability: web.url.phishing
+    scope: any_account
+    method: POST
+    path: /v1/tools/phishing-detector
+    name: Phishing score of a URL
+    summary: "Score a URL for phishing from brand impersonation, look-alike domains, domain age, login forms, certificate problems and page content, with the signals behind the score."
+    people_data: true
+    input:
+      bodyType: json
+      body:
+        url: {type: string, required: true, maxLength: 2048, note: "a full http or https URL", example: 'https://github.com/login'}
+    test_request: {body: {url: 'https://github.com/login'}}
+    price: {value: '28', currency: credit, per: 1, unit: call, note: "Only a successful call is charged."}
+    docs_url: https://domaintrips.com/docs
+
+  - id: domaintrips.web.page.audit
+    added: '2026-12-31'
+    capability: web.page.audit
+    scope: any_account
+    method: POST
+    path: /v1/tools/meta-tag-checker
+    name: On-page SEO audit of a URL
+    summary: "Audit a page's title, meta description length and pixel width, robots directives, viewport, charset, language, hreflang, headings, image alt text, links and structured data, with findings and a score."
+    note: "Reads the HTML the server sends; scripts are not run."
+    people_data: true
+    input:
+      bodyType: json
+      body:
+        url: {type: string, required: true, maxLength: 2048, note: "a full http or https URL", example: 'https://www.bbc.co.uk'}
+    test_request: {body: {url: 'https://github.com'}}
+    price: {value: '9', currency: credit, per: 1, unit: call, note: "Only a successful call is charged."}
+    docs_url: https://domaintrips.com/docs
+
+  - id: domaintrips.web.screenshot
+    added: '2026-12-31'
+    capability: web.screenshot
+    scope: any_account
+    method: POST
+    path: /v1/tools/website-screenshot
+    name: Screenshot of a web page
+    summary: "Render a web page in a real browser and return a PNG, JPEG or WebP screenshot of the desktop or mobile view, the first screen or the whole page."
+    people_data: true
+    input:
+      bodyType: json
+      body:
+        url: {type: string, required: true, maxLength: 2048, note: "a full http or https URL", example: 'https://github.com'}
+        viewport: {type: string, required: false, enum: [desktop, mobile], example: desktop}
+        full_page: {type: boolean, required: false, note: "true for the whole page, false for the first screen", example: false}
+        format: {type: string, required: false, enum: [png, jpeg, webp], example: png}
+    test_request: {body: {url: 'https://github.com', viewport: desktop, full_page: false, format: jpeg}}
+    price: {value: '65', currency: credit, per: 1, unit: call, note: "Only a successful call is charged."}
+    docs_url: https://domaintrips.com/docs
+
+  - id: domaintrips.companies.tech_stack
+    added: '2026-12-31'
+    capability: companies.tech_stack
+    scope: any_account
+    method: POST
+    path: /v1/tools/tech-stack-detector
+    name: Technologies a website uses
+    summary: "Detect the CMS, frameworks, analytics, CDN, servers and other technologies a website uses, with versions and confidence."
+    people_data: true
+    input:
+      bodyType: json
+      body:
+        url: {type: string, required: true, maxLength: 2048, note: "a full http or https URL of the site", example: 'https://github.com'}
+    test_request: {body: {url: 'https://github.com'}}
+    price: {value: '18', currency: credit, per: 1, unit: call, note: "Only a successful call is charged."}
+    docs_url: https://domaintrips.com/docs

@@ -5193,6 +5193,36 @@ TASTELABS = OAuthProvider(
     probe_path="/v2/account",  # free; an invalid key gets 401 UNAUTHORIZED
 )
 
+DOMAINTRIPS = OAuthProvider(
+    service="domaintrips",
+    display_name="DomainTrips",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="your DomainTrips API key",
+    # X-API-Key, as in every DomainTrips doc example. A bogus key answers 401
+    # {"code": "invalid_api_key"} and a missing one 401 {"code": "missing_api_key"} on the probe.
+    token_header="X-API-Key",
+    token_format="{secret}",
+    setup_url="https://domaintrips.com/dashboard/api-keys",
+    setup_action_label="Get your DomainTrips API key",
+    setup_steps=(
+        "Sign up at DomainTrips, then open Dashboard and API Keys.",
+        "Create a key and copy it.",
+    ),
+    setup_note=(
+        "Tool calls spend DomainTrips credits (1 credit = $0.0001 on the Growth plan); only a "
+        "successful call is charged. Connecting checks the free webhook list."
+    ),
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="SEO",
+    summary="WHOIS, DNS, mail security, SSL grades, security headers, redirects and phishing checks for any domain or URL.",
+    base_url="https://api.domaintrips.com",
+    docs_url="https://domaintrips.com/docs",
+    probe_path="/v1/monitor/webhooks",  # free: lists the account's webhooks, spends nothing
+)
+
 REGISTRY: dict[str, OAuthProvider] = {
     p.service: p
     for p in (
@@ -5210,7 +5240,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         TIKHUB, GETXAPI, BRIGHTDATA, SEMRUSH, JUSTONEAPI, EVERYINFRA,
         SCRAPECREATORS, VIRLOAI, UNLIMITEDSCRAPERS,
         # SEO API-key providers
-        DATAFORSEO, SERANKING, MOZ, MAJESTIC, SERPSTAT, EXA, SEARCH1API, TAVILY, OCTEN, LINKUP, PARALLEL, YOU, VALYU, KEENABLE, OLOSTEP, FIRECRAWL, CRAWL4AI, SPIDERCLOUD, PERPLEXITY,
+        DATAFORSEO, SERANKING, MOZ, MAJESTIC, SERPSTAT, EXA, SEARCH1API, TAVILY, OCTEN, LINKUP, PARALLEL, YOU, VALYU, KEENABLE, OLOSTEP, FIRECRAWL, CRAWL4AI, DOMAINTRIPS, SPIDERCLOUD, PERPLEXITY,
         SCRAPEGRAPHAI, SERPER, SEARCHAPI, BRAVESEARCH, TASTELABS, LITESCRAPE, CLORO, LOCALFALCON,
         # more Enrichment API-key providers
         LUSHA, CORESIGNAL, DIFFBOT, THECOMPANIESAPI, LEADMAGIC, ENRICHLAYER, FIBER_AI, CRUSTDATA, THEIRSTACK, JOBSPIPE, AVIATO,
