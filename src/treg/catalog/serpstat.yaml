@@ -152,7 +152,7 @@ endpoints:
         "params.sort": {type: object, required: false, note: "map of field to direction; fields: region_queries_count, region_queries_count_wide, cost, concurrency, found_results, difficulty"}
         "params.filters": {type: object, required: false, note: "cost / concurrency / found_results ranges, each with _from and _to variants"}
       note: "the batch keyword-overview method, which is the efficient way to price a keyword list."
-    price: {value: '1', currency: credit, unit: keyword, note: "1 credit per keyword found; keywords in `not_found` are free, and a list with none found costs 1 credit"}
+    price: {value: '1', currency: credit, unit: keyword, note: "1 credit per keyword found. An empty `result.data` or error 32017 costs 1 credit. Errors 32015 and -32000 are free."}
     reserve: {entities: {from: body.params.keywords}}
     docs_url: https://api-docs.serpstat.com/docs/serpstat-public-api/2brcbdgmr6rcx-get-keywords-info
 
