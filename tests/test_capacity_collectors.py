@@ -156,6 +156,23 @@ async def test_anymailfinder_balance_rejects_invalid_values(credits, monkeypatch
         _refused(await _balance(monkeypatch, "anymailfinder", client, "test-key"), "invalid credit balance")
 
 
+@pytest.mark.parametrize("remaining", ["120", "0", None, "-1", "bad"])
+async def test_bloomberry_monthly_balance(monkeypatch, remaining):
+    def probe(request):
+        assert request.url.path == "/vendors/trend.json"
+        assert request.url.params["vendor_name"] == "Salesforce CRM"
+        assert request.headers["authorization"] == "Bearer test-key"
+        headers = {} if remaining is None else {"X-Credits-Month-Remaining": remaining}
+        return httpx.Response(200, headers=headers, json={"facets": {}})
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(probe)) as client:
+        row = await _balance(monkeypatch, "bloomberry", client, "test-key")
+    if remaining in ("120", "0"):
+        assert row["value"] == int(remaining) and row["unit"] == "API credits"
+    else:
+        _refused(row, "no valid API credit balance")
+
+
 async def test_theirstack_balance_subtracts_used_api_credits(monkeypatch):
     def probe(request):
         assert request.method == "GET"

@@ -97,6 +97,8 @@ _TABLE: list[Signature] = [
     Signature("jobspipe", 402, r"monthly request quota exceeded", "balance", tripwire=True),
     Signature("jobspipe", 402, r"need the \w+ package or above", "unknown"),
     Signature("jobspipe", 429, r"rate limit exceeded", "burst"),
+    # Bloomberry throttles with HTTP 420 and no error message.
+    Signature("bloomberry", 420, "", "burst"),
     # Forager: its per-key throttle is a 429 {"detail": "Request was throttled. Expected available in 1
     # second."} with Retry-After.
     Signature("forager", 429, r"request was throttled", "burst"),

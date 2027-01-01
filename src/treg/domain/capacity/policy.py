@@ -21,6 +21,7 @@ AGGREGATORS = ("orthogonal", "monid")
 _KNOWN: dict[str, tuple[str, str, str]] = {
     "everyinfra": ("cash", "unknown", "api"),
     "orbisearch": ("credits", "manual", "api"),
+    "bloomberry": ("monthly_quota", "quota_reset", "api"),
     "theirstack": ("credits", "manual", "api"),
     "jobspipe": ("monthly_quota", "quota_reset", "api"),
     "forager": ("monthly_quota", "quota_reset", "api"),
@@ -148,6 +149,7 @@ _RATE_LIMITS: dict[str, dict] = {
     # The published 60 requests/second is shared across enrichment and result polling. Leave
     # headroom for account checks and manual use of the same key; BYOK bypasses this pace.
     "dropcontact": {"limit": 30, "window_s": 1, "source": "policy"},
+    "bloomberry": {"limit": 120, "window_s": 10, "source": "docs"},
     "theirstack": {"limit": 4, "window_s": 1, "source": "docs"},
     # Throttles at about 10 requests a second per key (429 "Request was throttled", Retry-After: 1).
     "forager": {"limit": 5, "window_s": 1, "source": "policy"},

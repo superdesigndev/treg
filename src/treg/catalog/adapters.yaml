@@ -2481,6 +2481,15 @@ adapters:
     test_identity: {ats: workable, board: huggingface}
     out: {jobs: jobs}
 
+  # Bloomberry's keyword also searches descriptions. Only a domain identifies the same search.
+  bloomberry.companies.jobs.search:
+    route: false
+    accepts: [[domain]]
+    in: {domain: queryParams.domain}
+    in_expr: {queryParams.limit: limit}
+    max: {limit: 20}
+    out: {jobs: jobs, count: pagination.total_items, next_cursor: pagination.next_token}
+    paging: {cursor: queryParams.next_token}
   leadmagic.jobs-search-v3:
     accepts: [[domain]]
     in:  {domain: body.companies.include}
@@ -4214,6 +4223,11 @@ adapters:
     out: {platform: result.platform, username: result.username, url: result.url, full_name: result.fullname, followers: result.followers}
 
   # Judge-only: per_success settle zeros on an empty technologies list (no detection, no credit).
+  bloomberry.companies.tech_stack:
+    route: false
+    accepts: [[domain]]
+    in: {domain: queryParams.domain}
+    out: {technologies: vendors, count: "len(coalesce(vendors, []))"}
   findymail.technologies:
     route: false
     accepts: [[domain]]

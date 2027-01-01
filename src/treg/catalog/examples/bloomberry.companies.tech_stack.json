@@ -1,0 +1,19 @@
+{
+  "vendors": [
+    {
+      "vendor_name": "Clay Integrations",
+      "vendor_category": "b2b app and integration marketplace",
+      "vendor_url": "https://www.clay.com/integrations",
+      "usage_started_at": 1797483600,
+      "vendor_upper_level_category": "IT & Infrastructure"
+    },
+    {
+      "vendor_name": "Intercom",
+      "vendor_category": "digital customer service",
+      "vendor_url": "intercom.com",
+      "usage_started_at": 1797397200,
+      "vendor_upper_level_category": "Customer Experience & Support"
+    },
+    "… 114 more item(s) truncated"
+  ]
+}
