@@ -929,13 +929,14 @@ adapters:
     out: {full_name: results.full_name, first_name: results.first_name, last_name: results.last_name,
           title: results.title, company: results.company.name, company_domain: "host(results.company.website_url)",
           linkedin_url: results.linkedin_url, location: "place(results.city, results.state, results.country)"}
+  # Its country follows the company, not where the person lives, so it gives no location.
   moltsets.people.enrich.email:
     accepts: [[email]]
     in: {email: body.email}
     out: {full_name: "join(results.first_name, results.last_name)", first_name: results.first_name,
           last_name: results.last_name, title: results.title,
           company: results.current_company, company_domain: results.current_company_url,
-          linkedin_url: results.linkedinurl, location: results.country}
+          linkedin_url: results.linkedinurl}
   moltsets.people.enrich.linkedin:
     accepts: [[linkedin_url]]
     in: {linkedin_url: body.linkedin_url}
