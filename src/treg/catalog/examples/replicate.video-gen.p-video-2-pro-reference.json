@@ -1,0 +1,39 @@
+{
+  "id": "example-prediction-id",
+  "model": "prunaai/p-video-2-pro-reference",
+  "input": {
+    "prompt": "Soft light moves across the floor in @image_1.",
+    "image": [
+      "https://example.com/reference.jpg"
+    ],
+    "duration": 5,
+    "mode": "cost",
+    "resolution": "480p"
+  },
+  "status": "succeeded",
+  "output": "https://example.com/video.mp4",
+  "metrics": {
+    "audio_output_duration_seconds": 0,
+    "fps": 24,
+    "image_input_count": 1,
+    "image_input_megapixel_count": 1,
+    "mode": "cost",
+    "mode_fallback": false,
+    "mode_requested": "cost",
+    "model_variant": "cost",
+    "prompt_upsampler": "turbo",
+    "prompt_upsampler_effective": "turbo",
+    "prompt_upsampler_fallback": false,
+    "reference_audio_count": 0,
+    "reference_audio_seconds": 0,
+    "reference_video_count": 0,
+    "reference_video_seconds": 0,
+    "resolution_target": "480p",
+    "unspecified_billing_metric": 0,
+    "video_output_count": 1,
+    "video_output_duration_seconds": 5
+  },
+  "urls": {
+    "get": "https://api.replicate.com/v1/predictions/example-prediction-id"
+  }
+}
