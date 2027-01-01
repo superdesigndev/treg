@@ -1,0 +1,112 @@
+{
+  "tld": "ai",
+  "supported": true,
+  "restricted": false,
+  "restriction": null,
+  "min_years": 2,
+  "max_years": 10,
+  "https_required": false,
+  "whois_privacy": "free",
+  "registrant": "By default StableDomains registers with its own registrant contact plus free WHOIS privacy, so you do not need to send contact fields. To register in your own legal name instead (for example a business or a person who must be the legal owner), save a contact with POST /api/v1/contacts and send its contact_id, or send a registrant object (name, address, city, postcode, country, phone, email) on POST /api/v1/orders. WHOIS privacy still applies.",
+  "notes": [],
+  "order_schema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "title": "POST /api/v1/orders body for .ai",
+    "type": "object",
+    "required": [
+      "domain"
+    ],
+    "additionalProperties": true,
+    "properties": {
+      "domain": {
+        "type": "string",
+        "pattern": "^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.ai$",
+        "description": "Lowercase name ending in .ai"
+      },
+      "years": {
+        "type": "integer",
+        "minimum": 2,
+        "maximum": 10,
+        "default": 2
+      },
+      "nameservers": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "minItems": 2,
+        "maxItems": 6,
+        "description": "Optional; defaults to hosted DNS"
+      },
+      "chain": {
+        "type": "string",
+        "enum": [
+          "base",
+          "ethereum",
+          "… 5 more item(s) truncated"
+        ]
+      },
+      "pay_with": {
+        "type": "string",
+        "enum": [
+          "crypto",
+          "balance"
+        ]
+      },
+      "idempotency_key": {
+        "type": "string"
+      },
+      "token": {
+        "type": "string",
+        "enum": [
+          "USDC",
+          "USDT"
+        ]
+      },
+      "ref": {
+        "type": "string",
+        "description": "Affiliate code"
+      },
+      "contact_id": {
+        "type": "string",
+        "description": "Optional. Id of a saved contact (POST /api/v1/contacts, list with GET /api/v1/contacts) to register the domain in your own legal name instead of the StableDomains default registrant."
+      },
+      "registrant": {
+        "type": "object",
+        "additionalProperties": true,
+        "description": "Optional. Registrant contact to register in your own legal name instead of the StableDomains default. country is a 2-letter ISO code. Ignored if contact_id is sent.",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "org": {
+            "type": "string"
+          },
+          "address": {
+            "type": "string"
+          },
+          "city": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          },
+          "postcode": {
+            "type": "string"
+          },
+          "country": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 2
+          },
+          "phone": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

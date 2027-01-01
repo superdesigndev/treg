@@ -1,0 +1,247 @@
+# StableDomains domain registrar. These read operations are free and need no key.
+provider: stabledomains
+source:
+  docs: https://stabledomains.net/docs?utm_source=treg&utm_medium=directory&utm_campaign=100sales
+  openapi: https://stabledomains.net/openapi.json
+  llms: https://stabledomains.net/llms.txt
+  curated: '2027-01-01'
+limits: 'No key required. Per IP: search and quotes 60 requests/minute, drops and Drop Radar 30 requests/minute, bulk availability 10 requests/minute.'
+pricing_url: https://stabledomains.net/pricing
+proposed_capabilities:
+  domains.availability.check: Check whether domain names are taken
+  domains.search: Search a domain name across domain endings
+  domains.availability.check.bulk: Check whether several domain names are available
+  domains.quote: Get a price quote for registering or renewing a domain
+  domains.tlds.list: List domain endings and their prices
+  domains.tlds.requirements: Get the registration requirements for a domain ending
+  domains.drops.list: Find expiring and recently dropped domains
+  domains.radar.search: Search expiring domains with presets and a results summary
+  domains.value.estimate: Estimate the value of a domain name
+proposed_people_data:
+  domains.availability.check: false
+  domains.search: false
+  domains.availability.check.bulk: false
+  domains.quote: false
+  domains.tlds.list: false
+  domains.tlds.requirements: false
+  domains.drops.list: false
+  domains.radar.search: false
+  domains.value.estimate: false
+defaults:
+  price: {value: '0', currency: USD, unit: call}
+  provenance: {source: docs, source_url: 'https://stabledomains.net/openapi.json', checked: '2027-01-01', confidence: documented}
+endpoints:
+  - id: stabledomains.domains.availability.check
+    capability: domains.availability.check
+    platform_auth: anonymous
+    scope: any_account
+    method: GET
+    path: /api/v1/availability
+    name: Domain availability with prices
+    summary: Check whether a domain can be registered and get its registration and renewal prices, with similar available domains when the name is taken.
+    input:
+      queryParams:
+        domain: {type: string, required: true, note: 'Full domain name, for example example.com.', example: blueharbourstudio4829.com}
+    test_request:
+      queryParams:
+        domain: blueharbourstudio4829.com
+    added: '2027-01-01'
+    docs_url: https://stabledomains.net/docs?utm_source=treg&utm_medium=directory&utm_campaign=100sales
+    verified: '2027-01-01'
+    example_response: examples/stabledomains.domains.availability.check.json
+  - id: stabledomains.domains.search
+    capability: domains.search
+    platform_auth: anonymous
+    scope: any_account
+    method: GET
+    path: /api/v1/search
+    name: Search a domain name across endings
+    summary: Search a name across supported domain endings and get availability and prices for each match.
+    input:
+      queryParams:
+        q: {type: string, required: true, note: 'Name to search for, for example myagent.', example: blueharbourstudio4829}
+        refine: {type: string, required: false, enum: ['1'], note: Set to 1 to recheck rows that are still being confirmed., example: '1'}
+        offset: {type: integer, required: false, note: Paging offset; pass next_offset from the previous response., example: 48}
+    note: 'Each page covers 48 endings. Rows with checking: true or price_confirmed: false are still being confirmed: call again with refine=1 after retry_after_ms until checking is gone. Page through the rest with offset=next_offset.'
+    test_request:
+      queryParams:
+        q: example.com
+        refine: '1'
+    added: '2027-01-01'
+    docs_url: https://stabledomains.net/docs?utm_source=treg&utm_medium=directory&utm_campaign=100sales
+    verified: '2027-01-01'
+    example_response: examples/stabledomains.domains.search.json
+  - id: stabledomains.domains.availability.check.bulk
+    capability: domains.availability.check.bulk
+    platform_auth: anonymous
+    scope: any_account
+    method: GET
+    path: /api/v1/availability/bulk
+    name: Bulk domain availability check
+    summary: Check availability and checkout prices for up to 50 domain names in one call.
+    input:
+      queryParams:
+        domains: {type: string, required: true, note: Comma-separated list of up to 50 domain names., example: blueharbourstudio4829.com}
+    test_request:
+      queryParams:
+        domains: blueharbourstudio4829.com
+    added: '2027-01-01'
+    docs_url: https://stabledomains.net/docs?utm_source=treg&utm_medium=directory&utm_campaign=100sales
+    verified: '2027-01-01'
+    example_response: examples/stabledomains.domains.availability.check.bulk.json
+  - id: stabledomains.domains.quote
+    capability: domains.quote
+    platform_auth: anonymous
+    scope: any_account
+    method: GET
+    path: /api/v1/quote
+    name: Domain registration or renewal price quote
+    summary: Get a live price quote for registering or renewing a domain, including renewal price and whether the name is premium.
+    input:
+      queryParams:
+        domain: {type: string, required: true, note: 'Full domain name, for example example.com.', example: blueharbourstudio4829.com}
+        years: {type: integer, required: false, note: 'Registration term in years. Some endings need more than one year, for example .ai needs at least 2 years.', example: 1}
+        kind: {type: string, required: false, enum: [register, renew], note: Quote a new registration or a renewal.}
+    test_request:
+      queryParams:
+        domain: blueharbourstudio4829.com
+        years: 1
+    added: '2027-01-01'
+    docs_url: https://stabledomains.net/docs?utm_source=treg&utm_medium=directory&utm_campaign=100sales
+    verified: '2027-01-01'
+    example_response: examples/stabledomains.domains.quote.json
+  - id: stabledomains.domains.tlds.list
+    capability: domains.tlds.list
+    platform_auth: anonymous
+    scope: any_account
+    method: GET
+    path: /api/v1/tlds
+    name: List domain endings and prices
+    summary: List domain endings with registration and renewal prices and minimum registration terms.
+    input:
+      queryParams:
+        all: {type: string, required: false, enum: ['1'], note: Set to 1 to list every supported ending., example: '1'}
+    note: The default response lists popular endings. Set all=1 to list every supported ending.
+    test_request:
+      queryParams: {}
+    added: '2027-01-01'
+    docs_url: https://stabledomains.net/docs?utm_source=treg&utm_medium=directory&utm_campaign=100sales
+    verified: '2027-01-01'
+    example_response: examples/stabledomains.domains.tlds.list.json
+  - id: stabledomains.domains.tlds.requirements
+    capability: domains.tlds.requirements
+    platform_auth: anonymous
+    scope: any_account
+    method: GET
+    path: /api/v1/tlds/{tld}/requirements
+    name: Domain ending registration requirements
+    summary: Get the registration requirements for a domain ending, including order body schema, minimum and maximum terms and eligibility restrictions.
+    input:
+      pathParams:
+        tld: {type: string, required: true, example: ai, note: 'Domain ending without the leading dot, for example ai.'}
+    test_request:
+      pathParams:
+        tld: ai
+    added: '2027-01-01'
+    docs_url: https://stabledomains.net/docs?utm_source=treg&utm_medium=directory&utm_campaign=100sales
+    verified: '2027-01-01'
+    example_response: examples/stabledomains.domains.tlds.requirements.json
+  - id: stabledomains.domains.drops.list
+    capability: domains.drops.list
+    platform_auth: anonymous
+    scope: any_account
+    method: GET
+    path: /api/v1/drops
+    name: Find expiring and dropped domains
+    summary: Find expiring, pending-delete and recently dropped domains with backlink counts and Wayback history.
+    input:
+      queryParams:
+        tld: {type: string, required: false, note: Filter by domain ending; accepts a comma-separated list., example: com}
+        status: {type: string, required: false, enum: [available, pending_delete, redemption, expired_grace], note: Filter by lifecycle status.}
+        q: {type: string, required: false, note: Keyword filter.}
+        min_len: {type: integer, required: false, note: Minimum domain name length.}
+        max_len: {type: integer, required: false, note: Maximum domain name length.}
+        min_backlinks: {type: integer, required: false, note: Minimum number of backlinks.}
+        min_age: {type: integer, required: false, note: Minimum age in years since the earliest Wayback capture.}
+        min_brand: {type: integer, required: false, note: Minimum brand score.}
+        max_price: {type: number, required: false, note: Maximum price.}
+        no_hyphen: {type: string, required: false, enum: ['1'], note: Set to 1 to exclude names containing hyphens.}
+        no_digits: {type: string, required: false, enum: ['1'], note: Set to 1 to exclude names containing digits.}
+        include_spam: {type: string, required: false, enum: ['1'], note: 'Spammy names (casino, adult, pills, loans, replicas) are hidden by default. Set to 1 to include them.'}
+        show_parked: {type: string, required: false, enum: ['1'], note: Set to 1 to include names whose archive shows parked or for-sale pages.}
+        min_quality: {type: integer, required: false, note: Minimum quality score.}
+        sort: {type: string, required: false, enum: [quality, value, price, length, drops, new, brand, backlinks, domain, score], note: Sort field.}
+        order: {type: string, required: false, enum: [asc, desc], note: 'Sort direction; default depends on sort (quality/value desc, price/length/drops asc)'}
+        available_only: {type: string, required: false, enum: ['1'], note: Set to 1 to return names that can be registered now (same as status=available).}
+        drops_within_days: {type: integer, required: false, note: Pending-delete names dropping within N days}
+        limit: {type: integer, required: false, note: Number of rows to return., example: 1}
+        cursor: {type: string, required: false, note: Opaque next_cursor from the previous response}
+        offset: {type: integer, required: false}
+    note: The free response returns the top 25 domains.
+    test_request:
+      queryParams:
+        limit: 1
+    added: '2027-01-01'
+    docs_url: https://stabledomains.net/docs?utm_source=treg&utm_medium=directory&utm_campaign=100sales
+    verified: '2027-01-01'
+    example_response: examples/stabledomains.domains.drops.list.json
+  - id: stabledomains.domains.radar.search
+    capability: domains.radar.search
+    platform_auth: anonymous
+    scope: any_account
+    method: GET
+    path: /api/v1/radar
+    name: Domain Drop Radar search
+    summary: Search expiring and recently dropped domains by preset, ending, keyword or value, with a summary of the results.
+    input:
+      queryParams:
+        preset: {type: string, required: false, note: 'Preset filter: short-brandable, ai-names, dictionary-com, real-history, cheap-good or dropping-this-week.', example: short-brandable}
+        tld: {type: string, required: false, note: Filter by domain ending; accepts a comma-separated list., example: 'com,ai'}
+        kw: {type: string, required: false, note: Keyword filter.}
+        starts_with: {type: string, required: false, note: Match names beginning with this text.}
+        ends_with: {type: string, required: false, note: Match names ending with this text.}
+        min_len: {type: string, required: false, note: Minimum domain name length.}
+        max_len: {type: string, required: false, note: Maximum domain name length., example: '8'}
+        min_value: {type: string, required: false, note: Minimum estimated value.}
+        max_value: {type: string, required: false, note: Maximum estimated value.}
+        max_price: {type: string, required: false, note: Maximum price.}
+        min_quality: {type: string, required: false, note: Minimum quality score.}
+        min_age: {type: string, required: false, note: Minimum domain age.}
+        dictionary: {type: string, required: false}
+        status: {type: string, required: false, note: 'Filter by lifecycle status: available, pending_delete, redemption or expired_grace.'}
+        new_within: {type: string, required: false}
+        no_hyphen: {type: string, required: false, note: Set to 1 to exclude names containing hyphens.}
+        no_digits: {type: string, required: false, note: Set to 1 to exclude names containing digits.}
+        limit: {type: string, required: false, note: Number of rows to return., example: '1'}
+        sort: {type: string, required: false, enum: [quality, value, price, length, drops, new, brand, backlinks, domain, score], note: Sort field.}
+        order: {type: string, required: false, enum: [asc, desc], note: Sort direction.}
+        available_only: {type: string, required: false, enum: ['1'], note: Set to 1 to return names that can be registered now (same as status=available).}
+        drops_within_days: {type: integer, required: false}
+        cursor: {type: string, required: false, note: next_cursor from the previous response.}
+    note: The free response returns the top 25 domains and a summary.
+    test_request:
+      queryParams:
+        limit: '1'
+    added: '2027-01-01'
+    docs_url: https://stabledomains.net/docs?utm_source=treg&utm_medium=directory&utm_campaign=100sales
+    verified: '2027-01-01'
+    example_response: examples/stabledomains.domains.radar.search.json
+  - id: stabledomains.domains.value.estimate
+    capability: domains.value.estimate
+    platform_auth: anonymous
+    scope: any_account
+    method: GET
+    path: /api/v1/tools/value
+    name: Estimate domain value
+    summary: Estimate a domain name value in USD with a value range and a breakdown of the factors used.
+    input:
+      queryParams:
+        domain: {type: string, required: true, note: 'Full domain name, for example example.com.', example: example.com}
+    note: This is a heuristic estimate, not a guaranteed sale price.
+    test_request:
+      queryParams:
+        domain: example.com
+    added: '2027-01-01'
+    docs_url: https://stabledomains.net/docs?utm_source=treg&utm_medium=directory&utm_campaign=100sales
+    verified: '2027-01-01'
+    example_response: examples/stabledomains.domains.value.estimate.json

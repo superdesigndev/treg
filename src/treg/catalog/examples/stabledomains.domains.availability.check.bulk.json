@@ -1,0 +1,34 @@
+{
+  "checked": 1,
+  "cap": 50,
+  "invalid": [],
+  "checked_at": "2027-01-01T00:16:22.036Z",
+  "test_mode": false,
+  "note": "Live availability and the checkout price (never below what we charge). price_confirmed is true when the price came from a live quote or the price cache.",
+  "items": [
+    {
+      "domain": "blueharbourstudio4829.com",
+      "availability": "available",
+      "owned_by_you": false,
+      "years": 1,
+      "premium": false,
+      "price_usd": "16.99",
+      "year1_usd": "16.99",
+      "renewal_usd": "16.99",
+      "total_usd": "16.99",
+      "whois_privacy": "included_free",
+      "price": {
+        "currency": "USD",
+        "year1_usd": "16.99",
+        "renewal_usd": "16.99",
+        "total_usd": "16.99",
+        "years": 1,
+        "whois_privacy_included": true,
+        "confirmed": true
+      },
+      "price_confirmed": true,
+      "checkout_url": "https://stabledomains.net/domain-search?q=blueharbourstudio4829.com",
+      "buy_url": "https://stabledomains.net/?q=blueharbourstudio4829.com"
+    }
+  ]
+}

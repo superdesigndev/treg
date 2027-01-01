@@ -1,0 +1,23 @@
+{
+  "domain": "example.com",
+  "estimate_usd": 240,
+  "range_usd": [
+    120,
+    432
+  ],
+  "confidence": "low (heuristic; archive.org timed out, age assumed ~5y)",
+  "factors": {
+    "length": 0.6,
+    "tld": 1,
+    "dictionary": 0,
+    "brandability": 0.52,
+    "hyphen_or_digit": 0,
+    "archive_years": null,
+    "archive_months": null,
+    "backlinks_ref_subnets": null
+  },
+  "trademark_risk": false,
+  "availability": "taken",
+  "register_price_usd": 16.99,
+  "method": "length, TLD, dictionary words, brandability, hyphens/digits, Wayback archive age, Majestic referring subnets (if in our drop feed)"
+}

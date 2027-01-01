@@ -1,0 +1,68 @@
+{
+  "domain": "blueharbourstudio4829.com",
+  "tld": "com",
+  "kind": "register",
+  "availability": "available",
+  "total_usd": "16.99",
+  "total_cents": 1699,
+  "first_year_usd": "16.99",
+  "renewal_usd": "16.99",
+  "years": 1,
+  "max_years": 10,
+  "whois_privacy": "included_free",
+  "min_years": 1,
+  "per_year_usd": "16.99",
+  "year1_usd": "16.99",
+  "renews_at_usd": "16.99",
+  "price_label": "$16.99 for year 1 · Renews at $16.99/yr",
+  "premium": false,
+  "renewal_price": "16.99",
+  "price_usd": "16.99",
+  "price": {
+    "currency": "USD",
+    "year1_usd": "16.99",
+    "renewal_usd": "16.99",
+    "total_usd": "16.99",
+    "years": 1,
+    "whois_privacy_included": true,
+    "confirmed": true
+  },
+  "currency_amounts": {
+    "USDC": "16.99",
+    "USDT": "16.99",
+    "note": "1 USDC/USDT = 1 USD. Final order adds a unique sub-cent suffix (<$0.01) for exact-amount matching."
+  },
+  "payment_options": [
+    {
+      "chain": "base",
+      "token": "USDC",
+      "token_address": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+      "token_label": "USDC",
+      "decimals": 6,
+      "chain_id": 8453,
+      "confirmations": 3,
+      "x402": true,
+      "checkout_ready": true
+    },
+    {
+      "chain": "base",
+      "token": "USDT",
+      "token_address": "0xfde4C96c8593536E31F229EA8f37b2ADa2699bb2",
+      "token_label": "USDT",
+      "decimals": 6,
+      "chain_id": 8453,
+      "confirmations": 3,
+      "x402": false,
+      "checkout_ready": true
+    },
+    "… 13 more item(s) truncated"
+  ],
+  "checkout_url": "https://stabledomains.net/domain-search?q=blueharbourstudio4829.com",
+  "card_checkout": "https://stabledomains.net/domain-search?q=blueharbourstudio4829.com&pay=card",
+  "note": "pay_to is issued only with an order (POST /api/v1/orders). Quotes list chains/tokens only.",
+  "next_actions": {
+    "order": "POST https://stabledomains.net/api/v1/orders {\"domain\":\"blueharbourstudio4829.com\",\"years\":1,\"chain\":\"base\",\"token\":\"USDC\"} with Idempotency-Key header",
+    "human_checkout": "https://stabledomains.net/domain-search?q=blueharbourstudio4829.com",
+    "card_checkout": "https://stabledomains.net/domain-search?q=blueharbourstudio4829.com&pay=card"
+  }
+}

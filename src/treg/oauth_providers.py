@@ -5015,6 +5015,20 @@ CORPOAPI = OAuthProvider(
 )
 
 
+# Keyless: these StableDomains read operations are free and need no authentication.
+STABLEDOMAINS = OAuthProvider(
+    service="stabledomains",
+    display_name="StableDomains",
+    auth_kind="public",
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Research & public data",
+    summary="StableDomains is a domain registrar. Check domain availability and prices, find expiring domains and estimate domain values.",
+    base_url="https://stabledomains.net",
+    docs_url="https://stabledomains.net/docs?utm_source=treg&utm_medium=directory&utm_campaign=100sales",
+)
+
 ASHBY = OAuthProvider(
     service="ashby",
     display_name="Ashby job boards",
@@ -5203,7 +5217,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         AIRSCALE, ANYAPI, APOLLO, PDL, THESWARM, AKTA, HUNTER, MOBIUSENGINE_JOBS, GREENHOUSE, SUMBLE, MOLTSETS, OPENMART, HARVESTAPI, FETCHINIO, SIXTYFOUR, LEADOCEAN, BLITZAPI, DROPLEADS, ASHBY, WORKABLE, SMARTRECRUITERS, HIREBASE, LEVER,
         QUICKENRICH, PROSPEO, AIARK, WIZA, LIMADATA, GETLEADSIO, SCRUBBY, ZEROBOUNCE, DATAGMA,
         TRYKITT, CONTACTOUT, CONTACTOUT_HASHED, MILLIONVERIFIER, ORBISEARCH, BOUNCEBAN, CRUNCHBASE, MINIMAX, FISHAUDIO,
-        OPENROUTER, NAREV,
+        OPENROUTER, NAREV, STABLEDOMAINS,
         TYPESAFE,
         REPLICATE,
         REAPI, PIAPI, GOOGLE_AI, TINYFISH,

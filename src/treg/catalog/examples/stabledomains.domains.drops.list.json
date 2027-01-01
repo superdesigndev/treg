@@ -1,0 +1,48 @@
+{
+  "tier": "free",
+  "spam_hidden": true,
+  "total": 1340,
+  "count": 1,
+  "next_cursor": "bzox",
+  "items": [
+    {
+      "domain": "asialaw.com",
+      "tld": "com",
+      "length": 7,
+      "status": "redemption",
+      "drops_at": "2028-02-07T05:00:00.000Z",
+      "drops_at_estimated": false,
+      "brand_score": 64,
+      "quality": 31,
+      "quality_reasons": [
+        "Real website in 0% of sampled snapshots, ~0y of real content",
+        "Archived since 1998: 228 months captured, last 2026-08",
+        "… 2 more item(s) truncated"
+      ],
+      "value_usd": 925,
+      "value_low_usd": 510,
+      "value_high_usd": 1620,
+      "dictionary": true,
+      "parked": false,
+      "spam": false,
+      "signals_checked": "2026-12-22T01:30:58.617Z",
+      "score_legacy": 67,
+      "archived_since": "1998-05-14",
+      "wayback_months": 228,
+      "page_rank": null,
+      "price_usd": null,
+      "buyable": false,
+      "first_seen": "2026-12-21T12:36:51.695Z",
+      "buy_url": null,
+      "wayback_url": "https://web.archive.org/web/2*/asialaw.com"
+    }
+  ],
+  "full_feed": {
+    "url": "https://stabledomains.net/api/v1/drops/full",
+    "price_usd": "0.01",
+    "payment": "x402 (USDC on Base, gasless EIP-3009)",
+    "includes": "up to 500 rows, referring subnets/IPs, Majestic rank, Wayback first/last/months, expiry dates"
+  },
+  "updated": "2027-01-01T00:15:48.622Z",
+  "radar": "https://stabledomains.net/api/v1/radar"
+}
