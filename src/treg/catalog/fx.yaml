@@ -27,7 +27,7 @@
 # NOTE: this block must stay ABOVE `rates_to_usd:` -- catalog_fx_update.py rewrites the file
 # from the text before that key, so anything below it is discarded on the next FX refresh.
 credit_rates_usd:
-  geotracker: {usd: 0.038, basis: "Vendor price for treg: $0.038 per successful engine check (one engine check is one credit); equals the +500 top-up pack, $19 / 500", source: "https://geo.mentionmcp.com/api/v1/pricing", checked: "2027-01-01"}
+  geotracker: {usd: 0.08, basis: "Vendor price for treg: $0.08 per successful engine check (one engine check is one credit); current marketplace single-engine price", source: "https://geo.mentionmcp.com/api/v1/pricing", checked: "2027-01-01"}
   bloomberry: {usd: 0.030, basis: "Starter monthly: $199 / 6,633 API credits = $0.030 per credit", source: "https://bloomberry.com/pricing.html", checked: "2026-12-29"}
   theswarm: {usd: 0.10, basis: "Premium 50 overage rate: $0.10 per API credit; the plan itself is $99 / 1,000 credits", source: "https://help.theswarm.com/en/articles/14121950-plans-billing-connector-limits-api-credits", checked: "2026-12-15"}
   searchapi: {usd: 0.004, basis: "Developer plan: $40 / 10,000 searches a month = $0.004 per search; one search is one credit", source: "https://www.searchapi.io/pricing", checked: "2026-12-11"}
