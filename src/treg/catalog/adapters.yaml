@@ -2483,12 +2483,18 @@ adapters:
     test_identity: {ats: workable, board: huggingface}
     out: {jobs: jobs}
 
-  # Bloomberry's keyword also searches descriptions. Only a domain identifies the same search.
+  # Bloomberry's keyword also searches descriptions unless search_job_title_only is set, and it
+  # returns closed postings unless active_only is set. It has no company-name filter.
   bloomberry.companies.jobs.search:
-    route: false
-    accepts: [[domain]]
-    in: {domain: queryParams.domain}
-    in_expr: {queryParams.limit: limit}
+    additional_capabilities: [companies.jobs]
+    accepts: [[title, domain], [title], [domain]]
+    in: {title: queryParams.keyword, domain: queryParams.domain}
+    skip_if_true: remote  # remote_only also returns hybrid jobs
+    in_expr:
+      queryParams.region_countries: "upper(country)"
+      queryParams.begin_date: "days_ago(posted_within_days)"
+      queryParams.limit: limit
+    const: {queryParams.search_job_title_only: true, queryParams.active_only: true}
     max: {limit: 20}
     out: {jobs: jobs, count: pagination.total_items, next_cursor: pagination.next_token}
     paging: {cursor: queryParams.next_token}
