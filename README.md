@@ -84,7 +84,7 @@ Speech is binary stdout, so redirect it to a file. A discovered voice's `_id` or
 the TTS `reference_id`; voices created on treg's Fish account are durable team resources:
 
 ```bash
-treg call fishaudio.tts.s2-1-pro --method POST --header model=s2.1-pro \
+treg call fishaudio.tts.s2-1-pro --method POST --header 'model: s2.1-pro' \
   --data '{"text":"Hello from treg","format":"mp3"}' > speech.mp3
 treg call fishaudio.voices.discover --query self=false --query licensed=false --query language=en
 treg resources list --provider fishaudio --kind voice

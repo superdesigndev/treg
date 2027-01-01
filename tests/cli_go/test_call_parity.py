@@ -165,6 +165,9 @@ def test_waf_retry(fake, tmp_path, go_bin):
     ["call", "enc", "--header", "no colon"],
     ["call", "enc", "--header", ": empty"],
     ["call", "enc", "--data", "@missing.json"],
+    # Regression for #3276: equals-sign header (wrong) vs colon header (correct)
+    ["call", "enc", "--header", "model=s2.1-pro"],  # wrong: should fail
+    ["call", "enc", "--header", "model: s2.1-pro"],  # correct: should succeed
 ])
 def test_call_request(fake, tmp_path, go_bin, argv):
     fake.route("/call/enc", Canned(200, {}, b"{}"))

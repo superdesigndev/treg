@@ -178,7 +178,7 @@ run the call in the background - a video takes 1-5 minutes. `treg audit` shows e
 Fish Audio TTS is synchronous and returns audio bytes. Keep stdout clean and redirect it:
 
 ```bash
-treg call fishaudio.tts.s2-1-pro --method POST --header model=s2.1-pro \
+treg call fishaudio.tts.s2-1-pro --method POST --header 'model: s2.1-pro' \
   --data '{"text":"Hello","format":"mp3"}' > speech.mp3
 ```
 
