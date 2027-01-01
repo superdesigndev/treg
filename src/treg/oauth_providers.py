@@ -1624,6 +1624,24 @@ SUMBLE = OAuthProvider(
     # Bogus Bearer 401; valid key 200 with credits_used=0.
 )
 
+LETRY = OAuthProvider(
+    service="letry", display_name="Letry", auth_kind="key",
+    token_label="API key", token_placeholder="your Letry API key",
+    token_header="Authorization", token_format="Bearer {secret}",
+    setup_url="https://letry.dev/docs",
+    setup_action_label="Get your Letry API key",
+    setup_steps=("Call signup with your email address, then verify_signup with the code sent to it (letry.dev/docs shows both calls).",
+                 "Copy the API key from the answer."),
+    setup_note="Each email written costs $0.02 from your Letry balance; connection verification reads the balance and is free.",
+    auth_uri="", token_uri="", scopes={}, client_id_setting="", client_secret_setting="",
+    category="AI generation",
+    summary="Write one sales email to one person, from facts about them and your past exchanges.",
+    base_url="https://api.letry.dev",
+    docs_url="https://letry.dev/docs",
+    probe_path="/v1/get_balance", probe_method="POST", probe_json={},
+    # Bogus Bearer 401; valid key 200. Reads the balance, charges nothing.
+)
+
 MOLTSETS = OAuthProvider(
     service="moltsets", display_name="MoltSets", auth_kind="key",
     token_label="API key", token_placeholder="ms_…",
@@ -5240,7 +5258,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         AIRSCALE, ANYAPI, APOLLO, PDL, THESWARM, AKTA, HUNTER, MOBIUSENGINE_JOBS, GREENHOUSE, SUMBLE, MOLTSETS, OPENMART, HARVESTAPI, FETCHINIO, SIXTYFOUR, LEADOCEAN, BLITZAPI, DROPLEADS, ASHBY, WORKABLE, SMARTRECRUITERS, HIREBASE, LEVER,
         QUICKENRICH, PROSPEO, AIARK, WIZA, LIMADATA, GETLEADSIO, SCRUBBY, ZEROBOUNCE, DATAGMA,
         TRYKITT, CONTACTOUT, CONTACTOUT_HASHED, MILLIONVERIFIER, ORBISEARCH, BOUNCEBAN, CRUNCHBASE, MINIMAX, FISHAUDIO,
-        OPENROUTER, NAREV,
+        OPENROUTER, NAREV, LETRY,
         TYPESAFE,
         REPLICATE,
         REAPI, PIAPI, GOOGLE_AI, TINYFISH,
