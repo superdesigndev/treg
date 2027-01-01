@@ -1,0 +1,274 @@
+# Every lookup is a POST with a JSON body. The answer states its own charge in
+# `data.metadata.credits_used` (0 for a repeat within 7 days), so every row settles from it.
+provider: lookupscout
+source:
+  docs: https://lookupscout.com/docs
+  openapi: https://lookupscout.com/openapi.json
+  curated: 2027-01-01
+limits: "250 requests per 10 seconds per API key; 1,200 a minute for phone live checks, carrier lookups and company verification"
+pricing_url: https://lookupscout.com/pricing
+proposed_capabilities:
+  people.phone.spam: "Score a phone number for spam and robocall reports"
+  people.signup.score: "Score a signup for fraud from its email, IP address and phone number"
+  web.ip.detail: "Locate an IP address and flag proxies, VPNs, Tor exits and data centers"
+  people.phone.network: Find the network that currently serves a phone number, including whether it was ported
+  domains.dns.records: "Read a domain's DNS records"
+  domains.mail.security: "Check a domain's mail security (SPF, DMARC, DKIM)"
+  domains.whois.lookup: "Get a domain's registration record (whois)"
+  companies.verify: "Check a company's name, number and status against the official register (KYB)"
+  companies.vat.verify: "Check that an EU VAT number is valid, and whose it is"
+  companies.sanctions.screen: "Screen a company, person or vessel against sanctions lists"
+proposed_people_data:
+  people.phone.spam: true
+  people.signup.score: true
+  people.phone.network: true
+  web.ip.detail: false
+  companies.sanctions.screen: false
+defaults:
+  provenance: {source: observed, source_url: 'https://lookupscout.com/pricing', checked: '2027-01-01', confidence: verified}
+  settle: {reported: {path: response.data.metadata.credits_used, unit: credit}}
+  expect: {path: response.success, op: equals, value: true}
+  miss: {when: {path: response.data.status, op: equals, value: no_match}}
+endpoints:
+  - id: lookupscout.people.phone.verify
+    added: '2027-01-01'
+    domain: contacts
+    capability: people.phone.verify
+    scope: any_account
+    method: POST
+    path: /phone
+    name: "Validate a phone number"
+    summary: "Validate a phone number and return its formats, country, line type, carrier, time zones and risk level"
+    note: "US and Canadian numbers get live carrier data, with `number_status` and `can_receive_sms`. Other numbers are read from the numbering plan unless `check_line_type` is true."
+    input:
+      body:
+        phone: {type: string, required: true, minLength: 3, maxLength: 32, note: "with its country code", example: "+16502530000"}
+        country: {type: string, required: false, note: "ISO 3166-1 alpha-2 code; only needed when the number has no country code", example: "US"}
+        check_line_type: {type: boolean, required: false, note: "true reads carrier data for a number outside the US and Canada"}
+        bypass_cache: {type: boolean, required: false, default: false, note: "true skips the 7-day cache and runs a fresh lookup, charged as normal"}
+    test_request: {body: {phone: "+16502530000"}}
+    price: {value: '1', currency: credit, per: 1, unit: call}
+    docs_url: https://lookupscout.com/docs/api/phone
+
+  - id: lookupscout.people.phone.spam
+    added: '2027-01-01'
+    domain: contacts
+    capability: people.phone.spam
+    scope: any_account
+    method: POST
+    path: /phone-spam
+    name: "Score a phone number for spam"
+    summary: "Score a US or Canadian phone number for spam and robocalls from call reports in the last 12 months, with report counts and the top subject"
+    note: "Covers +1 numbers only: another country code answers `no_match` with reason `not_covered`, free."
+    input:
+      body:
+        phone: {type: string, required: true, minLength: 3, maxLength: 32, note: "numbers without a country code are read as US numbers", example: "+12025550142"}
+        bypass_cache: {type: boolean, required: false, default: false, note: "true skips the 7-day cache and runs a fresh lookup, charged as normal"}
+    test_request: {body: {phone: "+16502530000"}}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: "a number without reports is an answer and is charged"}
+    docs_url: https://lookupscout.com/docs/api/phone-spam
+
+  - id: lookupscout.people.phone.live
+    added: '2027-01-01'
+    domain: contacts
+    capability: people.phone.live
+    scope: any_account
+    method: POST
+    path: /hlr
+    name: "Check if a phone number is live"
+    summary: "Ask the mobile network whether a number is connected, switched off or out of service, with its current carrier, porting and roaming"
+    note: "Mobile numbers only: a landline answers `no_match` with reason `not_mobile`. US networks refuse live checks, so there `status_source` is `number_records` and `connected` means assigned and in service."
+    input:
+      body:
+        phone: {type: string, required: true, minLength: 3, maxLength: 32, note: "with its country code", example: "+447540822872"}
+        country: {type: string, required: false, note: "ISO 3166-1 alpha-2 code; only needed when the number has no country code", example: "US"}
+        bypass_cache: {type: boolean, required: false, default: false, note: "true skips the 7-day cache and runs a fresh lookup, charged as normal"}
+    test_request: {body: {phone: "+447540822872"}}
+    price: {value: '5', currency: credit, per: 1, unit: call, note: "5 credits when the number is connected or absent; invalid, undetermined and no_match are free"}
+    docs_url: https://lookupscout.com/docs/api/hlr
+
+  - id: lookupscout.people.phone.network
+    added: '2027-01-01'
+    domain: contacts
+    capability: people.phone.network
+    scope: any_account
+    method: POST
+    path: /carrier
+    name: "Find the carrier of a phone number"
+    summary: "Find the network that serves a phone number now, its line type, original carrier and whether it was ported"
+    input:
+      body:
+        phone: {type: string, required: true, minLength: 3, maxLength: 32, note: "with its country code", example: "+447540822872"}
+        country: {type: string, required: false, note: "ISO 3166-1 alpha-2 code; only needed when the number has no country code", example: "US"}
+        bypass_cache: {type: boolean, required: false, default: false, note: "true skips the 7-day cache and runs a fresh lookup, charged as normal"}
+    test_request: {body: {phone: "+447540822872"}}
+    price: {value: '3', currency: credit, per: 1, unit: call, note: "1 credit when only the numbering plan answers: a landline, toll-free or premium number outside the US and Canada"}
+    docs_url: https://lookupscout.com/docs/api/carrier
+
+  - id: lookupscout.people.email.verify
+    added: '2027-01-01'
+    domain: contacts
+    capability: people.email.verify
+    scope: any_account
+    method: POST
+    path: /email
+    name: "Verify an email address"
+    summary: "Check an email address's syntax, mail server and mailbox, and flag disposable, role, catch-all and mistyped addresses"
+    note: "Branch on `data.result.status`. `unknown` and `temporary` are free and never cached, so a retry asks the mail server again."
+    input:
+      body:
+        email: {type: string, required: true, maxLength: 320, example: "hi@lookupscout.com"}
+        bypass_cache: {type: boolean, required: false, default: false, note: "true skips the 7-day cache and runs a fresh lookup, charged as normal"}
+    test_request: {body: {email: "hi@lookupscout.com"}}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: "free when the syntax is bad, the domain cannot receive mail or the mailbox could not be confirmed; a catch-all answer is charged"}
+    docs_url: https://lookupscout.com/docs/api/email
+
+  - id: lookupscout.people.signup.score
+    added: '2027-01-01'
+    domain: contacts
+    capability: people.signup.score
+    scope: any_account
+    method: POST
+    path: /signup-check
+    name: "Score a signup for fraud"
+    summary: "Score a signup as allow, review or block from its email, plus its IP address and phone number when sent, with the reasons behind the score"
+    note: "Burst reasons count other signups checked with the same LookupScout account in the last hour."
+    input:
+      body:
+        email: {type: string, required: true, maxLength: 320, example: "hi@lookupscout.com"}
+        ip: {type: string, required: false, maxLength: 64, note: "the public IP address the signup came from", example: "8.8.8.8"}
+        phone: {type: string, required: false, minLength: 3, maxLength: 32, note: "with its country code", example: "+16502530000"}
+        bypass_cache: {type: boolean, required: false, default: false, note: "true skips the 7-day cache and runs a fresh lookup, charged as normal"}
+    test_request: {body: {email: "hi@lookupscout.com", ip: "8.8.8.8"}}
+    price: {value: '5', currency: credit, per: 1, unit: call}
+    docs_url: https://lookupscout.com/docs/api/signup-check
+
+  - id: lookupscout.web.ip.detail
+    added: '2027-01-01'
+    capability: web.ip.detail
+    scope: any_account
+    method: POST
+    path: /ip
+    name: "Look up an IP address"
+    summary: "Locate an IP address and flag proxies, VPNs, Tor exits and data centers, with its network, connection type and fraud score"
+    note: "The location is the network's, never a street address."
+    input:
+      body:
+        ip: {type: string, required: true, maxLength: 64, note: "a public IPv4 or IPv6 address; private and reserved addresses are refused", example: "8.8.8.8"}
+        bypass_cache: {type: boolean, required: false, default: false, note: "true skips the 7-day cache and runs a fresh lookup, charged as normal"}
+    test_request: {body: {ip: "8.8.8.8"}}
+    price: {value: '1', currency: credit, per: 1, unit: call}
+    docs_url: https://lookupscout.com/docs/api/ip
+
+  - id: lookupscout.domains.mail.security
+    added: '2027-01-01'
+    capability: domains.mail.security
+    scope: any_account
+    method: POST
+    path: /email-auth
+    name: "Grade a domain's mail security"
+    summary: "Grade a domain's SPF, DKIM, DMARC, BIMI and MTA-STS from DNS, and list the fixes in order"
+    input:
+      body:
+        domain: {type: string, required: true, maxLength: 2048, note: "a domain, URL or email address", example: "github.com"}
+        bypass_cache: {type: boolean, required: false, default: false, note: "true skips the 7-day cache and runs a fresh lookup, charged as normal"}
+    test_request: {body: {domain: "github.com"}}
+    price: {value: '2', currency: credit, per: 1, unit: call}
+    docs_url: https://lookupscout.com/docs/api/email-auth
+
+  - id: lookupscout.domains.whois.lookup
+    added: '2027-01-01'
+    capability: domains.whois.lookup
+    scope: any_account
+    method: POST
+    path: /domain-age
+    name: "Get a domain's age and registration"
+    summary: "Read when a domain was registered, when it expires, its registrar, status codes, name servers and a risk score"
+    note: "The .de, .ch and .li registries hide the creation date, so `created_date` is null there. Registries without a public service, such as .eu, answer `no_match`."
+    input:
+      body:
+        domain: {type: string, required: true, maxLength: 2048, note: "a domain, URL or email address", example: "github.com"}
+        bypass_cache: {type: boolean, required: false, default: false, note: "true skips the 7-day cache and runs a fresh lookup, charged as normal"}
+    test_request: {body: {domain: "github.com"}}
+    price: {value: '2', currency: credit, per: 1, unit: call, note: "1 credit when the registry hides the creation date"}
+    docs_url: https://lookupscout.com/docs/api/domain-age
+
+  - id: lookupscout.domains.dns.records
+    added: '2027-01-01'
+    capability: domains.dns.records
+    scope: any_account
+    method: POST
+    path: /dns
+    name: "Read a domain's DNS records"
+    summary: "Read a domain's A, AAAA, CNAME, MX, NS, TXT, CAA and SOA records, with its mail provider and DNS host, or the reverse name of an IP address"
+    input:
+      body:
+        domain: {type: string, required: false, maxLength: 2048, note: "a domain, URL or email address; send this or ip", example: "github.com"}
+        ip: {type: string, required: false, maxLength: 64, note: "for reverse DNS; leave domain out", example: "8.8.8.8"}
+        bypass_cache: {type: boolean, required: false, default: false, note: "true skips the 7-day cache and runs a fresh lookup, charged as normal"}
+    test_request: {body: {domain: "github.com"}}
+    price: {value: '2', currency: credit, per: 1, unit: call}
+    docs_url: https://lookupscout.com/docs/api/dns
+
+  - id: lookupscout.companies.verify
+    added: '2027-01-01'
+    domain: companies
+    capability: companies.verify
+    scope: any_account
+    method: POST
+    path: /business-verify
+    name: "Verify a company in its business register"
+    summary: "Check a company in its official business register: legal name, status, address, incorporation date and, in some registers, officers"
+    note: "Send `registration_number` or `company_name`. `coverage` is `basic` outside Czechia, Poland, Latvia, Colorado, Connecticut and New York; there a miss does not prove the company does not exist."
+    input:
+      body:
+        country: {type: string, required: true, note: "ISO 3166-1 alpha-2 code of the country of registration", example: "CZ"}
+        region: {type: string, required: false, note: "the state of registration; required for US companies", example: "NY"}
+        registration_number: {type: string, required: false, maxLength: 60, example: "27074358"}
+        company_name: {type: string, required: false, minLength: 2, maxLength: 200, note: "searches by name, or checks the name when sent with a number", example: "Asseco Central Europe"}
+        city: {type: string, required: false, minLength: 2, maxLength: 80, note: "checked against the registered address", example: "Praha"}
+        bypass_cache: {type: boolean, required: false, default: false, note: "true skips the 7-day cache and runs a fresh lookup, charged as normal"}
+    test_request: {body: {country: "CZ", registration_number: "27074358"}}
+    price: {value: '30', currency: credit, per: 1, unit: call, note: "5 credits when the answer is a list of matches instead of one record"}
+    docs_url: https://lookupscout.com/docs/api/business-verify
+
+  - id: lookupscout.companies.vat.verify
+    added: '2027-01-01'
+    domain: companies
+    capability: companies.vat.verify
+    scope: any_account
+    method: POST
+    path: /vat
+    name: "Check an EU VAT number"
+    summary: "Check that an EU VAT number is valid, and return the registered name and address when the country shares them"
+    note: "EU numbers only: GB, NO and CH numbers are refused, free."
+    input:
+      body:
+        vat_number: {type: string, required: true, minLength: 2, maxLength: 32, note: "with its country prefix", example: "IE6388047V"}
+        country: {type: string, required: false, note: "ISO 3166-1 alpha-2 code; only needed when the number has no prefix", example: "IE"}
+        company_name: {type: string, required: false, minLength: 2, maxLength: 200, note: "some countries say whether it matches", example: "Google Ireland Limited"}
+        requester_vat_number: {type: string, required: false, maxLength: 32, note: "your own EU VAT number, to get a consultation number as proof", example: "DE129273398"}
+        bypass_cache: {type: boolean, required: false, default: false, note: "true skips the 7-day cache and runs a fresh lookup, charged as normal"}
+    test_request: {body: {vat_number: "IE6388047V"}}
+    price: {value: '2', currency: credit, per: 1, unit: call, note: "free when the number is not valid"}
+    docs_url: https://lookupscout.com/docs/api/vat
+
+  - id: lookupscout.companies.sanctions.screen
+    added: '2027-01-01'
+    domain: companies
+    capability: companies.sanctions.screen
+    scope: any_account
+    method: POST
+    path: /sanctions
+    name: "Screen a name against US sanctions lists"
+    summary: "Screen a company, person or vessel against US sanctions and export-control lists, with fuzzy matching and a score for each match"
+    note: "A name match alone is not proof of identity: confirm it with the country, address or date of birth."
+    input:
+      body:
+        name: {type: string, required: true, note: "in Latin letters; word order, case and legal forms do not matter", example: "Sberbank"}
+        country: {type: string, required: false, note: "ISO 3166-1 alpha-2 code; marks each match, never hides one", example: "RU"}
+        date_of_birth: {type: string, required: false, note: "for a person: YYYY, YYYY-MM or YYYY-MM-DD; marks each match", example: "1970-05-31"}
+        bypass_cache: {type: boolean, required: false, default: false, note: "true skips the 7-day cache and runs a fresh lookup, charged as normal"}
+    test_request: {body: {name: "Sberbank", country: "RU"}}
+    price: {value: '3', currency: credit, per: 1, unit: call, note: "a clear answer is charged"}
+    docs_url: https://lookupscout.com/docs/api/sanctions

@@ -5230,6 +5230,34 @@ TASTELABS = OAuthProvider(
     probe_path="/v2/account",  # free; an invalid key gets 401 UNAUTHORIZED
 )
 
+LOOKUPSCOUT = OAuthProvider(
+    service="lookupscout",
+    display_name="LookupScout",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="sk_live_...",
+    token_header="Authorization",
+    token_format="Bearer {secret}",
+    setup_url="https://lookupscout.com/keys",
+    setup_action_label="Get your LookupScout API key",
+    setup_steps=(
+        "Sign in to LookupScout and open API keys.",
+        "Create a key and copy it.",
+    ),
+    setup_note=(
+        "Lookups spend credits from your LookupScout balance. Failed lookups and the account check "
+        "are free, and so is a repeat of the same lookup within 7 days."
+    ),
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Enrichment",
+    summary="Validate phones, emails, IPs, signups, domains and companies before you act on them.",
+    base_url="https://lookupscout.com/api/v1",
+    docs_url="https://lookupscout.com/docs",
+    probe_path="/account",  # free; an invalid key gets 401 unauthorized
+)
+
 REGISTRY: dict[str, OAuthProvider] = {
     p.service: p
     for p in (
@@ -5251,7 +5279,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         SCRAPEGRAPHAI, SERPER, SEARCHAPI, BRAVESEARCH, TASTELABS, LITESCRAPE, CLORO, LOCALFALCON,
         # more Enrichment API-key providers
         LUSHA, CORESIGNAL, DIFFBOT, THECOMPANIESAPI, LEADMAGIC, ENRICHLAYER, FIBER_AI, CRUSTDATA, THEIRSTACK, JOBSPIPE, AVIATO,
-        COMPANYENRICH, FUNDABLE, CORPOAPI, OCEANIO, ADYNTEL, TOMBA, TRESTLEIQ, HLRLOOKUP, FORAGER, PREDICTLEADS, BLOOMBERRY, FINDYMAIL, MILLIONPHONES, DESCOVO, DATALEGION, UPCELL, SURFE, ANYMAILFINDER, ENROW, FILTRAT, FILTRAT_FINDER, DROPCONTACT, BRANDDEV, ICYPEAS, LEADSFORGE, MAPSDATA, FIRMABLE,
+        COMPANYENRICH, FUNDABLE, CORPOAPI, OCEANIO, ADYNTEL, TOMBA, TRESTLEIQ, HLRLOOKUP, LOOKUPSCOUT, FORAGER, PREDICTLEADS, BLOOMBERRY, FINDYMAIL, MILLIONPHONES, DESCOVO, DATALEGION, UPCELL, SURFE, ANYMAILFINDER, ENROW, FILTRAT, FILTRAT_FINDER, DROPCONTACT, BRANDDEV, ICYPEAS, LEADSFORGE, MAPSDATA, FIRMABLE,
         INFLUENCERSCLUB, LEEWOU, VILLAGE,
         # Places: intent-scored local search
         ATLY,
