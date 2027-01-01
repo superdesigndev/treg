@@ -5,7 +5,7 @@ source:
   curated: 2027-01-01
 limits: "Per key and minute: 120 searches, 120 website checks and 60 counts. Per hour: 3,000 website visits, at most 2,500 of them for lists that need more than 20 visits. Many lists of 1,000 at once can answer a 5xx, which is free and safe to retry."
 pricing_url: https://embedscan.com/pricing
-# EmbedScan ignores this today. It is meant for sharing visits fairly between teams later (relay rewrite 6).
+# When treg sends this code, one team can use at most 1,250 of the hour's visits (relay rewrite 6).
 client_header: x-embedscan-client
 defaults:
   provenance: {source: rate_card_api, source_url: 'https://embedscan.com/v1/prices', checked: '2027-01-01', confidence: documented}
