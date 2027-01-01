@@ -263,6 +263,8 @@ _RATE_LIMITS: dict[str, dict] = {
     # account's keys; a batch of items is one request. Change this and the GetLeads.io line in
     # `_CONCURRENCY` together when the account's allowance changes.
     "getleadsio": {"limit": 500, "window_s": 60, "source": "policy"},
+    # Per key: 120 lists and 120 single websites a minute. Counts have their own line below.
+    "embedscan": {"limit": 120, "window_s": 60, "source": "docs"},
 }
 # Defaults `_RATE_LIMITS` used to carry. A stored policy still holding one of these exactly was
 # seeded from it, so `ensure_policies` moves it to the current default; any other value is an
@@ -283,6 +285,8 @@ _PREVIOUS_RATE_LIMITS: dict[str, tuple[dict, ...]] = {
 # An endpoint whose upstream allowance differs from its provider's has its own bucket here. It
 # replaces the provider entry for that endpoint and does not draw from the provider's bucket.
 _ENDPOINT_RATE_LIMITS: dict[str, dict] = {
+    # EmbedScan allows a key 60 counts a minute, apart from its paid calls.
+    "embedscan.companies.tech_stack.users.count": {"limit": 60, "window_s": 60, "source": "docs"},
     **{f"blitzapi.{name}": {"limit": 10, "window_s": 1, "source": "api"} for name in (
         "people.search", "people.employee-finder", "people.waterfall-icp",
         "companies.search", "companies.tam-by-jobs", "companies.tam-by-people",
@@ -351,6 +355,9 @@ _CONCURRENCY: dict[str, int] = {
     # 503 SERVER_BUSY) and, separately, finder searches on treg's finder key.
     "filtrat": 90,
     "filtrat-finder": 70,
+    # A conservative setting, not a published cap: many lists of 1,000 at the same moment can end in
+    # a retryable 5xx, which EmbedScan does not charge.
+    "embedscan": 10,
     # GetLeads.io publishes no concurrency cap for the account. Add "getleadsio": N here once one
     # is agreed; its request rate is the GetLeads.io line in `_RATE_LIMITS`.
 }

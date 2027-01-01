@@ -3,7 +3,7 @@ source:
   docs: https://embedscan.com/docs/api-mcp
   openapi: https://embedscan.com/openapi.json
   curated: 2027-01-01
-limits: "120 paid calls and 60 counts a minute per workspace"
+limits: "Per key and minute: 120 lists, 120 single websites and 60 counts. Many lists of 1,000 at once can answer a 5xx, which is free and safe to retry."
 pricing_url: https://embedscan.com/pricing
 defaults:
   provenance: {source: rate_card_api, source_url: 'https://embedscan.com/v1/prices', checked: '2027-01-01', confidence: documented}
