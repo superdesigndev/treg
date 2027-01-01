@@ -1172,6 +1172,17 @@ async def _crustdata(c, key):
     return {"value": acct.get("credits"), "unit": "credits", "note": note}
 
 
+async def _bloomberry(c, key):
+    # The free trend response carries the balance in a header.
+    r = await c.get("https://api.revealera.com/vendors/trend.json", params={"vendor_name": "Salesforce CRM"},
+                    headers={"Authorization": f"Bearer {key}"})
+    r.raise_for_status()
+    remaining = r.headers.get("X-Credits-Month-Remaining", "")
+    if not remaining.isascii() or not remaining.isdecimal():
+        raise ValueError("Bloomberry returned no valid API credit balance")
+    return {"value": int(remaining), "unit": "API credits", "note": "Remaining monthly credits"}
+
+
 async def _theirstack(c, key):
     d = await _get(c, "https://api.theirstack.com/v0/billing/credit-balance",
                    headers={"Authorization": f"Bearer {key}"})
@@ -1301,6 +1312,7 @@ BALANCE_ROUTES = {
     "orbisearch": _orbisearch,
     "airscale": _airscale,
     "dropcontact": _dropcontact,
+    "bloomberry": _bloomberry,
     "theirstack": _theirstack,
     "jobspipe": _jobspipe,
     "mapsdata": _mapsdata,

@@ -1,5 +1,5 @@
 {
- "version": 31,
+ "version": 32,
  "providers": [
   {
    "provider": "Google Ads",
@@ -843,6 +843,17 @@
    "required_headers": {
     "x-api-version": "2025-11-01"
    }
+  },
+  {
+   "provider": "Bloomberry",
+   "tokens": [
+    "BLOOMBERRY"
+   ],
+   "base_url": "https://api.revealera.com",
+   "auth": {
+    "shape": "bearer"
+   },
+   "probe": "vendors/trend.json?vendor_name=Salesforce%20CRM"
   },
   {
    "provider": "TheirStack",

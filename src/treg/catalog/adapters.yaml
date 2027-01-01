@@ -929,13 +929,14 @@ adapters:
     out: {full_name: results.full_name, first_name: results.first_name, last_name: results.last_name,
           title: results.title, company: results.company.name, company_domain: "host(results.company.website_url)",
           linkedin_url: results.linkedin_url, location: "place(results.city, results.state, results.country)"}
+  # Its country follows the company, not where the person lives, so it gives no location.
   moltsets.people.enrich.email:
     accepts: [[email]]
     in: {email: body.email}
     out: {full_name: "join(results.first_name, results.last_name)", first_name: results.first_name,
           last_name: results.last_name, title: results.title,
           company: results.current_company, company_domain: results.current_company_url,
-          linkedin_url: results.linkedinurl, location: results.country}
+          linkedin_url: results.linkedinurl}
   moltsets.people.enrich.linkedin:
     accepts: [[linkedin_url]]
     in: {linkedin_url: body.linkedin_url}
@@ -2481,6 +2482,15 @@ adapters:
     test_identity: {ats: workable, board: huggingface}
     out: {jobs: jobs}
 
+  # Bloomberry's keyword also searches descriptions. Only a domain identifies the same search.
+  bloomberry.companies.jobs.search:
+    route: false
+    accepts: [[domain]]
+    in: {domain: queryParams.domain}
+    in_expr: {queryParams.limit: limit}
+    max: {limit: 20}
+    out: {jobs: jobs, count: pagination.total_items, next_cursor: pagination.next_token}
+    paging: {cursor: queryParams.next_token}
   leadmagic.jobs-search-v3:
     accepts: [[domain]]
     in:  {domain: body.companies.include}
@@ -4214,6 +4224,11 @@ adapters:
     out: {platform: result.platform, username: result.username, url: result.url, full_name: result.fullname, followers: result.followers}
 
   # Judge-only: per_success settle zeros on an empty technologies list (no detection, no credit).
+  bloomberry.companies.tech_stack:
+    route: false
+    accepts: [[domain]]
+    in: {domain: queryParams.domain}
+    out: {technologies: vendors, count: "len(coalesce(vendors, []))"}
   findymail.technologies:
     route: false
     accepts: [[domain]]

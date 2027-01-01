@@ -291,6 +291,11 @@ def test_the_same_status_with_another_body_is_no_capacity_signal(provider, statu
     assert S.classify(provider, status, {}, other) is None
 
 
+def test_bloomberry_throttle_needs_no_error_message():
+    burst = S.classify("bloomberry", 420, {}, b"")
+    assert burst.kind == "burst" and not S.is_exhausting(burst)
+
+
 def test_a_forager_throttle_is_a_burst_not_a_lock():
     burst = S.classify("forager", 429, {"retry-after": "1"},
                        b'{"detail":"Request was throttled. Expected available in 1 second."}')
@@ -536,6 +541,7 @@ _UNRECORDED_SIGNATURE = {
     "sixtyfour",  # credits remain; documented 402 insufficient credit was not forced
     "blitzapi",  # monthly records remain; an exhausted-key response was not forced
     "enrichlayer",  # PAYG auto top-up remains funded; the docs name 403 but not its response body
+    "bloomberry",  # The monthly balance header does not establish the exhausted-key response.
     "theirstack",  # funded API credits remain; the documented 402 body was not observed
     "forager",  # funded plan credits remain; the out-of-credits answer is undocumented and unobserved
     "everyinfra",  # Empty-account response unobserved.
