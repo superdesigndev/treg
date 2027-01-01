@@ -291,6 +291,11 @@ def test_the_same_status_with_another_body_is_no_capacity_signal(provider, statu
     assert S.classify(provider, status, {}, other) is None
 
 
+def test_bloomberry_throttle_needs_no_error_message():
+    burst = S.classify("bloomberry", 420, {}, b"")
+    assert burst.kind == "burst" and not S.is_exhausting(burst)
+
+
 def test_a_forager_throttle_is_a_burst_not_a_lock():
     burst = S.classify("forager", 429, {"retry-after": "1"},
                        b'{"detail":"Request was throttled. Expected available in 1 second."}')
@@ -367,6 +372,8 @@ def test_account_answers_the_shared_rows_already_read():
     its words, and ContactOut's two 429s are told apart by their wait header alone."""
     for provider, out in (("fishaudio", b'{"message":"Insufficient API credit for this model"}'),
                           ("fishaudio", b""),
+                          ("queryingai", b'{"error":{"code":"INSUFFICIENT_CREDITS"}}'),
+                          ("queryingai", b'{"tag":"INSUFFICIENT_CREDITS"}'),
                           ("tikhub", b'{"detail":{"code":402,"message":"Insufficient balance, this endpoint '
                                      b'requires payment"}}'),
                           ("exa", b'{"error":"You have exceeded your credits limit.","tag":"NO_MORE_CREDITS"}')):
@@ -482,6 +489,7 @@ def test_an_unrecorded_vendor_phrase_is_a_tripwire_never_a_mark():
 # gap, not a claim the vendor never runs dry: their 4xx trips `unrecorded` instead.
 _UNRECORDED_SIGNATURE = {
     "computesdk",  # prepaid credit remains; its insufficient_credits answer is not yet observed
+    "queryingai",  # The documented 402 uses the shared balance rule. No account was drained.
     "tastelabs",  # plan credits remain; its documented 402 INSUFFICIENT_CREDITS is not yet observed
     "virloai",  # prepaid credits remain; its documented 402 insufficient_credits is not yet observed
     "typesafe",  # prepaid USD remains; its out-of-funds answer is undocumented and unobserved
@@ -536,6 +544,7 @@ _UNRECORDED_SIGNATURE = {
     "sixtyfour",  # credits remain; documented 402 insufficient credit was not forced
     "blitzapi",  # monthly records remain; an exhausted-key response was not forced
     "enrichlayer",  # PAYG auto top-up remains funded; the docs name 403 but not its response body
+    "bloomberry",  # The monthly balance header does not establish the exhausted-key response.
     "theirstack",  # funded API credits remain; the documented 402 body was not observed
     "forager",  # funded plan credits remain; the out-of-credits answer is undocumented and unobserved
     "everyinfra",  # Empty-account response unobserved.

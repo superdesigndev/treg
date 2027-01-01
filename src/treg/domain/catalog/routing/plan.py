@@ -19,7 +19,9 @@ UNMEASURED_HIT_PRIOR = 0.5
 
 
 def used_keys(adapter: Adapter) -> set[str]:
-    return set(adapter.in_map) | {n for e in (adapter.in_expr or {}).values() for n in re.findall(r"[A-Za-z_]\w*", e)}
+    # A quoted text is the provider's own field name ('location.country'), never a key.
+    return set(adapter.in_map) | {n for e in (adapter.in_expr or {}).values()
+                                  for n in re.findall(r"[A-Za-z_]\w*", re.sub(r"'[^']*'", "", e))}
 
 
 def ignored_filters(adapter: Adapter, contract: Contract, identity: dict[str, Any],
@@ -72,9 +74,9 @@ def _unmappable(adapter: Adapter, key: str, identity: dict[str, Any]) -> bool:
             if e[:m.start()].count("'") % 2:  # a string literal ('country' as a field name), not the key
                 continue
             start, end, depth = m.start(), m.end(), 0
-            while (call := re.search(r"\w+\($", e[:start])) is not None:
+            while e[end + depth:end + depth + 1] == ")" and (call := re.search(r"\w+\($", e[:start])) is not None:
                 start, depth = call.start(), depth + 1
-            if depth == 0 or e[end:end + depth] != ")" * depth:
+            if depth == 0:
                 return False  # sent as given somewhere (`obj('x', key)`, `choose(key, …)`)
             chains.append(e[start:end + depth])
     if not chains:

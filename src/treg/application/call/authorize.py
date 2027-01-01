@@ -25,6 +25,7 @@ from . import controls
 from .controls import Control, Entry
 from .resolve import (QueryValues, _catalog_endpoint_for, _made_on_tregs_account, _resolve_call,
                       catalog_own_target, vendor_path_endpoint)
+from .team_config import TeamConfig
 from .types import AuthorizationFailed, ResolutionFailed
 
 log = logging.getLogger("treg.call")
@@ -33,18 +34,21 @@ log = logging.getLogger("treg.call")
 async def authorize_call(
     *, caller: Caller, tool: Tool, upstream_url: str, method: str, entry: Entry,
     headers: tuple[tuple[bytes, bytes], ...] = (), query: tuple[tuple[str, str], ...] = (),
-    deny_rules: Iterable[access_policy.DenyRuleView] | None = None,
+    deny_rules: Iterable[access_policy.DenyRuleView] | None = None, team: TeamConfig | None = None,
     endpoint: dict | None = None, tier: str = "tool", route: str | None = None,
 ) -> date | None:
     """Run the no-money gates in their frozen path, ACL, deny, member-cap order, each where
     `controls.TABLE` has `entry` run it. Returns the UTC day the member's call slot was taken on, or
     None when no slot was taken. `headers` and `query` are the request's own: a method override in
     them is matched by deny rules too. `deny_rules` already read (a sponsored call's) are checked as
-    they are, with no session."""
+    they are, with no session; otherwise `team`, when given, holds them."""
     _check_path(upstream_url)
     if controls.enforces(Control.TOOL_ACCESS, entry):
         check_tool_use(caller, tool, endpoint, tier, route)
     if controls.enforces(Control.DENY_RULES, entry):
+        if deny_rules is None and team is not None:
+            await team.recheck()
+            deny_rules = team.deny_rules_for(caller.membership.user_id)
         await _check_deny(caller, tool, upstream_url, method, headers, query, deny_rules)
     slot_day = None
     # Per-user daily cap; unmetered members skip it.

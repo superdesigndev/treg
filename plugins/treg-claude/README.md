@@ -26,8 +26,9 @@ The skill in `skills/treg/SKILL.md` guides Claude through the tools on one remot
 - Tool calls go to `https://treg.to/mcp/`. You sign in to treg with OAuth the first time.
 - For a catalog call, treg sends your request to the provider that serves that endpoint, with the
   provider credential added on treg's server, and returns the provider's answer unchanged.
-- Metered calls use your team's prepaid treg balance. Before the first paid call, Claude shows
-  you the price or spending cap and asks you to agree on a budget for the task.
+- Metered calls use your team's prepaid treg balance. Claude makes a single call of $0.01 or
+  less at the listed price and reports the cost. Before any call over $0.01 or a batch loop, it tells
+  you the price or cap and waits for a yes.
 
 Privacy policy: https://treg.to/privacy. Terms: https://treg.to/terms.
 

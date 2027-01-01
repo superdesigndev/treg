@@ -18,7 +18,7 @@ from .. import providers as _providers
 from ..application import call_record_partitions, call_usage, key_spend
 from ..application import enterprise_sso
 from ..application import home as home_app
-from ..application import images
+from ..application import images, public_skills
 from ..application.onboard import demo as demo_seed
 from ..application import archive_erasure
 from ..application import signup as signup_use_cases
@@ -351,6 +351,7 @@ class OrgSettingsIn(BaseModel):
     platform_overflow: bool | None = None  # False = opt out of the overflow relay
     archive: bool | None = None  # False = opt out of the archive (archive.md, "Opting out")
     own_key_fallback: bool | None = None  # False = never send a failed own-key call on treg's key
+    public_skills: bool | None = None  # False = no search names a public skill and none can be read
     budget_dims: list[str] | None = None
     primary_dim: str | None = None
     # Hosts an end user's connect link may send them back to (exact host names, https only).
@@ -1502,6 +1503,7 @@ async def get_org_settings(
             "member_daily_spend_cap_micro": org.member_daily_spend_cap_micro,  # None = none
             "platform_overflow": not org.platform_overflow_disabled,
             "own_key_fallback": not org.own_key_fallback_disabled,
+            "public_skills": not org.public_skills_disabled if public_skills.enabled() else None,  # None = there are none
             # The archive opt-out (archive.md, "Opting out"): the moment the team objected, or None.
             "archive": org.archive_opt_out_at is None,
             "archive_opt_out_at": org.archive_opt_out_at.isoformat() if org.archive_opt_out_at else None,
@@ -1540,6 +1542,8 @@ async def set_org_settings(
         org.platform_overflow_disabled = not body.platform_overflow
     if "own_key_fallback" in sent and body.own_key_fallback is not None:
         org.own_key_fallback_disabled = not body.own_key_fallback
+    if "public_skills" in sent and body.public_skills is not None:
+        org.public_skills_disabled = not body.public_skills
     if "archive" in sent and body.archive is not None:
         if not body.archive and org.archive_opt_out_at is None:
             org.archive_opt_out_at = _utcnow_naive()   # the moment of objection is the record

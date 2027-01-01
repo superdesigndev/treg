@@ -433,6 +433,12 @@ adapters:
     out: {username: user.uniqueId, user_id: user.id, sec_uid: user.secUid, nickname: user.nickname,
           followers: stats.followerCount, following: stats.followingCount, likes: stats.heartCount,
           videos_count: stats.videoCount, is_verified: user.verified, biography: user.signature}
+  unlimitedscrapers.tiktok.user.profile:
+    accepts: [[username], [user_id]]
+    in:  {username: queryParams.username, user_id: queryParams.user_id}
+    out: {username: data.username, user_id: data.user_id, sec_uid: data.sec_uid, nickname: data.nickname,
+          followers: data.stats.followers, following: data.stats.following, likes: data.stats.likes,
+          videos_count: data.stats.videos, biography: data.bio}
   tikhub.tiktok-analytics-fetch-creator-info-and-milestones:
     accepts: [[user_id]]
     in:  {user_id: queryParams.user_id}
@@ -923,13 +929,14 @@ adapters:
     out: {full_name: results.full_name, first_name: results.first_name, last_name: results.last_name,
           title: results.title, company: results.company.name, company_domain: "host(results.company.website_url)",
           linkedin_url: results.linkedin_url, location: "place(results.city, results.state, results.country)"}
+  # Its country follows the company, not where the person lives, so it gives no location.
   moltsets.people.enrich.email:
     accepts: [[email]]
     in: {email: body.email}
     out: {full_name: "join(results.first_name, results.last_name)", first_name: results.first_name,
           last_name: results.last_name, title: results.title,
           company: results.current_company, company_domain: results.current_company_url,
-          linkedin_url: results.linkedinurl, location: results.country}
+          linkedin_url: results.linkedinurl}
   moltsets.people.enrich.linkedin:
     accepts: [[linkedin_url]]
     in: {linkedin_url: body.linkedin_url}
@@ -1052,7 +1059,8 @@ adapters:
   serpapi.google.serp.organic:
     accepts: [[q]]
     in:  {q: queryParams.q}
-    in_expr: {queryParams.gl: "lower(country)", queryParams.hl: language, queryParams.num: limit}
+    # This engine pages by start offset and has no num parameter for page size.
+    in_expr: {queryParams.gl: "lower(country)", queryParams.hl: language}
     const: {queryParams.engine: google}
     out: {results: organic_results, count: search_information.total_results}
   serpapi.google-light:
@@ -2055,6 +2063,13 @@ adapters:
     in_expr: {queryParams.count: limit}
     out: {videos: data.itemList, next_cursor: data.cursor, has_more: data.hasMore}
   # tikhub.tiktok-app-v3-fetch-user-post-videos-v3: its example carries no aweme_list — v1/v2 cover the same lookup.
+  unlimitedscrapers.tiktok.user.videos:
+    accepts: [[username]]
+    in:  {username: queryParams.username}
+    in_expr: {queryParams.count: limit}
+    max: {limit: 35}
+    out: {videos: data, next_cursor: cursor, has_more: has_more}
+    paging: {cursor: queryParams.cursor}
 
   # ---- linkedin.user.profile (batch 5) ---------------------------------------------------------
   brightdata.linkedin.user.profile:
@@ -2193,6 +2208,13 @@ adapters:
     accepts: [[url]]
     in:  {url: queryParams.url}
     out: {comments: comments}
+  unlimitedscrapers.tiktok.video.comments:
+    accepts: [[video_id], [url]]
+    in:  {video_id: queryParams.video_id, url: queryParams.url}
+    in_expr: {queryParams.count: limit}
+    max: {limit: 50}
+    out: {comments: data, next_cursor: cursor, has_more: has_more}
+    paging: {cursor: queryParams.cursor}
 
   # ---- tiktok.video.detail (batch 5) -----------------------------------------------------------
   justoneapi.tiktok.video.detail:
@@ -2227,6 +2249,10 @@ adapters:
     accepts: [[url]]
     in:  {url: queryParams.url}
     out: {video: aweme_detail}
+  unlimitedscrapers.tiktok.video.detail:
+    accepts: [[video_id], [url]]
+    in:  {video_id: queryParams.video_id, url: queryParams.url}
+    out: {video: data}
 
   # ---- youtube.channel.profile / search.videos (batch 5) ---------------------------------------
   scrapecreators.youtube.channel.profile:
@@ -2378,24 +2404,27 @@ adapters:
       body.company_domain_or: "list(domain)"
       body.company_name_or: "choose(domain, null, list(name))"
       body.job_title_or: "list(title)"
-      body.job_country_code_or: "list(upper(country))"
+      body.job_country_code_or: "list(coalesce(upper(country), place_country(location)))"
       body.workplace_types_or: "choose(remote == true, list('remote'), null)"
-      # No open/closed flag: a recent window keeps a company's old postings out.
-      body.posted_at_max_age_days: "coalesce(posted_within_days, 30)"
+      # A regular expression over the place as the posting writes it.
+      body.job_location_pattern_or: "list(place_pattern(location))"
+      # It refuses a search with neither a company nor a window.
+      body.posted_at_max_age_days: "coalesce(posted_within_days, choose(coalesce(domain, name), null, 30))"
       body.limit: limit
-    const: {body.page: 0}
+    const: {body.page: 0, body.is_closed: false}
+    test_identity: {domain: stripe.com, posted_within_days: 30}
     max: {limit: 100}
     out: {jobs: data}
   crawl4ai.jobs.search:
-    # Title searches only: it has no company filter. `country` picks only Indeed's site, so a
-    # country with no location also goes in as the place.
+    # Title searches only: it has no company filter. `country` picks only Indeed's site, so the
+    # country is named in the place too. An age becomes the longest window that is not longer.
     accepts: [[title]]
     in: {title: body.query}
     in_expr:
-      body.location: "coalesce(location, country_name(country))"
+      body.location: "address_country(location, country_name(country))"
       body.country: "lower(country)"
       body.remote: "choose(remote == true, true, null)"
-      body.posted: "choose(posted_within_days == null, null, choose(at_most(posted_within_days, 1) == posted_within_days, 'day', choose(at_most(posted_within_days, 7) == posted_within_days, 'week', choose(at_most(posted_within_days, 30) == posted_within_days, 'month', 'any'))))"
+      body.posted: "choose(posted_within_days == null, 'any', choose(at_least(posted_within_days, 30) == posted_within_days, 'month', choose(at_least(posted_within_days, 7) == posted_within_days, 'week', 'day')))"
       body.limit: limit
     max: {limit: 100}
     out: {jobs: rows, count: "len(rows)"}
@@ -2403,8 +2432,11 @@ adapters:
     # A name match is the company's whole posting history; newest first puts live roles on page one.
     accepts: [[name]]
     in:  {name: body.filters.value}
-    in_expr: {body.filters: "obj('field', 'company.basic_info.name', 'type', '=', 'value', name)", body.limit: limit}
-    const: {body.fields: [job_details.title, job_details.url], body.sorts: [{field: metadata.date_added, order: desc}]}
+    in_expr:
+      body.filters: "all_of(items(obj('field', 'company.basic_info.name', 'type', '=', 'value', name), choose(posted_within_days, obj('field', 'metadata.date_added', 'type', '=>', 'value', days_ago(posted_within_days)), null), choose(country, obj('field', 'location.country', 'type', '=', 'value', upper(country)), null)))"
+      body.limit: limit
+    in_read: {name: "coalesce(body.filters.value, key(first(where(body.filters.conditions, 'field', 'company.basic_info.name')), 'value'))"}
+    const: {body.fields: [job_details.title, job_details.url, company.basic_info.name, location, metadata.date_added], body.sorts: [{field: metadata.date_added, order: desc}]}
     out: {jobs: job_listings, count: total_count, next_cursor: next_cursor}
     paging: {cursor: body.cursor}
   # Free employer boards (treg.companies.jobs): each takes only the board the caller named on its
@@ -2451,6 +2483,15 @@ adapters:
     test_identity: {ats: workable, board: huggingface}
     out: {jobs: jobs}
 
+  # Bloomberry's keyword also searches descriptions. Only a domain identifies the same search.
+  bloomberry.companies.jobs.search:
+    route: false
+    accepts: [[domain]]
+    in: {domain: queryParams.domain}
+    in_expr: {queryParams.limit: limit}
+    max: {limit: 20}
+    out: {jobs: jobs, count: pagination.total_items, next_cursor: pagination.next_token}
+    paging: {cursor: queryParams.next_token}
   leadmagic.jobs-search-v3:
     accepts: [[domain]]
     in:  {domain: body.companies.include}
@@ -2475,6 +2516,10 @@ adapters:
     const: {queryParams.offset: 0, queryParams.count: 5}
     out: {users: data.user_list, next_cursor: data.cursor, has_more: data.has_more}
     paging: {cursor: queryParams.offset}
+  unlimitedscrapers.tiktok.search.users:
+    accepts: [[q]]
+    in:  {q: queryParams.query}
+    out: {users: data, has_more: has_more}
 
   justoneapi.tiktok.search.videos:
     accepts: [[q]]
@@ -2492,6 +2537,11 @@ adapters:
     in_expr: {queryParams.count: limit}
     out: {videos: data.search_item_list, next_cursor: data.cursor, has_more: data.has_more}
     paging: {cursor: queryParams.offset}
+  unlimitedscrapers.tiktok.search.videos:
+    accepts: [[q]]
+    in:  {q: queryParams.query}
+    out: {videos: data, next_cursor: cursor, has_more: has_more}
+    paging: {cursor: queryParams.cursor}
 
   justoneapi.instagram-get-post-comments-v1:
     accepts: [[shortcode]]
@@ -2882,6 +2932,13 @@ adapters:
     in_expr: {queryParams.count: limit}
     out: {replies: data.comments, count: data.total, next_cursor: data.cursor, has_more: data.has_more}
     paging: {cursor: queryParams.cursor}
+  unlimitedscrapers.tiktok.comment.replies:
+    accepts: [[video_id, comment_id]]
+    in:  {video_id: queryParams.video_id, comment_id: queryParams.comment_id}
+    in_expr: {queryParams.count: limit}
+    max: {limit: 50}
+    out: {replies: data, next_cursor: cursor, has_more: has_more}
+    paging: {cursor: queryParams.cursor}
 
   finnhub.quote:
     accepts: [[symbol]]
@@ -2956,7 +3013,12 @@ adapters:
     additional_capabilities: [companies.jobs]
     accepts: [[domain]]
     in:  {domain: pathParams.company_id_or_domain}
-    in_expr: {queryParams.limit: "at_most(limit, 500)", queryParams.location: "country_name(country)"}
+    in_expr:
+      queryParams.limit: "at_most(limit, 500)"
+      # One field for a country or a US state, never a city.
+      queryParams.location: "coalesce(us_state(location), country_name(country))"
+      queryParams.first_seen_at_from: "days_ago(posted_within_days)"
+    in_read: {country: "choose(us_state(queryParams.location) == null, queryParams.location, 'US')", location: "us_state(queryParams.location)"}
     const: {queryParams.active_only: "true"}
     out: {jobs: data}
   # threads.user.profile / post.detail, tiktok.music.videos, x.trending.topics, weibo.search.posts (tikhub alone;
@@ -4163,6 +4225,11 @@ adapters:
     out: {platform: result.platform, username: result.username, url: result.url, full_name: result.fullname, followers: result.followers}
 
   # Judge-only: per_success settle zeros on an empty technologies list (no detection, no credit).
+  bloomberry.companies.tech_stack:
+    route: false
+    accepts: [[domain]]
+    in: {domain: queryParams.domain}
+    out: {technologies: vendors, count: "len(coalesce(vendors, []))"}
   findymail.technologies:
     route: false
     accepts: [[domain]]
@@ -5141,3 +5208,61 @@ adapters:
     const: {queryParams.engine: instagram_profile}
     out: {username: profile.username, full_name: profile.name, followers: profile.followers,
           following: profile.following, posts_count: profile.posts, is_verified: profile.is_verified}
+
+  queryingai.web.extract:
+    accepts: [[url]]
+    in_expr: {body.urls: "list(url)"}
+    test_identity: {url: "https://example.com"}
+    const: {body.markdown: true}
+    out: {pages: results, count: "len(results)"}
+  queryingai.web.search:
+    accepts: [[q]]
+    in: {q: body.query}
+    in_expr: {body.numResults: limit, body.contents.text.maxCharacters: "choose(contents, 2000, null)"}
+    const: {body.type: standard}
+    max: {limit: 20}
+    out: {results: response.results, count: "len(response.results)"}
+  queryingai.google.serp.organic:
+    accepts: [[q]]
+    in: {q: body.query}
+    in_expr: {body.country: "upper(country_code(country))", body.hl: language}
+    const: {body.pages: 1}
+    max: {limit: 10}
+    out: {results: response.organicResults, count: "len(response.organicResults)"}
+  queryingai.google.serp.news:
+    accepts: [[q]]
+    in: {q: body.query}
+    in_expr: {body.country: "upper(country_code(country))", body.hl: language}
+    const: {body.pages: 1}
+    max: {limit: 10}
+    out: {results: response.newsResults, count: "len(response.newsResults)"}
+  queryingai.google.serp.maps:
+    accepts: [[q]]
+    in: {q: body.query}
+    in_expr: {body.country: "upper(country_code(country))", body.hl: language}
+    out: {places: response.places, count: "len(response.places)"}
+  queryingai.ai-search.chatgpt.scrape:
+    accepts: [[q]]
+    in: {q: body.prompt}
+    in_expr: {body.country: "upper(country_code(coalesce(country, 'US')))", body.locale: language}
+    const: {body.include.markdown: true}
+    out: {answer: response.text, markdown: response.markdown, sources: "where(response.sources, 'cited', true)"}
+  queryingai.ai-search.gemini.scrape:
+    accepts: [[q]]
+    in: {q: body.prompt}
+    in_expr: {body.country: "upper(country_code(coalesce(country, 'US')))"}
+    const: {body.include.markdown: true}
+    out: {answer: response.text, markdown: response.markdown, sources: response.sources}
+  queryingai.ai-search.perplexity.answer:
+    accepts: [[prompt]]
+    in: {prompt: body.prompt}
+    in_expr: {body.country: "upper(country_code(country))"}
+    const: {body.include.markdown: true}
+    out: {answer: response.text, sources: response.sources, source_kind: "'website'"}
+  queryingai.google.serp.ai_mode:
+    route: false
+    accepts: [[q]]
+    in: {q: body.query}
+    in_expr: {body.country: "upper(country_code(country))"}
+    const: {body.include.markdown: true}
+    out: {answer: response.text, sources: response.sources}

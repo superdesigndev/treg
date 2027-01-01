@@ -1,0 +1,87 @@
+{
+  "ok": true,
+  "success": true,
+  "data": [
+    {
+      "author": {
+        "avatar": "https://p16-common-sign.tiktokcdn-us.com/tos-useast8-avt-0068-tx2/08987e23b94057953fd4f1738694bf5f~tplv-tiktokx-cropcenter:100:100.webp?dr=9640&refresh_token=v3_d3aabcdd&x-expires=1798700400&x-signature=MFjPcSPJfmgOU8vIyuPiihzn0iE%3D&t=4d5b0474&ps=13740610&shp=d05b14bd&shcp=34ff8df6&idc=useast8",
+        "nickname": "Khabane lame",
+        "sec_uid": "MS4wLjABAAAAwAg0rSzO65WQfz4RzQgGv2Xdv108BgPXhRrrmNVIHQZ9PO8-flwwRtEppYTS0OjA",
+        "user_id": "127905465618821121",
+        "username": "khaby.lame",
+        "verified": true
+      },
+      "cover": "https://p16-common-sign.tiktokcdn-us.com/tos-useast8-p-0068-tx2/okEWPiAU0EuYAMErAYGKQyQSfPEpfBEV4D7RKF~tplv-tiktokx-cropcenter-q:300:400:q70.heic?dr=8596&refresh_token=v3_1e44d7e0&x-expires=1798700400&x-signature=X391REBR6Od7v5dFUPtFbiFCiTY%3D&t=bacd0480&ps=933b5bde&shp=d05b14bd&shcp=132edbea&idc=useast8&s=PUBLISH&sc=cover&biz_tag=tt_video",
+      "create_time": "2026-12-21T17:40:09Z",
+      "desc": "Yup… definitely getting fired. Possibly getting sued too#learnfromkhaby #comedy ",
+      "duration_ms": 27750,
+      "hashtags": [
+        "learnfromkhaby",
+        "comedy"
+      ],
+      "id": "7721813467463978271",
+      "is_pinned": false,
+      "music": {
+        "author": "Khabane lame",
+        "id": "7721813481699232542",
+        "title": "original sound - khaby.lame"
+      },
+      "region": "IT",
+      "stats": {
+        "comments": 8332,
+        "likes": 638829,
+        "saves": 26741,
+        "shares": 15823,
+        "views": 8445070
+      },
+      "url": "https://www.tiktok.com/@khaby.lame/video/7721813467463978271"
+    },
+    {
+      "author": {
+        "avatar": "https://p16-common-sign.tiktokcdn-us.com/tos-useast8-avt-0068-tx2/08987e23b94057953fd4f1738694bf5f~tplv-tiktokx-cropcenter:100:100.webp?dr=9640&refresh_token=v3_d3aabcdd&x-expires=1798700400&x-signature=MFjPcSPJfmgOU8vIyuPiihzn0iE%3D&t=4d5b0474&ps=13740610&shp=d05b14bd&shcp=34ff8df6&idc=useast8",
+        "nickname": "Khabane lame",
+        "sec_uid": "MS4wLjABAAAAwAg0rSzO65WQfz4RzQgGv2Xdv108BgPXhRrrmNVIHQZ9PO8-flwwRtEppYTS0OjA",
+        "user_id": "127905465618821121",
+        "username": "khaby.lame",
+        "verified": true
+      },
+      "cover": "https://p16-common-sign.tiktokcdn-us.com/tos-useast8-p-0068-tx2/ocZCtiCEviLUAAquq1weIoAGhiIhviOBITMrsn~tplv-tiktokx-cropcenter-q:300:400:q70.heic?dr=8596&refresh_token=v3_2f2ea95b&x-expires=1798700400&x-signature=PyQy%2BDKTeh6OIzPkgh%2FJ%2B2HcV5s%3D&t=bacd0480&ps=933b5bde&shp=d05b14bd&shcp=132edbea&idc=useast8&biz_tag=tt_video&s=PUBLISH&sc=cover",
+      "create_time": "2026-12-04T21:38:01Z",
+      "desc": "Less explaining. More creating. \n Try @adobefirefly for free today. #adobepartner ",
+      "duration_ms": 51844,
+      "hashtags": [
+        "adobepartner"
+      ],
+      "id": "7715566325514489118",
+      "is_pinned": false,
+      "music": {
+        "author": "Khabane lame",
+        "id": "7715566346423110430",
+        "title": "original sound - khaby.lame"
+      },
+      "region": "US",
+      "stats": {
+        "comments": 5124,
+        "likes": 122094,
+        "saves": 7248,
+        "shares": 1510,
+        "views": 2905848
+      },
+      "url": "https://www.tiktok.com/@khaby.lame/video/7715566325514489118"
+    },
+    "… 3 more item(s) truncated"
+  ],
+  "cursor": "1793899806203",
+  "has_more": true,
+  "cost_usd": 0.000135,
+  "endpoint": "posts",
+  "target": {
+    "sec_uid": "MS4wLjABAAAAwAg0rSzO65WQfz4RzQgGv2Xdv108BgPXhRrrmNVIHQZ9PO8-flwwRtEppYTS0OjA",
+    "user_id": "127905465618821121",
+    "username": "khaby.lame"
+  },
+  "meta": {
+    "attempts": 1,
+    "duration_ms": 2357
+  }
+}

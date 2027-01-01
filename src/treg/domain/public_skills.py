@@ -26,6 +26,7 @@ class Skill:
     search: tuple[str, ...] = ()
     description: str = ""
     text: str = ""
+    searchable: bool = True
 
 
 def parse(row: dict) -> Skill:
@@ -41,7 +42,8 @@ def parse(row: dict) -> Skill:
         cover=row.get("cover") or next(iter(row.get("covers") or ()), None),
         price=price.get("text"), price_note=price.get("note"), price_measured_on=price.get("measured_on"),
         search=tuple(str(phrase) for phrase in row.get("search") or ()),
-        description=str(row.get("description") or ""))
+        description=str(row.get("description") or ""),
+        searchable=row.get("searchable") is not False)
 
 
 def match(query: str, skills: Iterable[Skill], *, miss_one: bool = False) -> Skill | None:

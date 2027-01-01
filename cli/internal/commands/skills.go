@@ -392,7 +392,7 @@ func (e *Env) tregSkill() (string, error) {
 	if !strings.HasPrefix(string(body), "---") {
 		return "", output.Fail("%s answered without the treg skill", base)
 	}
-	return string(body), nil
+	return skills.WithLimit(string(body), e.Cfg.AskAboveUSD()), nil
 }
 
 // printSkill is `treg --skill`: the current skill on stdout, for an agent that has no copy or an

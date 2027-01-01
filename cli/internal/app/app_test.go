@@ -41,7 +41,7 @@ func queuedEvent(t *testing.T, registry string, wantCode int, argv ...string) (s
 	t.Setenv("USERPROFILE", dir)
 	t.Setenv("TREG_CONFIG", filepath.Join(dir, "config.json"))
 	t.Setenv("TREG_URL", registry)
-	t.Setenv("TREG_TELEMETRY", "")
+	t.Setenv("TREG_TELEMETRY", "1")
 	t.Setenv("DO_NOT_TRACK", "")
 	t.Setenv("TREG_NO_AUTO_UPDATE", "1")
 	t.Setenv("TREG_SESSION_ID", "task-1")
@@ -215,7 +215,7 @@ func TestCallDeclaresSupportedHints(t *testing.T) {
 		if len(*calls) != 1 {
 			t.Fatalf("%v made %d calls", argv, len(*calls))
 		}
-		if got := (*calls)[0].Values("X-Treg-Hints"); len(got) != 1 || got[0] != "review,mark,feedback,notice" {
+		if got := (*calls)[0].Values("X-Treg-Hints"); len(got) != 1 || got[0] != "review,mark,feedback" {
 			t.Errorf("%v declared %q", argv, got)
 		}
 	}
@@ -232,5 +232,51 @@ func TestRepeatedHintsHeadersBecomeTheLastOneTyped(t *testing.T) {
 		if got := (*calls)[0].Values("X-Treg-Hints"); len(got) != 1 || got[0] != "feedback" {
 			t.Errorf("%v declared %q", argv, got)
 		}
+	}
+}
+
+func TestConfigSavesTheSpendingThresholdAndTheTelemetryAnswer(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "config.json")
+	t.Setenv("HOME", dir)
+	t.Setenv("USERPROFILE", dir)
+	t.Setenv("TREG_CONFIG", path)
+	// The command writes into agents' skill folders, which these move out of HOME.
+	for _, name := range []string{"CLAUDE_CONFIG_DIR", "CODEX_HOME", "COPILOT_HOME", "XDG_CONFIG_HOME"} {
+		t.Setenv(name, filepath.Join(dir, name))
+	}
+	t.Setenv("TREG_TELEMETRY", "")
+	t.Setenv("DO_NOT_TRACK", "")
+	t.Setenv("TREG_NO_AUTO_UPDATE", "1")
+	saved := func() map[string]any {
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var v map[string]any
+		if err := json.Unmarshal(raw, &v); err != nil {
+			t.Fatal(err)
+		}
+		return v
+	}
+	for _, bad := range []string{"-1", "NaN"} {
+		if Main([]string{"config", "--ask-above=" + bad}, io.Discard) == 0 {
+			t.Errorf("--ask-above %s was accepted", bad)
+		}
+	}
+	if Main([]string{"config", "--ask-above", "0", "--telemetry", "on"}, io.Discard) != 0 {
+		t.Fatal("config failed")
+	}
+	if v := saved(); v["ask_above_usd"] != 0.0 || v["telemetry"] != true {
+		t.Fatalf("saved %v", v)
+	}
+	if Main([]string{"config", "--telemetry", "off"}, io.Discard) != 0 {
+		t.Fatal("config failed")
+	}
+	if v := saved(); v["ask_above_usd"] != 0.0 || v["telemetry"] != false {
+		t.Fatalf("saved %v", v)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "analytics-id")); err == nil {
+		t.Error("turning telemetry off kept the installation id")
 	}
 }

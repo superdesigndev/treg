@@ -6,7 +6,7 @@ from __future__ import annotations
 import functools
 import json
 import re
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 from urllib.parse import unquote, unquote_plus
 
@@ -351,6 +351,14 @@ _USD = re.compile(r"\$?\s*(\d+(?:\.\d+)?)\s*([KMB]?)", re.I)
 _USD_SCALE = {"": 1, "K": 10**3, "M": 10**6, "B": 10**9}
 
 
+def days_ago(v: Any) -> str | None:
+    """`days_ago(7)` → the UTC day a week before today, as `YYYY-MM-DD`: for a provider that takes a
+    first day where the caller sends an age."""
+    if isinstance(v, bool) or not isinstance(v, int) or v < 0:
+        return None
+    return (datetime.now(UTC).date() - timedelta(days=v)).isoformat()
+
+
 def usd(v: Any) -> int | None:
     """`usd('$2.7M')` → 2700000: whole US dollars from a number, digits (`'26400000'`) or a short
     amount (`'130K'`, `'$9.4B'`). Zero, a negative and any other text give None: providers write 0
@@ -641,6 +649,49 @@ def country_alpha3(v: Any) -> Any:
         return [country_alpha3(x) for x in v]
     code = country_alpha2(v)
     return _table("country_alpha3.json")[code.lower()] if code else v
+
+
+US_STATES = {
+    "d c": "dc", "columbia district": "dc", "alabama": "al", "alaska": "ak", "arizona": "az", "arkansas": "ar", "california": "ca",
+    "colorado": "co", "connecticut": "ct", "delaware": "de", "district of columbia": "dc",
+    "florida": "fl", "georgia": "ga", "hawaii": "hi", "idaho": "id", "illinois": "il",
+    "indiana": "in", "iowa": "ia", "kansas": "ks", "kentucky": "ky", "louisiana": "la",
+    "maine": "me", "maryland": "md", "massachusetts": "ma", "michigan": "mi", "minnesota": "mn",
+    "mississippi": "ms", "missouri": "mo", "montana": "mt", "nebraska": "ne", "nevada": "nv",
+    "new hampshire": "nh", "new jersey": "nj", "new mexico": "nm", "new york": "ny",
+    "north carolina": "nc", "north dakota": "nd", "ohio": "oh", "oklahoma": "ok", "oregon": "or",
+    "pennsylvania": "pa", "rhode island": "ri", "south carolina": "sc", "south dakota": "sd",
+    "tennessee": "tn", "texas": "tx", "utah": "ut", "vermont": "vt", "virginia": "va",
+    "washington": "wa", "west virginia": "wv", "wisconsin": "wi", "wyoming": "wy",
+}
+
+
+def us_state(v: Any) -> str | None:
+    """`us_state('texas')` → 'texas': a place that is a US state written in full. None for any other
+    place, and for Georgia, New York and Washington, which name a country or a city as often."""
+    name = " ".join(v.lower().split()) if isinstance(v, str) else ""
+    return v.strip() if name in US_STATES and name not in ("georgia", "new york", "washington") else None
+
+
+_UK_NATIONS = ("england", "scotland", "wales", "northern ireland")
+
+
+def place_pattern(v: Any) -> str | None:
+    """`place_pattern('Austin, TX')` → 'Austin': a place as a regular expression over the text of a
+    posting, which writes the rest its own way ('Austin, Texas, United States'). None for a country,
+    which such a text often leaves out."""
+    name = v.split(",")[0].strip() if isinstance(v, str) else ""
+    if not name or ("," not in v and country_alpha2(name) and name.lower() not in (*US_STATES, *_UK_NATIONS)):
+        return None
+    return re.escape(name)
+
+
+def place_country(v: Any) -> str | None:
+    """`place_country('Paris, France')` → 'FR': the country a place names in its last part. None for
+    a US state's name and for a two-letter part, a state as often as a country ('Lebanon, PA'),
+    but UK and US."""
+    name = v.split(",")[-1].strip() if isinstance(v, str) else ""
+    return country_alpha2(name) if (len(name) > 2 or name.lower() in ("uk", "us")) and name.lower() not in US_STATES else None
 
 
 def country_name(v: Any) -> str | None:
@@ -1425,7 +1476,7 @@ def starts_with(v: Any, prefix: Any) -> bool:
     return isinstance(v, str) and prefix is not None and v.startswith(str(prefix))
 
 
-TRANSFORMS = {"values": values, "get": get_path, "null_if": null_if, "choose": choose, "split_first": split_first, "split_last": split_last, "after": after, "one_place": one_place, "join": join, "phrase": phrase, "or_text": or_text, "platform_sites": platform_sites, "platform_words": platform_words, "platform_profiles": platform_profiles, "person_page": person_page, "account_url": account_url, "people_category": people_category, "people_text": people_text, "place": place, "texts": texts, "has_type": has_type, "of_type": of_type, "year": year, "iso_time": iso_time, "linkedin_size": linkedin_size, "usd": usd, "finest": finest, "address_country": address_country, "len": length,
+TRANSFORMS = {"values": values, "get": get_path, "null_if": null_if, "choose": choose, "split_first": split_first, "split_last": split_last, "after": after, "one_place": one_place, "join": join, "phrase": phrase, "or_text": or_text, "platform_sites": platform_sites, "platform_words": platform_words, "platform_profiles": platform_profiles, "person_page": person_page, "account_url": account_url, "people_category": people_category, "people_text": people_text, "place": place, "texts": texts, "has_type": has_type, "of_type": of_type, "year": year, "iso_time": iso_time, "days_ago": days_ago, "linkedin_size": linkedin_size, "usd": usd, "finest": finest, "address_country": address_country, "len": length,
               "assistant_text_block": assistant_text_block,
               "dfs_country": dfs_country, "dfs_keyword": dfs_keyword, "dfs_keyword_text": dfs_keyword_text,
               "dfs_location": dfs_location, "seranking_source": seranking_source, "lower": lower, "upper": upper,
@@ -1434,7 +1485,7 @@ TRANSFORMS = {"values": values, "get": get_path, "null_if": null_if, "choose": c
               "linkedin_handle": linkedin_handle, "linkedin_url": linkedin_url,
               "x_post_id": x_post_id, "linkedin_job_id": linkedin_job_id, "reddit_post_id": reddit_post_id,
               "instagram_post_url": instagram_post_url,
-              "email_domain": email_domain, "host": host, "fmt": fmt, "obj": obj, "tca_filter": tca_filter, "csv": csv, "country_name": country_name, "country_code": country_code, "country_alpha2": country_alpha2, "country_alpha3": country_alpha3,
+              "email_domain": email_domain, "host": host, "fmt": fmt, "obj": obj, "tca_filter": tca_filter, "csv": csv, "country_name": country_name, "us_state": us_state, "place_pattern": place_pattern, "place_country": place_country, "country_code": country_code, "country_alpha2": country_alpha2, "country_alpha3": country_alpha3,
               "e164_digits": e164_digits, "key": key, "starts_with": starts_with, "http_error": http_error, "wall_page": wall_page, "pages_miss": pages_miss, "lost_path": lost_path, "no_result_on_site": no_result_on_site, "quoted_absent": quoted_absent, "with_country_code": with_country_code,
               "count_with": count_with, "role_seniority": role_seniority, "role_department": role_department,
               "error_page": error_page, "drop_trunk_zero": drop_trunk_zero, "off_plan": off_plan, "first_on_plan": first_on_plan,

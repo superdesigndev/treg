@@ -1,0 +1,85 @@
+{
+  "ok": true,
+  "success": true,
+  "data": [
+    {
+      "author": {
+        "avatar": "REDACTED",
+        "nickname": "REDACTED",
+        "sec_uid": "REDACTED",
+        "user_id": "100",
+        "username": "REDACTED",
+        "verified": false
+      },
+      "cover": "REDACTED",
+      "create_time": "2026-05-10T16:42:50Z",
+      "desc": "REDACTED",
+      "duration_ms": 62275,
+      "hashtags": [
+        "creamypasta",
+        "pasta",
+        "… 1 more item(s) truncated"
+      ],
+      "id": "100",
+      "is_pinned": false,
+      "music": {
+        "author": "REDACTED",
+        "id": "100",
+        "title": "REDACTED"
+      },
+      "region": "US",
+      "stats": {
+        "comments": 1502,
+        "likes": 346540,
+        "saves": 235001,
+        "shares": 75383,
+        "views": 9784161
+      },
+      "url": "REDACTED"
+    },
+    {
+      "author": {
+        "avatar": "REDACTED",
+        "nickname": "REDACTED",
+        "sec_uid": "REDACTED",
+        "user_id": "100",
+        "username": "REDACTED",
+        "verified": false
+      },
+      "cover": "REDACTED",
+      "create_time": "2026-06-18T00:00:50Z",
+      "desc": "REDACTED",
+      "duration_ms": 60534,
+      "hashtags": [
+        "creamypasta",
+        "fettuccine",
+        "… 2 more item(s) truncated"
+      ],
+      "id": "100",
+      "is_pinned": false,
+      "music": {
+        "author": "REDACTED",
+        "id": "100",
+        "title": "REDACTED"
+      },
+      "region": "US",
+      "stats": {
+        "comments": 1729,
+        "likes": 752675,
+        "saves": 377282,
+        "shares": 90713,
+        "views": 15887004
+      },
+      "url": "REDACTED"
+    },
+    "… 8 more item(s) truncated"
+  ],
+  "cursor": "eyJvZmZzZXQiOiIxMCIsInNlYXJjaF9pZCI6IjIwMjYxMjMwMDc1MjUyMkY4QTY0QzVFOUZFODhCMTE2QjMifQ",
+  "has_more": true,
+  "cost_usd": 0.00027,
+  "endpoint": "search_videos",
+  "meta": {
+    "attempts": 1,
+    "duration_ms": 3631
+  }
+}

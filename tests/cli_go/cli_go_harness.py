@@ -183,7 +183,7 @@ def _money(m: re.Match) -> str:
     return pad + (f"${value:,.2f}" if value >= 1 else f"${value:.4f}")
 
 
-_SKILL_HINT = re.compile(r"^(?:skill: treg --skill|treg: `treg --skill`).*\n", re.M)
+_SKILL_HINT = re.compile(r"^(?:spending: |skill: treg --skill|treg: `treg --skill`).*\n", re.M)
 
 
 _ESCAPED = re.compile(r"\\u([0-9a-f]{4})")
@@ -196,7 +196,7 @@ def normalize(text: str) -> str:
     instead of Python's errno text and exception name, its own JSON parser's errors, dollars with
     cents (every micro-dollar under a dollar), JSON in its own spelling (non-ASCII unescaped, a line
     holding one value compared as that value), no "None" where the Python CLI printed an absent value, and the lines
-    naming `treg --skill`, which only the binary has."""
+    naming `treg --skill` and the spending threshold, which only the binary has."""
     text = _SKILL_HINT.sub("", text)
     text = _ESCAPED.sub(lambda m: chr(int(m.group(1), 16)), text)
     text = text.replace(" — ", " - ").replace("—", "-")

@@ -1,0 +1,57 @@
+{
+  "success": true,
+  "task": {
+    "id": "8f2c1e40-0000-0000-0000-000000000000",
+    "taskType": "GOOGLE_AIMODE",
+    "status": "COMPLETED"
+  },
+  "credits": {
+    "creditsToCharge": 1.25,
+    "creditsCharged": 1.25
+  },
+  "response": {
+    "text": "A stock split is a corporate action that changes a company's share count and per-share price in a set ratio without changing the total value of the company or existing shareholders' ownership stakes. Think of it like cutting a pizza into more slices—you have more pieces, not more pizza.\nHow a 2-for-1 split works\nUsing the U.S. Securities and Exchange Commission Investor.gov Stock Split glossary example, if you hold 100 shares at $100 each ($10,000 total) and the company announces a 2-for-1 split… [1594 chars total]",
+    "sources": [
+      {
+        "url": "https://www.investor.gov/introduction-investing/investing-basics/glossary/stock-split",
+        "label": "Investor.gov",
+        "position": 1
+      },
+      {
+        "url": "https://www.investopedia.com/terms/r/reverse-forward-split.asp",
+        "label": "Investopedia",
+        "position": 2
+      },
+      "… 1 more item(s) truncated"
+    ],
+    "followUp": {
+      "text": "Are you looking at a specific stock or trying to figure out how a split affects taxes, options, or fractional shares so I can walk through the exact rules for your situation?"
+    },
+    "markdown": "A **stock split** is a corporate action that changes a company's share count and per-share price in a set ratio without changing the total value of the company or existing shareholders' ownership stakes. Think of it like cutting a pizza into more slices—you have more pieces, not more pizza.\n\n#### How a 2-for-1 split works\n\nUsing the [U.S. Securities and Exchange Commission Investor.gov Stock Split glossary](https://www.investor.gov/introduction-investing/investing-basics/glossary/stock-split) ex… [1871 chars total]",
+    "citationPills": [
+      {
+        "url": "https://www.investor.gov/introduction-investing/investing-basics/glossary/stock-split",
+        "site": "Investor.gov",
+        "label": "Stock Split | Investor.gov",
+        "domain": "investor.gov",
+        "pillMore": 2,
+        "pillSite": "Investor.gov",
+        "position": 1,
+        "description": "A stock split is an increase in the number of shares of a corporation's stock without changing the shareholders' equity.",
+        "markdownOffset": 291
+      },
+      {
+        "url": "https://www.investopedia.com/terms/r/reverse-forward-split.asp",
+        "site": "Investopedia",
+        "label": "How Reverse/Forward Stock Splits Work - Investopedia",
+        "domain": "investopedia.com",
+        "pillMore": 2,
+        "pillSite": "Investor.gov",
+        "position": 2,
+        "description": "A forward stock split is when a company issues additional shares to its existing shareholders, effectively decreasing the share pr...",
+        "markdownOffset": 291
+      },
+      "… 7 more item(s) truncated"
+    ]
+  }
+}

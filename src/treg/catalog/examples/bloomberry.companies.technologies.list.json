@@ -1,0 +1,35 @@
+[
+  {
+    "id": 1153,
+    "name": "Canopy",
+    "url": "getcanopy.com",
+    "topics": "client collaboration, workflow automation",
+    "category": "accounting and tax practice management",
+    "upper_level_category": "Finance & Accounting",
+    "market": "Mid-Market",
+    "plan_names": "",
+    "display_name": "Canopy",
+    "ticker": null,
+    "associated_domains": "getcanopy.com",
+    "source": "link found",
+    "trend_begin_date": "2025-06-01",
+    "track_churn": true
+  },
+  {
+    "id": 1155,
+    "name": "KeeperHQ",
+    "url": "keeper.app",
+    "topics": null,
+    "category": "accounting and tax practice management",
+    "upper_level_category": "Finance & Accounting",
+    "market": "SMB",
+    "plan_names": "",
+    "display_name": "KeeperHQ",
+    "ticker": null,
+    "associated_domains": "keeper.app,doublehq.com",
+    "source": "internal subdomain",
+    "trend_begin_date": "2025-07-01",
+    "track_churn": false
+  },
+  "… 1847 more item(s) truncated"
+]

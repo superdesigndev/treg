@@ -47,7 +47,7 @@ from ..domain.identity.mcp_oauth import (
     refresh_is_live,
     revoke_refresh_family,
 )
-from ..models import Ephemeral, Invite, Membership, OAuthClient, OAuthCode, OAuthGrant, OAuthRefresh, Org, Tool, User
+from ..models import ApiKey, Ephemeral, Invite, Membership, OAuthClient, OAuthCode, OAuthGrant, OAuthRefresh, Org, Tool, User
 from ..timeutil import as_naive as _as_naive
 from ..timeutil import utcnow_naive as _utcnow_naive
 from . import signup
@@ -74,17 +74,26 @@ AUTH_CODE_TTL_S = 300   # a code is redeemed within seconds; five minutes is gen
 # Keys hash the poll/state capabilities; codes and result credentials are encrypted at rest.
 CLI_LOGIN_NS = "cli_login"
 CLI_OAUTH_NS = "cli_oauth"
+SETUP_CODE_NS = "setup_code"
+SETUP_CODE_RATE_NS = "setup_code_rate"
+SETUP_CODE_TTL_S = 900
+SETUP_CODE_RATE_WINDOW_S = 900
+SETUP_CODE_MAX_PER_USER = 30
+SETUP_CODE_MAX_TRIES_PER_IP = 60
 CLI_GC_BATCH_SIZE = 100
 HANDSHAKE_TTL = 600                  # seconds an abandoned login handshake lingers before eviction
 CLI_APPROVE_MAX_TRIES = 8           # wrong pairing-code attempts before a pending login is discarded
 _PAIR_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"  # unambiguous (no O/0/I/1); matches the CLI's charset
+SETUP_CODE_PREFIX = "tsc_"
+_SETUP_CODE_ALPHABET = _PAIR_ALPHABET.lower()
+_SETUP_CODE_RE = re.compile(rf"{SETUP_CODE_PREFIX}[{_SETUP_CODE_ALPHABET}]{{20}}")
 
 
 async def _prune_handshakes() -> None:
     """Remove one bounded batch on CLI start, in a separate transaction."""
     async with _cli_store_session() as db:
         expired = (select(Ephemeral.ns, Ephemeral.k).where(
-            Ephemeral.ns.in_((CLI_LOGIN_NS, CLI_OAUTH_NS, GITHUB_DEVICE_NS)),
+            Ephemeral.ns.in_((CLI_LOGIN_NS, CLI_OAUTH_NS, GITHUB_DEVICE_NS, SETUP_CODE_NS)),
             Ephemeral.expires_at <= _utcnow_naive(),
         ).order_by(Ephemeral.expires_at).limit(CLI_GC_BATCH_SIZE)
                    .with_for_update(skip_locked=True).cte("expired_cli_handshakes")
@@ -210,6 +219,7 @@ class CurrentIdentity:
     org: str | None = None
     role: str | None = None
     avatar_key: str | None = None
+    review_offers: bool = True
     user_id: int | None = None
     is_person: bool = False
 
@@ -453,6 +463,25 @@ async def cli_orgs(session_cookie: str) -> dict:
         return {"email": user.email, "orgs": orgs}
 
 
+async def _team_default_key(
+    db: AsyncSession, user: User, org: Org | None, sso_org_id: int | None,
+) -> ApiKey | None:
+    """The person's usable Default key for a team, or the refusal that applies."""
+    membership = (await db.execute(select(Membership).where(
+        Membership.user_id == user.id, Membership.org_id == org.id,
+    ))).scalar_one_or_none() if org else None
+    if membership is None or (sso_org_id is not None and sso_org_id != org.id):
+        raise CliPairingError("not_member")
+    if not await sso_team_allowed(db, membership, sso_org_id):
+        raise CliPairingError("sign_in_through_sso")
+    if org.suspended:
+        raise CliPairingError("org_suspended")
+    default = await managed_keys.ensure_default_key(db, membership, user)
+    if default is not None and default.state != managed_keys.ACTIVE:
+        raise CliPairingError("default_key_disabled")
+    return default
+
+
 async def approve_cli_login(
     session_cookie: str, login_id: str, code: str | None, requested_org: str | None,
 ) -> dict:
@@ -490,20 +519,8 @@ async def approve_cli_login(
         default = None
         if requested_org:
             org = await resolve_org(requested_org, db)
-            membership = (await db.execute(select(Membership).where(
-                Membership.user_id == user.id,
-                Membership.org_id == org.id,
-            ))).scalar_one_or_none() if org else None
-            if org is None or membership is None:
-                raise CliPairingError("not_member")
-            if not await sso_team_allowed(db, membership, sso_org_id):
-                raise CliPairingError("sign_in_through_sso")
-            if org.suspended:
-                raise CliPairingError("org_suspended")
+            default = await _team_default_key(db, user, org, sso_org_id)
             active_org = org.slug
-            default = await managed_keys.ensure_default_key(db, membership, user)
-            if default is not None and default.state != managed_keys.ACTIVE:
-                raise CliPairingError("default_key_disabled")
         result = {"token": sess.make_identity(
             user.id, user.token_version, org=active_org,
             ttl=None if active_org else sess.BOOTSTRAP_TTL_SECONDS,
@@ -521,6 +538,75 @@ async def approve_cli_login(
         pending.expires_at = _utcnow_naive() + timedelta(seconds=HANDSHAKE_TTL)
         await db.commit()
         return {"ok": True, "email": user.email, "active_org": active_org}
+
+
+async def _setup_code_allowed(key: list[tuple[str, int]]) -> None:
+    async with _cli_store_session() as db:
+        await ratestore.sweep(db, SETUP_CODE_RATE_NS)
+        allowed = await ratestore.rate_check(
+            db, SETUP_CODE_RATE_NS, key, SETUP_CODE_RATE_WINDOW_S, atomic=True)
+        await db.commit()
+    if not allowed:
+        raise CliPairingError("rate_limited")
+
+
+async def issue_setup_code(session_cookie: str, org_ref: str) -> dict:
+    """Mint a one-time code that signs a CLI in as this person, in this team."""
+    claims = sess.read_session_claims(session_cookie)
+    if claims is None:
+        raise CliPairingError("no_session")
+    await _setup_code_allowed([(f"u:{claims['uid']}", SETUP_CODE_MAX_PER_USER)])
+    await _prune_handshakes()
+    sso_org_id = claims.get("sso_org_id")
+    code = SETUP_CODE_PREFIX + "".join(_secrets.choice(_SETUP_CODE_ALPHABET) for _ in range(20))
+    async with _cli_store_session() as db:
+        await lock_user(db, claims["uid"])
+        user = await user_from_session(session_cookie, db)
+        if user is None:
+            raise CliPairingError("no_session")
+        org = await resolve_org(org_ref, db)
+        default = await _team_default_key(db, user, org, sso_org_id)
+        if default is None:
+            raise CliPairingError("not_member")
+        db.add(Ephemeral(
+            ns=SETUP_CODE_NS, k=crypto.hash_token(code),
+            v={"uid": user.id, "tv": user.token_version, "org_id": org.id,
+               "kg": default.default_generation, "sso_org_id": sso_org_id},
+            expires_at=_utcnow_naive() + timedelta(seconds=SETUP_CODE_TTL_S),
+        ))
+        await db.commit()
+        return {"code": code, "org": org.slug, "expires_in": SETUP_CODE_TTL_S}
+
+
+async def exchange_setup_code(code: str, client_ip: str, signed_in_as: str = "") -> dict:
+    """Trade a live setup code for its team's Default key, once. Every refusal rolls the
+    transaction back, so it leaves the code usable."""
+    await _setup_code_allowed(
+        ratestore.ip_limit(client_ip, SETUP_CODE_MAX_TRIES_PER_IP, key=f"i:{client_ip}"))
+    code = code.strip().lower()
+    if not _SETUP_CODE_RE.fullmatch(code):
+        raise CliPairingError("invalid_setup_code")
+    async with _cli_store_session() as db:
+        issued = await ratestore.kv_take(db, SETUP_CODE_NS, crypto.hash_token(code))
+        if issued is None:
+            raise CliPairingError("invalid_setup_code")
+        await lock_user(db, issued["uid"])
+        user = await db.get(User, issued["uid"])
+        if user is None or user.suspended or user.token_version != issued["tv"]:
+            raise CliPairingError("invalid_setup_code")
+        org = await db.get(Org, issued["org_id"])
+        default = await _team_default_key(db, user, org, issued["sso_org_id"])
+        if default is None or default.default_generation != issued["kg"]:
+            raise CliPairingError("invalid_setup_code")
+        if signed_in_as and norm_email(signed_in_as) != norm_email(user.email):
+            raise CliPairingError("other_account")
+        managed_keys.audit_event(db, default, user.email, "setup_code_used")
+        result = {"token": sess.make_identity(
+            user.id, user.token_version, org=org.slug, key_generation=default.default_generation,
+            scope=sess.TEAM_SCOPE, sso_org_id=issued["sso_org_id"],
+        ), "email": user.email, "active_org": org.slug}
+        await db.commit()
+        return result
 
 
 async def cli_session_email(session_cookie: str) -> str | None:
@@ -1040,6 +1126,7 @@ async def current_identity(x_treg_token: str, session_cookie: str) -> CurrentIde
         return CurrentIdentity(
             email=user.email,
             avatar_key=user.avatar_key,
+            review_offers=user.review_offers_off_at is None,
             onboarded=user.onboarded,
             github=bool(get_settings().github_client_id),
             org_id=membership.org_id if membership else None,

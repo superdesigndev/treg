@@ -41,6 +41,8 @@ _PRO_GETS = {
                       ("Use it when the profile feeds outreach or a decision.",) * 2),
     "companies.enrich": (("the most complete, correct company profile",) * 2,
                          ("Use it when the profile feeds account research, scoring or a decision.",) * 2),
+    "companies.jobs.search": (("better job matches",) * 2,
+                              ("Use it when you will act on the list and a wrong job costs more than the call.",) * 2),
 }
 _PRO_GENERAL = (("the best answer",) * 2, ("Use it when a wrong or missing answer costs more than the call.",) * 2)
 _ORDER = {"people.search": "Providers that return the most matching people for queries like this are asked "
@@ -124,7 +126,8 @@ def _flash_note(capability: str, verifies: list, hops: list, inputs: list, check
 _PRO_WHEN = {"people.email.find": "before you send", "people.email.find.personal": "before you send",
              "people.phone.find": "numbers you will call", "people.search": "lists for outreach",
              "people.enrich": "profiles for outreach or a decision",
-             "companies.enrich": "accounts you will score or act on"}
+             "companies.enrich": "accounts you will score or act on",
+             "companies.jobs.search": "lists you will act on"}
 _PRO_WHEN_GENERAL = "when it must be right"
 
 

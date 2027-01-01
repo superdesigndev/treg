@@ -71,7 +71,9 @@ async def test_the_auto_topup_off_email_never_prints_the_stored_code(monkeypatch
         assert says in part and reason not in part
 
 
-async def _otp_sends(monkeypatch, *, retry: bool, accepted: bool = True, sender: str = "t <n@codes.test>"):
+async def _otp_sends(monkeypatch, *, retry: bool, accepted: bool = True, sender: str = "t <n@codes.test>",
+                     to: str = "a@example.com", first_domains: str = ""):
+    monkeypatch.setattr(email.get_settings(), "otp_retry_first_domains", first_domains)
     monkeypatch.setattr(email.get_settings(), "otp_retry_from", sender)
     monkeypatch.setattr(email.get_settings(), "otp_retry_resend_api_key", "re_otp")
     sends: list[tuple[str, str]] = []
@@ -82,7 +84,7 @@ async def _otp_sends(monkeypatch, *, retry: bool, accepted: bool = True, sender:
         return accepted or not sender
 
     monkeypatch.setattr(email, "_send", capture)
-    assert await email.send_otp("a@example.com", "482913", retry=retry)
+    assert await email.send_otp(to, "482913", retry=retry)
     return sends
 
 
@@ -96,6 +98,21 @@ async def test_only_a_retried_sign_in_code_uses_the_retry_sender(monkeypatch):
 async def test_a_refused_retry_sender_falls_back_to_the_default_one(monkeypatch):
     sends = await _otp_sends(monkeypatch, retry=True, accepted=False)
     assert sends == [("t <n@codes.test>", "re_otp"), ("", "")]
+
+
+@pytest.mark.parametrize("to, alternate", [
+    ("a@alias.test", True), ("a@Alias.Test", True), ("a@mail.test", True),
+    ("a@example.com", False), ("a@notalias.test", False), ("a@sub.alias.test", False),
+])
+async def test_a_first_code_to_a_listed_domain_uses_the_retry_sender(monkeypatch, to, alternate):
+    sends = await _otp_sends(monkeypatch, retry=False, to=to, first_domains=" alias.test, MAIL.test,")
+    assert sends == [("t <n@codes.test>", "re_otp") if alternate else ("", "")]
+
+
+async def test_a_listed_domain_still_gets_its_code_without_a_working_retry_sender(monkeypatch):
+    listed = {"retry": False, "to": "a@alias.test", "first_domains": "alias.test"}
+    assert await _otp_sends(monkeypatch, sender="", **listed) == [("", "")]
+    assert await _otp_sends(monkeypatch, accepted=False, **listed) == [("t <n@codes.test>", "re_otp"), ("", "")]
 
 
 async def test_the_sign_in_code_email_links_to_no_domain(sent):

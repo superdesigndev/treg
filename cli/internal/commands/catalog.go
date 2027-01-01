@@ -38,7 +38,7 @@ Examples:
   treg catalog search linkedin --sort newest     # linkedin tools, newest first
   treg catalog search --free                     # every tool marked daily free
   treg catalog get tikhub.tiktok.video.comments  # params, cost, example response, how to call it
-  treg catalog request "Ahrefs backlinks"        # missing? file it - requests steer what gets added
+  treg catalog request "Ahrefs backlinks"        # missing? ask the user, then file it
 `
 
 type catalogArgs struct {

@@ -15,6 +15,7 @@ from test_mcp_directory import _rpc, paired_mcp_session
 
 from sqlmodel import select
 
+from conftest import accept_with_code, verified_signup
 from treg import audit, cli
 from treg.application import public_skills
 from treg.config import get_settings
@@ -192,6 +193,23 @@ async def test_no_skill_when_the_judge_finds_none_fits(recruit, jev, picked_by_t
     assert not found.get("skill") and found["results"]
 
 
+@pytest.mark.parametrize("fits", [{"recruit": 0.9}, None])
+@pytest.mark.parametrize("arm", ["phrases", "task"])
+async def test_a_skill_kept_out_of_search_is_never_named_and_still_read(clients, jev, search, monkeypatch, arm, fits):
+    monkeypatch.setattr(get_settings(), "output_experiments", json.dumps(
+        {"skill_pick": {"arms": {"phrases": 0, "task": 0} | {arm: 100}, "salt": "pick-test"}}))
+    public_skills.reset(skill(searchable=False), skill("reviews", ("customer complain",)))
+    try:
+        jev.fits = fits
+        found = await search("find candidates", "Find candidates for this job post")
+        assert not found.get("skill") and found["results"]
+        assert all("recruit" not in state["skills"] for state in jev.states)
+        assert (await clients.get("/catalog/endpoints/recruit")).json()["skill"]["text"] == TEXT
+        assert "recruit" in [s["id"] for s in (await clients.get("/catalog/skills")).json()["skills"]]
+    finally:
+        public_skills.reset()
+
+
 @pytest.mark.parametrize("trouble", ["error", "no key", "slow", "over the cap", "bad answer"])
 async def test_without_the_judge_the_words_of_the_task_pick(recruit, jev, picked_by_task, search, trouble, monkeypatch):
     async def slow(*_, **__):
@@ -302,6 +320,60 @@ async def test_the_hidden_arm_leaves_the_skill_out_and_still_records_the_match(
              e["properties"]["skill_shown"]) for e in events] == [(s, arm, "recruit", shown) for s in ("mcp", "cli")]
 
 
+async def _set_public_skills(client, on, headers=None):
+    (team,) = (await client.get("/orgs", headers=headers or {})).json()
+    return await client.patch(f"/orgs/{team['org_id']}/settings", json={"public_skills": on}, headers=headers or {})
+
+
+async def test_a_team_that_turned_skills_off_is_named_none_and_reads_none(clients, recruit, monkeypatch):
+    monkeypatch.setattr(get_settings(), "public_skills_url", f"{SITE}/index.json")
+    token, params = clients.headers["X-Treg-Token"], {"q": "find candidates work email", "engine": "agent"}
+
+    async def seen():
+        async with paired_mcp_session() as client:
+            _, found = await _tool(client, "/mcp/", token, "catalog_search", {"query": params["q"]})
+            _, got = await _get(client, token, "recruit")
+        page = (await clients.get("/catalog/search", params=params, headers=CLI)).json()
+        read = await clients.get("/catalog/endpoints/recruit", headers=CLI)
+        assert found["results"] and page["results"]
+        return bool(found.get("skill")), bool(got.get("skill")), "skill" in page, read.status_code, got, read
+
+    assert (await seen())[:4] == (True, True, True, 200)
+    assert (await _set_public_skills(clients, False)).json()["public_skills"] is False
+    *off, got, read = await seen()
+    assert off == [False, False, False, 403]
+    assert got["error"] == "public_skills_off" and "admin turned public skills off" in got["detail"]
+    assert read.json()["detail"]["skill"] == "recruit"
+
+    other = {"X-Treg-Token": (await verified_signup(clients, json={"email": "other-team@example.com"})).json()["token"]}
+    answer = await clients.get("/catalog/endpoints/recruit", headers=CLI | other)
+    assert answer.status_code == 200 and "no-store" in answer.headers["cache-control"]
+
+    assert (await _set_public_skills(clients, True)).json()["public_skills"] is True
+    assert (await seen())[:4] == (True, True, True, 200)
+
+
+async def test_a_team_that_turned_skills_off_sends_no_task_to_the_judge(clients, recruit, jev, picked_by_task, search):
+    jev.fits = {"recruit": 0.9}
+    await _set_public_skills(clients, False)
+    assert not (await search("kettle returns", TASK)).get("skill")
+    assert jev.states == []
+
+
+async def test_only_an_admin_turns_public_skills_off(clients, recruit):
+    (team,) = (await clients.get("/orgs")).json()
+    who = {"email": "skills-member@example.com"}
+    invite = (await clients.post(f"/orgs/{team['org_id']}/invites", json=who | {"role": "member"})).json()
+    joined = (await accept_with_code(clients, json=who | {"code": invite["code"]})).json()
+    member = {"X-Treg-Token": joined["token"]}
+    assert (await _set_public_skills(clients, False, member)).status_code == 403
+
+
+async def test_the_setting_is_absent_where_there_are_no_public_skills(clients):
+    (team,) = (await clients.get("/orgs")).json()
+    assert (await clients.get(f"/orgs/{team['org_id']}/settings")).json()["public_skills"] is None
+
+
 @pytest.mark.parametrize("agent", ["claude-code/2.1.335", "codex-mcp-client/0.171.0"])
 async def test_mcp_explains_skill_only_while_there_is_one(clients, recruit, agent):
     async def said(client) -> tuple[str, str, bool]:
@@ -381,8 +453,10 @@ async def test_refresh_follows_the_site_and_keeps_the_last_copy_when_it_fails(mo
             await public_skills.refresh(client)
             assert names() == ["recruit"] and public_skills.named("recruit").text == TEXT
             assert public_skills.named("recruit").description == "Use when hiring"
+            assert public_skills.named("recruit").searchable
+            site.rows = [site.row(searchable=False)]
             await public_skills.refresh(client)
-            assert len(site.reads) == 1
+            assert len(site.reads) == 1 and not public_skills.named("recruit").searchable
             site.rows = [site.row(version=2)]
             await public_skills.refresh(client)
             assert len(site.reads) == 2

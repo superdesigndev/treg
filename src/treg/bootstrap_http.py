@@ -147,6 +147,8 @@ class _SecurityHeadersMiddleware:
                 if scope["path"] == "/auth/cli-token":
                     headers["Cache-Control"] = "no-store"
                     headers.add_vary_header("X-Treg-Key-Protocol")
+                elif scope["path"].startswith("/auth/setup-code"):
+                    headers["Cache-Control"] = "no-store"
                 # HSTS pins the browser to https so a spoofed X-Forwarded-Proto can't downgrade the
                 # session cookie onto cleartext (browsers ignore it over http, so dev is unaffected).
                 headers.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")

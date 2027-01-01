@@ -90,7 +90,7 @@ def test_it_refuses_to_start_without_the_forward_secret(monkeypatch):
         get_settings.cache_clear()
 
 
-async def test_its_lifespan_starts_and_stops(clients, forwarding, monkeypatch):
+async def test_its_lifespan_starts_and_stops(clients, forwarding, monkeypatch, capsys):
     trimming = asyncio.Event()
 
     async def trim() -> None:
@@ -102,6 +102,7 @@ async def test_its_lifespan_starts_and_stops(clients, forwarding, monkeypatch):
         assert gc.get_freeze_count() > before
         assert not app.state.http.is_closed
         await asyncio.wait_for(trimming.wait(), 1)
+        assert "event=process_started role=" in capsys.readouterr().err
     assert gc.get_freeze_count() == 0
     assert app.state.http.is_closed
 

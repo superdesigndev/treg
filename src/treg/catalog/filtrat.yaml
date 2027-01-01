@@ -28,7 +28,7 @@ endpoints:
       bodyType: json
       body:
         email: {type: string, required: true, note: "the email address to check", example: "user@example.com"}
-        resolve_catchall: {type: boolean, required: true, enum: [false], example: false, note: "Fixed to false on this tool; filtrat.people.email.verify.resolve_catchall resolves catch-alls."}
+        resolve_catchall: {type: boolean, required: true, enum: [false], example: false, note: "This treg tool requires both email and resolve_catchall in the JSON body. Set resolve_catchall to false. For true, use filtrat.people.email.verify.resolve_catchall."}
       note: "Returns status verified, invalid, catchall, risky or unknown. Verified and invalid cost one credit; catchall, risky and unknown are free. Idempotency-Key is honoured: a retry gets the first answer and is not charged twice."
     test_request: {body: {email: "user@example.com", resolve_catchall: false}}
     price:
@@ -63,7 +63,7 @@ endpoints:
       bodyType: json
       body:
         email: {type: string, required: true, note: "the email address to check", example: "user@example.com"}
-        resolve_catchall: {type: boolean, required: true, enum: [true], example: true, note: "Fixed to true on this tool."}
+        resolve_catchall: {type: boolean, required: true, enum: [true], example: true, note: "This treg tool requires both email and resolve_catchall in the JSON body. Set resolve_catchall to true. For false, use filtrat.people.email.verify."}
       note: "On a catch-all domain the address is resolved to verified or invalid (catchall_resolved: true) for five credits in all; an address on an ordinary domain costs one credit as in plain verification, and a catch-all that couldn't be resolved within the time limit stays catchall and is free. Slower than plain verification (seconds to about two minutes)."
     test_request: {body: {email: "user@example.com", resolve_catchall: true}}
     price:

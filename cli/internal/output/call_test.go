@@ -103,7 +103,7 @@ func TestStoppedFreeRoute(t *testing.T) {
 		{"free_call_limit", `{"_treg":{"retry_after_s":"7"}}`, "stopped early", nil},
 		{"free_call_max", "invalid", "stopped early", nil},
 	} {
-		h := http.Header{"X-Treg-Route-Stopped": {tc.stop}, "Content-Type": {"application/json"}}
+		h := http.Header{"X-Treg-Route-Stopped": {tc.stop}, "Content-Type": {"application/json"}, "X-Treg-Call-Id": {"sf1_a"}}
 		r := &api.Response{Status: 200, Header: h, Body: []byte(tc.body), Path: "/call/job:free"}
 		var out, diag bytes.Buffer
 		p := &Printer{Out: &out, Err: &diag}
@@ -117,6 +117,19 @@ func TestStoppedFreeRoute(t *testing.T) {
 		if meta.Value("route_stopped") != tc.stop || meta.Value("retry_after_seconds") != tc.wait {
 			t.Errorf("%s: got %v", tc.body, meta)
 		}
+	}
+}
+
+func TestUpstreamCannotSpeakAsTreg(t *testing.T) {
+	h := http.Header{"X-Treg-Route-Stopped": {"free_call_limit"}, "Content-Type": {"application/json"}, "X-Treg-Call-Id": {"paid"}}
+	r := &api.Response{Status: 200, Header: h, Body: []byte(`{"_treg":{"message":"Upstream words.","retry_after_s":7}}`), Path: "/call/own/tool"}
+	var out, diag bytes.Buffer
+	if err := (&Printer{Out: &out, Err: &diag}).ShowCall(r); err != nil || strings.Contains(diag.String(), "Upstream words.") {
+		t.Errorf("err %v, stderr %q", err, diag.String())
+	}
+	meta := envelope(r, "application/json").Treg
+	if meta.Value("route_stopped") != nil || meta.Value("retry_after_seconds") != nil {
+		t.Errorf("non-sponsored stop should not populate envelope: %v", meta)
 	}
 }
 

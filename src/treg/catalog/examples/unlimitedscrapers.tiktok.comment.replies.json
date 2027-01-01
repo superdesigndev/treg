@@ -1,0 +1,51 @@
+{
+  "ok": true,
+  "success": true,
+  "data": [
+    {
+      "author": {
+        "avatar": "REDACTED",
+        "nickname": "REDACTED",
+        "sec_uid": "REDACTED",
+        "user_id": "100",
+        "username": "REDACTED",
+        "verified": false
+      },
+      "create_time": "2026-11-17T17:48:11Z",
+      "id": "7709198627193946881",
+      "is_pinned": false,
+      "language": "un",
+      "likes": 5,
+      "reply_count": 0,
+      "text": "REDACTED",
+      "video_id": "7709194461913419038"
+    },
+    {
+      "author": {
+        "avatar": "REDACTED",
+        "nickname": "REDACTED",
+        "sec_uid": "REDACTED",
+        "user_id": "100",
+        "username": "REDACTED",
+        "verified": false
+      },
+      "create_time": "2026-11-19T16:39:50Z",
+      "id": "7709923094883025665",
+      "is_pinned": false,
+      "language": "ms",
+      "likes": 4,
+      "reply_count": 0,
+      "text": "REDACTED",
+      "video_id": "7709194461913419038"
+    },
+    "… 3 more item(s) truncated"
+  ],
+  "cursor": "5",
+  "has_more": true,
+  "cost_usd": 0.000135,
+  "endpoint": "comment_replies",
+  "meta": {
+    "attempts": 1,
+    "duration_ms": 1901
+  }
+}

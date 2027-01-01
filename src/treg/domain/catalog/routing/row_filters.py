@@ -22,20 +22,7 @@ TESTS = frozenset({"place", "domain", "site", "within_days", "since"})
 _PLACE_NOISE = frozenset({"greater", "area", "metropolitan", "metro", "region", "city", "bay"})
 _COUNTRY_ALIASES = {"usa": "us", "u s": "us", "u s a": "us", "england": "gb", "scotland": "gb",
                     "wales": "gb", "northern ireland": "gb", "great britain": "gb"}
-_US_STATES = {
-    "d c": "dc", "columbia district": "dc", "alabama": "al", "alaska": "ak", "arizona": "az", "arkansas": "ar", "california": "ca",
-    "colorado": "co", "connecticut": "ct", "delaware": "de", "district of columbia": "dc",
-    "florida": "fl", "georgia": "ga", "hawaii": "hi", "idaho": "id", "illinois": "il",
-    "indiana": "in", "iowa": "ia", "kansas": "ks", "kentucky": "ky", "louisiana": "la",
-    "maine": "me", "maryland": "md", "massachusetts": "ma", "michigan": "mi", "minnesota": "mn",
-    "mississippi": "ms", "missouri": "mo", "montana": "mt", "nebraska": "ne", "nevada": "nv",
-    "new hampshire": "nh", "new jersey": "nj", "new mexico": "nm", "new york": "ny",
-    "north carolina": "nc", "north dakota": "nd", "ohio": "oh", "oklahoma": "ok", "oregon": "or",
-    "pennsylvania": "pa", "rhode island": "ri", "south carolina": "sc", "south dakota": "sd",
-    "tennessee": "tn", "texas": "tx", "utah": "ut", "vermont": "vt", "virginia": "va",
-    "washington": "wa", "west virginia": "wv", "wisconsin": "wi", "wyoming": "wy",
-}
-_STATE_CODES = frozenset(_US_STATES.values())
+_STATE_CODES = frozenset(P.US_STATES.values())
 _DATE = re.compile(r"(\d{4})-(\d{2})-(\d{2})")
 
 
@@ -72,7 +59,7 @@ def _state_name(segment: str) -> str | None:
     """The state a part names in full ('Texas Metropolitan Area' is Texas); 'city' is kept, so
     'Kansas City' is no state."""
     words = [w for w in segment.split() if w not in _PLACE_NOISE - {"city"}]
-    return _US_STATES.get(" ".join(words))
+    return P.US_STATES.get(" ".join(words))
 
 
 def _country(text: str) -> str | None:

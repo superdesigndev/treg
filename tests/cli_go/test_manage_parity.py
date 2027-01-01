@@ -348,7 +348,7 @@ CASES: dict[str, Case] = {
     "feedback_server_error": Case(["feedback", "submit", "other", "hi"], {"/feedback": [Canned(500, {}, b"")]}),
     "feedback_bad_category": Case(["feedback", "submit", "praise", "hi"]),
     "feedback_unknown": Case(["feedback", "praise", "hi"]),
-    "feedback_bare": Case(["feedback"], help="Proactively share problems and suggestions about treg."),
+    "feedback_bare": Case(["feedback"], help="Report a problem or suggestion about treg to the treg team, only after the user agrees."),
     # host
     "host": Case(["host", "face.JPG"], {"/media": [Canned(201, {}, json.dumps({
         "url": "https://treg.to/m/abc", "token": "abc", "content_type": "image/jpeg", "size": 9,

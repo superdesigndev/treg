@@ -716,11 +716,6 @@ endpoints:
     docs_url: https://cloro.com/docs/api-reference/endpoint/monitor-bing-aimode
 
 proposed_capabilities:
-  # Bing AI Mode is the same job as google.serp.ai_mode against Bing, so it gets the matching id.
-  bing.serp.ai_mode: "Get Bing AI Mode results for a keyword"
-  # ai-search already carries chatgpt/gemini `.scrape` and perplexity `.answer`. Copilot is the same
-  # job against one more answer engine and has no id yet.
-  ai-search.copilot.scrape: "Scrape a live Microsoft Copilot answer page for a keyword"
   # Meta AI is the same job against one more answer engine and has no id yet.
   ai-search.meta_ai.scrape: "Scrape a live Meta AI answer page for a keyword"
   # Queue-then-read is a different call shape from the synchronous scrape, so it gets its own ids.
@@ -729,10 +724,6 @@ proposed_capabilities:
   # Google ships encrypted /goto redirect links on the SERP. Resolving one is its own job, separate
   # from fetching the SERP that carried it.
   google.redirect.resolve: "Resolve a Google redirect link to its destination URL"
-  # Which geographies a provider will actually serve is a precondition of every geo-targeted call
-  # here, and the answer differs per answer engine. `account.usage` covers balance, not coverage.
-  account.coverage.countries: "List the countries a provider can run a request from"
-  account.coverage.regions: "List the sub-national regions a provider can target"
   # Shopping cards and sponsored ads need ChatGPT's desktop interface and a paid flag. Ad and
   # product research is a different job from reading the answer.
   ai-search.chatgpt.shopping: "Scrape the shopping cards and sponsored ads on a live ChatGPT answer"
