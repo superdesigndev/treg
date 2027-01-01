@@ -3502,7 +3502,7 @@ GAINFLOW = OAuthProvider(
     setup_note=(
         "Gainflow meters calls in credits and every answer reports meta.credits_used: a page "
         "costs one credit (two for more complex pages), Search two, Map one and a brand "
-        "lookup ten, KYB included. Connecting checks the free balance endpoint."
+        "lookup five, KYB included. Connecting checks the free balance endpoint."
     ),
     auth_uri="", token_uri="",
     scopes={},
