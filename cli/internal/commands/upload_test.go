@@ -154,6 +154,51 @@ func TestUploadPartialFailuresAndConflicts(t *testing.T) {
 	}
 }
 
+// TestAddCLIRespectsPreviewFlags verifies that --add combined with preview modes (scan, --dry-run,
+// --status) refuses without attempting registration (issue #3279).
+func TestAddCLIRespectsPreviewFlags(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		args []string
+	}{
+		{"scan clis --add", []string{"scan", "clis", "--add", "demo", "--env", "", "--base-url", "https://example.invalid"}},
+		{"upload clis --dry-run --add", []string{"upload", "clis", "--dry-run", "--add", "demo", "--env", "", "--base-url", "https://example.invalid"}},
+		{"upload clis --status --add", []string{"upload", "clis", "--status", "--add", "demo", "--env", "", "--base-url", "https://example.invalid"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			posted := false
+			e := loginEnv(t, func(w http.ResponseWriter, r *http.Request) {
+				if r.Method == "POST" {
+					posted = true
+					t.Errorf("unexpected POST %s during preview", r.URL.Path)
+				}
+				switch r.URL.Path {
+				case "/providers.json":
+					w.WriteHeader(404)
+				case "/tools":
+					io.WriteString(w, "[]")
+				default:
+					w.WriteHeader(404)
+				}
+			}, false)
+			dir := t.TempDir()
+			bin := filepath.Join(dir, "demo")
+			if runtime.GOOS == "windows" {
+				bin += ".exe"
+			}
+			if err := os.WriteFile(bin, []byte("fixture"), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			t.Setenv("PATH", dir)
+			_, err := runCommand(t, e, tc.args...)
+			assertRefusal(t, err, false)
+			if posted {
+				t.Error("preview mode sent POST request")
+			}
+		})
+	}
+}
+
 func TestOAuthPollRefusalsAndRetries(t *testing.T) {
 	interval := oauthPollInterval
 	oauthPollInterval = 0

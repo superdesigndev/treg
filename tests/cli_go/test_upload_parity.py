@@ -264,8 +264,7 @@ def test_upload_clis_add(tmp_path, live, teams, go_bin):
                       (["upload", "clis", "--add", "my_tool", "--env", "UNSET_TOKEN", "--base-url", "https://api.my.example",
                         "--replace"], {}),
                       (["upload", "clis", "--add", "not-installed", "--env", "", "--base-url", "https://x.example"], {}),
-                      (["upload", "clis", "--add", "gh", "--env", "", "--base-url", "https://x.example"], {}),
-                      (["scan", "clis", "--add", "my_tool", "--env", "", "--base-url", "https://api.my.example"], {})):
+                      (["upload", "clis", "--add", "gh", "--env", "", "--base-url", "https://x.example"], {})):
         if argv[3] == "gh":
             for m in (py_m, go_m):
                 m.fake_bin("gh")
@@ -287,6 +286,21 @@ def test_upload_clis_add_needs_its_answers_go(tmp_path, live, teams, go_bin):
     assert go.err.startswith("non-interactive: pass --env VAR")
     go = run_in(go_m, [str(go_bin)], ["upload", "clis", "--add", "my_tool", "--env", "X"])
     assert go.code == 1 and go.err.startswith("non-interactive: pass --base-url URL")
+    assert state(live, teams[1])["tools"] == []
+
+
+def test_upload_clis_add_refuses_preview_flags_go(tmp_path, live, teams, go_bin):
+    """Intentional difference: the Go CLI refuses --add combined with preview flags (--status,
+    --dry-run, or scan); the Python CLI had no such check and would attempt registration."""
+    _, go_m = _machines(tmp_path, live, teams)
+    go_m.fake_bin("my_tool")
+    go_m.mkdirs("project")
+    for argv in (["scan", "clis", "--add", "my_tool", "--env", "", "--base-url", "https://api.my.example"],
+                 ["upload", "clis", "--dry-run", "--add", "my_tool", "--env", "", "--base-url", "https://api.my.example"],
+                 ["upload", "clis", "--status", "--add", "my_tool", "--env", "", "--base-url", "https://api.my.example"]):
+        go = run_in(go_m, [str(go_bin)], argv, cwd=go_m.home / "project")
+        assert go.code == 1
+        assert "--add registers a tool; it cannot be combined with --status, --dry-run, or scan." in go.err
     assert state(live, teams[1])["tools"] == []
 
 

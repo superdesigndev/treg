@@ -323,7 +323,9 @@ whose `claude` records its arguments, and compares every file left in HOME, mode
 - **Prompts.** The checkbox and the credential prompts run only on a terminal, as in the Python
   CLI. Where the Python CLI read stdin regardless (`upload clis --add` without `--env` or
   `--base-url`, the `--llm` confirmations), the binary does not read an idle pipe: `--add` refuses
-  and names the flags, and each LLM suggestion is declined as on end of input.
+  and names the flags, and each LLM suggestion is declined as on end of input. `--add` also refuses
+  when combined with `--status`, `--dry-run`, or `scan`, since those are preview modes that should
+  not register anything; the Python CLI had no such check.
 
 ## Releases and channels
 
