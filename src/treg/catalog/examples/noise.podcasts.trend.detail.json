@@ -1,0 +1,121 @@
+{
+  "success": true,
+  "data": {
+    "slug": "gta",
+    "name": "GTA",
+    "label": "Rising",
+    "state": "live",
+    "listed": true,
+    "lift": 3.13,
+    "showWeeks": 89,
+    "terms": [
+      "GTA"
+    ],
+    "weeks": [
+      {
+        "week": "2026-06-22",
+        "shows": 0,
+        "episodes": 0,
+        "active": 0
+      },
+      {
+        "week": "2026-06-29",
+        "shows": 0,
+        "episodes": 0,
+        "active": 0
+      },
+      "… 24 more item(s) truncated"
+    ],
+    "surgeStart": "2026-09-14",
+    "earliest": {
+      "episodeId": "acquired-3-2",
+      "showId": "acquired",
+      "showName": "Acquired",
+      "episodeTitle": "Nintendo's Origins",
+      "releasedAt": "2023-03-16",
+      "at": 11159,
+      "speaker": "Ben Gilbert",
+      "role": "host",
+      "quote": "… Tetris, Pokemon, Call of Duty, and GTA in terms of like total franchise copies sold ever. Mm. Mario, if you sort of pop up a level and include Mario Kart and Mario Party.",
+      "link": "https://bringnoise.com/s/acquired/e/acquired-3-2#t=11159",
+      "cite": "Ben Gilbert on Acquired, Nintendo's Origins, at 3:05:59"
+    },
+    "firstInSurge": {
+      "episodeId": "timcast-irl-16",
+      "showId": "timcast-irl",
+      "showName": "Timcast IRL",
+      "episodeTitle": "Sydney Sweeney ATTACKED For Doing Naked Advertisement, Loses Followers w/ Dr. Ron Elfenbein",
+      "releasedAt": "2026-09-16",
+      "at": 2862,
+      "speaker": "Tim Pool",
+      "role": "host",
+      "quote": "There's a funny video where this agent guy's like, I'm going to have Astra make GTA 6. And it made this really crappy thing in half an hour. Which as bad as it was, was better than GTA 3. So it's like We can make Probably GTA three. in an hour right now? My I I thought this was gonna be like a year. …",
+      "link": "https://bringnoise.com/s/timcast-irl/e/timcast-irl-16#t=2862",
+      "cite": "Tim Pool on Timcast IRL, Sydney Sweeney ATTACKED For Doing Naked Advertisement, Loses Followers w/ Dr. Ron Elfenbein, at 47:42"
+    },
+    "spread": [
+      {
+        "showId": "timcast-irl",
+        "showName": "Timcast IRL",
+        "date": "2026-09-16",
+        "days": 0,
+        "link": "https://bringnoise.com/s/timcast-irl/e/timcast-irl-16#t=2862"
+      },
+      {
+        "showId": "modern-wisdom",
+        "showName": "Modern Wisdom",
+        "date": "2026-09-17",
+        "days": 1,
+        "link": "https://bringnoise.com/s/modern-wisdom/e/modern-wisdom-1151#t=309"
+      },
+      "… 10 more item(s) truncated"
+    ],
+    "moments": [
+      {
+        "episodeId": "tbpn-790",
+        "showId": "tbpn",
+        "showName": "TBPN",
+        "episodeTitle": "TBPN Year in Review, Hallmark's Christmas Cruise, Timeline Reactions | Diet TBPN",
+        "releasedAt": "2026-12-18",
+        "at": 398,
+        "speaker": "John Coogan",
+        "role": "host",
+        "quote": "… joined the show on GTA 6 launch day. A lot of fun digging into his story and telling the story there. Uh so thank you to everyone. who helps make the show possible. Thank you to the team here.",
+        "link": "https://bringnoise.com/s/tbpn/e/tbpn-790#t=398",
+        "cite": "John Coogan on TBPN, TBPN Year in Review, Hallmark's Christmas Cruise, Timeline Reactions | Diet TBPN, at 6:38"
+      },
+      {
+        "episodeId": "pbd-podcast-66",
+        "showId": "pbd-podcast",
+        "showName": "PBD Podcast",
+        "episodeTitle": "Congress Defies Trump On Epstein, Lutnick Under Fire & OpenAI's AI Revolution | PBD Podcast #909",
+        "releasedAt": "2026-12-18",
+        "at": 2383,
+        "speaker": "Tom",
+        "role": "host",
+        "quote": "… Yeah, there there is GTA 7. Come on. It's going to be there. Nice tattoos.",
+        "link": "https://bringnoise.com/s/pbd-podcast/e/pbd-podcast-66#t=2383",
+        "cite": "Tom on PBD Podcast, Congress Defies Trump On Epstein, Lutnick Under Fire & OpenAI's AI Revolution | PBD Podcast #909, at 39:43"
+      },
+      "… 6 more item(s) truncated"
+    ],
+    "topics": [
+      {
+        "kind": "topic",
+        "slug": "artificial-intelligence",
+        "name": "Artificial intelligence"
+      },
+      {
+        "kind": "topic",
+        "slug": "chips-and-compute",
+        "name": "Chips and compute"
+      },
+      "… 1 more item(s) truncated"
+    ],
+    "link": "https://bringnoise.com/trends/gta",
+    "firstSeen": "2026-12-21",
+    "updatedAt": "2026-12-18"
+  },
+  "message": null,
+  "error": null
+}

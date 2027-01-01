@@ -1,0 +1,34 @@
+{
+  "success": true,
+  "data": {
+    "people": [
+      {
+        "slug": "jared-diamond",
+        "name": "Jared Diamond",
+        "headline": "American scientist, historian, and author",
+        "photo": "https://api.bringnoise.com/v1/img/c0cc33f34921f039a4fc8fc1/512.webp",
+        "shows": [
+          {
+            "id": "huberman-lab",
+            "slug": "huberman-lab",
+            "name": "Huberman Lab",
+            "episodes": 1
+          },
+          {
+            "id": "armchair-expert-with-dax-shepard",
+            "slug": "armchair-expert-with-dax-shepard",
+            "name": "Armchair Expert with Dax Shepard",
+            "episodes": 1
+          },
+          "… 1 more item(s) truncated"
+        ],
+        "appearances": 5,
+        "lastAt": "2026-10-19T08:00:00.000Z",
+        "kind": "guest"
+      }
+    ],
+    "total": 1
+  },
+  "message": null,
+  "error": null
+}

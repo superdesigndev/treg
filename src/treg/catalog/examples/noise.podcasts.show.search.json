@@ -1,0 +1,22 @@
+{
+  "success": true,
+  "data": [
+    {
+      "name": "Science Friday",
+      "author": "Science Friday",
+      "artwork": "https://image.simplecastcdn.com/images/b99b6401-4efd-485f-b744-84da8d6c14f6/88d16dd9-fbeb-4b94-acd3-e9871b5060cc/3000x3000/sciencefriday-showsquare-2025-3000x3000.jpg?aid=rss_feed",
+      "feedUrl": "https://feeds.simplecast.com/h18ZIZD_",
+      "showId": "science-friday"
+    },
+    {
+      "name": "Science Diction",
+      "author": "Science Friday and WNYC Studios",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts116/v4/35/21/0b/35210b96-a42d-847d-9b9a-7ac02b7dbc40/mza_4442632416247455193.jpg/600x600bb.jpg",
+      "feedUrl": "https://feeds.simplecast.com/27ggnLIf",
+      "itunesId": 1500919715
+    },
+    "… 10 more item(s) truncated"
+  ],
+  "message": null,
+  "error": null
+}

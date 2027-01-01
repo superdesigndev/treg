@@ -1,0 +1,256 @@
+{
+  "success": true,
+  "data": {
+    "now": [
+      {
+        "slug": "artificial-intelligence",
+        "name": "Artificial intelligence",
+        "pillar": "ai-and-the-future",
+        "episodes180": 1383,
+        "shows180": 128,
+        "thisWeek": 9,
+        "spark": [
+          38,
+          48,
+          "… 10 more item(s) truncated"
+        ],
+        "best": {
+          "episodeId": "sean-carrolls-mindscape-science…",
+          "showId": "sean-carrolls-mindscape-science…",
+          "showName": "Sean Carroll's Mindscape: Scien…",
+          "episodeTitle": "Mediumtermism and the Landscape…",
+          "releasedAt": "2026-12-21",
+          "at": 1891,
+          "speaker": "Sean Carroll",
+          "role": "host",
+          "quote": "So given this setup, this is so…",
+          "link": "https://bringnoise.com/s/sean-c…",
+          "cite": "Sean Carroll on Sean Carroll's …"
+        },
+        "link": "https://bringnoise.com/topics/a…",
+        "updatedAt": "2026-12-21"
+      },
+      {
+        "slug": "dating-and-relationships",
+        "name": "Dating and relationships",
+        "pillar": "culture-and-society",
+        "episodes180": 251,
+        "shows180": 68,
+        "thisWeek": 3,
+        "spark": [
+          5,
+          10,
+          "… 10 more item(s) truncated"
+        ],
+        "best": {
+          "episodeId": "financial-audit-54",
+          "showId": "financial-audit",
+          "showName": "Financial Audit",
+          "episodeTitle": "Financial Audit's Marriage From…",
+          "releasedAt": "2026-12-21",
+          "at": 4738,
+          "speaker": "Caleb Hammer",
+          "role": "host",
+          "quote": "Okay, I would just get a divorc…",
+          "link": "https://bringnoise.com/s/financ…",
+          "cite": "Caleb Hammer on Financial Audit…"
+        },
+        "link": "https://bringnoise.com/topics/d…",
+        "updatedAt": "2026-12-21"
+      },
+      "… 6 more item(s) truncated"
+    ],
+    "pillars": [
+      {
+        "slug": "ai-and-the-future",
+        "name": "AI and the future",
+        "topics": [
+          {
+            "slug": "artificial-intelligence",
+            "name": "Artificial intelligence",
+            "pillar": "ai-and-the-future",
+            "episodes180": 1383,
+            "shows180": 128,
+            "thisWeek": 9,
+            "spark": [
+              38,
+              48,
+              "… 10 more item(s) truncated"
+            ],
+            "best": {
+              "episodeId": "sean-carrolls-mindscape-science…",
+              "showId": "sean-carrolls-mindscape-science…",
+              "showName": "Sean Carroll's Mindscape: Scien…",
+              "episodeTitle": "Mediumtermism and the Landscape…",
+              "releasedAt": "2026-12-21",
+              "at": 1891,
+              "speaker": "Sean Carroll",
+              "role": "host",
+              "quote": "So given this setup, this is so…",
+              "link": "https://bringnoise.com/s/sean-c…",
+              "cite": "Sean Carroll on Sean Carroll's …"
+            },
+            "link": "https://bringnoise.com/topics/a…",
+            "updatedAt": "2026-12-21"
+          },
+          {
+            "slug": "robotics",
+            "name": "Robots and humanoids",
+            "pillar": "ai-and-the-future",
+            "episodes180": 170,
+            "shows180": 57,
+            "thisWeek": 1,
+            "spark": [
+              6,
+              9,
+              "… 10 more item(s) truncated"
+            ],
+            "best": {
+              "episodeId": "decoder-with-nilay-patel-53",
+              "showId": "decoder-with-nilay-patel",
+              "showName": "Decoder with Nilay Patel",
+              "episodeTitle": "Nilay Patel on Bill Gates, Elon…",
+              "releasedAt": "2026-12-21",
+              "at": 757,
+              "speaker": "Nilay Patel",
+              "role": "host",
+              "quote": "We're very far away from a huma…",
+              "link": "https://bringnoise.com/s/decode…",
+              "cite": "Nilay Patel on Decoder with Nil…"
+            },
+            "link": "https://bringnoise.com/topics/r…",
+            "updatedAt": "2026-12-21"
+          },
+          "… 3 more item(s) truncated"
+        ]
+      },
+      {
+        "slug": "business-and-startups",
+        "name": "Business and startups",
+        "topics": [
+          {
+            "slug": "startups-and-venture",
+            "name": "Startups and venture capital",
+            "pillar": "business-and-startups",
+            "episodes180": 77,
+            "shows180": 22,
+            "thisWeek": 1,
+            "spark": [
+              0,
+              2,
+              "… 10 more item(s) truncated"
+            ],
+            "best": {
+              "episodeId": "the-twenty-minute-vc-20vc-ventu…",
+              "showId": "the-twenty-minute-vc-20vc-ventu…",
+              "showName": "The Twenty Minute VC (20VC): Ve…",
+              "episodeTitle": "20VC: 10 Investing Lessons from…",
+              "releasedAt": "2026-12-19",
+              "at": 974,
+              "speaker": "Ed Lando",
+              "role": "guest",
+              "quote": "… I think if you find founders …",
+              "link": "https://bringnoise.com/s/the-tw…",
+              "cite": "Ed Lando on The Twenty Minute V…"
+            },
+            "link": "https://bringnoise.com/topics/s…",
+            "updatedAt": "2026-12-21"
+          },
+          {
+            "slug": "marketing-and-brands",
+            "name": "Marketing and brands",
+            "pillar": "business-and-startups",
+            "episodes180": 40,
+            "shows180": 23,
+            "thisWeek": 0,
+            "spark": [
+              5,
+              0,
+              "… 10 more item(s) truncated"
+            ],
+            "best": {
+              "episodeId": "acquired-4-8",
+              "showId": "acquired",
+              "showName": "Acquired",
+              "episodeTitle": "LEGO",
+              "releasedAt": "2026-12-07",
+              "at": 10921,
+              "speaker": "Ben Gilbert",
+              "role": "host",
+              "quote": "So the marketing strategy kind …",
+              "link": "https://bringnoise.com/s/acquir…",
+              "cite": "Ben Gilbert on Acquired, LEGO, …"
+            },
+            "link": "https://bringnoise.com/topics/m…",
+            "updatedAt": "2026-12-14"
+          },
+          "… 1 more item(s) truncated"
+        ]
+      },
+      "… 8 more item(s) truncated"
+    ],
+    "trending": [
+      {
+        "slug": "gta",
+        "name": "GTA",
+        "label": "Rising",
+        "state": "live",
+        "lift": 3.13,
+        "showWeeks": 89,
+        "spark": [
+          3,
+          5,
+          "… 10 more item(s) truncated"
+        ],
+        "firstSaid": {
+          "episodeId": "acquired-3-2",
+          "showId": "acquired",
+          "showName": "Acquired",
+          "episodeTitle": "Nintendo's Origins",
+          "releasedAt": "2023-03-16",
+          "at": 11159,
+          "speaker": "Ben Gilbert",
+          "role": "host",
+          "quote": "… Tetris, Pokemon, Call of Duty…",
+          "link": "https://bringnoise.com/s/acquir…",
+          "cite": "Ben Gilbert on Acquired, Ninten…"
+        },
+        "link": "https://bringnoise.com/trends/g…",
+        "updatedAt": "2026-12-18"
+      },
+      {
+        "slug": "senate-banking-committee",
+        "name": "Senate Banking Committee",
+        "label": "Rising",
+        "state": "live",
+        "lift": 11.63,
+        "showWeeks": 38,
+        "spark": [
+          0,
+          0,
+          "… 10 more item(s) truncated"
+        ],
+        "firstSaid": {
+          "episodeId": "the-daily-2",
+          "showId": "the-daily",
+          "showName": "The Daily",
+          "episodeTitle": "Secrets, Chips and Spycraft: Th…",
+          "releasedAt": "2026-11-10",
+          "at": 1564,
+          "speaker": "Tripp Mickle",
+          "role": "guest",
+          "quote": "… And that means that the Democ…",
+          "link": "https://bringnoise.com/s/the-da…",
+          "cite": "Tripp Mickle on The Daily, Secr…"
+        },
+        "link": "https://bringnoise.com/trends/s…",
+        "updatedAt": "2026-12-19"
+      },
+      "… 4 more item(s) truncated"
+    ],
+    "topics": 42,
+    "updatedAt": "2026-12-21T20:03:32.4699901Z"
+  },
+  "message": null,
+  "error": null
+}
