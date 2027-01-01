@@ -339,6 +339,7 @@ async def test_cancellation_after_claim_before_reserve_releases_the_label(
     assert retry.status_code == 200, retry.text
 
 
+@pytest.mark.usefixtures("close_by_statements")
 @pytest.mark.parametrize(
     ("failure", "first_reason"),
     [

@@ -8,6 +8,7 @@ sources:
   - tests/test_tinyfish.py
   - src/treg/domain/money/__init__.py
   - tests/test_free_credit_video.py
+  - src/treg/domain/money/one_statement.py
   - src/treg/domain/money/settlement.py
   - src/treg/infra/day_counter.py
   - src/treg/domain/money/allowance.py
@@ -675,7 +676,8 @@ past the bound do not make every new team scan them.
   after its ledger write: the team has an allowance hold (`allowance.has_allowance`). The hold
   row decides, not the process's list of teams, which two processes can read differently
   while a setting rolls out; and a refill that has not committed yet waits for the same
-  balance row, so it reads the balance after the overrun. The freeze is owed from the line
+  balance row, so it reads the balance after the overrun. (A close in one statement reads it
+  right after its commit, "One statement per close".) The freeze is owed from the line
   after the commit: asking for it is not a coroutine, it hands the freeze to a task of its own
   before the request awaits anything, so a cancelled request has still handed it over. The
   task sends until the store has taken it, and the process admits no call from that team's
@@ -1024,6 +1026,38 @@ transaction. A settle so cancelled is tried once more in a fresh transaction, as
 is, so a call the provider answered is still charged exactly once; a second failure leaves the hold
 for the reaper. It bounds one statement, not a slow query's cause: a long read on the money path
 is cancelled and its transaction rolled back, which shortens the time it holds rows, no more.
+
+### One statement per close
+
+A close that is a transaction of its own (a call's settle or release in `_platform_settle`, a
+routed call with one hold left to close in `close_deferred`) goes to PostgreSQL as one statement,
+`close_hold_alone` (`domain/money/one_statement.py`), on a `money_session(..., autocommit=True)`:
+no BEGIN, no settings, no COMMIT, one round trip. It writes the rows `_settle_claimed` and
+`_release_claimed` write, `meta` to the character, and the archive-use mark with them
+(`archive.org_use_with_settlement`). `tests/test_money_one_statement_postgres.py` runs the two
+forms on equal teams and compares every money row after every step.
+
+- **The claim is the same `DELETE ... RETURNING`.** It and all it pays for commit together or not
+  at all. A statement that claims nothing wrote nothing: the hold is gone, or it is marked
+  `purchased_only` (its campaign rule is decided by `_consume_blocks`). The ordinary close then
+  runs and decides. SQLite, a batch of several holds, `settle_to`, the reaper and a settlement
+  inside another transaction (an async task, a hub run) always take the ordinary close.
+- **The lock order is the same, forced by data.** Steps of one statement run when something reads
+  them. The blocks are read through the claimed hold, the team's row is written from what the
+  blocks gave, and the entry, tag rows and archive mark read a step that waits for the team's row.
+  Both forms can run side by side during a deploy. The locks last until the statement ends, not
+  for the round trips and event-loop turns between statements.
+- **A draw is written from the row that was locked,** not from the statement's snapshot: a block
+  another close changed during the wait is read again in its newest version.
+- **The bounds.** `statement_timeout` is read before a statement starts, so a statement cannot set
+  its own. `lock_timeout` is read at each wait: the statement sets it to the same 15 s for itself,
+  and the server ends a wait there even when this process has stopped running. 55P03 is retried
+  once in a fresh attempt, like 57014. This process cancels the whole statement after the same
+  time (`ONE_STATEMENT_LIMIT_S`) and runs the ordinary close, which finds the hold open or gone.
+- **An overrun's freeze** is decided after the commit here, by the same read. An allowance opened
+  in between costs one refill too many; a read that fails counts as owed.
+
+`money_one_statement=false` returns every close to the ordinary form, with no data to change.
 
 ### Optional admission before the settlement session
 

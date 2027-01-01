@@ -3801,6 +3801,7 @@ async def test_mcp_provider_failure_skips_alternatives_for_resolved_session(
     assert case.events == []
 
 
+@pytest.mark.usefixtures("close_by_statements")
 @pytest.mark.parametrize("lost_receipt", [False, True], ids=["confirmed", "commit-receipt-lost"])
 async def test_mcp_provider_424_charge_wording_follows_settlement(catalog_provider_failure, monkeypatch, lost_receipt):
     from treg.domain import money

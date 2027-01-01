@@ -20,6 +20,12 @@ IDLE_IN_TRANSACTION_TIMEOUT = "5s"
 # locked (PostgreSQL before 17 has no `transaction_timeout`), and how long a request queued
 # behind it holds its connection. Far above any money statement's own running time.
 STATEMENT_TIMEOUT = "15s"
+# A money statement that is a transaction of its own cannot be given a `statement_timeout`: the
+# server reads it before the statement starts. It gets the same 15 s twice instead. The server ends
+# each of its waits for another session's row locks there, whatever this process is doing, and
+# this process cancels the whole statement there.
+LOCK_WAIT_IN_ONE_STATEMENT = STATEMENT_TIMEOUT
+ONE_STATEMENT_LIMIT_S = 15.0
 # How long a money transaction that can come back later waits for another session's row locks.
 LOCK_WAIT_MS = 1000
 
@@ -52,7 +58,8 @@ def lock_timed_out(exc: BaseException) -> bool:
 
 
 @asynccontextmanager
-async def money_session(db: AsyncSession) -> AsyncIterator[AsyncSession]:
+async def money_session(db: AsyncSession, *, autocommit: bool = False
+                        ) -> AsyncIterator[AsyncSession]:
     """Use the caller's session and commit boundaries, joining close under repeated cancellation.
 
     Every transaction it begins is bounded by `IDLE_IN_TRANSACTION_TIMEOUT` and
@@ -60,20 +67,27 @@ async def money_session(db: AsyncSession) -> AsyncIterator[AsyncSession]:
     statement stuck behind another session's locks can keep other requests queued on the same
     team's rows.
 
+    `autocommit` is for one statement that is a transaction of its own: the server commits it
+    before it answers, no BEGIN, setting or COMMIT is sent, and the two bounds are the statement's
+    own (`LOCK_WAIT_IN_ONE_STATEMENT`). Only the session's first transaction is in this mode.
+
     AsyncSession's normal exit shields close but a second cancellation stops awaiting it. Money
     admission must remain owned until that close (and any rollback) has actually completed.
     """
     failure: BaseException | None = None
     sync = getattr(db, "sync_session", None)
-    if sync is not None:
+    bounded = sync is not None and not autocommit
+    if bounded:
         event.listen(sync, "after_begin", _bound_transaction)
     try:
+        if autocommit:
+            await db.connection(execution_options={"isolation_level": "AUTOCOMMIT"})
         yield db
     except BaseException as exc:
         failure = exc
         raise
     finally:
-        if sync is not None:
+        if bounded:
             event.remove(sync, "after_begin", _bound_transaction)
         cleanup = asyncio.create_task(db.close())
         cancelled: asyncio.CancelledError | None = None

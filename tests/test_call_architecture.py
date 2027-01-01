@@ -36,6 +36,7 @@ _DATAPLANE_DERIVED_WRITES = {
         (reserve.reserve_admission, "money_admission.admit"),
         (settle._platform_settle, "money_admission.admit"),
         (settle.close_deferred, "money_admission.admit"),
+        (settle._close_alone, "money_admission.admit"),
         (settle._finish_cancelled_call, "money_admission.admit"),
         (task_app._finish_balance, "money_admission.admit"),
         (hub_runner._reserve_price, "reserve_admission"),
@@ -110,6 +111,7 @@ _DATAPLANE_DERIVED_WRITES = {
     "archive_org_use_in_settle": (
         (settle._platform_settle, "archive.note_org_use_in_transaction"),
         (settle.close_deferred, "archive.note_org_uses_in_transaction"),
+        (settle._close_alone, "archive.org_use_with_settlement"),
     ),
     # The aggregators' daily budget row: claimed before an overflow attempt, corrected after it,
     # each in a short transaction of its own.
@@ -260,6 +262,7 @@ _DATAPLANE_DERIVED_WRITES = {
         (reserve._platform_reserve, "empty_balance.remember"),
         (empty_balance.remember, "set_text"),
         (money._add_balance, "empty_balance.credited"),
+        (money.close_hold_alone, "empty_balance.credited"),
         (empty_balance.clear, "clear_flag"),
         # a mark written just after a credit committed is taken back by the refusal itself
         (reserve._platform_reserve, "empty_balance.clear"),
@@ -375,6 +378,7 @@ _DERIVED_WRITE_FILES = {
         "capacity_marks.clear_sweep_state",
         "archive.note_org_use_in_transaction",
         "archive.note_org_uses_in_transaction",
+        "archive.org_use_with_settlement",
         "ledger.record_free_tag_calls_in_transaction",
     },
     _SRC / "application" / "call" / "overflow_budget.py": {
@@ -425,6 +429,7 @@ _DERIVED_WRITE_FILES = {
     _SRC / "domain" / "money" / "__init__.py": {
         "reap_stale_holds", "release", "MemberSpend", "empty_balance.credited",
     },
+    _SRC / "domain" / "money" / "one_statement.py": {"empty_balance.credited"},
 }
 _EXPECTED_DERIVED_WRITE_SITES = {
     ("application/call/allowance.py", "_drain", "allowance.close_allowance_in_transaction"),
@@ -487,6 +492,7 @@ _EXPECTED_DERIVED_WRITE_SITES = {
     ("application/call/settle.py", "_close", "money_admission.admit"),
     ("application/call/settle.py", "close_deferred", "money_admission.admit"),
     ("application/call/settle.py", "_close_all", "money_admission.admit"),
+    ("application/call/settle.py", "_close_alone", "money_admission.admit"),
     ("application/call/settle.py", "_finish_cancelled_call", "money_admission.admit"),
     ("application/call/settle.py", "_cleanup", "money_admission.admit"),
     ("application/asynctasks.py", "_finish_balance", "money_admission.admit"),
@@ -529,6 +535,7 @@ _EXPECTED_DERIVED_WRITE_SITES = {
     # a routed parent closing its children's deferred holds marks the paid question the same way
     ("application/call/settle.py", "close_deferred", "archive.note_org_uses_in_transaction"),
     ("application/call/settle.py", "_close_all", "archive.note_org_uses_in_transaction"),
+    ("application/call/settle.py", "_close_alone", "archive.org_use_with_settlement"),
     ("application/call/overflow.py", "_maybe_overflow_attempt", "capacity_marks.strike"),
     ("application/call/overflow_budget.py", "take", "overflow_spend_ledger.reserve_in_transaction"),
     ("application/call/overflow_budget.py", "_write_waiting", "overflow_spend_ledger.add_in_transaction"),
@@ -569,6 +576,7 @@ _EXPECTED_DERIVED_WRITE_SITES = {
     ("domain/capacity/marks.py", "strike", "ratestore.kv_put"),
     ("domain/capacity/marks.py", "clear", "ratestore.kv_pop"),
     ("domain/capacity/marks.py", "clear_sweep_state", "ratestore.kv_put"),
+    ("domain/money/one_statement.py", "close_hold_alone", "empty_balance.credited"),
     ("domain/money/__init__.py", "reap_stale_holds", "release"),
     ("domain/money/__init__.py", "reserve_in_transaction", "reap_stale_holds"),
     ("application/call/reserve.py", "_enforce_member_spend_cap", "ledger.reap_stale_holds"),
@@ -664,6 +672,8 @@ def test_dataplane_derived_write_allowlist_is_explicit_and_live() -> None:
         money._settle_claimed,
         money._release_claimed,
         money.close_holds_in_transaction,
+        # The server commits it as it answers; the session's own commit stays with the application.
+        money.close_hold_alone,
         money.settle_to_in_transaction,
         money.settle_in_transaction,
         money.release_in_transaction,

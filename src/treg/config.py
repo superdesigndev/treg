@@ -443,6 +443,10 @@ class Settings(BaseSettings):
             "TREG_MONEY_ADMISSION_RETRY_AFTER_S", "TREG_ORG_CONCURRENCY_RETRY_AFTER_S",
             "money_admission_retry_after_s"))
 
+    # PostgreSQL: a call's settle or release goes as one statement (money.md "One statement per
+    # close"); false = the statement-by-statement transaction every close can still take.
+    money_one_statement: bool = True
+
     # Seconds a team refused for its balance is refused again from a mark in the key-value
     # store, before any money queue or database work (money.md "The balance-empty mark"); 0 = off.
     money_empty_mark_ttl_s: int = Field(default=0, ge=0, le=10)

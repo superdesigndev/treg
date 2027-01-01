@@ -479,6 +479,7 @@ async def test_an_async_release_is_admitted_before_checkout(
         assert kinds.count("release") == 1
 
 
+@pytest.mark.usefixtures("close_by_statements")
 async def test_deferred_holds_are_closed_again_after_a_pool_timeout(money_db, monkeypatch):
     from sqlalchemy.exc import TimeoutError as PoolTimeoutError
 
@@ -512,6 +513,7 @@ async def _no_wait(_seconds):
     return None
 
 
+@pytest.mark.usefixtures("close_by_statements")
 async def test_known_rollback_releases_admission_before_retrying_whole_settlement(money_db, monkeypatch):
     from sqlalchemy.exc import DBAPIError
 
@@ -550,6 +552,7 @@ async def test_known_rollback_releases_admission_before_retrying_whole_settlemen
         assert [entry.amount_micro for entry in entries] == [-70]
 
 
+@pytest.mark.usefixtures("close_by_statements")
 @pytest.mark.parametrize("kind", ["close", "deferred", "async", "hub"])
 async def test_repeated_cancel_joins_session_rollback_before_releasing_admission(money_db, monkeypatch, kind):
     org_id = await _fund("repeated-cancel")

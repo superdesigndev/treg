@@ -468,7 +468,8 @@ live call (`Cache-Control: no-cache`) is billed and counts.
 
 The evidence is `ArchiveKeyOrg`, one row per (org, key_hash), written by
 `archive.note_org_use(s)_in_transaction` inside `_platform_settle` (the allowlisted write
-`archive_org_use_in_settle`), so the mark lands with the charge or not at all. It is an atomic
+`archive_org_use_in_settle`), or as part of the one-statement settle
+(`archive.org_use_with_settlement`, [money](money.md#one-statement-per-close)), so the mark lands with the charge or not at all. It is an atomic
 upsert against the pair's primary key (the key, not any lookup, arbitrates concurrent counting); batches go in `(org_id, key_hash)` order and a write error propagates so
 charge and marks roll back together. Only a question that can be a hit is marked: a storable
 endpoint on the serving allowlist (`archive.markable`). Most recordings are one-off questions on
