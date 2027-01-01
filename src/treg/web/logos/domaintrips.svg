@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="512" height="512">
+  <title>DomainTrips</title>
+  <rect x="2" y="2" width="96" height="96" rx="24" fill="#0F172A"/>
+  <g transform="translate(17 17.66) scale(0.66)"><polygon points="50,6 50,70 8,92" fill="#F97316"/><polygon points="50,6 92,92 50,70" fill="#A855F7"/></g>
+</svg>
