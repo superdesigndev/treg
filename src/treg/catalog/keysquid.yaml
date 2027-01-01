@@ -1,0 +1,197 @@
+# unverified: every endpoint acts on the connected Keysquid workspace, so it needs a treg connection
+# to a Keysquid account before it can be called.
+#
+# Keysquid is a zero-knowledge secrets manager: it rotates API keys at their providers (OpenAI, AWS,
+# GitHub, Cloudflare and others) and writes the new key to the platforms that use it (Vercel,
+# Railway, GitHub Actions and others). Nothing here ever returns a secret value: results carry names
+# and metadata only, and Keysquid redacts anything that looks like a key before it answers.
+#
+# The connection only sees the projects the user picked on Keysquid's consent page. rotate and kill
+# never run directly: with dry_run true (the default) they return the plan; with dry_run false they
+# create an approval request that the user approves with their passkey in Keysquid, then
+# keysquid.request.status reports progress.
+#
+# DELIBERATELY ABSENT: adding a key value (Keysquid only accepts values on its own website, never
+# through an API that an agent calls), deleting secrets, and changing rotation schedules, spend
+# caps or syncs (account settings better changed in the Keysquid app).
+provider: keysquid
+source:
+  docs: https://keysquid.com/mcp-server
+  openapi: null
+  curated: 2026-12-08
+
+limits: "120 tool calls a minute per connection"
+pricing_url: https://keysquid.com/pricing
+defaults:
+  provenance: {source: docs, source_url: 'https://keysquid.com/pricing', checked: '2026-12-08', confidence: documented}
+  price: {value: '0', currency: USD, unit: call, note: "included with the connected workspace's Keysquid plan"}
+
+proposed_capabilities:
+  keysquid.workspace.overview: "Get the health of your API keys: overdue, stale and leaked keys"
+  keysquid.projects.list: "List your Keysquid projects and environments"
+  keysquid.secrets.list: "List the key names in a project, with rotation status"
+  keysquid.connections.list: "List the providers and platforms your keys connect to"
+  keysquid.secret.usage: "Find where a key is used and what breaks if it changes"
+  keysquid.audit.search: "Search the activity log of who touched which key"
+  keysquid.request.status: "Check a rotation or approval request"
+  keysquid.secret.rotate: "Rotate a key at its provider, with passkey approval"
+  keysquid.secret.kill: "Replace a leaked key and revoke the old one, with passkey approval"
+
+endpoints:
+  - id: keysquid.keysquid.workspace.overview
+    added: '2026-12-08'
+    capability: keysquid.workspace.overview
+    platform: keysquid
+    scope: own_account
+    people_data: false
+    method: GET
+    path: /overview
+    name: "Your Keysquid key health — overdue, stale and leaked keys"
+    summary: "Get the health of the connected workspace in one call: projects, key counts, keys never rotated or overdue, stale keys, leaked or flagged keys and pending approval requests. Names only, never values"
+    test_request: {queryParams: {}}
+    docs_url: https://keysquid.com/mcp-server
+
+  - id: keysquid.keysquid.projects.list
+    added: '2026-12-08'
+    capability: keysquid.projects.list
+    platform: keysquid
+    scope: own_account
+    people_data: false
+    method: GET
+    path: /list_projects
+    name: "Your Keysquid projects — environments, key counts"
+    summary: "List the projects this connection can see, with their environments and how many secrets each has"
+    note: "a project's `slug` is what the other endpoints take as `project`"
+    test_request: {queryParams: {}}
+    docs_url: https://keysquid.com/mcp-server
+
+  - id: keysquid.keysquid.secrets.list
+    added: '2026-12-08'
+    capability: keysquid.secrets.list
+    platform: keysquid
+    scope: own_account
+    people_data: false
+    method: POST
+    path: /list_secrets
+    name: "Key names in a Keysquid project — provider, last rotated"
+    summary: "List the names and metadata of the keys in one project environment: provider, version, last rotated, rotation schedule and where each is synced. Never values"
+    input:
+      body:
+        project: {type: string, required: true, note: "a project slug from keysquid.projects.list", example: "api"}
+        env: {type: string, required: true, note: "an environment slug of that project", example: "prod"}
+        path: {type: string, required: false, default: "/", note: "a folder inside the environment"}
+        recursive: {type: boolean, required: false, note: "include subfolders"}
+    unverified: "the body takes a project slug from the connected workspace"
+    docs_url: https://keysquid.com/mcp-server
+
+  - id: keysquid.keysquid.connections.list
+    added: '2026-12-08'
+    capability: keysquid.connections.list
+    platform: keysquid
+    scope: own_account
+    people_data: false
+    method: GET
+    path: /list_connections
+    name: "Your Keysquid provider and platform connections"
+    summary: "List the provider connections (OpenAI, AWS, GitHub…) and platform connections (Vercel, Railway…) each project uses, and for which keys and syncs"
+    input:
+      queryParams:
+        project: {type: string, required: false, note: "only this project slug"}
+    test_request: {queryParams: {}}
+    docs_url: https://keysquid.com/mcp-server
+
+  - id: keysquid.keysquid.secret.usage
+    added: '2026-12-08'
+    capability: keysquid.secret.usage
+    platform: keysquid
+    scope: own_account
+    people_data: false
+    method: GET
+    path: /where_used
+    name: "Where a Keysquid key is used — platforms, identities, impact"
+    summary: "For one key: the environments it lives in, the platforms it is written or synced to, the machine identities that can read it, and what breaks if it is rotated or revoked"
+    input:
+      queryParams:
+        secret: {type: string, required: true, note: "a key name, id or variable name", example: "OPENAI_API_KEY"}
+        project: {type: string, required: false, note: "narrow to a project slug"}
+    unverified: "the query takes a key name from the connected workspace"
+    docs_url: https://keysquid.com/mcp-server
+
+  - id: keysquid.keysquid.audit.search
+    added: '2026-12-08'
+    capability: keysquid.audit.search
+    platform: keysquid
+    scope: own_account
+    people_data: false
+    method: GET
+    path: /audit_query
+    name: "Keysquid activity log — who touched which key"
+    summary: "Search the tamper-evident activity log: people, machine identities, actions and key names over the last days. Never values"
+    input:
+      queryParams:
+        target: {type: string, required: false, note: "a key or project name"}
+        actor: {type: string, required: false, note: "a person or identity"}
+        action: {type: string, required: false, note: "for example rotate", example: "rotate"}
+        since_days: {type: integer, required: false, default: 7, min: 1, max: 90}
+        limit: {type: integer, required: false, default: 100, min: 1, max: 500}
+    test_request: {queryParams: {since_days: 1, limit: 1}}
+    docs_url: https://keysquid.com/mcp-server
+
+  - id: keysquid.keysquid.request.status
+    added: '2026-12-08'
+    capability: keysquid.request.status
+    platform: keysquid
+    scope: own_account
+    people_data: false
+    kind: utility
+    method: GET
+    path: /check_request
+    name: "Keysquid request status by id — approval, rotation progress"
+    summary: "Get the status of an approval request this connection created, and of the rotations it started"
+    input:
+      queryParams:
+        id: {type: string, required: true, note: "a request id from keysquid.secret.rotate or keysquid.secret.kill"}
+    unverified: "the query takes a request id from the connected workspace"
+    docs_url: https://keysquid.com/mcp-server
+
+  - id: keysquid.keysquid.secret.rotate
+    added: '2026-12-08'
+    kind: action
+    capability: keysquid.secret.rotate
+    platform: keysquid
+    scope: own_account
+    people_data: false
+    method: POST
+    path: /rotate
+    name: "Rotate a Keysquid key — dry run, then passkey approval"
+    summary: "Plan the rotation of one key at its provider and the platforms that use it; with dry_run false, create an approval request the user approves with their passkey in Keysquid"
+    input:
+      body:
+        secret: {type: string, required: true, note: "a key name, id or variable name", example: "OPENAI_API_KEY"}
+        project: {type: string, required: false, note: "narrow to a project slug"}
+        dry_run: {type: boolean, required: false, default: true, note: "true returns only the plan; false creates the approval request. Nothing runs until the user approves it"}
+        reason: {type: string, required: false, note: "shown to the person who approves"}
+      note: "the answer's request id goes to keysquid.request.status. Providers that have no API for creating keys get a reminder instead of an automatic rotation"
+    unverified: "write action: rotates real API keys once the user approves, so it needs a deliberate manual test"
+    docs_url: https://keysquid.com/mcp-server
+
+  - id: keysquid.keysquid.secret.kill
+    added: '2026-12-08'
+    kind: action
+    capability: keysquid.secret.kill
+    platform: keysquid
+    scope: own_account
+    people_data: false
+    method: POST
+    path: /kill
+    name: "Kill a leaked Keysquid key — replace and revoke"
+    summary: "For a suspected leak: plan replacing a key everywhere and revoking the old one immediately; with dry_run false, create an approval request the user approves with their passkey in Keysquid"
+    input:
+      body:
+        secret: {type: string, required: true, note: "a key name, id or variable name", example: "OPENAI_API_KEY"}
+        project: {type: string, required: false, note: "narrow to a project slug"}
+        dry_run: {type: boolean, required: false, default: true, note: "true returns only the plan; false creates the approval request"}
+        reason: {type: string, required: false, note: "shown to the person who approves"}
+    unverified: "write action: revokes a real API key once the user approves, so it needs a deliberate manual test"
+    price: {value: '0', currency: USD, unit: call, note: "included with Keysquid Pro and up; on Starter the answer says the plan doesn't include it"}
+    docs_url: https://keysquid.com/mcp-server
