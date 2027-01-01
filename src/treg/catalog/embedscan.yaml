@@ -8,11 +8,6 @@ pricing_url: https://embedscan.com/pricing
 defaults:
   provenance: {source: rate_card_api, source_url: 'https://embedscan.com/v1/prices', checked: '2027-01-01', confidence: documented}
   docs_url: https://embedscan.com/docs/api-mcp
-# PredictLeads proposes the same capability for its reverse lookup (predictleads.technologies.users).
-proposed_capabilities:
-  companies.tech_stack.users: "Find companies that use a given technology"
-proposed_people_data:
-  companies.tech_stack.users: false
 endpoints:
   - id: embedscan.companies.tech_stack.users
     added: '2026-12-31'
