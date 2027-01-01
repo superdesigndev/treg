@@ -93,10 +93,12 @@ verified it.
   fall short. It caps one request, not a loop: direct calls have no default, and a routed call
   defaults to $1 for its whole waterfall. Where the catalog says a provider takes a ceiling
   parameter, treg forwards the remaining ceiling upstream too.
-- A 4xx or 5xx relayed from the provider costs nothing. A metered answer classified as a valid
-  request with no match carries `X-Treg-Result-State: empty` (`result_state: "empty"` over MCP).
-  Some providers bill a 2xx miss. Read the actual charge and the provider's original body.
-  `X-Treg-Upstream-Failed` (`upstream_failed` over MCP) flags a failure reported within a 2xx.
+- A 5xx relayed from the provider costs nothing. A 4xx may cost nothing, or may carry a charge the
+  endpoint reports: read the actual charge (`X-Treg-Cost-Micro` or `cost_usd`), not only the status.
+  A metered answer classified as a valid request with no match carries `X-Treg-Result-State: empty`
+  (`result_state: "empty"` over MCP). Some providers bill a 2xx miss. Read the actual charge and
+  the provider's original body. `X-Treg-Upstream-Failed` (`upstream_failed` over MCP) flags a
+  failure reported within a 2xx.
 - **Repeat questions are cheaper.** An answer may come from treg's archive of the same question
   (`X-Treg-Cache: hit`): the team's first call on a question costs full price, later hits 10%, and
   hits on the team's own key nothing. `Cache-Control: no-cache` forces a live call.
@@ -122,7 +124,7 @@ for automatic fallback. On other successful direct calls it suggests the tool fo
 | you see | charged | what to do |
 |---|---|---|
 | `X-Treg-Result-State: empty` (`result_state: "empty"` over MCP) | read the actual charge | The provider accepted the request and found no match. For wider coverage, try another provider or follow the routed suggestion if present. |
-| a 4xx from the provider without an empty result state, other than 424 and 429 | no | Fix your request. |
+| a 4xx from the provider without an empty result state, other than 424 and 429 | read the actual charge | Fix your request. Some endpoints report a charge even on a rejected request; a 401, 402, 403 or 429 is never charged. |
 | a 4xx with `X-Treg-Review-Pending` (`hint` over MCP) | no | The provider may not yet have approved treg's app for the scopes it names. If the call needs one of them, reconnecting does not help; tell the user the permission waits for the provider's app review. |
 | a 424 from the provider | read the actual charge | Use the routed suggestion if present, or try another provider for the job. A failed direct `call` on team `/mcp/` may name alternatives in `suggestion`. |
 | a 429 or 5xx from the provider | no | Use the routed suggestion if present, or try another provider for the job. A failed direct `call` on team `/mcp/` may name alternatives in `suggestion`. |
