@@ -3642,16 +3642,16 @@ CLORO = OAuthProvider(
 
 QUERYINGAI = OAuthProvider(
     service="queryingai",
-    display_name="querying.ai",
+    display_name="Querying.ai",
     auth_kind="key",
     token_label="API key",
     token_placeholder="vt_…",
     token_header="Authorization",
     token_format="Bearer {secret}",
     setup_url="https://querying.ai/dashboard/keys",
-    setup_action_label="Get your querying.ai API key",
+    setup_action_label="Get your Querying.ai API key",
     setup_steps=(
-        "Sign in to querying.ai and open API Keys in the dashboard.",
+        "Sign in to Querying.ai and open API Keys in the dashboard.",
         "Create an API key and copy it — the full key is shown only once.",
     ),
     setup_note=(

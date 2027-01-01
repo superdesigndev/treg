@@ -411,7 +411,6 @@ contracts:
 
   # ---- batch 4 (2026-08-28) -------------------------------------------------------------------
   google.serp.organic:
-    ask_last: [queryingai]
     summary: "Google organic results for a keyword — provider-native result rows in `results`; `limit` is the depth"
     identity:
       - {q: string}
@@ -1703,7 +1702,6 @@ contracts:
     idempotent: true
 
   ai-search.chatgpt.scrape:
-    ask_last: [queryingai]
     summary: "Get the answer that the live ChatGPT page shows a user for a prompt, from a chosen country: the answer text, its Markdown and its cited sources"
     identity:
       - {q: string}
@@ -1720,7 +1718,6 @@ contracts:
     idempotent: true
 
   ai-search.gemini.scrape:
-    ask_last: [queryingai]
     summary: "Get the answer that the live Gemini page shows a user for a prompt, from a chosen country: the answer text, its Markdown and its cited sources"
     identity:
       - {q: string}
