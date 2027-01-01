@@ -1,0 +1,33 @@
+{
+  "success": true,
+  "task": {
+    "id": "8f2c1e40-0000-0000-0000-000000000000",
+    "taskType": "SEARCH",
+    "status": "COMPLETED"
+  },
+  "credits": {
+    "creditsToCharge": 0.5,
+    "creditsCharged": 0.5
+  },
+  "response": {
+    "type": "standard",
+    "query": "how do heat pumps work",
+    "source": "all",
+    "results": [
+      {
+        "url": "https://www.scientificamerican.com/article/how-do-heat-pumps-work-an-illustrated-guide/",
+        "score": 0.8101,
+        "title": "How do heat pumps work? An illustrated guide",
+        "siteName": "Scientific American",
+        "publishedDate": "2026-11-17T11:00:00.000Z"
+      },
+      {
+        "url": "https://querying.ai/ja/agent-search",
+        "score": 0.6634,
+        "title": "AI エージェントのためのウェブ検索 API",
+        "siteName": "querying.ai"
+      },
+      "… 1 more item(s) truncated"
+    ]
+  }
+}

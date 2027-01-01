@@ -21,6 +21,7 @@ AGGREGATORS = ("orthogonal", "monid")
 _KNOWN: dict[str, tuple[str, str, str]] = {
     "everyinfra": ("cash", "unknown", "api"),
     "orbisearch": ("credits", "manual", "api"),
+    "queryingai": ("credits", "unknown", "api"),
     "bloomberry": ("monthly_quota", "quota_reset", "api"),
     "theirstack": ("credits", "manual", "api"),
     "jobspipe": ("monthly_quota", "quota_reset", "api"),

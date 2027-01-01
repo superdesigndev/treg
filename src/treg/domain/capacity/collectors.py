@@ -1277,6 +1277,22 @@ async def _unlimitedscrapers(c, key):
     return {"value": _balance(body.get("balance_usd"), "Unlimited Scrapers"), "unit": "USD",
             "note": "prepaid wallet"}
 
+
+async def _queryingai(c, key):
+    d = await _get(c, "https://api.querying.ai/v1/credits", headers={"Authorization": f"Bearer {key}"})
+    if d.get("success") is not True or "postpaid" not in d:
+        raise ValueError("Querying.ai returned no credit terms")
+    plan = d["postpaid"]
+    if plan is not None:
+        if not isinstance(plan, dict) or "monthlyLimit" not in plan:
+            raise ValueError("Querying.ai returned no monthly limit")
+        if plan["monthlyLimit"] is None:
+            return {"value": None, "unit": "credits", "informational": True,
+                    "note": "Uncapped monthly usage"}
+    return {"value": _balance(d.get("remaining"), "Querying.ai"), "unit": "credits",
+            "note": "Remaining monthly allowance" if plan is not None else "Available credits"}
+
+
 async def _cloro(c, key):
     # GET /v1/credits charges 0 credits (cloro.com/docs/api-reference/endpoint/get-credits).
     d = await _get(c, "https://api.cloro.dev/v1/credits", headers={"Authorization": f"Bearer {key}"})
@@ -1319,6 +1335,7 @@ BALANCE_ROUTES = {
     "anyapi": _anyapi,
     "unlimitedscrapers": _unlimitedscrapers,
     "cloro": _cloro,
+    "queryingai": _queryingai,
     "openrouter": _openrouter,
     "crawl4ai": _crawl4ai,
     "piapi": _piapi,

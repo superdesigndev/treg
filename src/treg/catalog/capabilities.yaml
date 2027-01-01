@@ -946,6 +946,8 @@ capabilities:
   zhihu.video.feed: "List the recommended video feed"
 
   # --- Meta -------------------------------------------------------------------------------------
+  account.coverage.countries: "List the countries a provider can run a request from"
+  account.coverage.regions: "List the sub-national regions a provider can target"
   account.usage: "Check your usage, quota & balance"
   account.jobs.get: "Get one background job's details"
 
@@ -957,6 +959,7 @@ capabilities:
   ai-search.chatgpt.scrape: "Scrape a live ChatGPT answer page for a keyword"
   ai-search.claude.answer: "Get a Claude answer"
   ai-search.doubao.answer: "Get a Doubao answer"
+  ai-search.copilot.scrape: "Scrape a live Microsoft Copilot answer page for a keyword"
   ai-search.gemini.answer: "Get a Gemini answer"
   ai-search.gemini.scrape: "Scrape a live Gemini answer page for a keyword"
   ai-search.keywords.volume: "Get AI-tool search volume for keywords"
@@ -988,6 +991,7 @@ capabilities:
   bing.keywords.performance: "Get keyword ad performance stats"
   bing.keywords.volume: "Get keyword search volume & CPC"
   bing.keywords.volume_history: "Get historical keyword search volume"
+  bing.serp.ai_mode: "Get Bing AI Mode results for a keyword"
   bing.serp.images: "Get image search results for a keyword"
   bing.serp.news: "Get news results for a keyword"
   bing.serp.organic: "Get organic search results for a keyword"
@@ -1426,6 +1430,10 @@ capability_titles:
 
 # Whether a capability's tools find or describe a specific person's contact or work identity.
 capability_people_data:
+  google.serp.maps: true
+  ai-search.chatgpt.scrape: false
+  ai-search.perplexity.answer: false
+  ai-search.gemini.scrape: false
   people.enrich: true
   people.search: true
   people.email.find: true

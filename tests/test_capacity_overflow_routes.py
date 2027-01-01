@@ -372,6 +372,8 @@ def test_account_answers_the_shared_rows_already_read():
     its words, and ContactOut's two 429s are told apart by their wait header alone."""
     for provider, out in (("fishaudio", b'{"message":"Insufficient API credit for this model"}'),
                           ("fishaudio", b""),
+                          ("queryingai", b'{"error":{"code":"INSUFFICIENT_CREDITS"}}'),
+                          ("queryingai", b'{"tag":"INSUFFICIENT_CREDITS"}'),
                           ("tikhub", b'{"detail":{"code":402,"message":"Insufficient balance, this endpoint '
                                      b'requires payment"}}'),
                           ("exa", b'{"error":"You have exceeded your credits limit.","tag":"NO_MORE_CREDITS"}')):
@@ -487,6 +489,7 @@ def test_an_unrecorded_vendor_phrase_is_a_tripwire_never_a_mark():
 # gap, not a claim the vendor never runs dry: their 4xx trips `unrecorded` instead.
 _UNRECORDED_SIGNATURE = {
     "computesdk",  # prepaid credit remains; its insufficient_credits answer is not yet observed
+    "queryingai",  # The documented 402 uses the shared balance rule. No account was drained.
     "tastelabs",  # plan credits remain; its documented 402 INSUFFICIENT_CREDITS is not yet observed
     "virloai",  # prepaid credits remain; its documented 402 insufficient_credits is not yet observed
     "typesafe",  # prepaid USD remains; its out-of-funds answer is undocumented and unobserved

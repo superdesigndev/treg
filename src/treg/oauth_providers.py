@@ -3655,9 +3655,9 @@ QUERYINGAI = OAuthProvider(
         "Create an API key and copy it — the full key is shown only once.",
     ),
     setup_note=(
-        "Calls spend credits from your querying.ai balance (0.3-1.25 credits across listed "
-        "endpoints; failed tasks cost 0). Perplexity and Microsoft Copilot require the Pro plan "
-        "or higher. Connecting spends nothing — the probe is GET /v1/credits."
+        "Connecting is free. Web search costs 0.5 credits for standard or 2 credits for pro. "
+        "Extraction costs 0.3 credits per successful or timed-out URL. Other searches vary by "
+        "tool and options. Perplexity and Microsoft Copilot require the Pro plan or higher."
     ),
     auth_uri="", token_uri="",
     scopes={},
@@ -3665,8 +3665,8 @@ QUERYINGAI = OAuthProvider(
     category="SEO",
     summary=(
         "Ask ChatGPT, Perplexity, Gemini, Google AI Overviews, Google AI Mode, Bing AI Mode "
-        "and Microsoft Copilot from supported countries, plus Google SERP, Google News, Google "
-        "Places, web search and page extraction."
+        "and Microsoft Copilot questions from supported countries. Search the web, Google, "
+        "Google News and Google Maps, or extract content from web pages."
     ),
     base_url="https://api.querying.ai",
     docs_url="https://docs.querying.ai",
