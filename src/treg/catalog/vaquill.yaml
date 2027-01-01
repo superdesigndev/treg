@@ -302,7 +302,7 @@ endpoints:
         citations: {type: array, items: {type: string}, required: true, minItems: 1, maxItems: 100, note: "1 to 100 reporter citations, answered in order", example: ["384 U.S. 436"]}
     test_request:
       body: {citations: ["384 U.S. 436"]}
-    price: {value: '1', currency: credit, per: 1, unit: item, note: "charged for each distinct citation, found or not"}
+    price: {value: '1', currency: credit, per: 1, unit: item, display: {unit: citation}, note: "1 credit per distinct citation, including citations with no match"}
     reserve: {entities: {from: body.citations, max: 100, required: true}}
     bill: {miss: charged}
     miss: {when: {path: response.resolved, op: equals, value: 0}}
