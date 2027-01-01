@@ -280,3 +280,41 @@ func TestConfigSavesTheSpendingThresholdAndTheTelemetryAnswer(t *testing.T) {
 		t.Error("turning telemetry off kept the installation id")
 	}
 }
+
+func TestUnknownCommandWithHelpExitsTwoAndSuppressesHelp(t *testing.T) {
+	for _, c := range []struct {
+		argv     []string
+		wantCode int
+		wantErr  string
+	}{
+		{[]string{"nosuchcmd", "--help"}, usageError, `unknown command "nosuchcmd" for "treg"`},
+		{[]string{"nosuchcmd", "-h"}, usageError, `unknown command "nosuchcmd" for "treg"`},
+		{[]string{"org", "nosuchcmd", "--help"}, usageError, `unknown command "nosuchcmd" for "treg org"`},
+		{[]string{"--help"}, 0, ""},
+		{[]string{"org", "--help"}, 0, ""},
+		{[]string{"org", "ls", "--help"}, 0, ""},
+	} {
+		var stderr bytes.Buffer
+		flush := startFlush
+		startFlush = func(string, http.RoundTripper) {}
+		t.Cleanup(func() { startFlush = flush })
+		dir := t.TempDir()
+		t.Setenv("HOME", dir)
+		t.Setenv("USERPROFILE", dir)
+		t.Setenv("TREG_CONFIG", filepath.Join(dir, "config.json"))
+		t.Setenv("TREG_URL", "http://127.0.0.1:9")
+		t.Setenv("TREG_TELEMETRY", "")
+		t.Setenv("DO_NOT_TRACK", "1")
+		t.Setenv("TREG_NO_AUTO_UPDATE", "1")
+		code := Main(c.argv, &stderr)
+		if code != c.wantCode {
+			t.Errorf("%v exited %d, want %d", c.argv, code, c.wantCode)
+		}
+		if c.wantErr != "" && !strings.Contains(stderr.String(), c.wantErr) {
+			t.Errorf("%v stderr = %q, want containing %q", c.argv, stderr.String(), c.wantErr)
+		}
+		if c.wantErr == "" && c.wantCode == 0 && strings.Contains(stderr.String(), "unknown command") {
+			t.Errorf("%v stderr = %q, should not contain unknown command error", c.argv, stderr.String())
+		}
+	}
+}

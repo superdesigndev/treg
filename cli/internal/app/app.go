@@ -59,6 +59,9 @@ func Main(argv []string, stderr io.Writer) int {
 	root.SetArgs(argv)
 	root.SetErr(stderr)
 	ran, err := root.ExecuteC()
+	if err == nil {
+		err = unknownHelpCommand(argv, root)
+	}
 	code := status(err, ran, json, stderr)
 	if !background {
 		record(env, ran, err, code, time.Since(started))
@@ -208,6 +211,45 @@ func popJSON(argv []string) (bool, []string) {
 		}
 	}
 	return false, argv
+}
+
+// unknownHelpCommand returns an error when argv requested help for an unknown command. Cobra's
+// custom help function swallows the "unknown command" error when --help is present, showing help
+// for the nearest parent instead. This function detects that case so the caller can exit 2.
+func unknownHelpCommand(argv []string, root *cobra.Command) error {
+	if !containsHelp(argv) {
+		return nil
+	}
+	found, remaining, _ := root.Find(stripFlags(argv))
+	if len(remaining) == 0 || !found.HasSubCommands() {
+		return nil
+	}
+	return fmt.Errorf(`unknown command "%s" for "%s"`, remaining[0], found.CommandPath())
+}
+
+func containsHelp(argv []string) bool {
+	for _, arg := range argv {
+		if arg == "--" {
+			return false
+		}
+		if arg == "--help" || arg == "-h" {
+			return true
+		}
+	}
+	return false
+}
+
+func stripFlags(argv []string) []string {
+	var out []string
+	for _, arg := range argv {
+		if arg == "--" {
+			break
+		}
+		if !strings.HasPrefix(arg, "-") {
+			out = append(out, arg)
+		}
+	}
+	return out
 }
 
 // popOrg removes the global --org <slug> (or --org=<slug>).
