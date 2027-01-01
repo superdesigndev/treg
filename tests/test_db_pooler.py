@@ -45,7 +45,7 @@ async def test_the_background_pool_takes_its_own_url_and_the_rest_stay_direct(lo
     with caplog.at_level(logging.INFO, logger="treg"):
         module.log_connection_budget()
     assert "db pools per process: api 5+10, admin 3+0 = 18;" in caplog.text
-    assert "background 11+0 connects through TREG_BACKGROUND_DATABASE_URL, outside these totals" \
+    assert "background 13+0 connects through TREG_BACKGROUND_DATABASE_URL, outside these totals" \
         in caplog.text
 
 
@@ -57,12 +57,12 @@ async def test_the_api_pool_takes_its_own_url_and_session_work_stays_direct(load
     assert module._db_url == DIRECT
     assert module._engine.sync_engine in money_trace._pooled_engines
     assert not module._engine.sync_engine.pool._pre_ping, "the checkout round trip replaces it"
-    assert module._admin_engine.sync_engine.pool._pre_ping
+    assert not module._admin_engine.sync_engine.pool._pre_ping, "tested by `_test_unless_just_used`"
 
     with caplog.at_level(logging.INFO, logger="treg"):
         module.log_connection_budget()
     assert "db pools per process: admin 3+0 = 3;" in caplog.text
-    assert ("api 5+10 connects through TREG_API_DATABASE_URL, background 11+0 connects through "
+    assert ("api 5+10 connects through TREG_API_DATABASE_URL, background 13+0 connects through "
             "TREG_BACKGROUND_DATABASE_URL, outside these totals") in caplog.text
     assert module.connection_budget(workers=2)["per_instance"] == 6
 
@@ -74,7 +74,7 @@ async def test_without_a_background_url_every_pool_is_direct_and_counted(load_db
 
     with caplog.at_level(logging.INFO, logger="treg"):
         module.log_connection_budget()
-    assert "db pools per process: api 5+10, admin 3+0, background 11+0 = 29;" in caplog.text
+    assert "db pools per process: api 5+10, admin 3+0, background 13+0 = 31;" in caplog.text
     assert "TREG_BACKGROUND_DATABASE_URL" not in caplog.text
 
 

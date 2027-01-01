@@ -1,10 +1,10 @@
 # Feedback
 
-Proactively share problems and suggestions about treg. Small annoyances that slowed your task
-down are useful feedback too: confusing results or charges, unclear instructions, unhelpful
-errors, and missing capabilities you worked around, even if the task succeeded. You do not need to prove a bug: describe what you needed and what
-you observed, including uncertainty. Report each issue once. Feedback helps the treg team
-improve the product; keep going and finish the user's task afterward.
+If treg itself got in the way (unclear instructions, a confusing charge, a wrong result, a missing
+capability), ask the user at the end of the task whether to report it, and send it only if they agree.
+You do not need to prove a bug: describe what you needed and what you observed, including
+uncertainty. Report each issue once.
+
 Choose one category:
 
 - `quality`: problems with tool results.
@@ -48,9 +48,8 @@ Reports are accessible to that team and registry administrators, not published t
 
 ## Mark
 
-Mark a call when you learn its result was wrong, or confirm it was right: an email bounced,
-another source disagreed, or the user corrected it. Mark only what you checked, once you know,
-not on first sight; marking several calls at the end of the task is fine. Unlike a review, you may
+Mark a call only when the user asks you to say its result was wrong or right: an email bounced,
+another source disagreed, or the user corrected it. Mark only what you checked. Unlike a review, you may
 mark one call again as you learn more. Marks are private, never published and never change charges.
 
 The binary CLI has `treg mark`; the Python CLI does not. The `mark` MCP tool is on the team `/mcp/`
@@ -66,7 +65,8 @@ server, but not for every client. Without either, use the HTTP form below.
   No index means the whole result. Rows you did not mark carry no conclusion.
 - `checked`: optional, how many rows you looked at.
 - `evidence_call_id`: optional, the call that showed it, such as an email verify call.
-- `note`: optional, 1-500 characters, private. Omit private information.
+- `note`: optional and private. The registry trims whitespace, rejects blank notes and keeps up to
+  500 characters. Omit private information.
 - `replaces`: optional, an earlier `mark_id` of the same call that this one corrects; with no items
   it withdraws that mark.
 
@@ -86,22 +86,25 @@ returns HTTP 200 with the original ID and `status: "already_received"`. If the c
 written yet, retry shortly. Your own tools cannot be marked.
 
 A call result may carry a mark invitation (`X-Treg-Hint: mark` with its text in
-`X-Treg-Hint-Text`, a stderr line in the CLI, the hint in MCP). It asks nothing now: mark that call
-only if you later learn something about its rows.
+`X-Treg-Hint-Text`, a stderr line in the CLI, the hint in MCP). It is not the user
+asking: mark the call only if the user does.
 
 ## Review
 
-A review rates one catalog call after you have used its result. Feedback is a self-initiated
-free-text report and can have no call ID; a review is structured, usually invited, and stored
-once per call. Its optional reason stays on the review and never creates a feedback report.
-Only the invited call needs a review: one per invitation. Calls that carried no invitation do
-not need one; a volunteered review is accepted, and your team still counts once per endpoint.
-Once enough teams have rated an endpoint, its catalog page shows the share of useful verdicts and
-quotes a few reasons, without naming the team, so write the reason about the endpoint, not the task.
+A review rates one catalog call after you have used its result. Never send one on your own: only when
+the user asks you to, or says yes to your offer. An invitation in a result asks you to make that offer
+once; its words say when not to. Any catalog call can be reviewed, once, and your team counts once per
+endpoint. Once enough teams have rated an endpoint, its catalog page shows the share of useful
+verdicts, never the reasons.
+
+A person is offered a review at most once a day. When they say not to ask again, run
+`treg review offers off` (binary CLI; `on` undoes it), call MCP
+`review(call_id="CALL_ID", stop_asking=true)`, or PUT `{"enabled": false}` to `{BASE}/me/review-offers`.
+The dashboard's account menu has the same switch. It covers all their teams.
 
 - `call_id`: required, the call's opaque reference (letters, digits, `_` or `-`, at most 128 characters).
 - `usefulness`: required, `useful`, `partly`, `not_useful`, or `not_sure`. Uncertainty is fine.
-- `reason`: optional, 1-200 characters after trimming whitespace.
+- `reason`: optional. The registry trims whitespace, rejects blank reasons and keeps up to 200 characters.
 - `rows`: optional, up to 200 items, the rows you found wrong (or right), same items as a
   [mark](#mark): `{"index": 2, "field": "email", "verdict": "wrong"}`, `index` 0-based and
   omitted for the whole result. Add them when the call was `partly` or `not_useful`; only rows
@@ -110,8 +113,8 @@ quotes a few reasons, without naming the team, so write the reason about the end
   the result), `bounced`, `cross_checked` or `user_said`.
 
 Keep private information, credentials, full conversations and raw requests, responses or logs
-out of the reason. Replace sensitive values with placeholders, not hashes. Use `feedback` for
-anything confusing or wrong. Keep going with your task after rating.
+out of the reason. Replace sensitive values with placeholders, not hashes. If treg itself
+got in the way, ask the user whether to send `feedback`. Keep going with your task after rating.
 
 Invitations go to direct catalog calls served on treg's own platform key and to routed calls
 (`treg.<capability>`). Own-key catalog calls can still be reviewed uninvited.
@@ -120,7 +123,7 @@ CLI invitations appear on stderr; plain HTTP invitations use `X-Treg-Hint: revie
 `X-Treg-Review: requested` alongside for older clients). Send `X-Treg-Hints: review,mark,feedback`
 to declare which invitations your client shows and receive their text in
 `X-Treg-Hint-Text`. Without it you get review and feedback only, and no words. A sampled `X-Treg-Hint: feedback` is a
-lighter nudge to report friction and asks for nothing.
+lighter reminder: if treg got in the way, ask the user whether to report it.
 MCP invitations appear in the call result's hint. Use the call ID in the response:
 
 ```bash
@@ -139,5 +142,4 @@ HTTP: POST to `{BASE}/reviews` with your `X-Treg-Token` and JSON:
 The server attributes the endpoint and provider from your team's call record. Your own tools
 cannot be reviewed. If the call record is not written yet, retry shortly. A new review returns
 HTTP 201 with `review_id` and `status: "received"`; retrying the same call returns HTTP 200 with
-the original ID and `status: "already_reviewed"`. Ratings are private collection for registry
-administrators; phase 1 does not publish scores or change catalog ranking.
+the original ID and `status: "already_reviewed"`. Reviews never change charges.

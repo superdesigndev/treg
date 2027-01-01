@@ -17,19 +17,19 @@ settings and wait for sign-in.
 | `catalog_get` | Read a tool's inputs, pricing, call template, and alternatives with measured reliability and speed. |
 | `call` | Run a catalog tool by endpoint ID or one of the team's own tools by `<tool-name>/<path>`. |
 | `call_media` | Send `body` for raw `audio/*` responses only. Use `call` for JSON, including audio URLs and base64 audio. |
-| `task_status` | Poll an async task once by its submission's call ID. |
+| `task_status` | Check or wait for an async task by its submission's call ID. |
 | `call_result` | List recent calls or read a stored response by call ID. |
 | `resources_list` | List durable provider resources the team created on treg's credentials, such as voices. |
 | `balance` | Check the team's prepaid balance and holds. |
 | `my_tools` | List the tools and connections the team registered. |
-| `catalog_request` | Request a capability if the catalog has no match. |
+| `catalog_request` | Request a capability the catalog lacks, **once the user agrees**. |
 | `feedback` | Send a problem report or suggestion to treg **only when the user asks**. |
 
 ## Flow
 
 1. Search with `catalog_search` using the task in plain words. A `strong` verdict means the tools
-   fit, and `closest` means check their inputs before choosing. If nothing fits, file a one-line
-   `catalog_request`, check any `matches` in its reply, and tell the human.
+   fit, and `closest` means check their inputs before choosing. If nothing fits, tell the human and
+   offer to file a one-line `catalog_request`; check any `matches` in its reply.
 2. Prefer a routed `treg.<capability>` endpoint when it fits. Examples include `treg.web.search`,
    `treg.web.extract`, `treg.google.serp.maps`, `treg.people.email.find`, and
    `treg.people.email.verify`. treg selects a provider and can fall back when it fails or misses.
@@ -46,8 +46,13 @@ settings and wait for sign-in.
 
 Use the fixed price from `catalog_search`, the pricing details from `catalog_get`, or a spend cap
 to estimate the total. When present, `usd_range` spans provider quotes on a routed row, and billed
-misses can add to the total. Tell the human the price or cap before any call over $0.01 or a batch
-loop. Agree on the total before the first paid call, including any planned batch loop.
+misses can add to the total.
+
+For a single call with a clear price of $0.01 or less, call at the listed price and report what it
+cost. Before any call over $0.01 or a batch loop, tell the human the price or cap and wait for a yes.
+For a generation task or a batch loop, agree on the total once. If the user names another amount than
+$0.01, use theirs.
+
 For metered calls, set a positive USD ceiling with `max_cost_usd` on `call`, or use
 `X-Treg-Route-Max-Cost` in `headers`, including on `call_media`. treg refuses reservations above
 that ceiling. Track `cost_usd` across calls and get agreement before exceeding the task budget.
@@ -55,8 +60,9 @@ that ceiling. Track `cost_usd` across calls and get agreement before exceeding t
 ## Recover a response
 
 Pending -> `task_status`. Lost, truncated or omitted -> `call_result`.
-Follow the `async_task.hint` from `call` or `call_media`. For a catalog poll, wait the indicated
-interval and pass the submission's `call_id` to `task_status`. If it returns `fetch_call`,
+Follow the `async_task.hint` from `call` or `call_media`. Pass the submission's `call_id` to
+`task_status`. Without local sleep, add `wait_seconds=25` to wait on the server. Only free
+polls on treg's key repeat. Each check counts toward daily call limits. If it returns `fetch_call`,
 pass the decoded JSON as arguments to `call`. Follow the recovery hint for a stored answer,
 which can name a routed child. For own-key tasks, use the result URL or the original
 `poll_call`. The provider bills these checks and treg keeps no terminal snapshot.

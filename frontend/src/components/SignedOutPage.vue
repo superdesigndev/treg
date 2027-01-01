@@ -9,7 +9,7 @@ export default { components: { BrandMark }, setup: useDashboard }
     <header class="lp-nav">
       <a href="/" class="brand"><BrandMark/>treg</a>
       <nav class="lp-links">
-        <a href="/tutorial">Docs</a>
+        <a href="https://docs.treg.to">Docs</a>
         <button class="iconbtn" @click="toggleTheme" :aria-label="theme==='dark'?'Light theme':'Dark theme'">{{theme==='dark'?'◐':'◑'}}</button>
       </nav>
     </header>

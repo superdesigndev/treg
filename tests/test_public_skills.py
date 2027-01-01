@@ -1,7 +1,11 @@
 """A deployment's public skills in search, `get`, `call` and their list."""
 from __future__ import annotations
 
+import asyncio
 import json
+import logging
+import re
+from urllib.parse import quote
 
 import httpx
 import pytest
@@ -9,10 +13,16 @@ import pytest
 from test_mcp_catalog_get_analytics import _get, _tool
 from test_mcp_directory import _rpc, paired_mcp_session
 
-from treg import cli
+from sqlmodel import select
+
+from conftest import accept_with_code, verified_signup
+from treg import audit, cli
 from treg.application import public_skills
 from treg.config import get_settings
 from treg.domain.public_skills import Skill, match
+from treg.infra import judge
+from treg.infra.db import session_maker
+from treg.models import SearchLog, SearchMiss
 from treg.routers.views import catalog as catalog_views
 
 SITE = "https://skills.example/skills"
@@ -55,6 +65,18 @@ def test_the_most_specific_phrase_wins_then_the_shelf_order():
     assert match("find people", [broad, skill("other", ("find people",))]).name == "leads"
 
 
+@pytest.mark.parametrize("task,name", [
+    ("Source candidates for a design role", "recruit"),
+    ("Source some candidates", None),
+    ("Find a role", "short"),
+    ("Write a poem", None),
+])
+def test_a_task_may_lack_one_word_of_a_longer_phrase(task, name):
+    shelf = [skill(search=("source candidate role now",)), skill("short", ("find role",)), skill("two", ("write essay",))]
+    found = match(task, shelf, miss_one=True)
+    assert (found.name if found else None) == name
+
+
 async def test_cli_search_shows_one_skill_before_the_tools(clients, recruit):
     params = {"q": "find candidates work email", "engine": "agent"}
     body = (await clients.get("/catalog/search", params=params, headers=CLI)).json()
@@ -74,6 +96,181 @@ async def test_cli_search_shows_one_skill_before_the_tools(clients, recruit):
 ])
 async def test_other_searches_carry_no_skill(clients, recruit, params):
     assert "skill" not in (await clients.get("/catalog/search", params=params)).json()
+
+
+TASK = "Work out why buyers of a rival's kettle send it back"
+
+
+@pytest.fixture
+def jev(monkeypatch, connections_held_here):
+    """The judge, answering `jev.fits` (a skill it leaves out scores 0) or, when None, an error."""
+    class Jev:
+        fits, states, held = {}, [], []
+
+    async def ask(state, questions, **_):
+        Jev.states.append(state)
+        Jev.held.append(connections_held_here())
+        if Jev.fits is None:
+            return judge.Reply(answers=None, ms=1, error="http_500")
+        return judge.Reply(answers={name: {"noul": Jev.fits.get(name, 0.0)} for name in questions}, ms=1)
+    Jev.states, Jev.held = [], []
+    monkeypatch.setattr(get_settings(), "typesafe_api_key", "test-key")
+    monkeypatch.setattr(get_settings(), "search_experiment", "off")
+    monkeypatch.setattr(judge, "ask", ask)
+    return Jev
+
+
+@pytest.fixture
+def picked_by_task(monkeypatch):
+    monkeypatch.setattr(get_settings(), "output_experiments", json.dumps(
+        {"skill_pick": {"arms": {"phrases": 0, "task": 100}, "salt": "pick-test"}}))
+
+
+@pytest.fixture(params=["mcp", "cli"])
+def search(request, clients):
+    async def by_mcp(query, task, **options):
+        async with paired_mcp_session() as client:
+            return (await _tool(client, "/mcp/", clients.headers["X-Treg-Token"], "catalog_search",
+                                {"query": query, "task": task} | options))[1]
+
+    async def by_cli(query, task, **options):
+        answer = await clients.get("/catalog/search", params={"q": query, "engine": "agent"} | options,
+                                   headers=CLI | VIEW | {"X-Treg-Task": quote(task)})
+        assert "no-store" in answer.headers["cache-control"]
+        before, _, results = answer.json()["text"].partition("results")
+        named = re.search(r"treg catalog get (\w+)", before)
+        return {"skill": {"id": named[1]} if named else None, "results": results}
+    return by_mcp if request.param == "mcp" else by_cli
+
+
+async def test_a_task_lets_the_judge_pick_the_skill(recruit, jev, picked_by_task, search, posthog_events):
+    jev.fits = {"reviews": 0.9, "recruit": 0.75}
+    found = await search("find candidates", TASK)
+    assert found["skill"]["id"] == "reviews" and found["results"]
+    (state,) = jev.states
+    assert state["task"] == TASK and set(state["skills"]) == {"recruit", "reviews"}
+    assert jev.held == [0]
+    (event,) = await posthog_events("catalog_search_called")
+    assert (event["properties"]["skill_shown"], event["properties"]["skill_by"]) == ("reviews", "judge")
+
+
+@pytest.mark.parametrize("fits,judged", [({"reviews": 0.9}, ("reviews", 0.9)), ({"reviews": 0.2}, ("reviews", 0.2)),
+                                         (None, (None, None))])
+@pytest.mark.parametrize("query,shown", [("find candidates", "recruit"), ("find work email", None)])
+async def test_outside_the_task_arm_the_judge_is_recorded_and_changes_no_answer(
+    recruit, jev, search, posthog_events, query, shown, fits, judged,
+):
+    jev.fits = fits
+    found = await search(query, TASK)
+    assert (found.get("skill") or {}).get("id") == shown and found["results"]
+    (event,) = await posthog_events("catalog_search_called")
+    props = event["properties"]
+    assert (props["skill_matched"], props["skill_shown"], props["skill_by"], props["task_given"]) == \
+        (shown, shown, "query", True)
+    assert (props["skill_judged"], props["skill_fit"]) == judged
+
+
+async def test_the_hidden_arm_leaves_out_the_skill_the_judge_picked(clients, recruit, jev, posthog_events, monkeypatch):
+    monkeypatch.setattr(get_settings(), "output_experiments", json.dumps(
+        {"public_skill": {"arms": {"control": 0, "hidden": 100}, "salt": "skill-test"},
+         "skill_pick": {"arms": {"phrases": 0, "task": 100}, "salt": "pick-test"}}))
+    jev.fits = {"reviews": 0.9}
+    async with paired_mcp_session() as client:
+        _, found = await _tool(client, "/mcp/", clients.headers["X-Treg-Token"], "catalog_search",
+                               {"query": "find candidates", "task": TASK})
+    page = (await clients.get("/catalog/search", params={"q": "find candidates", "engine": "agent"},
+                              headers=CLI | VIEW | {"X-Treg-Task": quote(TASK)})).json()
+    assert not found.get("skill") and found["results"]
+    assert "treg catalog get reviews" not in page["text"]
+    events = await posthog_events("catalog_search_called")
+    assert [[e["properties"][k] for k in ("source", "skill_matched", "skill_shown", "skill_by")] for e in events] == \
+        [[s, "reviews", None, "judge"] for s in ("mcp", "cli")]
+
+
+async def test_no_skill_when_the_judge_finds_none_fits(recruit, jev, picked_by_task, search):
+    jev.fits = {"recruit": 0.65}
+    found = await search("find candidates", "Find candidates")
+    assert not found.get("skill") and found["results"]
+
+
+@pytest.mark.parametrize("fits", [{"recruit": 0.9}, None])
+@pytest.mark.parametrize("arm", ["phrases", "task"])
+async def test_a_skill_kept_out_of_search_is_never_named_and_still_read(clients, jev, search, monkeypatch, arm, fits):
+    monkeypatch.setattr(get_settings(), "output_experiments", json.dumps(
+        {"skill_pick": {"arms": {"phrases": 0, "task": 0} | {arm: 100}, "salt": "pick-test"}}))
+    public_skills.reset(skill(searchable=False), skill("reviews", ("customer complain",)))
+    try:
+        jev.fits = fits
+        found = await search("find candidates", "Find candidates for this job post")
+        assert not found.get("skill") and found["results"]
+        assert all("recruit" not in state["skills"] for state in jev.states)
+        assert (await clients.get("/catalog/endpoints/recruit")).json()["skill"]["text"] == TEXT
+        assert "recruit" in [s["id"] for s in (await clients.get("/catalog/skills")).json()["skills"]]
+    finally:
+        public_skills.reset()
+
+
+@pytest.mark.parametrize("trouble", ["error", "no key", "slow", "over the cap", "bad answer"])
+async def test_without_the_judge_the_words_of_the_task_pick(recruit, jev, picked_by_task, search, trouble, monkeypatch):
+    async def slow(*_, **__):
+        await asyncio.sleep(30)
+
+    async def bad(*_, **__):
+        return judge.Reply(answers={}, ms=1)
+    settings = get_settings()
+    jev.fits = None if trouble == "error" else {"recruit": 0.9}
+    if trouble == "no key":
+        monkeypatch.setattr(settings, "typesafe_api_key", "")
+    elif trouble == "slow":
+        monkeypatch.setattr(settings, "typesafe_timeout_s", 0.05)
+        monkeypatch.setattr(judge, "ask", slow)
+    elif trouble == "over the cap":
+        monkeypatch.setattr(settings, "search_judge_max_per_caller_hour", 0)
+    elif trouble == "bad answer":
+        monkeypatch.setattr(judge, "ask", bad)
+    async with asyncio.timeout(10):
+        found = await search("find candidates", "Learn what customers complain about")
+    assert found["skill"]["id"] == "reviews" and found["results"]
+    assert len(jev.states) == (trouble == "error")
+
+
+async def test_a_filtered_search_never_sends_the_task(recruit, jev, picked_by_task, search):
+    jev.fits = {"reviews": 0.9}
+    assert not (await search("find candidates", TASK, sort="newest")).get("skill")
+    assert jev.states == []
+
+
+@pytest.mark.parametrize("fits", [{"reviews": 0.9}, None])
+async def test_the_task_is_kept_only_on_the_search_record(recruit, jev, search, posthog_events, caplog, monkeypatch, fits):
+    async def answers(*_, **__):
+        return judge.Judgement(probs=None, ms=1, error="timeout")
+    monkeypatch.setattr(get_settings(), "search_experiment", "v2")
+    monkeypatch.setattr(judge, "judge", answers)
+    jev.fits = fits
+    long_task = TASK + " and" * 200
+    with caplog.at_level(logging.DEBUG):
+        await search("zzqx vvqwk", long_task)
+        await audit.drain()
+        events = [event for name in ("catalog_search_called", "$exception") for event in await posthog_events(name)]
+    async with session_maker() as db:
+        (row,) = (await db.execute(select(SearchLog))).scalars()
+        misses = [miss.model_dump() for miss in (await db.execute(select(SearchMiss))).scalars()]
+    assert row.task == long_task[:500]
+    assert jev.states and events and misses
+    lines = [record.getMessage() for record in caplog.records if record.name != "aiosqlite"]  # the test's own driver
+    kept = " ".join(map(str, [row.model_dump(exclude={"task"}), *misses, *events, *lines]))
+    assert "zzqx" in kept and "kettle" not in kept
+
+
+async def test_a_search_without_a_task_records_none(clients, recruit, jev, monkeypatch):
+    async def answers(*_, **__):
+        return judge.Judgement(probs=None, ms=1, error="timeout")
+    monkeypatch.setattr(get_settings(), "search_experiment", "v2")
+    monkeypatch.setattr(judge, "judge", answers)
+    await clients.get("/catalog/search", params={"q": "zzqx vvqwk", "engine": "agent"}, headers=CLI)
+    await audit.drain()
+    async with session_maker() as db:
+        assert (await db.execute(select(SearchLog.task))).scalars().all() == [None]
 
 
 async def test_get_reads_the_skill_as_written(clients, recruit, posthog_events):
@@ -123,22 +320,78 @@ async def test_the_hidden_arm_leaves_the_skill_out_and_still_records_the_match(
              e["properties"]["skill_shown"]) for e in events] == [(s, arm, "recruit", shown) for s in ("mcp", "cli")]
 
 
+async def _set_public_skills(client, on, headers=None):
+    (team,) = (await client.get("/orgs", headers=headers or {})).json()
+    return await client.patch(f"/orgs/{team['org_id']}/settings", json={"public_skills": on}, headers=headers or {})
+
+
+async def test_a_team_that_turned_skills_off_is_named_none_and_reads_none(clients, recruit, monkeypatch):
+    monkeypatch.setattr(get_settings(), "public_skills_url", f"{SITE}/index.json")
+    token, params = clients.headers["X-Treg-Token"], {"q": "find candidates work email", "engine": "agent"}
+
+    async def seen():
+        async with paired_mcp_session() as client:
+            _, found = await _tool(client, "/mcp/", token, "catalog_search", {"query": params["q"]})
+            _, got = await _get(client, token, "recruit")
+        page = (await clients.get("/catalog/search", params=params, headers=CLI)).json()
+        read = await clients.get("/catalog/endpoints/recruit", headers=CLI)
+        assert found["results"] and page["results"]
+        return bool(found.get("skill")), bool(got.get("skill")), "skill" in page, read.status_code, got, read
+
+    assert (await seen())[:4] == (True, True, True, 200)
+    assert (await _set_public_skills(clients, False)).json()["public_skills"] is False
+    *off, got, read = await seen()
+    assert off == [False, False, False, 403]
+    assert got["error"] == "public_skills_off" and "admin turned public skills off" in got["detail"]
+    assert read.json()["detail"]["skill"] == "recruit"
+
+    other = {"X-Treg-Token": (await verified_signup(clients, json={"email": "other-team@example.com"})).json()["token"]}
+    answer = await clients.get("/catalog/endpoints/recruit", headers=CLI | other)
+    assert answer.status_code == 200 and "no-store" in answer.headers["cache-control"]
+
+    assert (await _set_public_skills(clients, True)).json()["public_skills"] is True
+    assert (await seen())[:4] == (True, True, True, 200)
+
+
+async def test_a_team_that_turned_skills_off_sends_no_task_to_the_judge(clients, recruit, jev, picked_by_task, search):
+    jev.fits = {"recruit": 0.9}
+    await _set_public_skills(clients, False)
+    assert not (await search("kettle returns", TASK)).get("skill")
+    assert jev.states == []
+
+
+async def test_only_an_admin_turns_public_skills_off(clients, recruit):
+    (team,) = (await clients.get("/orgs")).json()
+    who = {"email": "skills-member@example.com"}
+    invite = (await clients.post(f"/orgs/{team['org_id']}/invites", json=who | {"role": "member"})).json()
+    joined = (await accept_with_code(clients, json=who | {"code": invite["code"]})).json()
+    member = {"X-Treg-Token": joined["token"]}
+    assert (await _set_public_skills(clients, False, member)).status_code == 403
+
+
+async def test_the_setting_is_absent_where_there_are_no_public_skills(clients):
+    (team,) = (await clients.get("/orgs")).json()
+    assert (await clients.get(f"/orgs/{team['org_id']}/settings")).json()["public_skills"] is None
+
+
 @pytest.mark.parametrize("agent", ["claude-code/2.1.335", "codex-mcp-client/0.171.0"])
 async def test_mcp_explains_skill_only_while_there_is_one(clients, recruit, agent):
-    async def said(client) -> tuple[str, str]:
+    async def said(client) -> tuple[str, str, bool]:
         async def ask(method, params=None):
             answer = await _rpc(client, method, params, clients.headers["X-Treg-Token"], {"User-Agent": agent}, path="/mcp/")
             return answer.json()["result"]
         start = await ask("initialize", {"protocolVersion": "2025-06-18", "capabilities": {},
                                          "clientInfo": {"name": "test", "version": "1"}})
-        tools = {t["name"]: t["description"] for t in (await ask("tools/list"))["tools"]}
-        return start["instructions"], tools["catalog_search"]
+        tool = next(t for t in (await ask("tools/list"))["tools"] if t["name"] == "catalog_search")
+        return start["instructions"], tool["description"], "task" in tool["inputSchema"]["properties"]
 
     rule = "If the answer has `skill`, it is written steps for a whole job"
     async with paired_mcp_session() as client:
-        assert all(rule in text for text in await said(client))
+        *texts, asks_for_task = await said(client)
+        assert all(rule in text for text in texts) and asks_for_task
         public_skills.reset()
-        assert not any("`skill`" in text for text in await said(client))
+        *texts, asks_for_task = await said(client)
+        assert not any("`skill`" in text for text in texts) and not asks_for_task
 
 
 async def test_http_call_on_a_skill_says_to_read_it(clients, recruit):
@@ -196,11 +449,14 @@ async def test_refresh_follows_the_site_and_keeps_the_last_copy_when_it_fails(mo
     names = lambda: [s.name for s in public_skills.listed()]  # noqa: E731
     async with httpx.AsyncClient(transport=httpx.MockTransport(site.answer)) as client:
         try:
-            site.rows = [site.row(), site.row("stolen", read="https://elsewhere.example/SKILL.md"), "junk", {}]
+            site.rows = [site.row(description="Use when hiring"), site.row("stolen", read="https://elsewhere.example/SKILL.md"), "junk", {}]
             await public_skills.refresh(client)
             assert names() == ["recruit"] and public_skills.named("recruit").text == TEXT
+            assert public_skills.named("recruit").description == "Use when hiring"
+            assert public_skills.named("recruit").searchable
+            site.rows = [site.row(searchable=False)]
             await public_skills.refresh(client)
-            assert len(site.reads) == 1
+            assert len(site.reads) == 1 and not public_skills.named("recruit").searchable
             site.rows = [site.row(version=2)]
             await public_skills.refresh(client)
             assert len(site.reads) == 2

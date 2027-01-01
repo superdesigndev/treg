@@ -6,8 +6,9 @@ import Money from '../components/ui/Money.vue'
 import Avatar from '../components/ui/Avatar.vue'
 import TeamShowcase from './team/TeamShowcase.vue'
 import ManagedAuth from './team/ManagedAuth.vue'
-import TeamAvatar from './team/TeamAvatar.vue'
+import TeamSettings from './team/TeamSettings.vue'
 import EnterpriseSSO from '../components/EnterpriseSSO.vue'
+import AccessDialogs from './team/AccessDialogs.vue'
 import { DataTable } from '../components/ui/table'
 import { NO_KEY } from '../state/constants.js'
 import stripeSlate from '../assets/stripe-wordmark-slate.svg'
@@ -27,7 +28,7 @@ const CREDIT_COLUMNS = [
   { key: 'note', header: 'Reason', wrap: true, width: '100%', mobile: 'wide' },
 ]
 export default {
-  components: { DataTable, InfoTip, Money, Avatar, TeamShowcase, ManagedAuth, TeamAvatar, EnterpriseSSO },
+  components: { DataTable, InfoTip, Money, Avatar, TeamShowcase, ManagedAuth, TeamSettings, EnterpriseSSO, AccessDialogs },
   data: () => ({ NO_KEY, TIPS, CREDIT_COLUMNS, stripeSlate, stripeWhite, memberSsoReady: false, capDraft: {}, spendCustom: {}, spendDraft: {}, spendToast: null, memberMenu: null, memberConfirm: null }),
   computed: {
     resetNote: () => resetNote(),
@@ -78,6 +79,7 @@ export default {
   watch: {
     activeOrgId() { this.loadMemberSso() },
     orgSequence: { flush: 'sync', handler() { this.memberMenu = null; this.memberConfirm = null } },
+    newAgent: { flush: 'post', handler(agent) { if (agent) this.$refs.agentCard?.scrollIntoView({ block: 'nearest' }) } },
     orgTab(tab) { if (tab === 'sso' && this.activeRole !== 'owner') this.loadMemberSso() },
   },
   methods: {
@@ -258,7 +260,7 @@ export default {
               <template v-if="myUsage.daily_spend_cap_micro!=null">Your spend today: <b>{{money(myUsage.spent_today_micro||0)}} of {{money(myUsage.daily_spend_cap_micro)}}</b> on treg's keys.</template>
               <template v-if="myUsage.cap>=0"> Your calls today: <b>{{myUsage.used_today}} / {{myUsage.cap}}</b>.</template>
               {{resetNote}}</p>
-            <div v-if="orgErr" class="banner">{{orgErr}}</div>
+            <div v-if="orgErr && !accessDialogOpen" class="banner">{{orgErr}}</div>
             <div v-if="billingNote && canAdmin" class="tut-notice" role="status" style="margin-bottom:12px;display:flex;justify-content:space-between;gap:12px;align-items:flex-start">
               <span>{{billingNote}}</span><button class="btn sm ico" @click="billingNote=''" aria-label="Dismiss">✕</button>
             </div>
@@ -277,9 +279,9 @@ export default {
             </div>
 
             <template v-if="canAdmin && orgTab==='members'">
-              <div v-if="agentErr" class="banner" style="margin-top:8px">{{agentErr}}</div>
+              <div v-if="agentErr && !accessDialogOpen" class="banner" style="margin-top:8px">{{agentErr}}</div>
           <!-- the token is shown ONCE: make that unmissable -->
-          <div v-if="newAgent || snipAgent" class="card" style="margin-top:16px" :style="newAgent?'border-color:var(--accent)':''">
+          <div v-if="newAgent || snipAgent" ref="agentCard" class="card" style="margin-top:16px" :style="newAgent?'border-color:var(--accent)':''">
             <div class="lbl" style="margin-top:0;display:flex;align-items:center;gap:10px">
               <template v-if="newAgent">Token for {{newAgent.name}} — copy it now</template>
               <template v-else>How to use {{snipAgent.name}}</template>
@@ -341,160 +343,89 @@ export default {
                 </div>
               </div>
               <div v-if="spendToast" class="app-toast" :class="'spend-toast-' + spendToast.kind" :role="spendToast.kind === 'bad' ? 'alert' : 'status'"><p>{{spendToast.text}}</p></div>
-              <div class="lbl" style="margin-top:14px">Members</div>
+              <AccessDialogs />
+
+              <div class="mt-head">
+                <div><h2>Members</h2><p>People sign in. Agents call with their own token, limits and activity log.</p></div>
+                <div class="mt-add">
+                  <button v-if="!isPersonal(activeOrg)" class="btn" @click="openInvite()">＋ Add member</button>
+                  <button class="btn primary" @click="openAddAgent()">＋ Add agent</button>
+                </div>
+              </div>
+              <!-- The one-time code is not kept: it shows until dismissed or the roster reloads. -->
+              <div v-if="lastInvite && !isPersonal(activeOrg)" class="mt-invite" role="status">
+                <div><b>Invite sent to {{lastInvite.email}}</b><p>They join as {{lastInvite.role}}. They can sign in and accept it without a code, or use this one-time code.</p></div>
+                <div class="mt-code"><code class="mono">{{lastInvite.code}}</code><button class="btn sm" @click="copy(lastInvite.code)">{{copied?'✓ copied':'Copy'}}</button><button class="btn sm" @click="lastInvite=null">Done</button></div>
+              </div>
+
+              <div class="mt-card">
               <table class="members-table">
-                <tr><th>Email</th><th>Role</th><th style="text-align:right"><span class="th-tip">Calls today <InfoTip title="Calls today" :text="TIPS.today + ' ' + resetNote" side="bottom" /></span></th><th><span class="th-tip">Calls / day <InfoTip title="Calls / day" :text="TIPS.calls + ' ' + resetNote" side="bottom" /></span></th><th><span class="th-tip">Spend / day <InfoTip title="Spend / day" :text="TIPS.spend + ' ' + resetNote" side="bottom"><span v-if="spendSummary.count || spendSummary.open" class="spend-sum"><b>Today</b><template v-if="spendSummary.count"><span>Spent <b>{{money(spendSummary.spent)}}</b> of up to <b>{{money(spendSummary.cap)}}</b></span><span>{{spendSummary.count}} {{spendSummary.count===1?'member or agent':'members and agents'}} with a limit<template v-if="spendSummary.open"> · {{spendSummary.open}} with no limit</template></span></template><span v-else>{{spendSummary.open}} {{spendSummary.open===1?'member or agent has':'members and agents have'}} no limit</span></span></InfoTip><button v-if="capCfg" type="button" class="th-set" @click="openMemberCap" :title="TIPS.setAll">{{memberCapLabel}}</button></span></th><th><span class="th-tip">Tools <InfoTip title="Tools" :text="TIPS.tools" side="bottom" align="right" /></span></th><th><span class="th-tip">Local run <InfoTip title="Local run" :text="TIPS.local" side="bottom" align="right" /></span></th><th></th></tr>
+                <tr><th>Member</th><th>Role</th><th class="mt-num"><span class="th-tip">Calls today <InfoTip title="Calls today" :text="TIPS.today + ' ' + resetNote" side="bottom" fixed /></span></th><th><span class="th-tip">Calls / day <InfoTip title="Calls / day" :text="TIPS.calls + ' ' + resetNote" side="bottom" fixed /></span></th><th><span class="th-tip">Spend / day <InfoTip title="Spend / day" :text="TIPS.spend + ' ' + resetNote" side="bottom" fixed><span v-if="spendSummary.count || spendSummary.open" class="spend-sum"><b>Today</b><template v-if="spendSummary.count"><span>Spent <b>{{money(spendSummary.spent)}}</b> of up to <b>{{money(spendSummary.cap)}}</b></span><span>{{spendSummary.count}} {{spendSummary.count===1?'member or agent':'members and agents'}} with a limit<template v-if="spendSummary.open"> · {{spendSummary.open}} with no limit</template></span></template><span v-else>{{spendSummary.open}} {{spendSummary.open===1?'member or agent has':'members and agents have'}} no limit</span></span></InfoTip><button v-if="capCfg" type="button" class="th-set" @click="openMemberCap" :title="TIPS.setAll">{{memberCapLabel}}</button></span></th><th><span class="th-tip">Tools <InfoTip title="Tools" :text="TIPS.tools" side="bottom" align="right" fixed /></span></th><th><span class="th-tip">Local run <InfoTip title="Local run" :text="TIPS.local" side="bottom" align="right" fixed /></span></th><th></th></tr>
                 <!-- An empty roster under its header read as "no members" until the request answered. -->
                 <tr v-if="!orgMembersLoaded"><td colspan="8" class="muted">Loading members…</td></tr>
                 <template v-for="m in rosterMembers" :key="m.key">
                 <tr v-if="m.is_observed">
-                  <td><span style="opacity:.45">↳</span> <b>{{m.client}}</b> <span class="chip" title="seen in this member\'s traffic — the runtime reports itself; attribution, not authentication">detected</span>
-                    <div class="muted" style="font-size:11px">runs as {{short(m.member)}} — inherits their full access</div></td>
-                  <td><span class="muted" style="font-size:12px">—</span></td>
-                  <td style="text-align:right" class="muted">{{m.used_today}}</td>
-                  <td colspan="4"><span class="muted" style="font-size:12px">{{m.calls_30d}} calls in 30 days · last seen {{when(m.last_seen)}}</span></td>
-                  <td style="text-align:right"><button class="btn sm" @click="promoteObserved(m)" title="mint this runtime its own token — its own cap, scope and audit trail">Scope this agent</button></td>
+                  <td><div class="mt-who"><span class="mt-sub" aria-hidden="true">↳</span><div><span class="mt-name">{{m.client}}</span> <span class="chip" title="Seen in this member's traffic. The runtime reports itself: attribution, not authentication.">detected</span>
+                    <div class="mt-by">runs as {{short(m.member)}}, with their full access</div></div></div></td>
+                  <td class="muted">—</td>
+                  <td class="mt-num">{{m.used_today}}</td>
+                  <td colspan="3" class="muted">{{m.calls_30d}} calls in 30 days · last seen {{when(m.last_seen)}}</td>
+                  <td colspan="2" class="mt-act"><button class="btn sm" @click="promoteObserved(m)" title="Give this runtime its own token, limits, tool access and activity log">Scope this agent</button></td>
                 </tr>
                 <tr v-else>
                   <td>
-                    <template v-if="m.is_agent"><span style="opacity:.45">↳</span> <b>{{m.name}}</b> <span class="chip" :title="m.email">agent</span>
-                      <div class="muted" style="font-size:11px">{{m.created_by?('owned by '+short(m.created_by)):'machine identity'}}</div></template>
-                    <span v-else style="display:inline-flex;gap:8px;align-items:center"><Avatar :src="m.avatar_url" :name="m.email" :size="22" round />{{m.email}}</span>
+                    <div v-if="m.is_agent" class="mt-who"><span class="mt-sub" aria-hidden="true">↳</span><div><span class="mt-name">{{m.name}}</span> <span class="chip" :title="m.email">agent</span>
+                      <div class="mt-by">{{m.created_by?('owned by '+short(m.created_by)):'machine identity'}}</div></div></div>
+                    <div v-else class="mt-who"><Avatar :src="m.avatar_url" :name="m.email" :size="26" round /><span class="mt-name">{{m.email}}</span></div>
                   </td>
                   <td>
-                    <select v-if="isOwner" class="msel" :value="m.role" @change="setRole(m,$event.target.value)">
+                    <select v-if="isOwner" class="mt-in" :value="m.role" :aria-label="'Role of '+(m.is_agent?m.name:m.email)" @change="setRole(m,$event.target.value)">
                       <option v-for="r in ['viewer','member','admin','owner']" :key="r" :value="r">{{r}}</option>
                     </select>
                     <span v-else class="role" :class="m.role">{{m.role}}</span>
                   </td>
-                  <td style="text-align:right" class="muted">{{m.used_today}}</td>
-                  <td><input class="msel" type="number" min="0" step="1" style="width:78px" :value="capShown(m)" placeholder="No limit" @input="capDraft = { ...capDraft, [m.user_id]: $event.target.value }" @blur="saveCallCap(m,$event.target.value)" @keyup.enter="$event.target.blur()" :aria-label="'Calls per day for '+(m.email||m.name)" title="Calls + runs per day. Empty = no limit."/></td>
+                  <td class="mt-num">{{m.used_today}}</td>
+                  <td><input class="mt-in mt-cap" type="number" min="0" step="1" :value="capShown(m)" placeholder="No limit" @input="capDraft = { ...capDraft, [m.user_id]: $event.target.value }" @blur="saveCallCap(m,$event.target.value)" @keyup.enter="$event.target.blur()" :aria-label="'Calls per day for '+(m.email||m.name)" title="Calls + runs per day. Empty = no limit."/></td>
                   <td><div class="spend-pick">
-                      <select class="msel" :value="spendMode(m)" @change="pickSpendMode(m,$event.target.value)" :aria-label="'Daily spend limit for '+(m.email||m.name)">
+                      <select class="mt-in" :value="spendMode(m)" @change="pickSpendMode(m,$event.target.value)" :aria-label="'Daily spend limit for '+(m.email||m.name)">
                         <option v-if="spendFollowsTeam(m)" value="team">{{spendDefaultLabel(m)}}</option>
                         <option value="none">No limit</option>
                         <option value="custom">Custom</option>
                       </select>
-                      <span v-if="spendMode(m)==='custom'" class="spend-amt"><span class="muted">$</span><input :ref="'spend-'+m.user_id" class="msel" type="number" min="0" step="1" placeholder="50" :value="spendShown(m)" @input="spendDraft = { ...spendDraft, [m.user_id]: $event.target.value }" @blur="saveCustomSpend(m,$event.target.value)" @keyup.enter="$event.target.blur()" :aria-label="'Custom daily spend for '+(m.email||m.name)" title="Whole dollars per day. Saves when you press Enter or click away."/></span>
+                      <span v-if="spendMode(m)==='custom'" class="spend-amt"><span class="muted">$</span><input :ref="'spend-'+m.user_id" class="mt-in" type="number" min="0" step="1" placeholder="50" :value="spendShown(m)" @input="spendDraft = { ...spendDraft, [m.user_id]: $event.target.value }" @blur="saveCustomSpend(m,$event.target.value)" @keyup.enter="$event.target.blur()" :aria-label="'Custom daily spend for '+(m.email||m.name)" title="Whole dollars per day. Saves when you press Enter or click away."/></span>
                     </div>
                     <div v-if="spendDraftOverBalance(m)" class="spend-warn-box" role="status">⚠ {{money(spendDraftOverBalance(m))}} a day {{overBalanceWords(spendDraftOverBalance(m))}}.</div>
                     <div v-if="spendUnsaved(m) || spendCustom[m.user_id]" class="spend-hint">Press Enter or click away to save</div>
-                    <div v-if="m.effective_daily_spend_cap_micro!=null" class="muted" style="font-size:11px">{{money(m.spent_today_micro||0)}} of {{money(m.effective_daily_spend_cap_micro)}} today</div></td>
+                    <div v-if="m.effective_daily_spend_cap_micro!=null" class="mt-by">{{money(m.spent_today_micro||0)}} of {{money(m.effective_daily_spend_cap_micro)}} today</div></td>
                   <td>
-                    <span v-if="m.role==='owner'" class="chip">All</span>
-                    <button v-else class="btn sm" :class="{active:editAccess===m.user_id}" @click="openAccess(m)" :title="m.tool_access===null?'Access to every tool':'Access to '+m.tool_access.length+' tool(s)'">{{m.tool_access===null?'All':m.tool_access.length+' tools'}} ▾</button>
+                    <span v-if="m.role==='owner'" class="mt-all" title="The owner always has every tool">All</span>
+                    <button v-else type="button" class="mt-tools" :data-access="m.user_id" aria-haspopup="dialog" :aria-label="'Edit tool access for '+(m.is_agent?m.name:m.email)+': '+accessSummary(m).label" @click="openAccess(m)" :title="accessSummary(m).title">{{accessSummary(m).label}}</button>
                   </td>
                   <td>
-                    <label class="tgl" :title="m.role==='owner'?'the owner always may run locally':(m.local_run_enabled?'local runs on — click to disable':'local runs off — server only')">
-                      <input type="checkbox" :checked="m.local_run_enabled" :disabled="m.role==='owner'" @change="setLocalRun(m,$event.target.checked)"/>
-                      <span>{{m.local_run_enabled?'on':'off'}}</span>
-                    </label>
+                    <input type="checkbox" role="switch" class="ta-sw" :checked="m.local_run_enabled" :disabled="m.role==='owner'" :aria-label="'Local run for '+(m.is_agent?m.name:m.email)"
+                           :title="m.role==='owner'?'The owner may always run locally':(m.local_run_enabled?'Local runs are on. Click to turn them off.':'Local runs are off: server only')" @change="setLocalRun(m,$event.target.checked)"/>
                   </td>
-                  <td style="text-align:right;white-space:nowrap">
-                    <template v-if="m.is_agent">
-                      <span class="row-actions"><button class="btn sm" @click="showAgentSetup(m)" title="how to give this agent its identity">Setup</button><button class="btn sm ico" aria-haspopup="menu" :aria-expanded="!!memberMenu && memberMenu.m.user_id===m.user_id" :aria-label="'More actions for '+m.name" @click.stop="toggleMemberMenu(m,$event)">⋮</button></span>
-                    </template>
+                  <td class="mt-act">
+                    <span v-if="m.is_agent" class="row-actions"><button class="btn sm" @click="showAgentSetup(m)" title="how to give this agent its identity">Setup</button><button class="btn sm ico" aria-haspopup="menu" :aria-expanded="!!memberMenu && memberMenu.m.user_id===m.user_id" :aria-label="'More actions for '+m.name" @click.stop="toggleMemberMenu(m,$event)">⋮</button></span>
                     <button v-else-if="m.role!=='owner'" class="btn sm" @click="askMember(m,'remove')">Remove</button>
-                  </td>
-                </tr>
-                <tr v-if="!m.is_observed && editAccess===m.user_id">
-                  <td colspan="8" style="background:color-mix(in srgb,var(--accent) 5%,transparent)">
-                    <div style="padding:6px 2px">
-                      <div class="sub" style="margin-bottom:6px">Tools &amp; skills <b>{{m.email}}</b> may use/see — uncheck to withhold. All checked = full access (and new ones apply automatically).</div>
-                      <div v-if="!accessNames.length" class="muted" style="font-size:12px">No tools registered yet.</div>
-                      <div style="display:flex;flex-wrap:wrap;gap:6px 16px">
-                        <label v-for="n in accessNames" :key="n" class="tgl" style="min-width:150px">
-                          <input type="checkbox" v-model="accessDraft[n]"/><span>{{n}}</span>
-                        </label>
-                      </div>
-                      <template v-if="projects.length">
-                        <div class="sub" style="margin:12px 0 6px">Projects <b>{{m.email}}</b> may use — all checked = every project (and new ones apply automatically). Tools with no project stay visible to everyone.</div>
-                        <div style="display:flex;flex-wrap:wrap;gap:6px 16px">
-                          <label v-for="p in projects" :key="p.id" class="tgl" style="min-width:150px">
-                            <input type="checkbox" v-model="projDraft[p.id]"/><span>{{p.name}}</span>
-                          </label>
-                        </div>
-                      </template>
-                      <p v-else class="sub" style="margin:12px 0 0;font-size:12px">Tip: create a <a href="#" @click.prevent="orgTab='projects'">project</a> to scope members to just part of the team's tools.</p>
-                      <div style="margin-top:10px;display:flex;gap:8px">
-                        <button class="btn sm primary" @click="saveAccess(m)">Save access</button>
-                        <button class="btn sm" @click="editAccess=null">Cancel</button>
-                        <button class="btn sm" @click="setAllAccess(true)">Check all</button>
-                        <button class="btn sm" @click="setAllAccess(false)">Uncheck all</button>
-                      </div>
-                    </div>
                   </td>
                 </tr>
                 </template>
               </table>
+              </div>
 
-              <div class="lbl" style="margin-top:22px;display:flex;align-items:center;gap:10px">Add to this team
-                <button v-if="!isPersonal(activeOrg)" class="btn sm" :class="{active:showInvite}" @click="showInvite=!showInvite; if(showInvite)showAddAgent=false">＋ Add member</button>
-                <button class="btn sm" :class="{active:showAddAgent}" @click="openAddAgent()">＋ Add agent</button></div>
-              <p class="sub" style="margin:-2px 0 8px;font-size:12px">A member is a person who signs in. An agent is a machine identity with its own token — capped, scoped and logged as itself. Scope either with <b>Tools</b> and <b>Projects</b> above.</p>
-              <div v-show="showAddAgent">
-          <div class="lbl" style="margin-top:18px">New agent</div>
-          <p v-if="promoteHint" class="sub" style="margin:-2px 0 6px;font-size:12px;color:var(--accent)">{{promoteHint}}</p>
-          <div class="field" style="max-width:620px">
-            <input v-model="agentName" placeholder="ci-bot" @keyup.enter="createAgent"/>
-            <select v-model="agentRole" class="msel"><option>viewer</option><option>member</option><option v-if="isOwner">admin</option></select>
-            <input :value="capField(agentCap)" @input="agentCap=capValue($event.target.value)" type="number" min="0" step="1" class="msel" style="width:96px" placeholder="No limit" aria-label="Daily call cap" title="Daily call cap; empty = no limit"/>
-            <button class="btn primary" @click="createAgent" :disabled="agentBusy||!!credentialIssue||!agentAccessMode">{{agentBusy?'…':'Create'}}</button>
-          </div>
-          <div style="max-width:620px;margin:4px 0 8px">
-            <div style="display:flex;gap:16px;align-items:center;flex-wrap:wrap">
-              <span class="sub" style="font-size:12px"><b>Tools:</b></span>
-              <label class="tgl"><input type="radio" value="all" v-model="agentAccessMode"/><span>All tools</span></label>
-              <label class="tgl"><input type="radio" value="choose" v-model="agentAccessMode"/><span>Choose tools</span></label>
-              <span v-if="!agentAccessMode" class="sub" style="font-size:11px;color:var(--accent)">Choose access before creating.</span>
-            </div>
-            <div v-if="agentAccessMode==='choose'" style="display:flex;flex-wrap:wrap;gap:6px 16px;margin-top:7px">
-              <span v-if="!accessNames.length" class="muted" style="font-size:12px">No tools registered yet; this agent will have no tool access.</span>
-              <label v-for="n in accessNames" :key="n" class="tgl" style="min-width:150px"><input type="checkbox" v-model="agentToolSel[n]"/><span>{{n}}</span></label>
-            </div>
-          </div>
-          <div v-if="projects.length" style="max-width:620px;margin:4px 0 0;display:flex;gap:6px 16px;flex-wrap:wrap;align-items:center">
-            <span class="sub" style="font-size:12px">Projects (all checked = every project):</span>
-            <label v-for="p in projects" :key="p.id" class="tgl"><input type="checkbox" v-model="agentProjSel[p.id]"/><span>{{p.name}}</span></label>
-          </div>
-          <p class="sub" style="margin:-2px 0 0;font-size:12px">An empty cap means no daily limit. An agent can never be an owner, and can never sign in; its token is the only way to act as it.</p>
-
-              </div>
-              <template v-if="!isPersonal(activeOrg)">
-              <div v-show="showInvite">
-              <div class="field" style="max-width:560px">
-                <input v-model="inviteEmail" type="email" placeholder="teammate@email.com" @keyup.enter="sendInvite"/>
-                <select v-model="inviteRole" class="msel"><option>viewer</option><option>member</option><option v-if="isOwner">admin</option></select>
-                <button class="btn primary" @click="sendInvite" :disabled="orgBusy">{{orgBusy?'…':'Invite'}}</button>
-              </div>
-              <div style="max-width:560px;margin:-4px 0 4px;display:flex;gap:16px;align-items:center;flex-wrap:wrap">
-                <label class="tgl"><input type="radio" :checked="!inviteCustomize" @change="inviteCustomize=false"/><span>All tools</span></label>
-                <label class="tgl"><input type="radio" :checked="inviteCustomize" @change="openInviteCustomize()"/><span>Customize</span></label>
-                <label class="tgl"><input type="checkbox" v-model="inviteLocalRun"/><span>Local runs allowed</span></label>
-              </div>
-              <div v-if="inviteCustomize" style="max-width:560px;margin-bottom:8px">
-                <div class="sub" style="font-size:12px;margin-bottom:4px">Tools this member may use (all checked by default — uncheck to withhold):</div>
-                <div v-if="!tools.length" class="muted" style="font-size:12px">No tools registered yet.</div>
-                <div style="display:flex;flex-wrap:wrap;gap:6px 16px">
-                  <label v-for="n in accessNames" :key="n" class="tgl" style="min-width:150px"><input type="checkbox" v-model="inviteToolSel[n]"/><span>{{n}}</span></label>
+              <template v-if="orgInvites.length && !isPersonal(activeOrg)">
+                <div class="mt-head"><div><h2>Pending invites</h2></div></div>
+                <div class="mt-card">
+                <table class="members-table">
+                  <tr><th>Email</th><th>Role</th><th>Invited by</th><th>Expires</th><th></th></tr>
+                  <tr v-for="inv in orgInvites" :key="inv.id">
+                    <td>{{inv.email}}</td><td><span class="role" :class="inv.role">{{inv.role}}</span></td>
+                    <td class="muted">{{short(inv.invited_by)}}</td><td class="muted">{{inv.expires_at?until(inv.expires_at):'never'}}</td>
+                    <td class="mt-act"><button class="btn sm" @click="revokeInvite(inv)">Revoke</button></td>
+                  </tr>
+                </table>
                 </div>
-              </div>
-              <div v-if="lastInvite" class="tut-notice" style="max-width:560px">
-                Invite sent to <b>{{lastInvite.email}}</b> ({{lastInvite.role}}). They can sign in and accept it code-free - or use this one-time code:
-                <div style="display:flex;gap:8px;align-items:center;margin-top:6px"><code class="mono" style="word-break:break-all;font-size:11px">{{lastInvite.code}}</code><button class="btn sm" @click="copy(lastInvite.code)">{{copied?'✓ copied':'⧉ copy'}}</button></div>
-              </div>
-
-              <div class="lbl" style="margin-top:18px">Pending invites</div>
-              <table v-if="orgInvites.length">
-                <tr><th>Email</th><th>Role</th><th>Invited by</th><th>Expires</th><th></th></tr>
-                <tr v-for="inv in orgInvites" :key="inv.id">
-                  <td>{{inv.email}}</td><td><span class="role" :class="inv.role">{{inv.role}}</span></td>
-                  <td class="muted">{{short(inv.invited_by)}}</td><td class="muted">{{inv.expires_at?until(inv.expires_at):'never'}}</td>
-                  <td style="text-align:right"><button class="btn sm" @click="revokeInvite(inv)">Revoke</button></td>
-                </tr>
-              </table>
-              <p v-else class="sub">No pending invites.</p>
-              </div>
               </template>
             </template>
 
@@ -854,167 +785,62 @@ export default {
             <!-- MANAGED AUTH: the end users' own accounts, and the team's rules for them -->
             <ManagedAuth v-if="orgTab==='auth'" />
 
-            <!-- TEAM SETTINGS: just the danger zone (new/join/switch team live in the sidebar
-                 picker). Visible to every role — leaving a team is self-service, not admin. -->
-            <template v-if="orgTab==='danger'">
-            <!-- DAILY SPEND CAP. A team-level setting, so it lives here rather than under Billing.
-                 It was invisible entirely before this, which meant a team first met it as an
-                 unexplained 429; and it matters MOST when auto top-up is on, because a balance that
-                 refills itself is no longer a ceiling and this becomes the only thing bounding a
-                 runaway agent. `capCfg` is loaded by loadBilling(), which runs on every Team-page
-                 load — NOT per tab — so it is populated by the time this renders.
-                 NB the name: `orgSettings` is already a METHOD on this component (the ⚙ in the team
-                 picker), and data and methods share one namespace. -->
-            <div v-if="capCfg" style="margin-top:18px;border-top:1px solid var(--line);padding-top:14px">
-                  <span class="lbl" style="margin:0">Daily spend limit</span>
-                  <p class="sub" style="margin:4px 0 8px;font-size:12px">
-                    The most this team can spend per day on treg's keys, everyone together. {{resetNote}}
-                    None by default. Worth setting if agents run unattended with auto top-up on, since a
-                    balance that refills itself can't stop a runaway one. Limits per person are on the
-                    <a href="#" @click.prevent="orgTab='members'">Members</a> tab.
-                  </p>
-                  <div class="field" style="max-width:560px">
-                    <input v-model="capUsd" type="number" min="0" step="0.5" placeholder="no limit" style="max-width:140px" aria-label="Team daily spend limit in USD"/>
-                    <button class="btn primary" :disabled="capBusy" @click="saveCap">{{capBusy?'…':'Save'}}</button>
-                    <span class="sub" style="margin:0">
-                      USD/day · now {{capCfg.daily_cap_micro ? money(capCfg.daily_cap_micro) : 'no limit'}}<template v-if="!capCfg.daily_cap_set_by_team"> (our default)</template>
-                    </span>
-                  </div>
-                  <p v-if="capErr" class="banner" style="margin:10px 0 0">{{capErr}}</p>
-                  <p class="muted" style="font-size:12px;margin-top:8px">
-                    Any amount, up or down. Leave it empty (or 0) for no daily limit — your balance is then the only bound.
-                  </p>
-                </div>
-
-                <!-- THE ARCHIVE. A team-level privacy setting (docs/context/architecture/archive.md,
-                     "Opting out"): off means no call is answered from or recorded into treg's archive.
-                     Erasing what was stored is a separate act (team deletion, or on request). -->
-                <div v-if="capCfg" style="margin-top:22px;border-top:1px solid var(--line);padding-top:14px">
-                  <span class="lbl" style="margin:0">Archive</span>
-                  <p class="sub" style="margin:4px 0 8px;font-size:12px">
-                    treg keeps answers to the exact questions your agents ask so a repeat can be served
-                    from storage: free on your own keys, at a reduced price on treg's. Turn it off and
-                    new calls skip that storage both ways: none is answered from it (so no repeat
-                    discount on treg's keys; your own keys stay free as always) and none is stored.
-                    Answers already stored are erased when the team is deleted, or on request through
-                    support. Call records and async-task completion evidence are kept as before.
-                  </p>
-                  <div class="field" style="max-width:560px;align-items:center">
-                    <label class="tgl" :title="!canAdmin?'only a team admin can change this':(capCfg.archive?'archive on — click to opt out':'archive off — click to opt back in')">
-                      <input type="checkbox" :checked="capCfg.archive" :disabled="archiveBusy || !canAdmin" @change="setArchive($event.target.checked)"/>
-                      <span>{{capCfg.archive?'on':'off'}}</span>
-                    </label>
-                    <span v-if="!canAdmin" class="sub" style="margin:0">admins change this</span>
-                  </div>
-                  <p v-if="archiveErr" class="banner" style="margin:10px 0 0">{{archiveErr}}</p>
-                </div>
-
-                <!-- PER-TAG BUDGETS. What a team reselling treg sets on its end users. Only
-                     DECLARED dimensions are enforced on the call path, so the key is a picker over
-                     those rather than a free-text box — the API refuses a limit on anything else
-                     precisely because a stored-but-unenforced budget looks like protection and isn't. -->
-                <div v-if="capCfg" style="margin-top:22px;border-top:1px solid var(--line);padding-top:14px">
-                  <span class="lbl" style="margin:0">Limits by tag</span>
-                  <p class="sub" style="margin:4px 0 8px;font-size:12px">
-                    Cap or block one of your end users by the tags your calls carry
-                    (<code>X-Treg-Meta</code>). Limits <b>stack</b> — a workspace ceiling and a
-                    ceiling for one person both apply, and a refusal names which one hit. They are
-                    <b>advisory</b>: concurrent calls can overshoot slightly, and your balance is the
-                    hard limit.
-                  </p>
-                  <div class="field" style="max-width:680px;flex-wrap:wrap">
-                    <!-- Every tag the team SENDS, not only the ones already budgeted. Setting a
-                         limit declares the dimension, so offering only the declared list made the
-                         common path a hidden two-step: you can see `feature` in Usage, so you expect
-                         to be able to cap it. -->
-                    <select class="msel" v-model="budDim" style="max-width:160px">
-                      <option v-for="k in budDims" :key="k" :value="k">{{k}}</option>
-                    </select>
-                    <input v-model="budVal" placeholder="cust_8123 — blank = default for all" style="max-width:230px"/>
-                    <input v-model="budDaily" type="number" min="0" step="0.5" placeholder="USD/day" style="max-width:120px"/>
-                    <button class="btn primary" :disabled="budBusy" @click="saveBudget()">{{budBusy?'…':(budVal?'Set limit':'Set default')}}</button>
-                  </div>
-                  <p v-if="budErr" class="banner" style="margin:10px 0 0">{{budErr}}</p>
-                  <template v-for="dim in (capCfg.budget_dims||[])" :key="dim">
-                    <table style="margin-top:10px">
-                      <tr><th>{{dim}}</th><th style="text-align:right">Daily limit</th><th>Status</th><th></th></tr>
-                      <!-- The default first: everything under it is an exception to it. Rendered even
-                           when unset, so "no limit" is something you can SEE rather than infer from
-                           an empty table. -->
-                      <tr>
-                        <td><b>every {{dim}}</b> <span class="muted">(default)</span></td>
-                        <td style="text-align:right">{{defaultFor(dim)?fmtCap(defaultFor(dim)):'no limit'}}</td>
-                        <td><span class="muted">—</span></td>
-                        <td style="text-align:right"><button v-if="defaultFor(dim)" class="btn sm" @click="removeBudget(defaultFor(dim))">Clear</button></td>
-                      </tr>
-                      <tr v-for="b in overridesFor(dim)" :key="b.val">
-                        <td style="padding-left:22px"><span class="chip">{{b.val}}</span></td>
-                        <!-- EFFECTIVE, never a dash: an override with no cap really is unlimited, and
-                             showing "—" would hide that it is exempt from the default. -->
-                        <td style="text-align:right">{{fmtCap(b)}}</td>
-                        <td><span class="badge" :class="b.status==='blocked'?'invalid':'ok'">{{b.status}}</span></td>
-                        <td style="text-align:right;white-space:nowrap">
-                          <button class="btn sm" @click="toggleBlock(b)">{{b.status==='blocked'?'Unblock':'Block'}}</button>
-                          <button class="btn sm" @click="removeBudget(b)">Remove</button>
-                        </td>
-                      </tr>
-                      <tr v-if="!overridesFor(dim).length"><td colspan="4" class="muted" style="font-size:12px">no exceptions — every {{dim}} follows the default</td></tr>
-                    </table>
-                  </template>
-                </div>
-
-
-            <TeamAvatar v-if="canAdmin" />
-
-            <!-- TEAM NAME + SLUG. Admin+. The old slug stays an alias server-side, so copied keys,
-                 ~/.treg and MCP pins keep working; the CLI just needs `treg org use <new-slug>`. -->
-            <div v-if="canAdmin && !isPersonal(activeOrg)" style="margin-top:18px;border-top:1px solid var(--line);padding-top:14px">
-              <span class="lbl" style="margin:0">Team name and slug</span>
-              <p class="sub" style="margin:4px 0 8px;font-size:12px">
-                The slug is the team's id in <code>X-Treg-Org</code>, <code>treg org use</code> and MCP. Changing it
-                keeps existing keys working; run <code>treg org use {{renameSlug.trim()||activeSlugNow}}</code> to re-pin the CLI.
-              </p>
-              <div class="field" style="max-width:560px">
-                <input v-model="renameName" placeholder="team name" maxlength="80" style="max-width:220px"/>
-                <input v-model="renameSlug" placeholder="slug" maxlength="40" style="max-width:180px"/>
-                <button class="btn primary" :disabled="renameBusy || !renameDirty" @click="renameOrg">{{renameBusy?'…':'Save'}}</button>
-              </div>
-              <p v-if="renameErr" class="sub" style="color:var(--red);margin:4px 0 0;font-size:12px">{{renameErr}}</p>
-            </div>
-
-            <template v-if="!isPersonal(activeOrg)">
-            <div class="lbl" style="margin-top:14px;color:var(--red)">Danger zone</div>
-            <div style="display:flex;gap:22px;flex-wrap:wrap;align-items:flex-start">
-              <div>
-                <button class="btn sm" :class="{danger:confirmLeave}" @click="leaveOrg">{{confirmLeave?'Confirm leave':'Leave org'}}</button>
-                <a v-if="confirmLeave" href="#" @click.prevent="confirmLeave=false" class="sub" style="margin-left:8px;font-size:12px">cancel</a>
-              </div>
-              <div v-if="isOwner" class="field" style="margin:0">
-                <input v-model="confirmDel" :placeholder="'type '+activeSlugNow+' to delete'" style="min-width:230px"/>
-                <button class="btn sm danger" :disabled="confirmDel!==activeSlugNow" @click="deleteOrg">Delete org</button>
-              </div>
-            </div>
-            </template>
-            <p v-else class="sub" style="margin-top:14px;font-size:12px">A personal team cannot be left or deleted. Create or join other teams from the picker at the top of the page.</p>
-            </template>
+            <!-- Visible to every role: leaving a team is self-service. -->
+            <TeamSettings v-if="orgTab==='danger'" />
           </div>
 
 </template>
 
 <style>
-/* Wide screens: let the header tooltips out of the rounded table. On a phone the table keeps
-   base.css's own sideways scroll. */
-@media (min-width:761px) {
-  /* A collapsed border ignores border-radius; separate borders keep the round edge without the clip. */
-  .members-table { overflow:visible; border-collapse:separate; border-spacing:0; }
-  .members-table tr:first-child > :first-child { border-top-left-radius:var(--r); }
-  .members-table tr:first-child > :last-child { border-top-right-radius:var(--r); }
-  .members-table tr:last-child > :first-child { border-bottom-left-radius:var(--r); }
-  .members-table tr:last-child > :last-child { border-bottom-right-radius:var(--r); }
+.mt-head { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:12px 20px; margin:22px 0 12px; }
+.mt-head h2 { margin:0; font-size:16px; font-weight:600; letter-spacing:-.1px; }
+.mt-head p { margin:2px 0 0; color:var(--muted); font-size:13px; }
+.mt-add { display:flex; flex-wrap:wrap; gap:8px; }
+.mt-card { border:1px solid var(--line); border-radius:var(--r); background:var(--surface); }
+.members-table { overflow:visible; border:0; border-radius:0; background:none; font-size:13px; }
+.members-table :is(th,td) { padding:12px 10px; vertical-align:middle; }
+.members-table .chip { white-space:nowrap; }
+.members-table th { padding-top:10px; padding-bottom:10px; color:var(--muted); font-size:12px; border-bottom-color:var(--line); }
+.members-table :is(th,td):first-child { padding-left:18px; }
+.members-table :is(th,td):last-child { padding-right:18px; }
+.members-table .mt-num { text-align:right; font-variant-numeric:tabular-nums; }
+.members-table .mt-act { text-align:right; white-space:nowrap; }
+.members-table .ta-sw { vertical-align:middle; }
+.mt-who { display:flex; align-items:center; gap:10px; min-width:210px; }
+.mt-who > div { min-width:0; }
+.mt-sub { flex:none; width:26px; color:var(--muted2); text-align:center; }
+.mt-name { font-weight:500; }
+.mt-by { margin-top:1px; color:var(--muted); font-size:12px; }
+.mt-in { height:32px; max-width:100%; padding:0 9px; border:1px solid var(--line2); border-radius:8px; background-color:var(--surface); color:var(--ink); font-family:var(--sans); font-size:13px; }
+.mt-in:hover { background-color:var(--hover); }
+select.mt-in { padding-right:28px; cursor:pointer; appearance:none; -webkit-appearance:none;
+  background-repeat:no-repeat; background-position:right 9px center;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23888' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E"); }
+.mt-in::placeholder { color:var(--muted2); }
+.mt-cap { width:86px; }
+.mt-tools, .mt-all { display:inline-flex; align-items:center; min-height:30px; padding:0 13px; border:1px solid var(--line2); border-radius:999px; font-family:var(--sans); font-size:12.5px; white-space:nowrap; }
+.mt-tools { background:var(--surface); color:var(--ink); transition:background-color .18s var(--ease); }
+.mt-tools:hover { background:var(--panel2); }
+.mt-all { border-color:transparent; padding-left:0; color:var(--muted); }
+.mt-invite { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:12px 20px; margin-bottom:14px; padding:14px 18px; border:1px solid var(--line2); border-radius:var(--r); background:var(--surface); font-size:13px; }
+.mt-invite > div:first-child { flex:1 1 300px; min-width:0; overflow-wrap:anywhere; }
+.mt-invite b { font-weight:600; }
+.mt-invite p { margin:2px 0 0; color:var(--muted); font-size:12.5px; }
+.mt-code { display:flex; align-items:center; flex-wrap:wrap; gap:8px; min-width:0; }
+.mt-code code { min-width:0; padding:6px 10px; border-radius:8px; background:var(--panel2); font-size:12px; overflow-wrap:anywhere; }
+/* Too narrow for eight columns: the table scrolls inside its card, never the page. */
+@media (max-width:1220px) {
+  .mt-card { overflow-x:auto; }
+  .members-table { display:table; min-width:max-content; }
+  .mt-who { width:max-content; max-width:260px; }
+}
+@media (max-width:600px) {
+  .mt-add { width:100%; }
+  .mt-add .btn { flex:1; }
 }
 .spend-pick { display:flex; align-items:center; gap:6px; white-space:nowrap; }
 .spend-amt { display:inline-flex; align-items:center; gap:3px; }
-.spend-amt input { width:72px; }
+.spend-amt input { width:76px; }
 .spend-toast-bad { border-color:color-mix(in srgb,var(--red) 45%,var(--line2)); color:var(--red); }
 .spend-toast-warn { border-color:color-mix(in srgb,var(--amber) 55%,var(--line2)); color:var(--amber); }
 .spend-warn { color:var(--amber); }

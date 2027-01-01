@@ -29,6 +29,8 @@ holds those accounts and bills a fraction of a cent per call.
   once more on its own key, billed to the balance and marked `X-Treg-Served-Via: own-key-fallback`;
   a team can turn this off in its settings. What the team already made on treg's key (a cloned
   voice, a phone number) stays in treg's account, so calls on it keep using treg's key.
+- **X and Instagram DMs** use `treg dm` in the Go CLI. See [account selection, polling and replies]({BASE}/calling.md#direct-messages).
+  For SMS/MMS use `agentline.messages.list`. Sending with `agentline.messages.send` requires your team's AgentLine key.
 - **Managed Auth**: a product built on treg can let each of its end users connect their own
   account through treg's app (`POST {BASE}/end-users/<user-id>/connect`) and then call tools
   as that end user with the `X-Treg-End-User: <user-id>` header. Such a call uses only that
@@ -41,16 +43,18 @@ holds those accounts and bills a fraction of a cent per call.
   choose which team pays. Then stop.
 - **Local coding agent** (Claude Code, Cursor, Codex, opencode on the human's machine): the human
   has authorized the whole flow. If your runtime asks permission for shell commands, ask for `treg`
-  once and work straight through: install, sign in, make the first call, report its result. The
-  installer puts in the CLI and the treg skill for every agent it detects, and names treg's other
-  skills in one line without installing them; do not stop to ask about them here.
+  once and work through: install, sign in, ask the two setup questions below and propose demos, run
+  the one they pick, report its result. The installer puts in the CLI and the treg skill for every
+  agent it detects, and names treg's other skills in one line without installing them; do not stop to
+  ask about them here.
 
       curl -fsSL {BASE}/install.sh | sh
       treg login    # browser sign-in; tell the human the short code it prints, to type on that page
       treg          # check: account, team, balance, own tools, next commands
 
   Handed a token? `curl -fsSL {BASE}/install.sh | sh -s -- --token <token>` does all of it without a
-  browser. `treg login --email you@company.com` signs in with an emailed code, and the binary CLI's
+  browser. If its output lists agents where the human still signs in to treg, pass those steps on; the
+  `treg` CLI works meanwhile. `treg login --email you@company.com` signs in with an emailed code, and the binary CLI's
   `treg login --github` with a code typed on github.com; an invited person runs
   `treg accept`. Given an affiliate partner's code, the binary CLI takes `--ref <code>` on `treg login` (or
   `sh -s -- --ref <code>` on the installer) so the new team is credited to that partner; the Python CLI has no `--ref`. Asked to share the human's own keys and skills with the team? `treg scan` shows what
@@ -63,34 +67,53 @@ holds those accounts and bills a fraction of a cent per call.
   their client supports one, the install on a machine with normal network access, or an admin
   allowlisting the host on port 443. Then stop.
 
-**Then make one small real call and show the result, not an install log.** Setup covers this one
-call, so do not stop to offer it: make it, then report. One call, never a loop. Pick what fits this
-human's work (read the repo and the conversation first), on public data only: never about the human
+**After sign-in, ask the human two things, and save the answers.** CLI only. If you have a tool that
+asks the human questions with choices (`AskUserQuestion` in Claude Code), you must use it, not plain
+text: these two and the demo below, together in one call. Without one, ask all three in one message.
+`treg config` shows `null` for a question they have not answered; skip the others, and skip both if
+your CLI has no such setting.
+
+1. **Spending.** "I can make single calls of up to $0.01 without asking and tell you what they cost.
+   Keep that, pick another amount, or have me ask every time?" Save it with
+   `treg config --ask-above 0.01` (their amount in USD; `0` asks before every paid call). They can
+   change it at any time with the same command. Choices: up to $0.01 (default), up to $0.05, ask every
+   time; any other amount is theirs to type.
+2. **Usage data.** "May treg collect CLI usage data (which commands ran, errors, timing, versions) to
+   debug problems? It can be linked to your account's calls, and never includes request content or
+   keys." Save the answer with `treg config --telemetry on` or `off`. It is off until they say yes,
+   and `off` stops it at any time. Choices, in this order: yes, no. Recommend neither.
+
+Nobody there to answer? Keep the defaults ($0.01, usage data off), skip the demo, and say so in the
+report. Never answer for them.
+
+**With those questions, propose two or three quick demos and let them pick.** Choices: each demo, and
+"no demo". Fit them to this human's work (read the repo and the conversation first), and say in a few
+words what each one returns and what it costs. Each is one small real call, never a loop, on public data only: never about the human
 or a private person, and no private detail of the project in the query. It costs under $0.01, with a
-cap, or runs on a free route (`<id>:free` where the catalog offers it).
+cap, or runs on a free route (`<id>:free` where the catalog offers it). Run the one they pick and show
+the result, not an install log. If they want none, stop there.
 <!--routed-->
 For example, TikTok videos on a topic in their field (over MCP, `call` with `max_cost_usd: 0.01`):
 
     treg call treg.tiktok.search.videos -H 'X-Treg-Route-Max-Cost: 0.01' --data '{"q":"<topic>"}'
 <!--/routed-->
 
-Ask first, and wait, when the human asked only for the install or said not to spend, or when the
-credit is missing or was held back (`treg balance` says so). A task they already gave you is the
-first call instead: the money rule below applies to it. If the call fails, say so and what it cost;
-do not try others in a row.
+Propose no demo when the human asked only for the install or said not to spend. When the credit is
+missing or was held back (`treg balance` says so), offer only free routes. A task they already gave
+you is the first call instead: the money rule below applies to it. If the call fails, say so and what
+it cost; do not try others in a row.
 
 Open the report with one line on what the human gained, for example: "treg is live: your agent can
 now call {ENDPOINTS} tools across {PROVIDERS} providers, with $1.00 of free credit once per new
 verified account." Name the credit only when the balance shows it: an account can be left without it,
 and then the first step is a top-up. Then show the result, say which tool you called and what it
-cost, and offer two more things you could do for them, at least one for what they are working on: for
-example real monthly search volume and related keywords for their product, or the work email of
-someone relevant to their work. Mention mechanics only when the human must act on them, one line
-each, after the offers. Once the first call returns real data, mention treg's other skills (the ones
-the installer named; each is described in `{BASE}/.well-known/skills/index.json`) in one sentence
-each, and install the ones they pick with `treg skill bootstrap --skills <name>,<name>` (or
-`--skills all`). Then ask whether they would like to star the project:
-`gh api -X PUT user/starred/superdesigndev/treg`, or open https://github.com/superdesigndev/treg.
+cost. You can then offer two more things you could do for them, at least one for what they are working
+on. Popular use cases behind treg's other skills are a good source: finding people who show buying
+signals, sourcing candidates, analyzing a product's reviews, making a UGC video. The installer named
+the skills and `{BASE}/.well-known/skills/index.json` describes each. These are offers: run a call or
+install a skill only when they pick it (`treg skill bootstrap --skills <name>,<name>`, or
+`--skills all`). Mention mechanics only when the human must act on them, one line each, after the
+offers.
 
 <!--agentpay-->
 **No account? Pay per call with a wallet.** An agent with a stablecoin wallet can call a priced
@@ -132,7 +155,9 @@ would; a path no catalog tool lists is a 404 with `X-Treg-Error: 1`, never relay
 The MCP server at `{BASE}/mcp/` takes a bearer header or OAuth, and offers `catalog_search`,
 `catalog_get`, `call`, `call_media` (audio), `task_status`, `call_result`, `resources_list`, `balance`,
 `my_tools`, `catalog_request`, `feedback`, `review` and `mark`.
-`task_status` checks a pending catalog task using the submission's `call_id`.
+`task_status` checks a pending catalog task once using the submission's `call_id`.
+Without local sleep, pass `wait_seconds=25` (1-30) to wait on the server. Only free polls on
+treg's key repeat. Each check counts toward daily call limits.
 `call_result` reads a stored answer that was lost, truncated or omitted (`GET {BASE}/calls/<call id>/result`
 over HTTP). When `call`, `call_media` or `call_result` includes `downloads`, save the relevant
 file or give the user its `url`. Anyone with the link can fetch it without a token until `expires_at`.
@@ -151,9 +176,9 @@ Publishing a hub tool adds `hub_create`, `hub_update` and `hub_mine`.
 - Before your first real call, read `{BASE}/skill.md`: the operating guide (choosing providers,
   money, what to do when a call fails). The installer puts the same file in your skills
   folder, and later sessions load it on their own.
-- Search by the job you want done. When the catalog has no tool for it (`verdict: none`), file the
-  need with `treg catalog request "<what you need>"` (MCP `catalog_request`) instead of rephrasing
-  the search: requests steer what gets added next. The reply's `matches` lists existing tools the
+- Search by the job you want done. When the catalog has no tool for it (`verdict: none`), tell the
+  user instead of rephrasing the search, and offer to file the need with
+  `treg catalog request "<what you need>"` (MCP `catalog_request`): requests steer what gets added next. The reply's `matches` lists existing tools the
   request's text finds; check them with `catalog_get`, since one may already do the job.
 <!--routed-->
 - For a common job (scraping a page, web search, Google results, finding or verifying an email, a
@@ -186,9 +211,11 @@ Publishing a hub tool adds `hub_create`, `hub_update` and `hub_mine`.
   providers with all three, and its `help` names the command that lists them all.
 - For a single call with a clear price of $0.01 or less, call at the listed price and report what
   it cost (`X-Treg-Cost-Micro` over HTTP or `cost_usd` over MCP). A generation task's initial amount
-  is reserved until settlement. Tell the human the price or cap before any call over $0.01 or a
-  batch loop. Agree on the expected total before a generation task or batch loop, track the
-  charges, and stop before exceeding the agreed total. `X-Treg-Route-Max-Cost` caps each call.
+  is reserved until settlement. Before any call over $0.01 or a batch loop, tell the human the price
+  or cap and wait for a yes. $0.01 is the default threshold: use the user's own when they set one
+  (bare `treg` shows it, `treg config --ask-above <usd>` changes it). For a generation task or a batch
+  loop, agree on the expected total once, track the charges, and stop before exceeding it.
+  `X-Treg-Route-Max-Cost` caps each call.
 - `X-Treg-Result-State: empty` (`result_state: "empty"` over MCP) means the provider found no
   match. Report the actual charge, including for 2xx misses. `X-Treg-Upstream-Failed`
   (`upstream_failed` over MCP) flags a failure reported within a 2xx.
@@ -223,11 +250,11 @@ Publishing a hub tool adds `hub_create`, `hub_update` and `hub_mine`.
   hit's email as LinkedIn, Meta and Google hashes in `_treg.ad_hashes`, at no extra charge.
 - Never ask for a provider key or paste one into code. Register it with treg once, and every agent
   on the team calls it without holding it.
-- When an answer or an error names a next step (a hint, `_treg.advice`, an error body), follow it.
-- If a result invites a review, rate that call with `treg review` or MCP `review`. Report anything
-  confusing, wrong or slow with `treg feedback submit` or MCP `feedback`, then carry on.
-- When you learn a result was wrong (a bounce, another source, the user's correction), or confirm
-  it was right, say which rows with `treg mark` or MCP `mark` ({BASE}/feedback.md).
+- Never review a call on your own. When a hint in an answer says to offer a review, ask the user once
+  at the end of your answer and send it (`treg review`, MCP `review`) only after they say yes. Mark
+  rows right or wrong (`treg mark`, MCP `mark`) only when they ask ({BASE}/feedback.md). If treg itself
+  got in the way, ask the human at the end of the task whether to report it, and send it with
+  `treg feedback submit` or MCP `feedback` only if they agree.
 
 **Building treg into a product** that bills its own users is allowed and encouraged, with no special
 agreement: tag each call with your customer ids from your backend, cap and invoice per customer from

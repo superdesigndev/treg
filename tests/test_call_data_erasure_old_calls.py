@@ -10,16 +10,20 @@ from sqlalchemy import select, text, update
 
 from conftest import seed_teams
 from treg import archive, archive_bodies
-from treg.application import call_data_erasure, evidence_retention, old_calls
+from treg.application import call_data_erasure, call_objects, evidence_retention, old_calls
+from treg.call_frames import pack
+from treg.config import get_settings
 from treg.infra import clickhouse
 from treg.infra import db as infra_db
 from treg.infra.db import session_maker
+from treg.infra.object_store import call_name
 from treg.models import (ArchiveKey, ArchiveKeyOrg, ArchiveSnapshot, AsyncTaskRecord, CallRecord,
                          CallRecordRemoval, CallReview, Org)
 from test_old_calls import (  # noqa: F401 - fixtures
     FAILURES, LINE, _insert, _off, archived, call, ch, clickhouse_login, copy, drop_old_calls, failing,
-    needs_clickhouse, routed, server, store, team, the_same_on_both_sides,
+    needs_clickhouse, routed, server, store, team, text_column, the_same_on_both_sides,
 )
+from test_call_objects import bucket, frame, no_bucket  # noqa: F401 - fixtures
 
 HOUR = 3600
 DAYS = call_data_erasure.FIND_MAX_DAYS
@@ -542,3 +546,47 @@ async def test_a_search_without_clickhouse_is_what_it_was(clients, team):
     found = await call_data_erasure.find_calls(team, ["someone@example.com"], days=DAYS)
     assert found == {"org_id": team, "days": DAYS, "calls_scanned": 1, "calls_matched": 1, "call_refs": ["path"],
                      "matched_in": {"path": ["request_url"]}}
+
+
+# --- calls kept as one object ---------------------------------------------------------------------
+
+
+def kept_as_object(org: int, at: float, ref: str, asked: str | None, **extra) -> CallRecord:
+    """The hash is that of the question another call left in the archive's tables."""
+    return call(org, at, **{"call_ref": ref, "request_text": asked, "endpoint_id": "apollo.people.search",
+                            "archive_key_hash": "k", "archive_content_hash": archive.content_hash(b"{}"), **extra})
+
+
+CUT = "q=1&" + call_objects.CUT
+
+
+@needs_clickhouse
+@pytest.mark.parametrize("page", [1, 2000])
+async def test_the_search_reads_the_requests_of_calls_kept_as_objects(
+        clients, team, ch, text_column, bucket, monkeypatch, page):
+    monkeypatch.setattr(call_data_erasure, "_FIND_PAGE", page)
+    monkeypatch.setattr(call_data_erasure, "_FIND_PAUSE_S", 0)
+    refs = {name: f"{n:032x}" for n, name in enumerate(("text", "escaped", "cut", "cut, another", "cut, gone", "none"), 1)}
+    asked = dict.fromkeys(refs, CUT) | {"text": "q=Someone%40example.com", "none": "",
+                                        "escaped": '{"q": "\\u0073omeone@example.com"}'}
+    for name, body in (("cut", b'{"q": "someone@example.com"}'), ("cut, another", b'{"q": "x"}')):
+        bucket.objects[call_name(team, refs[name])] = pack(frame(team, refs[name], request=body, answer=b"{}"))
+    await store(*(kept_as_object(team, -60 + n, ref, asked[name]) for n, (name, ref) in enumerate(refs.items())))
+
+    async def search() -> dict:
+        found = await call_data_erasure.find_calls(team, ["someone@example.com"], days=DAYS)
+        return {k: found.get(k) for k in ("matched_in", "searched_in_part", "error")}
+
+    found = await the_same_on_both_sides(monkeypatch, ch, search)
+    assert found == {"matched_in": {refs[n]: ["archive_request"] for n in ("text", "escaped", "cut")},
+                     "searched_in_part": [refs["cut, gone"]], "error": None}
+    monkeypatch.setattr(get_settings(), "old_calls_request_text", False)
+    blind = await call_data_erasure.find_calls(team, ["someone@example.com"], days=DAYS)
+    assert (blind["call_refs"], blind["old_request_texts_searched"]) == ([], False)
+
+
+async def test_a_search_that_cannot_read_storage_lists_nothing(clients, team, monkeypatch):
+    """No bucket is configured."""
+    await store(kept_as_object(team, 60, "a" * 32, CUT), call(team, 60, call_ref="b", path=SOMEONE))
+    found = await call_data_erasure.find_calls(team, ["someone@example.com"], days=DAYS)
+    assert found == {"org_id": team, "days": DAYS, "error": call_data_erasure.OBJECTS_UNREADABLE}

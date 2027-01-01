@@ -177,6 +177,20 @@ from treg.application import callers, media as media_app  # noqa: E402
 # tests. No separate rate-limit reset fixture is needed.
 
 
+@pytest.fixture(autouse=True)
+def every_setup_write_moves_the_version():
+    """No code may commit a change to a team's tools, credentials, pins or deny rules without moving
+    the version other processes compare (tests/team_config_guard.py)."""
+    import team_config_guard as guard
+
+    guard.install()
+    guard.unmoved.clear()
+    yield
+    assert not guard.unmoved, (
+        "a team's setup was changed without moving its version: write through a Session, or run "
+        "`team_config_version.MOVE_EVERY_TEAM` in the same transaction\n" + "\n".join(guard.unmoved))
+
+
 @pytest.fixture
 def no_own_key_fallback(monkeypatch):
     """A test of what the team's own key alone answers: no fallback child on treg's key."""
@@ -731,10 +745,17 @@ async def drain_background_writes():
     # throttle claim left over from one test would land on, or suppress, the next test's key.
     await managed_keys.drain_last_used()
     managed_keys._last_used_claims.clear()
+    # And a team's first free call: ids restart here too.
+    from treg.application.call import first_free_call
+    await first_free_call.drain()
+    first_free_call._asked.clear()
     # And `treg host`'s background object deleter.
     await media_app.drain()
     # And the caller cache's reads, which go on when the request that asked is cancelled.
     await callers.drain()
+    # And the team snapshot's.
+    from treg.application.call import team_config
+    await team_config.drain()
     # And overflow's budget corrections: one still being retried belongs to the test that made it.
     from treg.application.call import overflow_budget
     await overflow_budget.drain()
@@ -866,6 +887,9 @@ def _reset_call_path_caches():
         hub_gate._readers.clear()
         # Who a token is, for the call road: ids and tokens repeat across resets.
         callers.clear()
+        # And a team's setup, checked by a version that restarts with every reset_db().
+        from treg.application.call import team_config
+        team_config.clear()
         # The catalog's agent verdicts: a cached fold of callreview, which reset_db() empties.
         from treg.application import feedback
         feedback.forget_endpoint_verdicts()

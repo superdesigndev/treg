@@ -30,7 +30,7 @@ export default {
 <div class="pl cn">
   <header class="pl-hero">
     <h1>Connections</h1>
-    <p class="pl-lede">Your own accounts and keys. Calls with them are never metered.</p>
+    <p class="pl-lede">Manage your accounts and keys. Check the account and tool name before reconnecting.</p>
   </header>
 
   <div v-if="connErr || secretErr" class="banner cn-banner"><span>{{connErr || secretErr}}</span><button class="btn sm ico" @click="connErr=''; secretErr=''" aria-label="Dismiss">✕</button></div>

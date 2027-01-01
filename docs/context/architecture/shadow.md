@@ -24,8 +24,8 @@ cost. Nothing about the candidate is in the public catalog; it is described only
   (`ShadowCursor`, one row). The first run only records the newest call id, so history is never read.
 - A call is considered when its endpoint has a routing adapter and its capability is named in the
   setting. Calls are sampled per capability (`sample`, default all) by a salted hash of the call id.
-- The served request and answer come from the archive, through the same reader the arena collector
-  uses (`application.arena_insights._evidence`). A team that opted out of the archive is therefore
+- The served request and answer come from the archive, through
+  `application.arena_insights._evidence`. A team that opted out of the archive is therefore
   never paired.
 - `domain.catalog.shadow.request_identity` reads the served request back into the contract's fields
   through the served adapter's plain `in` map (fields set only by expressions cannot be read back).

@@ -13,8 +13,8 @@ partition: with one, every attach locks and scans it, and `DETACH ... CONCURRENT
 
 A partition holds one week, Monday to Monday, so what retention keeps past its limit is at most a
 week of rows. Retention is `callrecord_retention_days` (0, the default, keeps everything): a week
-whose last day is older than that is detached with `DETACH PARTITION ... CONCURRENTLY` and dropped, which returns its space to
-the operating system at once and writes almost no WAL. A `DELETE` of the same rows would do neither.
+whose last day is older than that is dropped (`drop_expired`), which returns its space to the operating
+system and writes almost no WAL. A `DELETE` of the same rows would do neither.
 
 Every function here is a no-op on a database where `callrecord` is not partitioned (SQLite, or a
 PostgreSQL database built from the models). This module is the only writer of these partitions.
@@ -31,9 +31,12 @@ import time
 from datetime import date, datetime, timedelta
 
 from sqlalchemy import text
+from sqlalchemy.exc import DBAPIError
 
 from ..config import get_settings
+from ..domain.catalog import stats
 from ..domain.governance.teams import CALL_RECORD_COPY_LOCK_KEY
+from ..infra import clickhouse
 from ..infra.db import only_one_run, own_connection, session_maker
 from ..timeutil import utcnow_naive
 from .tag_spend_rollup import database_now, open_writers
@@ -44,6 +47,14 @@ LEGACY = "callrecord_legacy"        # the plain table after alembic 0169
 WEEKS_AHEAD = 4
 LOCK_TIMEOUT = "3s"
 DETACH_TIMEOUT = "60s"
+DROP_PAUSE_SECONDS = 5.0
+# An erasure and a team deletion find the rows of a half dropped week by these, and by the primary key.
+_ERASURE_INDEXES = r"\((org_id, id|call_ref)\)$"
+LOOK_TIMEOUT = "10s"   # for the search of a week for calls of a day that is not `equal`: no index begins with the time
+_DAY_CHECKS = """SELECT toString(day), argMax(result, (seen_at, checked_at)) FROM day_check
+WHERE day >= {since:Date} AND day < {until:Date} GROUP BY day"""
+# lock_not_available, query_canceled: the message is in the server's language, the code is not.
+_OUT_OF_TIME = ("55P03", "57014")
 # Ids are handed out before their rows commit, so a run copies only up to an id below which no row
 # can still commit: it reads the highest id, then waits at most this long for every transaction
 # that began before that moment to end.
@@ -58,7 +69,7 @@ NOTE_COPIED_UPTO = "copied_upto"
 NOTE_LATE_VALUES_UPTO = "late_values_upto"
 # A pass over them that has not finished: when it began, and how far it got.
 NOTE_LATE_VALUES_PASS = "late_values_pass"
-# In the comment of `callrecord` itself, once the swap left calls out of it: see `whole_from`.
+# In the comment of `callrecord` itself, once the swap or a drop left calls out of it: see `whole_from`.
 NOTE_WHOLE_FROM = "whole_from"
 # A late value is written this long after its task ended, at most (it waits in the audit queue).
 LATE_VALUE_LAG = timedelta(hours=1)
@@ -83,6 +94,7 @@ STORAGE = ("autovacuum_vacuum_insert_scale_factor = 0, autovacuum_vacuum_insert_
            "autovacuum_analyze_scale_factor = 0.02, autovacuum_freeze_min_age = 0, "
            "autovacuum_vacuum_cost_delay = 10, autovacuum_vacuum_cost_limit = 200")
 _NAME = re.compile(rf"^{TABLE}_w(\d{{4}})(\d{{2}})(\d{{2}})$")
+DROP_LOCK_KEY = 0x63726477  # one run drops at a time (pg_try_advisory_lock); a constant no other advisory lock uses
 _ADVISORY_KEY = 0x63726563  # one creator at a time; any constant no other advisory lock uses
 
 log = logging.getLogger("treg.call_record_partitions")
@@ -157,45 +169,159 @@ async def ensure(weeks: list[date] | None = None, *, parent: str = TABLE,
     return created
 
 
-async def drop_expired(retention_days: int, *, session_factory=session_maker) -> list[str]:
-    """Detach and drop every partition whose rows are all older than `retention_days` days, so
-    the last `retention_days` days are always whole. A detach that was interrupted is finished first."""
-    dropped = []
-    if retention_days < 1:
-        return dropped
-    async with session_factory() as db:
-        if await _relkind(db, TABLE) != "p":
-            return dropped
+async def _uncounted(db, name: str, end: datetime) -> str | None:
+    """Which stored counts still have to read calls of the week `name`, which ends at `end`. A count that
+    was never begun waits for nothing: it starts at `whole_from`."""
+    await db.execute(text(f"SET LOCAL statement_timeout = '{DETACH_TIMEOUT}'"))
+    for cursor, job in (("callusagecursor", "usage rollup"), ("endpointstatcursor", "catalog stats")):
+        if (await db.execute(text(f"SELECT EXISTS (SELECT 1 FROM {cursor} WHERE id = '{TABLE}' AND cursor_id < "
+                                  f"(SELECT max(id) FROM {name}))"))).scalar():
+            return f"`treg-worker {job}` has not counted all of its calls"
+    # Its next run would forget a repair of a day before `whole_from`, whose wrong counts would stay. It makes
+    # none of a day outside its window.
+    if (await db.execute(text(
+            "SELECT EXISTS (SELECT 1 FROM endpointstatdirty WHERE day >= :first AND day < :end) "
+            f"AND EXISTS (SELECT 1 FROM endpointstatcursor WHERE id = '{TABLE}')"),
+            {"first": max(f"{end - timedelta(weeks=1):%Y-%m-%d}", stats.window_days(utcnow_naive())), "end": f"{end:%Y-%m-%d}"})).scalar():
+        return "`treg-worker catalog stats` has not repaired all of its days (repair_pending)"
+    # The spend of a charge goes to the key on its call's row. A call can settle a day after it was made.
+    if (await db.execute(text(
+            "SELECT EXISTS (SELECT 1 FROM apikeyspendcursor c WHERE c.id = 'ledger' AND ("
+            "EXISTS (SELECT 1 FROM callcharge q WHERE q.created_at < :late) OR "
+            "EXISTS (SELECT 1 FROM ledgerentry l WHERE l.kind = 'settle' AND l.created_at >= c.watermark_at "
+            "AND l.created_at < :late AND (l.created_at, l.id) > (c.watermark_at, c.watermark_id))))"),
+            {"late": end + timedelta(days=1)})).scalar():
+        return "a charge of its days waits in the queue or for `treg-worker spend rollup`"
+    return None
+
+
+async def _uncompared(session_factory, name: str, week: date) -> str | None:
+    """Why the calls of the week `name` are not known to be in the operator's ClickHouse, or None: each day
+    that has calls must be exactly `equal` in the newest row of its table `day_check`. So must the day after
+    it: that one can only be compared while the calls just before it are here."""
+    if not get_settings().old_calls_url:
+        return None if get_settings().callrecord_retention_without_copy else (
+            "no ClickHouse is configured here (TREG_OLD_CALLS_URL), and TREG_CALLRECORD_RETENTION_WITHOUT_COPY "
+            "does not say that its calls may be lost")
+    end = _week(week, 1)
+    after = end + timedelta(days=1)
+    try:
+        newest = dict(await clickhouse.job_query(_DAY_CHECKS, {"since": week, "until": after}))
+    except clickhouse.ClickHouseUnavailable as exc:
+        return f"ClickHouse did not say whether it has its calls: {exc}"
+    days = [day for day in (week + timedelta(days=n) for n in range(8)) if newest.get(str(day)) != "equal"]
+    if not days:
+        return None
+    try:
+        async with session_factory() as db:
+            await db.execute(text(f"SET LOCAL statement_timeout = '{LOOK_TIMEOUT}'"))
+            day = (await db.execute(text(
+                f"SELECT CAST(created_at AS date) FROM (SELECT created_at FROM {name} UNION ALL SELECT created_at "
+                f"FROM {TABLE} WHERE created_at >= '{end}' AND created_at < '{after}') c "
+                "WHERE CAST(created_at AS date) = ANY(:days) LIMIT 1"), {"days": days})).scalar()
+    except DBAPIError as exc:
+        if getattr(exc.orig, "sqlstate", None) not in _OUT_OF_TIME:
+            raise
+        day = days[0]     # too many rows to look through: taken to have calls
+    return day and f"ClickHouse's day_check says of {day}: {newest.get(str(day), 'nothing')}"
+
+
+async def drop_expired(retention_days: int, *, session_factory=session_maker) -> tuple[str | None, str | None]:
+    """Drop the oldest week whose rows are all older than `retention_days` days -> (its name once it is
+    gone, why it may not go). One week per run, so that the files of one are removed before the next. 0 days: none.
+
+    A run can stop anywhere. The next one goes on, whatever `retention_days` is by then: what it finds
+    detached, or half detached, with a note is only dropped further.
+    1. `whole_from` moves past the week, in a transaction of its own, so a reader that no longer finds the
+       week always finds the note.
+    2. `DETACH PARTITION ... CONCURRENTLY`. A plain DETACH or DROP takes ACCESS EXCLUSIVE on `callrecord`,
+       behind which every reader and writer waits. This one waits for older transactions, at most
+       `LOCK_TIMEOUT` for each. Out of time it leaves the week invisible and "detach pending"; `FINALIZE`
+       ends that.
+    3. The indexes one at a time and then the table, with pauses: removing hundreds of gigabytes of files at
+       once holds up other writes. An erasure looks for such weeks (`call_record_copies`), so it and the last
+       step exclude each other, and the indexes it needs go with the table."""
+    async with only_one_run(DROP_LOCK_KEY) as alone:
+        if not alone:
+            return None, None
+        async with session_factory() as db:
+            if await _relkind(db, TABLE) != "p":
+                return None, None
+            weeks = await _week_tables(db)
+            whole = await whole_from(db)
         oldest_kept = utcnow_naive().date() - timedelta(days=retention_days)
-        expired = sorted((week, *state) for week, state in (await _week_tables(db)).items()
-                         if _week(week, 1) <= oldest_kept)
-        await db.commit()
-        if not expired:
-            return dropped
-        # DETACH ... CONCURRENTLY runs as two transactions of its own, so it cannot run in one.
-        async with own_connection(lock_timeout=LOCK_TIMEOUT, statement_timeout=DETACH_TIMEOUT) as connection:
-            for _, name, attached, pending in expired:
-                if attached:
-                    how = "FINALIZE" if pending else "CONCURRENTLY"
-                    await connection.execute(text(f"ALTER TABLE {TABLE} DETACH PARTITION {name} {how}"))
-                await connection.execute(text(f"DROP TABLE {name}"))
-                dropped.append(name)
-    return dropped
+        going = [week for week, (_, attached, pending) in weeks.items()
+                 if (pending or not attached) and whole and _week(week, 1) <= whole.date()]
+        expired = [week for week in weeks if retention_days > 0 and _week(week, 1) <= oldest_kept]
+        if not (going or expired):
+            return None, None
+        week, begun = min(going or expired), bool(going)
+        name, attached, pending = weeks[week]
+        end = datetime.combine(_week(week, 1), datetime.min.time())
+        kept = None
+        if not begun:
+            async with session_factory() as db:
+                kept = await _uncounted(db, name, end)
+            kept = kept or await _uncompared(session_factory, name, week)
+        try:
+            if not (begun or kept):
+                async with session_factory() as db:
+                    await db.execute(text(f"SET LOCAL lock_timeout = '{LOCK_TIMEOUT}'"))
+                    await _write_note(db, {**await staged_note(db, TABLE),
+                                           NOTE_WHOLE_FROM: max(whole or end, end).isoformat()}, TABLE)
+                # That can have waited for a lock, and somebody may have asked for a day again meanwhile. Of a week
+                # that is out of sight already the note says from now on that its drop has begun.
+                if attached and not pending:
+                    kept = await _uncompared(session_factory, name, week)
+            if kept:
+                log.error("callrecord partition %s is past the retention and stays: %s", name, kept)
+                return None, kept
+            if attached:
+                await _detach(name, "FINALIZE" if pending else "CONCURRENTLY")
+            await _drop_indexes(name)
+            async with session_factory() as db:
+                await db.execute(text(f"SET LOCAL lock_timeout = '{LOCK_TIMEOUT}'"))
+                await db.execute(text(f"SET LOCAL statement_timeout = '{DETACH_TIMEOUT}'"))
+                if not await lock_copy_batch(db):
+                    log.warning("callrecord partition %s: a team is being deleted; the next run goes on", name)
+                    return None, None
+                await db.execute(text(f"DROP TABLE {name}"))
+                await db.commit()
+        except DBAPIError as exc:
+            if getattr(exc.orig, "sqlstate", None) not in _OUT_OF_TIME:
+                raise
+            log.warning("callrecord partition %s: %s; the next run goes on", name, exc.orig)
+            return None, None
+    return name, None
+
+
+async def _detach(name: str, how: str) -> None:
+    # DETACH ... CONCURRENTLY runs as two transactions of its own, so it cannot run in one.
+    async with own_connection(lock_timeout=LOCK_TIMEOUT, statement_timeout=DETACH_TIMEOUT) as connection:
+        await connection.execute(text(f"ALTER TABLE {TABLE} DETACH PARTITION {name} {how}"))
+    await asyncio.sleep(DROP_PAUSE_SECONDS)
+
+
+async def _drop_indexes(name: str) -> None:
+    async with own_connection(lock_timeout=LOCK_TIMEOUT, statement_timeout=DETACH_TIMEOUT) as connection:
+        indexes = (await connection.execute(text(
+            "SELECT indexrelid::regclass::text FROM pg_index WHERE indrelid = to_regclass(:name) AND NOT indisprimary "
+            "AND pg_get_indexdef(indexrelid) !~ :needed"), {"name": name, "needed": _ERASURE_INDEXES})).scalars().all()
+        for index in indexes:
+            await connection.execute(text(f"DROP INDEX {index}"))
+            await asyncio.sleep(DROP_PAUSE_SECONDS)
 
 
 async def maintain(*, session_factory=session_maker) -> dict:
-    """One pass: the coming partitions exist, and with retention on, the expired ones are gone."""
+    """One pass: the coming partitions exist, and with retention on, the oldest expired one is gone, or
+    `kept` says why it may not go."""
     created = await ensure(session_factory=session_factory)
-    async with session_factory() as db:
-        if get_settings().callrecord_retention_days > 0 and await _relkind(db, TABLE) == "p":
-            raise RuntimeError("TREG_CALLRECORD_RETENTION_DAYS must stay 0: dropping a week does not note yet from "
-                               "which day on callrecord is whole, and a recount would replace right counts.")
-    dropped = await drop_expired(get_settings().callrecord_retention_days,
-                                 session_factory=session_factory)
+    dropped, kept = await drop_expired(get_settings().callrecord_retention_days,
+                                       session_factory=session_factory)
     analyzed = await analyze_if_stale(session_factory=session_factory)
     if created or dropped or analyzed:
         log.info("callrecord partitions: created %s, dropped %s, analyzed %s", created, dropped, analyzed)
-    return {"created": created, "dropped": dropped, "analyzed": analyzed}
+    return {"created": created, "dropped": dropped, "kept": kept, "analyzed": analyzed}
 
 
 async def analyze_if_stale(*, session_factory=session_maker) -> bool:
@@ -223,14 +349,6 @@ async def ensure_for_release() -> int:
     return len(await ensure())
 
 
-async def copies(db) -> list[str]:
-    """The tables that hold copies of `callrecord` rows now: what must change with a row of
-    `callrecord` that is rewritten long after it was written. None on SQLite."""
-    if db.get_bind().dialect.name != "postgresql":
-        return []
-    return [name for name in (STAGED, LEGACY) if await _relkind(db, name) is not None]
-
-
 async def wait_for_copy_batches(db) -> None:
     """Hold `ERASURE_LOCK_KEY` to the end of `db`'s transaction: the copy batch in flight commits
     first, and none starts before this transaction ends. No-op on SQLite."""
@@ -253,6 +371,14 @@ async def _columns(db, table: str) -> str:
         "SELECT attname FROM pg_attribute WHERE attrelid = to_regclass(:name) "
         "AND attnum > 0 AND NOT attisdropped ORDER BY attnum"), {"name": table})).scalars().all()
     return ", ".join(f'"{name}"' for name in names)
+
+
+async def has_column(db, table: str, column: str) -> bool:
+    """Whether a table of call records has it. One cut off from `callrecord` before a revision lacks
+    the columns added since."""
+    return bool((await db.execute(text(
+        "SELECT count(*) FROM pg_attribute WHERE attrelid = to_regclass(:name) AND attname = :column "
+        "AND NOT attisdropped"), {"name": table, "column": column})).scalar())
 
 
 async def _copy_ids(db, source: str, target: str, first: int, below: int, session_factory) -> int:
@@ -294,18 +420,18 @@ async def staged_note(db, table: str = STAGED) -> dict:
 async def whole_from(db) -> datetime | None:
     """The first UTC midnight from which `callrecord` holds every call; None when no call was ever left
     out of it, as in a plain table. The swap that replaces the plain table with the days it copied notes
-    it in the table's comment, in its own transaction. So ask after reading the calls, on the primary: a
-    day this says is whole was whole when they were read."""
+    it in the table's comment, in its own transaction, and `drop_expired` before a week goes. So ask after
+    reading the calls, on the primary: a day this says is whole was whole when they were read."""
     if await _relkind(db, TABLE) != "p":
         return None
     noted = (await staged_note(db, TABLE)).get(NOTE_WHOLE_FROM)
     return datetime.fromisoformat(noted) if noted else None
 
 
-async def _write_note(db, note: dict) -> None:
+async def _write_note(db, note: dict, table: str = STAGED) -> None:
     # COMMENT takes no bind parameters; the note is JSON this code wrote, quotes doubled.
     literal = json.dumps(note, sort_keys=True).replace("'", "''")
-    await db.execute(text(f"COMMENT ON TABLE {STAGED} IS '{literal}'"))
+    await db.execute(text(f"COMMENT ON TABLE {table} IS '{literal}'"))
     await db.commit()
 
 

@@ -1,0 +1,9 @@
+{
+  "name": "treg-rea-growth",
+  "version": "0.1.3",
+  "openclaw": {
+    "template": "CLAW.md"
+  },
+  "description": "Use treg to reconstruct how a company found users, then turn its best-supported distribution moves into experiments for your stage.",
+  "homepage": "https://treg.to/rea-growth"
+}

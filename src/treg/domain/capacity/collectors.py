@@ -29,6 +29,15 @@ async def _get(c: httpx.AsyncClient, url: str, **kw) -> dict:
     return r.json()
 
 
+async def _everyinfra(c, key):
+    d = await _get(c, "https://api.everyinfra.com/api/v1/account",
+                   headers={"Authorization": f"Bearer {key}"})
+    balance = d.get("balance") if isinstance(d, dict) else None
+    # EveryInfra includes both paid and bonus funds in total_usd.
+    total = balance.get("total_usd") if isinstance(balance, dict) else None
+    return {"value": _balance(total, "EveryInfra"), "unit": "USD", "note": ""}
+
+
 async def _orbisearch(c, key):
     d = await _get(c, "https://api.orbisearch.com/v1/credits",
                    headers={"X-API-Key": key})
@@ -1163,6 +1172,17 @@ async def _crustdata(c, key):
     return {"value": acct.get("credits"), "unit": "credits", "note": note}
 
 
+async def _bloomberry(c, key):
+    # The free trend response carries the balance in a header.
+    r = await c.get("https://api.revealera.com/vendors/trend.json", params={"vendor_name": "Salesforce CRM"},
+                    headers={"Authorization": f"Bearer {key}"})
+    r.raise_for_status()
+    remaining = r.headers.get("X-Credits-Month-Remaining", "")
+    if not remaining.isascii() or not remaining.isdecimal():
+        raise ValueError("Bloomberry returned no valid API credit balance")
+    return {"value": int(remaining), "unit": "API credits", "note": "Remaining monthly credits"}
+
+
 async def _theirstack(c, key):
     d = await _get(c, "https://api.theirstack.com/v0/billing/credit-balance",
                    headers={"Authorization": f"Bearer {key}"})
@@ -1249,8 +1269,16 @@ async def _anyapi(c, key):
     return {"value": _balance(d.get("usd"), "AnyAPI"), "unit": "USD", "note": "prepaid wallet"}
 
 
+async def _unlimitedscrapers(c, key):
+    # GET /v1/usage is free and works at a zero balance; data.balance_usd is the prepaid wallet.
+    d = await _get(c, "https://api.unlimitedscrapers.com/v1/usage", params={"days": 1},
+                   headers={"x-api-key": key})
+    body = d.get("data") if isinstance(d, dict) and isinstance(d.get("data"), dict) else {}
+    return {"value": _balance(body.get("balance_usd"), "Unlimited Scrapers"), "unit": "USD",
+            "note": "prepaid wallet"}
+
 async def _cloro(c, key):
-    # GET /v1/credits charges 0 credits (cloro.dev/docs/api-reference/endpoint/get-credits).
+    # GET /v1/credits charges 0 credits (cloro.com/docs/api-reference/endpoint/get-credits).
     d = await _get(c, "https://api.cloro.dev/v1/credits", headers={"Authorization": f"Bearer {key}"})
     return {"value": _balance(d.get("remaining"), "cloro", signed=True), "unit": "credits",
             "note": f"{d.get('perCycle')} per cycle; cycle resets {(d.get('cycleResetsAt') or '?')[:10]}"}
@@ -1280,13 +1308,16 @@ async def _piapi(c, key):
 
 
 BALANCE_ROUTES = {
+    "everyinfra": _everyinfra,
     "orbisearch": _orbisearch,
     "airscale": _airscale,
     "dropcontact": _dropcontact,
+    "bloomberry": _bloomberry,
     "theirstack": _theirstack,
     "jobspipe": _jobspipe,
     "mapsdata": _mapsdata,
     "anyapi": _anyapi,
+    "unlimitedscrapers": _unlimitedscrapers,
     "cloro": _cloro,
     "openrouter": _openrouter,
     "crawl4ai": _crawl4ai,

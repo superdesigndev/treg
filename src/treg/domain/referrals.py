@@ -118,6 +118,28 @@ async def user_by_code(db: AsyncSession, code: str) -> User | None:
     return (await db.execute(select(User).where(User.referral_code == code))).scalars().first()
 
 
+async def _at_cap(db: AsyncSession, referrer: User, *, besides: int | None = None) -> bool:
+    if referrer.referral_affiliate:
+        return False
+    paid = select(func.count()).select_from(Referral).where(
+        Referral.referrer_user_id == referrer.id,
+        Referral.status.in_(("qualified", "paid")))  # type: ignore[attr-defined]
+    if besides is not None:
+        paid = paid.where(Referral.id != besides)
+    return (await db.execute(paid)).scalar_one() >= int(get_settings().referral_cap)
+
+
+async def paying_referrer(db: AsyncSession, code: str) -> User | None:
+    """Whose link `code` is, or None when a team made through it could not earn the reward."""
+    s = get_settings()
+    if min(s.referral_referred_micro, s.referral_referrer_micro) <= 0:
+        return None
+    referrer = await user_by_code(db, code)
+    if referrer is None or referrer.suspended or await _at_cap(db, referrer):
+        return None
+    return referrer
+
+
 async def attribute(db: AsyncSession, *, user: User, org: Org, code: str) -> Referral | None:
     """Record that `org` arrived through `code`. Owes nothing yet. Commits.
 
@@ -311,14 +333,7 @@ async def qualify(
 
     # Gate 3 — the lifetime cap. Kept distinct from `rejected` because it is not an accusation:
     # this person referred someone real and simply ran out of self-serve allowance.
-    paid_count = 0
-    if not referrer.referral_affiliate:
-        paid_count = (await db.execute(select(func.count()).select_from(Referral).where(
-            Referral.referrer_user_id == row.referrer_user_id,
-            Referral.status.in_(("qualified", "paid")),  # type: ignore[attr-defined]
-            Referral.id != row.id,
-        ))).scalar_one()
-    if not referrer.referral_affiliate and paid_count >= int(s.referral_cap):
+    if await _at_cap(db, referrer, besides=row.id):
         row.status = "capped"
         row.reject_reason = "referrer_at_cap"
         row.qualifying_payment_intent = payment_intent

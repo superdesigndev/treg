@@ -5,12 +5,13 @@ export default { setup: useDashboard }
 
 <template>
 <div class="scrim" role="dialog" aria-labelledby="call-details-dialog-title" aria-modal="true" v-dialog="() => { callView=null }" @click.self="callView=null" style="place-items:stretch;justify-items:end">
-      <div class="drawer" style="width:min(680px,96vw)"><div class="hd" style="padding:15px 18px;border-bottom:1px solid var(--line)"><b id="call-details-dialog-title">{{callView.endpoint_id||callView.tool||'Call'}}</b><button class="btn sm" @click="callView=null" aria-label="Close">✕</button></div>
+      <div class="drawer" style="width:min(680px,96vw)"><div class="hd" style="padding:15px 18px;border-bottom:1px solid var(--line)"><b id="call-details-dialog-title">{{callView.catalogTool?.id||callView.endpoint_id||callView.tool||'Call'}}</b><button class="btn sm" @click="callView=null" aria-label="Close">✕</button></div>
         <div class="bd" style="padding:16px 18px;overflow:auto">
           <div class="kv">
             <div><b>When</b>{{when(callView.created_at)}}</div>
             <div><b>Status</b><span class="badge" :class="callView.status_code<400?'ok':'invalid'">{{callView.status_code}}</span></div>
-            <div v-if="callView.provider"><b>Provider</b>{{callView.provider}}</div>
+            <div v-if="callView.catalogTool || callView.provider"><b>Provider</b>{{callView.catalogTool?.provider||callView.provider}}</div>
+            <div v-if="callView.catalogTool && callView.endpoint_id && callView.catalogTool.id!==callView.endpoint_id"><b>Recorded ID</b>{{callView.endpoint_id}}</div>
             <div v-if="callView.credential_tier"><b>Served on</b>{{servedOn(callView.credential_tier)}}</div>
             <div v-if="callView.cached"><b>Answer</b><span class="chip" title="served from the archive instead of the vendor">cached</span></div>
             <div v-if="callView.call_ref"><b>Call id</b><span class="mono" style="font-size:11px">{{callView.call_ref}}</span></div>

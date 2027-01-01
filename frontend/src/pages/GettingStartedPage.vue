@@ -27,7 +27,7 @@ export default {
               <div class="rd-welcome-title"><span><img src="/media/redesign/welcome-mark.svg" alt=""></span><h1>Welcome! Getting started</h1></div>
               <button v-if="canRegister" class="rd-search" @click="go('catalog'); $nextTick(()=>elements.search?.focus())"><img src="/media/redesign/search.svg" alt="">Search tools…</button>
             </div>
-            <p v-if="firstTeam.name" class="rd-welcome-note">We made your team <b>{{firstTeam.name}}</b>. <a href="#orgs" @click.prevent="go('orgs')">Rename it</a> any time.</p>
+            <p v-if="firstTeam.name" class="rd-welcome-note">We made your team <b>{{firstTeam.name}}</b><template v-if="dailyFree">, with <template v-if="billing && billing.balance_micro>0"><b>{{money(billing.balance_micro)}} of credit</b> and </template><b>{{freeCalls ? freeCalls.limit+' ' : ''}}free calls every day</b></template>. <a href="#orgs" @click.prevent="go('orgs')">Rename it</a> any time.</p>
             <p v-else-if="firstTeam.err" class="rd-welcome-note" role="alert">{{firstTeam.err}} <a href="#start" @click.prevent="autoTeam()">Try again</a></p>
             <div class="start-card rd-setup">
               <div class="rd-setup-side">
@@ -76,6 +76,7 @@ export default {
                   <p class="rd-panel-label"><span class="rd-status-dot" aria-hidden="true"></span>{{startStage==='waiting' ? 'Waiting for your agent…' : startStage==='connected' ? 'Connected' : 'First call made' + (startProgress.first_call.tool ? ': ' + startProgress.first_call.tool : '')}}</p>
                   <p v-if="startStage==='waiting'" class="rd-token-help">{{startWatching ? 'Send the setup to your agent. This page updates by itself when your agent reaches treg.' : 'Nothing has reached treg yet.'}} <a v-if="!startWatching" href="#start" @click.prevent="pollFirstCall()">Check again</a></p>
                   <p v-else-if="startStage==='connected'" class="rd-token-help">This team has reached treg. Next, send your agent an example from Try it out below.</p>
+                  <p v-else-if="startProgress.first_call.free" class="rd-token-help">It was a free call. Free calls are not listed in Activity.</p>
                   <p v-else class="rd-token-help">See every call in <a href="#activity" @click.prevent="go('activity')">Activity</a>.</p>
                 </section>
                 <section v-if="startStage && startStage!=='first'" class="rd-setup-panel">

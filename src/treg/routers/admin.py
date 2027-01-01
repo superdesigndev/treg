@@ -17,8 +17,7 @@ from sqlmodel import select
 
 from .. import oauth_providers, reconcile
 from ..application.call_record_partitions import whole_from
-from ..application import account_deletion, evidence_retention, referrals as referral_app
-from ..application.call import notice as call_notice
+from ..application import account_deletion, call_history, call_object_writer, evidence_retention, referrals as referral_app
 from ..application import promo_campaigns as promo_campaign_app
 from ..domain.identity import promotions
 from ..config import get_settings
@@ -26,8 +25,10 @@ from ..infra import kv
 from ..infra.db import get_admin_read_session, get_admin_report_session, get_admin_session
 from ..domain import money, referrals as referral_domain
 from ..models import ArchiveEndpointStat, ArchiveSnapshot, Bundle, CallRecord, EndpointDayStat, LedgerEntry, Membership, Org, Referral, Secret, Tool, User
+from ..ids import PG_INT64_MAX
 from ..timeutil import utcnow_naive as _utcnow_naive
 from ..domain.identity.access import require_superadmin, staff_actor
+from ..domain.governance import call_object_jobs
 from ..domain.governance.teams import cascade_delete_org
 
 
@@ -575,7 +576,8 @@ async def admin_archive(
     hit = _archive_report_cache.get(top)
     if hit and _time.monotonic() - hit[0] < _ARCHIVE_REPORT_TTL_S:
         return hit[1] | {"change_outcomes": dict(archive_mod.change_outcomes),
-                         "body_outcomes": dict(archive_mod.archive_bodies.outcomes)}
+                         "body_outcomes": dict(archive_mod.archive_bodies.outcomes),
+                         "call_objects": hit[1]["call_objects"] | call_object_writer.counts()}
 
     stats = (await db.execute(
         select(ArchiveEndpointStat)
@@ -617,6 +619,8 @@ async def admin_archive(
     report = {"mode": archive_mod.mode(),
               "change_outcomes": dict(archive_mod.change_outcomes),
               "body_outcomes": dict(archive_mod.archive_bodies.outcomes),
+              # This process's counts; `pending` is the queue every process shares.
+              "call_objects": {"pending": await call_object_jobs.open_counts(db), **call_object_writer.counts()},
               "comparison_mode": "json",
               "ttl_policy": "adaptive",
               "serve_endpoints": sorted(archive_mod.serve_endpoints()),
@@ -731,6 +735,18 @@ async def admin_archive_body(
             "body_text": text,
             "note": None if body is not None else
             "body bytes are unavailable (policy, size, pruning or storage failure)"}
+
+
+@app.get("/admin/archive/call")
+async def admin_archive_call(
+    org_id: int = Query(ge=1), id: int = Query(ge=1, le=PG_INT64_MAX),
+    _: str = Depends(require_superadmin), db: AsyncSession = Depends(get_admin_session),
+) -> dict:
+    """What one call kept as an object asked and got. `id` is the call's row, not its call ref."""
+    found = await call_history.staff_answer(db, org_id, id)
+    if found is None:
+        raise HTTPException(status_code=404, detail="no such call, or it is not kept as an object")
+    return found
 
 
 @app.get("/admin/referrals")
@@ -1049,35 +1065,6 @@ async def admin_credit_org(
         "block_id": block.id,
         "ref": ref,
     }
-
-
-class UserNoticeIn(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    id: str = Field(pattern=r"^[a-z0-9][a-z0-9-]{0,63}$")
-    text: str = Field(min_length=1, max_length=400, pattern=r"^[ -~]+$")
-    days: int = Field(default=30, ge=1, le=90)
-
-
-@app.put("/admin/orgs/{org_id}/user-notice")
-async def admin_leave_user_notice(
-    org_id: int, body: UserNoticeIn, _: str = Depends(require_superadmin),
-    db: AsyncSession = Depends(get_admin_session)
-) -> dict:
-    """Leave a team one line for its person, carried once by its next fresh answer."""
-    if await db.get(Org, org_id) is None:
-        raise HTTPException(status_code=404, detail="org not found")
-    await db.rollback()
-    if await call_notice.already_shown(org_id, body.id):
-        raise HTTPException(status_code=409, detail=f"notice {body.id!r} was already shown to org {org_id}")
-    if not await call_notice.leave(org_id, body.id, body.text, body.days * 86_400):
-        raise HTTPException(status_code=503, detail="the key-value store did not answer")
-    return {"org_id": org_id, "id": body.id, "days": body.days}
-
-
-@app.delete("/admin/orgs/{org_id}/user-notice")
-async def admin_withdraw_user_notice(org_id: int, _: str = Depends(require_superadmin)) -> dict:
-    return {"org_id": org_id, "withdrawn": await call_notice.withdraw(org_id)}
 
 
 class PromoCampaignTier(BaseModel):

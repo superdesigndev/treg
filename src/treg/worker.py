@@ -5,14 +5,19 @@
     treg-worker overflow verify [--all] [--max-usd 0.02]   # weekly re-verify of enabled routes
     treg-worker idempotency prune [--dry-run]       # expired completed replay answers
     treg-worker archive retain [--dry-run]           # delete archive questions no one asked for in N days
+    treg-worker archive call-objects [--max-seconds 600]   # upload and delete the call objects still to do (every few minutes)
+    treg-worker archive check-call-objects --endpoint ID [--since T] [--until T] [--limit 1000]   # compare calls with their objects (read-only)
     treg-worker asynctasks settle [--limit 50]       # complete deferred metered-call holds
     treg-worker agentpay reconcile [--limit 50]      # resolve agent payments whose settlement went unanswered
     treg-worker agentpay stripe-address --network tempo|base   # one-time setup for settlement `stripe`
-    treg-worker arena insights [--max-seconds 110]   # fold new audit rows into the Arena aggregate
+    treg-worker web-arena collect                    # fold new calls into the Web Arena provider totals
     treg-worker catalog stats [--max-rows 500000]    # fold new audit rows into per-day endpoint stats
+    treg-worker catalog refusals                     # what counting provider 429s would change in reliability (read-only)
     treg-worker billing autotopup-blocked [--min-refusals 20]   # paying teams their own auto top-up refuses (hourly)
     treg-worker lifecycle free-credit-used-up [--limit 200] [--lookback-hours 3]   # owners of unpaid teams out of free credit (hourly)
     treg-worker lifecycle balance-refused [--dry-run]   # owners of refused teams with a saved card and auto top-up off (hourly)
+    treg-worker lifecycle second-day [--dry-run]     # owners whose team called on one day, two days ago (every 5 minutes)
+    treg-worker lifecycle second-day-results         # who called again in the 7 days after: emailed against not emailed
     treg-worker spend rollup [--max-rows 50000]      # fold new ledger settles into per-key daily spend
     treg-worker usage rollup [--max-rows 500000]     # fold new audit rows into per-member daily call counts
     treg-worker usage keep-last-seen [--on-primary]  # keep the last activity of members and teams idle since before that
@@ -283,18 +288,27 @@ async def _deliver_owed_freezes() -> None:
 
 
 async def _asynctasks_settle(args) -> int:
+    import logging
+    from contextlib import AsyncExitStack
+
+    from . import call_events
     from .infra.db import verify_db
     from .application.asynctasks import settle_due
     from .application.call import keyslots
+    from .bootstrap import archive_object_store
 
     keyslots.check_accounts()  # polls use treg's accounts: an unusable one refuses to start
-    from . import call_events
-
-    await verify_db()
-    try:
-        result = await settle_due(limit=args.limit)
-    finally:
-        await call_events.drain()  # the terminal events this tick observed
+    async with AsyncExitStack() as stack:
+        try:
+            await stack.enter_async_context(archive_object_store())
+        except Exception as exc:  # noqa: BLE001 - settlement must proceed if object storage fails to open
+            detail = str(exc) if isinstance(exc, RuntimeError) else type(exc).__name__
+            logging.getLogger("treg.asynctasks").warning("archive object store unavailable: %s", detail)
+        await verify_db()
+        try:
+            result = await settle_due(limit=args.limit)
+        finally:
+            await call_events.drain()  # the terminal events this tick observed
     print(json.dumps(result.__dict__, sort_keys=True))
     return 0
 
@@ -377,25 +391,6 @@ async def _hub_check(args) -> int:
                   + (f"  {o['error']}" if o["error"] else ""))
         print(f"{len(out)} tool(s) checked")
     return 0 if all(o["check"] == "passed" for o in out) else 1
-async def _arena_insights(args) -> int:
-    from .infra.db import verify_db
-    from .application.arena_insights import drain
-    from .bootstrap import archive_object_store
-    from . import analytics
-    from .application import web_arena, web_arena_calls, web_arena_publications
-
-    async with archive_object_store():
-        await verify_db()
-        analytics.capture_service_started("arena-worker")
-        try:
-            result = await drain(max_seconds=args.max_seconds)
-        finally:
-            await analytics.drain()
-    if not result["failed"] and (web_arena.enabled() or await web_arena_calls.seeded()):
-        result["web_arena_calls"] = await web_arena_calls.collect()
-        result["web_arena"] = await web_arena_publications.refresh_live_if_due()
-    print(json.dumps(result, sort_keys=True))
-    return 1 if result["failed"] else 0
 
 
 async def _shadow_collect(args) -> int:
@@ -481,6 +476,18 @@ async def _web_arena_totals(args) -> int:
     return 0
 
 
+async def _web_arena_collect(args) -> int:
+    from .infra.db import verify_db
+    from .application import web_arena, web_arena_calls, web_arena_publications
+    await verify_db()
+    result = {}
+    if web_arena.enabled() or await web_arena_calls.seeded():
+        result = {"web_arena_calls": await web_arena_calls.collect(),
+                  "web_arena": await web_arena_publications.refresh_live_if_due()}
+    print(json.dumps(result, sort_keys=True))
+    return 0
+
+
 async def _web_arena_seed(args) -> int:
     from .infra.db import verify_db
     from .application.web_arena_publications import seed_recent
@@ -491,13 +498,23 @@ async def _web_arena_seed(args) -> int:
 
 async def _catalog_stats(args) -> int:
     from .infra.db import verify_db
-    from .application.catalog_stats import refresh
+    from .application.catalog_stats_clickhouse import run
 
     await verify_db()
-    result = await refresh(max_rows=args.max_rows, max_dirty_buckets=args.max_dirty_buckets,
-                           max_repair_seconds=args.max_repair_seconds,
-                           bucket_timeout_s=args.bucket_timeout_seconds)
+    result = await run(max_rows=args.max_rows, max_dirty_buckets=args.max_dirty_buckets,
+                       max_repair_seconds=args.max_repair_seconds,
+                       bucket_timeout_s=args.bucket_timeout_seconds)
     print(json.dumps(result, sort_keys=True))
+    return 0
+
+
+async def _catalog_refusals(args) -> int:
+    from .infra.db import verify_db
+    from .application.catalog_refusals import compare
+
+    await verify_db()
+    for line in await compare():
+        print(json.dumps(line))
     return 0
 
 
@@ -629,23 +646,44 @@ async def _lifecycle_balance_refused(args) -> int:
     return 0
 
 
+async def _lifecycle_second_day(args) -> int:
+    from .application import lifecycle_email
+    from .infra.db import verify_db
+
+    await verify_db()
+    print(json.dumps(await lifecycle_email.run_second_day(limit=args.limit, dry_run=args.dry_run),
+                     sort_keys=True))
+    return 0
+
+
+async def _lifecycle_second_day_results(args) -> int:
+    from .application import lifecycle_email
+    from .infra.db import verify_db
+
+    await verify_db()
+    print(json.dumps(await lifecycle_email.second_day_results(), sort_keys=True))
+    return 0
+
+
 async def _usage_rollup(args) -> int:
     from .infra.db import verify_db
     from .application import call_record_partitions
-    from .application.call_usage_rollup import refresh
+    from .application.call_usage_rollup_clickhouse import run
 
     await verify_db()
     # This cron reads `callrecord` every few minutes, so it also keeps the table's coming week
-    # partitions in place. A failure here (a lock timeout) must not stop the fold; the next run
-    # tries again, and the run exits 1 so a scheduler's failure alert names it.
+    # partitions in place and drops the expired ones. A failure here, or an expired week that must
+    # stay, does not stop the fold; the next run tries again, and the run exits 1 so a scheduler's
+    # failure alert names it. A drop that only waited too long for a lock is no failure: it logs a
+    # warning.
     upkeep_failed = False
     try:
-        await call_record_partitions.maintain()
+        upkeep_failed = (await call_record_partitions.maintain())["kept"] is not None
     except Exception:
         import logging
         upkeep_failed = True
         logging.getLogger("treg.worker").error("callrecord partition upkeep failed", exc_info=True)
-    print(json.dumps(await refresh(max_rows=args.max_rows), sort_keys=True))
+    print(json.dumps(await run(max_rows=args.max_rows), sort_keys=True))
     return 1 if upkeep_failed else 0
 
 
@@ -700,8 +738,9 @@ async def _admin_callrecord_partitions(args) -> int:
     from .infra.db import verify_db
 
     await verify_db()
-    print(json.dumps(await call_record_partitions.maintain(), sort_keys=True))
-    return 0
+    result = await call_record_partitions.maintain()
+    print(json.dumps(result, sort_keys=True))
+    return 1 if result["kept"] else 0
 
 
 async def _admin_callrecord_backfill(args) -> int:
@@ -748,31 +787,76 @@ async def _admin_purge_ad_clicks(args) -> int:
     return 0
 
 
+async def _archive_call_objects(args) -> int:
+    """Upload and delete the call objects still to do (application/call_object_worker). `open` counts
+    what is left: an erasure is complete only once its deletes are not in it. 1 if a step failed,
+    or if there is work and no bucket."""
+    from .application import call_object_worker
+    from .infra.db import verify_db
+
+    await verify_db()
+    result = await call_object_worker.run(max_seconds=args.max_seconds)
+    print(json.dumps(result, sort_keys=True))
+    return int(bool(result["failed"] or result.get("error")))
+
+
+async def _archive_check_call_objects(args) -> int:
+    """Read the objects of one endpoint's newest calls and compare them with their rows
+    (application/call_object_check). Counts only. 1 when an object is missing, parked or not its
+    row's, and when there was no call to compare."""
+    from datetime import timedelta
+
+    from .application import call_object_check, call_objects
+    from .infra.db import verify_db
+    from .timeutil import utcnow_naive
+
+    await verify_db()
+    # A younger call may still be on its way in another process.
+    until = args.until or utcnow_naive() - call_objects.UPLOADED_WITHIN
+    result = await call_object_check.run(
+        args.endpoint, since=args.since or until - timedelta(hours=1), until=until, limit=args.limit)
+    print(json.dumps(result, sort_keys=True))
+    return int(bool(result["failed"] or result.get("error")))
+
+
 async def _admin_erase_archive(args) -> int:
     """Erase what one opted-out team stored in the archive (application/archive_erasure): the
     answer to an erasure request. Refuses a team still in the archive; opt it out first.
     `--dry-run` counts what would go, opted out or not, and touches neither rows nor objects.
+    Calls kept as one object each come first (application/call_object_erasure): the command clears their
+    rows, and `archive call-objects` deletes the objects.
     Progress after each committed batch goes to stderr as one JSON line; the result to stdout."""
     from . import bootstrap
-    from .application import archive_erasure
+    from .application import archive_erasure, call_object_erasure
     from .infra.db import verify_db
 
     await verify_db()
     sole_public = getattr(args, "include_sole_public", False)
+    not_asked = {"not_asked": "calls that only ClickHouse has: TREG_OLD_CALLS_REQUEST_TEXT is off, which is right only "
+                 "where no call was ever kept as an object"} if call_object_erasure.old_calls_not_asked() else {}
     if getattr(args, "dry_run", False):
-        print(json.dumps(await archive_erasure.count_org(args.org, include_sole_public=sole_public),
-                         sort_keys=True))
-        return 0
+        counted = await archive_erasure.count_org(args.org, include_sole_public=sole_public)
+        try:
+            calls = await call_object_erasure.kept(args.org)
+            counted |= {} if calls is None else {"call_objects": {"calls": len(calls), **not_asked}}
+        except call_object_erasure.Refused as exc:
+            counted["error"] = str(exc)
+        print(json.dumps(counted, sort_keys=True))
+        return int("error" in counted)
     def progress(totals: dict) -> None:
         print(json.dumps({"progress": totals}, sort_keys=True), file=sys.stderr, flush=True)
 
     try:
+        cleared = await call_object_erasure.erase_archive(args.org, progress=progress)
         async with bootstrap.archive_object_store():
             result = await archive_erasure.erase_org(args.org, include_sole_public=sole_public,
                                                      progress=progress)
-    except archive_erasure.NotOptedOut as exc:
+    except (archive_erasure.NotOptedOut, call_object_erasure.Refused) as exc:
         print(json.dumps({"error": str(exc)}, sort_keys=True))
         return 1
+    if cleared is not None:
+        result["call_objects"] = {"calls": cleared, "objects": "still to be deleted by `treg-worker archive "
+                                  "call-objects`: done once its `open` has no teams", **not_asked}
     print(json.dumps(result, sort_keys=True))
     return 0
 
@@ -1004,6 +1088,14 @@ def _answer_budget(value: str) -> int:
     return n
 
 
+def _utc_moment(value: str):
+    """An ISO time as UTC with no offset, the form the database holds."""
+    from datetime import UTC, datetime
+
+    at = datetime.fromisoformat(value)
+    return at if at.tzinfo is None else at.astimezone(UTC).replace(tzinfo=None)
+
+
 def _positive_int(value: str) -> int:
     n = int(value)
     if n < 1:
@@ -1087,8 +1179,11 @@ async def _idempotency_prune(args) -> int:
 async def _run_command(args) -> int:
     from . import analytics
     from .infra import kv
+    from .infra.db import announce_process
     from .infra.money_admission_reporting import emit_snapshot
     from .infra.money_trace_runner import money_trace_lifespan
+
+    announce_process("worker")
 
     # In particular, async hold settlement runs here without any web application's lifespan.
     try:
@@ -1171,12 +1266,6 @@ def main(argv: list[str] | None = None) -> int:
     chk.add_argument("--only", help="one tool id (default: every live tool, newest version)")
     chk.add_argument("--json", action="store_true")
     chk.set_defaults(fn=_hub_check)
-    arena = sub.add_parser("arena", help="Enrich Arena database-backed statistics")
-    arenasub = arena.add_subparsers(dest="cmd", required=True)
-    insights = arenasub.add_parser("insights", help="fold new audit rows into the rolling Arena aggregate")
-    insights.add_argument("--max-seconds", type=float, default=110.0,
-                          help="stop after this long even with backlog left; the next run resumes")
-    insights.set_defaults(fn=_arena_insights)
     sh = sub.add_parser("shadow", help="the shadow provider run (off unless shadow_provider is set)")
     shsub = sh.add_subparsers(dest="cmd", required=True)
     shc = shsub.add_parser("collect", help="pair new served calls with the shadow provider's answers")
@@ -1220,6 +1309,8 @@ def main(argv: list[str] | None = None) -> int:
     websub = web_arena.add_subparsers(dest="cmd", required=True)
     totals = websub.add_parser("totals", help="publish content-free Web provider totals")
     totals.set_defaults(fn=_web_arena_totals)
+    collect = websub.add_parser("collect", help="fold new calls into the Web provider totals, and publish them when due")
+    collect.set_defaults(fn=_web_arena_collect)
     seed = websub.add_parser("seed", help="resume a bounded ten-day Web observation seed")
     seed.set_defaults(fn=_web_arena_seed)
     catalog = sub.add_parser("catalog", help="catalog read models derived from the audit table")
@@ -1234,6 +1325,10 @@ def main(argv: list[str] | None = None) -> int:
     stats.add_argument("--bucket-timeout-seconds", type=float, default=10.0,
                        help="timeout for one slice of an endpoint/day; a failure keeps the slices before it")
     stats.set_defaults(fn=_catalog_stats)
+    refusals = catalogsub.add_parser(
+        "refusals", help="print the tools and jobs that would move if provider 429s on treg's key counted; "
+                         "changes nothing")
+    refusals.set_defaults(fn=_catalog_refusals)
     showcase = sub.add_parser("showcase", help="the /showcase leaderboard's read models")
     showcasesub = showcase.add_subparsers(dest="cmd", required=True)
     activity = showcasesub.add_parser("activity", help="add each approved app's new calls to its weekly activity rows")
@@ -1295,6 +1390,15 @@ def main(argv: list[str] | None = None) -> int:
                           help="balance refusals this recent count")
     lrefused.add_argument("--dry-run", action="store_true", help="count who would be emailed; send and write nothing")
     lrefused.set_defaults(fn=_lifecycle_balance_refused)
+    lsecond = lifecyclesub.add_parser("second-day",
+                                      help="email owners of new teams that called on one day only, two days ago")
+    lsecond.add_argument("--limit", type=_positive_int, default=200, help="emails to send in one run at most")
+    lsecond.add_argument("--dry-run", action="store_true",
+                         help="count the teams due in the last 24 hours, per group; send and write nothing")
+    lsecond.set_defaults(fn=_lifecycle_second_day)
+    lresults = lifecyclesub.add_parser("second-day-results",
+                                       help="who called again within 7 days, emailed teams against the comparison group")
+    lresults.set_defaults(fn=_lifecycle_second_day_results)
     usage = sub.add_parser("usage", help="call-count read models derived from the audit table")
     usagesub = usage.add_subparsers(dest="cmd", required=True)
     urollup = usagesub.add_parser("rollup", help="fold new audit rows into per-member, per-tool, per-day call counts")
@@ -1416,6 +1520,16 @@ def main(argv: list[str] | None = None) -> int:
                         help="keys deleted per run at most; default TREG_ARCHIVE_RETENTION_MAX_KEYS (200000)")
     retain.add_argument("--after", type=int, help="start after this key id instead of the saved cursor")
     retain.set_defaults(fn=_archive_retain)
+    objects = archsub.add_parser("call-objects", help="upload and delete the call objects still to do")
+    objects.add_argument("--max-seconds", type=_positive_int, default=600, help="start nothing new after this long")
+    objects.set_defaults(fn=_archive_call_objects)
+    check = archsub.add_parser("check-call-objects", help="compare one endpoint's calls with their objects (read-only)")
+    check.add_argument("--endpoint", required=True, help="an exact endpoint id")
+    check.add_argument("--since", type=_utc_moment, help="ISO time, UTC; default: an hour before --until")
+    check.add_argument("--until", type=_utc_moment, help="ISO time, UTC; default: ten minutes ago")
+    check.add_argument("--limit", type=_positive_int, default=1000, help="the newest calls, one object read each")
+    check.set_defaults(fn=_archive_check_call_objects)
+
     idem = sub.add_parser("idempotency", help="expired replay-cache maintenance")
     idemsub = idem.add_subparsers(dest="cmd", required=True)
     prune = idemsub.add_parser("prune", help="delete completed answers past their 24-hour window")

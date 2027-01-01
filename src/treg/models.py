@@ -14,6 +14,7 @@ from typing import Annotated
 from pydantic import NaiveDatetime
 from sqlalchemy import BigInteger, Boolean, JSON, CheckConstraint, Column, Index, Integer, String, Text, UniqueConstraint, text
 from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.orm import deferred
 from sqlmodel import Field, SQLModel
 
 # SQLModel 0.0.45+ rejects naive datetime binds unless fields are annotated with NaiveDatetime.
@@ -184,6 +185,13 @@ class Org(SQLModel, table=True):
     # What every end user gets per UTC day, unless their own row says otherwise. NULL = no limit.
     end_user_daily_cap_micro: int | None = Field(default=None, sa_type=BigInteger)
     end_user_calls_per_day: int | None = Field(default=None)
+    # When the team was first served a free call (`<id>:free`), which leaves no CallRecord and never
+    # sets `first_call_at`: the ads conversion reads that one as a call on the paid path. Set once.
+    # NULL also for a team whose free calls all came before this column. Appended last.
+    first_free_call_at: NaiveUTC | None = Field(default=None)
+    # Opt-OUT of the public skills (public-skills.md, "A team can turn them off"). Appended last.
+    public_skills_disabled: bool = Field(
+        default=False, sa_column=Column(Boolean, nullable=False, server_default=text("false")))
 
 
 class OrgFlowControlVersion(SQLModel, table=True):
@@ -313,6 +321,8 @@ class User(SQLModel, table=True):
     # The tool that started this person's signup when it named itself (`treg login --github --source
     # <slug>`), set once when the user is created; empty otherwise. Sponsor pools can be limited to it.
     signup_source: str = Field(default="", sa_column=Column(String, nullable=False, server_default=""))
+    # When this person said not to be offered reviews (`application.review_offers`). Appended last.
+    review_offers_off_at: NaiveUTC | None = Field(default=None)
 
 
 class PeopleSuppression(SQLModel, table=True):
@@ -386,9 +396,7 @@ class Membership(SQLModel, table=True):
     # This member's daily spend limit on treg's keys, in micro-USD. NULL = follow the team default
     # (`Org.member_daily_spend_cap_micro`), -1 = no limit, 0 or more = this limit.
     daily_spend_cap_micro: int | None = Field(default=None, sa_type=BigInteger)
-    # Per-member tool ACL: NULL = ALL tools in the org (the default — no restriction, no regression); a
-    # JSON list of tool NAMES = the ONLY tools this member may call or run. See
-    # governance.access.require_tool_access.
+    # NULL grants all tools. A list grants only named team tools, skills and catalog entries.
     tool_access: list | None = Field(default=None, sa_column=Column("tool_access", JSON, nullable=True))
     # Per-member PROJECT scope: NULL = the whole org (the default); a JSON list of project IDS = the
     # only projects whose tools this member may use. IDs, not slugs, so the hot-path check stays a pure
@@ -577,7 +585,7 @@ class Invite(SQLModel, table=True):
     invited_by: str = Field(default="")  # inviter email (audit)
     expires_at: NaiveUTC | None = Field(default=None)  # one-time AND time-bounded; None = never
     # Access to seed onto the membership when this invite is accepted (requirement: set access at invite
-    # time, modify later). NULL tool_access = all tools; a list = the allowed tool names.
+    # time, modify later). NULL grants all tools. A list grants team names and catalog entries.
     tool_access: list | None = Field(default=None, sa_column=Column("tool_access", JSON, nullable=True))
     # NULL = the whole org; a list of project IDS = the projects to scope them to (see Membership).
     project_access: list | None = Field(default=None, sa_column=Column("project_access", JSON, nullable=True))
@@ -590,6 +598,9 @@ class Invite(SQLModel, table=True):
 
 # SQLite gives a rowid alias only to a column declared exactly INTEGER PRIMARY KEY.
 _AUDIT_ID = BigInteger().with_variant(Integer(), "sqlite")
+
+
+_REQUEST_TEXT = Column("request_text", Text, nullable=True)
 
 
 class CallRecord(SQLModel, table=True):
@@ -632,6 +643,9 @@ class CallRecord(SQLModel, table=True):
                       Index("ix_callrecord_org_key_id", "org_id", "api_key_id", "id",
                             postgresql_where=text("api_key_id IS NOT NULL"),
                             sqlite_where=text("api_key_id IS NOT NULL")),)
+
+    # What a customer asked: a read of the row leaves it out, and using it unread raises.
+    __mapper_args__ = {"properties": {"request_text": deferred(_REQUEST_TEXT, raiseload=True)}}
 
     # 64-bit. On PostgreSQL the table is partitioned by week on `created_at` and its primary key
     # is (id, created_at); ids come from one sequence, so `id` alone still names one row.
@@ -757,12 +771,12 @@ class CallRecord(SQLModel, table=True):
     # own archived answer, or for an async provider the terminal answer filed under the ref
     # (`archive.load_terminal_responses`), is the delivered one only when its content hash is
     # `served_content_hash` below. Anything else is archive unavailable.
-    # NULL on every other row, on a routed miss or failure, when the router wrote `raw` itself (a
-    # declared miss status, a failed async task, a non-JSON body), when re-serializing `raw` changes
-    # its value (a float past 15 significant digits, a repeated key) or that cannot be told, on an
-    # answer over `route.SERVED_CHECK_MAX` (64 KiB, not checked on the call path), on a pending 202 (the caller got
-    # the submission ticket, not the answer later filed under its ref), on an answer an overflow
-    # aggregator served (its row and the direct attempt's share one ref), and on rows written before
+    # NULL on every other row, on a failure or miss with no provider body, when the router wrote
+    # `raw` itself (a declared miss status, a failed async task, a non-JSON body), when it cannot verify
+    # that `raw` preserves the JSON value (a rounded number, a repeated key), on an answer over
+    # `route.SERVED_CHECK_MAX` (256 KiB), on a pending 202 (the caller got the submission ticket,
+    # not the answer later filed under its ref), on an answer an overflow aggregator served
+    # (its row and the direct attempt's share one ref), and on rows written before
     # the column (0127). NULL means no usable link was recorded, never that no answer was served.
     # A logical reference only, never a foreign key: either row may be shed.
     served_call_ref: str | None = Field(default=None)
@@ -781,6 +795,9 @@ class CallRecord(SQLModel, table=True):
     # free archive answer, every charge settled). NULL everywhere else. Folded into
     # `RoutedCostDay`; never read by reliability, which keeps the status rule for routed rows.
     route_cost_hit: bool | None = Field(default=None)
+    # The query and body of a call whose record is one object in storage. '' when it had none; NULL on
+    # every other row. docs/context/architecture/data-model.md, "The request on a call's row".
+    request_text: str | None = Field(default=None, sa_column=_REQUEST_TEXT)
 
 
 class CallRecordRemoval(SQLModel, table=True):
@@ -788,6 +805,8 @@ class CallRecordRemoval(SQLModel, table=True):
     (docs/context/architecture/data-model.md, "Removals of call records"). Append-only, written
     only by `domain/governance/call_removals.py` in the transaction of the removal. `org_id` has no
     foreign key: the rows outlive their team."""
+
+    __table_args__ = (Index("ix_callrecordremoval_org_id_call_ref", "org_id", "call_ref"),)
 
     id: int | None = Field(default=None, sa_column=Column(
         BigInteger().with_variant(Integer(), "sqlite"), primary_key=True))
@@ -1206,6 +1225,16 @@ class CapabilityPin(SQLModel, table=True):
     provider: str                               # a catalog provider service id, e.g. "hunter"
     created_by: str = Field(default="")         # the admin who set it — pins outlive their author
     created_at: NaiveUTC = Field(default_factory=_now)
+
+
+class TeamConfigVersion(SQLModel, table=True):
+    """Moves in the commit that changes a team's tools, credentials' metadata, capability pins or deny
+    rules, so a process that remembers them knows when to read them again. Row 0 is every team's.
+    `infra/team_config_version.py` is its only writer. A deleted team's row stays: a version that
+    started again could equal one a process still remembers."""
+
+    org_id: int = Field(primary_key=True, sa_column_kwargs={"autoincrement": False})
+    version: int = Field(sa_type=BigInteger)
 
 
 class DenyRule(SQLModel, table=True):
@@ -2075,6 +2104,9 @@ class IdempotentCall(SQLModel, table=True):
     # reads them from there, instead of the same answer being stored twice.
     archive_key_hash: str | None = Field(default=None)
     archive_content_hash: str | None = Field(default=None)
+    # The object holding a large answer (`idempotency_object_min_bytes`); `response_body` is then
+    # NULL. It is this row's alone. Expired rows leave it to the bucket's lifecycle rule.
+    response_object: str | None = Field(default=None)
 
 
 class Feedback(SQLModel, table=True):
@@ -2481,6 +2513,7 @@ class SearchLog(SQLModel, table=True):
     verdict: str | None = Field(default=None)
     # an agent search's id, also on its `catalog_search_called` event
     search_id: str | None = Field(default=None)
+    task: str | None = Field(default=None)                   # the caller's whole job, in its own words; capped
 
 
 class CapacityPolicy(SQLModel, table=True):
@@ -2883,6 +2916,47 @@ class ArchiveObjectPending(SQLModel, table=True):
     attempts: int = Field(default=0, sa_column=Column(Integer, nullable=False, server_default="0"))
 
 
+class CallObjectPending(SQLModel, table=True):
+    """Work on one call's object that is still to do: a `put` that holds the frame's bytes, or a
+    `delete`. Written only by `domain.governance.call_object_jobs`
+    (docs/context/architecture/archive.md, "Call objects"). `org_id` has no foreign key: a delete
+    outlives its team."""
+
+    __table_args__ = (
+        UniqueConstraint("org_id", "call_ref", name="uq_callobjectpending_org_id_call_ref"),
+        Index("ix_callobjectpending_due_at", "due_at"),
+        # SQLite gives the id of a deleted last row to the next one; a late worker would take it for its own.
+        {"sqlite_autoincrement": True},
+    )
+
+    id: int | None = Field(default=None, sa_column=Column(
+        BigInteger().with_variant(Integer(), "sqlite"), primary_key=True))
+    org_id: int
+    call_ref: str
+    action: str                                   # "put" | "delete"
+    body: bytes | None = None                     # the frame of a put; a delete has none
+    called_at: NaiveUTC | None = None             # when the call of a put began
+    version: int = Field(default=0, sa_column=Column(BigInteger, nullable=False, server_default="0"))
+    due_at: NaiveUTC | None = None                # NULL: parked, no worker takes it
+    again_at: NaiveUTC | None = None              # a delete is done only once one began after this
+    attempts: int = Field(default=0, sa_column=Column(Integer, nullable=False, server_default="0"))
+    failed: str | None = None                     # why it is parked
+    created_at: NaiveUTC = Field(default_factory=_now)
+
+
+class CallObjectCutoff(SQLModel, table=True):
+    """A team whose call objects are erased up to a moment: it erased its archive, or was deleted.
+    Written only by `domain.governance.call_object_cutoffs` (docs/context/architecture/archive.md,
+    "Call objects"). The row stays for good, and `org_id` has no foreign key: it outlives its team."""
+
+    org_id: int = Field(sa_column=Column(Integer, primary_key=True, autoincrement=False))
+    before: NaiveUTC                              # a call that began earlier is erased
+    due_at: NaiveUTC | None = None                # NULL: all that was stored is deleted
+    again_at: NaiveUTC                            # done only once a pass began after this
+    position: str | None = None                   # the object after which an unfinished pass goes on
+    pass_began_at: NaiveUTC | None = None
+
+
 class ArchiveEndpointStat(SQLModel, table=True):
     """The archive report's running totals, one row per endpoint — maintained by the recorder
     through batched per-endpoint deltas (archive.flush_stats), so the panel reads 50 tiny rows instead of walking
@@ -2902,54 +2976,14 @@ class ArchiveEndpointStat(SQLModel, table=True):
     newest_fetch: NaiveUTC | None = Field(default=None)
 
 
-class ArenaObservation(SQLModel, table=True):
-    """Derived, non-content call evidence; written only by application.arena_insights."""
-    __table_args__ = (Index("ix_arenaobservation_window", "version", "created_at"),
-                      Index("ix_arenaobservation_request", "version", "endpoint", "input", "request_hash", "created_at"),)
-    id: int = Field(primary_key=True)  # audit ID, deliberately no FK into lossy audit retention
-    version: str
-    endpoint: str
-    task: str
-    input: str
-    request_hash: str
-    category: str
-    duration_ms: int | None = None
-    created_at: NaiveUTC
-
-
-class ArenaObservationDay(SQLModel, table=True):
-    """One UTC day of `ArenaObservation` for one endpoint, task and input; written only by
-    application.arena_insights, with the facts. The published aggregate sums these rows."""
-    version: str = Field(primary_key=True)
-    endpoint: str = Field(primary_key=True)
-    task: str = Field(primary_key=True)
-    input: str = Field(primary_key=True)
-    day: str = Field(primary_key=True)  # YYYY-MM-DD, UTC, from ArenaObservation.created_at
-    hits: int = 0
-    misses: int = 0
-    excluded: int = 0
-    unresolved: int = 0
-    # Requests whose latest decided fact is on this day: each counts on one day, so days add up.
-    unique_requests: int = 0
-    unique_hits: int = 0
-    timed_hits: int = 0
-    # Hit durations, {domain.arena_insights.duration_bucket: count}.
-    durations: dict = Field(default_factory=dict, sa_column=Column(JSON, nullable=False))
-    first_at: NaiveUTC
-    last_at: NaiveUTC
-
-
 class ArenaInsightState(SQLModel, table=True):
-    """Persistent collection cursor and public aggregate, never raw request/response content."""
+    """The published Enrich Arena statistics (`payload`), never raw request/response content. The
+    other columns are the retired collector's position."""
     id: str = Field(primary_key=True)
     cursor: int = Field(default=0, sa_type=BigInteger)
-    # Where the next cycle starts when the rewind finds no recent row: the cycle's starting
-    # cursor, moved up only to rows it collected. None (rows from before it existed): `cursor`.
     resume_cursor: int | None = Field(default=None, sa_type=BigInteger)
     scan_until: NaiveUTC
     updated_at: NaiveUTC | None = None
-    # Facts up to here (`created_at`) are in `ArenaObservationDay`. None: none is yet;
-    # `arena_insights.ALL_ROLLED`: every one.
     rolled_until: NaiveUTC | None = None
     payload: dict = Field(default_factory=dict, sa_column=Column(JSON, nullable=False))
 
@@ -2994,6 +3028,23 @@ class EndpointDayStat(SQLModel, table=True):
     # Legacy async buckets need a full recount before their mutable terminal evidence is read.
     terminal_reconciled: bool = Field(
         default=False, sa_column=Column(Boolean, nullable=False, server_default=text("false")))
+    # The provider's own 429s on treg's key (`stats.refused_by_provider`), each team's hour capped,
+    # and the teams behind them. Recorded only: no published number reads them.
+    limited: int = Field(default=0, sa_column=Column(Integer, nullable=False, server_default=text("0")))
+    limited_teams: int = Field(default=0, sa_column=Column(Integer, nullable=False, server_default=text("0")))
+
+
+class EndpointRefusalHour(SQLModel, table=True):
+    """How often a provider answered 429 to one team on treg's key, per endpoint and UTC hour: the
+    working rows behind `EndpointDayStat.limited`. `application.catalog_stats.refresh` is the only
+    writer and keeps about two days. Team deletion clears it with the team.
+    """
+
+    endpoint_id: str = Field(primary_key=True)
+    day: str = Field(primary_key=True)  # YYYY-MM-DD, UTC, from CallRecord.created_at
+    hour: int = Field(primary_key=True)
+    org_id: int = Field(primary_key=True)
+    n: int = Field(default=0)
 
 
 class RoutedCostDay(SQLModel, table=True):
@@ -3073,7 +3124,8 @@ class EndpointStatCursor(SQLModel, table=True):
 class LifecycleEmail(SQLModel, table=True):
     """One lifecycle email to one person: which flow and step, for which team, and Resend's id once
     it was accepted. Written by `application.lifecycle_email` alone; the row is claimed before the
-    send, so a row without `message_id` is a send whose outcome is unknown and is never retried."""
+    send, so a row without `message_id` is a send whose outcome is unknown and is never retried. Step 0 is
+    no email: the person's team is in the comparison group of that flow."""
 
     __table_args__ = (UniqueConstraint("user_id", "flow", "step", name="uq_lifecycleemail_user_flow_step"),)
 

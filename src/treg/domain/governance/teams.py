@@ -31,6 +31,7 @@ from ...models import (
     ApiKeyEvent,
     ApiKeySpendDay,
     CallUsageDay,
+    EndpointRefusalHour,
     RoutedCostDay,
     ArchiveEndpointStat,
     ArchiveKey,
@@ -91,7 +92,8 @@ from ...models import (
     User,
     WebArenaRun,
 )
-from . import archive_objects, call_removals
+from ...timeutil import utcnow_naive
+from . import archive_objects, call_object_cutoffs, call_object_jobs, call_removals
 from ..identity import session as sess
 from ..identity import api_keys as managed_keys
 from ..identity import mcp_oauth
@@ -437,22 +439,37 @@ ORG_SCOPED_MODELS = (
 # foreign key to `org`"). `cascade_delete_org` deletes them through ORG_SCOPED_MODELS and once
 # more after the team row is gone, for the rows a call committed while the deletion waited.
 ORG_ROWS_WITHOUT_FOREIGN_KEY = (Hold, IdempotentCall, TagSpend, TagSpendDay, LedgerEntry, CallRecord,
-                                CallComparison, TrialUsage, RoutedCostDay)
+                                CallComparison, TrialUsage, RoutedCostDay, EndpointRefusalHour)
 # Of those, the tables deleted ONLY in that last pass, under the team's guard: their writers take
-# the guard shared before they lock a row, so deleting their rows in the walk, before the guard,
-# would take the two locks in the opposite order and could deadlock with them.
-ORG_ROWS_AFTER_GUARD_ONLY = (TrialUsage,)
-# Tables with copies of `callrecord` rows while its partitioned replacement is prepared and just
-# after it took the name (`application/call_record_partitions.py`). They have no model.
+# the guard (`EndpointRefusalHour`: the team row) shared before they lock a row, so deleting their
+# rows in the walk, before both, would take the two locks in the opposite order and could deadlock.
+ORG_ROWS_AFTER_GUARD_ONLY = (TrialUsage, EndpointRefusalHour)
+# The tables that hold copies of `callrecord` rows: while its partitioned replacement is prepared, just after
+# it took the name (`application/call_record_partitions.py`), and a week that retention has begun to drop,
+# whose rows `callrecord` no longer shows. They have no model.
 CALL_RECORD_COPIES = ("callrecord_partitioned", "callrecord_legacy")
+_CALL_RECORD_COPIES = text(r"""
+    SELECT c.relname FROM pg_class c
+    WHERE c.relnamespace = (SELECT relnamespace FROM pg_class WHERE oid = to_regclass('callrecord'))
+      AND c.relkind IN ('r', 'p') AND (c.relname = ANY(:copies) OR c.relname ~ '^callrecord_w\d{8}$'
+      AND NOT EXISTS (SELECT 1 FROM pg_inherits i WHERE i.inhrelid = c.oid AND NOT i.inhdetachpending))
+    ORDER BY c.relname""")
 # A team deletion holds this transaction advisory lock shared from before its last delete of call
-# records to its commit; a copy batch holds it exclusive. So a batch commits before those deletes
-# read the copies, or reads the call records after the deletion committed. A constant no other
-# advisory lock uses.
+# records to its commit; a copy batch and the drop of an old week hold it exclusive. So a batch
+# commits before those deletes read the copies, or reads the call records after the deletion
+# committed. A constant no other advisory lock uses.
 CALL_RECORD_COPY_LOCK_KEY = 0x63726564
 
 
 ARCHIVE_PRIVATE_SCOPES = ("org", "conn")
+
+
+async def call_record_copies(db: AsyncSession) -> list[str]:
+    """What must change with a row of `callrecord` that is rewritten or deleted long after it was written.
+    None on SQLite. Ask after the statement on `callrecord`: a week that it no longer saw is listed here."""
+    if db.get_bind().dialect.name != "postgresql":
+        return []
+    return list((await db.execute(_CALL_RECORD_COPIES, {"copies": list(CALL_RECORD_COPIES)})).scalars())
 
 
 async def private_archive_key_ids(db: AsyncSession, org_id: int, *, limit: int | None = None,
@@ -821,11 +838,7 @@ async def cascade_delete_org(org: Org, db: AsyncSession, *, erased: ErasedArchiv
     # waited likewise for every settle or fold that had claimed one. A row such a transaction
     # wrote after the walk read its table committed before this point, and none can come after
     # it, so one more pass leaves nothing of the team behind.
-    copies = []
     if db.get_bind().dialect.name == "postgresql":
-        copies = [name for name in CALL_RECORD_COPIES if (await db.execute(
-            text("SELECT to_regclass(:name)"), {"name": name})).scalar() is not None]
-    if copies:
         # Before the last delete of call records, whichever table a batch copies into. Waits for the
         # batch in flight, whose rows the deletes below then see; until this transaction ends
         # another batch only tries the lock and lets go of everything it holds, so no cycle.
@@ -833,12 +846,15 @@ async def cascade_delete_org(org: Org, db: AsyncSession, *, erased: ErasedArchiv
                          {"key": CALL_RECORD_COPY_LOCK_KEY})
     for model in ORG_ROWS_WITHOUT_FOREIGN_KEY:
         await db.execute(delete(model).where(model.org_id == org.id))
-    # While they exist, the partitioned table the backfill fills (alembic 0165) and the plain table
-    # it replaces hold copies of the team's calls, and nothing else removes them. Here, after the
-    # guard, with the call records they copy.
-    for name in copies:
+    # Nothing else removes the team's calls from these. Here, after the guard, with the call records
+    # they copy.
+    for name in await call_record_copies(db):
         await db.execute(text(f"DELETE FROM {name} WHERE org_id = :org_id"), {"org_id": org.id})
     await call_removals.record_team(db, org.id)
+    # Its call objects: no row leads to them any more, so a worker lists and deletes them.
+    await call_object_jobs.drop_team(db, org.id)
+    now = utcnow_naive()
+    await call_object_cutoffs.erase_before(db, org.id, now, again_at=now + call_object_jobs.DELETE_AGAIN_AFTER)
     if erased is None:
         await finish_archive_erasure(db, owed)
 

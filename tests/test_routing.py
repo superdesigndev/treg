@@ -9,7 +9,7 @@ from copy import deepcopy
 import json
 import logging
 import re
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from unittest import mock
 
@@ -1055,6 +1055,18 @@ def test_every_shipped_adapter_round_trips_its_fixture():
     assert b == {"firstName": "Patrick", "lastName": "Collison", "companyDomain": "stripe.com"} and q == {}
     assert ad.from_upstream({"email": "p@stripe.com", "status": "succeeded"}) == {"email": "p@stripe.com"}
     assert ad.is_miss({"email": None}) and not ad.is_miss({"email": "x"})
+
+
+def test_a_us_state_and_a_first_day_for_a_provider_that_takes_no_place_or_age():
+    assert [P.us_state(x) for x in ("Texas", " new  jersey ", "Austin, TX", "TX", "New York", "Georgia", None)] == [
+        "Texas", "new  jersey", None, None, None, None, None]
+    assert [P.place_pattern(x) for x in ("Austin, TX", "St. Louis", "Georgia", "France", "Scotland", "Lebanon, PA", "(Austin", " ", None)] == [
+        "Austin", r"St\.\ Louis", "Georgia", None, "Scotland", "Lebanon", r"\(Austin", None, None]
+    assert [P.place_country(x) for x in ("Paris, France", "Istanbul, Turkey", "London, UK", "Lebanon, PA", "Atlanta, Georgia", "Austin", None)] == [
+        "FR", "TR", "GB", None, None, None, None]
+    today = datetime.now(UTC).date()
+    assert P.days_ago(7) in {(today - timedelta(days=n)).isoformat() for n in (6, 7)}  # midnight may pass in between
+    assert [P.days_ago(x) for x in (None, True, "7", -1)] == [None] * 4
 
 
 def test_every_adapter_const_passes_its_child_body_allowlist():
@@ -5149,6 +5161,32 @@ def test_a_contract_default_the_caller_did_not_send_is_not_an_ignored_filter():
         [c.endpoint["id"] for c in rank(quote)] == ["seranking.google.keywords.volume", "dataforseo.google.keywords.volume"]
 
 
+async def test_a_restated_contract_default_ranks_as_if_it_was_left_out(clients, platform_on, monkeypatch):
+    """`{keywords, language: en}` builds the same child requests as `{keywords}`, so both get the same
+    order. The filter is still named, and strict filters still skip the provider without the field."""
+    cat = catalog_store.load()
+    ep = cat.by_id["treg.google.keywords.volume"]
+    for p in ("DATAFORSEO", "SERANKING"):
+        monkeypatch.setenv(f"TREG_PLATFORM_KEY_{p}", f"PLATFORM-{p}-KEY")
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "dataforseo,seranking")
+    get_settings.cache_clear()
+    caller = SimpleNamespace(org_id=1, org=SimpleNamespace(id=1, platform_overflow_disabled=False))
+    options = call_route.RouteOptions.from_headers(lambda key: None)
+    flat, no_language = "dataforseo.google.keywords.volume", "seranking.google.keywords.volume"
+
+    async def plan(body, options=options):
+        return await call_route.build_plan(ep, {"keywords": ["tea"], **body}, caller, options)
+
+    omitted, restated = await plan({}), await plan({"language": "en"})
+    assert [c.endpoint["id"] for c in omitted.candidates] == [no_language, flat]
+    assert [c.endpoint["id"] for c in restated.candidates] == [no_language, flat]
+    assert omitted.candidates[0].ignored == () and restated.candidates[0].ignored == ("language",)
+    assert [c.endpoint["id"] for c in (await plan({"language": "de"})).candidates] == [flat, no_language]
+    strict = await plan({"language": "en"}, call_route.RouteOptions.from_headers(
+        lambda key: "1" if key == call_route.STRICT_FILTERS_HEADER else None))
+    assert [c.endpoint["id"] for c in strict.candidates] == [flat]
+
+
 async def test_a_missed_child_releases_its_hold_before_the_next_child_reserves(
     clients: AsyncClient, enrichment_on, monkeypatch,
 ):
@@ -5719,6 +5757,17 @@ def test_routed_miss_count_includes_a_per_success_child_that_bills_a_miss():
     assert row["cost"]["note"] == ("2 of 3 providers also charge when nothing is found (a.find, c.find); "
                                    "a call is capped at $1")
 
+    # A metered miss costs part of the price or nothing: named in the note, and the price stays quoted.
+    metered = {**endpoints[1], "bill": {"miss": "metered"}}
+    mixed = synthetic.routed_endpoint(contract, [endpoints[0], metered, endpoints[2]], adapters, cost_view)
+    assert mixed["cost"]["note"] == ("every provider also charges when nothing is found; b.find only part of its price; "
+                                     "a call is capped at $1")
+    free = {"id": "c.find", "provider": "c", "cost": {"type": "per_success", "value": 3}}
+    only = synthetic.routed_endpoint(contract, [metered, free], adapters, cost_view)
+    assert only["miss_billed_by"] == ["b.find"] and only["cost"].get("varies") is not True
+    assert only["cost"]["note"] == ("1 of 2 providers can also charge part of its price when nothing is found (b.find); "
+                                    "a call is capped at $1")
+
     free_only = [
         {"id": "b.find", "provider": "b", "cost": {"type": "per_success", "value": 2}},
         {"id": "d.find", "provider": "d", "cost": {"type": "per_success", "value": 4}},
@@ -6105,7 +6154,7 @@ def test_a_filter_nested_in_a_larger_value_is_unmappable_when_its_call_yields_no
     planner must see it as not sent (disclosed, strict-dropped), while a nameable code is sent, a
     field literal named like the key does not count, and a key also sent as given is mappable."""
     from treg.domain.catalog.routing import contracts as C
-    from treg.domain.catalog.routing.plan import _unmappable
+    from treg.domain.catalog.routing.plan import _unmappable, used_keys
 
     def adapter(expr):
         return C.parse_adapters({"adapters": {"p.jobs": {
@@ -6120,6 +6169,12 @@ def test_a_filter_nested_in_a_larger_value_is_unmappable_when_its_call_yields_no
     multi = adapter("list(obj('city', city, 'country', country_name(country)))")
     assert _unmappable(multi, "country", {"title": "x", "city": "London", "country": "UK"})
     assert not _unmappable(multi, "country", {"title": "x", "city": "London", "country": "GB"})
+    # a provider's field name is not the caller's key
+    assert "city" not in used_keys(adapter("obj('field', 'city.name', 'value', country)"))
+    # the first of several choices: another key's value in its place does not carry it
+    either = adapter("coalesce(one_place(city), country_name(country))")
+    assert _unmappable(either, "city", {"title": "x", "city": "Austin, TX", "country": "US"})
+    assert not _unmappable(either, "city", {"title": "x", "city": "Austin", "country": "US"})
 
 
 async def test_a_routed_read_stops_at_eight_mib():
@@ -6214,8 +6269,8 @@ def test_a_child_never_inherits_the_callers_accept_encoding():
     passed on would bring an unmetered child's body back compressed (the relay reads it raw), the
     parse would fail and a hit would read as a miss; dropped, the relay asks for identity."""
     from types import SimpleNamespace
-    parent = SimpleNamespace(input=SimpleNamespace(
-        raw_headers=((b"accept-encoding", b"gzip, deflate"), (b"x-other", b"kept")),
+    parent = SimpleNamespace(endpoint_id="treg.example", input=SimpleNamespace(
+        route=None, raw_headers=((b"accept-encoding", b"gzip, deflate"), (b"x-other", b"kept")),
         caller=None, origin=Origin(), client=ClientInfo(), options=CallOptions(), catalog_only=False,
         sponsored=None))
     child = call_route._child_input(parent, {"id": "x.y", "method": "GET"}, {}, None)

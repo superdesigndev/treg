@@ -221,3 +221,15 @@ async def test_the_chart_keeps_seven_series_and_folds_the_rest_even_one(clients,
     assert [o["members"] for o in other] == ([folded] if folded else [])
     assert len(got["ranking"]) == n
     assert all(len(b["parts"]) <= 8 for b in got["buckets"])
+
+
+async def test_spend_across_an_id_prefix_change_is_one_provider_and_one_tool(clients):
+    org_id = (await clients.get("/auth/me")).json()["org_id"]
+    await _caught_up()
+    await _add(_row(org_id, 2, 1, 100, "branddev.web.scrape"),
+               _row(org_id, 1, 1, 200, "contextdev.web.scrape"))
+    report = (await clients.get(f"/orgs/{org_id}/usage/spend?provider=branddev&stack=tool")).json()
+    assert report["spent_micro"] == 300
+    assert len(report["series"]) == 1 and report["series"][0]["spent_micro"] == 300
+    assert [p["id"] for p in report["options"]["providers"]] == ["branddev"]
+    assert sum(sum(b["parts"].values()) for b in report["buckets"]) == 300

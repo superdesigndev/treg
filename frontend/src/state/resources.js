@@ -97,10 +97,6 @@ async copyTeamResourceId(resource){
       if(!(await this.toClipboard(resource.upstream_id||''))) return;
       this.teamResourceCopied=resource.id; setTimeout(()=>{ if(this.teamResourceCopied===resource.id)this.teamResourceCopied=null; },1400);
     },
-closeEpTry(){
-      if(this.epTryAudioUrl) URL.revokeObjectURL(this.epTryAudioUrl);
-      this.epTryAudioUrl=''; this.epTry=null; this.epTryFirst=false;
-    },
 setEpTryFiles(name,event){ this.epTryFiles={...this.epTryFiles,[name]:Array.from(event.target.files||[])}; },
 fishVoiceRows(payload){
       const rows=Array.isArray(payload)?payload:(payload&&[payload.items,payload.models,payload.results,payload.data].find(Array.isArray))||[];

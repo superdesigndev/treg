@@ -20,7 +20,7 @@ from sqlmodel import select
 
 from treg import archive, audit, crypto, mcp, policy
 from treg.api import app as registry_app
-from treg.application.call import keyslots, service as call_service, sponsored as sponsored_call
+from treg.application.call import first_free_call, keyslots, service as call_service, sponsored as sponsored_call
 from treg.application.call.run import answer_headers
 from treg.bootstrap_sponsored import create_sponsored_app
 from treg.config import PRIMARY_SLOT, get_settings
@@ -72,6 +72,8 @@ def sponsor(request, monkeypatch):
         state["asked"].append(ctx)
         if state["raise"] is not None:
             raise state["raise"]
+        if isinstance(state["answer"], list):
+            return state["answer"].pop(0)
         if state["answer"] is not None:
             return state["answer"]
         return policy.SponsorGrant(handle=("taken", len(state["asked"])))
@@ -185,6 +187,7 @@ async def test_a_known_caller_costs_the_call_no_team_read(clients, free, platfor
     team read at all."""
     assert (await free.get(f"/call/{EP}", params=QUERY)).status_code == 200
     await api_keys.drain_last_used()
+    await first_free_call.drain()
     with _statements() as reads:
         r = await free.get(f"/call/{EP}", params=QUERY)
     assert r.status_code == 200, r.text
@@ -490,15 +493,42 @@ async def test_a_refusal_is_answered_as_written(
     await _nothing_recorded(await _org_id(clients))
 
 
+@pytest.mark.parametrize(("status", "scope", "public"), [
+    (429, "team", "team"), (429, "endpoint", "endpoint"), (429, "concurrency", "concurrency"),
+    (429, "unknown", None), (429, ["team"], None), (403, "team", None), (503, "endpoint", None),
+])
+async def test_only_public_limits_reach_the_caller_and_call_event(free, platform_on, sponsor, events_on,
+                                                                 status, scope, public):
+    sponsor["answer"] = policy.SponsorRefusal(status, "Try later.", reason="example_reason", scope=scope)
+    r = await free.get(f"/call/{EP}", params=QUERY)
+    assert r.status_code == status, r.text
+    kind = "sponsored_unavailable" if status == 503 else "sponsored_refused"
+    expected = {"error": kind, "endpoint_id": EP, "message": "Try later."}
+    if public:
+        expected["limit_scope"] = public
+    if public in ("endpoint", "team"):
+        expected["paid_retry"] = {"endpoint_id": EP}
+    assert r.json()["detail"] == expected
+    assert "example_reason" not in str(r.headers) and "X-Treg-Limit-Scope" not in r.headers
+    [event] = await _flushed(events_on)
+    meta = event["input_meta"]
+    assert meta["free_stop"] == kind and "example_reason" not in str(meta)
+    assert meta.get("free_limit_scope") == public
+    assert ("free_limit_scope" in meta) == (public is not None)
+
+
 @pytest.mark.parametrize("sponsor", [{"endpoints": [EP], "call_max_micro": EP_MICRO - 1}], indirect=True)
 async def test_a_request_dearer_than_the_pool_covers_is_refused_before_the_sponsor_is_asked(
-        clients, free, platform_on, sponsor, monkeypatch, posthog_events):
+        clients, free, platform_on, sponsor, monkeypatch, events_on, posthog_events):
     seen = []
     monkeypatch.setattr(call_service, "relay", _relay_by_provider({"*": []}, seen))
     r = await free.get(f"/call/{EP}", params=QUERY)
     assert r.status_code == 400, r.text
     detail = r.json()["detail"]
     assert r.headers["X-Treg-Error-Code"] == detail["error"] == "sponsored_over_cap"
+    assert detail["paid_retry"] == {"endpoint_id": EP}
+    [call] = await _flushed(events_on)
+    assert call["input_meta"]["free_stop"] == "sponsored_over_cap"
     assert (detail["estimated_cost_usd"], detail["free_call_max_usd"]) == (0.015, 0.014999)
     assert detail["message"] == ("This request can cost $0.015; a free call covers up to $0.014999. "
                                  f"Paid call: `{EP}` without `:free`."), "a flat price has no fewer rows"
@@ -511,6 +541,8 @@ async def test_a_request_dearer_than_the_pool_covers_is_refused_before_the_spons
 @pytest.mark.parametrize(("cost", "fits"), [
     ({"type": "per_result", "value": 0.0004}, True),
     ({"type": "per_result", "value": 0.01}, True),
+    ({"type": "per_result", "value": 0.001, "call_fee": 0.009}, True),
+    ({"type": "per_result", "value": 0.001, "call_fee": 0.01}, False),
     ({"type": "per_result", "value": 0.025}, False),
     ({"type": "per_result", "value": 0.025, "per": 25}, False),
     ({"type": "per_call", "value": 0.001}, False),

@@ -2,6 +2,7 @@
 import asyncio
 import logging
 import os
+from collections import OrderedDict
 from datetime import UTC, datetime
 from types import SimpleNamespace
 
@@ -45,9 +46,14 @@ def faults(monkeypatch):
     return seen
 
 
-def _assert_failed(caplog, faults, error):
-    assert f"event=policy_failed point=signup_credit error={error} outcome=grant" in caplog.text
-    assert faults == [{"component": "policy", "fault_type": "PolicyFailed", "value": f"signup_credit {error}"}]
+def _assert_failed(caplog, faults, point, error, outcome, budget_ms):
+    line, = [r.getMessage() for r in caplog.records if r.getMessage().startswith("event=policy_failed ")]
+    assert f"point={point} error={error} outcome={outcome}" in line
+    fields = dict(pair.split("=") for pair in line.split())
+    assert float(fields["elapsed_ms"]) >= 0
+    assert float(fields["budget_ms"]) == budget_ms
+    assert faults == [{"component": f"policy.{point}.{error}", "fault_type": "PolicyFailed",
+                       "value": f"{point} {error}"}]
 
 
 async def test_failing_handler_falls_back_to_grant(caplog, faults):
@@ -55,7 +61,7 @@ async def test_failing_handler_falls_back_to_grant(caplog, faults):
         raise ValueError("rule-name-123")
     with caplog.at_level(logging.WARNING, logger="treg"):
         assert await _registry(handler).signup_credit(CTX) is policy.CreditDecision.GRANT
-    _assert_failed(caplog, faults, "ValueError")
+    _assert_failed(caplog, faults, "signup_credit", "ValueError", "grant", policy.SIGNUP_CREDIT_BUDGET_S * 1000)
     assert "rule-name-123" not in caplog.text + repr(faults)  # an extension's message may name its rule
 
 
@@ -123,10 +129,26 @@ async def test_call_admission_failure_allows_and_is_reported(monkeypatch, caplog
     monkeypatch.setattr(policy, "CALL_ADMISSION_BUDGET_S", 0.01)
     with caplog.at_level(logging.WARNING, logger="treg"):
         assert await _call_registry(handler).call_admission(CALL) is policy.CallDecision.ALLOW
-    assert f"event=policy_failed point=call_admission error={error} outcome=allow" in caplog.text
-    assert faults == [{"component": "policy", "fault_type": "PolicyFailed",
-                       "value": f"call_admission {error}"}]
+    _assert_failed(caplog, faults, "call_admission", error, "allow", 10)
     assert "rule-name-123" not in caplog.text + repr(faults)
+
+
+async def test_faults_roll_up_only_within_one_point_and_error(monkeypatch, posthog_events):
+    monkeypatch.setattr(policy.analytics, "_fault_windows", OrderedDict())
+    monkeypatch.setattr(policy, "_failed_logged", {})
+    await _registry(_raises).signup_credit(CTX)
+    for _ in range(3):
+        await _call_registry(_raises).call_admission(CALL)
+    await _call_registry(_sync).call_admission(CALL)
+
+    events = await posthog_events("$exception")
+    assert all(e["properties"]["$process_person_profile"] is False for e in events)
+    assert sorted((p["component"], p["fault_occurrences"]) for p in (e["properties"] for e in events)) == [
+        ("policy.call_admission.TypeError", 1),
+        ("policy.call_admission.ValueError", 1),
+        ("policy.call_admission.ValueError", 2),
+        ("policy.signup_credit.ValueError", 1),
+    ]
 
 
 def _entry_points(monkeypatch, **extensions):
@@ -272,8 +294,13 @@ async def test_no_transaction_is_open_while_the_extension_decides(clients, monke
 
 async def test_a_failing_point_logs_at_most_once_per_window(monkeypatch, caplog, faults):
     clock = [100.0]
-    monkeypatch.setattr(policy.time, "monotonic", lambda: clock[0])
-    registry = _call_registry(_raises)
+    monkeypatch.setattr(policy, "_clock", lambda: clock[0])
+    monkeypatch.setattr(policy, "CALL_ADMISSION_BUDGET_S", 0.02)
+
+    async def stalled(ctx):
+        clock[0] += 0.125
+        raise TimeoutError
+    registry = _call_registry(stalled)
     with caplog.at_level(logging.WARNING, logger="treg"):
         for _ in range(3):
             assert await registry.call_admission(CALL) is policy.CallDecision.ALLOW
@@ -281,8 +308,8 @@ async def test_a_failing_point_logs_at_most_once_per_window(monkeypatch, caplog,
         assert await registry.call_admission(CALL) is policy.CallDecision.ALLOW
     lines = [r.getMessage() for r in caplog.records if "event=policy_failed" in r.getMessage()]
     assert lines == [
-        "event=policy_failed point=call_admission error=ValueError outcome=allow suppressed=0",
-        "event=policy_failed point=call_admission error=ValueError outcome=allow suppressed=2",
+        "event=policy_failed point=call_admission error=TimeoutError outcome=allow suppressed=0 elapsed_ms=125.0 budget_ms=20.0",
+        "event=policy_failed point=call_admission error=TimeoutError outcome=allow suppressed=2 elapsed_ms=125.0 budget_ms=20.0",
     ]
     assert len(faults) == 4, "every failure still reaches the fault rollup"
 
@@ -374,9 +401,9 @@ async def _balance(ctx):
     return {"house": policy.PoolBalance(left=221, limit=300)}
 
 
-def _sponsor_registry(*, admission=_grant, finish=_done, balance=_balance) -> policy.PolicyRegistry:
+def _sponsor_registry(*, admission=_grant, finish=_done, balance=_balance, total=None) -> policy.PolicyRegistry:
     registry = policy.PolicyRegistry()
-    registry.on_sponsor(pools=[HOUSE, BRAND], admission=admission, finish=finish, balance=balance)
+    registry.on_sponsor(pools=[HOUSE, BRAND], admission=admission, finish=finish, balance=balance, total=total)
     return registry
 
 
@@ -463,8 +490,7 @@ async def test_a_failing_admission_refuses_with_503_never_grants(monkeypatch, ca
         answer = await _sponsor_registry(admission=handler).sponsor_admission(SPONSORED)
     assert answer == policy.SPONSOR_UNAVAILABLE
     assert answer.status == 503
-    assert f"event=policy_failed point=sponsor_admission error={error} outcome=unavailable" in caplog.text
-    assert faults == [{"component": "policy", "fault_type": "PolicyFailed", "value": f"sponsor_admission {error}"}]
+    _assert_failed(caplog, faults, "sponsor_admission", error, "unavailable", 10)
     assert "rule-name-123" not in caplog.text + repr(faults)
 
 
@@ -580,7 +606,7 @@ async def test_a_slow_balance_keeps_its_answer_then_rests(monkeypatch, caplog, f
     registry = _sponsor_registry(balance=balance)
     with caplog.at_level(logging.WARNING, logger="treg"):
         assert await registry.sponsor_balance(TEAM) == {"house": policy.PoolBalance(221, 300)}
-    assert "event=policy_failed point=sponsor_balance error=Slow outcome=rest" in caplog.text
+    _assert_failed(caplog, faults, "sponsor_balance", "Slow", "rest", policy.SPONSOR_BALANCE_BUDGET_S * 1000)
     assert await registry.sponsor_balance(TEAM) == {} and len(asked) == 1
     now[0] += policy.SPONSOR_BALANCE_REST_S
     assert await registry.sponsor_balance(TEAM) == {"house": policy.PoolBalance(221, 300)}
@@ -616,8 +642,36 @@ async def test_a_failing_balance_shows_no_numbers(monkeypatch, caplog, faults, h
     monkeypatch.setattr(policy, "SPONSOR_BALANCE_BUDGET_S", 0.01)
     with caplog.at_level(logging.WARNING, logger="treg"):
         assert await _sponsor_registry(balance=handler).sponsor_balance(TEAM) == {}
-    assert f"event=policy_failed point=sponsor_balance error={error} outcome=empty" in caplog.text
+    _assert_failed(caplog, faults, "sponsor_balance", error, "empty", 10)
     assert "rule-name-123" not in caplog.text + repr(faults)
+
+
+async def test_the_total_is_the_extensions_own_number_and_none_without_one():
+    paused = policy.PoolBalance(312, 400, unavailable_until=datetime(2030, 1, 1, 15, tzinfo=UTC))
+    assert await _sponsor_registry(total=_balances(paused)).sponsor_total(TEAM) == paused
+    assert await _sponsor_registry(total=_balances(None)).sponsor_total(TEAM) is None
+    assert await _sponsor_registry().sponsor_total(TEAM) is None
+    assert await policy.PolicyRegistry().sponsor_total(TEAM) is None
+
+
+@pytest.mark.parametrize(("handler", "error"), [
+    (_slow_balance, "TimeoutError"), (_raises, "ValueError"),
+    (_balances(policy.PoolBalance(3, 2)), "BadOutcome"), (_balances({"left": 1, "limit": 2}), "BadOutcome")])
+async def test_a_failing_total_shows_no_number(monkeypatch, caplog, faults, handler, error):
+    monkeypatch.setattr(policy, "SPONSOR_BALANCE_BUDGET_S", 0.01)
+    with caplog.at_level(logging.WARNING, logger="treg"):
+        assert await _sponsor_registry(total=handler).sponsor_total(TEAM) is None
+    _assert_failed(caplog, faults, "sponsor_total", error, "empty", 10)
+
+
+async def test_a_total_that_raised_rests_with_the_balance_and_both_return_after_it(monkeypatch, faults):
+    now = [1000.0]
+    monkeypatch.setattr(policy, "_clock", lambda: now[0])
+    registry = _sponsor_registry(total=_raises)
+    assert await registry.sponsor_total(TEAM) is None
+    assert await registry.sponsor_balance(TEAM) == {}
+    now[0] += policy.SPONSOR_BALANCE_REST_S
+    assert await registry.sponsor_balance(TEAM) == {"house": policy.PoolBalance(221, 300)}
 
 
 async def test_a_failing_finish_is_reported_and_swallowed(monkeypatch, caplog, faults):
@@ -627,7 +681,7 @@ async def test_a_failing_finish_is_reported_and_swallowed(monkeypatch, caplog, f
         await asyncio.sleep(1)
     with caplog.at_level(logging.WARNING, logger="treg"):
         await _sponsor_registry(finish=slow).sponsor_finish(SPONSORED, policy.SponsorGrant(), policy.SponsorOutcome.FAILED)
-    assert "event=policy_failed point=sponsor_finish error=TimeoutError outcome=dropped" in caplog.text
+    _assert_failed(caplog, faults, "sponsor_finish", "TimeoutError", "dropped", 10)
 
 
 async def test_finish_runs_to_the_end_when_the_call_is_cancelled():

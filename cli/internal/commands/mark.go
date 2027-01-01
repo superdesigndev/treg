@@ -5,7 +5,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"unicode/utf8"
 
 	"github.com/spf13/cobra"
 
@@ -20,7 +19,7 @@ var (
 	markField    = regexp.MustCompile(`^[A-Za-z0-9_.\[\]-]{1,120}$`)
 )
 
-const markDescription = "Mark what you found wrong, or confirmed right, in a call's result once you know: " +
+const markDescription = "Mark which rows of a call's result were wrong or right, only when the user asks you to: " +
 	"an email bounced, another source disagreed, or the user corrected it. Each item is " +
 	"[INDEX][/FIELD]:VERDICT, INDEX the 0-based row; a bare VERDICT is the whole result. Say how you know " +
 	"with --basis. Rows you did not mark carry no conclusion. Marks are private and never change charges. " +
@@ -37,7 +36,7 @@ func markCmd(env *Env) *cobra.Command {
 	cmd.Flags().StringVar(&basis, "basis", "", "how you know: "+strings.Join(markBases, ", "))
 	cmd.Flags().IntVar(&checked, "checked", 0, "how many rows you looked at")
 	cmd.Flags().StringVar(&evidence, "evidence", "", "the call ID that showed it, such as a verify call")
-	cmd.Flags().StringVar(&note, "note", "", "optional private note, 1-500 characters")
+	cmd.Flags().StringVar(&note, "note", "", "optional private note, shortened to at most 500 characters")
 	cmd.Flags().IntVar(&replaces, "replaces", 0, "an earlier mark ID this one corrects; no items withdraws it")
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
 		if err := choice("basis", basis, markBases...); err != nil {
@@ -76,8 +75,8 @@ func markCmd(env *Env) *cobra.Command {
 		}
 		if changed("note") {
 			note = providers.Strip(note)
-			if n := utf8.RuneCountInString(note); n < 1 || n > 500 {
-				return feedbackError("invalid_note", "Note must contain 1-500 characters after trimming. Omit private data.", nil)
+			if note == "" {
+				return feedbackError("invalid_note", "Note cannot be blank. Omit private data.", nil)
 			}
 			b.Set("note", note)
 		}

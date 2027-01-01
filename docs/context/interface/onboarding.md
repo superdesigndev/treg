@@ -42,11 +42,13 @@ Getting started reads `GET /orgs/{id}/first-call`. `startStage` shows "Waiting f
 until a team call or check-in identifies a caller, this member uses an active Default or Additional
 key, or this user has a live MCP OAuth grant for this team. That last signal starts at token
 exchange, so consent alone leaves the page waiting. "Connected" gives way to "First call made:
-<tool>" after the team's first successful call.
+<tool>" after the team's first successful call. A free call counts too: `first_call.free` shows no tool,
+and says that free calls are not listed in Activity instead of linking there.
 
 Until the first call, "Run a first call here" (`openFirstCall`) opens the Try dialog on `FIRST_CALL_TOOL`,
 a flat-priced read with its request filled in, and shows its price; nothing is sent before Run. It is an
-ordinary `/call/` on the browser session, so it needs no key and is charged like any call. A refused one
+ordinary `/call/` on the browser session. The dialog manages its [request key and recovery](dashboard.md#manual-catalog-calls)
+and a recovered success restarts the first-call check if needed. A refused one
 also counts as "Connected" (the server sees a call record with a caller), which is why that text does
 not say an agent did it. The example must stay cheap, flat-priced and served on treg's key.
 

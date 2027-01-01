@@ -4,7 +4,9 @@ status: shipped
 sources:
   - frontend/src/App.vue
   - frontend/src/pages/team/TeamShowcase.vue
+  - frontend/src/pages/team/TeamSettings.vue
   - frontend/src/pages/team/TeamAvatar.vue
+  - frontend/src/components/ui/SettingRow.vue
   - frontend/src/dialogs/UserAvatarDialog.vue
   - frontend/src/components/ui/Avatar.vue
   - frontend/src/images.ts
@@ -31,6 +33,11 @@ sources:
   - src/treg/web/tour/tour.js
   - frontend/src/dialogs/TryEndpointDialog.vue
   - frontend/src/state/tryTool.js
+  - frontend/src/state/consoleRequest.ts
+  - frontend/src/state/consoleCall.ts
+  - frontend/tests/console-call.test.ts
+  - frontend/e2e/console-recovery.spec.ts
+  - frontend/e2e/console-transport.spec.ts
   - frontend/src/dialogs/TikTokPostForm.vue
   - frontend/src/tiktokPost.ts
 related:
@@ -52,6 +59,9 @@ this page keeps what no single file shows. The look follows the root `design.md`
   wheel ships and refuses to build without. `scripts/dev-local.sh up` runs Python and Vite.
 - `_dashboard_index` (`routers/web.py`) serves one entry for `/app`, shared links and `/catalog`,
   signed in or not, `no-store` with `Vary: Cookie`; hashed assets are immutable under `/app/ui/assets/`.
+  A missing one answers `no-store`: during a rolling deploy an old instance is asked for a new build's
+  file, and a CDN that kept that 404 would break the dashboard for everyone behind it. The page reloads
+  itself up to three times when its own files fail to load.
   `/meta`'s version is the bundle hash, so an open tab offers a refresh after a deploy.
 - Each page and dialog is its own chunk (`views.ts`): the one for the opened URL loads during boot,
   the rest in idle time, so navigation never shows a blank frame. Vue's runtime is bundled, no CDN.
@@ -164,6 +174,8 @@ Admins also see the team's "No API key" total (`NO_KEY` in `state/constants.js`)
   and pages them by one cursor, `(created_at, source, id)`, so Load older never lands rows above
   ones already shown; `/calls` and `/runs` stay for the CLI and API callers. While old records
   cannot be read, the page shows the feed's `old_records` sentence and keeps Load older as the retry.
+  For catalog calls the feed resolves the recorded endpoint ID to the current name and logo.
+  A team's own tool can have the same name, so never infer the provider from the tool name.
 - **Every credential for a catalog provider is a Connections card**: a connection, or a secret named
   exactly for a pasted-key provider, which the credential ladder uses the same way. Secrets lists
   only what the team's own tools use. Telling the two apart compares lists, so `loadConnections`
@@ -192,6 +204,31 @@ Admins also see the team's "No API key" total (`NO_KEY` in `state/constants.js`)
   preset. The browser PUTs the video straight to TikTok's upload URL (`*.tiktokapis.com`, which
   allows any origin); treg relays only creator_info, init and status, so the video never reaches treg.
 - Every catalog surface sends one event set from `state/catalogEvents.js`.
+
+## Manual catalog calls
+
+Run locks the form before reading files and gives every catalog `/call/` request, including GET,
+a fresh `Idempotency-Key`. The browser may resend a POST on a dropped connection before JavaScript
+sees any answer. A retry needs the same key and bytes, including the multipart boundary. The dialog
+keeps these in memory for the current team and inputs. Catalog examples and copied commands never
+supply the runtime key. Editing inputs, closing, navigating away, changing teams or signing out
+discards it. After a definitive answer another Run starts a new call.
+
+A disconnect without headers or a proxy 5xx without `X-Treg-Call-Id` waits for an explicit retry. A cut body can be recovered by
+`X-Treg-Call-Id`. For `409 idempotency_in_progress` only `detail.call_id` names the original call.
+The dialog checks `GET /calls/{id}` sequentially, honors Retry-After, pauses in hidden tabs and
+stops after 150 seconds. Stop waiting only ends local recovery. A call record or a ledger settle
+or release ends the wait even if the audit writer dropped the record.
+
+A successful call on treg's key, a charged routed failure or a settlement without an audit row
+allows one automatic same-key replay for the full answer. Other credentials and uncertain access
+use only `GET /calls/{id}/result` for saved answers. A lost or oversized replay can use that copy
+too. Erased and unretained answers stay unavailable. Starting over after an interruption requires
+confirmation because it may incur another charge.
+
+The receipt uses the response's cost and reservation headers or the original call's history.
+A replay shows the original cost separately from its zero additional charge. A reservation remains
+pending until settlement. Neither timing nor matching recent calls by tool identifies a charge.
 
 ## Tutorial, top bar, referrals, pictures
 

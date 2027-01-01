@@ -37,7 +37,7 @@ from ..infra.db import session_maker
 from ..models import (ApiKey, CallRecord, Membership, Org, ShowcaseApp, ShowcaseAppEvent, ShowcaseAppKey,
                       ShowcaseCursor, ShowcaseVote, ShowcaseWeek, User)
 from ..timeutil import utcnow_naive
-from . import images
+from . import images, old_calls
 
 log = logging.getLogger("treg.showcase")
 
@@ -604,6 +604,8 @@ async def staff_create(org_id: int, raw: dict, *, approve_now: bool, actor: str,
 # id still being committed by another writer is then already visible. Sources take turns, a batch
 # each, until MAX_ROWS calls are read, so one busy source cannot hold the others back; a busy
 # source's first weeks are counted over several runs. A cursor left behind the window jumps to it.
+# Where old calls are kept in ClickHouse, a source without a cursor gets the part of the window before the
+# line from there (`_add_history`), because `callrecord` need not go back that far; the rest as above.
 
 BATCH_ROWS = 5_000
 MAX_ROWS = 200_000
@@ -617,14 +619,16 @@ def _categories_by_endpoint() -> dict[str, str]:
 
 
 async def _window_floor(db: AsyncSession, org_id: int, since: date) -> int:
-    """Just before the team's first call of the window (the lowest id among calls sharing its
-    timestamp), found on the (org_id, created_at) index; past its newest call when there is none. A key's calls are the team's, so it starts there too."""
+    """Just before the team's first call of the window, found on the (org_id, created_at) index; past its
+    newest call when there is none. Ids and times do not rise in the same order, so it is the lowest id of the
+    minutes after that call. A key's calls are the team's, so it starts there too."""
     begin = datetime(since.year, since.month, since.day)
-    first = (await db.execute(select(CallRecord.id).where(
-        CallRecord.org_id == org_id, CallRecord.created_at >= begin)
-        .order_by(CallRecord.created_at, CallRecord.id).limit(1))).scalar_one_or_none()
-    if first is not None:
-        return first - 1
+    mine = CallRecord.org_id == org_id
+    start = (await db.execute(select(func.min(CallRecord.created_at)).where(
+        mine, CallRecord.created_at >= begin))).scalar_one()
+    if start is not None:
+        return (await db.execute(select(func.min(CallRecord.id)).where(
+            mine, CallRecord.created_at >= start, CallRecord.created_at <= start + LAG))).scalar_one() - 1
     newest = (await db.execute(select(func.max(CallRecord.id)).where(CallRecord.org_id == org_id))).scalar_one()
     return newest or 0
 
@@ -641,12 +645,30 @@ async def _locked_cursor(db: AsyncSession, source: Source) -> ShowcaseCursor:
                              .with_for_update().execution_options(populate_existing=True))).scalar_one()
 
 
+async def _add_calls(db: AsyncSession, source: Source, calls, domains: dict[str, str]) -> None:
+    """Add calls, as `rules.fold_calls` takes them, to the source's week rows. The caller holds its cursor."""
+    org_id, key_id = source
+    for start, delta in rules.fold_calls(calls, lambda e: domains.get(e, "other")).items():
+        key = start.isoformat()
+        week = await db.get(ShowcaseWeek, (org_id, key_id, key))
+        if week is None:
+            week = ShowcaseWeek(org_id=org_id, api_key_id=key_id, week_start=key)
+            db.add(week)
+        merged = rules.add_to_week({"calls": week.calls, "active_days": week.active_days,
+                                    "providers": week.providers, "categories": week.categories}, delta)
+        week.calls, week.active_days = merged["calls"], merged["active_days"]
+        week.providers, week.categories = merged["providers"], merged["categories"]
+        week.computed_at = utcnow_naive()
+
+
 async def _fold_batch(db: AsyncSession, source: Source, *, since: date, young: datetime, limit: int,
                       domains: dict[str, str], first: bool) -> tuple[int, bool]:
     """Add the source's next `limit` calls after its cursor to its week rows and move the cursor, in
     the caller's transaction. Returns (calls read, caught up)."""
     org_id, key_id = source
     cursor = await _locked_cursor(db, source)
+    if cursor.through_id < 0 and old_calls.line():
+        return 0, True   # removed by another run meanwhile: the next one starts it with its history
     if first or cursor.through_id < 0:   # a new cursor never reads history before the window
         cursor.through_id = max(cursor.through_id, await _window_floor(db, org_id, since))
     which = [CallRecord.org_id == org_id, CallRecord.id > cursor.through_id]
@@ -664,20 +686,35 @@ async def _fold_batch(db: AsyncSession, source: Source, *, since: date, young: d
         through, read = call_id, read + 1
         # Refused calls never reached a provider, so they are not activity.
         if refused_by is None and at.date() >= since:
-            counted.append((at, provider, endpoint_id))
-    for start, delta in rules.fold_calls(counted, lambda e: domains.get(e, "other")).items():
-        key = start.isoformat()
-        week = await db.get(ShowcaseWeek, (org_id, key_id, key))
-        if week is None:
-            week = ShowcaseWeek(org_id=org_id, api_key_id=key_id, week_start=key)
-            db.add(week)
-        merged = rules.add_to_week({"calls": week.calls, "active_days": week.active_days,
-                                    "providers": week.providers, "categories": week.categories}, delta)
-        week.calls, week.active_days = merged["calls"], merged["active_days"]
-        week.providers, week.categories = merged["providers"], merged["categories"]
-        week.computed_at = utcnow_naive()
+            counted.append((at, provider, endpoint_id, 1))
+    await _add_calls(db, source, counted, domains)
     cursor.through_id, cursor.updated_at = through, utcnow_naive()
     return read, waiting or len(rows) < limit
+
+
+async def _add_history(session_factory: Callable, source: Source, *, since: date, line: datetime,
+                       domains: dict[str, str]) -> bool:
+    """Start a source that has no cursor: the calls of the window made before `line`, from old calls, and
+    its cursor at the last of them, in one transaction. They end before the lowest id made at or after `line`;
+    `callrecord` has every later one, also those that are still being committed. No connection is held while ClickHouse is asked. False when the team is gone."""
+    org_id, key_id = source
+    async with session_factory() as db:
+        org = await db.get(Org, org_id)
+        recent = (await db.execute(select(func.min(CallRecord.id)).where(
+            CallRecord.org_id == org_id, CallRecord.created_at >= line))).scalar_one()
+    if org is None:
+        return False
+    days, last = await old_calls.upstream_by_day(
+        old_calls.Scope(org_id, org.created_at, pinned_tags=None, end_user=None), line,
+        since=datetime(since.year, since.month, since.day), api_key_id=None if key_id == TEAM else key_id,
+        through_id=None if recent is None else recent - 1)
+    async with session_factory() as db:
+        cursor = await _locked_cursor(db, source)
+        if cursor.through_id < 0:   # else another run started it meanwhile
+            await _add_calls(db, source, days, domains)
+            cursor.through_id, cursor.updated_at = last, utcnow_naive()
+        await db.commit()
+    return True
 
 
 async def _approved_sources(db: AsyncSession) -> tuple[list[ShowcaseApp], dict[int, list[Source]]]:
@@ -690,23 +727,37 @@ async def refresh_activity(session_factory: Callable = session_maker, *, now: da
                            max_rows: int = MAX_ROWS, batch_rows: int = BATCH_ROWS) -> dict:
     """One scheduled pass: add the new calls of every source an approved app uses to its week rows,
     then drop rows older than KEEP_WEEKS and those of sources no approved app uses. Returns
-    `{sources, calls, caught_up, newest_week}`."""
+    `{sources, calls, caught_up, newest_week}`, and `without_history` with how many new sources wait for the next run
+    because old calls could not be read or their team was being deleted."""
     now = now or utcnow_naive()
     since = rules.window_start(now.date())
     young = now - LAG
     domains = _categories_by_endpoint()
     async with session_factory() as db:
         _, by_app = await _approved_sources(db)
+        known = set((await db.execute(select(ShowcaseCursor.org_id, ShowcaseCursor.api_key_id)
+                                      .where(ShowcaseCursor.through_id >= 0))).tuples().all())
     sources = sorted({src for srcs in by_app.values() for src in srcs})
-    read, waiting, started = 0, list(sources), set()
+    line, without_history = old_calls.line(), set()
+    for source in [src for src in sources if src not in known] if line else []:
+        try:
+            begun = await _add_history(session_factory, source, since=since, line=line, domains=domains)
+        except (old_calls.OldCallsUnavailable, IntegrityError):   # the team's deletion can fail the first insert
+            begun = False
+        if not begun:
+            without_history.add(source)   # a start without its history would never get it
+    read, waiting, started = 0, [src for src in sources if src not in without_history], set()
     while waiting and read < max_rows:
         for source in list(waiting):
             if read >= max_rows:
                 break
-            async with session_factory() as db:
-                n, done = await _fold_batch(db, source, since=since, young=young, domains=domains,
-                                            limit=min(batch_rows, max_rows - read), first=source not in started)
-                await db.commit()
+            try:
+                async with session_factory() as db:
+                    n, done = await _fold_batch(db, source, since=since, young=young, domains=domains,
+                                                limit=min(batch_rows, max_rows - read), first=source not in started)
+                    await db.commit()
+            except IntegrityError:   # the team was deleted during this run
+                n, done = 0, True
             started.add(source)
             read += n
             if done:
@@ -727,9 +778,10 @@ async def refresh_activity(session_factory: Callable = session_maker, *, now: da
             for model in (ShowcaseWeek, ShowcaseCursor):
                 await db.execute(delete(model).where(model.org_id == org_id, model.api_key_id == key_id))
             await db.commit()
-    log.info("showcase activity: %d sources, %d calls read, caught up %s", len(sources), read, not waiting)
-    return {"sources": len(sources), "calls": read, "caught_up": not waiting,
-            "newest_week": rules.last_complete_week(now.date()).isoformat()}
+    log.info("showcase activity: %d sources, %d calls read, caught up %s", len(sources), read, not waiting and not without_history)
+    out = {"sources": len(sources), "calls": read, "caught_up": not waiting and not without_history,
+           "newest_week": rules.last_complete_week(now.date()).isoformat()}
+    return out | ({"without_history": len(without_history)} if without_history else {})
 
 
 async def _upvotes(db: AsyncSession, app_id: int | None = None) -> dict[int, int]:

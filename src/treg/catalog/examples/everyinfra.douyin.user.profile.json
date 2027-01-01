@@ -1,0 +1,14 @@
+{
+  "platform": "douyin",
+  "action": "profile",
+  "results": {
+    "follower_count": 2175359,
+    "follower_count_all_platforms": 3681778,
+    "following_count": 37,
+    "like_count": 17422125,
+    "video_count": 439,
+    "is_verified": true,
+    "is_live": false,
+    "platform": "douyin"
+  }
+}

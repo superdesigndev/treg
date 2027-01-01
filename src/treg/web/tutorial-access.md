@@ -102,7 +102,7 @@ Give access to all 10 tools? [Y/n]: n
 ```
 
 **Notice:** `--all-tools` skips the prompt and grants everything. The checklist is the same idea as the
-dashboard's "Customize" (Part 4).
+dashboard's "Choose tools" picker (Part 4).
 
 ## Step 3 — Sam accepts
 
@@ -285,12 +285,12 @@ are rejected with a clear `422` so you never grant a typo.
 Everything above is also point-and-click at `https://treg.to/` → **Team**.
 
 - **The members table** gains two cells per person:
-  - **Tools** — shows `All` or `N tools`. Click it to open a checklist of *every* tool in the team;
-    ticked = allowed. Save writes the new access. Ticking all collapses back to `All`.
+  - **Tools** — shows `All`, `None`, or the allowed own/catalog counts. Click it to choose between
+    `All tools` and `Choose tools` (your own tools plus catalog tools, whole providers, or the whole catalog).
   - **Local run** — an on/off toggle. Turning it off is the same as `--local-run off`.
   The **owner's** row shows `All` and its controls are disabled (an owner is never restricted).
-- **The invite box** offers **All tools** / **Customize** and a **Local runs allowed** switch. "Customize"
-  reveals the same tool checklist (all pre-ticked). This is the click version of Step 1.
+- **Add member** offers **All tools** / **Choose tools** and a **Local runs allowed** switch. "Choose tools"
+  reveals the same tool and catalog picker. This is the click version of Step 1.
 - **A reminder toast.** When you register a **new** tool and at least one member has a *customized* list, a
   toast reminds you: *"N member(s) have a customized selection and won't see it until you add it."* — because
   new tools reach "all-tools" members automatically, but not customized ones.
@@ -306,8 +306,9 @@ The CLI and dashboard both drive two endpoints — handy if an agent manages the
   PATCH /orgs/{org_id}/members/{user_id}/access
   { "tool_access": ["gh","stripe"] | null, "local_run_enabled": true }
   ```
-  `null` = all tools; a list = the allow-list (validated against the org — unknown names → `422`; ticking
-  every tool collapses to `null`). Admin/owner only; an owner cannot be restricted.
+  `null` = all tools (including catalog and future tools); a list = the allow-list (own tools, catalog endpoint
+  IDs, `catalog:<provider>`, or `catalog:all`; unknown names → `422`). Admin/owner only; an owner cannot be
+  restricted.
 - **Read it:** `GET /orgs/{org_id}/members` returns `tool_access` + `local_run_enabled` on every member.
 - **Seed it at invite:** `POST /orgs/{org_id}/invites` accepts `tool_access` + `local_run_enabled`; they are
   copied onto the membership when the invite is accepted (either door).

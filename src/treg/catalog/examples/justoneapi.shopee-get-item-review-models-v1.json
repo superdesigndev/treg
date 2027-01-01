@@ -1,0 +1,46 @@
+{
+  "code": 0,
+  "data": {
+    "site": "TW",
+    "market": "Taiwan",
+    "data": {
+      "data": {
+        "item_name": "360°定點支架磁吸手機保護殼 iPhone 17 全包手機殼 透明手機殼",
+        "item_image": "tw-11134207-820le-mvx02mllu70i95",
+        "option_infos": [
+          {
+            "name": "顏色",
+            "options": [
+              {
+                "name": "半透白",
+                "image": "tw-11134207-820l4-mvx042oe10qp98"
+              }
+            ]
+          },
+          {
+            "name": "型號",
+            "options": [
+              {
+                "name": "iPhone 17"
+              }
+            ]
+          }
+        ],
+        "count_infos": [
+          {
+            "name": "0+#",
+            "count": 0
+          },
+          {
+            "name": "0+0",
+            "count": 0
+          },
+          "… 1 more item(s) truncated"
+        ]
+      },
+      "error": 0
+    }
+  },
+  "message": null,
+  "recordTime": "2026-12-28T23:20:01.419043606"
+}

@@ -1,0 +1,25 @@
+{
+  "results": [
+    {
+      "title": "<redacted>",
+      "url": "<redacted>",
+      "entities": [
+        {
+          "type": "person",
+          "relation": "self",
+          "name": "<redacted>",
+          "role": {
+            "seniority": "executive",
+            "functions": [
+              "business_development",
+              "sales"
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "key_metadata": {
+    "credits_consumed": 10
+  }
+}

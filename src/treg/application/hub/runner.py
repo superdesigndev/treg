@@ -238,6 +238,7 @@ async def run_hub_tool(
                 target = call.split("/", 1)[0]
                 ep = None if target in own_tools else catalog.by_id.get(call)
                 inp = refs.resolve(spec.get("input", {}), item_scope, g.positions)
+                path_params = _step_path_params(ep, inp)
                 method = (spec.get("method") or (ep["method"] if ep else "GET")).upper()
                 as_who = maker if target in own_tools else parent.input.caller
                 child = CallContext(input=_child_input(parent, call, method, inp, as_who),
@@ -248,7 +249,7 @@ async def run_hub_tool(
                 except CallFailure as exc:
                     ms = int((time.monotonic() - t0) * 1000)
                     entry = _entry(step, "failed", exc.status_code, ms, 0, key=None,
-                                   error=_short(exc.detail))
+                                   error=_short(exc.detail), path_params=path_params)
                     if exc.kind in _STEPS_STOP:
                         entry["global"] = exc.kind
                     return step, entry, exc
@@ -263,7 +264,7 @@ async def run_hub_tool(
                 if truncated:
                     answer = {"error": "answer_too_large", "message": f"the step's answer passed {MAX_BODY_BYTES} bytes"}
                 entry = _entry(step, "ok" if ok else "failed", response.status, ms, charged, key=key,
-                               error=None if ok else _short(answer))
+                               error=None if ok else _short(answer), path_params=path_params)
                 return step, entry, answer if ok else _StepFailed(response.status, answer)
 
         def estimate(spec: dict[str, Any]) -> int:
@@ -543,18 +544,40 @@ def _public_trace(trace: list[dict[str, Any]]) -> list[dict[str, Any]]:
             continue
         call = str(e.get("call", ""))
         kind = "a catalog tool" if "." in call.split("/", 1)[0] else "the maker's own tool"
-        out.append({k: v for k, v in e.items() if k not in ("call", "error")} | {"call": kind})
+        out.append({k: v for k, v in e.items() if k not in ("call", "error", "path_params")} | {"call": kind})
     return out
 
 
+_PATH_PARAM_RE = re.compile(r"\{([^}]+)\}")
+
+
+def _step_path_params(ep: dict | None, *sources: dict[str, Any] | None) -> dict[str, str] | None:
+    if not ep:
+        return None
+    names = _PATH_PARAM_RE.findall(ep.get("path") or "")
+    if not names:
+        return None
+    merged: dict[str, str] = {}
+    for src in sources:
+        if not isinstance(src, dict):
+            continue
+        for name in names:
+            if name not in merged and src.get(name) is not None:
+                v = src[name]
+                merged[name] = v if isinstance(v, str) else json.dumps(v)
+    return merged or None
+
+
 def _entry(step: _Step, outcome: str, status: int | None, ms: int, cost: int, *, key: str | None,
-           error: Any = None) -> dict[str, Any]:
+           error: Any = None, path_params: dict[str, str] | None = None) -> dict[str, Any]:
     e: dict[str, Any] = {"wave": step.wave, "name": step.name, "call": step.spec["call"],
                          "outcome": outcome, "status": status, "ms": ms, "cost_micro": cost, "key": key}
     if step.item is not None:
         e["item"] = step.item
     if error is not None:
         e["error"] = error
+    if path_params:
+        e["path_params"] = path_params
     return e
 
 
@@ -780,6 +803,7 @@ async def _run_script_road(parent, tool, inputs, ceiling, maker, catalog, own_to
                                                extra_query=query if inp is not query else None,
                                                extra_headers=extra_headers),
                             call_ref=step.ref, meta=parent.meta)
+        path_params = _step_path_params(ep, query, inp if isinstance(inp, dict) else None)
         t0 = time.monotonic()
         try:
             response = await execute_child(child, upstream_client)
@@ -787,11 +811,13 @@ async def _run_script_road(parent, tool, inputs, ceiling, maker, catalog, own_to
             # the script's own `timeout_s` on this call: the child's compensation released its
             # hold; record the step so the run log shows what was tried, then let the cancel go on
             ms = int((time.monotonic() - t0) * 1000)
-            trace.append(_entry(step, "timeout", 0, ms, 0, key=None, error=f"no answer in {ms} ms (timeout_s)"))
+            trace.append(_entry(step, "timeout", 0, ms, 0, key=None, error=f"no answer in {ms} ms (timeout_s)",
+                                path_params=path_params))
             raise
         except CallFailure as exc:
             ms = int((time.monotonic() - t0) * 1000)
-            trace.append(_entry(step, "failed", exc.status_code, ms, 0, key=None, error=_short(exc.detail)))
+            trace.append(_entry(step, "failed", exc.status_code, ms, 0, key=None, error=_short(exc.detail),
+                                path_params=path_params))
             if exc.kind in _GLOBAL_REFUSALS:
                 raise sandbox.SandboxError("refused", f"{exc.kind}: a refusal that applies to every call") from exc
             return {"status": exc.status_code, "headers": {}, "json": exc.detail if isinstance(exc.detail, dict) else None,
@@ -806,7 +832,8 @@ async def _run_script_road(parent, tool, inputs, ceiling, maker, catalog, own_to
         except ValueError:
             doc = None
         trace.append(_entry(step, "ok" if ok else "failed", response.status, ms, charged, key=key,
-                            error=None if ok else _short(doc if doc is not None else raw[:300].decode("utf-8", "replace"))))
+                            error=None if ok else _short(doc if doc is not None else raw[:300].decode("utf-8", "replace")),
+                            path_params=path_params))
         headers = {k.decode("latin-1"): v.decode("latin-1") for k, v in response.raw_headers
                    if not k.lower().startswith(b"x-treg-")}
         # `cost_usd` is what this call charged the caller, so a script can keep its own budget: the

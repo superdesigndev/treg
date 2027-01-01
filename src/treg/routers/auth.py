@@ -12,13 +12,13 @@ from urllib.parse import parse_qsl, unquote_plus, urlencode, urlsplit
 from cryptography.fernet import InvalidToken
 from fastapi import APIRouter, Cookie, Depends, Form, Header, HTTPException, Query, Request, Response
 from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from .. import client_ip, crypto
 from ..application import auth as auth_use_cases
 from ..application import signup
-from ..application import images
+from ..application import images, review_offers
 from ..application.auth import (
     CLI_APPROVE_MAX_TRIES as CLI_APPROVE_MAX_TRIES,
     MAX_OTP_ATTEMPTS as MAX_OTP_ATTEMPTS,
@@ -251,10 +251,12 @@ _SOCIAL_HTTP_ERRORS = {
     "github_not_configured": (503, "GitHub login not configured"),
     "google_not_configured": (503, "Google login not configured"),
     "machine_identity": (403, "this address cannot be used to sign in"),
+    "one_tap_off": (404, "Google One Tap is off"),
 }
 
 _SOCIAL_PAGE_ERRORS = {
-    "bad_state": ("Login failed", "Bad state. Please start the login again.", False, 400),
+    "bad_state": ("Sign-in didn't finish", "Continue in this browser to sign in. Started from a terminal? "
+                  "Run <code>treg login</code> again.", False, 400),
     "github_no_access_token": ("Login failed", "No access token from GitHub.", False, 400),
     "github_no_verified_email": ("Login failed", "No verified email on your GitHub account.", False, 400),
     "google_no_access_token": ("Login failed", "No access token from Google.", False, 400),
@@ -288,13 +290,13 @@ async def auth_github(request: Request, cli: str = "", return_to: str = ""):
     return resp
 
 
-def _auth_page(headline: str, sub: str = "", *, ok: bool = True, status: int = 200) -> HTMLResponse:
+def _auth_page(headline: str, sub: str = "", *, ok: bool = True, status: int = 200, action: str = "") -> HTMLResponse:
     """A brand-styled full-page response for the browser-facing auth flow (GitHub callback)."""
     sub_html = f"<p>{sub}</p>" if sub else ""
     html = (
         f'{_AUTH_HEAD}<body><div class="wrap"><div class="card">'
         f'{_BRAND}<div class="status {"ok" if ok else "bad"}">{_ICON_OK if ok else _ICON_BAD}</div>'
-        f"<h1>{headline}</h1>{sub_html}</div></div></body></html>"
+        f"<h1>{headline}</h1>{sub_html}{action}</div></div></body></html>"
     )
     return HTMLResponse(html, status_code=status)
 
@@ -349,11 +351,13 @@ def _finish_oauth_login(request: Request, user: User, st: tuple | None) -> Redir
     return resp
 
 
-def _social_login_failure(exc: auth_use_cases.SocialLoginError) -> HTMLResponse:
-    if exc.kind == "machine_identity":
+def _social_login_failure(exc: auth_use_cases.SocialLoginError, door: str = "") -> HTMLResponse:
+    if exc.kind in ("machine_identity", "one_tap_off"):
         raise _social_http_error(exc) from exc
     headline, sub, ok, status = _SOCIAL_PAGE_ERRORS[exc.kind]
-    return _auth_page(headline, sub, ok=ok, status=status)
+    action = (f'<a class="pbtn" style="width:100%;margin-top:22px;text-decoration:none" href="/auth/{door}">'
+              f'Continue with {_SOCIAL_NAMES[door]}</a>') if door and exc.kind == "bad_state" else ""
+    return _auth_page(headline, sub, ok=ok, status=status, action=action)
 
 
 @app.get("/auth/github/callback")
@@ -370,7 +374,7 @@ async def auth_github_callback(
     except auth_use_cases.CliPairingError:
         return _social_login_failure(auth_use_cases.SocialLoginError("callback_failed"))
     except auth_use_cases.SocialLoginError as exc:
-        return _social_login_failure(exc)
+        return _social_login_failure(exc, "github")
     return await _after_social_proof(request, proof)
 
 
@@ -450,15 +454,29 @@ async def auth_social_check(request: Request, captcha_token: str = Form("")):
 @app.get("/auth/google")
 async def auth_google(request: Request, cli: str = "", return_to: str = ""):
     """Human login via Google OAuth — a parallel door to GitHub, same session/CLI-handshake plumbing."""
+    return await _start_google(request, cli, return_to, handoff=not cli and _in_x_app(request))
+
+
+def _in_x_app(request: Request) -> bool:
+    """X's in-app browser opens accounts.google.com in the system browser, which has none of the
+    cookies the in-app one was given."""
+    agent = request.headers.get("user-agent", "")
+    return "TwitterAndroid" in agent or "Twitter for iP" in agent
+
+
+async def _start_google(request: Request, cli: str = "", return_to: str = "", *, handoff: bool = False):
     try:
-        started = await auth_use_cases.start_google_login(cli, lambda: _login_callback_base(request))
+        started = await auth_use_cases.start_google_login(
+            cli, lambda: _login_callback_base(request),
+            handoff_to=_arena_return_target(return_to) if handoff else None)
     except auth_use_cases.CliPairingError as exc:
         raise _cli_http_error(exc) from exc
     except auth_use_cases.SocialLoginError as exc:
         raise _social_http_error(exc) from exc
     resp = RedirectResponse(started.url, status_code=302)
-    resp.set_cookie("treg_oauth_state", started.state, httponly=True, max_age=600,
-                    samesite="lax", secure=_is_https(request))
+    if not handoff:
+        resp.set_cookie("treg_oauth_state", started.state, httponly=True, max_age=600,
+                        samesite="lax", secure=_is_https(request))
     _arena_login_return(resp, request, return_to if not cli else "")
     return resp
 
@@ -468,6 +486,9 @@ async def auth_google_callback(
     request: Request, code: str = "", state: str = "",
     treg_oauth_state: str = Cookie(default=""),
 ):
+    handoff_target = auth_use_cases.google_handoff_target(state)
+    if handoff_target is not None:
+        return await _start_google(request, return_to=handoff_target)
     try:
         proof = await auth_use_cases.complete_google_login(
             lambda: request.app.state.http, code, state, treg_oauth_state,
@@ -477,8 +498,40 @@ async def auth_google_callback(
     except auth_use_cases.CliPairingError:
         return _social_login_failure(auth_use_cases.SocialLoginError("callback_failed"))
     except auth_use_cases.SocialLoginError as exc:
-        return _social_login_failure(exc)
+        return _social_login_failure(exc, "google")
     return await _after_social_proof(request, proof)
+
+
+_ONE_TAP_COOKIE = "treg_one_tap"
+
+
+@app.post("/auth/google/one-tap/start")
+async def auth_google_one_tap_start(request: Request, response: Response) -> dict:
+    """What `/media/one-tap.js` needs to ask Google for a prompt; 404 while One Tap is off."""
+    try:
+        client_id, nonce = auth_use_cases.start_google_one_tap()
+    except auth_use_cases.SocialLoginError as exc:
+        raise _social_http_error(exc) from exc
+    response.headers["Cache-Control"] = "no-store"
+    response.set_cookie(_ONE_TAP_COOKIE, nonce, httponly=True, max_age=3600, path="/auth/google/one-tap",
+                        samesite="strict", secure=_is_https(request))
+    return {"client_id": client_id, "nonce": nonce}
+
+
+@app.post("/auth/google/one-tap/callback")
+async def auth_google_one_tap_callback(request: Request, credential: str = Form("")):
+    try:
+        proof = await auth_use_cases.complete_google_one_tap(
+            lambda: request.app.state.http, credential, request.cookies.get(_ONE_TAP_COOKIE, ""),
+            entry_surface=request.cookies.get("treg_entry_surface", ""),
+        )
+        resp = await _after_social_proof(request, proof)
+        if resp.status_code == 302:
+            resp.status_code = 303
+    except auth_use_cases.SocialLoginError as exc:
+        resp = _social_login_failure(exc, "google")
+    resp.delete_cookie(_ONE_TAP_COOKIE, path="/auth/google/one-tap")
+    return resp
 
 
 app = APIRouter()
@@ -605,12 +658,16 @@ _CLI_HTTP_ERRORS = {
         "then pick the team again, or pick another one.",
     ),
     "unavailable": (503, "login storage unavailable — please try again"),
+    "rate_limited": (429, "too many setup code requests - wait a few minutes"),
+    "invalid_setup_code": (400, "This setup code is invalid, expired or already used. Copy a new one from the dashboard."),
+    "other_account": (409, "This setup code belongs to a different account from the one signed in here."),
 }
 
 
 def _cli_http_error(exc: auth_use_cases.CliPairingError) -> HTTPException:
     status_code, detail = _CLI_HTTP_ERRORS[exc.kind]
-    return HTTPException(status_code=status_code, detail=detail, headers={"Cache-Control": "no-store"})
+    return HTTPException(status_code=status_code, detail=detail, headers={
+        "Cache-Control": "no-store", "X-Treg-Error-Code": exc.kind})
 
 
 @app.post("/auth/cli/approve")
@@ -634,6 +691,40 @@ async def auth_cli_approve(
         return await auth_use_cases.approve_cli_login(
             treg_session, body.login_id, body.code, body.org,
         )
+    except auth_use_cases.CliPairingError as exc:
+        raise _cli_http_error(exc) from exc
+
+
+class SetupCodeIn(BaseModel):
+    org: str
+
+
+class SetupCodeExchangeIn(BaseModel):
+    code: str
+    signed_in_as: str | None = None
+
+
+@app.post("/auth/setup-code")
+async def auth_setup_code(
+    request: Request, body: SetupCodeIn, treg_session: str = Cookie(default=""),
+) -> dict:
+    """Mint a one-time code for the setup text a signed-in person pastes to their agent. Only a
+    browser session can: a key cannot mint its own successor."""
+    if not _same_origin(request):
+        raise HTTPException(status_code=403, detail="cross-origin request rejected")
+    try:
+        return await auth_use_cases.issue_setup_code(treg_session, body.org)
+    except auth_use_cases.CliPairingError as exc:
+        raise _cli_http_error(exc) from exc
+
+
+@app.post("/auth/setup-code/exchange")
+async def auth_setup_code_exchange(request: Request, body: SetupCodeExchangeIn) -> dict:
+    """The CLI trades a setup code for the team's Default key, once. The code travels only in this
+    body, never in a URL. `signed_in_as` is the account the CLI already holds: a code for another
+    one is refused and stays usable. A lost answer needs a new code."""
+    try:
+        return await auth_use_cases.exchange_setup_code(body.code, _client_ip(request), body.signed_in_as or "")
     except auth_use_cases.CliPairingError as exc:
         raise _cli_http_error(exc) from exc
 
@@ -893,23 +984,44 @@ def _intercom_user_hash(email: str) -> str:
     return hmac.new(secret.encode(), email.encode(), hashlib.sha256).hexdigest()
 
 
-@app.get("/auth/me")
-async def auth_me(
+async def _current_identity(
     x_treg_token: str = Header(default=""),
     treg_session: str = Cookie(default=""),
-) -> dict:
-    """Who is the caller? Drives the dashboard's identity display in BOTH session mode (cookie) and
-    token mode (X-Treg-Token) — the token door otherwise had no way to learn its own email, which
-    broke `isPersonal` and join-by-code."""
+) -> auth_use_cases.CurrentIdentity:
     try:
-        identity = await auth_use_cases.current_identity(x_treg_token, treg_session)
+        return await auth_use_cases.current_identity(x_treg_token, treg_session)
     except auth_use_cases.TeamSSORequired as exc:
         raise HTTPException(403, str(exc), headers={"Cache-Control": "no-store"}) from exc
     except auth_use_cases.IdentityLookupError as exc:
         raise HTTPException(status_code=401, detail="no session") from exc
+
+
+class ReviewOffersIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    enabled: bool
+
+
+@app.put("/me/review-offers")
+async def set_review_offers(
+    body: ReviewOffersIn, request: Request,
+    identity: auth_use_cases.CurrentIdentity = Depends(_current_identity),
+) -> dict:
+    """Whether agents may offer to post a review on your behalf. Yours, in every team."""
+    if not _same_origin(request):
+        raise HTTPException(status_code=403, detail="cross-origin request rejected")
+    await review_offers.set_enabled(identity.user_id, body.enabled)
+    return {"review_offers": body.enabled}
+
+
+@app.get("/auth/me")
+async def auth_me(identity: auth_use_cases.CurrentIdentity = Depends(_current_identity)) -> dict:
+    """Who is the caller? Drives the dashboard's identity display in BOTH session mode (cookie) and
+    token mode (X-Treg-Token) — the token door otherwise had no way to learn its own email, which
+    broke `isPersonal` and join-by-code."""
     out = {"email": identity.email, "onboarded": identity.onboarded,
            "github": identity.github, "avatar_url": images.public_url(identity.avatar_key),
-           "uploads": images.enabled()}
+           "uploads": images.enabled(), "review_offers": identity.review_offers}
     if identity.is_person and (ich := _intercom_user_hash(identity.email)):
         out["intercom_user_hash"] = ich
     if (signup_credit := await auth_use_cases.signup_credit_of(identity.user_id)):

@@ -282,3 +282,29 @@ func TestManagedKeyRefusals(t *testing.T) {
 		})
 	}
 }
+
+func TestSetupCodeLoginStopsBeforeUsingTheCode(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		setup func(t *testing.T)
+		want  string
+	}{
+		{"environment token", func(t *testing.T) { t.Setenv("TREG_TOKEN", "environment-key") }, "TREG_TOKEN is set"},
+		{"unwritable config", func(t *testing.T) {
+			file := filepath.Join(t.TempDir(), "file")
+			writeFiles(t, filepath.Dir(file), map[string]string{"file": ""})
+			t.Setenv("TREG_CONFIG", filepath.Join(file, "config.json"))
+		}, "could not save"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := loginEnv(t, func(http.ResponseWriter, *http.Request) { t.Error("the code was sent") }, true)
+			tc.setup(t)
+			cmd := Root(e)
+			cmd.SetArgs([]string{"login", "--code", "tsc_x"})
+			err := cmd.Execute()
+			if err == nil || !strings.Contains(err.Error(), tc.want) || !strings.Contains(err.Error(), "was not used") {
+				t.Fatalf("got %v", err)
+			}
+		})
+	}
+}

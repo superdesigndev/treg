@@ -141,7 +141,8 @@ Every step saves dated rows (date, brand, channel, what, link, views) so steps 9
   brand's discount in it, who discounts first.
 - 5-10 hero products: own-site price vs list, `serper.google.serp.shopping` {"q":PRODUCT} for
   every merchant (China: `justoneapi.taobao-get-item-detail-v5`,
-  `justoneapi.jd-get-item-price-v1`). Discount depth = 1 - price / list. Note products never
+  `justoneapi.jd-get-item-detail-v1`). Skip masked or missing prices.
+  Discount depth = 1 - price / list. Note products never
   discounted. Past prices can't be rebuilt: in retro mode use dated ads and posts that quote
   prices, and say so.
 

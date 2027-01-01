@@ -24,7 +24,9 @@ class Skill:
     price_note: str | None = None
     price_measured_on: str | None = None
     search: tuple[str, ...] = ()
+    description: str = ""
     text: str = ""
+    searchable: bool = True
 
 
 def parse(row: dict) -> Skill:
@@ -39,20 +41,24 @@ def parse(row: dict) -> Skill:
         category=str(row.get("category") or ""),
         cover=row.get("cover") or next(iter(row.get("covers") or ()), None),
         price=price.get("text"), price_note=price.get("note"), price_measured_on=price.get("measured_on"),
-        search=tuple(str(phrase) for phrase in row.get("search") or ()))
+        search=tuple(str(phrase) for phrase in row.get("search") or ()),
+        description=str(row.get("description") or ""),
+        searchable=row.get("searchable") is not False)
 
 
-def match(query: str, skills: Iterable[Skill]) -> Skill | None:
+def match(query: str, skills: Iterable[Skill], *, miss_one: bool = False) -> Skill | None:
     """The skill whose publisher listed a phrase `query` holds: every word of the phrase starts a
-    word of the query. The most specific phrase wins; equal ones keep the site's order."""
+    word of the query. The most specific phrase wins; equal ones keep the site's order. `miss_one`,
+    for a whole sentence, lets a phrase of three words or more lack one."""
     words = _WORD.findall(query.lower())
-    best: tuple[tuple[int, int], Skill] | None = None
+    best: tuple[tuple[int, float, int], Skill] | None = None
     for skill in skills:
         for phrase in skill.search:
             stems = _WORD.findall(phrase.lower())
-            if not stems or not all(any(word.startswith(stem) for word in words) for stem in stems):
+            held = [stem for stem in stems if any(word.startswith(stem) for word in words)]
+            if not held or len(held) < len(stems) - (miss_one and len(stems) >= 3):
                 continue
-            rank = (len(stems), sum(map(len, stems)))
+            rank = (len(held), len(held) / len(stems), sum(map(len, held)))
             if best is None or rank > best[0]:
                 best = (rank, skill)
     return best[1] if best else None

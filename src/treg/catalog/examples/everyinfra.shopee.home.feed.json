@@ -1,0 +1,31 @@
+{
+  "platform": "shopee",
+  "action": "home_feed",
+  "count": 58,
+  "pagination": {
+    "page": 1,
+    "has_more": true,
+    "stop_reason": null
+  },
+  "next_page_token": "example-page-token",
+  "results": [
+    {
+      "item_id": 123456,
+      "shop_id": 123456,
+      "shop_name": "Example shop name",
+      "name": "Example name",
+      "url": "https://example.com/item/123456",
+      "country": "id",
+      "price": 85000.0,
+      "original_price": 100000.0,
+      "currency": "IDR",
+      "rating": 4.49,
+      "rating_count": 182,
+      "sold_count": 861,
+      "in_stock": true,
+      "is_official_shop": false,
+      "platform": "shopee",
+      "rating_scale": 5
+    }
+  ]
+}

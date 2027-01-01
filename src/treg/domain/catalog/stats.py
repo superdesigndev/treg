@@ -27,9 +27,12 @@ from __future__ import annotations
 
 import math
 import random
-from collections.abc import Collection, Iterable
+from bisect import bisect_right
+from collections import Counter
+from collections.abc import Collection, Iterable, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
+from itertools import accumulate
 from typing import Protocol, TypeAlias
 
 from sqlalchemy import case, false, func, not_, or_
@@ -50,6 +53,11 @@ EndpointObservation: TypeAlias = dict[str, int | float | None]
 ObservationSnapshot: TypeAlias = dict[str, EndpointObservation]
 RoutedCost: TypeAlias = dict[str, int | str | None]
 RoutedCostSnapshot: TypeAlias = dict[str, RoutedCost]
+
+REFUSAL_HOUR_CAP = 20      # refusals counted per team, endpoint and hour, so one burst stays small
+MIN_REFUSED_TEAMS = 3      # teams refused on a day before that day counts at all
+REFUSAL_WINDOW_DAYS = 7    # shorter than `WINDOW_DAYS`, so an endpoint recovers soon after they stop
+MIN_REFUSALS = 20          # counted refusals in the window below which they change nothing
 
 COST_WINDOWS = (7, 30)   # days: the recent window, then the longer one when it is too thin
 MIN_COST_TEAMS = 5       # distinct teams behind a published routed cost, so none is ever one team's
@@ -81,6 +89,42 @@ def decided(status_code: int, hit: bool | None, outcome: str | None,
     empty = empty_fails and status_code < 300 and hit is False
     return (status_code < 300 and not empty,
             empty or status_code >= 500 or status_code == 405)
+
+
+def refused_by_provider(*, status_code: int, credential_tier: str | None, refused_by: str | None,
+                        outcome: str | None, kind: str) -> bool:
+    """Whether a row is the provider's rate limit on treg's shared key. A 429 on a team's own key is
+    that team's account, one treg answered itself never reached the provider, one with an `outcome`
+    is already judged by it, and a task poll is no new question."""
+    return (status_code == 429 and credential_tier == "platform" and refused_by is None
+            and outcome is None and kind != "async_poll")
+
+
+@dataclass(frozen=True)
+class RefusalDay:
+    """One endpoint's decided calls and counted refusals on one UTC day (`EndpointDayStat`)."""
+
+    day: str
+    ok: int
+    bad: int
+    limited: int        # at most `REFUSAL_HOUR_CAP` per team and hour
+    limited_teams: int
+
+
+def refusals(days: Iterable[RefusalDay], *, now: datetime | None = None) -> tuple[int, float]:
+    """The refusals of the recent window that count, and their share of its decided calls and them."""
+    first = window_days(now, days=REFUSAL_WINDOW_DAYS)
+    recent = [d for d in days if d.day >= first]
+    counted = sum(d.limited for d in recent if d.limited_teams >= MIN_REFUSED_TEAMS)
+    if counted < MIN_REFUSALS:
+        return counted, 0.0
+    return counted, counted / (sum(d.ok + d.bad for d in recent) + counted)
+
+
+def with_refusals(observed: EndpointObservation, share: float) -> EndpointObservation:
+    """`observed` with refusals counted as failed calls. Not published: `catalog refusals` compares it."""
+    rate = observed["ok_rate"]
+    return observed if rate is None or not share else {**observed, "ok_rate": round(rate * (1 - share), 4)}
 
 
 def found(hit: bool | None, outcome: str | None, hit_from: str) -> bool | None:
@@ -143,26 +187,9 @@ class Tally:
         """
         if refused_by is not None:
             return False     # treg said no before a byte went upstream: the caller's account, not the endpoint
-        self.n += 1
-        success, failure = decided(status_code, hit, outcome, empty_fails)
-        if failure:
-            self.bad += 1
-        if success:
-            self.ok += 1
-            if self.last_ok is None or created_at > self.last_ok:
-                self.last_ok = created_at
-        hit = found(hit, outcome, hit_from)
-        if hit is not None:
-            self.hit_decided += 1
-            if hit:
-                self.hits += 1
-        elif success and cost_observed_micro is not None:
-            if cost_observed_micro > 0:
-                self.paid_hits += 1
-            elif cost_observed_micro == 0:
-                self.free_misses += 1
-        if verdict is not None:
-            self.verdicts[verdict] = self.verdicts.get(verdict, 0) + 1
+        success = self.count(1, last=created_at, status_code=status_code, hit=hit,
+                             cost_observed_micro=cost_observed_micro, verdict=verdict,
+                             empty_fails=empty_fails, outcome=outcome, hit_from=hit_from)
         if success and duration_ms is not None:
             self.latency_seen += 1
             ms = int(duration_ms)
@@ -173,6 +200,34 @@ class Tally:
                 if slot < LATENCY_SAMPLE:
                     self.latencies[slot] = ms
         return True
+
+    def count(self, calls: int, *, last: datetime, status_code: int, hit: bool | None,
+              cost_observed_micro: int | None, verdict: str | None, empty_fails: bool,
+              outcome: str | None, hit_from: str) -> bool:
+        """Count `calls` answered rows that are alike in all that decides, the newest made at
+        `last`. Of the cost only the sign matters. Durations are the caller's to add. Returns
+        whether these rows are successes."""
+        self.n += calls
+        success, failure = decided(status_code, hit, outcome, empty_fails)
+        if failure:
+            self.bad += calls
+        if success:
+            self.ok += calls
+            if self.last_ok is None or last > self.last_ok:
+                self.last_ok = last
+        hit = found(hit, outcome, hit_from)
+        if hit is not None:
+            self.hit_decided += calls
+            if hit:
+                self.hits += calls
+        elif success and cost_observed_micro is not None:
+            if cost_observed_micro > 0:
+                self.paid_hits += calls
+            elif cost_observed_micro == 0:
+                self.free_misses += calls
+        if verdict is not None:
+            self.verdicts[verdict] = self.verdicts.get(verdict, 0) + calls
+        return success
 
     def merge(self, other: "Tally") -> "Tally":
         """Sum two tallies (e.g. thirty days into a window). Samples concatenate with weights:
@@ -213,6 +268,20 @@ class Tally:
             if acc >= target:
                 return int(value)
         return int(pairs[-1][0])
+
+
+def joint_sample(parts: Sequence[tuple[int, list[int]]], rng: random.Random | None = None) -> list[int]:
+    """One uniform sample of at most `LATENCY_SAMPLE` values from several, each given as how many
+    values it was drawn from and a uniform sample of them that is full or holds them all. In random
+    order, because a reader may take only the first few."""
+    pick = rng or random
+    ends = list(accumulate(seen for seen, _ in parts))
+    total = ends[-1] if ends else 0
+    drawn = Counter(bisect_right(ends, place)
+                    for place in pick.sample(range(total), min(total, LATENCY_SAMPLE)))
+    out = [value for i, k in drawn.items() for value in pick.sample(parts[i][1], k)]
+    pick.shuffle(out)
+    return out
 
 
 def publish(endpoint_ids: Iterable[str], tallies: dict[str, Tally], *,

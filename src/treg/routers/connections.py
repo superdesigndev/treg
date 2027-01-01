@@ -26,7 +26,7 @@ class OAuthStartIn(BaseModel):
     name: str = ""  # the secret name to create on success; defaults to the provider service
     provider: str | None = None  # registry service id, e.g. "google-search-console"
     capability: str | None = None  # which scope set to request (default: read)
-    # Reconnect/widen an EXISTING connection instead of adding another one. Omit to add.
+    # Pins consent to this connection. A verified account may also match on a fresh sign-in.
     connection_id: int | None = None
     client_id: str = ""
     client_secret: str = ""
@@ -124,6 +124,7 @@ async def oauth_start(
             provider_name=body.provider,
             capability=body.capability,
             connection_id=body.connection_id,
+            check_existing=request.headers.get("X-Treg-Check-Connections") == "1",
             client_id=body.client_id,
             client_secret=body.client_secret,
             auth_uri=body.auth_uri,
@@ -346,6 +347,8 @@ async def oauth_callback(
         return _auth_page("Not available", "This connection is turned off. Ask the app that sent you here.", ok=False, status=400)
     if outcome.kind == "exchange_retry":
         return _auth_page("Connect paused", "Could not reach the provider just now. Reload this page to try again.", ok=False, status=502)
+    if outcome.kind == "account_conflict":
+        return _auth_page("Account unchanged", "Return to Connections to check the account and permissions.", ok=False, status=409)
     if outcome.kind == "exchange_failed":
         return _auth_page("Connect failed", "Token exchange failed. You can close this tab and try again.", ok=False, status=502)
     return _auth_page("Connected", "You can close this tab and return to the terminal.")

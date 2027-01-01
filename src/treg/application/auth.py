@@ -26,7 +26,7 @@ from .. import audit, crypto, email as email_sender, ratestore
 from ..application.onboard import demo as demo_seed
 from ..application.onboard import first_run
 from ..infra import db as database
-from ..infra import turnstile
+from ..infra import google_id_token, turnstile
 from ..config import get_settings
 from ..domain.identity import session as sess
 from ..domain.identity import mcp_oauth
@@ -47,7 +47,7 @@ from ..domain.identity.mcp_oauth import (
     refresh_is_live,
     revoke_refresh_family,
 )
-from ..models import Ephemeral, Invite, Membership, OAuthClient, OAuthCode, OAuthGrant, OAuthRefresh, Org, Tool, User
+from ..models import ApiKey, Ephemeral, Invite, Membership, OAuthClient, OAuthCode, OAuthGrant, OAuthRefresh, Org, Tool, User
 from ..timeutil import as_naive as _as_naive
 from ..timeutil import utcnow_naive as _utcnow_naive
 from . import signup
@@ -74,17 +74,26 @@ AUTH_CODE_TTL_S = 300   # a code is redeemed within seconds; five minutes is gen
 # Keys hash the poll/state capabilities; codes and result credentials are encrypted at rest.
 CLI_LOGIN_NS = "cli_login"
 CLI_OAUTH_NS = "cli_oauth"
+SETUP_CODE_NS = "setup_code"
+SETUP_CODE_RATE_NS = "setup_code_rate"
+SETUP_CODE_TTL_S = 900
+SETUP_CODE_RATE_WINDOW_S = 900
+SETUP_CODE_MAX_PER_USER = 30
+SETUP_CODE_MAX_TRIES_PER_IP = 60
 CLI_GC_BATCH_SIZE = 100
 HANDSHAKE_TTL = 600                  # seconds an abandoned login handshake lingers before eviction
 CLI_APPROVE_MAX_TRIES = 8           # wrong pairing-code attempts before a pending login is discarded
 _PAIR_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"  # unambiguous (no O/0/I/1); matches the CLI's charset
+SETUP_CODE_PREFIX = "tsc_"
+_SETUP_CODE_ALPHABET = _PAIR_ALPHABET.lower()
+_SETUP_CODE_RE = re.compile(rf"{SETUP_CODE_PREFIX}[{_SETUP_CODE_ALPHABET}]{{20}}")
 
 
 async def _prune_handshakes() -> None:
     """Remove one bounded batch on CLI start, in a separate transaction."""
     async with _cli_store_session() as db:
         expired = (select(Ephemeral.ns, Ephemeral.k).where(
-            Ephemeral.ns.in_((CLI_LOGIN_NS, CLI_OAUTH_NS, GITHUB_DEVICE_NS)),
+            Ephemeral.ns.in_((CLI_LOGIN_NS, CLI_OAUTH_NS, GITHUB_DEVICE_NS, SETUP_CODE_NS)),
             Ephemeral.expires_at <= _utcnow_naive(),
         ).order_by(Ephemeral.expires_at).limit(CLI_GC_BATCH_SIZE)
                    .with_for_update(skip_locked=True).cte("expired_cli_handshakes")
@@ -210,6 +219,7 @@ class CurrentIdentity:
     org: str | None = None
     role: str | None = None
     avatar_key: str | None = None
+    review_offers: bool = True
     user_id: int | None = None
     is_person: bool = False
 
@@ -453,6 +463,25 @@ async def cli_orgs(session_cookie: str) -> dict:
         return {"email": user.email, "orgs": orgs}
 
 
+async def _team_default_key(
+    db: AsyncSession, user: User, org: Org | None, sso_org_id: int | None,
+) -> ApiKey | None:
+    """The person's usable Default key for a team, or the refusal that applies."""
+    membership = (await db.execute(select(Membership).where(
+        Membership.user_id == user.id, Membership.org_id == org.id,
+    ))).scalar_one_or_none() if org else None
+    if membership is None or (sso_org_id is not None and sso_org_id != org.id):
+        raise CliPairingError("not_member")
+    if not await sso_team_allowed(db, membership, sso_org_id):
+        raise CliPairingError("sign_in_through_sso")
+    if org.suspended:
+        raise CliPairingError("org_suspended")
+    default = await managed_keys.ensure_default_key(db, membership, user)
+    if default is not None and default.state != managed_keys.ACTIVE:
+        raise CliPairingError("default_key_disabled")
+    return default
+
+
 async def approve_cli_login(
     session_cookie: str, login_id: str, code: str | None, requested_org: str | None,
 ) -> dict:
@@ -490,20 +519,8 @@ async def approve_cli_login(
         default = None
         if requested_org:
             org = await resolve_org(requested_org, db)
-            membership = (await db.execute(select(Membership).where(
-                Membership.user_id == user.id,
-                Membership.org_id == org.id,
-            ))).scalar_one_or_none() if org else None
-            if org is None or membership is None:
-                raise CliPairingError("not_member")
-            if not await sso_team_allowed(db, membership, sso_org_id):
-                raise CliPairingError("sign_in_through_sso")
-            if org.suspended:
-                raise CliPairingError("org_suspended")
+            default = await _team_default_key(db, user, org, sso_org_id)
             active_org = org.slug
-            default = await managed_keys.ensure_default_key(db, membership, user)
-            if default is not None and default.state != managed_keys.ACTIVE:
-                raise CliPairingError("default_key_disabled")
         result = {"token": sess.make_identity(
             user.id, user.token_version, org=active_org,
             ttl=None if active_org else sess.BOOTSTRAP_TTL_SECONDS,
@@ -521,6 +538,75 @@ async def approve_cli_login(
         pending.expires_at = _utcnow_naive() + timedelta(seconds=HANDSHAKE_TTL)
         await db.commit()
         return {"ok": True, "email": user.email, "active_org": active_org}
+
+
+async def _setup_code_allowed(key: list[tuple[str, int]]) -> None:
+    async with _cli_store_session() as db:
+        await ratestore.sweep(db, SETUP_CODE_RATE_NS)
+        allowed = await ratestore.rate_check(
+            db, SETUP_CODE_RATE_NS, key, SETUP_CODE_RATE_WINDOW_S, atomic=True)
+        await db.commit()
+    if not allowed:
+        raise CliPairingError("rate_limited")
+
+
+async def issue_setup_code(session_cookie: str, org_ref: str) -> dict:
+    """Mint a one-time code that signs a CLI in as this person, in this team."""
+    claims = sess.read_session_claims(session_cookie)
+    if claims is None:
+        raise CliPairingError("no_session")
+    await _setup_code_allowed([(f"u:{claims['uid']}", SETUP_CODE_MAX_PER_USER)])
+    await _prune_handshakes()
+    sso_org_id = claims.get("sso_org_id")
+    code = SETUP_CODE_PREFIX + "".join(_secrets.choice(_SETUP_CODE_ALPHABET) for _ in range(20))
+    async with _cli_store_session() as db:
+        await lock_user(db, claims["uid"])
+        user = await user_from_session(session_cookie, db)
+        if user is None:
+            raise CliPairingError("no_session")
+        org = await resolve_org(org_ref, db)
+        default = await _team_default_key(db, user, org, sso_org_id)
+        if default is None:
+            raise CliPairingError("not_member")
+        db.add(Ephemeral(
+            ns=SETUP_CODE_NS, k=crypto.hash_token(code),
+            v={"uid": user.id, "tv": user.token_version, "org_id": org.id,
+               "kg": default.default_generation, "sso_org_id": sso_org_id},
+            expires_at=_utcnow_naive() + timedelta(seconds=SETUP_CODE_TTL_S),
+        ))
+        await db.commit()
+        return {"code": code, "org": org.slug, "expires_in": SETUP_CODE_TTL_S}
+
+
+async def exchange_setup_code(code: str, client_ip: str, signed_in_as: str = "") -> dict:
+    """Trade a live setup code for its team's Default key, once. Every refusal rolls the
+    transaction back, so it leaves the code usable."""
+    await _setup_code_allowed(
+        ratestore.ip_limit(client_ip, SETUP_CODE_MAX_TRIES_PER_IP, key=f"i:{client_ip}"))
+    code = code.strip().lower()
+    if not _SETUP_CODE_RE.fullmatch(code):
+        raise CliPairingError("invalid_setup_code")
+    async with _cli_store_session() as db:
+        issued = await ratestore.kv_take(db, SETUP_CODE_NS, crypto.hash_token(code))
+        if issued is None:
+            raise CliPairingError("invalid_setup_code")
+        await lock_user(db, issued["uid"])
+        user = await db.get(User, issued["uid"])
+        if user is None or user.suspended or user.token_version != issued["tv"]:
+            raise CliPairingError("invalid_setup_code")
+        org = await db.get(Org, issued["org_id"])
+        default = await _team_default_key(db, user, org, issued["sso_org_id"])
+        if default is None or default.default_generation != issued["kg"]:
+            raise CliPairingError("invalid_setup_code")
+        if signed_in_as and norm_email(signed_in_as) != norm_email(user.email):
+            raise CliPairingError("other_account")
+        managed_keys.audit_event(db, default, user.email, "setup_code_used")
+        result = {"token": sess.make_identity(
+            user.id, user.token_version, org=org.slug, key_generation=default.default_generation,
+            scope=sess.TEAM_SCOPE, sso_org_id=issued["sso_org_id"],
+        ), "email": user.email, "active_org": org.slug}
+        await db.commit()
+        return result
 
 
 async def cli_session_email(session_cookie: str) -> str | None:
@@ -642,22 +728,37 @@ async def start_github_login(cli: str, callback_base: Callable[[], str]) -> Soci
     return SocialLoginStart(state=state, url=url)
 
 
-async def start_google_login(cli: str, callback_base: Callable[[], str]) -> SocialLoginStart:
+_HANDOFF_STATE = "handoff."
+
+
+def google_handoff_target(state: str) -> str | None:
+    """The unvalidated page a handoff should return to, or None when `state` is not a handoff."""
+    return state.removeprefix(_HANDOFF_STATE) if state.startswith(_HANDOFF_STATE) else None
+
+
+async def start_google_login(
+    cli: str, callback_base: Callable[[], str], *, handoff_to: str | None = None,
+) -> SocialLoginStart:
+    """`handoff_to` (a page to return to, or "") asks Google to answer without showing a page. The
+    callback discards that answer and starts the real login in whichever browser received it."""
     s = get_settings()
     if not s.google_client_id:
         raise SocialLoginError("google_not_configured")
     redirect = f"{callback_base()}/auth/google/callback"
-    state = crypto.new_token()
+    state, prompt = crypto.new_token(), "select_account"
+    if handoff_to is not None:
+        state, prompt = _HANDOFF_STATE + handoff_to, "none"
     if cli:  # a `treg login` handshake, not a browser session
         await _remember_cli_state(state, cli)
     url = (f"{s.google_authorize_url}?client_id={s.google_client_id}"
            f"&redirect_uri={quote(redirect, safe='')}&response_type=code"
-           f"&scope={quote('openid email profile')}&state={state}&prompt=select_account")
+           f"&scope={quote('openid email profile')}&state={quote(state, safe='')}&prompt={prompt}")
     return SocialLoginStart(state=state, url=url)
 
 
 async def _social_identity_proven(
     email: str, state: str, door: str, entry_surface: str, account_created_at: str = "",
+    client: str = "",
 ) -> SocialLoginProof | SocialCheckPending:
     """Sign in a verified user now. An address no verified user holds yet waits for the browser
     check, because its first proof is where signup credit is decided."""
@@ -672,14 +773,14 @@ async def _social_identity_proven(
                     "door": door,
                     "login": crypto.encrypt(json.dumps({
                         "email": email, "state": state, "entry_surface": entry_surface,
-                        "account_created_at": account_created_at,
+                        "account_created_at": account_created_at, "client": client,
                     })),
                 }, HANDSHAKE_TTL)
                 await db.commit()
                 return SocialCheckPending(nonce=nonce)
             await db.commit()
     return await _provision_social_user(email, state, door, entry_surface,
-                                        account_created_at=account_created_at)
+                                        account_created_at=account_created_at, client=client)
 
 
 async def social_check_door(nonce: str) -> str | None:
@@ -709,7 +810,8 @@ async def finish_social_check(nonce: str, captcha_token: str, client_ip: str) ->
         action=SOCIAL_TURNSTILE_ACTION, refuse=False)
     return await _provision_social_user(
         login["email"], login["state"], kept["door"], login["entry_surface"],
-        account_created_at=login["account_created_at"], captcha=captcha, promo_eligible=promo_eligible)
+        account_created_at=login["account_created_at"], captcha=captcha, promo_eligible=promo_eligible,
+        client=login.get("client", ""))
 
 
 async def _provision_social_user(
@@ -973,6 +1075,39 @@ async def complete_google_login(
     return await _social_identity_proven(email, state, "google", entry_surface)
 
 
+def start_google_one_tap() -> tuple[str, str]:
+    """(client id, nonce) for one prompt. The browser keeps the nonce in a cookie and Google signs it
+    into the ID token, so a token from another browser cannot sign this one in."""
+    s = get_settings()
+    if not (s.google_one_tap and s.google_client_id):
+        raise SocialLoginError("one_tap_off")
+    return s.google_client_id, crypto.new_token()
+
+
+async def complete_google_one_tap(
+    client_factory: Callable[[], Any], credential: str, cookie_nonce: str, *, entry_surface: str = "",
+) -> SocialLoginProof | SocialCheckPending:
+    s = get_settings()
+    if not (s.google_one_tap and s.google_client_id):
+        raise SocialLoginError("one_tap_off")
+    if not cookie_nonce:
+        raise SocialLoginError("bad_state")
+    try:
+        claims = await google_id_token.verify(client_factory(), credential, client_id=s.google_client_id)
+    except google_id_token.InvalidIdToken as exc:
+        raise SocialLoginError("bad_state") from exc
+    except google_id_token.KeysUnavailable as exc:
+        logging.getLogger("treg").warning("event=google_keys_unavailable error=%s", exc)
+        raise SocialLoginError("callback_failed") from exc
+    if not hmac.compare_digest(str(claims.get("nonce") or "").encode(), cookie_nonce.encode()):
+        raise SocialLoginError("bad_state")
+    if not claims.get("email"):
+        raise SocialLoginError("google_no_email")
+    if claims.get("email_verified") is not True:
+        raise SocialLoginError("google_unverified_email")
+    return await _social_identity_proven(claims["email"], "", "google", entry_surface, client="one_tap")
+
+
 async def current_identity(x_treg_token: str, session_cookie: str) -> CurrentIdentity:
     async with database.session_maker() as db:
         identity = await read_credential(x_treg_token, session_cookie, db)
@@ -991,6 +1126,7 @@ async def current_identity(x_treg_token: str, session_cookie: str) -> CurrentIde
         return CurrentIdentity(
             email=user.email,
             avatar_key=user.avatar_key,
+            review_offers=user.review_offers_off_at is None,
             onboarded=user.onboarded,
             github=bool(get_settings().github_client_id),
             org_id=membership.org_id if membership else None,

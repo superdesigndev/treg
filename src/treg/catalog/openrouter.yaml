@@ -406,8 +406,8 @@ endpoints:
       body:
         model: {type: string, required: true, enum: [bytedance/seedance-2.6], example: bytedance/seedance-2.6}
         prompt: {type: string, required: true, example: "A paper boat crosses a quiet pond at sunrise."}
-        duration: {type: integer, required: false, min: 4, max: 30, note: "Send it: an absent duration reserves the 30-second ceiling."}
-        resolution: {type: string, required: false, enum: [720p, 1080p, 4K], note: "Send it: the price tier follows it, and an absent one reserves the 30-second 4K ceiling."}
+        duration: {type: integer, required: true, min: 4, max: 30, note: "Send it: an absent duration reserves the 30-second ceiling."}
+        resolution: {type: string, required: true, enum: [720p, 1080p, 4K], note: "Send it: the price tier follows it, and an absent one reserves the 30-second 4K ceiling."}
         aspect_ratio: {type: string, required: false, default: "16:9", enum: ["16:9", "4:3", "1:1", "3:4", "9:16", "21:9"]}
         generate_audio: {type: boolean, required: false, default: true}
         seed: {type: integer, required: false}

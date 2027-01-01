@@ -23,13 +23,20 @@ def _judges_tenants(contract) -> bool:
     return "website" in contract.output and any({"domain", "website"} & set(v) for v in contract.identity)
 
 
-def _miss_note(billing: list[str], providers: int, max_usd: float) -> str:
+def _miss_note(billing: list[str], metered: list[str], providers: int, max_usd: float) -> str:
+    """`billing` names every child that can charge for a miss. `metered` ones (`bill.miss: metered`)
+    charge what their answer's meter reads for it: part of the price, or nothing."""
     if not billing:
         return "a call that finds nothing is free"
-    who = ("every provider also charges" if len(billing) == providers
-           else f"{len(billing)} of {providers} providers also charge{'s' if len(billing) == 1 else ''}")
-    named = "" if len(billing) == providers else f" ({', '.join(billing)})"
-    return f"{who} when nothing is found{named}; a call is capped at ${max_usd:g}"
+    everyone, one = len(billing) == providers, len(billing) == 1
+    who = "every provider" if everyone else f"{len(billing)} of {providers} providers"
+    if len(metered) == len(billing):
+        does = f"can also charge part of {'its' if everyone or one else 'their'} price"
+    else:
+        does = "also charges" if everyone or one else "also charge"
+    named = "" if everyone else f" ({', '.join(billing)})"
+    partly = f"; {', '.join(metered)} only part of its price" if 0 < len(metered) < len(billing) else ""
+    return f"{who} {does} when nothing is found{named}{partly}; a call is capped at ${max_usd:g}"
 
 
 def _placeholder(declared: object) -> object:
@@ -85,7 +92,9 @@ def routed_endpoint(contract: Contract, children: list[dict], adapters: dict[str
     usd = {e["id"]: _child_usd(e, adapters[e["id"]], priced[e["id"]], table_price) for e in kids}
     prices = sorted(p for p in usd.values() if p is not None)
     lo, hi = (prices[0], prices[-1]) if prices else (None, None)
-    billed_miss = sorted(e["id"] for e in kids if bills_miss(e.get("cost"), endpoint=e))
+    full_miss = {e["id"] for e in kids if bills_miss(e.get("cost"), endpoint=e)}
+    metered_miss = {e["id"] for e in kids if (e.get("bill") or {}).get("miss") == "metered"}
+    billed_miss = sorted(full_miss | metered_miss)
     max_usd = contract.default_max_cost_usd or 1.00
     body = {}
     for variant in contract.identity:
@@ -98,6 +107,12 @@ def routed_endpoint(contract: Contract, children: list[dict], adapters: dict[str
                             "note": "; ".join(["filter"]
                                               + ([f"default {spec['default']!r}"] if (spec or {}).get("default") is not None else [])
                                               + ([spec["note"]] if (spec or {}).get("note") else []))})
+    if contract.required_fields:
+        body["required_fields"] = {
+            "type": "array", "items": {"type": "string", "enum": list(contract.required_fields)}, "required": False,
+            "note": "option: only the fields the answer is useless without. A provider that cannot return them is "
+                    "skipped, and an answer missing one asks up to 2 more, each billed at its own price; "
+                    "_treg.missing_fields lists what the returned answer lacks"}
     cap = contract.capability
     pro_checks = cap == "people.email.find" and bool(contract.check and contract.check.accept)
     # The section its providers file under, so the platform page shows the row beside theirs.
@@ -147,10 +162,11 @@ def routed_endpoint(contract: Contract, children: list[dict], adapters: dict[str
         "test_request": {"body": {k: _EXAMPLE_VALUES.get(k, _placeholder(body[k].get("type"))) for k in _best_variant(contract, kids, adapters)}} if contract.identity else {},
         "cost": {"type": "per_success", "value": lo, "currency": "USD", "per": 1, "unit": "call",
                  "source": "inferred", "confidence": "documented", "checked": None,
-                 # No single quote is honest when children bill their misses: a $0 floor reads
-                 # as "free". Quote nothing.
-                 **({"varies": True} if billed_miss else {}),
-                 "note": (_miss_note([i for i in billed_miss if usd[i]], len(kids), max_usd) if lo is not None else "price unavailable")
+                 # No single quote is honest when children bill their misses in full: a $0 floor
+                 # reads as "free". Quote nothing.
+                 **({"varies": True} if full_miss else {}),
+                 "note": (_miss_note([i for i in billed_miss if usd[i]], [i for i in billed_miss if usd[i] and i not in full_miss],
+                                     len(kids), max_usd) if lo is not None else "price unavailable")
                          + (". An answer about a company that only has a page on that domain (such as a team "
                             "page on notion.so) counts as not found but is still charged"
                             if lo is not None and _judges_tenants(contract) else "")},

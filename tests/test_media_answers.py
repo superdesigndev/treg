@@ -194,6 +194,116 @@ def streamed(bucket):
     media.use_store(None)
 
 
+@pytest.mark.parametrize("object_store", [False, True])
+async def test_answer_copy_event_counts_sent_bytes_for_ranges_and_whole_files(
+        clients, request, posthog_events, object_store):
+    if object_store:
+        request.getfixturevalue("streamed")
+    org = await _org_id(clients)
+    ref = "a" * 32 + ":r2"
+    row = await _keep(org, ref, mime="image/png; charset=binary", index=0)
+    path = f"/m/{row.token}.png"
+    for span, ua, fetcher, status, delivery, body in (
+        (None, "Mozilla/5.0", "browser", 200, "full", PNG),
+        ("bytes=0-", "curl/8", "cli", 206, "full", PNG),
+        ("bytes=0-1", "Mozilla/5.0 Slackbot-LinkExpanding", "preview_bot", 206, "range", PNG[:2]),
+        ("bytes=-2", "custom", "other", 206, "range", PNG[-2:]),
+    ):
+        headers = {"User-Agent": ua + " private-marker", "X-Forwarded-For": "192.0.2.1"}
+        if span:
+            headers["Range"] = span
+        r = await clients.get(path, headers=headers)
+        assert (r.status_code, r.content) == (status, body)
+        event = (await posthog_events("answer_copy_served"))[-1]
+        p = event["properties"]
+        assert (p["call_ref"], p["file_index"], p["status"]) == (ref, 0, status)
+        assert (p["size_bytes"], p["bytes_sent"], p["delivery"]) == (row.size, len(body), delivery)
+        assert (p["fetcher"], p["content_type"], p["sample_weight"]) == (fetcher, "image/png", 1.0)
+        assert p["$process_person_profile"] is False and p["$geoip_disable"] is True and "$groups" not in p
+        assert all(secret not in str(event) for secret in (row.token, "private-marker", "192.0.2.1", "/m/"))
+    assert (await clients.head(path)).status_code == 200
+    assert (await clients.get(path, headers={"Range": "bytes=7-2"})).status_code == 416
+    assert len(await posthog_events("answer_copy_served")) == 4
+
+
+async def test_copy_event_only_for_validated_private_copies(clients, monkeypatch, posthog_events):
+    from treg import analytics
+
+    org = await _org_id(clients)
+    ordinary = await media.put(org_id=org, body=PNG, content_type="image/png")
+    for row in (ordinary, await _keep(org, "not-a-reference"), await _keep(org, "a" * 32, index=10)):
+        assert (await clients.get(media.answer_url(row))).content == PNG
+    assert not await posthog_events("answer_copy_served")
+    row = await _keep(org, "b" * 32)
+    assert (await clients.get(media.answer_url(row))).content == PNG
+    event, = await posthog_events("answer_copy_served")
+    assert event["properties"]["file_index"] == -1 and event["properties"]["call_ref"] == "b" * 32
+
+    def fail(*args, **kwargs):
+        raise RuntimeError("analytics failed")
+
+    monkeypatch.setattr(analytics, "capture", fail)
+    assert (await clients.get(media.answer_url(row))).content == PNG
+
+
+@pytest.mark.parametrize("mode", ["send_error", "disconnect", "storage_error", "cancel"])
+async def test_copy_event_counts_only_completed_sends(clients, streamed, monkeypatch, posthog_events, mode):
+    from starlette.requests import ClientDisconnect, Request
+    from treg.routers.media import serve_media
+
+    row = await _keep(await _org_id(clients), "c" * 32, index=9)
+    started = asyncio.Event()
+
+    async def open_body(*args):
+        async def parts():
+            yield PNG[:2]
+            if mode == "disconnect":
+                await asyncio.Event().wait()
+            if mode == "storage_error":
+                raise ObjectStoreError("upstream_error")
+            yield PNG[2:]
+        return parts()
+
+    async def receive():
+        await started.wait()
+        return {"type": "http.disconnect"}
+
+    async def send(message):
+        if message.get("body") and started.is_set():
+            if mode == "cancel":
+                raise asyncio.CancelledError
+            raise OSError("client disconnected")
+        if message.get("body"):
+            started.set()
+
+    monkeypatch.setattr(media, "open_body", open_body)
+    scope = {"type": "http", "method": "GET", "headers": [],
+             "asgi": {"spec_version": "2.3" if mode == "disconnect" else "2.4"}}
+    response = await serve_media(row.token, Request(scope))
+    if mode == "disconnect":
+        await asyncio.wait_for(response(scope, receive, send), 1)
+    else:
+        with pytest.raises({"send_error": ClientDisconnect, "storage_error": ObjectStoreError,
+                            "cancel": asyncio.CancelledError}[mode]):
+            await response(scope, receive, send)
+    event, = await posthog_events("answer_copy_served")
+    p = event["properties"]
+    assert (p["status"], p["file_index"], p["bytes_sent"]) == (200, 9, 2)
+    assert p["delivery"] == ("storage_error" if mode == "storage_error" else "interrupted")
+
+
+async def test_copy_event_on_storage_open_failure(clients, streamed, bucket, posthog_events):
+    row = await _keep(await _org_id(clients), "c" * 32)
+    bucket.fail = True
+    assert (await clients.get(media.answer_url(row))).status_code == 503
+    bucket.fail = False
+    await streamed.delete_async(row.object_key)
+    assert (await clients.get(media.answer_url(row))).status_code == 404
+    events = [e["properties"] for e in await posthog_events("answer_copy_served")]
+    assert [(p["status"], p["delivery"], p["bytes_sent"]) for p in events] == [
+        (503, "storage_error", 0), (404, "storage_error", 0)]
+
+
 async def test_real_multipart_and_bounded_ranges_never_fetch_the_rest(clients, streamed):
     org = await _org_id(clients)
     await _keep(org, "single", b"x" * (8 * MB))
@@ -719,8 +829,8 @@ async def test_old_and_recent_calls_share_one_page_lookup_and_filter_private_fie
         assert cutoff == line and scope.org_id == org
         return [old]
 
-    async def by_ref(scope, cutoff, ref):
-        assert ref == "old"
+    async def by_ref(scope, cutoff, ref, *, request_text):
+        assert ref == "old" and request_text
         return (await older(scope, cutoff))[0]
 
     monkeypatch.setattr(old_calls, "line", lambda: line)

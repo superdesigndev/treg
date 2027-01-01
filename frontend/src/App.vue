@@ -140,6 +140,7 @@ export default { ...controller, components: { ...controller.components, ...dialo
 
     <AgentGuideDialog v-if="capAsk" />
 
+    <ConnectionAccountDialog v-if="accountAsk" />
     <ConnectionMethodDialog v-if="methodAsk" />
 
     <ResourcePickerDialog v-if="resPick" />

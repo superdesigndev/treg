@@ -374,7 +374,7 @@ connect request names an end user on the dashboard; a `return_url` host must fir
 - [ ] `unattributed_micro` is zero — or you know which call site isn't tagging.
 - [ ] Team-level `402`/`429` bodies are handled by you, never forwarded to a user.
 - [ ] Auto top-up is on, or you monitor `GET /orgs/<id>/balance` — a flat balance fails every call.
-- [ ] Retries send `Idempotency-Key`; a replay returns the stored answer and charges nothing.
+- [ ] Your HTTP timeout is above 3 minutes (treg waits up to 180s for an upstream provider, and an early client disconnect does not cancel billing) and every paid call sends `Idempotency-Key` from the first attempt — repeat with the same key on disconnect or `409` (after `Retry-After`) so a replay returns the stored answer and charges nothing.
 
 **A provider's own error is relayed to you verbatim**, so a `4xx`/`5xx` may be theirs, not treg's.
 treg stamps **`X-Treg-Error: 1`** on its own refusals — branch on that header, not on the status code.

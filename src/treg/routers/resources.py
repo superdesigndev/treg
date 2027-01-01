@@ -78,6 +78,16 @@ def _check_tool_name(name: str) -> str:
 ToolName = Annotated[str, AfterValidator(_check_tool_name)]
 
 
+def _check_skill_name(name: str) -> str:
+    try:
+        return name_rules.check_skill_name(name)
+    except ValueError as exc:
+        raise PydanticCustomError("name", str(exc)) from exc
+
+
+SkillName = Annotated[str, AfterValidator(_check_skill_name)]
+
+
 class SecretIn(BaseModel):
     name: Name
     value: str
@@ -169,17 +179,17 @@ async def update_secret(
             except (ValueError, TypeError):
                 # from None: a JSONDecodeError keeps the whole document, here the decrypted secret
                 raise HTTPException(status_code=422, detail=f"kind {fields['kind']!r} needs a JSON value") from None
-        secret.health_status, secret.health_detail, secret.health_checked_at = "unknown", "", None
-    if "kind" in fields or "value" in fields:
+    if "value" in fields or fields.get("kind", secret.kind) != secret.kind:
         kind = fields.get("kind", secret.kind)
         plaintext = (fields["value"] if "value" in fields else
                      await credential_cipher.unseal(secret.value, org_id=secret.org_id)
                      if kind == "oauth" else "")
         secret.refreshable = connection_refresh.refreshable_flag(kind, plaintext)
+        secret.health_status, secret.health_detail, secret.health_checked_at = "unknown", "", None
+        secret.last_error, secret.last_refresh_at = "", None
+        secret.expires_at = connection_refresh.uploaded_expiry(kind, plaintext)
     if "value" in fields:
         fields["value"] = await credential_cipher.seal(fields["value"], org_id=secret.org_id)
-        # The value is exactly what health measures — a rotation invalidates the prior verdict.
-        secret.health_status, secret.health_detail, secret.health_checked_at = "unknown", "", None
     for k, v in fields.items():
         setattr(secret, k, v)
     await db.commit()
@@ -445,7 +455,7 @@ async def delete_tool(
 
 
 def _tool_view(t: Tool) -> dict:
-    return {
+    view = {
         "id": t.id,
         "name": t.name,
         "owner": t.owner,
@@ -459,6 +469,9 @@ def _tool_view(t: Tool) -> dict:
         "project_id": t.project_id,  # None = org-wide
         "bundle_id": t.bundle_id,
     }
+    if not access_policy.is_team_entry(t.name):
+        view["grantable"] = False
+    return view
 
 
 class BundleUpdate(BaseModel):
@@ -481,7 +494,7 @@ class SkillToolIn(BaseModel):
 
 
 class SkillIn(BaseModel):
-    name: Name
+    name: SkillName
     recipe: str = ""  # the SKILL.md text
     files: dict[str, str] = {}  # companion files {relpath: content} — the rest of the skill folder
     secrets: list[SkillSecretIn] = []
@@ -737,11 +750,10 @@ async def _bundle_allowed(caller: Caller, bundle: Bundle, db: AsyncSession) -> b
     name (recipe-only skills) or via any of its tools. Owner / NULL access see everything."""
     if caller.role == "owner" or caller.membership.tool_access is None:
         return True
-    access = set(caller.membership.tool_access)
-    if bundle.name in access:
+    if access_policy.team_name_allowed(caller, bundle.name):
         return True
     tools = (await db.execute(select(Tool.name).where(Tool.bundle_id == bundle.id))).all()
-    return any(r[0] in access for r in tools)
+    return any(access_policy.team_name_allowed(caller, r[0]) for r in tools)
 
 
 @app.get("/bundles")
@@ -749,7 +761,8 @@ async def list_bundles(
     caller: Caller = Depends(require_member), db: AsyncSession = Depends(get_session)
 ) -> list[dict]:
     rows = (await db.execute(select(Bundle).where(Bundle.org_id == caller.org_id))).scalars().all()
-    return [{"id": b.id, "name": b.name, "owner": b.owner}
+    return [{"id": b.id, "name": b.name, "owner": b.owner,
+             **({} if access_policy.is_team_entry(b.name) else {"grantable": False})}
             for b in rows if await _bundle_allowed(caller, b, db)]
 
 

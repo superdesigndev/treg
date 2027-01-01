@@ -6,7 +6,7 @@ from contextlib import asynccontextmanager
 from datetime import datetime, timedelta
 
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import defer, load_only
+from sqlalchemy.orm import defer, load_only, undefer
 from sqlmodel import select
 
 from .. import archive, audit
@@ -18,15 +18,16 @@ from ..domain.governance.access import pinned_tag_predicates
 from ..domain.governance.usage import day_start_utc
 from ..domain.identity.access import Caller
 from ..ids import PG_INT64_MAX
-from ..infra.db import get_report_session
+from ..infra.db import admin_session_maker, get_report_session
 from ..infra.object_store import ObjectStoreError
-from ..models import AsyncTaskRecord, CallRecord, CallTask, Media
+from ..models import AsyncTaskRecord, CallRecord, CallTask, Media, Org
 from ..timeutil import utcnow_naive
 from . import asynctasks as async_task_app
 from . import end_users as end_user_app
-from . import media, old_calls
+from . import call_objects, media, old_calls
 from .call import service as call_service
 from .call import suppression_answer
+from .call.evidence import platform_answer_mask
 
 RESULT_PAGE_MAX_CHARS = 2_097_152
 
@@ -183,12 +184,13 @@ async def result(db: AsyncSession, caller: Caller, call_id: str, *, offset: int 
              *([CallRecord.created_at >= line] if line is not None else []))
     row = (await db.execute(
         select(CallRecord)
-        .options(defer(CallRecord.error_request), defer(CallRecord.error_response))
+        .options(defer(CallRecord.error_request), defer(CallRecord.error_response),
+                 undefer(CallRecord.request_text))
         .where(*scope, match))).scalars().first()
     if row is None and line is not None:
         await db.close()  # no connection while ClickHouse answers
-        row = await (old_calls.by_id(old_scope, line, row_id) if row_id is not None
-                     else old_calls.by_ref(old_scope, line, call_id))
+        row = await (old_calls.by_id(old_scope, line, row_id, request_text=True) if row_id is not None
+                     else old_calls.by_ref(old_scope, line, call_id, request_text=True))
     if row is None:
         raise CallNotFound
     out = {"id": row.id, "call_ref": row.call_ref, "endpoint_id": row.endpoint_id,
@@ -214,6 +216,42 @@ async def result(db: AsyncSession, caller: Caller, call_id: str, *, offset: int 
     return out
 
 
+async def staff_answer(db: AsyncSession, org_id: int, row_id: int) -> dict | None:
+    """What one call kept as an object asked and got, for staff, by the id of its row: attempts can share
+    a call ref. None when the team has no such call or the call is not kept so. treg's own credentials
+    are masked as in `GET /admin/archive/body`."""
+    line = old_calls.line()
+    row = (await db.execute(
+        select(CallRecord)
+        .options(defer(CallRecord.error_request), defer(CallRecord.error_response), undefer(CallRecord.request_text))
+        .where(CallRecord.org_id == org_id, CallRecord.id == row_id,
+               *([CallRecord.created_at >= line] if line is not None else [])))).scalars().first()
+    team_since = None if row is not None or line is None else await db.scalar(select(Org.created_at).where(Org.id == org_id))
+    await db.close()  # no connection while ClickHouse or object storage answers
+    if team_since is not None:
+        row = await old_calls.by_id(old_calls.Scope(org_id, team_since, pinned_tags=None, end_user=None), line, row_id,
+                                    request_text=True, session_factory=admin_session_maker)
+    if row is None or row.request_text is None:
+        return None
+    out = {"org_id": org_id, "id": row.id, "call_ref": row.call_ref, "endpoint_id": row.endpoint_id,
+           "created_at": row.created_at.isoformat(), "stored": False, "note": None, "request": None, "response": None}
+    try:
+        frame = await call_objects.read(row, session_factory=admin_session_maker)
+    except call_objects.Unreachable:
+        return out | {"note": _UNREACHABLE}
+    if frame is None:
+        return out | {"note": _MAY_STILL_COME if call_objects.may_still_come(row.created_at) else
+                      "expired: this answer is no longer on file"}
+    found = call_objects.as_result(frame)
+    if (text := found["response"]["body_text"]) is not None:
+        found["response"]["body_text"] = platform_answer_mask(row.provider).answer(text.encode("utf-8")).decode("utf-8")
+    notes = [f"the {what} is not UTF-8 text and is not shown" for what, body, shown in (
+        ("request", frame.request.data, found["request"]["body_text"]), ("answer", frame.answer.data, text)) if body and shown is None]
+    if not found["stored"]:
+        notes.append("the bytes of this answer were not kept")
+    return out | found | {"note": "; ".join(notes) or None}
+
+
 def _pending_note(ref: str) -> str:
     return ("The routed call returned while the task was still pending. "
             f"Check progress with task_status(call_id={ref!r}) or GET /tasks/{ref}.")
@@ -225,15 +263,17 @@ async def _served_child(db: AsyncSession, caller: Caller, parent: CallRecord, sc
     since = await audit.child_rows_since(db, parent)
     children = (await db.execute(
         select(CallRecord)
-        .options(load_only(CallRecord.id, CallRecord.call_ref, CallRecord.endpoint_id, CallRecord.provider,
+        .options(load_only(CallRecord.id, CallRecord.org_id, CallRecord.call_ref, CallRecord.endpoint_id, CallRecord.provider,
                            CallRecord.status_code, CallRecord.archive_key_hash, CallRecord.archive_content_hash,
-                           CallRecord.credential_tier, CallRecord.cost_charged_micro))
+                           CallRecord.credential_tier, CallRecord.cost_charged_micro, CallRecord.created_at,
+                           CallRecord.request_text))
         .where(*scope, CallRecord.created_at >= since, CallRecord.created_at <= parent.created_at,
                CallRecord.call_ref.startswith(f"{parent.call_ref}:", autoescape=True))
         .order_by(CallRecord.id))).scalars().all()
     if line is not None and since < line:   # the parent is old, or ran across the line
         await db.close()
-        children = sorted([*children, *await old_calls.children(old_scope, line, parent, since)],
+        children = sorted([*children, *await old_calls.children(
+                              old_scope, line, parent, since, request_text=True)],
                           key=lambda c: c.id)
     stored = await stored_answer_refs(db, caller, children)
     out["children"] = [{"id": c.id, "call_ref": c.call_ref, "endpoint_id": c.endpoint_id,
@@ -326,7 +366,8 @@ async def _read_answer(db: AsyncSession, caller: Caller, row: CallRecord, out: d
                        keep_reported_charge: str | None, *, expected_hash: str | None) -> None:
     """Read a direct call or the served child, verifying delivery before any caller-specific changes."""
     routed = expected_hash is not None
-    archived = row.archive_key_hash and row.archive_content_hash
+    in_object = row.request_text is not None
+    archived = in_object or (row.archive_key_hash and row.archive_content_hash)
     task = None
     if (routed or not archived) and row.call_ref and row.credential_tier == "platform" and 200 <= row.status_code < 300:
         task = (await db.execute(
@@ -351,7 +392,19 @@ async def _read_answer(db: AsyncSession, caller: Caller, row: CallRecord, out: d
     private = routed and reported_charge.private_path_of(catalog_store.load().by_id.get(endpoint_id or ""))
     if archived and (not routed or private or row.archive_content_hash == expected_hash):
         diagnostics = {}
-        if routed:
+        if in_object:
+            try:
+                frame = await call_objects.read(row)
+                found = None if frame is None else call_objects.as_result(frame)
+                note = _MAY_STILL_COME if found is None and call_objects.may_still_come(row.created_at) else None
+            except call_objects.Unreachable:
+                found, note = None, _UNREACHABLE
+            if note:
+                out["note"] = note
+                if not routed:
+                    await _read_copy(caller, row, out, keep_reported_charge)
+                return
+        elif routed:
             found = await archive.resolve_result(row.archive_key_hash, row.archive_content_hash,
                                                  verify=True, diagnostics=diagnostics)
         else:
@@ -433,12 +486,37 @@ async def _read_answer(db: AsyncSession, caller: Caller, row: CallRecord, out: d
         out["response"]["opted_out_rows"] = checked.removed
 
 
+_MAY_STILL_COME = "not stored yet: this answer may still be on its way to storage; try again in a few minutes"
+_UNREACHABLE = "unreachable: the storage of this answer did not respond; try again in a few seconds"
 _WITHHELD = {
     "opted_out": ("withheld: this answer names a person who asked not to have their contact details "
                   "shared through treg"),
     "unchecked": ("withheld: treg could not check this answer against its people opt-out list just "
                   "now; try again in a few seconds"),
 }
+
+
+def unavailable_reason(result: dict) -> str | None:
+    if result.get("stored"):
+        return None
+    note = result.get("note")
+    if not isinstance(note, str):
+        return "other"
+    for prefix, reason in (
+        ("expired:", "expired"),
+        ("hash-only:", "hash_only"),
+        ("withheld:", "withheld"),
+        ("not stored yet:", "pending"),
+        ("unreachable:", "unreachable"),
+        ("The routed call returned while the task was still pending", "pending"),
+        ("not stored: the routed call was a miss", "routed_miss"),
+        ("No provider answer was linked to this routed call", "not_linked"),
+        ("The served child's answer ", "unverified"),
+        ("not stored:", "not_stored"),
+    ):
+        if note.startswith(prefix):
+            return reason
+    return "other"
 
 
 def _page_result(out: dict, start: int, size: int) -> None:

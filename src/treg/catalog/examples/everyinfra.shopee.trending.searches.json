@@ -1,0 +1,12 @@
+{
+  "platform": "shopee",
+  "action": "trending_searches",
+  "count": 14,
+  "results": [
+    {
+      "keyword": "Example keyword",
+      "rank": 1,
+      "platform": "shopee"
+    }
+  ]
+}

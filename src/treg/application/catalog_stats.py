@@ -29,8 +29,14 @@ slice within the pass budget. A failed slice is tried again after a wait that do
 `catalog_stat_dirty.RETRY_MAX_S`, behind the healthy days, and never stops being tried; from
 `STUCK_AFTER_FAILURES` in a row the log line is an ERROR.
 
-This module is the only runtime writer of `endpointdaystat` and `endpointstatcursor`. Audit marks
-dirty buckets; this worker acknowledges them after replacement, in the same transaction.
+The append fold also counts the provider's 429s on treg's shared key: `EndpointRefusalHour` per team
+and hour, and from it `EndpointDayStat.limited`. A repair leaves those columns alone, because a late
+correction never changes a 429.
+
+This module is the only runtime writer of `endpointdaystat`; it and `catalog_stats_clickhouse`, which
+counts whole days in an operator's ClickHouse instead and stores them through `replace_day`, write
+`endpointstatcursor`. Audit marks dirty buckets; this worker acknowledges them after replacement, in
+the same transaction.
 """
 
 from __future__ import annotations
@@ -39,10 +45,10 @@ import asyncio
 import logging
 import time
 from collections import deque
-from dataclasses import asdict, fields
+from dataclasses import asdict, dataclass, field, fields
 from datetime import datetime, timedelta
 
-from sqlalchemy import delete, func, literal, select, text, tuple_
+from sqlalchemy import case, delete, func, literal, select, text, tuple_, update
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -52,18 +58,21 @@ from ..domain.catalog import store as catalog_store
 from ..domain.money.tag_rollup import live_orgs
 from ..infra import catalog_stat_dirty
 from ..infra.db import session_maker
-from ..models import CallRecord, EndpointDayStat, EndpointStatCursor, EndpointStatDirty, RoutedCostDay
+from ..models import (
+    CallRecord, EndpointDayStat, EndpointRefusalHour, EndpointStatCursor, EndpointStatDirty, RoutedCostDay,
+)
 from ..timeutil import utcnow_naive
 from .call_record_partitions import whole_from
 
 CURSOR_ID = "callrecord"
-LAG = timedelta(seconds=60)      # same allowance the Arena collector gives audit commits
+LAG = timedelta(seconds=60)      # how late an audit commit may be
 BATCH_ROWS = 5_000
 MAX_DIRTY_BUCKETS = 20
 MAX_REPAIR_SECONDS = 60.0
 BUCKET_TIMEOUT_S = 10.0          # for one slice of a day
 SLICE_ROWS = 5_000
 STUCK_AFTER_FAILURES = 5
+_WRITE_ROWS = 500
 log = logging.getLogger("treg.catalog")
 
 
@@ -86,6 +95,11 @@ def _tally_of(row: EndpointDayStat) -> stats.Tally:
                        latencies=list(row.latency_sample or []), verdicts=dict(row.verdicts or {}))
 
 
+def _is_utility(endpoint_id: str) -> bool:
+    cat = catalog_store.load()
+    return (cat.by_id.get(cat.id_of(endpoint_id)) or {}).get("kind") == "utility"
+
+
 async def _store_tally(db: AsyncSession, endpoint_id: str, day: str, tally: stats.Tally,
                        at: datetime, *, terminal_reconciled: bool) -> None:
     values = dict(endpoint_id=endpoint_id, day=day, n=tally.n, ok=tally.ok, bad=tally.bad,
@@ -101,12 +115,8 @@ async def _store_tally(db: AsyncSession, endpoint_id: str, day: str, tally: stat
 
 
 async def _add_costs(db: AsyncSession, costs: dict[tuple[str, str, int], list[int]]) -> None:
-    """Add one batch's routed cost evidence to its day rows, deleted teams left out. The cursor
-    lock serializes runs, and the cursor moves in the same transaction, so a row is added once.
-
-    The day rows first, the team rows last, as `tag_rollup.replace_day` does: a deletion that
-    removed the team row first loses the team's rows here; one that comes after waits on the lock
-    taken here and deletes them in its pass after the team row."""
+    """Add one batch's routed cost evidence to its day rows. The cursor lock serializes runs, and the
+    cursor moves in the same transaction, so a row is added once."""
     for (endpoint_id, day, org_id), (calls, hits, charged) in sorted(costs.items()):
         stmt = _insert(db)(RoutedCostDay).values(endpoint_id=endpoint_id, day=day, org_id=org_id,
                                                  calls=calls, hits=hits, charged_micro=charged)
@@ -115,10 +125,154 @@ async def _add_costs(db: AsyncSession, costs: dict[tuple[str, str, int], list[in
             set_={"calls": RoutedCostDay.calls + stmt.excluded.calls,
                   "hits": RoutedCostDay.hits + stmt.excluded.hits,
                   "charged_micro": RoutedCostDay.charged_micro + stmt.excluded.charged_micro}))
-    orgs = {org_id for _, _, org_id in costs}
-    gone = sorted(orgs - await live_orgs(db, orgs, lock=True)) if orgs else []
-    if gone:
+
+
+async def _add_refusals(db: AsyncSession, refused: dict[tuple[str, str, int, int], int]) -> None:
+    """Add one batch's provider refusals to their team-hour rows, once each like `_add_costs`. The
+    caller holds the team rows: a deletion takes these rows only after its team row
+    (`ORG_ROWS_AFTER_GUARD_ONLY`), so both lock in the same order."""
+    if not refused:
+        return
+    stmt = _insert(db)(EndpointRefusalHour).values([
+        dict(endpoint_id=endpoint_id, day=day, hour=hour, org_id=org_id, n=n)
+        for (endpoint_id, day, hour, org_id), n in sorted(refused.items())])
+    await db.execute(stmt.on_conflict_do_update(
+        index_elements=["endpoint_id", "day", "hour", "org_id"],
+        set_={"n": EndpointRefusalHour.n + stmt.excluded.n}))
+
+
+async def _lock_teams(db: AsyncSession, orgs: set[int]) -> set[int]:
+    """The teams of `orgs` that still exist, locked against deletion until the commit; the routed cost
+    rows of the others are removed.
+
+    The cost rows first, the team rows last, as `tag_rollup.replace_day` does: a deletion that
+    removed the team row first loses the team's rows here; one that comes after waits on the lock
+    taken here and deletes them in its pass after the team row."""
+    live = await live_orgs(db, orgs, lock=True) if orgs else set()
+    if gone := sorted(orgs - live):
         await db.execute(delete(RoutedCostDay).where(RoutedCostDay.org_id.in_(gone)))
+    return live
+
+
+async def _store_refusals(db: AsyncSession, keys: set[tuple[str, str]]) -> None:
+    """Recount `limited` and `limited_teams` of these endpoint-days from their team-hour rows.
+    Neither goes down: after a prune or a team's deletion the rows left are only a part of the day."""
+    if not keys:
+        return
+    cap = stats.REFUSAL_HOUR_CAP
+    counted = (await db.execute(select(
+        EndpointRefusalHour.endpoint_id, EndpointRefusalHour.day,
+        func.sum(case((EndpointRefusalHour.n > cap, cap), else_=EndpointRefusalHour.n)),
+        func.count(EndpointRefusalHour.org_id.distinct()),
+    ).where(tuple_(EndpointRefusalHour.endpoint_id, EndpointRefusalHour.day).in_(sorted(keys)))
+     .group_by(EndpointRefusalHour.endpoint_id, EndpointRefusalHour.day))).all()
+    for endpoint_id, day, limited, teams in counted:
+        await db.execute(update(EndpointDayStat).where(
+            EndpointDayStat.endpoint_id == endpoint_id, EndpointDayStat.day == day,
+        ).values({column: case((column < value, value), else_=column) for column, value in (
+            (EndpointDayStat.limited, limited), (EndpointDayStat.limited_teams, teams))}))
+
+
+async def prune(session_factory, at: datetime, watermark: datetime | None) -> None:
+    """Drop the days before the window (plus the day the window's instant falls in), which nobody
+    reads again. In a transaction that holds no team row: a team's deletion locks its cost rows, these
+    old ones too, before its team row."""
+    async with session_factory() as db:
+        await db.execute(delete(EndpointDayStat).where(EndpointDayStat.day < stats.window_days(at)))
+        await db.execute(delete(RoutedCostDay).where(RoutedCostDay.day < stats.window_days(at)))
+        if watermark is not None:   # not the clock: a fold that is behind still needs its days
+            await db.execute(delete(EndpointRefusalHour).where(
+                EndpointRefusalHour.day < _day(watermark - timedelta(days=1))))
+        await db.commit()
+
+
+@dataclass
+class DayCounts:
+    """Everything the fold keeps of one UTC day, counted from the whole day."""
+
+    tallies: dict[str, stats.Tally] = field(default_factory=dict)
+    refusals: dict[str, tuple[int, int]] = field(default_factory=dict)   # (limited, limited_teams)
+    costs: dict[tuple[str, int], tuple[int, int, int]] = field(default_factory=dict)   # by endpoint and team
+
+    @property
+    def calls(self) -> int:
+        return sum(tally.n for tally in self.tallies.values())
+
+
+_COUNTED = ("n", "ok", "bad", "last_ok_at", "hits", "hit_decided", "paid_hits", "free_misses",
+            "latency_seen", "verdicts", "limited", "limited_teams")
+
+
+def _counted(tally: stats.Tally, refusals: tuple[int, int]) -> tuple:
+    return (tally.n, tally.ok, tally.bad, tally.last_ok, tally.hits, tally.hit_decided, tally.paid_hits,
+            tally.free_misses, tally.latency_seen, tally.verdicts, *refusals)
+
+
+async def stored_day(db: AsyncSession, day: str) -> DayCounts:
+    """The day as it is stored, without its latency samples."""
+    counts = DayCounts()
+    for endpoint_id, n, ok, bad, last_ok, hits, decided, paid, free, seen, verdicts, limited, teams in (
+            await db.execute(select(EndpointDayStat.endpoint_id, *(getattr(EndpointDayStat, c) for c in _COUNTED))
+                             .where(EndpointDayStat.day == day))).all():
+        counts.tallies[endpoint_id] = stats.Tally(
+            n=n, ok=ok, bad=bad, last_ok=last_ok, hits=hits, hit_decided=decided, paid_hits=paid,
+            free_misses=free, latency_seen=seen, verdicts=dict(verdicts or {}))
+        if limited or teams:
+            counts.refusals[endpoint_id] = (limited, teams)
+    for endpoint_id, org_id, calls, hits, charged in (await db.execute(select(
+            RoutedCostDay.endpoint_id, RoutedCostDay.org_id, RoutedCostDay.calls, RoutedCostDay.hits,
+            RoutedCostDay.charged_micro).where(RoutedCostDay.day == day))).all():
+        counts.costs[endpoint_id, org_id] = (calls, hits, charged)
+    return counts
+
+
+async def stored_calls(db: AsyncSession, day: str) -> int:
+    return (await db.execute(select(func.sum(EndpointDayStat.n)).where(EndpointDayStat.day == day))).scalar() or 0
+
+
+async def has_calls(db: AsyncSession, day: datetime, upto: int) -> bool:
+    """Whether `callrecord` has a call of that day, up to that id, that counts."""
+    return (await db.execute(select(CallRecord.id).where(
+        CallRecord.id <= upto, CallRecord.created_at >= day, CallRecord.created_at < day + timedelta(days=1),
+        CallRecord.endpoint_id != "", CallRecord.refused_by.is_(None)).limit(1))).scalar() is not None
+
+
+async def replace_day(db: AsyncSession, day: str, new: DayCounts, at: datetime) -> int:
+    """Make the day's rows say `new`, writing only what differs. The caller holds the cursor lock and
+    commits. Returns how many endpoints were written."""
+    old = await stored_day(db, day)
+    none = (0, 0)
+    unreconciled = set((await db.execute(select(EndpointDayStat.endpoint_id).where(
+        EndpointDayStat.day == day, EndpointDayStat.terminal_reconciled.is_(False)))).scalars())
+    changed = [endpoint_id for endpoint_id, tally in sorted(new.tallies.items())
+               if endpoint_id not in old.tallies or endpoint_id in unreconciled
+               or _counted(tally, new.refusals.get(endpoint_id, none))
+               != _counted(old.tallies[endpoint_id], old.refusals.get(endpoint_id, none))]
+    rows = [dict(zip(_COUNTED, _counted(new.tallies[i], new.refusals.get(i, none)), strict=True),
+                 endpoint_id=i, day=day, latency_sample=new.tallies[i].latencies, updated_at=at,
+                 terminal_reconciled=True) for i in changed]
+    await _upsert(db, EndpointDayStat, ("endpoint_id", "day"), rows)
+    gone = sorted(old.tallies.keys() - new.tallies.keys())
+    for start in range(0, len(gone), _WRITE_ROWS):
+        await db.execute(delete(EndpointDayStat).where(
+            EndpointDayStat.day == day, EndpointDayStat.endpoint_id.in_(gone[start:start + _WRITE_ROWS])))
+    costs = {key: value for key, value in sorted(new.costs.items()) if old.costs.get(key) != value}
+    await _upsert(db, RoutedCostDay, ("endpoint_id", "day", "org_id"), [
+        dict(endpoint_id=endpoint_id, day=day, org_id=org_id, calls=calls, hits=hits, charged_micro=charged)
+        for (endpoint_id, org_id), (calls, hits, charged) in costs.items()])
+    dropped = sorted(old.costs.keys() - new.costs.keys())
+    for start in range(0, len(dropped), _WRITE_ROWS):
+        await db.execute(delete(RoutedCostDay).where(RoutedCostDay.day == day, tuple_(
+            RoutedCostDay.endpoint_id, RoutedCostDay.org_id).in_(dropped[start:start + _WRITE_ROWS])))
+    await _lock_teams(db, {org_id for _, org_id in costs})
+    return len(changed)
+
+
+async def _upsert(db: AsyncSession, model, key: tuple[str, ...], rows: list[dict]) -> None:
+    for start in range(0, len(rows), _WRITE_ROWS):
+        stmt = _insert(db)(model).values(rows[start:start + _WRITE_ROWS])
+        await db.execute(stmt.on_conflict_do_update(
+            index_elements=list(key), set_={k: getattr(stmt.excluded, k) for k in rows[0] if k not in key}))
 
 
 async def _seed_corrections(session_factory, at: datetime) -> None:
@@ -158,7 +312,7 @@ def _can_resume(scan: dict | None, marker: EndpointStatDirty, cursor_id: int) ->
     `queued_at`), the fold cursor was not set back below it, and a tally still has the same fields."""
     return (scan is not None and scan["queued_at"] == marker.queued_at.isoformat()
             and scan["upto"] <= cursor_id
-            and scan["tally"].keys() == {field.name for field in fields(stats.Tally)})
+            and scan["tally"].keys() == {f.name for f in fields(stats.Tally)})
 
 
 async def _repair_slice(session_factory, endpoint_id: str, day: str, at: datetime) -> bool | None:
@@ -353,7 +507,7 @@ async def refresh(session_factory=session_maker, *, max_rows: int = 500_000,
     consumed = 0
     buckets_touched: set[tuple[str, str]] = set()
     caught_up = False
-    cursor_id = 0
+    cursor_id, watermark = 0, None
     while consumed < max_rows and not caught_up:
         async with session_factory() as db:
             state = (await db.execute(
@@ -363,23 +517,25 @@ async def refresh(session_factory=session_maker, *, max_rows: int = 500_000,
                 state = EndpointStatCursor(id=CURSOR_ID, cursor_id=await _first_id_at(db, since) - 1)
                 db.add(state)
                 await db.execute(delete(RoutedCostDay))
+                await db.execute(delete(EndpointRefusalHour))
             limit = min(batch_rows, max_rows - consumed)
             rows = (await db.execute(
                 select(CallRecord.id, CallRecord.endpoint_id, CallRecord.status_code,
                        CallRecord.created_at, CallRecord.duration_ms, CallRecord.hit,
                        CallRecord.cost_observed_micro, CallRecord.refused_by, CallRecord.verdict,
                        CallRecord.outcome, CallRecord.org_id, CallRecord.route_cost_hit,
-                       CallRecord.cost_charged_micro)
+                       CallRecord.cost_charged_micro, CallRecord.credential_tier, CallRecord.kind)
                 .where(CallRecord.id > state.cursor_id).order_by(CallRecord.id).limit(limit)
             )).all()
             touched: dict[tuple[str, str], stats.Tally] = {}   # this batch only, read under the lock
             costs: dict[tuple[str, str, int], list[int]] = {}
+            refused: dict[tuple[str, str, int, int], int] = {}
             reconciled: dict[tuple[str, str], bool] = {}
             batch_touched: set[tuple[str, str]] = set()
             last: tuple[int, datetime] | None = None
             deferred = False
             for (row_id, endpoint_id, status_code, created_at, duration_ms, hit, cost, refused_by, verdict,
-                 outcome, org_id, cost_hit, charged) in rows:
+                 outcome, org_id, cost_hit, charged, tier, kind) in rows:
                 if created_at >= young:
                     deferred = True     # still inside the commit lag: this row and everything after it wait
                     break
@@ -391,6 +547,11 @@ async def refresh(session_factory=session_maker, *, max_rows: int = 500_000,
                 if cost_hit is not None and org_id is not None and not call_events_app.is_eval(org_id):
                     c = costs.setdefault((*key, org_id), [0, 0, 0])
                     c[0], c[1], c[2] = c[0] + 1, c[1] + int(cost_hit), c[2] + int(charged or 0)
+                if org_id is not None and stats.refused_by_provider(
+                        status_code=status_code, credential_tier=tier, refused_by=refused_by,
+                        outcome=outcome, kind=kind) and not _is_utility(endpoint_id):
+                    team_hour = (*key, created_at.hour, org_id)
+                    refused[team_hour] = refused.get(team_hour, 0) + 1
                 tally = touched.get(key)
                 if tally is None:
                     existing = await db.get(EndpointDayStat, key)
@@ -408,21 +569,23 @@ async def refresh(session_factory=session_maker, *, max_rows: int = 500_000,
                 await _store_tally(db, endpoint_id, day, t, at,
                                    terminal_reconciled=reconciled[(endpoint_id, day)])
             await _add_costs(db, costs)
+            live = await _lock_teams(db, {k[-1] for k in costs} | {k[-1] for k in refused})
+            refused = {k: n for k, n in refused.items() if k[-1] in live}
+            await _add_refusals(db, refused)
+            await _store_refusals(db, {k[:2] for k in refused})
             if last is not None:
                 state.cursor_id, state.watermark = last
             caught_up = deferred or len(rows) < limit
             if caught_up:
                 state.caught_up_at = at
-                # The window prune: a bucket older than the window (plus the day the window's
-                # instant falls in) can never be read again.
-                await db.execute(delete(EndpointDayStat).where(EndpointDayStat.day < stats.window_days(at)))
-                await db.execute(delete(RoutedCostDay).where(RoutedCostDay.day < stats.window_days(at)))
             state.updated_at = at
             db.add(state)
-            cursor_id = state.cursor_id
+            cursor_id, watermark = state.cursor_id, state.watermark
             await db.commit()
             if not rows:
                 break
+    if caught_up:
+        await prune(session_factory, at, watermark)
     await _seed_corrections(session_factory, at)
     repairs = await _repair_dirty(session_factory, at, max_dirty_buckets=max_dirty_buckets,
                                  max_repair_seconds=max_repair_seconds,

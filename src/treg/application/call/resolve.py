@@ -16,6 +16,7 @@ from urllib.parse import parse_qsl, urlsplit
 
 from sqlalchemy import and_, case, or_
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import load_only
 from sqlmodel import select
 
 from ... import oauth, oauth_providers
@@ -43,6 +44,7 @@ from .. import public_skills
 from ..connect import _host_of, _provider_bindings
 from . import cost as call_cost
 from . import keyslots
+from .team_config import TeamConfig
 from .types import AuthorizationFailed, ResolutionFailed, ResolvedTarget, TrialPlace
 
 _param_log = logging.getLogger("treg.param_check")
@@ -82,10 +84,15 @@ class CatalogCredentials:
     pins: dict[str, str] = field(default_factory=dict)
 
     @classmethod
-    async def load(cls, db: AsyncSession, org_id: int) -> CatalogCredentials:
+    async def load(cls, db: AsyncSession, org_id: int, *, plan_only: bool = False) -> CatalogCredentials:
         tools = (await db.execute(select(Tool).where(Tool.org_id == org_id))).scalars().all()
-        secrets = (await db.execute(select_team_secrets().where(Secret.org_id == org_id)
-                                    .order_by(Secret.id.desc()))).scalars().all()
+        lookup = select_team_secrets().where(Secret.org_id == org_id).order_by(Secret.id.desc())
+        if plan_only:
+            lookup = lookup.options(load_only(Secret.id, Secret.org_id, Secret.name, Secret.provider,
+                                              Secret.authorization_method, Secret.granted_scopes, raiseload=True))
+        secrets = (await db.execute(lookup)).scalars().all()
+        if plan_only:
+            return cls(list(tools), {secret.id: secret for secret in secrets})
         pin_rows = (await db.execute(select(CapabilityPin).where(CapabilityPin.org_id == org_id)
                                      .order_by(CapabilityPin.id))).scalars().all()
         pins: dict[str, str] = {}
@@ -95,7 +102,8 @@ class CatalogCredentials:
 
 
 async def _resolve_call(
-    rest: str, caller: Caller, db: AsyncSession, *, credentials: CatalogCredentials | None = None,
+    rest: str, caller: Caller, db: AsyncSession, *,
+    credentials: CatalogCredentials | TeamConfig | None = None,
     host_tools: Sequence[Tool] | None = None,
 ) -> ResolvedTarget:
     """Resolve `/call/<rest>` to (tool, full upstream URL), scoped to the caller's org. Shapes:
@@ -184,7 +192,10 @@ async def _resolve_call(
     name, _, path = rest.partition("/")
     cat = catalog_store.load()
     own_tools: Sequence[Tool] | None = None
-    if not path and name in cat.by_id:
+    if credentials is not None:
+        own_tools = credentials.tools
+        tool = next((t for t in own_tools if t.name == name), None)
+    elif not path and name in cat.by_id:
         # A catalog id is almost never a tool's name too, and the miss needs every tool anyway.
         own_tools = (await db.execute(select(Tool).where(Tool.org_id == org_id))).scalars().all()
         tool = next((t for t in own_tools if t.name == name), None)
@@ -267,10 +278,11 @@ async def _resolve_call(
 async def resolve_call_target(
     rest: str,
     caller: Caller,
-    resolver: Callable[[str, Caller, AsyncSession], Awaitable[ResolvedTarget]],
+    resolver: Callable[..., Awaitable[ResolvedTarget]],
+    team: TeamConfig | None = None,
 ) -> ResolvedTarget:
     async with session_maker() as db:
-        return await resolver(rest, caller, db)
+        return await resolver(rest, caller, db, credentials=team)
 
 
 def _catalog_endpoint_for(rest: str) -> dict | None:
@@ -390,7 +402,7 @@ def _authorization_method(secret: Secret) -> str:
 
 async def _marketplace_secret(
     service: str, org_id: int, db: AsyncSession | None, methods: tuple[str, ...] = (),
-    *, credentials: CatalogCredentials | None = None,
+    *, credentials: CatalogCredentials | TeamConfig | None = None,
 ) -> Secret | None:
     """Tier 2's credential: an org secret tagged with this provider (registry connects), else one
     NAMED exactly for it (`treg secret add tikhub …`). Newest wins — a reconnect supersedes."""
@@ -423,7 +435,7 @@ async def _marketplace_secret(
 
 async def _own_key_providers(
     services: set[str], org_id: int, db: AsyncSession | None,
-    *, credentials: CatalogCredentials | None = None,
+    *, credentials: CatalogCredentials | TeamConfig | None = None,
 ) -> set[str]:
     """Which of `services` the team holds its own credential for: those `_marketplace_secret` would
     find one for, read with one query."""
@@ -2089,7 +2101,8 @@ def pinned_away(ep: dict, pins: Iterable[tuple[str, str]]) -> bool:
 
 
 async def _enforce_capability_pin(ep: dict, caller: Caller, db: AsyncSession,
-                                  pins: tuple[tuple[str, str], ...] | None = None, source: str = "") -> bool:
+                                  pins: tuple[tuple[str, str], ...] | None = None, source: str = "",
+                                  team: TeamConfig | None = None) -> bool:
     """Refuse a catalog call that goes around the team's pin for that capability.
 
     A pin is a decision the team already made ("for finding work emails we use Hunter"), so the
@@ -2103,7 +2116,9 @@ async def _enforce_capability_pin(ep: dict, caller: Caller, db: AsyncSession,
     cap = ep.get("capability")
     if not cap or caller.org_id is None:
         return False
-    if pins is None:
+    if pins is None and team is not None:
+        pinned = team.pins.get(cap)
+    elif pins is None:
         pin = (await db.execute(select(CapabilityPin).where(
             CapabilityPin.org_id == caller.org_id,
             CapabilityPin.capability == cap).order_by(CapabilityPin.id))).scalars().first()
@@ -2135,7 +2150,7 @@ async def _enforce_capability_pin(ep: dict, caller: Caller, db: AsyncSession,
 
 async def _provider_tool_grant(
     service: str, methods: tuple[str, ...], caller: Caller, db: AsyncSession,
-    endpoint: dict | None = None, *, credentials: CatalogCredentials | None = None,
+    endpoint: dict | None = None, *, credentials: CatalogCredentials | TeamConfig | None = None,
 ) -> tuple[Tool, Secret, str] | None:
     """Resolve a named catalog endpoint by provider and grant identity, not only by host.
 
@@ -2195,6 +2210,38 @@ async def _provider_tool_grant(
     matches.sort(key=lambda item: item[:4])
     _, _, _, _, tool, secret, method = matches[0]
     return tool, secret, method
+
+
+async def catalog_own_target(
+    endpoint: dict, provider, methods: tuple[str, ...], caller: Caller, db: AsyncSession | None,
+    credentials: CatalogCredentials | None, *, query: QueryValues | None = None,
+) -> tuple[Tool | None, Secret | None, str]:
+    """Preview own-key precedence without resolving a request, reserving money or taking a probe."""
+    service = endpoint["provider"]
+    if methods:
+        grant = await _provider_tool_grant(service, methods, caller, db, endpoint=endpoint, credentials=credentials)
+        if grant is not None:
+            return grant
+    else:
+        provider = _catalog_provider_profile(endpoint, provider)
+        probe = provider.base_url.rstrip("/") + "/" + (endpoint["path"] or "/").lstrip("/")
+        if query is not None:
+            try:
+                probe = _marketplace_upstream(endpoint, provider, query)[0]
+            except ResolutionFailed:
+                pass
+        for url in provider.tool_lookup_urls(probe):
+            try:
+                target = await _resolve_call(url, caller, db, credentials=credentials)
+            except ResolutionFailed as exc:
+                if exc.status_code != 404:
+                    raise
+            else:
+                return target.tool, None, ""
+        if provider.auth_kind == "public":
+            return None, None, ""
+    secret = await _marketplace_secret(service, caller.org_id, db, methods, credentials=credentials)
+    return None, secret, _authorization_method(secret) if secret is not None else ""
 
 
 def _authorization_error(
@@ -2336,13 +2383,15 @@ async def _resolve_catalog_tier(
     capability_pin: bool = True,
     capability_pins: tuple[tuple[str, str], ...] | None = None,
     sponsor_source: str = "",
+    team: TeamConfig | None = None,
 ) -> MarketplaceCall:
     """Resolve a catalog call, selecting an explicit OAuth grant before host matching.
     `skip_own_key` (an own-key fallback's child) starts the ladder below both own-key tiers.
     `sponsored` resolves on treg's key or not at all, reading none of the team's tools or
     connections: a sponsored call never runs on the team's own credential. `capability_pin` is
     whether the team's pins apply (`controls.TABLE`); `capability_pins`, when given, are those pins
-    already read, and `sponsor_source` the source of the sponsored call's team.
+    already read, and `sponsor_source` the source of the sponsored call's team. `team`, when given,
+    answers for the team's tools, connections and pins in place of the database.
 
     Endpoints without authorization metadata retain the normal tool → credential → platform
     ladder. Annotated endpoints select by provider plus grant method. That generic identity avoids
@@ -2355,7 +2404,7 @@ async def _resolve_catalog_tier(
             "method_mismatch", status_code=400,
             detail=f"{ep['id']} is {want}{how} — add --method {want}")
     _enforce_catalog_query(ep, query, has_body)
-    capability_pinned = (await _enforce_capability_pin(ep, caller, db, capability_pins, sponsor_source)
+    capability_pinned = (await _enforce_capability_pin(ep, caller, db, capability_pins, sponsor_source, team)
                          if capability_pin else False)
     _enforce_catalog_status(ep)
     service = ep["provider"]
@@ -2408,17 +2457,20 @@ async def _resolve_catalog_tier(
         chosen_secret = await end_user_secret(service, caller.org_id, end_user[0], db, methods)
         if chosen_secret is None:
             raise end_user_not_connected(end_user[1], provider.display_name)
+        if access_policy.restricted(caller):
+            raise AuthorizationFailed("tool_access_denied", status_code=403,
+                                      detail=access_policy.credential_denial(ep["id"]))
         chosen_method = _authorization_method(chosen_secret)
         authorization = connection_authorization.method_spec(provider, chosen_method)
         _preflight_authorization(ep, chosen_secret, chosen_method, authorization)
         provider = provider.profile_for_authorization(chosen_method)
     elif methods:
         authorization = None
-        grant = await _provider_tool_grant(service, methods, caller, db, endpoint=ep)
+        grant = await _provider_tool_grant(service, methods, caller, db, endpoint=ep, credentials=team)
         if grant is not None:
             chosen_tool, chosen_secret, chosen_method = grant
         else:
-            chosen_secret = await _marketplace_secret(service, caller.org_id, db, methods)
+            chosen_secret = await _marketplace_secret(service, caller.org_id, db, methods, credentials=team)
             if chosen_secret is not None:
                 chosen_method = _authorization_method(chosen_secret)
         if chosen_secret is None:
@@ -2433,6 +2485,9 @@ async def _resolve_catalog_tier(
                 scopes=connection_authorization.required_scopes(ep, authorization),
                 authorization=authorization,
             )
+        if chosen_tool is None and access_policy.restricted(caller):
+            raise AuthorizationFailed("tool_access_denied", status_code=403,
+                                      detail=access_policy.credential_denial(ep["id"]))
         authorization = connection_authorization.method_spec(provider, chosen_method)
         _preflight_authorization(ep, chosen_secret, chosen_method, authorization)
         provider = provider.profile_for_authorization(chosen_method)
@@ -2443,7 +2498,16 @@ async def _resolve_catalog_tier(
     upstream = pathsegment.without_dot_segments(written)
     if refused := _enforce_declared_query(ep, query):
         would.append(refused)
-    body = await read_body() if has_body else b""
+    if not has_body:
+        body = b""
+    elif team is None:
+        body = await read_body()
+    else:
+        body = await team.body(read_body())
+        if not as_end_user:
+            # `db` has read nothing yet, so one connection is held at a time. An end user's
+            # connection is already chosen, and the deny rules are checked again on their own.
+            await team.recheck()
     if (refused := _enforce_catalog_body(ep, body)) and not would:
         would.append(refused)
     if end_user is not None and not as_end_user:
@@ -2475,12 +2539,15 @@ async def _resolve_catalog_tier(
 
     if not methods and not skip_own_key and not as_end_user and not sponsored:
         candidates = provider.tool_lookup_urls(written)
-        host_tools = (await db.execute(select(Tool).where(
-            Tool.org_id == caller.org_id, Tool.host.in_({_host_of(url) for url in candidates}),
-        ))).scalars().all()
+        if team is not None:
+            read_before = {"credentials": team}
+        else:
+            read_before = {"host_tools": (await db.execute(select(Tool).where(
+                Tool.org_id == caller.org_id, Tool.host.in_({_host_of(url) for url in candidates}),
+            ))).scalars().all()}
         for candidate in candidates:
             try:  # tier 1 - the org registered this provider: their tool, their bindings, their ACLs
-                target = await resolve_call(candidate, caller, db, host_tools=host_tools)
+                target = await resolve_call(candidate, caller, db, **read_before)
             except ResolutionFailed as exc:
                 if exc.status_code != 404:  # 403 (ACL) / 409 (ambiguous) are real answers, not fall-through
                     raise
@@ -2494,7 +2561,7 @@ async def _resolve_catalog_tier(
     # tier 2. A public provider has nothing to connect, so a team secret that merely shares its name
     # (a vendor's private-API key saved under the provider's name) is not its credential: the keyless relay serves it.
     secret = None if provider.auth_kind == "public" or skip_own_key or sponsored else (
-        chosen_secret or await _marketplace_secret(service, caller.org_id, db))
+        chosen_secret or await _marketplace_secret(service, caller.org_id, db, credentials=team))
     if secret is not None and not await _made_on_tregs_account(
             ep, provider, query, body, request_headers, caller, db):
         virtual = Tool(
@@ -2732,6 +2799,7 @@ async def resolve_marketplace_target(
     capability_pin: bool = True,
     capability_pins: tuple[tuple[str, str], ...] | None = None,
     sponsor_source: str = "",
+    team: TeamConfig | None = None,
 ) -> MarketplaceCall:
     if oauth_providers.is_paused(ep.get("provider")):
         raise provider_paused(ep["provider"], ep["id"])
@@ -2761,6 +2829,7 @@ async def resolve_marketplace_target(
             capability_pin=capability_pin,
             capability_pins=capability_pins,
             sponsor_source=sponsor_source,
+            team=team,
         )
 
 

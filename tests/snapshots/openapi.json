@@ -265,6 +265,17 @@
         "title": "AutoTopupIn",
         "type": "object"
       },
+      "Body_auth_google_one_tap_callback_auth_google_one_tap_callback_post": {
+        "properties": {
+          "credential": {
+            "default": "",
+            "title": "Credential",
+            "type": "string"
+          }
+        },
+        "title": "Body_auth_google_one_tap_callback_auth_google_one_tap_callback_post",
+        "type": "object"
+      },
       "Body_auth_social_check_auth_social_check_post": {
         "properties": {
           "captcha_token": {
@@ -1037,7 +1048,6 @@
           "note": {
             "anyOf": [
               {
-                "maxLength": 500,
                 "minLength": 1,
                 "type": "string"
               },
@@ -1404,6 +1414,17 @@
               }
             ],
             "title": "Primary Dim"
+          },
+          "public_skills": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Public Skills"
           }
         },
         "title": "OrgSettingsIn",
@@ -1771,7 +1792,6 @@
           "reason": {
             "anyOf": [
               {
-                "maxLength": 200,
                 "minLength": 1,
                 "type": "string"
               },
@@ -1805,6 +1825,20 @@
           "usefulness"
         ],
         "title": "ReviewIn",
+        "type": "object"
+      },
+      "ReviewOffersIn": {
+        "additionalProperties": false,
+        "properties": {
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "enabled"
+        ],
+        "title": "ReviewOffersIn",
         "type": "object"
       },
       "RoleIn": {
@@ -1972,6 +2006,43 @@
           }
         },
         "title": "SecretUpdate",
+        "type": "object"
+      },
+      "SetupCodeExchangeIn": {
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "signed_in_as": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Signed In As"
+          }
+        },
+        "required": [
+          "code"
+        ],
+        "title": "SetupCodeExchangeIn",
+        "type": "object"
+      },
+      "SetupCodeIn": {
+        "properties": {
+          "org": {
+            "title": "Org",
+            "type": "string"
+          }
+        },
+        "required": [
+          "org"
+        ],
+        "title": "SetupCodeIn",
         "type": "object"
       },
       "SkillAnalyzeIn": {
@@ -2542,36 +2613,6 @@
         "title": "UpdateDecisionIn",
         "type": "object"
       },
-      "UserNoticeIn": {
-        "additionalProperties": false,
-        "properties": {
-          "days": {
-            "default": 30,
-            "maximum": 90.0,
-            "minimum": 1.0,
-            "title": "Days",
-            "type": "integer"
-          },
-          "id": {
-            "pattern": "^[a-z0-9][a-z0-9-]{0,63}$",
-            "title": "Id",
-            "type": "string"
-          },
-          "text": {
-            "maxLength": 400,
-            "minLength": 1,
-            "pattern": "^[ -~]+$",
-            "title": "Text",
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "text"
-        ],
-        "title": "UserNoticeIn",
-        "type": "object"
-      },
       "ValidationError": {
         "properties": {
           "ctx": {
@@ -2837,6 +2878,70 @@
           }
         },
         "summary": "Admin Archive Body"
+      }
+    },
+    "/admin/archive/call": {
+      "get": {
+        "description": "What one call kept as an object asked and got. `id` is the call's row, not its call ref.",
+        "operationId": "admin_archive_call_admin_archive_call_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "title": "Org Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-treg-token",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "X-Treg-Token",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Admin Archive Call Admin Archive Call Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Admin Archive Call"
       }
     },
     "/admin/archive/keys": {
@@ -3811,117 +3916,6 @@
           }
         },
         "summary": "Admin Suspend Org"
-      }
-    },
-    "/admin/orgs/{org_id}/user-notice": {
-      "delete": {
-        "operationId": "admin_withdraw_user_notice_admin_orgs__org_id__user_notice_delete",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "org_id",
-            "required": true,
-            "schema": {
-              "title": "Org Id",
-              "type": "integer"
-            }
-          },
-          {
-            "in": "header",
-            "name": "x-treg-token",
-            "required": false,
-            "schema": {
-              "default": "",
-              "title": "X-Treg-Token",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Admin Withdraw User Notice Admin Orgs  Org Id  User Notice Delete",
-                  "type": "object"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Admin Withdraw User Notice"
-      },
-      "put": {
-        "description": "Leave a team one line for its person, carried once by its next fresh answer.",
-        "operationId": "admin_leave_user_notice_admin_orgs__org_id__user_notice_put",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "org_id",
-            "required": true,
-            "schema": {
-              "title": "Org Id",
-              "type": "integer"
-            }
-          },
-          {
-            "in": "header",
-            "name": "x-treg-token",
-            "required": false,
-            "schema": {
-              "default": "",
-              "title": "X-Treg-Token",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/UserNoticeIn"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Admin Leave User Notice Admin Orgs  Org Id  User Notice Put",
-                  "type": "object"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Admin Leave User Notice"
       }
     },
     "/admin/promo-campaigns": {
@@ -5729,6 +5723,62 @@
         "summary": "Auth Google Callback"
       }
     },
+    "/auth/google/one-tap/callback": {
+      "post": {
+        "operationId": "auth_google_one_tap_callback_auth_google_one_tap_callback_post",
+        "requestBody": {
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_auth_google_one_tap_callback_auth_google_one_tap_callback_post"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Auth Google One Tap Callback"
+      }
+    },
+    "/auth/google/one-tap/start": {
+      "post": {
+        "description": "What `/media/one-tap.js` needs to ask Google for a prompt; 404 while One Tap is off.",
+        "operationId": "auth_google_one_tap_start_auth_google_one_tap_start_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Auth Google One Tap Start Auth Google One Tap Start Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Auth Google One Tap Start"
+      }
+    },
     "/auth/invite-signin": {
       "get": {
         "description": "Landing for an invite email link. Neither secret signs anyone in: the emailed `t` and the\nadmin-visible `code` only prefill the invitee's address on the SPA login, where they prove it\nthrough a real door (OTP / GitHub / Google) and the invite appears via /invites/mine. An\ninvalid/expired secret lands on the site with the expired banner.",
@@ -5919,6 +5969,100 @@
           }
         },
         "summary": "Auth Revoke Tokens"
+      }
+    },
+    "/auth/setup-code": {
+      "post": {
+        "description": "Mint a one-time code for the setup text a signed-in person pastes to their agent. Only a\nbrowser session can: a key cannot mint its own successor.",
+        "operationId": "auth_setup_code_auth_setup_code_post",
+        "parameters": [
+          {
+            "in": "cookie",
+            "name": "treg_session",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Treg Session",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetupCodeIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Auth Setup Code Auth Setup Code Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Auth Setup Code"
+      }
+    },
+    "/auth/setup-code/exchange": {
+      "post": {
+        "description": "The CLI trades a setup code for the team's Default key, once. The code travels only in this\nbody, never in a URL. `signed_in_as` is the account the CLI already holds: a code for another\none is refused and stays usable. A lost answer needs a new code.",
+        "operationId": "auth_setup_code_exchange_auth_setup_code_exchange_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetupCodeExchangeIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Auth Setup Code Exchange Auth Setup Code Exchange Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Auth Setup Code Exchange"
       }
     },
     "/auth/social/check": {
@@ -7641,6 +7785,27 @@
         "summary": "Get Call"
       }
     },
+    "/catalog/daily-free": {
+      "get": {
+        "description": "The caller's team's calls left today over every pool (`daily_free.total`).",
+        "operationId": "catalog_daily_free_catalog_daily_free_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Catalog Daily Free Catalog Daily Free Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Catalog Daily Free"
+      }
+    },
     "/catalog/endpoints/{endpoint_id}": {
       "get": {
         "description": "Open: everything about ONE endpoint — the INSPECT half of the loop.\n\nDeliberately one round-trip: params, cost, the sibling providers offering the same capability\n(so a price/verification comparison needs no second call), a paste-ready `call_template`, and the\ncaptured example response inline — an agent shouldn't have to fetch /catalog/examples to learn\nthe response shape it is about to parse.",
@@ -7866,7 +8031,7 @@
     },
     "/catalog/search": {
       "get": {
-        "description": "Open: free-text search across the whole catalog — the DISCOVER half of the loop.\n\nAn agent that knows what it wants (\"tiktok comments\") shouldn't have to guess which platform\nshelf hides it. Ranking is plain token matching (see `catalog_store.search`) so results are\nreproducible and explainable; equal scores — the common case, not the edge — then break on what\ntreg has MEASURED and on price, so the cut stops being file order. `hints` carries the next\ncommand, since finding the endpoint is never the goal — inspecting or calling it is.\n\n`added_within_days` and `sort=newest` (catalog.md \"`added`\") list recently added tools, with or\nwithout words; absent, this route answers exactly as it did before them.\n\n`engine=agent` answers with the search an agent's `catalog_search` gets (the same use case, the\njudged answer where it runs, the same records), in this route's row shape: the CLI's search.\nAbsent, the route is the plain keyword search it always was.\n\n`free` keeps only the tools a caller may try at no cost (`search_app.free_page`), with or\nwithout words. Whatever the page, a row the caller may call with `:free` carries `daily_free`\n(`daily_free.offers`).",
+        "description": "Open: free-text search across the whole catalog — the DISCOVER half of the loop.\n\nAn agent that knows what it wants (\"tiktok comments\") shouldn't have to guess which platform\nshelf hides it. Ranking is plain token matching (see `catalog_store.search`) so results are\nreproducible and explainable; equal scores — the common case, not the edge — then break on what\ntreg has MEASURED and on price, so the cut stops being file order. `hints` carries the next\ncommand, since finding the endpoint is never the goal — inspecting or calling it is.\n\n`added_within_days` and `sort=newest` (catalog.md \"`added`\") list recently added tools, with or\nwithout words; absent, this route answers exactly as it did before them.\n\n`engine=agent` answers with the search an agent's `catalog_search` gets (the same use case, the\njudged answer where it runs, the same records), in this route's row shape: the CLI's search.\nAbsent, the route is the plain keyword search it always was.\n\nThe header `X-Treg-Task`, percent-encoded, may carry one sentence on the whole job, which an\nagent's search uses to pick the skill it names (`skill_suggestion.suggest`). A header, because a\nURL is written to access logs.\n\n`free` keeps only the tools a caller may try at no cost (`search_app.free_page`), with or\nwithout words. Whatever the page, a row the caller may call with `:free` carries `daily_free`\n(`daily_free.offers`).",
         "operationId": "catalog_search_catalog_search_get",
         "parameters": [
           {
@@ -7986,7 +8151,7 @@
     },
     "/cli/events": {
       "post": {
-        "description": "Anonymous CLI usage, batched by the CLI. Always 204 for a well-formed request: an event the\nvocabulary does not know is dropped, never reported back.",
+        "description": "CLI usage, once the user agreed, batched by the CLI. Always 204 for a well-formed request: an event the\nvocabulary does not know is dropped, never reported back.",
         "operationId": "cli_events_cli_events_post",
         "responses": {
           "204": {
@@ -10636,6 +10801,69 @@
           }
         },
         "summary": "Submit Mark"
+      }
+    },
+    "/me/review-offers": {
+      "put": {
+        "description": "Whether agents may offer to post a review on your behalf. Yours, in every team.",
+        "operationId": "set_review_offers_me_review_offers_put",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-treg-token",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "X-Treg-Token",
+              "type": "string"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "treg_session",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Treg Session",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReviewOffersIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Set Review Offers Me Review Offers Put",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Set Review Offers"
       }
     },
     "/media": {
@@ -13721,7 +13949,7 @@
     },
     "/orgs/{org_id}/first-call": {
       "get": {
-        "description": "Report the team's first successful tool call. Until then, indexed EXISTS checks look\nfor team activity with a caller, the member's use of an active Default or Additional key,\nor a live MCP OAuth grant for this member and team.",
+        "description": "Report the team's first successful tool call, a served free one included. Until then, indexed EXISTS checks look\nfor team activity with a caller, the member's use of an active Default or Additional key,\nor a live MCP OAuth grant for this member and team.",
         "operationId": "team_first_call_orgs__org_id__first_call_get",
         "parameters": [
           {

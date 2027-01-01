@@ -19,7 +19,7 @@ async def test_skill_md_served_and_templated(clients):
     assert "{BASE}" not in body                                        # fully templated
     # A marketplace build swaps the parts marked `<!--store:NAME-->`; the served page keeps them.
     assert "<!--store:" not in body and "<!--/store:" not in body
-    assert "Call at the listed price without asking" in body
+    assert "call at the listed price and report what it cost" in " ".join(body.split())
     assert "Pending -> `task_status`. Lost, truncated or omitted -> `call_result`." in body
 
 
@@ -32,7 +32,10 @@ async def test_skill_md_explains_priced_mcp_templates_and_budget(clients):
                    "`usd_range` shows a price span", "before any call over $0.01 or a batch loop",
                    "Choose tools independently of `daily_free`"):
         assert phrase.lower() in body.lower()
-    assert "agree on the expected total" in body
+    assert "agree on the total once" in body
+    assert "Even under $0.01, ask before switching from `:free` to paid unless the user already allowed paid calls" in body
+    assert "`:free` has a lower concurrency limit" in body
+    assert "short `Retry-After`, wait that long, then send one call at a time" in body
 
 
 @pytest.mark.parametrize("path", ["/llms.txt", "/skill.md", "/routing.md"])
@@ -145,6 +148,25 @@ async def test_opt_in_skills_are_served_but_not_indexed(clients):
         assert name not in indexed
 
 
+def test_video_workflow_copies_match_the_catalog_credit_policy():
+    from treg.domain.catalog import store
+
+    root = Path(__file__).resolve().parents[1]
+    skill = Path("skills/ai-ugc-video/SKILL.md")
+    source = (root / "src/treg/web" / skill).read_text()
+    assert source == (root / skill).read_text() == (root / "plugins/workflows/ai-ugc-video" / skill).read_text()
+    if not store.load().platforms["video-gen"].get("purchased_credit_only"):
+        assert "refused on free treg credit" not in source
+
+
+async def test_the_cli_carries_every_indexed_skill(clients):
+    """The binary installs the skills built into it, so a skill added to the index alone would never
+    reach the people who install with the CLI."""
+    indexed = [s["name"] for s in (await clients.get("/.well-known/skills/index.json")).json()["skills"]]
+    carried = Path(__file__).resolve().parents[1] / "cli" / "internal" / "skills" / "files"
+    assert sorted(indexed) == sorted(p.name for p in carried.iterdir())
+
+
 async def test_jev_memory_skill_points_at_the_mod_in_the_repo(clients):
     """The skill points at the Claude Code memory mod in the repo, so that folder has to exist where
     the skill says it is."""
@@ -208,3 +230,9 @@ def test_skill_md_carries_every_branch_and_points_to_the_rest():
         "Move what only some readers need (one feature's options, a builder's setup) into a served "
         "document and leave a pointer that says when to read it."
     )
+
+
+async def test_setup_asks_with_the_clients_question_tool(clients):
+    body = " ".join((await clients.get("/llms.txt")).text.split())
+    assert "(`AskUserQuestion` in Claude Code), you must use it, not plain text" in body
+    assert "together in one call" in body
