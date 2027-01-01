@@ -5208,3 +5208,61 @@ adapters:
     const: {queryParams.engine: instagram_profile}
     out: {username: profile.username, full_name: profile.name, followers: profile.followers,
           following: profile.following, posts_count: profile.posts, is_verified: profile.is_verified}
+
+  queryingai.web.extract:
+    accepts: [[url]]
+    in_expr: {body.urls: "list(url)"}
+    test_identity: {url: "https://example.com"}
+    const: {body.markdown: true}
+    out: {pages: results, count: "len(results)"}
+  queryingai.web.search:
+    accepts: [[q]]
+    in: {q: body.query}
+    in_expr: {body.numResults: limit, body.contents.text.maxCharacters: "choose(contents, 2000, null)"}
+    const: {body.type: standard}
+    max: {limit: 20}
+    out: {results: response.results, count: "len(response.results)"}
+  queryingai.google.serp.organic:
+    accepts: [[q]]
+    in: {q: body.query}
+    in_expr: {body.country: "upper(country_code(country))", body.hl: language}
+    const: {body.pages: 1}
+    max: {limit: 10}
+    out: {results: response.organicResults, count: "len(response.organicResults)"}
+  queryingai.google.serp.news:
+    accepts: [[q]]
+    in: {q: body.query}
+    in_expr: {body.country: "upper(country_code(country))", body.hl: language}
+    const: {body.pages: 1}
+    max: {limit: 10}
+    out: {results: response.newsResults, count: "len(response.newsResults)"}
+  queryingai.google.serp.maps:
+    accepts: [[q]]
+    in: {q: body.query}
+    in_expr: {body.country: "upper(country_code(country))", body.hl: language}
+    out: {places: response.places, count: "len(response.places)"}
+  queryingai.ai-search.chatgpt.scrape:
+    accepts: [[q]]
+    in: {q: body.prompt}
+    in_expr: {body.country: "upper(country_code(coalesce(country, 'US')))", body.locale: language}
+    const: {body.include.markdown: true}
+    out: {answer: response.text, markdown: response.markdown, sources: "where(response.sources, 'cited', true)"}
+  queryingai.ai-search.gemini.scrape:
+    accepts: [[q]]
+    in: {q: body.prompt}
+    in_expr: {body.country: "upper(country_code(coalesce(country, 'US')))"}
+    const: {body.include.markdown: true}
+    out: {answer: response.text, markdown: response.markdown, sources: response.sources}
+  queryingai.ai-search.perplexity.answer:
+    accepts: [[prompt]]
+    in: {prompt: body.prompt}
+    in_expr: {body.country: "upper(country_code(country))"}
+    const: {body.include.markdown: true}
+    out: {answer: response.text, sources: response.sources, source_kind: "'website'"}
+  queryingai.google.serp.ai_mode:
+    route: false
+    accepts: [[q]]
+    in: {q: body.query}
+    in_expr: {body.country: "upper(country_code(country))"}
+    const: {body.include.markdown: true}
+    out: {answer: response.text, sources: response.sources}

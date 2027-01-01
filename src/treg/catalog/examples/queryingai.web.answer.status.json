@@ -1,0 +1,17 @@
+{
+  "success": true,
+  "task": {
+    "id": "8f2c1e40-0000-0000-0000-000000000000",
+    "taskType": "GEMINI",
+    "status": "COMPLETED"
+  },
+  "credits": {
+    "creditsToCharge": 1.25,
+    "creditsCharged": 1.25
+  },
+  "response": {
+    "text": "A stock split is a corporate action in which a company increases its number of outstanding shares while proportionally lowering the price per share, leaving the company's total market value and your total investment value unchanged.\n\nHow a Stock Split Works\n\nThink of a stock split like trading a $100 bill for five $20 bills: you still have $100, just divided into more pieces.\n\n* Forward split (e.g., 4-for-1): For every 1 share you own, you receive 3 additional shares (4 total). The share price i… [2070 chars total]",
+    "sources": [],
+    "markdown": "A **stock split** is a corporate action in which a company increases its number of outstanding shares while proportionally lowering the price per share, leaving the company's total market value and your total investment value unchanged.\n\n---\n\n### How a Stock Split Works\n\nThink of a stock split like trading a $100 bill for five $20 bills: you still have $100, just divided into more pieces.\n\n* **Forward split (e.g., 4-for-1):** For every 1 share you own, you receive 3 additional shares (4 total). … [2226 chars total]"
+  }
+}

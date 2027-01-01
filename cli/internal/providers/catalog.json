@@ -1,5 +1,5 @@
 {
- "version": 32,
+ "version": 33,
  "providers": [
   {
    "provider": "Google Ads",
@@ -1265,6 +1265,18 @@
     "CLORO"
    ],
    "base_url": "https://api.cloro.dev",
+   "auth": {
+    "shape": "bearer"
+   },
+   "probe": "v1/credits"
+  },
+  {
+   "provider": "queryingai",
+   "tokens": [
+    "QUERYING",
+    "QUERYINGAI"
+   ],
+   "base_url": "https://api.querying.ai",
    "auth": {
     "shape": "bearer"
    },
