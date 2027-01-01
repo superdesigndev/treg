@@ -338,6 +338,7 @@ contracts:
       linkedin_url: {type: string}
       location: {type: string, analytics: value}
     miss: "full_name == null"
+    required_fields: [title, company, company_domain, linkedin_url, location, last_name]
     idempotent: true
     # Hunter and Tomba rarely find the person here (Hunter answers an error on part of the calls); asked after the others, they still catch what the others miss.
     ask_last: [hunter, tomba]
@@ -362,6 +363,9 @@ contracts:
       - {shortcode: string}
       - {url: {type: string, format: url}}
       - {post_id: string}
+    # A shortcode names the post at instagram.com/p/<shortcode>/, so the URL children can serve it.
+    derive:
+      url: "instagram_post_url(shortcode)"
     filters: {}
     output:
       id: {type: string, required: true}
@@ -454,6 +458,7 @@ contracts:
     # {company_domain, q} by company alone and is dropped; icypeas answers {q, title}.
     scoping: [company_domain, title, full_name, q]
     carried_by: {q: [title]}
+    split: [title]   # 'CEO, Founder' is two titles; a provider matches the whole string as one
     # exa and parallel take only {q}: a sentence from the caller's fields lets them answer the rest.
     stand_in: {q: "people_text(full_name, title, company_domain, location, country_name(country_code(country)))"}
     stand_in_carries: {q: [full_name, title, company_domain, location, country]}
@@ -527,6 +532,7 @@ contracts:
       website: {type: string}
       description: {type: string}
       industry: {type: string, analytics: value}
+      industry_category: {type: string, note: "the provider's own classification of the company's business, where it keeps one beside the category the company states for itself (which goes in industry); a coarse sector such as Healthcare Services or Business Services", analytics: value}
       employees: {type: string, note: "headcount or a range, as the provider states it", analytics: value}
       headcount_growth: {type: number, note: "change in headcount over the last 12 months as a fraction of the headcount a year earlier: 0.05 is 5% more people, -0.2 is 20% fewer"}
       founded: {type: integer, analytics: value}
@@ -543,7 +549,7 @@ contracts:
       technologies: {type: array, items: {type: string}, note: "software the company uses, mostly what its website shows (analytics, hosting, CMS); names as the provider spells them"}
       funding_total: {type: integer, note: "total funding raised, in whole USD; absent when the provider reports none or 0", analytics: value}
     # X-Treg-Route-Complete: fields few providers fill stay out of the "more than half" bar.
-    complete_skips: [address, headcount_growth, emails, keywords, technologies]
+    complete_skips: [address, headcount_growth, emails, keywords, technologies, industry_category]
     miss: "name == null"
     idempotent: true
 
@@ -573,7 +579,7 @@ contracts:
       - {domain: string}
     identity_notes:
       q: "describe the companies in words ('B2B payments startups in Ireland'); a semantic search answers it"
-      industry: "a LinkedIn industry name, current (v2) labels ('Software Development', 'IT Services and IT Consulting'), or a list of them, any of which matches; treg sends each provider its own spelling"
+      industry: "a LinkedIn industry name, current (v2) labels ('Software Development', 'IT Services and IT Consulting'), or a list of them, any of which matches; a legacy (v1) label or another case is read too, and treg sends each provider its own spelling. A provider with a closed list is not asked when none of yours is on it"
       keywords: "what the companies do or sell ('payroll', 'cold chain logistics'), or a list, any of which matches"
       country: "the headquarters country: an ISO code or a name, or a list of them"
     filters:
@@ -616,9 +622,10 @@ contracts:
     idempotent: true
 
   tiktok.user.videos:
-    summary: "List a TikTok user's recent videos by secUid — provider-native video objects in `videos`"
+    summary: "List a TikTok user's recent videos by secUid or handle — provider-native video objects in `videos`"
     identity:
       - {sec_uid: string}
+      - {username: string}
     filters:
       limit: {type: integer, default: 10, note: "videos per page where the provider takes a count"}
       cursor: {type: string, default: null, note: "the next page: the previous answer's output.next_cursor, sent with the same body otherwise. The page comes from the provider that served the first one; null there means no next page"}
@@ -687,7 +694,9 @@ contracts:
   google.keywords.trends:
     summary: "Google Trends interest over time for one or more keywords — provider-native series in `series`"
     identity:
-      - {keywords: {type: array, items: {type: string}}}
+      - {keywords: {type: array, items: {type: string}, maxItems: 5}}
+    identity_notes:
+      keywords: "at most 5 in one call"
     filters:
       country: {type: string, default: us, note: "ISO country code; mapped to geo / location code"}
     output:
@@ -696,6 +705,7 @@ contracts:
     idempotent: true
 
   google.serp.news:
+    ask_last: [everyinfra]
     summary: "Google News results for a keyword — provider-native result rows in `results`"
     identity:
       - {q: string}
@@ -889,7 +899,7 @@ contracts:
       country: {type: string, default: null, note: "ISO alpha-2 country of the job ('US', 'GB')", analytics: value}
       location: {type: string, default: null, note: "free-text place of the job, finer than country ('Texas', 'New York, NY', 'Berlin'), passed to providers that take one"}
       remote: {type: boolean, default: null, note: "true: remote jobs only. false or absent: no remote filter", analytics: value}
-      posted_within_days: {type: integer, min: 1, max: 365, default: null, note: "posted (or first seen) in the last N days. Absent, TheirStack still asks for the last 30 days: it has no open/closed flag", analytics: value}
+      posted_within_days: {type: integer, min: 1, max: 365, default: null, note: "posted (or first seen) in the last N days. Absent, TheirStack still asks a title search without a company for the last 30 days. Crawl4AI takes a day, a week or a month: the longest one within N", analytics: value}
       limit: {type: integer, default: 10, min: 1, note: "rows to return — most providers bill per row; PredictLeads (by domain) bills one flat price for up to 500 rows. On treg.companies.jobs, a board named by ats: Greenhouse, Ashby and Workable answer the whole board whatever limit is, free; Lever and SmartRecruiters answer up to limit, at most 100"}
     output:
       jobs: {type: array, items: {type: object}, required: true}
@@ -901,10 +911,12 @@ contracts:
     # JobsPipe match a company name in part, so they take title searches only (adapters.yaml); a
     # name goes to Hirebase first, then the other whole-name indexes.
     prefer: [mobiusengine-jobs, hirebase, jobspipe]
+    # Its request carries the company alone: no title, place or age.
+    ask_last: [leadmagic]
     # Strict filters: a job row whose own place or posting date breaks the one sent leaves output.
     row_filters:
       location: {test: place, field: [location, location_raw, locations_derived]}
-      posted_within_days: {test: within_days, field: [date_posted, date_first_seen]}
+      posted_within_days: {test: within_days, field: [date_posted, date_first_seen, posted, attributes.first_seen_at]}
 
   companies.jobs:
     summary: "One company's current open job postings: from its own job board when you name it (ats + board), else from job indexes by name or domain — provider-native job rows in `jobs`"
@@ -992,6 +1004,8 @@ contracts:
       has_more: {type: boolean}
     miss: "users == []"
     idempotent: true
+    # Best on name-like queries: a topic or niche query can answer an empty first page, charged, and it has no next page.
+    ask_last: [unlimitedscrapers]
     # Shown on every hit (a search has no `verified`): an agent reads it while choosing its next call.
     advice_unverified: "To find a niche's best-known creators, also search influencer directories and list pages: treg.web.search with contents: true ('top fitness influencers Brazil TikTok') returns the names they list."
 
@@ -1237,6 +1251,8 @@ contracts:
       count: {type: integer}
     miss: "products == []"
     idempotent: true
+    # SearchApi is new here and bills a search with no products; asked last until its answers are measured.
+    ask_last: [searchapi]
 
   amazon.product.reviews:
     summary: "Customer reviews of one amazon.com product by ASIN or product URL — one row per review in `reviews`"
@@ -1298,6 +1314,8 @@ contracts:
     # except a per_call one, which bills it.
     miss: "ads == []"
     idempotent: true
+    # Virlo is new here and bills a page with no ads; asked last until its answers are measured.
+    ask_last: [virloai]
 
   google.ads.transparency:
     summary: "The ads Google Ads Transparency Center shows for one company domain — provider-native ad rows in `ads`"
@@ -1311,6 +1329,8 @@ contracts:
     # No ads is a miss. Every child is free on an empty answer except a per_call one, which bills it.
     miss: "ads == []"
     idempotent: true
+    # SearchApi is new here and bills a domain with no ads; asked last until its answers are measured.
+    ask_last: [searchapi]
 
   linkedin.search.ads:
     summary: "LinkedIn Ad Library ads for one company domain, LinkedIn page id, or keyword — provider-native ad rows in `ads`"
@@ -1383,6 +1403,7 @@ contracts:
     idempotent: true
 
   douyin.search.videos:
+    ask_last: [everyinfra]
     summary: "Search Douyin videos by keyword — provider-native rows in `videos`"
     identity:
       - {q: string}
@@ -1497,7 +1518,8 @@ contracts:
 
   # ---- batch 10 (2026-08-28) --------------------------------------------------------------------
   douyin.video.detail:
-    summary: "One Douyin video by aweme id or share URL — the provider's own `aweme_detail` in `video`"
+    ask_last: [everyinfra]
+    summary: "One Douyin video by aweme id or share URL — provider-native object in `video`"
     identity:
       - {video_id: string}
       - {url: {type: string, format: url}}
@@ -1508,6 +1530,7 @@ contracts:
     idempotent: true
 
   douyin.video.comments:
+    ask_last: [everyinfra]
     summary: "Comments on a Douyin video by aweme id — provider-native rows in `comments`"
     identity:
       - {video_id: string}
@@ -1566,6 +1589,7 @@ contracts:
       - {post_id: string}
     filters:
       limit: {type: integer, default: 10}
+      cursor: {type: string, default: null, note: "the next page: the previous answer's output.next_cursor, sent with the same body otherwise. The page comes from the provider that served the first one; null there means no next page"}
     output:
       reactions: {type: array, items: {type: object}, required: true}
       count: {type: integer}
@@ -1649,6 +1673,7 @@ contracts:
     idempotent: true
 
   bilibili.search.videos:
+    ask_last: [everyinfra]
     summary: "Search Bilibili videos by keyword — provider-native rows in `videos`"
     identity:
       - {q: string}
@@ -1718,6 +1743,7 @@ contracts:
       count: {type: integer}
     miss: "results == []"
     question_miss: "choose(no_result_on_site(q, results), true, quoted_absent(q, results))"   # a site: question answered from other sites, or a quoted phrase no row mentions
+    question_miss_bound: true   # providers search the same web and can repeat the same off-target results
     row_filters:   # strict filters: a row off the question's site: leaves output
       q: {test: site, field: [url, link]}
     idempotent: true
@@ -1930,6 +1956,8 @@ contracts:
       ads: {type: array, items: {type: object}, required: true}
     miss: "ads == []"
     idempotent: true
+    # Virlo is new here and bills a search with no ads; asked last until its answers are measured.
+    ask_last: [virloai]
 
   google.serp.ai_mode:
     summary: "Google AI Mode's answer to a query — its text in `answer`; call events only, never routed"

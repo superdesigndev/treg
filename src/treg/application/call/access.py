@@ -6,7 +6,6 @@ platform service tiers satisfy an endpoint.
 
 from __future__ import annotations
 
-import json
 from collections.abc import Sequence
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -16,31 +15,30 @@ from ... import oauth_providers
 from ...config import get_settings
 from ...domain import money as ledger
 from ...domain.capacity.marks import spends_balance
-from ...domain.catalog import schema, store as catalog_store
+from ...domain.catalog import store as catalog_store
 from ...domain.connections import authorization as connection_authorization
 from ...domain.connections.team_secrets import select_team_secrets
+from ...domain.governance import access as access_policy
 from ...domain.identity.access import Caller
 from ...models import CapabilityPin, Secret, Tool
 from .resolve import (
     CatalogCredentials,
-    _authorization_method,
     _anonymous_offer,
     _anonymous_refusal,
     _catalog_provider_profile,
     _credential_expired,
     _enforce_catalog_status,
-    _marketplace_pricing,
-    _marketplace_secret,
-    _oauth_billed_estimate,
     _oauth_billed_provider,
-    _platform_estimate_micro,
+    _pricing,
+    billed_row,
+    example_estimate_micro,
     _platform_offer,
     _preflight_authorization,
-    _provider_tool_grant,
-    _resolve_call,
+    catalog_own_target,
     own_key_fallback_offered,
     provider_paused,
 )
+from .authorize import catalog_denial
 from .route import RouteOptions, build_plan
 from .types import CallFailure, ResolutionFailed
 
@@ -51,9 +49,11 @@ _OWN_KEY_TIERS = ("tool", "credential")
 
 async def catalog_endpoint_access(
     *, endpoint_id: str, authorization_method: str, caller: Caller, db: AsyncSession,
-    credentials: CatalogCredentials | None = None,
+    credentials: CatalogCredentials | None = None, route: str | None = None,
 ) -> dict:
-    """Return the catalog service tier and authorization that can serve one endpoint."""
+    """Return the catalog service tier and authorization that can serve one endpoint, and
+    `restricted` where the call would be refused by the member's tool access. `route`: the routed
+    tool this one would be asked under."""
     catalog = catalog_store.load()
     endpoint = catalog.by_id.get(endpoint_id)
     if endpoint is None:
@@ -61,12 +61,18 @@ async def catalog_endpoint_access(
             "unknown_endpoint", status_code=404,
             detail=f"unknown endpoint {endpoint_id!r}",
         )
+    if route is None and access_policy.restricted(caller):
+        # A direct named call resolves a team tool first. Routed children are catalog-only.
+        shadowed = (any(tool.name == endpoint_id for tool in credentials.tools) if credentials is not None else
+                    await db.scalar(select(Tool.id).where(Tool.org_id == caller.org_id, Tool.name == endpoint_id)))
+        if shadowed:
+            return _restricted_access()
     _enforce_catalog_status(endpoint)
     service = endpoint["provider"]
     if oauth_providers.is_paused(service):
         raise provider_paused(service, endpoint_id)
     if endpoint.get("kind") == "routed":
-        return await _routed_access(endpoint, caller, catalog, db, credentials)
+        return await _routed_access(endpoint, caller, catalog, db, credentials, route=route)
 
     cap = endpoint.get("capability")
     if cap and caller.org_id is not None:
@@ -99,21 +105,15 @@ async def catalog_endpoint_access(
         registry_provider.profile_for_authorization(methods[0])
         if authorization_method.strip() and methods else registry_provider
     )
+    try:
+        tool, secret, method = await catalog_own_target(endpoint, provider, methods, caller, db, credentials)
+    except CallFailure as exc:
+        if exc.status_code == 403:
+            return _restricted_access()
+        raise
+    if secret is not None and tool is None and (refused := _refused(caller, endpoint, "credential", route)):
+        return refused
     if methods:
-        try:
-            grant = await _provider_tool_grant(
-                service, methods, caller, db, endpoint=endpoint, credentials=credentials,
-            )
-        except CallFailure as exc:
-            if exc.status_code == 403:
-                return _restricted_access()
-            raise
-        if grant is not None:
-            tool, secret, method = grant
-        else:
-            tool = None
-            secret = await _marketplace_secret(service, caller.org_id, db, methods, credentials=credentials)
-            method = _authorization_method(secret) if secret is not None else ""
         if secret is not None:
             specification = connection_authorization.method_spec(registry_provider, method)
             try:
@@ -127,15 +127,18 @@ async def catalog_endpoint_access(
             return {**access, "authorization_method": method}
     else:
         provider = _catalog_provider_profile(endpoint, provider)
-        direct = await _direct_access(endpoint, provider, caller, db, credentials)
-        if direct is not None:
+        if tool is not None or secret is not None:
+            direct = await _own_key_access(endpoint, caller, db, tool or secret, credentials)
             if (direct["tier"] in _OWN_KEY_TIERS and not direct.get("metered")
                     and _metered_own_key_fallback(endpoint, provider, caller)):
                 direct["fallback"] = True
             return direct
 
+    refused = _refused(caller, endpoint, "platform", route)
     anonymous = _anonymous_offer(endpoint, caller.org)
     if anonymous is not None:
+        if refused:
+            return refused
         return {
             "tier": "anonymous",
             "metered": False,
@@ -146,9 +149,11 @@ async def catalog_endpoint_access(
 
     cost = _platform_offer(endpoint, provider, caller.org)
     if cost is not None:
+        if refused:
+            return refused
         # The number is the honest per-call price at the DEFAULT page size — a `per_result`
         # endpoint costs more or less depending on how many rows the caller asks for, so it is "~".
-        estimate = _platform_access_estimate(endpoint, service, cost)
+        estimate = example_estimate_micro(endpoint, {}, b"")
         low = cost.get("usd_min")  # a price table: the figure depends on model/resolution/duration
         if isinstance(low, (int, float)) and low < ledger.usd(estimate):
             price = (f"${low:g}-${ledger.usd(estimate):g} by model, resolution and duration (the "
@@ -206,38 +211,34 @@ def _metered_own_key_fallback(endpoint: dict, provider, caller: Caller) -> bool:
         return False
     if not own_key_fallback_offered(endpoint["id"], caller.org):
         return False
+    if _refused(caller, endpoint, "platform", None):
+        return False   # the second call, on treg's key, would be refused
     cost = _platform_offer(endpoint, provider, caller.org)
     return cost is not None and spends_balance(str(cost.get("type") or "per_call"))
 
 
-def _platform_access_estimate(endpoint: dict, service: str, cost: dict) -> int:
-    """Estimate the catalog's runnable example, including provider-specific request pricing."""
-    test_request = endpoint.get("test_request") or {}
-    body_value = test_request.get("body")
-    body = json.dumps(body_value).encode() if body_value is not None else b""
-    query = dict(test_request.get("query") or {})
-    if schema.is_v2(endpoint):
-        return _marketplace_pricing(service, endpoint["id"], cost, {}, b"")[0]
-    # Match the RUN IT example: empty body would fall through to the page-size default (20) and
-    # print a 20× hold next to a 1-target/1-limit example.
-    return _platform_estimate_micro(cost, query, body)
-
-
 async def _routed_access(
     endpoint: dict, caller: Caller, catalog, db: AsyncSession, credentials: CatalogCredentials | None,
+    *, route: str | None = None,
 ) -> dict:
+    route = route or endpoint["id"]
     options = RouteOptions.from_headers(lambda key: None)
+    if credentials is None and access_policy.restricted(caller):
+        credentials = await CatalogCredentials.load(db, caller.org_id)
     plan = await build_plan(
         endpoint, dict(endpoint.get("test_request", {}).get("body") or {}), caller, options, credentials=credentials,
+        route=route,
     )
     if not plan.candidates:
         contract = catalog.contracts.get(endpoint.get("capability") or "")
         for variant in (contract.identity if contract else []):
             trial = await build_plan(
                 endpoint, {key: "example" for key in variant}, caller, options, credentials=credentials,
+                route=route,
             )
-            if trial.candidates:
+            if trial.candidates or any(item.get("access") for item in trial.dropped):
                 plan = trial
+            if trial.candidates:
                 break
     if not plan.candidates:
         # a placeholder value cannot reach a child gated on a real one (a derive on a known board
@@ -247,11 +248,14 @@ async def _routed_access(
             sample = dict(getattr(adapter, "test_identity", None) or {})
             if not sample:
                 continue
-            trial = await build_plan(endpoint, sample, caller, options, credentials=credentials)
-            if trial.candidates:
+            trial = await build_plan(endpoint, sample, caller, options, credentials=credentials, route=route)
+            if trial.candidates or any(item.get("access") for item in trial.dropped):
                 plan = trial
+            if trial.candidates:
                 break
     if not plan.candidates:
+        if denial := next((item["why"] for item in plan.dropped if item.get("access")), None):
+            return {"tier": "restricted", "detail": denial}
         return {
             "tier": "none",
             "detail": (
@@ -287,7 +291,7 @@ async def _routed_access(
             try:
                 access = await catalog_endpoint_access(
                     endpoint_id=candidate.endpoint["id"], authorization_method="",
-                    caller=caller, db=db, credentials=credentials,
+                    caller=caller, db=db, credentials=credentials, route=route,
                 )
             except CallFailure:
                 continue
@@ -305,6 +309,11 @@ async def _routed_access(
         "plan": [candidate.view() for candidate in plan.candidates],
         "dropped": plan.dropped,
     }
+
+
+def _refused(caller: Caller, endpoint: dict, tier: str, route: str | None) -> dict | None:
+    detail = catalog_denial(caller, endpoint, tier, route)
+    return {"tier": "restricted", "detail": detail} if detail else None
 
 
 def _restricted_access() -> dict:
@@ -345,7 +354,8 @@ async def _own_key_access(
     billed = _oauth_billed_provider(secrets)
     note = ""
     if billed:
-        estimate, _, _ = _oauth_billed_estimate(billed, endpoint, endpoint.get("method") or "GET", {}, b"")
+        row = billed_row(billed, endpoint, (endpoint.get("method") or "GET").upper())
+        estimate = _pricing(row, {}).estimate_micro
         price = f"~${ledger.usd(estimate):g}/call: " if estimate else ""
         note = f" — metered from the team balance ({price}{billed.service} bills treg's app per use)"
     return {
@@ -353,27 +363,6 @@ async def _own_key_access(
         "metered": billed is not None,
         "detail": f"will use this org's {source}{note}",
     }
-
-
-async def _direct_access(
-    endpoint: dict, provider, caller: Caller, db: AsyncSession, credentials: CatalogCredentials | None,
-) -> dict | None:
-    probe = provider.base_url.rstrip("/") + "/" + (endpoint["path"] or "/").lstrip("/")
-    for url in provider.tool_lookup_urls(probe):
-        try:
-            target = await _resolve_call(url, caller, db, credentials=credentials)
-        except CallFailure as exc:
-            if exc.status_code == 403:
-                return _restricted_access()
-            if exc.status_code != 404:
-                raise
-        else:
-            return await _own_key_access(endpoint, caller, db, target.tool, credentials)
-    if provider.auth_kind != "public":
-        secret = await _marketplace_secret(endpoint["provider"], caller.org_id, db, credentials=credentials)
-        if secret is not None:
-            return await _own_key_access(endpoint, caller, db, secret, credentials)
-    return None
 
 
 def _missing_access(

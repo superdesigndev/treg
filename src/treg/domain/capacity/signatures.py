@@ -97,6 +97,8 @@ _TABLE: list[Signature] = [
     Signature("jobspipe", 402, r"monthly request quota exceeded", "balance", tripwire=True),
     Signature("jobspipe", 402, r"need the \w+ package or above", "unknown"),
     Signature("jobspipe", 429, r"rate limit exceeded", "burst"),
+    # Bloomberry throttles with HTTP 420 and no error message.
+    Signature("bloomberry", 420, "", "burst"),
     # Forager: its per-key throttle is a 429 {"detail": "Request was throttled. Expected available in 1
     # second."} with Retry-After.
     Signature("forager", 429, r"request was throttled", "burst"),
@@ -159,6 +161,9 @@ _TABLE: list[Signature] = [
     # driven past its cap answers {"error": "trial_cap_reached"}. The funded-wallet body is documented as
     # "insufficient wallet balance" (openapi.json, 402) and not yet observed.
     Signature("anyapi", 402, r"trial_cap_reached|insufficient|spend cap|balance", "balance"),
+    # Unlimited Scrapers: an empty wallet is a 402 {"error": {"code": "insufficient_credits", ...}}
+    # (unlimitedscrapers.com/docs.md, Billing and responses; documented, not yet observed).
+    Signature("unlimitedscrapers", 402, r"insufficient_credits", "balance"),
     Signature("trykitt", 418, r"temporarily throttled", "burst"),
     # A fair-use block is the whole account, lifted only through a support ticket: "Our system thinks
     # your activity may be violating our fair use policy. (CASE 001) Please open a support ticket".
@@ -225,6 +230,11 @@ _TABLE: list[Signature] = [
     Signature("fishaudio", 429, r"concurrency limit", "burst"),
     # Icypeas: its per-minute limit is a 429 "exceeded the max number of requests per minute", no Retry-After.
     Signature("icypeas", 429, r"max number of requests per minute", "burst"),
+    # AgentLine: an empty wallet is a 402 {"detail": {"error": "insufficient_balance", ...}}, a UK
+    # number it cannot pay for a 402 uk_wallet_insufficient. Every team sub-account spends the main
+    # account's wallet, so either one is the whole account.
+    Signature("agentline", 402, r"insufficient_balance", "balance", tripwire=True),
+    Signature("agentline", 402, r"uk_wallet_insufficient", "balance", tripwire=True),
     Signature("*", 402, r"", "balance"),
 ]
 

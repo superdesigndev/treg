@@ -3,14 +3,17 @@
 from __future__ import annotations
 
 import asyncio
+import contextvars
 import hashlib
 import json
 import logging
 import math
 import re
 import time
+import uuid
+from collections import deque
 from contextlib import asynccontextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta, timezone
 from typing import TYPE_CHECKING
 
@@ -23,9 +26,14 @@ from ... import archive
 from ...config import get_settings
 from ...domain.catalog import store as catalog_store
 from ...infra import kv
-from ...infra.db import is_db_busy, read_session_maker, session_maker
+from ...infra.object_store import ObjectStoreError, failure_reason
+from ...infra.db import (
+    background_session_maker, is_connection_lost, is_db_busy, is_recovery_conflict, read_session_maker, session_maker,
+)
 from ...domain.identity.access import Caller
 from ...models import AsyncTaskRecord, CallCharge, CallRecord, Hold, IdempotentCall, LedgerEntry
+from ...timeutil import utcnow_naive
+from .. import media
 from .types import IdempotencyFailed, IdempotentReplay
 
 if TYPE_CHECKING:
@@ -49,6 +57,19 @@ IN_FLIGHT_MARK_MS = 2 * IDEMPOTENCY_LEASE_RENEW_S * 1000
 _POOL_RETRY_PAUSE_S = 0.5  # the settle retry's pause (settle.py); one retry, fresh session
 
 _IDEM_MAX_KEY = 200
+
+# A large answer is kept in object storage, one object per claim: no other row can name it, so an
+# erasure deletes it without looking for other users. `<prefix>/<random>/<sha256 of the body>`.
+ANSWER_OBJECT_PREFIX = "retry-answers"
+_OBJECT_PUT_TIMEOUT_S = 5.0
+_OBJECT_READ_TIMEOUT_S = 5.0
+_OBJECT_READ_ATTEMPTS = 2
+_STORING_MAX_BYTES = 64 * 1024 * 1024  # answers waiting for their upload; past it they go to the row
+MAX_STORING_WRITES = 1   # `BACKGROUND_CONSUMERS` holds one slot for it
+_storing: set[asyncio.Task] = set()
+_storing_bytes = 0
+_storing_writes: asyncio.Semaphore | None = None
+_storing_writes_loop = None
 
 
 def _idempotency_key(raw_header: str | None) -> str:
@@ -265,11 +286,16 @@ async def _replay_idempotent(key: str, fingerprint: str, caller: Caller,
         # Still in flight. The first call is talking to the provider right now; telling the caller to
         # retry is honest and cheap, and it is what stops the second one duplicating the spend.
         raise _in_progress(key, row.call_ref)
-    # A trimmed row names its archive entry instead of carrying bytes. Not read here: this runs
+    # A trimmed row names its archive entry, and a large answer its object, instead of carrying
+    # bytes. Not read here: this runs
     # inside the request's session, and the read can go to object storage.
     trimmed = row.response_body is None and bool(row.archive_content_hash)
+    # A body wins over the object's name: a build that does not know the column erases by body alone.
+    object_name = row.response_object if row.response_body is None else None
     return IdempotentReplay(
         body=row.response_body or b"",
+        answer_copy=row.response_body is None and not trimmed and not object_name and 200 <= row.response_status < 300,
+        object_name=object_name,
         archive=(row.archive_key_hash or "", row.archive_content_hash or "") if trimmed else None,
         status_code=row.response_status,
         media_type=row.response_media_type or "application/json",
@@ -490,11 +516,49 @@ async def clear_in_flight(call_ref: str) -> None:
     await kv.store().clear_call_in_flight(call_ref)
 
 
+async def _read_answer_object(name: str) -> bytes | None:
+    """The bytes of one stored answer; None when the object is gone or is not the answer its name
+    hashes. Raises `ObjectStoreError` when the store did not say."""
+    store = media.store()
+    if store is None:
+        raise ObjectStoreError("store_unavailable")
+    for attempt in range(_OBJECT_READ_ATTEMPTS):
+        try:
+            async with asyncio.timeout(_OBJECT_READ_TIMEOUT_S):
+                body = await store.get_named(name)
+            break
+        except (ObjectStoreError, TimeoutError) as exc:
+            if attempt + 1 == _OBJECT_READ_ATTEMPTS:
+                raise ObjectStoreError(failure_reason(exc)) from None
+    if body is None or hashlib.sha256(body).hexdigest() != name.rpartition("/")[2]:
+        return None
+    return body
+
+
+async def _replay_from_object(replay: IdempotentReplay, key: str) -> IdempotentReplay:
+    try:
+        body = await _read_answer_object(replay.object_name)
+    except ObjectStoreError as exc:
+        # The answer is still there, so this is not the 410 below, which tells the caller to pay
+        # for the work again under a new key.
+        logging.getLogger("treg.idempotency").warning("stored answer unreadable: %s", exc.reason)
+        raise IdempotencyFailed(
+            "idempotency_response_unavailable", status_code=503, retry_after_s=_IN_PROGRESS_RETRY_S,
+            detail={"error": "idempotency_response_unavailable", "call_id": replay.call_ref,
+                    "message": (f"the call with Idempotency-Key {_idem_display(key)!r} completed, but its "
+                                "stored response cannot be read right now. Retry with the same key "
+                                "shortly to receive it without a second charge.")}) from None
+    return lost_replay(replay, key) if body is None else replace(replay, body=body, object_name=None)
+
+
 async def resolve_archived_replay(replay: IdempotentReplay, key: str) -> IdempotentReplay:
-    """A trimmed row's answer, read back from the archive (hash-checked there). Call it with NO
-    session held: `archive.answer_bytes` takes its own short session, then reads object storage.
-    When the bytes are gone the answer is the same 410 as an answer never kept; the key is not run
-    again, which would be a second charge. Never raises."""
+    """An answer its row does not carry, read back from its own object or from the archive (both
+    hash-checked). Call it with NO session held: `archive.answer_bytes` takes its own short
+    session, then reads object storage. When the bytes are gone the answer is the same 410 as an
+    answer never kept; the key is not run again, which would be a second charge. Raises only the
+    503 of an object the store could not serve just now."""
+    if replay.object_name is not None:
+        return await _replay_from_object(replay, key)
     if replay.archive is None:
         return replay
     try:
@@ -507,6 +571,21 @@ async def resolve_archived_replay(replay: IdempotentReplay, key: str) -> Idempot
         return IdempotentReplay(body=body, status_code=replay.status_code, media_type=replay.media_type,
                                 charged_micro=replay.charged_micro, call_ref=replay.call_ref,
                                 route_variant=replay.route_variant)
+    return lost_replay(replay, key)
+
+
+async def open_answer_replay(replay: IdempotentReplay, org_id: int):
+    """Open the paid bytes only after intake has closed the claim session."""
+    try:
+        row = await media.find_answer(replay.call_ref, org_id=org_id)
+        if row is not None and (chunks := await media.open_body(row)) is not None:
+            return row.size, chunks
+    except Exception as exc:  # noqa: BLE001 - unreadable copies replay as 410
+        logging.getLogger("treg.idempotency").warning("answer copy unreadable: %s", type(exc).__name__)
+    return None
+
+
+def lost_replay(replay: IdempotentReplay, key: str) -> IdempotentReplay:
     detail = {"error": "idempotency_response_lost", "call_id": replay.call_ref,
               "charged_micro": replay.charged_micro,
               "message": (f"the call with Idempotency-Key {_idem_display(key)!r} completed and was charged, "
@@ -602,7 +681,7 @@ def _not_retained_note(call_ref: str, charged_micro: int) -> tuple[bytes, int, s
 
 async def _store_idempotent(key: str, caller: Caller, *, status_code: int, body: bytes,
                             media_type: str, charged_micro: int, metered: bool,
-                            call_ref: str, terminal: bool = False,
+                            call_ref: str, terminal: bool = False, answer_copy: bool = False,
                             response_retention_forbidden: bool = False,
                             free_failure: bool = False, route_variant: str | None = None) -> None:
     """Remember a metered success or an explicitly terminal, partially charged routed failure.
@@ -620,6 +699,11 @@ async def _store_idempotent(key: str, caller: Caller, *, status_code: int, body:
     Anything else drops the claim, which frees the label immediately rather than making the caller
     wait out the window before they can try again.
 
+    A 2xx answer of `idempotency_object_min_bytes` or more goes to object storage and the row names it.
+    This does not wait for that upload: until the row is finished the claim stays pending, so a
+    retry meanwhile gets the 409 and never a second run. A process that dies first leaves a stale
+    claim, closed as any other (`_resolve_stale_claim`). When the upload fails the row carries the bytes.
+
     Never raises: the caller already has their answer, and a bookkeeping failure must not turn a
     served call into a 500. Its own session, because the request's may be mid-rollback. Fenced on
     `call_ref`: a claim another call took over is left alone.
@@ -629,25 +713,116 @@ async def _store_idempotent(key: str, caller: Caller, *, status_code: int, body:
     owned = (*_owned(caller.membership.id, key, call_ref), IdempotentCall.status == "pending")
     if keep and response_retention_forbidden:
         body, status_code, media_type = _not_retained_note(call_ref, charged_micro)
+    elif keep and answer_copy:
+        # NULL without an archive pointer names the full answer by call_ref. A genuine
+        # empty upstream response is stored as b""; spool evidence is never an answer.
+        body = None
     elif keep and len(body) > get_settings().archive_max_body_bytes:
         body, status_code, media_type = _too_large_note(key, call_ref, charged_micro, len(body))
 
-    async def _write() -> None:
-        async with session_maker() as db:
-            if not keep:
-                await db.execute(delete(IdempotentCall).where(*owned))
-            else:
-                await db.execute(update(IdempotentCall).where(*owned).values(
-                    status="done", response_status=status_code, response_body=body,
-                    response_media_type=media_type or "application/json",
-                    charged_micro=charged_micro, route_variant=route_variant))
-            await db.commit()
+    async def _finish(object_name: str | None = None, *, later: bool = False) -> bool:
+        """Whether a claim was there to finish; True when that is not known."""
+        async def _write() -> int:
+            # A write after the upload is background work: it must not take a request's connection.
+            async with (background_session_maker if later else session_maker)() as db:
+                if not keep:
+                    done = await db.execute(delete(IdempotentCall).where(*owned))
+                else:
+                    done = await db.execute(update(IdempotentCall).where(*owned).values(
+                        status="done", response_status=status_code,
+                        response_body=None if object_name else body, response_object=object_name,
+                        response_media_type=media_type or "application/json",
+                        charged_micro=charged_micro, route_variant=route_variant))
+                    if later and not done.rowcount:
+                        # Erased during the upload: the receipt still says what the call cost.
+                        await db.execute(update(IdempotentCall).where(
+                            *_owned(caller.membership.id, key, call_ref), IdempotentCall.response_status == 410,
+                            IdempotentCall.charged_micro == 0,
+                        ).values(charged_micro=charged_micro, route_variant=route_variant))
+                await db.commit()
+                return done.rowcount
 
+        try:
+            return bool(await _with_pool_retry(_write))
+        except Exception as exc:
+            logging.getLogger("treg.idempotency").error(
+                "could not record idempotency key %s: %s", key, exc, exc_info=True)
+            return True
+
+    # Only a 2xx: a receipt or a routed failure is a short text that the row can carry.
+    if keep and body and 200 <= status_code < 300 and _goes_to_object_storage(len(body)):
+        _start_storing(body, _finish)
+    else:
+        await _finish()
+
+
+def validate_configuration() -> None:
+    """Startup check, as `media.validate_configuration`."""
+    if get_settings().idempotency_object_min_bytes and media.store() is None:
+        raise RuntimeError("idempotency_object_min_bytes is set but the archive object store is not configured")
+
+
+def _goes_to_object_storage(size: int) -> bool:
+    least = get_settings().idempotency_object_min_bytes
+    return 0 < least <= size and _storing_bytes + size <= _STORING_MAX_BYTES and media.store() is not None
+
+
+def _start_storing(body: bytes, finish) -> None:
+    """Upload `body` off the request path, then `finish` with the object's name, or with None when the
+    upload failed. An empty context, so the task keeps no reference to the call's opened
+    credentials. `drain` waits for it at shutdown."""
+    global _storing_bytes
+    _storing_bytes += len(body)
+
+    async def run() -> None:
+        name = await _put_answer_object(body)
+        async with _storing_write_slot():
+            finished = await finish(name, later=True)
+        if name and not finished:
+            # The claim was erased or closed during the upload: nothing names this object. Deleted
+            # with the slot given back, so a slow delete holds up no other answer.
+            await media.delete_objects(deque([name]))
+
+    def done(task: asyncio.Task) -> None:
+        global _storing_bytes
+        _storing.discard(task)
+        _storing_bytes -= len(body)
+
+    context = contextvars.Context()
+    task = asyncio.get_running_loop().create_task(run(), context=context)
+    _storing.add(task)
+    task.add_done_callback(done, context=context)
+
+
+def _storing_write_slot() -> asyncio.Semaphore:
+    """Bound to the running loop, as `archive._get_sem`."""
+    global _storing_writes, _storing_writes_loop
+    loop = asyncio.get_running_loop()
+    if _storing_writes is None or _storing_writes_loop is not loop:
+        _storing_writes, _storing_writes_loop = asyncio.Semaphore(MAX_STORING_WRITES), loop
+    return _storing_writes
+
+
+async def _put_answer_object(body: bytes) -> str | None:
+    """The name of the new object holding `body`, or None when the store did not take it."""
+    name = f"{ANSWER_OBJECT_PREFIX}/{uuid.uuid4().hex}/{hashlib.sha256(body).hexdigest()}"
     try:
-        await _with_pool_retry(_write)
-    except Exception as exc:
-        logging.getLogger("treg.idempotency").error(
-            "could not record idempotency key %s: %s", key, exc, exc_info=True)
+        async with asyncio.timeout(_OBJECT_PUT_TIMEOUT_S):
+            await media.store().put_named(name, body)
+        return name
+    except Exception as exc:  # noqa: BLE001 - the row carries the answer instead
+        logging.getLogger("treg.idempotency").warning(
+            "answer upload failed, kept in the row: %s", failure_reason(exc))
+        return None
+
+
+async def drain() -> None:
+    """Wait for the answers still being stored."""
+    while _storing:
+        tasks = list(_storing)
+        await asyncio.gather(*tasks, return_exceptions=True)
+        # Not left to the done callback: a gather of finished tasks never yields to it.
+        _storing.difference_update(tasks)
 
 
 @dataclass(frozen=True)
@@ -672,7 +847,9 @@ async def prune_expired_idempotency(*, batch_size: int = 200, pause_s: float = 0
 
     Page IDs first, then filter the DELETE: filtering before LIMIT can walk the entire cold
     history to find one expired row. The primary-key cursor bounds each page without a migration.
-    Concurrent caller cleanup is harmless: the DELETE repeats the eligibility predicate.
+    Concurrent caller cleanup is harmless: the DELETE repeats the eligibility predicate and skips a
+    row someone else has locked. Such a row counts in `eligible`, not `deleted`; the next run takes
+    it if it is still there.
     Pending claims and responses valid at the start of the sweep cannot be removed.
 
     **Timeout resilience.** After a large first prune (or any mass delete), dead tuple bloat can
@@ -751,8 +928,10 @@ async def prune_expired_idempotency(*, batch_size: int = 200, pause_s: float = 0
         if ids and not dry_run:
             async with make_session() as db:
                 await bound_delete(db)
+                unlocked = select(IdempotentCall.id).where(
+                    *eligible_where, IdempotentCall.id.in_(ids)).with_for_update(skip_locked=True)
                 removed = (await db.execute(delete(IdempotentCall).where(
-                    *eligible_where, IdempotentCall.id.in_(ids),
+                    IdempotentCall.id.in_(unlocked),
                 ).returning(IdempotentCall.id))).all()
                 await db.commit()
                 deleted += len(removed)
@@ -822,6 +1001,11 @@ async def _rows_matching_archive(db: AsyncSession, wanted: dict[int, str], left,
     return same, set()
 
 
+# Seconds between tries of a page whose replica read was cancelled. Once one long query has used up
+# the replica's standby delay, every other query is cancelled at once until replay catches up.
+_CONFLICT_WAITS_S = (10, 30, 60)
+
+
 async def trim_archived_answers(*, batch_size: int = 200, pause_s: float = 0.25,
                                 max_batches: int = 10000, min_age_s: int = 600, dry_run: bool = False,
                                 after: int = 0, max_seconds: float | None = None, on_progress=None,
@@ -855,7 +1039,11 @@ async def trim_archived_answers(*, batch_size: int = 200, pause_s: float = 0.25,
     The two reads that find a row's archive answer (its `CallRecord` link and `archive.bytes_on_file`)
     go to `make_read_session`, the replica when one is configured: both are random reads over large
     tables, and both are checked again by the update itself (`archive.answer_on_file`, the row's
-    own state), so a replica behind the primary only leaves a row for a later pass.
+    own state), so a replica behind the primary only leaves a row for a later pass. A replica that
+    cancels one of them to keep replaying, or closes the connection between two, gets the page again,
+    still there and never on the primary, after each of `_CONFLICT_WAITS_S`, with no page session
+    open meanwhile. Cancelled once more, or with too little budget left to wait, the walk ends before
+    that page (`stopped="conflict"`); a connection still lost after every wait fails the run.
     """
     if not 1 <= batch_size <= 1000 or not 1 <= max_batches <= 10000:
         raise ValueError("batch_size must be 1..1000 and max_batches must be 1..10000")
@@ -900,8 +1088,12 @@ async def trim_archived_answers(*, batch_size: int = 200, pause_s: float = 0.25,
     examined = trimmed = freed = batches = 0
     complete = False
     stopped = "max_batches"
+    conflicts = wait_s = 0
     while batches < max_batches:
-        if batches and left() <= 0:
+        if wait_s:
+            await asyncio.sleep(wait_s)   # here, so the page's own session is closed
+            wait_s = 0
+        if (batches or conflicts) and left() <= 0:
             stopped = "budget"
             break
         out_of_time = False
@@ -925,20 +1117,42 @@ async def trim_archived_answers(*, batch_size: int = 200, pause_s: float = 0.25,
             rows = [r for r in page if r.status == "done" and r.has_body and r.call_ref
                     and r.archive_content_hash is None and 200 <= (r.response_status or 0) < 300
                     and r.created_at < settled_before and r.expires_at >= cutoff]
-            examined += len(rows)
             wanted = {}
             if rows:
-                async with reading(db) as rdb:
-                    links = {(c.org_id, c.call_ref): (c.archive_key_hash, c.archive_content_hash)
-                             for c in (await rdb.execute(select(
-                                 CallRecord.org_id, CallRecord.call_ref, CallRecord.archive_key_hash,
-                                 CallRecord.archive_content_hash,
-                             ).where(CallRecord.call_ref.in_({r.call_ref for r in rows}),
-                                     CallRecord.archive_content_hash.is_not(None)))).all()}
-                    wanted = {r.id: links[(r.org_id, r.call_ref)] for r in rows
-                              if (r.org_id, r.call_ref) in links}
-                    on_file = await archive.bytes_on_file(rdb, set(wanted.values()))
+                try:
+                    async with reading(db) as rdb:
+                        links = {(c.org_id, c.call_ref): (c.archive_key_hash, c.archive_content_hash)
+                                 for c in (await rdb.execute(select(
+                                     CallRecord.org_id, CallRecord.call_ref, CallRecord.archive_key_hash,
+                                     CallRecord.archive_content_hash,
+                                 ).where(CallRecord.call_ref.in_({r.call_ref for r in rows}),
+                                         CallRecord.archive_content_hash.is_not(None),
+                                         CallRecord.request_text.is_(None)))).all()}
+                        wanted = {r.id: links[(r.org_id, r.call_ref)] for r in rows
+                                  if (r.org_id, r.call_ref) in links}
+                        on_file = await archive.bytes_on_file(rdb, set(wanted.values()))
+                except Exception as exc:
+                    # A replica cancels the statement in its way, or closes a session between two.
+                    lost = make_read_session is not make_session and is_connection_lost(exc)
+                    if not lost and not is_recovery_conflict(exc):
+                        raise
+                    # Nothing on this page was written. Leave the saved place as it is, and never retry
+                    # the read on the primary: that is the load the replica is there to take.
+                    if conflicts < len(_CONFLICT_WAITS_S) and left() > _CONFLICT_WAITS_S[conflicts]:
+                        wait_s = _CONFLICT_WAITS_S[conflicts]
+                        conflicts += 1
+                        log.info("idempotency trim: the replica %s, trying again in %ds: cursor=%d",
+                                 "closed the connection" if lost else "cancelled a read", wait_s, cursor)
+                        continue
+                    if lost and conflicts >= len(_CONFLICT_WAITS_S):
+                        raise       # still gone after every wait: a replica that is down, not busy
+                    log.warning("idempotency trim: the replica %s, stopping: cursor=%d",
+                                "closed the connection" if lost else "cancelled a read", cursor)
+                    stopped = "conflict"
+                    break
                 wanted = {i: pair for i, pair in wanted.items() if pair in on_file}
+            conflicts = 0
+            examined += len(rows)
             if wanted:
                 same, unread = await _rows_matching_archive(
                     db, {i: pair[1] for i, pair in wanted.items()}, left)
@@ -962,10 +1176,13 @@ async def trim_archived_answers(*, batch_size: int = 200, pause_s: float = 0.25,
                         trimmed, freed = trimmed + 1, freed + size
                         continue
                     key_hash, body_hash = wanted[row_id]
+                    # The 2xx is checked again: an erasure since the page was read left a 410 body
+                    # here, and replacing it with the archive pointer would replay the erased answer.
                     done = (await db.execute(update(IdempotentCall).where(
                         IdempotentCall.id == row_id, IdempotentCall.status == "done",
+                        IdempotentCall.response_status >= 200, IdempotentCall.response_status < 300,
                         IdempotentCall.response_body.is_not(None), IdempotentCall.archive_content_hash.is_(None),
-                        archive.answer_on_file(key_hash, body_hash),
+                        archive.answer_on_file(on_file[key_hash, body_hash], key_hash, body_hash),
                     ).values(response_body=None, archive_key_hash=key_hash, archive_content_hash=body_hash)
                     .execution_options(synchronize_session=False))).rowcount
                     trimmed, freed = trimmed + done, freed + (size if done else 0)
@@ -1002,19 +1219,37 @@ ERASED_REPLAY_DETAIL = {
 }
 
 
-async def erase_replays(db: AsyncSession, org_id: int, call_refs: list[str]) -> int:
-    """An erasure request (application/call_data_erasure.py), in `db` (no commit) -> rows changed.
+async def replaying_from(db: AsyncSession, org_id: int, key_hashes: list[str],
+                         besides: list[str]) -> list[str]:
+    """The team's calls, other than `besides`, whose retry answer is only in the archive under one
+    of `key_hashes` (the trim dropped their own copy) -> call refs. Deleting the key loses it."""
+    if not key_hashes:
+        return []
+    refs = (await db.execute(select(IdempotentCall.call_ref).where(
+        IdempotentCall.archive_key_hash.in_(key_hashes), IdempotentCall.archive_content_hash.is_not(None),
+        IdempotentCall.org_id == org_id, IdempotentCall.status == "done",
+        IdempotentCall.expires_at > utcnow_naive()))).scalars().all()
+    return sorted(set(refs) - set(besides))
 
-    A finished claim of the team's on one of `call_refs` keeps its money and its key, but its
+
+async def erase_replays(db: AsyncSession, org_id: int, call_refs: list[str]) -> tuple[int, deque[str]]:
+    """An erasure request (application/call_data_erasure.py), in `db` (no commit) -> rows changed,
+    and the answers' objects for the caller to delete once it has committed.
+
+    A claim of the team's on one of `call_refs` keeps its money and its key, but its
     stored answer and archive pointer go and a retry gets a 410 saying so, the shape an abandoned
     claim gets: never an empty success, and never the archived answer the erasure removed."""
     if not call_refs:
-        return 0
+        return 0, deque()
     body = json.dumps({"detail": ERASED_REPLAY_DETAIL}, separators=(",", ":")).encode()
-    result = await db.execute(update(IdempotentCall).where(
-        IdempotentCall.org_id == org_id, IdempotentCall.call_ref.in_(call_refs),
-        IdempotentCall.status == "done",
-    ).values(response_status=410, response_body=body, response_media_type="application/json",
-             archive_key_hash=None, archive_content_hash=None
+    named = (IdempotentCall.org_id == org_id, IdempotentCall.call_ref.in_(call_refs))
+    # Every claim is locked, not only those with an object: one still being stored gets its name
+    # between this read and the update otherwise. A pending one is closed here, so its answer, when
+    # the upload ends, finds no claim to finish and deletes its object.
+    objects = deque(name for name in (await db.execute(
+        select(IdempotentCall.response_object).where(*named).with_for_update())).scalars() if name)
+    result = await db.execute(update(IdempotentCall).where(*named).values(
+        status="done", response_status=410, response_body=body, response_media_type="application/json",
+        archive_key_hash=None, archive_content_hash=None, response_object=None
     ).execution_options(synchronize_session=False))
-    return int(result.rowcount or 0)
+    return int(result.rowcount or 0), objects

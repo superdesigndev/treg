@@ -22,15 +22,32 @@ r = treg.call("google-search-console.sites")
 print(r.data, r.call_id, r.cost_micro)
 ```
 
+`treg.catalog.pricing()` returns the public USD rate card. Each group lists its direct
+endpoints and, when available, a routed ID. Multiply `price.usd` by billable
+units for `fixed` rates. For `estimated` rates, the provider reports the final charge.
+Other values of `price.kind` describe ranges, usage limits and own-key access.
+
 For a call that starts a slow job, `cost_micro` is the amount treg reserved, not the final charge. When the job
 is done, read `charged_micro` from `treg.calls.get(call_id)`.
 
 `treg.catalog.get(f"{endpoint_id}:free")` returns the base endpoint's details. Check
-`endpoint.daily_free` for the offer before calling. The plain ID can incur the listed price.
+`endpoint.daily_free` for the offer before calling. If `unavailable_until` is present, wait until
+that UTC time even when `left` is positive. A paused `:free` lookup has no call template.
+The plain ID can incur the listed price.
+
+Use `treg.calls.result(call_id)` to recover an answer without calling the provider again.
+A large or binary answer may return `stored: true` with a temporary `download_url`, `content_type`,
+`size_bytes` and `expires_at`. Anyone with the URL can read the file until it expires or is erased.
+Keep the URL private and download it without sending your API token.
+
+For a completed routed call, pass the parent's ID. When `stored` is true, `response.body_text`
+holds the raw provider answer and `served_call_ref` names the child in `children` that supplied it.
+When `stored` is false, check `note`. A routed 202 stays a receipt after the task finishes.
 
 ## Managed Auth: your end users' accounts
 
-**1. Once:** ask treg to turn this on for your team. Then a team admin opens
+**1. Once:** Managed Auth is on for every team, for Google Search Console, Analytics, Tag Manager
+and Business Profile (ask dev@treg.to for another platform). A team admin opens
 **Team > Managed Auth** on the dashboard and sets the platforms, the limits for each end user, and the
 domains treg may send end users back to.
 
@@ -96,8 +113,13 @@ async with AsyncTreg() as treg:
 ## Errors
 
 Any non-2xx answer raises `TregError` with `status`, `code` (treg's error kind, for example
-`end_user_not_connected` or `route_max_cost`; `None` for the provider's own error), `body` and
-`call_id`.
+`end_user_not_connected` or `route_max_cost`; `None` for the provider's own error), `body`,
+`headers` and `call_id`.
+
+On a `:free` refusal (`sponsored_refused` 429 or `sponsored_over_cap` 400), inspect
+`err.body["detail"].get("limit_scope")` and `err.headers.get("retry-after")`: `"concurrency"` means
+wait `Retry-After` seconds and send free calls serially, while `"endpoint"` or `"team"` (and
+`sponsored_over_cap`) carry `err.body["detail"]["paid_retry"]` for a paid retry without `:free`.
 
 ## Call options
 

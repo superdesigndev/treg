@@ -16,6 +16,8 @@ export TREG_RESEND_API_KEY=
 export TREG_POSTHOG_KEY=
 export TREG_INTERCOM_APP_ID=
 export TREG_PLATFORM_PROVIDERS=
+# Nothing listens here: the team setting shows, the list stays empty.
+export TREG_PUBLIC_SKILLS_URL=http://127.0.0.1:9/skills/index.json
 # Every browser sign-in comes from this one address; per-email windows still apply.
 export TREG_RATE_LIMIT_EXEMPT_IPS=127.0.0.1
 export PORT="$TREG_E2E_PORT"

@@ -19,7 +19,7 @@ async def test_skill_md_served_and_templated(clients):
     assert "{BASE}" not in body                                        # fully templated
     # A marketplace build swaps the parts marked `<!--store:NAME-->`; the served page keeps them.
     assert "<!--store:" not in body and "<!--/store:" not in body
-    assert "Call at the listed price without asking" in body
+    assert "call at the listed price and report what it cost" in " ".join(body.split())
     assert "Pending -> `task_status`. Lost, truncated or omitted -> `call_result`." in body
 
 
@@ -32,7 +32,51 @@ async def test_skill_md_explains_priced_mcp_templates_and_budget(clients):
                    "`usd_range` shows a price span", "before any call over $0.01 or a batch loop",
                    "Choose tools independently of `daily_free`"):
         assert phrase.lower() in body.lower()
-    assert "agree on the expected total" in body
+    assert "agree on the total once" in body
+    assert "Even under $0.01, ask before switching from `:free` to paid unless the user already allowed paid calls" in body
+    assert "`:free` has a lower concurrency limit" in body
+    assert "short `Retry-After`, wait that long, then send one call at a time" in body
+
+
+@pytest.mark.parametrize("path", ["/llms.txt", "/skill.md", "/routing.md"])
+async def test_the_documents_say_which_route_a_bare_id_runs_and_how_to_pick_the_other(clients, monkeypatch, path):
+    """An agent that calls from a document alone sees no search row or catalog entry to tell it."""
+    from treg import call_variant
+    from treg.routers import web
+    monkeypatch.setattr(web, "routed_discovery_on", lambda: True)
+    body = " ".join((await clients.get(path)).text.split())
+    default = call_variant.NAMES[call_variant.DEFAULT_ROUTE].split()[-1]
+    assert re.search(rf"(bare id|id alone|with no suffix) runs (Treg Router )?{default}\b", body), path
+    for other in call_variant.offered_routes():
+        assert f":{other}`" in body, (path, other)
+
+
+@pytest.mark.parametrize("path", ["/llms.txt", "/skill.md"])
+async def test_setup_ends_with_one_capped_call_the_catalog_can_serve(clients, monkeypatch, path):
+    """The agent makes the setup call before it reports, so its example must stay under the stated cap."""
+    from treg.routers import web
+    monkeypatch.setattr(web, "routed_discovery_on", lambda: True)
+    body = " ".join((await clients.get(path)).text.split())
+    example = re.search(r"treg call (\S+) -H 'X-Treg-Route-Max-Cost: ([\d.]+)' --data '(\{.*?\})'", body)
+    assert example, f"{path} shows no setup call"
+    endpoint = (await clients.get(f"/catalog/endpoints/{example[1]}")).json()["endpoint"]
+    assert set(json.loads(example[3])) <= set(endpoint["input"]["body"])
+    assert 0 < endpoint["cost"]["usd"] < float(example[2]) <= 0.01
+    assert "offer to run one" not in body, f"{path} also tells the agent to stop before the call"
+    assert "asked only for the install" in body, f"{path} spends on a human who wanted the install alone"
+    if path == "/skill.md":  # it loads in every session, long after setup
+        assert "Only right after setting treg up" in body
+    monkeypatch.setattr(web, "routed_discovery_on", lambda: False)
+    assert example[1] not in (await clients.get(path)).text
+
+
+def test_no_guide_shows_the_verify_header_on_a_bare_email_find():
+    """The bare id runs Pro, which checks an email find itself: the header adds nothing there."""
+    repo = Path(__file__).resolve().parent.parent
+    guides = [repo / "USAGE.md", *(repo / "src/treg/web").rglob("*.md"), *(repo / "plugins").rglob("*.md")]
+    shown = [(str(g.relative_to(repo)), m[0]) for g in guides for m in re.finditer(
+        r"treg call treg\.people\.email\.find(?:\.personal)? (?:[^\n]*\\\n)*[^\n]*", g.read_text(encoding="utf-8"))]
+    assert shown and not [x for x in shown if "Route-Verify" in x[1]]
 
 
 async def test_well_known_skills_index_advertises_the_skill(clients):
@@ -92,22 +136,6 @@ async def test_doomscroll_skill_carries_a_working_merge_script(clients, tmp_path
     assert run.returncode == 0 and run.stdout.strip() == "ok", run.stderr
 
 
-async def test_web_access_landing_page_installs_the_skill(clients):
-    """The /web-access launch page is served with its placeholders filled and points at the skill it sells."""
-    r = await clients.get("/web-access")
-    assert r.status_code == 200 and "{BASE}" not in r.text
-    assert "npx skills add superdesigndev/treg --skill web-access" in r.text
-    assert "/web-arena/api/leaderboard" in r.text
-
-
-async def test_doomscroll_landing_page_installs_the_skill(clients):
-    """The /doomscroll page is served with its placeholders filled and points at the skill it sells."""
-    r = await clients.get("/doomscroll")
-    assert r.status_code == 200 and "{BASE}" not in r.text and "{ENDPOINTS}" not in r.text
-    assert "npx skills add superdesigndev/treg --skill doomscroll" in r.text
-    assert "/app?ref=doomscroll" in r.text and 'rel="canonical" href="https://treg.to/doomscroll"' in r.text
-
-
 async def test_opt_in_skills_are_served_but_not_indexed(clients):
     """Served by URL with their placeholders filled (a page's prompt points agents at them), but kept
     out of the index so install.sh never installs them unasked: several spend real money per run."""
@@ -118,6 +146,25 @@ async def test_opt_in_skills_are_served_but_not_indexed(clients):
         assert yaml.safe_load(r.text.split("---\n", 2)[1])["name"] == name
         assert "{BASE}" not in r.text, name
         assert name not in indexed
+
+
+def test_video_workflow_copies_match_the_catalog_credit_policy():
+    from treg.domain.catalog import store
+
+    root = Path(__file__).resolve().parents[1]
+    skill = Path("skills/ai-ugc-video/SKILL.md")
+    source = (root / "src/treg/web" / skill).read_text()
+    assert source == (root / skill).read_text() == (root / "plugins/workflows/ai-ugc-video" / skill).read_text()
+    if not store.load().platforms["video-gen"].get("purchased_credit_only"):
+        assert "refused on free treg credit" not in source
+
+
+async def test_the_cli_carries_every_indexed_skill(clients):
+    """The binary installs the skills built into it, so a skill added to the index alone would never
+    reach the people who install with the CLI."""
+    indexed = [s["name"] for s in (await clients.get("/.well-known/skills/index.json")).json()["skills"]]
+    carried = Path(__file__).resolve().parents[1] / "cli" / "internal" / "skills" / "files"
+    assert sorted(indexed) == sorted(p.name for p in carried.iterdir())
 
 
 async def test_jev_memory_skill_points_at_the_mod_in_the_repo(clients):
@@ -148,14 +195,6 @@ def test_served_skills_name_only_endpoints_that_exist():
     assert {name: sorted(n - ids) for name, n in named.items() if n - ids} == {}
 
 
-async def test_recruit_landing_page_installs_the_skill(clients):
-    """The /recruit launch page is served with its placeholders filled and points at the skill it sells."""
-    r = await clients.get("/recruit")
-    assert r.status_code == 200 and "{BASE}" not in r.text
-    assert "npx skills add superdesigndev/treg --skill recruit" in r.text
-    assert "/skills/recruit/SKILL.md" in r.text
-
-
 async def test_review_analysis_skill_carries_a_working_helper_script(clients, tmp_path):
     """Every install channel ships SKILL.md alone, so review_analysis.py travels inside it and runs."""
     import subprocess
@@ -166,15 +205,6 @@ async def test_review_analysis_skill_carries_a_working_helper_script(clients, tm
     script.write_text(r.text.split("```python\n", 1)[1].split("\n```", 1)[0])
     run = subprocess.run([sys.executable, "-I", str(script), "--selftest"], capture_output=True, text=True)
     assert run.returncode == 0 and run.stdout.strip() == "ok", run.stderr
-
-
-async def test_reviews_landing_page_installs_the_skill(clients):
-    """The /reviews launch page is served with its placeholders filled and points at review-analysis."""
-    r = await clients.get("/reviews")
-    assert r.status_code == 200 and "{BASE}" not in r.text
-    assert "npx skills add superdesigndev/treg --skill review-analysis" in r.text
-    assert "/app?ref=reviews" in r.text
-    assert 'rel="canonical" href="https://treg.to/reviews"' in r.text
 
 
 REPO = Path(__file__).resolve().parents[1]
@@ -200,3 +230,9 @@ def test_skill_md_carries_every_branch_and_points_to_the_rest():
         "Move what only some readers need (one feature's options, a builder's setup) into a served "
         "document and leave a pointer that says when to read it."
     )
+
+
+async def test_setup_asks_with_the_clients_question_tool(clients):
+    body = " ".join((await clients.get("/llms.txt")).text.split())
+    assert "(`AskUserQuestion` in Claude Code), you must use it, not plain text" in body
+    assert "together in one call" in body

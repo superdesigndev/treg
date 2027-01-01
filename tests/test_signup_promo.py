@@ -4,7 +4,7 @@ import asyncio
 import pytest
 from sqlmodel import select
 
-from conftest import unproven_member, verified_identity
+from conftest import unproven_member, verified_identity, verified_session
 from treg.config import get_settings
 from treg.domain import money
 from treg.infra.db import session_maker
@@ -14,7 +14,8 @@ from treg.models import CreditBlock, Hold, LedgerEntry, Org, SignupPromoClaim, U
 
 
 async def _team(client, token, name):
-    r = await client.post('/orgs', json={'name': name}, headers={'X-Treg-Token': token})
+    headers = token if isinstance(token, dict) else {'X-Treg-Token': token}
+    r = await client.post('/orgs', json={'name': name}, headers=headers)
     assert r.status_code == 200, r.text
     return r.json()
 
@@ -37,7 +38,7 @@ async def test_an_unproven_identity_cannot_mint_credit(clients):
         teams.append(await _team(clients, created['token'], f'unverified-{index}'))
     assert await _funding([t['org_id'] for t in teams]) == (0, [])
     # An invite-code token never becomes proof. A real inbox proof funds ONE team, once.
-    token = await verified_identity(clients, 'unverified@example.org')
+    token = await verified_session(clients, 'unverified@example.org')
     teams.append(await _team(clients, token, 'after-proof'))
     teams.append(await _team(clients, created['token'], 'old-token-after-proof'))
     await verified_identity(clients, 'unverified@example.org')
@@ -51,7 +52,7 @@ async def test_verifying_after_making_a_team_funds_that_team(clients):
     member = await unproven_member(clients, 'later@example.org')
     registered = await _team(clients, member['token'], 'later-first')
     assert await _funding([registered['org_id']]) == (0, [])
-    token = await verified_identity(clients, 'later@example.org')
+    token = await verified_session(clients, 'later@example.org')
     balance, entries = await _funding([registered['org_id']])
     assert balance == get_settings().promo_grant_micro
     assert [e.meta['source'] for e in entries] == ['signup']
@@ -91,7 +92,7 @@ async def test_verifying_with_no_team_keeps_the_claim_for_the_first_team(clients
 
 @pytest.mark.parametrize('concurrent', [False, True])
 async def test_verified_user_gets_one_grant_across_teams(clients, concurrent):
-    token = await verified_identity(clients, 'verified@example.org')
+    token = await verified_session(clients, 'verified@example.org')
     if concurrent:
         teams = await asyncio.gather(*(_team(clients, token, f'racing-{i}') for i in range(8)))
     else:
@@ -121,13 +122,13 @@ async def test_legacy_user_remains_ineligible_after_verification(clients):
     async with session_maker() as db:
         db.add(User(email='legacy@example.org', signup_promo_available=False))
         await db.commit()
-    token = await verified_identity(clients, 'legacy@example.org')
+    token = await verified_session(clients, 'legacy@example.org')
     teams = [await _team(clients, token, f'legacy-{i}') for i in range(2)]
     assert await _funding([t['org_id'] for t in teams]) == (0, [])
 
 
 async def test_failed_grant_rolls_back_claim_and_money(clients, monkeypatch):
-    token = await verified_identity(clients, 'failure@example.org')
+    token = await verified_session(clients, 'failure@example.org')
     original = money.grant
 
     async def fail_after_staging(*args, **kwargs):
@@ -149,7 +150,7 @@ async def test_failed_grant_rolls_back_claim_and_money(clients, monkeypatch):
 
 
 async def test_disabled_promo_does_not_consume_new_user_claim(clients, monkeypatch):
-    token = await verified_identity(clients, 'disabled@example.org')
+    token = await verified_session(clients, 'disabled@example.org')
     with monkeypatch.context() as patch:
         patch.setattr(get_settings(), 'promo_grant_micro', 0)
         first = await _team(clients, token, 'disabled-grant')

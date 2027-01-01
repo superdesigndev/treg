@@ -353,8 +353,9 @@ Past a limit the call is refused with `429` (`end_user_call_cap_reached`, `end_u
 dollar limit can refuse a call a little before the limit is used up. The same settings hold `end_user_providers`, the platforms
 end users may connect, and `connect_return_hosts`, the domains a connect link may send them back to.
 
-**Where it works.** treg turns Managed Auth on per team (`end_users_disabled` means it is off) and per
-platform (`end_user_provider_off`); ask dev@treg.to. It works on catalog tools, not on the team's own.
+**Where it works.** Every team has Managed Auth on for treg's Google platforms that serve end users
+(Search Console, Analytics, Tag Manager, Business Profile). treg can turn it off per team (`end_users_disabled`) and per
+platform (`end_user_provider_off`); for another platform, ask dev@treg.to. It works on catalog tools, not on the team's own.
 Over MCP, `X-Treg-End-User` is set on the MCP connection itself, not passed in a tool call, and
 `call_result` then lists only that end user's calls of the last 7 days. `GET {BASE}/end-users?q=acme&provider=instagram`
 finds end users (`attention=true`: a connection is broken or about to expire), and `DELETE
@@ -373,7 +374,7 @@ connect request names an end user on the dashboard; a `return_url` host must fir
 - [ ] `unattributed_micro` is zero — or you know which call site isn't tagging.
 - [ ] Team-level `402`/`429` bodies are handled by you, never forwarded to a user.
 - [ ] Auto top-up is on, or you monitor `GET /orgs/<id>/balance` — a flat balance fails every call.
-- [ ] Retries send `Idempotency-Key`; a replay returns the stored answer and charges nothing.
+- [ ] Your HTTP timeout is above 3 minutes (treg waits up to 180s for an upstream provider, and an early client disconnect does not cancel billing) and every paid call sends `Idempotency-Key` from the first attempt — repeat with the same key on disconnect or `409` (after `Retry-After`) so a replay returns the stored answer and charges nothing.
 
 **A provider's own error is relayed to you verbatim**, so a `4xx`/`5xx` may be theirs, not treg's.
 treg stamps **`X-Treg-Error: 1`** on its own refusals — branch on that header, not on the status code.

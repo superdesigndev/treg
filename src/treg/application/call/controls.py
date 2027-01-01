@@ -19,6 +19,8 @@ Not team-level controls, so not in the table:
 - The people opt-out (suppression), with its answer check and its pause after paid refusals: it is
   about the people a request or an answer names, on every team.
 - The caller's own cost ceiling (`X-Treg-Max-Cost`): the caller's choice for one call.
+- The public skills opt-out (`Org.public_skills_disabled`): it decides what a search names and what
+  `get` reads, never a call.
 """
 from __future__ import annotations
 
@@ -148,7 +150,7 @@ TABLE: dict[Control, dict[Entry, Rule]] = {
         http=(E, _EVERY_CALL),
         mcp=(E, _EVERY_CALL),
         sponsored=(E, "the member may not use a tool they may not use, whoever pays"),
-        routed_child=(E, "the member's access is to the vendor tool the candidate calls"),
+        routed_child=(E, "catalog access may come from the route. Own tools still require their name and project"),
         own_key_fallback=(E, _EVERY_CALL),
         hub_step=(E, "a hub tool reaches only the tools its caller may use"),
         arena_leg=(E, _EVERY_CALL),

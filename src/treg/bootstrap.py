@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import asyncio
+import gc
 import json
 import logging
 import re
+import sys
 import time
-from collections.abc import Sequence
-from contextlib import asynccontextmanager, nullcontext
+from collections.abc import Iterator, Sequence
+from contextlib import asynccontextmanager, contextmanager, nullcontext
 from copy import copy
 from pathlib import Path
 from typing import Literal
@@ -24,7 +26,9 @@ from starlette.routing import BaseRoute, Mount
 
 from . import adsconv, analytics, archive, audit, call_events
 from .application.call import route as routed_call
-from .application import arena, find_index, images, media
+from .application import arena, call_object_writer, find_index, images, media
+from .application.call import idempotency
+from .application.old_calls import OldCallsUnavailable
 from . import bootstrap_handlers, page_media, policy
 from .bootstrap_http import (
     _BodyDecodeMiddleware,
@@ -35,18 +39,20 @@ from .bootstrap_http import (
     _SecurityHeadersMiddleware,
 )
 from .config import TREG_USER_AGENT, get_settings
-from .infra import kv, money_timing, org_traffic, turnstile
+from .infra import kv, money_timing, org_traffic, process_memory, request_cpu, turnstile
 from .infra.upstream import ssrf
 from .infra.loop_stall import start_loop_stall_watch, stop_loop_stall_watch
 from .infra.money_trace_runner import start_money_trace, stop_money_trace
+from .infra.structured_logging import apply_access_log
 from .infra.db import (DB_BUSY_ERRORS, DB_BUSY_WRAPPERS, ReportBusy, background_session_maker,
-                       log_connection_budget, verify_db)
+                       announce_process, log_connection_budget, verify_db)
 from .infra.catalog_observations import (
     CachedEndpointObservationReader,
     PostgresEndpointObservationReader,
 )
 from .routers import call as call_routes
 from .routers import sponsored_forward
+from .routers.signup_cookies import AffiliateClickMiddleware
 from .routers import view as view_routes
 
 
@@ -86,9 +92,12 @@ _CONTROL_ROUTE_KEYS: frozenset[RouteKey] = frozenset({
     ('/arena/runs/{run_id}/attempts/{attempt_id}/start', ('POST',), 'arena_manual_start'),
     ('/meta', ('GET',), 'meta'),
     ('/providers.json', ('GET',), 'providers_catalog'),
+    ('/catalog/pricing', ('GET',), 'catalog_pricing'),
     ('/catalog/platforms', ('GET',), 'catalog_platforms'),
     ('/catalog/platforms/{slug}', ('GET',), 'catalog_platform'),
     ('/catalog/search', ('GET',), 'catalog_search'),
+    ('/catalog/daily-free', ('GET',), 'catalog_daily_free'),
+    ('/catalog/skills', ('GET',), 'catalog_skills'),
     ('/catalog/find', ('GET',), 'catalog_find'),
     ('/catalog/providers/{service}', ('GET',), 'catalog_provider'),
     ('/catalog/endpoints/{endpoint_id}', ('GET',), 'catalog_endpoint'),
@@ -115,6 +124,7 @@ _CONTROL_ROUTE_KEYS: frozenset[RouteKey] = frozenset({
     ('/tools/{service}', ('GET',), 'tools_provider'),
     ('/pricing', ('GET',), 'pricing_page'),
     ('/sitetrack.js', ('GET',), 'sitetrack_js'),
+    ('/visit', ('GET',), 'visit'),
     ('/docs', ('GET',), 'docs_page'),
     ('/tool-requests', ('POST',), 'create_tool_request'),
     ('/feedback', ('POST',), 'submit_feedback'),
@@ -145,6 +155,8 @@ _CONTROL_ROUTE_KEYS: frozenset[RouteKey] = frozenset({
     ('/auth/github/callback', ('GET',), 'auth_github_callback'),
     ('/auth/google', ('GET',), 'auth_google'),
     ('/auth/google/callback', ('GET',), 'auth_google_callback'),
+    ('/auth/google/one-tap/start', ('POST',), 'auth_google_one_tap_start'),
+    ('/auth/google/one-tap/callback', ('POST',), 'auth_google_one_tap_callback'),
     ('/auth/social/check', ('GET',), 'auth_social_check_page'),
     ('/auth/social/check', ('POST',), 'auth_social_check'),
     ('/auth/cli/start', ('POST',), 'auth_cli_start'),
@@ -153,6 +165,8 @@ _CONTROL_ROUTE_KEYS: frozenset[RouteKey] = frozenset({
     ('/auth/github/device/poll', ('POST',), 'auth_github_device_poll'),
     ('/auth/cli/orgs', ('GET',), 'auth_cli_orgs'),
     ('/auth/cli/approve', ('POST',), 'auth_cli_approve'),
+    ('/auth/setup-code', ('POST',), 'auth_setup_code'),
+    ('/auth/setup-code/exchange', ('POST',), 'auth_setup_code_exchange'),
     ('/login', ('GET',), 'login_page'),
     ('/auth/me', ('GET',), 'auth_me'),
     ('/auth/sso/callback', ('GET',), 'sso_callback'),
@@ -223,26 +237,28 @@ _CONTROL_ROUTE_KEYS: frozenset[RouteKey] = frozenset({
     ('/captcha.js', ('GET',), 'captcha_js'),
     ('/agent-setup.js', ('GET',), 'agent_setup_js'),
     ('/gtag.js', ('GET',), 'gtag_js'),
-    ('/resources', ('GET',), 'resources_page'),
-    ('/blog', ('GET',), 'blog_index'),
-    ('/blog/jobspipe-and-treg', ('GET',), 'blog_jobspipe_and_treg'),
-    ('/blog/job-hunt-agent', ('GET',), 'blog_job_hunt_agent'),
-    ('/blog/people-search-bench', ('GET',), 'blog_people_search_bench'),
-    ('/blog/security-incident-2026-10-23', ('GET',), 'blog_security_incident_2026_10_23'),
-    ('/blog/work-email-finding-bench', ('GET',), 'blog_work_email_finding_bench'),
-    ('/grokbot', ('GET',), 'grokbot_page'),
-    ('/fable', ('GET',), 'fable_page'),
+    ('/resources', ('GET',), 'moved_page'),
+    ('/blog', ('GET',), 'moved_page'),
+    ('/blog/claude-code-vs-clay', ('GET',), 'moved_page'),
+    ('/blog/jobspipe-and-treg', ('GET',), 'moved_page'),
+    ('/blog/job-hunt-agent', ('GET',), 'moved_page'),
+    ('/blog/people-search-bench', ('GET',), 'moved_page'),
+    ('/blog/security-incident-2026-10-23', ('GET',), 'moved_page'),
+    ('/blog/work-email-finding-bench', ('GET',), 'moved_page'),
+    ('/last30days', ('GET',), 'moved_page'),
+    ('/grokbot', ('GET',), 'moved_page'),
+    ('/fable', ('GET',), 'moved_page'),
     ('/astra', ('GET',), 'astra_page'),
-    ('/gpt6', ('GET',), 'gpt6_page'),
-    ('/ugc', ('GET',), 'ugc_page'),
-    ('/aigc', ('GET',), 'aigc_page'),
-    ('/aeo', ('GET',), 'aeo_page'),
-    ('/rea-growth', ('GET',), 'rea_growth_page'),
-    ('/rea-growth.md', ('GET',), 'rea_growth_md'),
-    ('/rea-marketing', ('GET',), 'rea_marketing_page'),
-    ('/rea-seo', ('GET',), 'rea_seo_page'),
+    ('/gpt6', ('GET',), 'moved_page'),
+    ('/ugc', ('GET',), 'moved_page'),
+    ('/aigc', ('GET',), 'moved_page'),
+    ('/aeo', ('GET',), 'moved_page'),
+    ('/rea-growth', ('GET',), 'moved_page'),
+    ('/rea-growth.md', ('GET',), 'moved_page'),
+    ('/rea-marketing', ('GET',), 'moved_page'),
+    ('/rea-seo', ('GET',), 'moved_page'),
     ('/social-search', ('GET',), 'social_search_redirect'),
-    ('/social', ('GET',), 'social_search_page'),
+    ('/social', ('GET',), 'moved_page'),
     ('/showcase', ('GET',), 'showcase_page'),
     ('/showcase/leaderboard', ('GET',), 'showcase_leaderboard'),
     ('/showcase/votes/me', ('GET',), 'showcase_my_votes'),
@@ -279,25 +295,32 @@ _CONTROL_ROUTE_KEYS: frozenset[RouteKey] = frozenset({
     ('/images/staging/{key:path}', ('GET',), 'staged_image'),
     ('/media-files/{key:path}', ('GET',), 'public_image'),
     ('/me/avatar', ('PUT',), 'set_my_avatar'),
+    ('/me/review-offers', ('PUT',), 'set_review_offers'),
     ('/orgs/{org_id}/avatar', ('PUT',), 'set_team_avatar'),
     ('/treg-router', ('GET',), 'legacy_treg_router_page'),
     ('/smart-router', ('GET',), 'treg_router_page'),
-    ('/people-search', ('GET',), 'people_search_page'),
-    ('/start', ('GET',), 'start_page'),
-    ('/leads-signals', ('GET',), 'leads_signals_page'),
-    ('/jobs-api', ('GET',), 'jobs_api_page'),
-    ('/local-business', ('GET',), 'local_business_page'),
-    ('/company-api', ('GET',), 'company_api_page'),
-    ('/reviews', ('GET',), 'reviews_page'),
-    ('/recruit', ('GET',), 'recruit_page'),
-    ('/web-access', ('GET',), 'web_access_page'),
-    ('/doomscroll', ('GET',), 'doomscroll_page'),
-    ('/gtm-engineering', ('GET',), 'gtm_engineering_page'),
-    ('/gtm-engineering.md', ('GET',), 'gtm_engineering_md'),
-    ('/ai-ads', ('GET',), 'ai_ads_page'),
-    ('/ai-ads.md', ('GET',), 'ai_ads_md'),
-    ('/ai-seo', ('GET',), 'ai_seo_page'),
-    ('/ai-seo.md', ('GET',), 'ai_seo_md'),
+    ('/people-search', ('GET',), 'moved_page'),
+    ('/start', ('GET',), 'moved_page'),
+    ('/leads-signals', ('GET',), 'moved_page'),
+    ('/jobs-api', ('GET',), 'moved_page'),
+    ('/local-business', ('GET',), 'moved_page'),
+    ('/company-api', ('GET',), 'moved_page'),
+    ('/reviews', ('GET',), 'moved_page'),
+    ('/recruit', ('GET',), 'moved_page'),
+    ('/web-access', ('GET',), 'moved_page'),
+    ('/doomscroll', ('GET',), 'moved_page'),
+    ('/gtm-engineering', ('GET',), 'moved_page'),
+    ('/gtm-engineering.md', ('GET',), 'moved_page'),
+    ('/ai-ads', ('GET',), 'moved_page'),
+    ('/ai-ads.md', ('GET',), 'moved_page'),
+    ('/ai-seo', ('GET',), 'moved_page'),
+    ('/ai-seo.md', ('GET',), 'moved_page'),
+    ('/ai-recruiting', ('GET',), 'moved_page'),
+    ('/ai-recruiting.md', ('GET',), 'moved_page'),
+    ('/ai-job-search', ('GET',), 'moved_page'),
+    ('/ai-job-search.md', ('GET',), 'moved_page'),
+    ('/ai-influencer-marketing', ('GET',), 'moved_page'),
+    ('/ai-influencer-marketing.md', ('GET',), 'moved_page'),
     ('/follower-analysis', ('GET',), 'follower_analysis_page'),
     ('/follower-analysis/board.json', ('GET',), 'follower_board_json'),
     ('/follower-analysis/board/{handle}.json', ('GET',), 'follower_board_entry'),
@@ -314,6 +337,7 @@ _CONTROL_ROUTE_KEYS: frozenset[RouteKey] = frozenset({
     ('/.well-known/oauth-protected-resource', ('GET',), 'oauth_protected_resource'),
     ('/.well-known/oauth-authorization-server', ('GET',), 'oauth_authorization_server'),
     ('/.well-known/openai-apps-challenge', ('GET',), 'openai_apps_challenge'),
+    ('/.well-known/security.txt', ('GET',), 'security_txt'),
     ('/.well-known/skills/index.json', ('GET',), 'well_known_skills_index'),
     ('/.well-known/skills/treg/SKILL.md', ('GET',), 'well_known_skill_md'),
     ('/.well-known/skills/make-ugc/SKILL.md', ('GET',), 'well_known_make_ugc_md'),
@@ -370,6 +394,7 @@ _CONTROL_ROUTE_KEYS: frozenset[RouteKey] = frozenset({
     ('/referrals', ('GET',), 'my_referrals'),
     ('/referrals/code', ('POST',), 'mint_referral_code'),
     ('/billing/stripe/webhook', ('POST',), 'billing_stripe_webhook'),
+    ('/team-accounts/agentline/events', ('POST',), 'agentline_team_account_events'),
     ('/orgs/{org_id}/sso', ('GET',), 'sso_status'),
     ('/orgs/{org_id}/sso/domains', ('GET',), 'sso_domains'),
     ('/orgs/{org_id}/sso/blocked', ('GET',), 'sso_blocked_members'),
@@ -406,6 +431,7 @@ _CONTROL_ROUTE_KEYS: frozenset[RouteKey] = frozenset({
     ('/orgs/{org_id}/api-keys/{key_id}/hide', ('POST',), 'hide_api_key'),
     ('/orgs/{org_id}/api-keys/{key_id}/events', ('GET',), 'list_api_key_events'),
     ('/orgs/{org_id}/provider-resources', ('GET',), 'list_provider_resources'),
+    ('/orgs/{org_id}/provider-resources/status', ('GET',), 'provider_resource_statuses'),
     ('/orgs/{org_id}/projects', ('POST',), 'create_project'),
     ('/orgs/{org_id}/projects', ('GET',), 'list_projects'),
     ('/orgs/{org_id}/projects/{project_id}', ('DELETE',), 'delete_project'),
@@ -479,6 +505,7 @@ _CONTROL_ROUTE_KEYS: frozenset[RouteKey] = frozenset({
     ('/admin/kv', ('GET',), 'admin_kv'),
     ('/admin/users/{user_id}/superadmin', ('POST',), 'admin_set_superadmin'),
     ('/admin/users/{user_id}/suspend', ('POST',), 'admin_suspend_user'),
+    ('/admin/users/{user_id}/deletion-plan', ('GET',), 'admin_user_deletion_plan'),
     ('/admin/users/{user_id}', ('DELETE',), 'admin_delete_user'),
     ('/admin/orgs/{org_id}/suspend', ('POST',), 'admin_suspend_org'),
     ('/admin/orgs/{org_id}/end-users', ('POST',), 'admin_set_end_users'),
@@ -494,6 +521,7 @@ _CONTROL_ROUTE_KEYS: frozenset[RouteKey] = frozenset({
     ('/admin/archive', ('GET',), 'admin_archive'),
     ('/admin/archive/keys', ('GET',), 'admin_archive_keys'),
     ('/admin/archive/body', ('GET',), 'admin_archive_body'),
+    ('/admin/archive/call', ('GET',), 'admin_archive_call'),
     ('/admin/referrals', ('GET',), 'admin_referrals'),
     ('/admin/referrals/users', ('GET',), 'admin_referral_user_by_email'),
     ('/admin/referrals/users/{user_id}', ('GET',), 'admin_referral_user'),
@@ -517,8 +545,6 @@ _DATAPLANE_ROUTE_KEYS: frozenset[RouteKey] = frozenset({
 })
 
 ROLE_BACKGROUND_TASKS: dict[AppRole, tuple[str, ...]] = {
-    # Arena statistics are built by `treg-worker arena insights` (a cron) walking `callrecord`, so
-    # web processes never compete for its cursor row. Only `/arena/insights` (a snapshot read) is here.
     "all": ("treg.adsconv.worker", "treg.application.affiliates.worker",
            "treg.application.allowance_sweep.worker"),
     "dataplane": (),
@@ -782,6 +808,13 @@ async def pool_gauge(*, sample_s: float = _POOL_GAUGE_SAMPLE_S,
         await asyncio.sleep(sample_s)
 
 
+def configure_key_usage() -> None:
+    from .application import callers
+    from .domain.identity import api_keys
+
+    api_keys.configure_last_used_writer(callers.write_last_used)
+
+
 def configure_provider_labels() -> None:
     """Composition seam: search reads a provider's display name through the catalog domain's hook,
     so the domain never imports the provider registry."""
@@ -905,13 +938,33 @@ def upstream_http_client() -> httpx.AsyncClient:
     )
 
 
+@contextmanager
+def frozen_startup_heap() -> Iterator[None]:
+    # CPython 3.12 puts immortal tuples in the permanent generation on its own.
+    # An explicit freeze also takes sys.modules out of the generations gc.get_objects() visits.
+    if gc.get_freeze_count() and not any(obj is sys.modules for obj in gc.get_objects()):
+        yield
+        return
+    gc.collect()
+    gc.freeze()
+    try:
+        yield
+    finally:
+        gc.unfreeze()
+
+
 def _lifespan(role: AppRole):
     @asynccontextmanager
     async def lifespan(app: FastAPI):
-        async with archive_object_store(getattr(app.state, "archive_object_store", None)):
+        apply_access_log(get_settings().access_log)
+        async with (request_cpu.metering(get_settings().request_cpu_log),
+                    archive_object_store(getattr(app.state, "archive_object_store", None))):
             media.validate_configuration()
+            idempotency.validate_configuration()
+            call_object_writer.validate_configuration()
             await verify_db()
             log_connection_budget()
+            announce_process(role)
             if kv.configured() and not await kv.store().ping():
                 # Not fatal: the store's tenants fail closed (infra/kv.py). Loud, because until it
                 # answers no team receives a review invitation. /admin/kv shows the live state.
@@ -924,6 +977,8 @@ def _lifespan(role: AppRole):
             await segment_lookup.warm()
             from .application.call import suppression as suppression_app
             await suppression_app.warm()
+            from .application import public_skills
+            await public_skills.warm()
             # Targeted review invitations read their per-endpoint counts once before serving.
             from .application import review_targets
             await review_targets.warm()
@@ -942,10 +997,14 @@ def _lifespan(role: AppRole):
                 else None
             )
             gauge_task = asyncio.create_task(pool_gauge()) if analytics.enabled() else None
+            from .infra.db import trim_idle_connections
+            trim_task = asyncio.create_task(trim_idle_connections())
+            memory_task = asyncio.create_task(process_memory.report())
             suppression_task = (asyncio.create_task(suppression_app.keep_fresh())
                                 if suppression_app.enabled() else None)
             segment_lookup_task = (asyncio.create_task(segment_lookup.keep_fresh())
                                      if segment_lookup.enabled() else None)
+            skills_task = asyncio.create_task(public_skills.keep_fresh()) if public_skills.enabled() else None
             # Idle allowance holds go back to the balance (money.md "Allowance"). Runs wherever
             # background work runs, listed teams or not: a hold outlives its team's listing.
             from .application import allowance_sweep
@@ -955,7 +1014,6 @@ def _lifespan(role: AppRole):
             )
             # Local transaction diagnostics run even when the analytics transport is disabled.
             trace_runner = start_money_trace(role=role)
-            stall_watch = start_loop_stall_watch()
             # The pruner (profit-shaped shelf clearing — see archive.prune_once): runs wherever the
             # archive records, bounded per pass; archive_prune_batch=0 disables it.
             prune_task = (
@@ -991,17 +1049,22 @@ def _lifespan(role: AppRole):
             for problem in turnstile.misconfiguration():
                 logging.getLogger("treg").warning("event=turnstile_misconfigured problem=%s", problem)
             traffic_reporting = org_traffic.start_reporting() if role != "control" else False
+            sample_task = None
+            if role != "control" and (settings := get_settings()).stack_sample_at:
+                from .infra import stack_sample
+                sample_task = asyncio.create_task(stack_sample.run(
+                    settings.stack_sample_at, settings.stack_sample_s, settings.stack_sample_hz))
+            stall_watch = None
             try:
-                if role == "control" or _mcp is None:
-                    yield
-                else:
-                    async with _mcp.mcp_lifespan():
+                async with _mcp.mcp_lifespan() if mcp_reader_bound else nullcontext():
+                    with frozen_startup_heap():
+                        stall_watch = start_loop_stall_watch()
                         yield
             finally:
                 try:
                     workers = [task for task in (
-                        gauge_task, ads_task, affiliate_task, prune_task, find_task, rate_task,
-                        allowance_task, suppression_task, segment_lookup_task,
+                        gauge_task, trim_task, memory_task, ads_task, affiliate_task, prune_task, find_task, rate_task,
+                        allowance_task, suppression_task, segment_lookup_task, skills_task, sample_task,
                     ) if task is not None]
                     for task in workers:
                         task.cancel()
@@ -1016,9 +1079,11 @@ def _lifespan(role: AppRole):
                     await endpoint_observations.aclose()
                     # analytics LAST: it is the sink the other two report their losses into, and a
                     # drop during their drain is the one most worth hearing about.
-                    await audit.drain()
-                    await archive.drain()
-                    await call_events.drain()
+                    for sink in (audit, media, idempotency, call_object_writer, archive, call_events):
+                        try:
+                            await sink.drain()
+                        except Exception as exc:  # noqa: BLE001 - what the others hold must not go with it
+                            logging.getLogger("treg").error("drain of %s failed: %s", sink.__name__, type(exc).__name__)
                     if gauge_task is not None:
                         _emit_money_timings()
                     if rate_task is not None:
@@ -1052,10 +1117,14 @@ def create_app(role: AppRole = "all", *, archive_object_store=None) -> FastAPI:
     # Deferred to avoid a cycle: api.py defines the router, then calls this factory for api:app.
     from . import api as api_module
     from .application.call import keyslots
+    from .domain.catalog import store as catalog_store
+    from .domain.governance import access as access_policy
 
+    access_policy.configure_catalog_ids(lambda name: name in catalog_store.load().by_id)
     configure_table_price()
     keyslots.check_accounts()  # an unusable TREG_PLATFORM_ACCOUNTS entry refuses to start
     configure_provider_labels()
+    configure_key_usage()
     configure_agent_payments()
 
     expose_docs = role != "dataplane"
@@ -1079,10 +1148,13 @@ def create_app(role: AppRole = "all", *, archive_object_store=None) -> FastAPI:
         app.add_middleware(sponsored_forward.SponsoredForwardMiddleware)
     app.add_middleware(_LegacyHostRedirectMiddleware)
     app.add_middleware(_SecurityHeadersMiddleware)
+    if role != "dataplane":
+        app.add_middleware(AffiliateClickMiddleware)
     app.add_middleware(_ClientNoticeMiddleware)
     app.add_middleware(_BodyDecodeMiddleware)
     app.add_middleware(org_traffic.RequestLogMiddleware)
     app.add_middleware(_AdminPortMiddleware)
+    app.add_middleware(request_cpu.RequestCpuMiddleware)
     if get_settings().local_dev:
         app.add_middleware(_DevTitleMiddleware)
     app.add_exception_handler(OverflowError, api_module._id_out_of_range)
@@ -1093,6 +1165,7 @@ def create_app(role: AppRole = "all", *, archive_object_store=None) -> FastAPI:
     for wrapper in DB_BUSY_WRAPPERS:
         app.add_exception_handler(wrapper, bootstrap_handlers._db_error)
     app.add_exception_handler(ReportBusy, bootstrap_handlers._report_busy)
+    app.add_exception_handler(OldCallsUnavailable, bootstrap_handlers._old_calls_unavailable)
     app.add_exception_handler(StarletteHTTPException, bootstrap_handlers._mark_treg_own_errors)
 
     _include_role_routes(app, api_module, role)

@@ -32,8 +32,10 @@ API, ADMIN, BACKGROUND = "session_maker", "admin_session_maker", "background_ses
 EXPECTED_MAKERS: dict[str, set[str]] = {
     # Request path.
     "api.py": {API}, "mcp.py": {API}, "routers/resources.py": {API},
-    # An MCP call tool's caller read: `require_member`, closed before the call road starts.
-    "mcp_calls.py": {API},
+    # A staff read of one call's object. The team's own reads take the session of their route.
+    "application/call_history.py": {ADMIN},
+    # Caller cache misses read on the API pool. Key usage writes use the background pool.
+    "application/callers.py": {API, BACKGROUND},
     # The CLI's judged search: the caller and the hub's reader in short sessions, closed before the judge.
     "routers/catalog.py": {API},
     "application/agent_payments.py": {API},
@@ -43,6 +45,8 @@ EXPECTED_MAKERS: dict[str, set[str]] = {
     "routers/sponsored.py": {API},
     "application/auth.py": {API}, "application/billing.py": {API}, "application/connect.py": {API},
     "application/end_users.py": {API},
+    "application/old_calls.py": {API},
+    "application/old_calls_check.py": {"read_session_maker"},
     # SSO reads/writes close before WorkOS and Stripe requests; the callback and webhook use
     # short API-pool transactions on the request path.
     "application/enterprise_sso.py": {API},
@@ -61,16 +65,17 @@ EXPECTED_MAKERS: dict[str, set[str]] = {
     "application/table.py": {API},
     # `/tasks/`: one primary-key read, closed before the look's poll goes on the call road.
     "application/tasks.py": {API},
-    # Snapshot read on the request path; the collector runs in the `treg-worker` process (see
-    # `worker.py` below), where the API pool is the only one in use.
+    # Snapshot read on the request path; its evidence readers run in the `treg-worker` process.
     "application/arena_insights.py": {API},
     "application/shadow.py": {API},
     "application/arena_verification_insights.py": {API},  # explicit aggregate publication, no worker
 
-    # Synchronous intake, and the catalog's five-minute verdict fold; admin reads use get_admin_session.
+    # Synchronous intake, and the catalog's cached verdict fold; admin reads use get_admin_session.
     "application/feedback.py": {API},
     # One small aggregate of callreview per worker every ten minutes (targeted review invitations).
     "application/review_targets.py": {API},
+    "application/public_skills.py": {API},  # one short read: did the team turn public skills off
+    "application/review_offers.py": {API},  # one write when a person turns review offers off or on
     "application/suppression.py": {ADMIN},  # staff adds and reads of the opt-out list
     "application/media.py": {API},  # `treg host`: one short write, one short read, no upstream wait
     "application/catalog_find.py": {API},  # one rate-limit write, committed before the judge call
@@ -83,23 +88,31 @@ EXPECTED_MAKERS: dict[str, set[str]] = {
     "application/onboard/__init__.py": {API},
     # The first-run lookup: a short write per finished step, never across a GitHub, LLM or call wait.
     "application/onboard/first_run.py": {API},
-    "application/call/authorize.py": {API}, "application/call/idempotency.py": {API, "read_session_maker"},
+    "application/call/authorize.py": {API}, "application/call/idempotency.py": {API, BACKGROUND, "read_session_maker"},
     "application/call/intake.py": {API}, "application/call/overflow_budget.py": {API},
     "application/call/reserve.py": {API}, "application/call/resolve.py": {API},
+    "application/call/team_config.py": {API},
     "application/call/route.py": {API}, "application/call/service.py": {API},
     "application/call/settle.py": {API},
     "application/call/allowance.py": {API},  # refills and charge inserts are part of the call that needs them
     "application/call/trial.py": {API},  # a trial place is taken and returned by the call itself
     "application/call/sponsored.py": {API},  # a sponsored caller's team facts and deny rules, one read
+    # Once per team, beside a free call: its slot is never one the calls need.
+    "application/call/first_free_call.py": {BACKGROUND},
+    "application/team_accounts.py": {API},  # a team account's row, short sessions closed before the provider is asked
+    "application/team_account_events.py": {API},  # one provider event: a short write, closed before the email
+    "application/team_account_sweep.py": {API},  # the hourly sweep's short deletes and counts, one batch each
     "application/hub/runner.py": {API},   # a run lives inside the caller's /call/; its record write is part of that request
     "domain/capacity/marks.py": {API}, "domain/capacity/routes_view.py": {API},
     "domain/capacity/view.py": {API},
-    "domain/identity/api_keys.py": {BACKGROUND},
     # `treg-worker` is its own process; it shares the API pool because nothing else is running in it.
     # `archive retain --dry-run` only reads, so it reads the replica when one is configured.
     "worker.py": {API, "read_session_maker"},
     # Runs only inside `treg-worker catalog stats`; same reasoning as `worker.py`.
-    "application/catalog_stats.py": {API},
+    "application/catalog_stats.py": {API}, "application/catalog_stats_clickhouse.py": {API},
+    "application/call_usage_rollup_clickhouse.py": {API},
+    # Runs only inside `treg-worker catalog refusals` and only reads: the replica when configured.
+    "application/catalog_refusals.py": {"read_session_maker"},
     # Runs only inside `treg-worker billing autotopup-blocked` and only reads: the replica when configured.
     "application/autotopup_watch.py": {"read_session_maker"},
     # Runs only inside the same command, after the read: one short mark read and write per email,
@@ -118,12 +131,20 @@ EXPECTED_MAKERS: dict[str, set[str]] = {
     # Read only by the review judge, pilot and audit, which run only inside `treg-worker reviews`;
     # same reasoning as `worker.py`. One short read per review, closed before the archive read.
     "application/review_answers.py": {API},
+    # One lookup by key before and after the object read of a single call, closed around that read.
+    "application/call_objects.py": {API},
+    # Runs only inside `treg-worker`; same reasoning as `worker.py`. No session is open around storage.
+    "application/call_object_worker.py": {API},
+    "application/call_object_erasure.py": {API},
+    "application/call_object_check.py": {"read_session_maker", API},
+    # Off-request: the queue for uploads that failed, and the check of those that landed.
+    "application/call_object_writer.py": {BACKGROUND},
     # Runs only inside `treg-worker reviews body-audit`; same reasoning as `worker.py`.
     "application/review_body_audit.py": {API},
     # Runs only inside `treg-worker spend rollup`; same reasoning as `worker.py`.
     "application/key_spend_rollup.py": {API, "read_session_maker"},
-    # Runs only inside `treg-worker usage rollup`; same reasoning as `worker.py`.
-    "application/call_usage_rollup.py": {API},
+    # Runs only inside `treg-worker usage rollup` and `usage keep-last-seen`; same reasoning as `worker.py`.
+    "application/call_usage_rollup.py": {API, "read_session_maker"},
     # Runs only inside `treg-worker tagspend rollup`; same reasoning as `worker.py`.
     "application/tag_spend_rollup.py": {API},
     "application/db_watch.py": {API},  # scheduled worker only
@@ -139,6 +160,9 @@ EXPECTED_MAKERS: dict[str, set[str]] = {
     "application/credential_reencrypt.py": {API},
     # Runs only inside `treg-worker admin rotate-fernet`; same reasoning as `worker.py`.
     "application/fernet_rotation.py": {API},
+    # Runs only inside `treg-worker` and `python -m treg upgrade`; same reasoning as `worker.py`.
+    # The backfill's replica lag check reads the replica.
+    "application/call_record_partitions.py": {API, "read_session_maker"},
     # Off-request writers.
     "audit.py": {BACKGROUND},
     "application/allowance_sweep.py": {BACKGROUND},
@@ -146,6 +170,9 @@ EXPECTED_MAKERS: dict[str, set[str]] = {
     # Request-shaped: the owner delete route and `treg-worker admin erase-archive`, in short
     # transactions with the connection released around object I/O (archive.md, "Opting out").
     "application/archive_erasure.py": {API},
+    # Runs only behind `/admin/users/{id}`, one staff request at a time, with no session open
+    # around object I/O.
+    "application/account_deletion.py": {ADMIN},
     # Runs only inside `treg-worker admin erase-call-data`; same reasoning as `worker.py`.
     "application/call_data_erasure.py": {API},
     "application/archive_retention.py": {API},
@@ -210,8 +237,13 @@ def test_the_background_pool_fits_every_consumer_not_just_the_throttled_ones():
     trips — drew on the same slots. A guard that names a property it does not check is worse than
     no guard, so this walks `BACKGROUND_CONSUMERS` and the two semaphores must match their entries."""
     from treg import archive, audit
+    from treg.application import call_object_writer
+    from treg.application.call import first_free_call, idempotency
 
     consumers = infra_db.BACKGROUND_CONSUMERS
+    assert consumers["first_free_call._record"] == first_free_call.MAX_WRITES
+    assert consumers["idempotency._start_storing"] == idempotency.MAX_STORING_WRITES
+    assert consumers["call_object_writer"] == call_object_writer.MAX_WRITES
     assert consumers["audit._flush"] == audit._MAX_CONCURRENT_WRITES
     assert consumers["archive._store/_touch"] == archive._MAX_CONCURRENT_WRITES
     assert infra_db.POOL_SPECS["background"]["pool_size"] >= sum(consumers.values())
@@ -241,19 +273,26 @@ def _background_sites(tree):
 
 
 BACKGROUND_SITES = {
-    "domain/identity/api_keys.py:_write_last_used": "api_keys last used",
+    "application/callers.py:write_last_used": "api_keys last used",
     "bootstrap.py:_lifespan.lifespan": "adsconv.worker",
     "bootstrap.py:create_app": "catalog observation refresh",
     "audit.py:_write_batch": "audit._flush",
+    "audit.py:_delete_rowless": "audit._flush",
+    "archive.py:_store_first": "archive._store/_touch",
     "archive.py:_store_locked": "archive._store/_touch",
     "archive.py:_touch_write": "archive._store/_touch",
+    "archive.py:_object_being_deleted": "archive._store/_touch",
     "archive.py:_ignored_matches": "archive._store/_touch",
     "archive.py:_read_change_body": "archive._store/_touch",
     "archive.py:flush_stats": "archive._store/_touch",
     "archive_bodies.py:_db_fallback": "archive._store/_touch",
     "archive.py:prune_once": "archive.prune_worker",
+    "application/call_object_writer.py:_handed_over": "call_object_writer",
+    "application/call_object_writer.py:_check_landed": "call_object_writer",
     "application/allowance_sweep.py:worker": "allowance_sweep.worker",
     "application/affiliates.py:worker": "affiliates.worker",
+    "application/call/first_free_call.py:_record": "first_free_call._record",
+    "application/call/idempotency.py:_store_idempotent._finish._write": "idempotency._start_storing",
 }
 
 

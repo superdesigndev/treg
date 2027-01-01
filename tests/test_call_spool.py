@@ -71,6 +71,7 @@ async def test_replay_is_byte_exact_and_evidence_is_the_declared_keys():
     assert await _drain(response) == BODY
     await response.close()
     await response.close()  # close is idempotent: the router may close twice
+    await asyncio.sleep(0)  # a read that finished before the loop awaited it lets go one turn later
     assert settle._spool_in_use == 0
 
 
@@ -212,13 +213,3 @@ async def test_evidence_keeps_a_success_leaf_without_its_siblings():
     await response.close()
 
 
-def test_spool_evidence_paths_come_from_usage_and_the_success_rule():
-    from treg.application.call.resolve import _spool_evidence_paths
-    usage = {"settle": "usage", "usage": {"unit": "usd", "terms": [
-        {"path": "usageMetadata.promptTokenCount", "rate": 1}]}}
-    assert _spool_evidence_paths({"spooled_response": True}, usage) == ("usageMetadata",)
-    rule = {"spooled_response": True,
-            "expect": {"json_path": "candidates.0.finishReason", "equals": "STOP"}}
-    assert _spool_evidence_paths(rule, {"type": "per_success", "value": 0.08}) == (
-        "candidates.0.finishReason",)
-    assert _spool_evidence_paths({}, usage) == ()

@@ -254,3 +254,241 @@ def test_meta_ads_read_can_still_list_accounts():
         assert "business_management" in cap
     assert set(P.META_ADS.scopes["read"]) < set(P.META_ADS.scopes["manage"])
     assert "ads_management" not in P.META_ADS.scopes["read"], "read must not be able to spend money"
+
+
+async def test_x_repeat_consent_upgrades_only_the_selected_identity(clients, all_apps, monkeypatch):
+    from treg.application import connect
+
+    monkeypatch.setitem(P.REGISTRY, "x", replace(P.X, token_uri="http://upstream/token"))
+    identity = ("111", "work")
+
+    async def lookup(*args):
+        return identity
+
+    monkeypatch.setattr(connect, "_record_connected_identity", lookup)
+
+    async def authorize(**options):
+        start = (await clients.post("/oauth/start", json={"provider": "x", **options})).json()
+        scopes = _q(start)["scope"][0].split()
+        assert ("dm.write" in scopes) == (options.get("capability") == "messages")
+        await clients.get(f"/oauth/callback?code=AUTHCODE&state={start['state']}")
+        return (await clients.get(f"/oauth/status/{start['state']}")).json()
+
+    first = await authorize()
+    assert first["status"] == "done"
+    identity = ("222", "other")
+    second = await authorize()
+    identity = ("111", "renamed")
+    upgraded = await authorize(capability="messages")
+    assert upgraded["secret_id"] == first["secret_id"] != second["secret_id"]
+    rows = {row["id"]: row for row in (await clients.get("/connections")).json()}
+    assert len(rows) == 2
+    assert rows[first["secret_id"]]["account_handle"] == "renamed"
+    assert {"dm.read", "dm.write"} <= set(rows[first["secret_id"]]["scopes"])
+    assert "dm.read" not in rows[second["secret_id"]]["scopes"]
+    async def without_renewal(*args):
+        return {"access_token": "NONRENEWABLE"}
+
+    with monkeypatch.context() as patch:
+        patch.setattr(connect.HTTPXOAuthExchangePort, "exchange_code", without_renewal)
+        missing = await authorize(capability="messages")
+        assert missing["status"] == "error" and "automatic renewal" in missing["detail"]
+    identity = None
+    assert (await authorize(connection_id=first["secret_id"], capability="messages"))["status"] == "error"
+    assert (await authorize())["status"] == "error"
+    assert rows == {row["id"]: row for row in (await clients.get("/connections")).json()}
+
+
+async def test_x_multiple_existing_matches_require_specific_reconnect(clients, all_apps, monkeypatch):
+    from treg.application import connect
+    from treg.models import Secret
+
+    monkeypatch.setitem(P.REGISTRY, "x", replace(P.X, token_uri="http://upstream/token"))
+
+    async def lookup(*args):
+        return "101", "work"
+
+    monkeypatch.setattr(connect, "_record_connected_identity", lookup)
+
+    async def sign_in(**options):
+        started = (await clients.post("/oauth/start", json={"provider": "x", **options})).json()
+        await clients.get(f"/oauth/callback?code=AUTHCODE&state={started['state']}")
+        return (await clients.get(f"/oauth/status/{started['state']}")).json()
+
+    first = await sign_in()
+    async with session_maker() as db:
+        original = await db.get(Secret, first["secret_id"])
+        duplicate = Secret(org_id=original.org_id, name="old", provider="x", kind="oauth",
+                           resource_ref="101", value=original.value, granted_scopes=original.granted_scopes)
+        db.add(duplicate)
+        await db.commit()
+        duplicate_id = duplicate.id
+    refused = await sign_in(capability="messages")
+    assert refused["status"] == "error" and "Several connections" in refused["detail"]
+    selected = await sign_in(connection_id=duplicate_id, capability="messages")
+    assert selected["secret_id"] == duplicate_id
+    accounts = {c["id"]: c for c in (await clients.get("/connections")).json()}
+    assert len(accounts) == 2
+    assert "dm.write" not in accounts[first["secret_id"]]["scopes"]
+    assert "dm.write" in accounts[duplicate_id]["scopes"]
+
+
+async def test_x_records_only_scopes_returned_when_provider_narrows_consent(clients, all_apps, monkeypatch, caplog):
+    import httpx
+
+    from treg.api import app
+    from treg.application import connect
+
+    async def token(*args, **kwargs):
+        return httpx.Response(200, request=httpx.Request("POST", P.X.token_uri), json={
+            "access_token": "access", "refresh_token": "refresh", "scope": "tweet.read users.read offline.access",
+        })
+
+    async def lookup(*args):
+        return "101", "work"
+
+    monkeypatch.setattr(app.state.http, "post", token)
+    monkeypatch.setattr(connect, "_record_connected_identity", lookup)
+    started = (await clients.post("/oauth/start", json={"provider": "x", "capability": "messages"})).json()
+    cb = await clients.get(f"/oauth/callback?code=AUTHCODE&state={started['state']}")
+    assert cb.status_code == 200
+    row, = (await clients.get("/connections")).json()
+    assert row["capabilities"] == ["read"]
+    assert "messages" in row["missing_capabilities"]
+    assert "OAuth response omitted requested permissions: provider=x count=5" in caplog.messages
+
+
+@pytest.mark.parametrize("service", ["linkedin", "tiktok", "postiz"])
+async def test_repeat_provider_identity_keeps_tool_even_after_rename(clients, monkeypatch, service):
+    from treg.application import connect
+
+    provider = P.REGISTRY[service]
+    monkeypatch.setitem(P.REGISTRY, service, replace(provider, token_uri="http://upstream/token"))
+    monkeypatch.setattr(P, "credentials", lambda *args: ("fake", "secret"))
+    ref = provider.identity_ref_format.format(id="123")
+    identities = iter([(ref, "Team"), ("other", "Team"), (ref, "Renamed")])
+
+    async def lookup(*args):
+        return next(identities)
+
+    monkeypatch.setattr(connect, "_record_connected_identity", lookup)
+
+    async def authorize():
+        start = (await clients.post("/oauth/start", json={"provider": service},
+                                    headers={"X-Treg-Check-Connections": "1"})).json()
+        await clients.get(f"/oauth/callback?code=AUTHCODE&state={start['state']}")
+        result = (await clients.get(f"/oauth/status/{start['state']}")).json()
+        assert result["status"] == "done", result
+        return result["secret_id"]
+
+    first = await authorize()
+    assert await authorize() != first
+    assert await authorize() == first
+    rows = {row["id"]: row for row in (await clients.get("/connections")).json()}
+    assert len(rows) == 2
+    assert rows[first]["resource_name"] == "Renamed"
+    assert rows[first]["account_identity"] and "account_handle" not in rows[first]
+
+
+async def test_unknown_login_cannot_be_reconnected_over_a_known_account(clients, all_apps, monkeypatch):
+    from treg.application import connect
+
+    monkeypatch.setitem(P.REGISTRY, "x", replace(P.X, token_uri="http://upstream/token"))
+    identities = iter([None, ("123", "work"), ("123", "work")])
+
+    async def lookup(*args):
+        return next(identities)
+
+    monkeypatch.setattr(connect, "_record_connected_identity", lookup)
+
+    async def authorize(**options):
+        start = (await clients.post("/oauth/start", json={"provider": "x", **options})).json()
+        await clients.get(f"/oauth/callback?code=AUTHCODE&state={start['state']}")
+        return (await clients.get(f"/oauth/status/{start['state']}")).json()
+
+    unknown = await authorize()
+    assert (await authorize())["status"] == "done"
+    check = await clients.post("/oauth/start", json={"provider": "x"}, headers={"X-Treg-Check-Connections": "1"})
+    assert [row["id"] for row in check.json()["existing_connections"]] == [unknown["secret_id"]]
+    refused = await authorize(connection_id=unknown["secret_id"])
+    assert refused["status"] == "error" and "already has a connection" in refused["detail"]
+
+
+@pytest.mark.parametrize("capability", ["write", "messages"])
+async def test_x_media_omission_preserves_access_on_connect_and_renewal(
+    clients, all_apps, monkeypatch, capability, caplog,
+):
+    import httpx
+
+    from treg.api import app
+    from treg.application import connect
+
+    reported = "tweet.read tweet.write bookmark.read bookmark.write users.read offline.access"
+    if capability == "messages":
+        reported += " dm.read dm.write"
+
+    async def token(*args, **kwargs):
+        return httpx.Response(200, request=httpx.Request("POST", P.X.token_uri), json={
+            "access_token": "access", "refresh_token": "refresh", "scope": reported,
+        })
+
+    async def lookup(*args):
+        return "101", "work"
+
+    async def authorize(**options):
+        start = (await clients.post("/oauth/start", json={
+            "provider": "x", "capability": capability, **options,
+        })).json()
+        assert "media.write" in _q(start)["scope"][0].split()
+        return await clients.get(f"/oauth/callback?code=AUTHCODE&state={start['state']}")
+
+    monkeypatch.setattr(app.state.http, "post", token)
+    monkeypatch.setattr(connect, "_record_connected_identity", lookup)
+    assert (await authorize()).status_code == 200
+    row, = (await clients.get("/connections")).json()
+    assert set(row["scopes"]) == set(reported.split())
+    assert {"read", "write"} <= set(row["capabilities"])
+    assert ("messages" in row["capabilities"]) == (capability == "messages")
+
+    reported += " media.write"
+    assert (await authorize()).status_code == 200
+    reported = reported.removesuffix(" media.write")
+    assert (await authorize(connection_id=row["id"])).status_code == 200
+    assert (await clients.get("/connections")).json()[0]["scopes"] == row["scopes"]
+
+    assert "OAuth response omitted requested permissions" not in caplog.text
+    for scope in reported.split():
+        original = reported
+        reported = " ".join(item for item in original.split() if item != scope)
+        assert (await authorize(connection_id=row["id"])).status_code == 409
+        reported = original
+    unchanged, = (await clients.get("/connections")).json()
+    assert unchanged["id"] == row["id"] and unchanged["scopes"] == row["scopes"]
+
+
+async def test_legacy_x_posting_access_still_needs_bookmark_consent(clients, all_apps, monkeypatch):
+    from treg.application import connect
+
+    async def lookup(*args):
+        return "101", "work"
+
+    monkeypatch.setattr(connect, "_record_connected_identity", lookup)
+    legacy = ["tweet.read", "tweet.write", "users.read", "offline.access"]
+    with monkeypatch.context() as patch:
+        patch.setitem(P.REGISTRY, "x", replace(
+            P.X, token_uri="http://upstream/token", scopes={"write": legacy},
+        ))
+        start = (await clients.post("/oauth/start", json={"provider": "x", "capability": "write"})).json()
+        callback = await clients.get(f"/oauth/callback?code=AUTHCODE&state={start['state']}")
+        assert callback.status_code == 200
+
+    row, = (await clients.get("/connections")).json()
+    assert row["scopes"] == legacy
+    assert row["capabilities"] == ["read"]
+    assert set(row["missing_capabilities"]) == {"write", "messages"}
+    renewal = (await clients.post("/oauth/start", json={
+        "provider": "x", "capability": "write", "connection_id": row["id"],
+    })).json()
+    requested = set(_q(renewal)["scope"][0].split())
+    assert {"bookmark.read", "bookmark.write", "media.write"} <= requested
+    assert requested.isdisjoint({"dm.read", "dm.write"})

@@ -29,6 +29,15 @@ async def _get(c: httpx.AsyncClient, url: str, **kw) -> dict:
     return r.json()
 
 
+async def _everyinfra(c, key):
+    d = await _get(c, "https://api.everyinfra.com/api/v1/account",
+                   headers={"Authorization": f"Bearer {key}"})
+    balance = d.get("balance") if isinstance(d, dict) else None
+    # EveryInfra includes both paid and bonus funds in total_usd.
+    total = balance.get("total_usd") if isinstance(balance, dict) else None
+    return {"value": _balance(total, "EveryInfra"), "unit": "USD", "note": ""}
+
+
 async def _orbisearch(c, key):
     d = await _get(c, "https://api.orbisearch.com/v1/credits",
                    headers={"X-API-Key": key})
@@ -97,6 +106,30 @@ async def _tinyfish(c, key):
         note = "vendor auto-reload state unavailable"
     return {"value": float(balance), "unit": str(d.get("currency") or "USD").upper(),
             "note": note}
+
+
+async def _agentline(c, key):
+    d = await _get(c, "https://api.agentline.cloud/v1/billing/balance",
+                   headers={"Authorization": f"Bearer {key}"})
+    raw = d.get("balance") if isinstance(d, dict) else None
+    try:
+        balance = Decimal(str(raw)) if not isinstance(raw, bool) and raw is not None else None
+    except (InvalidOperation, ValueError):
+        balance = None
+    if balance is None or not balance.is_finite() or balance < 0:
+        raise ValueError("AgentLine returned no valid balance")
+    return {"value": float(balance), "unit": str(d.get("currency") or "USD").upper(),
+            "note": "prepaid wallet of the main account, which pays for every team sub-account"}
+
+
+async def _computesdk(c, key):
+    d = await _get(c, "https://platform.computesdk.com/api/v1/billing/balance",
+                   headers={"Authorization": f"Bearer {key}"})
+    balance, held = (d.get(name) if isinstance(d, dict) else None for name in ("balanceMicroUsd", "heldMicroUsd"))
+    if any(isinstance(raw, bool) or not isinstance(raw, (int, float)) for raw in (balance, held)):
+        raise ValueError("ComputeSDK returned no valid balance")
+    return {"value": balance / 1_000_000, "unit": "USD",
+            "note": f"prepaid credit; ${held / 1_000_000:.2f} of it held for running sandboxes"}
 
 
 async def _fishaudio(c, key, cred):
@@ -185,6 +218,16 @@ async def _serper(c, key):
                  and math.isfinite(float(rate)) and rate >= 0
                  else "account rate limit unavailable")
     return {"value": float(balance), "unit": "credits", "note": rate_note}
+
+
+async def _searchapi(c, key):
+    d = await _get(c, "https://www.searchapi.io/api/v1/me",
+                   headers={"Authorization": f"Bearer {key}"})
+    account = d.get("account") if isinstance(d, dict) else None
+    raw = account.get("remaining_credits") if isinstance(account, dict) else None
+    if type(raw) is not int or raw < 0:
+        raise ValueError("SearchApi account returned an invalid remaining_credits")
+    return {"value": raw, "unit": "credits", "note": "monthly plan searches left"}
 
 
 async def _litescrape(c, key):
@@ -287,6 +330,25 @@ async def _scrapecreators(c, key):
     d = await _get(c, "https://api.scrapecreators.com/v1/account/credit-balance",
                    headers={"x-api-key": key})
     return {"value": d.get("creditCount"), "unit": "credits", "note": ""}
+
+
+async def _virloai(c, key):
+    d = await _get(c, "https://api.virlo.ai/v1/account/balance",
+                   headers={"Authorization": f"Bearer {key}"})
+    body = d.get("data") if isinstance(d, dict) else None
+    credits = _finite(body.get("credits_remaining")) if isinstance(body, dict) else None
+    if credits is None or credits < 0:
+        raise ValueError("Virlo returned no valid credit balance")
+    return {"value": credits, "unit": "credits", "note": "prepaid credits, shared with the Virlo app"}
+
+
+async def _tastelabs(c, key):
+    d = await _get(c, "https://api.tastelabs.com/v2/account", headers={"X-API-Key": key})
+    body = d.get("credits") if isinstance(d, dict) else None
+    credits = _finite(body.get("balance")) if isinstance(body, dict) else None
+    if credits is None or credits < 0:
+        raise ValueError("Taste Labs returned no valid credit balance")
+    return {"value": credits, "unit": "credits", "note": ""}
 
 
 async def _serpapi(c, key):
@@ -1110,6 +1172,17 @@ async def _crustdata(c, key):
     return {"value": acct.get("credits"), "unit": "credits", "note": note}
 
 
+async def _bloomberry(c, key):
+    # The free trend response carries the balance in a header.
+    r = await c.get("https://api.revealera.com/vendors/trend.json", params={"vendor_name": "Salesforce CRM"},
+                    headers={"Authorization": f"Bearer {key}"})
+    r.raise_for_status()
+    remaining = r.headers.get("X-Credits-Month-Remaining", "")
+    if not remaining.isascii() or not remaining.isdecimal():
+        raise ValueError("Bloomberry returned no valid API credit balance")
+    return {"value": int(remaining), "unit": "API credits", "note": "Remaining monthly credits"}
+
+
 async def _theirstack(c, key):
     d = await _get(c, "https://api.theirstack.com/v0/billing/credit-balance",
                    headers={"Authorization": f"Bearer {key}"})
@@ -1196,8 +1269,16 @@ async def _anyapi(c, key):
     return {"value": _balance(d.get("usd"), "AnyAPI"), "unit": "USD", "note": "prepaid wallet"}
 
 
+async def _unlimitedscrapers(c, key):
+    # GET /v1/usage is free and works at a zero balance; data.balance_usd is the prepaid wallet.
+    d = await _get(c, "https://api.unlimitedscrapers.com/v1/usage", params={"days": 1},
+                   headers={"x-api-key": key})
+    body = d.get("data") if isinstance(d, dict) and isinstance(d.get("data"), dict) else {}
+    return {"value": _balance(body.get("balance_usd"), "Unlimited Scrapers"), "unit": "USD",
+            "note": "prepaid wallet"}
+
 async def _cloro(c, key):
-    # GET /v1/credits charges 0 credits (cloro.dev/docs/api-reference/endpoint/get-credits).
+    # GET /v1/credits charges 0 credits (cloro.com/docs/api-reference/endpoint/get-credits).
     d = await _get(c, "https://api.cloro.dev/v1/credits", headers={"Authorization": f"Bearer {key}"})
     return {"value": _balance(d.get("remaining"), "cloro", signed=True), "unit": "credits",
             "note": f"{d.get('perCycle')} per cycle; cycle resets {(d.get('cycleResetsAt') or '?')[:10]}"}
@@ -1227,13 +1308,16 @@ async def _piapi(c, key):
 
 
 BALANCE_ROUTES = {
+    "everyinfra": _everyinfra,
     "orbisearch": _orbisearch,
     "airscale": _airscale,
     "dropcontact": _dropcontact,
+    "bloomberry": _bloomberry,
     "theirstack": _theirstack,
     "jobspipe": _jobspipe,
     "mapsdata": _mapsdata,
     "anyapi": _anyapi,
+    "unlimitedscrapers": _unlimitedscrapers,
     "cloro": _cloro,
     "openrouter": _openrouter,
     "crawl4ai": _crawl4ai,
@@ -1274,18 +1358,23 @@ BALANCE_ROUTES = {
     "dataforseo": _dataforseo,
     "tikhub": _tikhub,
     "tinyfish": _tinyfish,
+    "agentline": _agentline,
+    "computesdk": _computesdk,
     "fishaudio": _fishaudio,
     "tavily": _tavily,
     "search1api": _search1api,
     "linkup": _linkup,
     "you": _you,
     "serper": _serper,
+    "searchapi": _searchapi,
     "litescrape": _litescrape,
     "olostep": _olostep,
     "firecrawl": _firecrawl,
     "spidercloud": _spidercloud,
     "scrapegraphai": _scrapegraphai,
     "scrapecreators": _scrapecreators,
+    "virloai": _virloai,
+    "tastelabs": _tastelabs,
     "serpapi": _serpapi,
     "moz": _moz,
     "seranking": _seranking,
@@ -1367,6 +1456,8 @@ NO_BALANCE_API = {
     "google_ai": "no balance endpoint: the Gemini API bills the key's Google Cloud project "
                  "postpaid, and Cloud Billing reads need OAuth, not the API key (checked "
                  "ai.google.dev 2026-09-29) — spend and budgets live in the Cloud console",
+    "theswarm": "no remaining-balance endpoint (checked docs.theswarm.com 2026-12-27); GET /credits/usage "
+                "returns credits used, and the plan bills overage",
     "upspring": "no balance endpoint (checked public-api.upspring.ai/v1/docs 2026-12-06); "
                 "x-credits-remaining rides only on charged answers, and treg's plan bills overage "
                 "at month end",

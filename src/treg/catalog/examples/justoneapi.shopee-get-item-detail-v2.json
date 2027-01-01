@@ -1,0 +1,115 @@
+{
+  "code": 0,
+  "data": {
+    "found": true,
+    "status": "found",
+    "site": "TW",
+    "market": "Taiwan",
+    "currency": "TWD",
+    "version": "2.0",
+    "product": {
+      "item_id": 47716932389,
+      "shop_id": 12165767,
+      "name": "360°定點支架磁吸手機保護殼 iPhone 17 全包手機殼 透明手機殼",
+      "image_id": "tw-11134207-820le-mvx02mllu70i95",
+      "image_url": "https://down-tw.img.susercontent.com/file/tw-11134207-820le-mvx02mllu70i95",
+      "images": [
+        "https://down-tw.img.susercontent.com/file/tw-11134207-820le-mvx02mllu70i95"
+      ],
+      "status": null
+    },
+    "price": {
+      "currency": "TWD",
+      "current": 590,
+      "min": 590,
+      "max": 590,
+      "display": 590,
+      "original": null,
+      "original_min": null,
+      "original_max": null,
+      "discount_percent": null
+    },
+    "sales": {
+      "current": null,
+      "historical": null,
+      "display": null,
+      "display_count": null
+    },
+    "stock": {
+      "quantity": null,
+      "available": null,
+      "status": null
+    },
+    "sku": {
+      "dimension_count": 2,
+      "combination_count": 1,
+      "dimensions": [
+        {
+          "index": 0,
+          "name": "顏色",
+          "options": [
+            {
+              "index": 0,
+              "name": "半透白",
+              "image_id": "tw-11134207-820l4-mvx042oe10qp98",
+              "image_url": "https://down-tw.img.susercontent.com/file/tw-11134207-820l4-mvx042oe10qp98"
+            }
+          ]
+        },
+        {
+          "index": 1,
+          "name": "型號",
+          "options": [
+            {
+              "index": 0,
+              "name": "iPhone 17",
+              "image_id": null,
+              "image_url": null
+            }
+          ]
+        }
+      ],
+      "combinations": [
+        {
+          "key": "0+0",
+          "selectors": [
+            "0",
+            "0"
+          ],
+          "options": [
+            {
+              "dimension_index": 0,
+              "dimension": "顏色",
+              "option_index": 0,
+              "option": "半透白"
+            },
+            {
+              "dimension_index": 1,
+              "dimension": "型號",
+              "option_index": 0,
+              "option": "iPhone 17"
+            }
+          ],
+          "review_count": 0
+        }
+      ],
+      "models": []
+    },
+    "reviews": {
+      "tags": [],
+      "insights": [],
+      "size_filter_count": null
+    },
+    "coverage": {
+      "basic": true,
+      "price": true,
+      "sales": false,
+      "stock": false,
+      "sku": true,
+      "reviews": false
+    },
+    "updated_at": "2026-12-28T23:20:13.817189+08:00"
+  },
+  "message": null,
+  "recordTime": "2026-12-28T23:20:14.369431494"
+}

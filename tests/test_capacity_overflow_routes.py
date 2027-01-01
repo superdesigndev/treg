@@ -291,6 +291,11 @@ def test_the_same_status_with_another_body_is_no_capacity_signal(provider, statu
     assert S.classify(provider, status, {}, other) is None
 
 
+def test_bloomberry_throttle_needs_no_error_message():
+    burst = S.classify("bloomberry", 420, {}, b"")
+    assert burst.kind == "burst" and not S.is_exhausting(burst)
+
+
 def test_a_forager_throttle_is_a_burst_not_a_lock():
     burst = S.classify("forager", 429, {"retry-after": "1"},
                        b'{"detail":"Request was throttled. Expected available in 1 second."}')
@@ -481,6 +486,9 @@ def test_an_unrecorded_vendor_phrase_is_a_tripwire_never_a_mark():
 # Platform providers whose out-of-credit answer nobody has recorded in `_TABLE` yet. An acknowledged
 # gap, not a claim the vendor never runs dry: their 4xx trips `unrecorded` instead.
 _UNRECORDED_SIGNATURE = {
+    "computesdk",  # prepaid credit remains; its insufficient_credits answer is not yet observed
+    "tastelabs",  # plan credits remain; its documented 402 INSUFFICIENT_CREDITS is not yet observed
+    "virloai",  # prepaid credits remain; its documented 402 insufficient_credits is not yet observed
     "typesafe",  # prepaid USD remains; its out-of-funds answer is undocumented and unobserved
     "getxapi",  # plan credits remain; its out-of-credit answer is undocumented and unobserved
     "descovo",  # funded plan credits remain; its 402 error code is undocumented and unobserved
@@ -490,6 +498,7 @@ _UNRECORDED_SIGNATURE = {
     "diffbot", "exa", "fiber-ai", "finnhub", "justoneapi",
     "sumble",  # exhaustion not forced; no overflow route claimed
     "harvestapi",  # wallet exhaustion unobserved; no overflow route
+    "theswarm",  # plan credits with overage; no out-of-credit answer documented or observed
     "upspring",  # overage billed at month end; no out-of-credit answer documented or observed
     "quickenrich",  # subscription exhaustion not observed; do not spend the trial to force it
     "dropleads",  # free trial was not exhausted; no provider-specific 402 body recorded
@@ -519,6 +528,7 @@ _UNRECORDED_SIGNATURE = {
     "google-ai",  # postpaid Cloud project: 429 RESOURCE_EXHAUSTED is a tier rate/spend cap, not a wallet
     "piapi",  # prepaid wallet exhaustion not observed ($50 funded 2026-09-14); no overflow route
     "serper",  # funded credits remain; no provider-specific empty-balance response was forced
+    "searchapi",  # plan searches remain; no empty-balance response was forced
     "litescrape",  # funded call balance remains; no empty-balance response was forced
     "tinyfish",  # funded wallet remains; no provider-specific empty-wallet response was forced
     "spidercloud",  # funded dollar balance remains; no empty-balance response was forced
@@ -531,8 +541,10 @@ _UNRECORDED_SIGNATURE = {
     "sixtyfour",  # credits remain; documented 402 insufficient credit was not forced
     "blitzapi",  # monthly records remain; an exhausted-key response was not forced
     "enrichlayer",  # PAYG auto top-up remains funded; the docs name 403 but not its response body
+    "bloomberry",  # The monthly balance header does not establish the exhausted-key response.
     "theirstack",  # funded API credits remain; the documented 402 body was not observed
     "forager",  # funded plan credits remain; the out-of-credits answer is undocumented and unobserved
+    "everyinfra",  # Empty-account response unobserved.
     "airscale",  # credits remain; the docs give one 403 for no credits and no access, its body unobserved
 
     "serpapi", "spyfu", "tiingo", "tikhub", "twelvedata",

@@ -11,5 +11,11 @@ import '@fontsource/dm-mono/latin-400-italic.css'
 import './styles/base.css'
 import '../../src/treg/web/media/redesign/dashboard.css'
 
+declare global { interface Window { __tregRetry: ((event: Event) => void) | null } }
+if (window.__tregRetry) {
+  removeEventListener('error', window.__tregRetry, true)
+  try { sessionStorage.removeItem('treg-load-retry') } catch {}
+}
+
 preloadInitialView()
 prefetchAfterBoot(createApp(App).directive('dialog', vDialog).mount('#app'))

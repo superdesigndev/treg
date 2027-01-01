@@ -4,8 +4,6 @@ slug: /use-cases/social-trend-research-for-ai-agents/
 seo_title: "Social Data MCP: Reddit, Instagram, TikTok, YouTube | treg.to"            # 53
 meta_description: "Social data for AI agents via MCP: Reddit posts, Instagram creators, TikTok trends, YouTube transcripts. One connection, pay per call. $1.00 free."  # 147
 h1: "Social Data MCP: Reddit, Instagram, TikTok, YouTube"
-hub_title: "Social & creator trends"
-hub_blurb: "Posts, creators and comments across TikTok, Reddit, YouTube and X, no platform approval."
 price_old: "$200/mo"
 price_old_label: "the X API alone"
 price_new: "$0.0059"

@@ -77,8 +77,8 @@ Three limits (`ratestore` under `agent_payments`), all answering 429 `rate_limit
   paying wallets out. Many addresses cannot get around it; reaching it is logged.
 
 These checks are atomic (`rate_check(..., atomic=True)`): one upsert creates or locks the key's row
-until the commit, so concurrent requests count every hit. Other `ratestore` callers keep the
-unlocked read.
+until the commit, so concurrent requests count every hit. Without `atomic`, `rate_check`
+keeps the unlocked read.
 
 One kind of free endpoint is served: an async utility (`resolve.async_utility`: a poll or result
 fetch named by a catalog `async` descriptor, or one with `resource_ownership.requires`). Its quote
@@ -387,22 +387,26 @@ rails (an import-linter contract keeps `mpp` there, and the `x402` SDK out of `t
   `config.TEMPO_X402_FACILITATORS`): buyers still pay USDC on Base, to Tempo's Base deposit
   address (`..._x402_pay_to`, the `payTo` its `GET /supported` names), and Tempo pays the same
   amount out in OUSD on Tempo to that settlement address. Requests carry Tempo's API key
-  (`tempo-api-key`, scope `mpp:write`). The offer's `extra` names `tempoSettlement` and asks for
-  the `nonce-v1` binding: the EIP-3009 signature does not cover the payout address, so a buyer
-  that supports the binding commits its nonce to it and sends the salt in the payload, which
-  treg forwards unchanged; Tempo then pays that authorization out nowhere else. Buyers that do
-  not bind still pay, so for them the payout address is whatever the first settle of that
-  payment named, possibly the payer's own. Tempo then refuses a settle with other terms
+  (`tempo-api-key`, scope `mpp:write`). The offer's `extra` names `tempoSettlement` and
+  never `tempoSettlementBinding`: with it, Tempo refuses (`unbound_tempo_settlement`) every buyer
+  that does not commit its nonce to the payout address, and most x402 clients cannot. The
+  EIP-3009 signature does not cover the payout address, so it is whatever the first settle of
+  that payment named, possibly the payer's own. The signed payment is therefore a bearer
+  credential: whoever holds it before treg settles it can have it paid out elsewhere, and the
+  buyer then pays for no call. The payment path must never log, relay or return one; a request that
+  also carries a treg credential is not on that path, and relays the header like any other. Tempo then refuses a settle with other terms
   (`payment_conflict`, naming the Base transaction) and keeps the first record. So a `success`
   that names a Base transaction credits the payer only after `GET /settlements/{transaction}`, Tempo's stored record (it exists as soon as
-  the settle returns), pays the whole amount out to treg's settlement address with no fee. Paid
+  the settle returns), pays the whole amount out to treg's settlement address with no fee. The payout
+  may still be `pending` then, so a credit stands even if Tempo later fails that payout. Paid
   out elsewhere is `settlement_failed` (the row fails, the call is not made). A record Tempo marks
   `failed`, or one with a fee, gives no credit and leaves the row `settling` (it shows in `stuck`,
   for treg and Tempo to settle by hand). No readable record, or a failure that names a
   transaction (`payment_conflict` included: it does not show the earlier settle succeeded), is
-  `settlement_unknown`: the call answers `payment_outcome_unknown`, and the reconciler credits it
-  only once the record is `confirmed` with those same terms. treg's own retry with the same terms
-  answers `success`. This holds in `wallet` and `stripe` settlement. The same record, once
+  `settlement_unknown`: the call answers `payment_outcome_unknown`, and the reconciler settles
+  the kept payment again. treg's own retry with the same terms answers `success`, and is credited
+  on the same record check as a first settle; a retry that fails and names a transaction is
+  credited only once the record is `confirmed` with those same terms. This holds in `wallet` and `stripe` settlement. The same record, once
   `confirmed`, gives the Tempo payout transaction Stripe records, and `stripe_network` is `tempo`.
 
 treg holds no private key for either rail: it broadcasts the client's signed transaction or asks

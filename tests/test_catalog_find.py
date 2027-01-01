@@ -329,7 +329,7 @@ def test_v2_provider_name_survives_judge_abstention():
     cat = catalog_store.load()
     ix = fr.index(cat)
     def display(service):
-        return "Context.dev" if service == "branddev" else service
+        return "Context" if service == "branddev" else service
     for query in ("context.dev", "brand.dev"):
         found = F.decide(query, [], judge_infra.Judgement(probs=None, ms=1), ix,
                          provider_display=display)
@@ -351,7 +351,8 @@ async def test_v2_streams_units_and_the_answer_and_logs_its_readings(clients, mo
     assert kw["job_criteria"] == F.JOB_CRITERIA and set(kw["extra"]) == {"name", "plat"}
     assert any(v.get("job") for v in views) and [v["id"] for v in views] == [u["id"] for u in first["units"]]
     options = kw["extra"]["plat"]["criteria"]
-    assert set(options) == {*catalog_store.load().platforms, "none"} and [k for k, v in options.items() if v] == ["none"]
+    searchable = {e["platform"] for e in fr.indexed_endpoints(catalog_store.load())}
+    assert set(options) == {*searchable, "none"} and [k for k, v in options.items() if v] == ["none"]
 
     assert second["verdict"] == "strong" and second["engine"] == "v2" and second["reason"] == ""
     assert second["platform"] == {"choice": "people", "confidence": 0.9}

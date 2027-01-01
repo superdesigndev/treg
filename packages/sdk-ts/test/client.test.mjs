@@ -212,6 +212,47 @@ test("search asks for free tools only when told, and a call variant stays in the
   assert.equal(sent[3].url.pathname, "/catalog/endpoints/acme.search%3Afree");
 });
 
+test("catalog get preserves a paused offer without a template", async () => {
+  const daily_free = { left: 1, limit: 2, sponsored_by: null, unavailable_until: "2030-01-01T15:00:00Z" };
+  const body = { endpoint: { id: "acme.search", daily_free } };
+  const { fetch } = fake({ status: 200, body });
+  assert.deepEqual(await new Treg({ token: "t", fetch }).catalog.get("acme.search:free"), body);
+});
+
+test("sponsored refusals expose limit_scope, paid_retry and Retry-After on TregError", async () => {
+  const cases = [
+    [
+      429,
+      "sponsored_refused",
+      { "x-treg-call-id": "sf1_c", "x-treg-error": "1", "x-treg-error-code": "sponsored_refused", "retry-after": "5" },
+      { detail: { error: "sponsored_refused", endpoint_id: "acme.search", limit_scope: "concurrency", message: "wait" } },
+    ],
+    [
+      429,
+      "sponsored_refused",
+      { "x-treg-call-id": "sf1_e", "x-treg-error": "1", "x-treg-error-code": "sponsored_refused", "retry-after": "900" },
+      { detail: { error: "sponsored_refused", endpoint_id: "acme.search", limit_scope: "endpoint", paid_retry: { endpoint_id: "acme.search" }, message: "limit" } },
+    ],
+    [
+      400,
+      "sponsored_over_cap",
+      { "x-treg-call-id": "sf1_cap", "x-treg-error": "1", "x-treg-error-code": "sponsored_over_cap" },
+      { detail: { error: "sponsored_over_cap", endpoint_id: "acme.search", paid_retry: { endpoint_id: "acme.search" }, message: "over cap" } },
+    ],
+  ];
+  for (const [status, code, headers, body] of cases) {
+    const { fetch } = fake({ status, body, headers });
+    await assert.rejects(new Treg({ token: "t", fetch }).call("acme.search:free"), (err) => {
+      assert.ok(err instanceof TregError);
+      assert.equal(err.status, status);
+      assert.equal(err.code, code);
+      assert.deepEqual(err.body, body);
+      assert.equal(err.headers.get("retry-after"), headers["retry-after"] ?? null);
+      return true;
+    });
+  }
+});
+
 test("an id of dots or no id is refused", () => {
   const treg = new Treg({ token: "t", fetch: fake().fetch });
   for (const id of [".", "..", "", undefined]) {
@@ -268,4 +309,27 @@ test("an end user reads their own calls", async () => {
   await treg.forEndUser("cust_42").calls.get("c_1");
   await treg.calls.result("c_1");
   assert.deepEqual(sent.map((r) => r.headers.get("X-Treg-End-User")), ["cust_42", null]);
+});
+
+test("a routed result keeps the served answer and its source on one read", async () => {
+  const body = { stored: true, note: "raw provider answer", request: null, response: { body_text: '{"hit":true}' },
+    served_call_ref: "c:r1", served_endpoint_id: "example.find", served_provider: "example",
+    children: [{ call_ref: "c:r0" }, { call_ref: "c:r1" }] };
+  const { fetch, sent } = fake({ status: 200, body });
+  assert.deepEqual(await new Treg({ token: "t", fetch }).calls.result("c"), body);
+  assert.deepEqual(sent.map((r) => r.url.pathname), ["/calls/c/result"]);
+});
+
+test("catalog pricing gets the public rate card", async () => {
+  const body = { groups: [] };
+  const { fetch, sent } = fake({ status: 200, body });
+  assert.deepEqual(await new Treg({ token: "t", fetch }).catalog.pricing(), body);
+  assert.equal(sent[0].url.pathname, "/catalog/pricing");
+});
+
+test("a file result returns its private link without fetching it", async () => {
+  const body = { stored: true, response: null, download_url: "/m/file", content_type: "image/png", size_bytes: 42 };
+  const { fetch, sent } = fake({ status: 200, body });
+  assert.deepEqual(await new Treg({ token: "t", fetch }).calls.result("c"), body);
+  assert.deepEqual(sent.map((r) => r.url.pathname), ["/calls/c/result"]);
 });

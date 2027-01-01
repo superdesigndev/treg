@@ -45,8 +45,7 @@ def test_skill_ls(tmp_path, live, skills_team, go_bin, argv):
 def test_skill_ls_signed_out(tmp_path, live, go_bin):
     py_m, go_m = pair(tmp_path, registry=live.url)
     py, go = both(py_m, go_m, go_bin, ["skill", "ls"])
-    assert py.code == go.code == 1
-    assert json.loads(py.out) == json.loads(go.out)
+    assert py.code == go.code == 1 and py.out == go.out == b""
     assert scrub(py.err, py_m) == scrub(go.err, go_m)
 
 
@@ -111,14 +110,14 @@ def test_skill_install_registry_error(tmp_path, fake, go_bin):
 
 
 def test_skill_install_public_skill_go(tmp_path, live, skills_team, go_bin):
-    """Intentional difference: a name that is one of the registry's public skills installs from its
-    skill index instead of failing with "no skill named ... in this org"."""
+    """Intentional difference: a name that is one of treg's workflow skills installs from the binary
+    instead of failing with "no skill named ... in this org"."""
     py_m, go_m = _machines(tmp_path, live, skills_team)
     py = run_in(py_m, PYTHON_CLI, ["skill", "install", "lead-signals"])
     go = run_in(go_m, [str(go_bin)], ["skill", "install", "lead-signals"])
     assert py.code == 1 and "no skill named 'lead-signals' in this org" in py.err
     assert go.code == 0, go
-    assert "✓ lead-signals" in go.text and "a public skill of this registry" in go.text
+    assert "✓ lead-signals" in go.text and "one of treg's workflow skills" in go.text
     for base in (".agents/skills", ".claude/skills"):
         text = (go_m.home / base / "lead-signals" / "SKILL.md").read_text()
         assert text.startswith("---") and "name: lead-signals" in text
@@ -136,22 +135,16 @@ def test_skill_install_unknown_agent_go(tmp_path, live, skills_team, go_bin):
     assert go.err.startswith('unknown agent "bogus" - one of: claude-code, cursor, codex')
 
 
-def test_skill_bootstrap_unreachable(tmp_path, go_bin):
+def test_skill_bootstrap_needs_no_registry_go(tmp_path, go_bin):
+    """Intentional difference: the binary carries the skills and links them to the registry it talks
+    to, TREG_URL included; the Python CLI downloads them from the configured base URL."""
     py_m, go_m = pair(tmp_path, registry="http://127.0.0.1:9")
-    py, go = both(py_m, go_m, go_bin, ["skill", "bootstrap"])
-    assert py.code == go.code == 1
-    assert py.out == go.out == b""
-    assert py.err.startswith("could not fetch the treg skill from http://127.0.0.1:9: ")
-    assert go.err.startswith("could not fetch the treg skill from http://127.0.0.1:9: ")
-
-
-def test_skill_bootstrap_honours_treg_url_go(tmp_path, live, go_bin):
-    """Intentional difference: TREG_URL names the registry for bootstrap too; the Python CLI read
-    only the configured base URL."""
-    _, go_m = pair(tmp_path, registry="http://127.0.0.1:9")
-    go = run_in(go_m, [str(go_bin)], ["skill", "bootstrap"], env={"TREG_URL": live.url})
+    py = run_in(py_m, PYTHON_CLI, ["skill", "bootstrap"])
+    assert py.code == 1 and py.err.startswith("could not fetch the treg skill from http://127.0.0.1:9: ")
+    go = run_in(go_m, [str(go_bin)], ["skill", "bootstrap"], env={"TREG_URL": "http://registry.example/"})
     assert go.code == 0, go
-    assert (go_m.home / ".claude" / "skills" / "treg" / "SKILL.md").read_text().startswith("---")
+    text = (go_m.home / ".claude" / "skills" / "treg" / "SKILL.md").read_text()
+    assert text.startswith("---") and "http://registry.example/" in text and "{BASE}" not in text
 
 
 def _go(tmp_path, url, go_bin, *argv, **config):

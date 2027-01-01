@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import asyncio
 import time
+from datetime import timedelta
 
 import pytest
 from pydantic import ValidationError
@@ -170,6 +171,105 @@ async def test_the_way_to_recover_is_read_from_the_caller_with_no_session(money_
     assert (work.checkouts, work.leases) == (0, 0)
     assert fast.detail == slow.detail
     assert fast.detail["recovery"]["action"] == "enable_autotopup"
+
+
+@pytest.mark.parametrize("shown,threshold,held", [
+    (None, 500, "above_threshold"), (None, 5_000, None), (1_500, 1_200, None)])
+async def test_a_refusal_from_the_mark_says_the_same_about_the_next_refill(
+        money_db, store, monkeypatch, shown, threshold, held):
+    """The threshold is compared with the balance auto top-up reads, on both roads: money that
+    only the allowance offers is shown, and does not stop a refill."""
+    org_id, caller = await _payer("mark-refill")
+    caller.org.autotopup_enabled, caller.org.autotopup_consented_at = True, ledger._now()
+    caller.org.autotopup_threshold_micro = threshold
+    if shown is not None:
+        async def short(*_args, **_kwargs):
+            return allowance_runtime.Onto(False, short=True, shown_micro=shown)
+        monkeypatch.setattr(allowance_runtime, "onto_balance_or_short", short)
+    slow = await _refused(org_id, caller, ref="slow")
+    with Work(store) as work:
+        fast = await _refused(org_id, caller, ref="fast")
+    assert (work.checkouts, work.leases) == (0, 0)
+    assert slow.detail["balance_micro"] == (shown or 1_000)
+    assert slow.detail.get("autotopup_held") == held and fast.detail == slow.detail
+
+
+@pytest.mark.parametrize("amount,can_pass", [(900, True), (1_100, False)])
+async def test_a_refusal_says_a_retry_can_pass_while_running_calls_hold_enough(
+        money_db, store, amount, can_pass):
+    """$0.001 with $0.0004 held by a running call: a call within the whole passes once that hold
+    comes back, one above it cannot. The mark's refusal says the same."""
+    org_id, caller = await _payer("mark-held")
+    async with session_maker() as db:
+        await ledger.reserve(db, org_id, "running", 400, call_id="running")
+    caller.org.autotopup_enabled, caller.org.autotopup_consented_at = True, ledger._now()
+    caller.org.autotopup_threshold_micro = 500
+    slow = await _refused(org_id, caller, amount=amount, ref="slow")
+    with Work(store) as work:
+        fast = await _refused(org_id, caller, amount=amount, ref="fast")
+    assert (work.checkouts, work.leases) == (0, 0) and fast.detail == slow.detail
+    assert slow.detail["autotopup_held"] == "above_threshold"
+    assert slow.detail["retry_can_pass"] is can_pass
+    assert ("can pass once calls now running finish" in slow.detail["message"]) is can_pass
+    assert ("Retrying now does not help" in slow.detail["message"]) is not can_pass
+    async with session_maker() as db:
+        await ledger.release(db, "running")
+    await _settle_clears()
+    if can_pass:
+        await call_reserve._platform_reserve(_call(org_id, "again", amount), caller, call_ref="again")
+    else:
+        await _refused(org_id, caller, amount=amount, ref="again")
+
+
+async def test_open_holds_are_summed_only_to_say_no_refill_comes(money_db, store, monkeypatch):
+    """The sum reads every open hold of the team, so an ordinary refusal does without it, and its
+    mark keeps the two figures every server reads. A sum that fails never fails the refusal, and
+    rules no retry out."""
+    org_id, caller = await _payer("mark-sum")
+    asked, unspent = [], allowance_runtime.allowance.unspent
+
+    async def counted(db, team):
+        asked.append(team)
+        return await unspent(db, team)
+
+    monkeypatch.setattr(allowance_runtime.allowance, "unspent", counted)
+    await _refused(org_id, caller, ref="off")
+    caller.org.autotopup_enabled, caller.org.autotopup_consented_at = True, ledger._now()
+    caller.org.autotopup_threshold_micro = 5_000
+    store.texts.clear()
+    await _refused(org_id, caller, ref="below")
+    assert asked == [] and store.texts == {empty_balance._key(org_id): "2000:1000"}
+    caller.org.autotopup_threshold_micro = 500
+    store.texts.clear()
+    await _refused(org_id, caller, ref="above")
+    assert asked == [org_id] and store.texts == {empty_balance._key(org_id): "2000:1000:1000:1000"}
+
+    async def down(db, team):
+        raise RuntimeError("statement failed")
+
+    monkeypatch.setattr(allowance_runtime.allowance, "unspent", down)
+    store.texts.clear()
+    detail = (await _refused(org_id, caller, ref="down")).detail
+    assert detail["autotopup_held"] == "above_threshold" and detail["retry_can_pass"] is True
+    assert store.texts == {empty_balance._key(org_id): "2000:1000"}
+
+
+async def test_an_unconfirmed_shortfall_says_nothing_about_refills(money_db, store, monkeypatch):
+    """The allowance's money behind a busy lease: the next try may be paid, so the refusal never
+    says that no refill comes or that retrying does not help."""
+    org_id, caller = await _payer("mark-busy")
+    caller.org.autotopup_enabled, caller.org.autotopup_consented_at = True, ledger._now()
+    caller.org.autotopup_threshold_micro = 500
+
+    async def busy(*_args, **_kwargs):
+        return allowance_runtime.Onto(False, shown_micro=3_000)
+
+    monkeypatch.setattr(allowance_runtime, "onto_balance_or_short", busy)
+    for waited in (None, ledger._now() - timedelta(seconds=120)):
+        caller.org.autotopup_last_attempt_at = waited
+        detail = (await _refused(org_id, caller, ref=f"busy-{waited}")).detail
+        assert detail["balance_micro"] == 3_000
+        assert "autotopup_held" not in detail and "does not help" not in detail["message"]
 
 
 async def test_the_refusals_it_answers_never_renew_the_mark(money_db, store):
@@ -353,7 +453,7 @@ async def test_a_full_rollback_with_a_savepoint_open_clears_nothing(money_db, st
 async def test_a_refusal_the_database_did_not_confirm_writes_no_mark(money_db, store, monkeypatch):
     """The team's counter may hold the money while its lease is busy: that refusal proves no
     shortfall, so the next call must reach the allowance."""
-    async def busy(_org_id, _amount):
+    async def busy(_org_id, _amount, **_kwargs):
         return allowance_runtime.Onto(False)
 
     monkeypatch.setattr(allowance_runtime, "onto_balance_or_short", busy)
@@ -482,10 +582,10 @@ async def test_a_credit_that_lands_between_the_confirmation_and_the_write_leaves
     org_id, caller = await _payer("mark-race")
     remember = empty_balance.remember
 
-    async def credit_lands_first(team, required, balance):
+    async def credit_lands_first(team, *figures):
         await _grant(team)
         await _settle_clears()
-        await remember(team, required, balance)
+        await remember(team, *figures)
 
     monkeypatch.setattr(empty_balance, "remember", credit_lands_first)
     await _refused(org_id, caller, amount=2_000, ref="first")

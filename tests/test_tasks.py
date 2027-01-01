@@ -2,10 +2,14 @@
 
 from __future__ import annotations
 
+import asyncio
 import copy
+import dataclasses
 import gzip
 import json
 from datetime import timedelta
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
 import pytest
 from httpx import AsyncClient
@@ -62,10 +66,14 @@ def _descriptor(**changes) -> dict:
 
 @pytest.fixture
 def descriptor(monkeypatch):
-    """Replace EP's async descriptor for one test."""
+    """Replace EP's async descriptor for one test, in a catalog of its own: a loaded catalog keeps
+    what it worked out from its rows (`async_references`)."""
     def use(**changes) -> dict:
-        value = _descriptor(**changes)
-        monkeypatch.setitem(catalog_store.load().by_id[EP], "async", value)
+        value, catalog = _descriptor(**changes), catalog_store.load()
+        row = {**catalog.by_id[EP], "async": value}
+        monkeypatch.setattr(catalog_store, "_CACHE", dataclasses.replace(
+            catalog, by_id={**catalog.by_id, EP: row},
+            endpoints=[row if e["id"] == EP else e for e in catalog.endpoints]))
         return value
     return use
 
@@ -395,8 +403,8 @@ async def test_task_poll_rate_limits_preserve_the_retry_delay(clients, monkeypat
                              "http_status": 429, "retryable": True,
                              "by": "provider" if source == "provider" else "treg"}
     async with paired_mcp_session() as session:
-        out = await _call_tool(session, "task_status", {"call_id": call_id}, clients.headers["X-Treg-Token"],
-                               path="/mcp/")
+        out = await _call_tool(session, "task_status", {"call_id": call_id, "wait_seconds": 25},
+                               clients.headers["X-Treg-Token"], path="/mcp/")
     assert out["error"] == "poll_failed" and out["retry_after_s"] == 37 and "Wait 37 seconds" in out["hint"]
     assert len(script.seen) == (3 if source == "provider" else 1)
 
@@ -514,10 +522,9 @@ async def test_team_mcp_reports_reserved_usd_on_direct_deferred_submission(
         jsonschema.validate(receipt, schemas[tool])
         task = receipt["async_task"]
         assert (task["state"], task["task_id"], task["retry_after_s"]) == ("pending", "t-mcp-hold-2", 2)
-        assert task["hint"] == (
-            f"Wait 2 seconds, then call task_status(call_id={receipt['call_id']!r}); repeat while its state is pending. "
-            "reserved_usd is held until the task finishes, then settled or released."
-        )
+        assert f"task_status(call_id={receipt['call_id']!r}, wait_seconds=25)" in task["hint"]
+        assert "2 seconds" in task["hint"] and "pending" in task["hint"]
+        assert "reserved_usd is held until the task finishes, then settled or released." in task["hint"]
         args = {"call_id": receipt["call_id"]}
         polled = await _call_tool(client, "call", json.loads(task["poll_call"]), token)
         pending = await _call_tool(client, "task_status", args, token)
@@ -527,6 +534,7 @@ async def test_team_mcp_reports_reserved_usd_on_direct_deferred_submission(
     assert polled["status"] == 200 and polled["body"]["status"] == "processing"
     assert pending["call_id"] == receipt["call_id"] and pending["endpoint_id"] == EP
     assert pending["state"] == "pending" and pending["status"] == "processing"
+    assert f"task_status(call_id={receipt['call_id']!r}, wait_seconds=25)" in pending["hint"]
     assert pending["retry_after_s"] == 2 and pending["warning"]
     assert not {"max_wait_s", "poll_call_id", "poll_cost_usd", "billed", "response"} & pending.keys()
     assert done["state"] == "succeeded" and done["result"] == [artifact] and done["result_url"] == artifact
@@ -732,7 +740,7 @@ async def test_team_mcp_reports_reserved_usd_on_routed_pending(
         assert receipt["reserved_usd"] > 0 and "cost_usd" not in receipt
         task = receipt["async_task"]
         assert (task["state"], task["task_id"], task["retry_after_s"]) == ("pending", TASK, 0.01)
-        assert f"task_status(call_id={receipt['call_id']!r})" in task["hint"]
+        assert f"task_status(call_id={receipt['call_id']!r}, wait_seconds=25)" in task["hint"]
         poll = json.loads(task["poll_call"])
         assert poll == {
             "endpoint_id": "bounceban.people.email.verify.status", "method": "GET", "params": {"id": TASK},
@@ -776,6 +784,167 @@ async def test_pending_history_never_advertises_an_unpollable_ref(clients, monke
     async with mcp_session(clients) as client:
         result = await _call_tool(client, "call_result", {"call_id": "123"}, token)
     assert "task_status" not in result["result"]["note"]
+
+
+@pytest.fixture
+def poll_clock(monkeypatch, connections_held_here):
+    from treg import mcp
+
+    clock = SimpleNamespace(now=0.0, sleeps=[])
+
+    async def sleep(seconds):
+        assert connections_held_here() == 0
+        clock.sleeps.append(seconds)
+        clock.now += seconds
+
+    clock.sleep = AsyncMock(side_effect=sleep)
+    monkeypatch.setattr(mcp, "time", SimpleNamespace(monotonic=lambda: clock.now))
+    monkeypatch.setattr(mcp, "asyncio", SimpleNamespace(sleep=clock.sleep))
+    return clock
+
+
+def _poll(number, state="pending", *, delay=2, cost=0, owner="submission"):
+    view = {"state": state, "status": f"status-{number}", "retry_after": delay,
+            "response": {"cost_micro": cost}, "endpoint_id": EP}
+    if state == "succeeded":
+        view["result"] = "done"
+    elif state == "failed":
+        view["billed"] = False
+    elif state == "error":
+        view["error"] = {"kind": "poll_failed", "by": "provider", "http_status": 429,
+                         "retryable": True, "message": "slow down"}
+    return tasks_app.TaskLook(view, f"poll-{number}", owner, routed=False)
+
+
+@pytest.mark.parametrize("args,wait,sleeps", [
+    ({}, 0, []), ({"wait_seconds": 0}, 0, []), ({"wait_seconds": -1}, 0, []),
+    ({"wait_seconds": 10}, 10, [4, 4]), ({"wait_seconds": 99}, 30, [4] * 7),
+])
+async def test_task_status_wait_bounds_and_deadline(clients, monkeypatch, poll_clock, posthog_events,
+                                                   args, wait, sleeps):
+    from test_mcp import _call_tool, mcp_session
+
+    polls = 1 + len(sleeps)
+    look = AsyncMock(side_effect=[_poll(n, delay=4) for n in range(1, polls + 1)])
+    monkeypatch.setattr(tasks_app, "look", look)
+    token = clients.headers["X-Treg-Token"]
+    async with mcp_session(clients) as client:
+        out = await _call_tool(client, "task_status", {"call_id": "submission", **args}, token)
+    assert poll_clock.sleeps == sleeps and look.await_count == polls
+    assert out["state"] == "pending" and out["status"] == f"status-{polls}"
+    assert "wait_seconds=25" in out["hint"] and out["retry_after_s"] == 4
+    event, = await posthog_events("mcp_task_status_called")
+    props = event["properties"]
+    assert (props["wait_seconds"], props["polls"], props["duration_ms"]) == (wait, polls, sum(sleeps) * 1000)
+
+
+@pytest.mark.parametrize("wait,delay,latency,sleeps", [
+    (1, 2, 0, []), (25, 30, 0, []), (10, 2, 8.5, []), (10, 2, 11, []),
+])
+async def test_task_status_wait_counts_lookup_time_and_never_polls_too_soon(
+    clients, monkeypatch, poll_clock, wait, delay, latency, sleeps,
+):
+    from treg import mcp
+
+    async def look(*args, **kwargs):
+        poll_clock.now += latency
+        return _poll(1, delay=delay)
+
+    lookup = AsyncMock(side_effect=look)
+    monkeypatch.setattr(tasks_app, "look", lookup)
+    ctx = SimpleNamespace(headers={"Authorization": "Bearer " + clients.headers["X-Treg-Token"]})
+    out = (await mcp.task_status("submission", ctx, wait_seconds=wait)).structured_content
+    assert out["state"] == "pending" and poll_clock.sleeps == sleeps
+    if delay >= mcp._TASK_SUGGESTED_WAIT_SECONDS:
+        assert "wait_seconds" not in out["hint"] and f"Wait {delay} seconds" in out["hint"]
+    lookup.assert_awaited_once()
+
+
+@pytest.mark.parametrize("state", ["succeeded", "failed", "error"])
+async def test_task_status_wait_stops_on_terminal_or_rate_limit(
+    clients, monkeypatch, poll_clock, posthog_events, state,
+):
+    from test_mcp import _call_tool, mcp_session
+
+    look = AsyncMock(side_effect=[_poll(1, delay=0.1), _poll(2, delay=5), _poll(3, state, delay=37)])
+    monkeypatch.setattr(tasks_app, "look", look)
+    token = clients.headers["X-Treg-Token"]
+    async with mcp_session(clients) as client:
+        out = await _call_tool(client, "task_status", {"call_id": "submission", "wait_seconds": 25}, token)
+    assert out["state"] == state and poll_clock.sleeps == [2, 5] and look.await_count == 3
+    if state == "error":
+        assert out["retry_after_s"] == 37 and "Wait 37 seconds" in out["hint"]
+    elif state == "succeeded":
+        assert out["result"] == "done"
+    else:
+        assert out["billed"] is False
+    event, = await posthog_events("mcp_task_status_called")
+    props = event["properties"]
+    assert (props["wait_seconds"], props["polls"], props["poll_call_id"]) == (25, 3, "poll-3")
+    assert props["call_ref"] == "submission" and props["duration_ms"] == 7000
+
+
+@pytest.mark.parametrize("first", [
+    _poll(1, "succeeded"), _poll(1, cost=1200), _poll(1, cost=None, owner=None), _poll(1, owner=None),
+])
+async def test_task_status_wait_only_repeats_free_owned_pending_polls(clients, monkeypatch, poll_clock, first):
+    from test_mcp import _call_tool, mcp_session
+
+    look = AsyncMock(side_effect=[first])
+    monkeypatch.setattr(tasks_app, "look", look)
+    token = clients.headers["X-Treg-Token"]
+    async with mcp_session(clients) as client:
+        out = await _call_tool(client, "task_status", {"call_id": "submission", "wait_seconds": 25}, token)
+    assert out["state"] == first.view["state"]
+    assert "wait_seconds" not in out.get("hint", "")
+    if first.view["response"]["cost_micro"]:
+        assert out["poll_cost_usd"] == 0.0012
+    look.assert_awaited_once()
+    poll_clock.sleep.assert_not_awaited()
+
+
+async def test_task_status_wait_cancellation_leaves_the_task_pollable(
+    clients, monkeypatch, replicate_platform, poll_clock,
+):
+    from treg import mcp
+
+    script = Script({"id": "t-cancel"}, {"status": "processing"}, {"status": "succeeded", "output": "ok"})
+    call_id = (await _submit(clients, monkeypatch, script)).headers["X-Treg-Call-Id"]
+    ctx = SimpleNamespace(headers={"Authorization": "Bearer " + clients.headers["X-Treg-Token"]})
+    poll_clock.sleep.side_effect = asyncio.CancelledError
+    with pytest.raises(asyncio.CancelledError):
+        await mcp.task_status(call_id, ctx, wait_seconds=25)
+    assert len(script.seen) == 2 and await _entries(call_id) == ["reserve"]
+    done = (await mcp.task_status(call_id, ctx)).structured_content
+    assert done["state"] == "succeeded" and await _entries(call_id) == ["reserve", "settle"]
+
+
+@pytest.mark.parametrize("add_key", [False, True])
+async def test_task_status_wait_rechecks_the_credential_before_relay(
+    clients, monkeypatch, replicate_platform, poll_clock, add_key,
+):
+    from treg import mcp
+
+    script = Script({"id": "t-switch"}, {"status": "processing"}, {"status": "succeeded", "output": "ok"})
+    call_id = (await _submit(clients, monkeypatch, script)).headers["X-Treg-Call-Id"]
+    ctx = SimpleNamespace(headers={"Authorization": "Bearer " + clients.headers["X-Treg-Token"]})
+    sleep = poll_clock.sleep.side_effect
+
+    async def during_wait(seconds):
+        await sleep(seconds)
+        if add_key:
+            secret = await clients.post("/secrets", json={"name": "replicate", "value": "own-token"})
+            assert secret.status_code == 200
+
+    poll_clock.sleep.side_effect = during_wait
+    out = (await mcp.task_status(call_id, ctx, wait_seconds=25)).structured_content
+    assert poll_clock.sleeps == [2]
+    if add_key:
+        assert out["state"] == "error" and "free" in out["detail"]
+        assert len(script.seen) == 2 and await _entries(call_id) == ["reserve"]
+    else:
+        assert out["state"] == "succeeded" and out["result"] == "ok"
+        assert len(script.seen) == 3 and await _entries(call_id) == ["reserve", "settle"]
 
 
 @pytest.mark.parametrize("mode", ["large", "url", "failed_poll"])
@@ -991,8 +1160,6 @@ async def test_team_mcp_task_status_reports_expired_unpollable_and_unknown_tasks
 async def test_team_mcp_task_status_telemetry_omits_unverified_caller_call_id(
     clients, monkeypatch, replicate_platform, posthog_events,
 ):
-    from types import SimpleNamespace
-
     from test_mcp import _call_tool, mcp_session
     from treg import mcp as treg_mcp
 

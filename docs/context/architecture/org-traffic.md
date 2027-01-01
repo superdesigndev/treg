@@ -3,8 +3,10 @@ title: Process-local organization traffic logs
 status: shipped
 sources:
   - src/treg/infra/org_traffic.py
+  - src/treg/infra/request_cpu.py
   - src/treg/infra/structured_logging.py
   - src/treg/bootstrap.py
+  - src/treg/bootstrap_sponsored.py
   - src/treg/routers/call.py
   - src/treg/routers/table.py
   - src/treg/mcp.py
@@ -12,6 +14,8 @@ sources:
   - src/treg/application/call/types.py
   - src/treg/application/call/service.py
   - tests/test_org_traffic.py
+  - tests/test_access_log.py
+  - tests/test_request_cpu.py
   - tests/test_org_concurrency.py
 related:
   - architecture/org-flow-control.md
@@ -37,6 +41,20 @@ wraps nor duplicates them. Levels stay inherited and root logging is untouched, 
 handlers, filters and formatting do not apply to these streams: customize them on the named
 loggers, and keep each JSON record on one physical line.
 
+## The server's own lines
+
+`TREG_ACCESS_LOG=false` (on by default) stops two lines: Uvicorn's access line, and the MCP SDK's
+"Terminating session", one per MCP request because the transport is stateless. For calls they
+duplicate the `request` line, and on a host that limits log lines they can crowd out others. Uvicorn's
+start, stop and error lines stay, as does everything else the MCP SDK logs.
+`structured_logging.apply_access_log` runs in the lifespan of the main and the sponsored service, so
+it holds in every worker however the server is started; a change needs a restart.
+
+Requests other than calls have no app line; keep your proxy's request log.
+
+A call has its `request` line when auth refuses it, when it fails with an unhandled error, and when
+the client leaves before the answer; the access log has no line for that last case.
+
 ## What a request line may carry
 
 Attribution is the trusted `Caller` (`org_id`, `api_key_id`, null without a managed key or
@@ -56,6 +74,21 @@ are not aggregated. A sponsored forward refused by the main service supplies its
 to the MCP request line without a caller lookup. Children (routing, verification, overflow, hub
 steps) never count as roots;
 direct `/hub/run`, provider-resource, arena and background work are out of scope.
+
+## CPU by kind of request
+
+With `TREG_REQUEST_CPU_LOG` on (off by default), each web worker writes one `request_cpu` line a
+minute. It answers which requests use the event loop's one core, which no per-process figure can.
+
+- `kinds` maps a kind to `[requests ended, CPU ms]`: `call`, `call routed` (`treg.*`), `table`,
+  `mcp <tool or method>`, else the route template. Names come from fixed sets, never from a request.
+- `infra.request_cpu` wraps every task on the loop and charges each step to the request whose context
+  the task inherited, so children and work left running behind an answer count as that request's.
+  Work still running a full window after its request ended is `background`, as are the server's own
+  workers. A request the app sends itself in process (MCP) is part of the outer one.
+- `loop_ms` is all CPU of the loop's thread; `outside_tasks_ms` is the part no task ran: socket reads
+  and TLS, HTTP parsing, database rows decoded as they arrive. `process_ms` adds the other threads.
+- A request that spans two windows is counted where it ended; its CPU stays where it was used.
 
 ## Failed child attempts
 

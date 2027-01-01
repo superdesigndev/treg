@@ -147,12 +147,13 @@ treg call hunter.people.email.find --query domain=reddit.com --query full_name="
 The anonymous price assumes the caller does not send a provider credential header. The faithful
 relay preserves caller headers, so a caller-supplied provider key can use that key's credits.
 Your own credential always beats treg's, so connecting a key you already pay for makes those calls
-free of the balance rather than duplicating them. An endpoint treg has no published price for is
+free of the balance rather than duplicating them. What the team already made on treg's key (a cloned
+voice, a phone number) stays in treg's account, so calls on it keep using treg's key. An endpoint treg has no published price for is
 **refused**, not served free — you are told to connect your own key instead. Where several providers
 serve one capability, `treg catalog search` shows them side by side with prices; **choosing is
 yours** — treg does not silently pick or fail over between providers for you. (When treg's own
 account for a provider is out it may serve the *same* endpoint through a treg-owned relay account,
-disclosed on the response; a team can opt out.) The exception you opt into: `treg.<capability>` routed endpoints, where treg picks the provider for you and names it. For common jobs (scraping a page, web search, Google results, finding an email) start with the routed endpoint, such as `treg.web.extract` or `treg.web.search`, rather than a provider you remember by name. On `treg.people.email.find` and `treg.people.phone.find`, `X-Treg-Route-Verify: true` also checks the found address or number in the same call, as its own charge, and says what the check found.
+disclosed on the response; a team can opt out.) The exception you opt into: `treg.<capability>` routed endpoints, where treg picks the provider for you and names it. For common jobs (scraping a page, web search, Google results, finding an email) start with the routed endpoint, such as `treg.web.extract` or `treg.web.search`, rather than a provider you remember by name. `treg.people.email.find` checks a found address in the same call, as its own charge, on the inputs Treg Router Pro (the default) covers, and returns one the check calls `valid` or could not check; add `:flash` to skip that check. On `treg.people.phone.find`, and on an email find Pro does not check, `X-Treg-Route-Verify: true` checks the found number or address, as its own charge, and says what the check found.
 
 ```bash
 treg balance          # credit left, calls in flight, recent spend
@@ -275,12 +276,22 @@ treg oauth connect gsc --client-secret client_secret.json \
   --scopes https://www.googleapis.com/auth/webmasters.readonly
 ```
 
+Use **Reconnect** to keep a tool’s name and existing automations. When a provider identifies
+the account at sign-in, treg reuses its connection automatically. For other providers, the
+dashboard and Go CLI ask you to choose an existing tool or add a separate login.
+For X and Instagram, find your sending account with `treg connections ls`, then run
+`treg dm list ID --inbound`. See [how to reply and automate inbox checks](USAGE.md#x-and-instagram-messages-go-cli).
+For SMS and MMS, use the AgentLine catalog tools. Sending requires your team's AgentLine key.
+
 Full options for every command: [`USAGE.md`](USAGE.md).
 
-The CLI and its installer send anonymous usage to PostHog when using treg.to (which command ran and
-how it ended, never request content or credentials).
-Disable with `TREG_TELEMETRY=0` or `DO_NOT_TRACK=1`.
-See [analytics details](USAGE.md#anonymous-usage-analytics).
+The CLI sends usage data (which command ran and how it ended, never request content or credentials)
+only if you turn it on with `treg config --telemetry on` (binary CLI). See [usage data](USAGE.md#usage-data).
+
+Your agent asks before a single call over $0.01. Set your own threshold with the
+binary CLI's `treg config --ask-above <usd>` (`0` asks before every paid call), which also writes the number into
+the treg skill your agents have. It guides the agent; to have treg refuse a call above a price, send
+`X-Treg-Route-Max-Cost`.
 
 ## Teams
 
@@ -308,7 +319,7 @@ Directory Sync plan removes a deactivated employee's team access. See
 - **Feedback:** `treg feedback submit friction "The pagination example is unclear."`
   Share problems or suggestions without private information. See [feedback instructions](https://treg.to/feedback.md).
 - **Review:** `treg review CALL_ID useful`
-  Rate an invited catalog call after using its result; `not_sure` is fine. Omit private data and continue the task.
+  Rate a catalog call after using its result; `not_sure` is fine. An agent sends one only when you ask. Omit private data.
 
 - **Playbooks**, each a sequence of prompts to type into your agent: [GTM engineering](https://treg.to/gtm-engineering), [AI SEO](https://treg.to/ai-seo) and [AI ads](https://treg.to/ai-ads).
 - [`USAGE.md`](USAGE.md) — the full `treg` CLI reference.

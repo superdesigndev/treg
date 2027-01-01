@@ -46,7 +46,7 @@ async def test_team_mcp_wire_surfaces_share_domain_summary_on_both_paths(clients
         )
         assert openai_init.status_code == 200, openai_init.text
         openai_instr = openai_init.json()["result"]["instructions"]
-        assert openai_instr == mcp._BASE_INSTRUCTIONS
+        assert openai_instr == mcp._OPENAI_INSTRUCTIONS
         assert mcp._REVIEW_INSTRUCTION not in openai_instr
 
         v2_init = await _rpc(client, "initialize", _INIT_PARAMS, token=token, path="/mcp/v2/")

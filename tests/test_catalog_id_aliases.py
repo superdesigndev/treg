@@ -110,7 +110,7 @@ def test_a_hub_recipe_may_name_a_tool_by_alias():
 def test_a_bad_alias_fails_the_load(tmp_path, aliases, says):
     (tmp_path / "example.yaml").write_text(yaml.safe_dump({"provider": "example", "endpoints": [
         {"id": f"example.{n}", "platform": "web", "method": "GET", "path": f"/{n}", "summary": n,
-         "tier": "core", "added": "2026-08-01"} for n in ("one", "two")]}))
+         "added": "2026-08-01"} for n in ("one", "two")]}))
     assert set(catalog_store.load(directory=tmp_path).by_id) == {"example.one", "example.two"}
     (tmp_path / "id_aliases.yaml").write_text(json.dumps({"aliases": aliases}))
     with pytest.raises(schema.CatalogSchemaError, match=says):
@@ -132,3 +132,12 @@ def test_the_validator_refuses_an_id_with_the_tier_marker():
     assert len(errors) == 3
     assert "other.kept" in errors[0] and "another provider" in errors[0]
     assert "'example.twitter-user'" in errors[1] and "'example.old'" in errors[2]
+
+
+def test_a_rebranded_provider_keeps_its_old_prefix_only_for_aliases(monkeypatch):
+    monkeypatch.setattr(catalog_store, "PROVIDER_BY_PREFIX", {"new": "old"})
+    errors = []
+    validator.check_ids({"new.search": {"provider": "old"}}, {"old.search": "new.search"}, errors)
+    assert not errors
+    validator.check_ids({"old.extra": {"provider": "old"}}, {}, errors)
+    assert len(errors) == 1 and "new." in errors[0]

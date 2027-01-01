@@ -9,11 +9,14 @@ walks every URL it publishes rather than spot-checking, and the host tests asser
 from __future__ import annotations
 
 import re
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
 from xml.etree import ElementTree as ET
 
 import pytest
 from httpx import AsyncClient
 
+from conftest import link_answers
 from treg.config import get_settings
 from treg.routers.web import _SITEMAP_PAGES, _USE_CASES
 
@@ -39,6 +42,23 @@ async def test_robots_txt_keeps_crawlers_out_of_what_costs_or_gates(clients: Asy
     for path in ("/app", "/call/", "/login", "/oauth/", "/docs/api"):
         assert f"Disallow: {path}" in body, path
     assert "Disallow: /catalog" not in body   # the catalog is the whole point of indexing us
+
+
+async def test_security_txt_names_the_contacts_of_the_security_policy(clients: AsyncClient, monkeypatch):
+    monkeypatch.setattr(get_settings(), "public_url", "https://treg.to")
+    r = await clients.get("/.well-known/security.txt")
+    assert r.status_code == 200 and r.headers["content-type"].startswith("text/plain")
+    fields = [line.split(": ", 1) for line in r.text.splitlines()]
+    policy = (Path(__file__).parents[1] / "SECURITY.md").read_text(encoding="utf-8")
+    contacts = [v for k, v in fields if k == "Contact"]
+    assert len(contacts) == 2 and contacts[1].removeprefix("mailto:") in policy
+    left = datetime.fromisoformat(dict(fields)["Expires"]) - datetime.now(timezone.utc)
+    assert timedelta(days=30) < left < timedelta(days=365)
+
+
+async def test_a_self_hosted_registry_has_no_security_txt(clients: AsyncClient, monkeypatch):
+    monkeypatch.setattr(get_settings(), "public_url", "https://registry.example.internal")
+    assert (await clients.get("/.well-known/security.txt")).status_code == 404
 
 
 # -------------------------------------------------------------------------------------- sitemap
@@ -183,7 +203,7 @@ async def test_every_document_an_agent_file_links_answers(clients: AsyncClient, 
     assert paths, source
     for path in sorted(paths):
         r = await clients.get(path)
-        assert r.status_code == 200, f"{path} -> {r.status_code} (linked from {source})"
+        assert link_answers(r), f"{path} -> {r.status_code} (linked from {source})"
 
 
 # ------------------------------------------------------------------------------------ redirects

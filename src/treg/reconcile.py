@@ -34,6 +34,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import select
 
 from .config import get_settings
+from .domain.catalog import store as catalog_store
+from .domain.catalog.reported_charge import private_path_of
 from .domain.money import margin_ratio
 from .models import AsyncTaskRecord, CallRecord, LedgerEntry
 
@@ -181,6 +183,9 @@ async def price_drift(
         obs_mean = (obs_sum or 0) / calls
         ratio = (obs_mean - est_mean) / est_mean if est_mean > 0 else None
         drifting = abs(ratio) > tolerance if ratio is not None else obs_mean > 0
+        if ratio is not None and private_path_of(catalog_store.load().by_id.get(endpoint_id or "")):
+            # The row bills its catalog price: a provider charge under it is no drift.
+            drifting = ratio > tolerance
         out.append({
             "endpoint_id": endpoint_id, "provider": provider, "calls": calls,
             "estimate_mean_micro": round(est_mean, 3), "estimate_max_micro": int(est_max or 0),

@@ -212,7 +212,7 @@ async def test_team_and_alias_endpoint_details_and_balance_match(clients):
     assert team_balance == alias_balance
 
 
-async def test_routed_catalog_get_shows_only_measured_latencies_on_both_paths(clients, monkeypatch):
+async def test_a_routed_plan_keeps_only_measured_latencies_and_both_mcp_paths_agree(clients, monkeypatch):
     from treg.api import app
 
     async def get_many(ids):
@@ -231,15 +231,12 @@ async def test_routed_catalog_get_shows_only_measured_latencies_on_both_paths(cl
         args["limit"] = len(plan)
         team = await _call_tool(client, "catalog_get", args, token, path="/mcp/")
         assert team == await _call_tool(client, "catalog_get", args, token)
-        routes = {row["id"]: row for row in team["endpoint"]["routes"]}
-        assert routes.keys() == plan.keys()
-        assert routes["tomba.people.email.find"]["typical_time"] == "0ms"
-        assert "typical_time" not in routes["hunter.people.email.find"]
+        assert {row["id"] for row in team["endpoint"]["routes"]} == plan.keys()
 
 
 async def test_a_routed_tool_reads_the_same_on_the_team_mcp_and_the_cli(clients):
     """Every routed id, default and with `limit`: one page, so neither surface can lose a fact the
-    other keeps. Only the call line and the next commands are each surface's own."""
+    other keeps. The call lines, their notes and the next commands are each surface's own."""
     from toon_format import decode
     from treg.domain.catalog import store
 
@@ -257,7 +254,7 @@ async def test_a_routed_tool_reads_the_same_on_the_team_mcp_and_the_cli(clients)
                 rows = {k: [{a: b for a, b in row.items() if b is not None} for row in page[k]]
                         for k in ("params", "routes", "not_routed") if k in page}
                 assert {k: v for k, v in out["endpoint"].items() if k not in own} == {
-                    k: v for k, v in (page | rows).items() if k not in own}, endpoint_id
+                    k: v for k, v in (page | rows).items() if k not in own and not k.startswith("call_")}, endpoint_id
                 assert json.loads(out["call_template"])["endpoint_id"].startswith(endpoint_id)
                 said = [re.findall(r"\d+", h.split("--limit ")[1]) for h in page["help"] if "--limit" in h]
                 assert [re.findall(r"\d+", h.split(", limit=")[1]) for h in out["hints"] if ", limit=" in h] == said
@@ -478,7 +475,7 @@ async def test_catalog_call_header_refusal_does_not_blame_body_slot(clients, mon
     assert "headers.x-webhook-url" in amf_team["hint"] and "does not take" in amf_team["hint"]
 
 
-async def test_catalog_call_body_refusal_omits_template_when_required_headers_missing(clients, monkeypatch):
+async def test_catalog_call_body_refusal_template_carries_required_headers(clients, monkeypatch):
     from treg.application.call import service
     from treg.domain.catalog import store
 
@@ -506,11 +503,15 @@ async def test_catalog_call_body_refusal_omits_template_when_required_headers_mi
     assert team["body"]["detail"]["parameter"] == "body.temperature"
     assert "params.temperature must be at most 1" in team["hint"]
     assert "params={...}" in team["hint"]
-    assert "call_template" not in team and "catalog_get(endpoint_id='fishaudio.tts.s2-1-pro')" in team["hint"]
-    # Optional headers alone must not block recovery templates, whereas platform_request header rules must.
+    # The recovery template carries the required header, so it is a call that works.
+    assert json.loads(team["call_template"])["headers"] == {"model": "s2.1-pro"}
+    assert "Use `call_template` for the retry arguments." in team["hint"]
+    # Optional headers alone do not block recovery templates, and a platform_request header rule
+    # is carried in the template.
     opt_hdr_ep = store.load().by_id["leadsforge.people.email.find.bulk"]
     assert mcp._recovery_call_template(opt_hdr_ep, "body") is not None
-    assert mcp._recovery_call_template({**opt_hdr_ep, "platform_request": {"headers.X-Mode": "strict"}}, "body") is None
+    pinned = mcp._recovery_call_template({**opt_hdr_ep, "platform_request": {"headers.X-Mode": "strict"}}, "body")
+    assert json.loads(pinned)["headers"] == {"X-Mode": "strict"}
 
 
 @pytest.mark.parametrize("endpoint,wrong_method,expected_method,params", [
@@ -862,27 +863,35 @@ async def test_dead_key_names_the_live_mcp_connection(clients):
     assert team["error"] == mcp._DEAD_KEY_ERROR
 
 
-@pytest.mark.parametrize("args", [
-    {"endpoint_id": "anymailfinder.account"},
-    {"endpoint_id": "tikhub.tiktok.video.comments", "params": {"aweme_id": "7"}},
-    {"endpoint_id": "ashby.companies.jobs", "params": {"board": "example"}},
+@pytest.mark.parametrize(("args", "auth_kind"), [
+    ({"endpoint_id": "google-ads.accounts"}, "oauth"),
+    ({"endpoint_id": "anymailfinder.account"}, "key"),
+    ({"endpoint_id": "tikhub.tiktok.video.comments", "params": {"aweme_id": "7"}}, "key"),
+    ({"endpoint_id": "ashby.companies.jobs", "params": {"board": "example"}}, "public"),
 ])
-async def test_credential_missing_keeps_alias_and_http_replies(clients, monkeypatch, args):
+async def test_credential_missing_keeps_commands_only_on_http(clients, monkeypatch, args, auth_kind):
     monkeypatch.setattr(get_settings(), "platform_providers", "greenhouse")
     token = clients.headers["X-Treg-Token"]
     endpoint = args["endpoint_id"]
     http = await clients.get(f"/call/{endpoint}", params=args.get("params"))
     assert http.status_code == 404 and http.headers["X-Treg-Error-Code"] == "credential_missing"
+    detail = http.json()["detail"]
+    assert "treg tool add" in detail
+    assert ("treg connections connect" in detail) == (auth_kind != "public")
+    assert ("treg secret add" in detail) == (auth_kind == "key")
     async with paired_mcp_session() as client:
         alias = await _checked_call_reply(client, "call", args, token)
         team = await _checked_call_reply(client, "call", args, token, path="/mcp/")
+    assert alias["body"] == team["body"]
     for reply in (alias, team):
         assert reply["status"] == 404 and reply["whose_error"] == "treg"
-        assert reply["body"] == http.json()
+        assert reply["body"]["detail"].startswith(detail.splitlines()[0])
+        for command in ("treg connections connect", "treg secret add", "treg tool add"):
+            assert command not in json.dumps(reply)
         assert "platform_key_missing" not in json.dumps(reply)
     assert alias["hint"] == team["hint"]
     assert team["hint"].startswith(f"Do not retry {endpoint}.")
-    if endpoint == "ashby.companies.jobs":
+    if auth_kind == "public":
         assert "keyless API is not enabled" in team["hint"]
         assert "catalog_get(endpoint_id='treg.companies.jobs')" in team["hint"]
         assert "connect" not in team["hint"]

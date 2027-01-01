@@ -1,0 +1,23 @@
+{
+  "platform": "threads",
+  "action": "comments",
+  "count": 10,
+  "pagination": {
+    "page": 1,
+    "has_more": true,
+    "stop_reason": null
+  },
+  "next_page_token": "example-page-token",
+  "results": [
+    {
+      "id": "123456",
+      "url": "https://example.com/item/123456",
+      "text": "Example text",
+      "author_username": "Example author username",
+      "like_count": 1,
+      "comment_count": 1,
+      "posted_at": "2026-04-09T23:41:48+00:00",
+      "platform": "threads"
+    }
+  ]
+}

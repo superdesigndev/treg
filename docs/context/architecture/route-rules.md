@@ -142,7 +142,9 @@ publishes with `variant` set, in the same set and version as the default rules.
   replaces them.
 - A variant rule's `verify` runs the contract's check as `X-Treg-Route-Verify` with that value
   would (`_variant_verify`), when the caller sent no `X-Treg-Route-Verify` of its own and the walk
-  is on. The check bills as that header's check does. One difference: a rule's `strict` passes a
+  is on. A caller's header wins, except that `true` keeps a rule's `strict`: it asks for the same
+  check and names no bar. The caller's `strict` is a bar of its own (only a `reject` word is a miss)
+  and replaces the rule's, `name` is another check, and `false` runs none. The check bills as that header's check does. One difference: a rule's `strict` passes a
   hit only on a word in the contract's `check.accept` where it lists one (an email: `valid`), so a
   completed `catch_all`, `risky` or `unknown` is a miss there too and the walk goes on, within the
   header's bounds; no passing hit is a miss. A check that could not run or is still pending keeps
@@ -169,6 +171,10 @@ publishes with `variant` set, in the same set and version as the default rules.
   a `note` and a hint, the MCP `catalog_get` the hint (naming the receipt's
   `route_variant`), and `treg catalog get` a verbatim `call_<variant>` line with
   `call_<variant>_note` (the server's `note`, so a CLI of another version names the right default).
+- `llms.txt`, `skill.md` and `routing.md` say it too, for an agent that calls from a document alone:
+  the id with no suffix runs Pro, and `:flash` picks the other. They are static, so they name kinds
+  of tools and never what a rule covers, and split the two on whether someone acts on the answer:
+  "bulk" reads as "a long list" and sends lists about to be emailed to Flash.
 - Every note and hint is written from the capability's published `pro` rules
   (`route_rules.offer_text`), since what they add is what tells the variants apart. The Flash note
   says it is the same lookup tuned for price, without the check (or with cheaper providers first;
@@ -183,6 +189,21 @@ publishes with `variant` set, in the same set and version as the default rules.
   provider order, that other inputs run Flash unchecked, and billing. An offered variant's hint
   also says what a call with no suffix runs. The `call_template` itself stays the default call.
   Off, unread or disabled rules offer and describe nothing.
+- A search page says the same in one short line per route, so an agent picks the route before it
+  opens the entry (`route_rules.search_notes`, `call_variant.search_line`, from the same pro
+  rules). Each routed row of `GET /catalog/search` carries `route_default` and
+  `route_variants.<variant>`, each with only that line as its `note`, no template or hint. The CLI
+  page prints a `routes` table (`id`, `runs`: the bare id, then `<id>:flash`) after one
+  `routes_note`, and each MCP `catalog_search` row carries `routes` (`{endpoint_id: line}`) with
+  `routes_note` on the page. The Pro line names what it gets ("a verified work email" only where
+  every pro rule drops what the check rejects), for the input types its pro rules cover whole ("on
+  some inputs" when a rule is narrower), and when it is worth it (`_PRO_WHEN`: "before you send",
+  "numbers you will call"). The Flash line says it is the same lookup tuned for price, without the
+  check (or with cheaper providers first, or checked only on some inputs), "for bulk or
+  exploring"; it never promises a call costs less, since the rules order providers, not prices.
+  `routes_note` says the bare id runs Pro only when every row offering `:flash` has a Pro line; a
+  row whose rules set only Flash runs the base rules bare. A free page (`free`, `--free`) names no
+  route, since a `:free` call runs the rules without a variant.
 
 ## Free only
 

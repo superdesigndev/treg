@@ -14,7 +14,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..application import images, showcase
-from ..domain.identity.access import user_from_session, require_identity, require_superadmin, staff_actor
+from ..domain.identity.access import user_from_session, require_person, require_superadmin, staff_actor
 from ..domain.images import KINDS, ImageRejected
 from ..infra.db import get_admin_session, get_session
 from ..infra.media_store import MediaStoreError
@@ -134,7 +134,7 @@ async def showcase_vote(body: VoteIn, request: Request, treg_session: str = Cook
         raise _fail(exc) from None
 
 
-async def _maker(user: User = Depends(require_identity), db: AsyncSession = Depends(get_session)) -> User:
+async def _maker(user: User = Depends(require_person), db: AsyncSession = Depends(get_session)) -> User:
     await db.commit()  # each use case opens its own sessions; hold no connection meanwhile
     _only_hosted()
     if not may_upload(user):

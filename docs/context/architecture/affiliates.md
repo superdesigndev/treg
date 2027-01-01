@@ -28,8 +28,13 @@ Stripe metadata is added, and the friend referral behaves as before. Test enviro
 ## Click
 
 A partner link redirects to the program's destination URL with `?via=<link key>&dub_id=<click id>`
-appended (Dub's contract). `_remember_affiliate_click` parks the id in the httponly `treg_dub` cookie for 90 days,
-Dub's default attribution window, on `/` and `/app`. The id is checked against
+appended (Dub's contract). The program lets a partner point a link at any path on its domain, so
+`AffiliateClickMiddleware` parks the id on every HTML page or redirect a GET or HEAD gets, in the
+httponly `treg_dub` cookie for 90 days, Dub's default attribution window, and marks that answer
+`private, no-store` so no shared cache replays it. Any other answer, and every answer on a calling
+path (`/call/`, `/table/`, `/tasks/`, `/mcp`), is left as sent; the dataplane role does not run it. A page another project
+serves on the same domain (`web._MOVED_PAGES`) never reaches this server, so `/sitetrack.js`, which
+every public page loads, sends the page's `dub_id` to `GET /visit`, which parks it the same way. The id is checked against
 `dub.CLICK_ID_RE` on write and on read (`_take_affiliate_click`). A later click overwrites an earlier
 one: last click, Dub's default model. `/?dub_id=…` serves the landing, not the SPA, as `/?ref=` does,
 together with any tracking-only parameter in `web._SHARE_LINK_PARAMS` (`via`, ad-click ids) or
@@ -73,7 +78,8 @@ CLI forgets the code once its owner is in a team. A typed code is only ever a Du
 (`dub.PARTNER_CODE_RE`, `signup._partner_code`): one that equals a treg friend-referral code
 (`User.referral_code`) is ignored, as is any code while Dub is off. The friend referral comes only
 from the `?ref=` link cookie, unchanged. A link click wins over a typed code. `POST /orgs` and
-`POST /onboard/team` clear both `treg_dub` and `treg_partner` (`_forget_affiliate`) once they answer.
+`POST /onboard/team` clear both `treg_dub` and `treg_partner` (`_forget_affiliate`) once they answer,
+and the OAuth consent door does when its consent made the person's first team.
 
 That code is staged as a code-only `AffiliateLead` (`partner_code`, and `country` from `CF-IPCountry`,
 else `dub_default_country`: Dub requires one for this lead; the check constraint keeps exactly one

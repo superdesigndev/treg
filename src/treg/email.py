@@ -63,16 +63,18 @@ def _who(name: str) -> str:
 _WHY = "You received this because someone used this address with treg. If that wasn't you, ignore it."
 
 
-def _wrap(body: str, footer: str = _WHY) -> str:
+def _wrap(body: str, footer: str = _WHY, *, logo: bool = True) -> str:
     base = get_settings().public_url.rstrip("/")
+    mark = (f'<img src="{_esc(base)}/media/brand/logo.png" width="24" height="24" alt="treg" '
+            'style="display:inline-block;vertical-align:top;border:0;border-radius:6px;margin-right:8px">'
+            if logo else "")
     return (
         f'<table {_T} width="100%" bgcolor="{_BOX}" style="background-color:{_BOX}"><tr>'
         f'<td align="center" style="padding:36px 16px;font-family:{_SANS}">'
         f'<table {_T} width="100%" bgcolor="#ffffff" style="max-width:460px;background-color:#ffffff;'
         'border:1px solid #e6e6e2;border-radius:20px"><tr><td style="padding:22px 28px 28px;text-align:left">'
         f'<div style="font-size:15px;font-weight:600;color:{_INK};line-height:24px;margin-bottom:22px">'
-        f'<img src="{_esc(base)}/media/brand/logo.png" width="24" height="24" alt="treg" '
-        'style="display:inline-block;vertical-align:top;border:0;border-radius:6px;margin-right:8px">treg</div>'
+        f'{mark}treg</div>'
         f'{body}</td></tr></table>'
         '<div style="max-width:460px;margin:14px auto 0;text-align:center;color:#6e6e6e;font-size:12px;line-height:1.6">'
         f"{footer}</div>"
@@ -118,7 +120,11 @@ async def _deliver(to: str, subject: str, html: str, text: str, *, sender: str =
         return None
 
 
-async def send_otp(email: str, code: str, ttl_minutes: int = 10) -> bool:
+async def send_otp(email: str, code: str, ttl_minutes: int = 10, *, retry: bool = False) -> bool:
+    """A `retry`, or any code to an `otp_retry_first_domains` address, goes from `otp_retry_from` when
+    set; if Resend does not accept that send, the same code goes from `email_from`. No link or image:
+    mail filters also check the domains a message links to, so a link to a blocked domain would get the
+    code refused whatever domain it is sent from."""
     body = (
         f'<p style="{_H}">Your sign-in code</p>'
         f'<p style="{_P}">Enter this to sign in to treg. It expires in {ttl_minutes} minutes.</p>'
@@ -126,9 +132,15 @@ async def send_otp(email: str, code: str, ttl_minutes: int = 10) -> bool:
                "padding:18px") +
         f'<p style="{_FINE}">Didn\'t try to sign in? You can safely ignore this email — no one can act without this code.</p>'
     )
-    html = _wrap(body)
+    html = _wrap(body, logo=False)
     text = f"Your treg sign-in code is: {code}\nIt expires in {ttl_minutes} minutes. If you didn't request it, ignore this email."
-    return await _send(email, f"{code} is your treg sign-in code", html, text)
+    subject = f"{code} is your treg sign-in code"
+    s = get_settings()
+    alternate = retry or email.rsplit("@", 1)[-1].lower() in s.otp_retry_first_domains_set
+    if alternate and s.otp_retry_from and await _send(
+            email, subject, html, text, sender=s.otp_retry_from, api_key=s.otp_retry_resend_api_key):
+        return True
+    return await _send(email, subject, html, text)
 
 
 async def send_invite(email: str, inviter: str, org_name: str, role: str, code: str,
@@ -208,7 +220,7 @@ async def send_autotopup_disabled(email: str, org_name: str, reason: str,
         "stripe_unconfirmed": "we could not confirm whether Stripe collected the payment",
         "no_card": "Stripe can no longer charge the saved card",
         "payment_refunded": "a top-up payment was refunded and its unspent credit removed",
-    }.get(reason.split(":")[0], f"of a payment problem ({_esc(reason)})")
+    }.get(reason.split(":")[0], "of a payment problem")
     if reason == "authentication_required" and not recovery_pi:
         fix = ("The attempted auto top-up was cancelled. Make a manual top-up in the dashboard "
                "to verify with your bank. Auto top-up will turn back on after that payment succeeds.")
@@ -233,7 +245,7 @@ async def send_autotopup_disabled(email: str, org_name: str, reason: str,
         'calls will start failing until it\'s funded.</p>'
         f'<p style="{_P};margin:0">{fix}</p>'
     )
-    text = (f"Auto top-up for {org_name} is off because {reason}. Once the balance runs out, calls "
+    text = (f"Auto top-up for {org_name} is off because {why}. Once the balance runs out, calls "
             f"will fail until it's funded. {fix}")
     return await _send(email, f"Action needed: auto top-up is off for {org_name}",
                        _wrap(body), text)
@@ -288,6 +300,14 @@ def _off_reason(reason: str) -> tuple[str, str]:
     return "auto top-up was switched off after a payment problem", "check your card and switch auto top-up back on"
 
 
+def autotopup_declined_text(reason: str | None) -> str:
+    """The plain sentences for a team whose card declines switched auto top-up off, else ""."""
+    if not (reason or "").startswith("max_attempts"):
+        return ""
+    detail, fix = _off_reason(reason)
+    return f"{detail[0].upper()}{detail[1:]}. {fix[0].upper()}{fix[1:]}."
+
+
 async def send_autotopup_blocked(email: str, org_name: str, limit: str, detail: str,
                                  *, sender: str, reply_to: str = "", api_key: str = "",
                                  disabled_reason: str = "") -> bool:
@@ -314,6 +334,41 @@ async def send_autotopup_blocked(email: str, org_name: str, limit: str, detail: 
             "Questions? Reply to this email. We send this at most once every two days.")
     return await _send(email, f"{headline} for {org_name}", _wrap(body), text,
                        sender=sender, reply_to=reply_to, api_key=api_key)
+
+
+_NUMBER_NOTICES = {
+    "number.renewal_due": (
+        "Renew your phone number to keep it",
+        "is due for renewal soon. On treg it does not renew by itself: have your agent call "
+        "agentline.numbers.renew with the number's id (its price is in the treg catalog). If it is "
+        "not renewed, AgentLine releases it and it stops taking calls and texts."),
+    "number.inbound_cap_exhausted": (
+        "Your phone number has used its credit for incoming calls",
+        "has used its prepaid credit for incoming calls and texts{used}, so AgentLine turns down "
+        "incoming calls and texts to it until more is added: have your agent call "
+        "agentline.numbers.inbound_credit.add with the number's id."),
+}
+
+
+async def send_team_number_notice(email: str, org_name: str, event_type: str, *,
+                                  phone_number: str = "", inbound_used: str = "",
+                                  idempotency_key: str = "") -> bool:
+    """AgentLine told treg something about a phone number a team bought through treg's key: its
+    renewal is due, or its inbound credit is used up. The team never sees AgentLine's own mail,
+    so this is the only way it hears."""
+    headline, what = _NUMBER_NOTICES[event_type]
+    what = what.format(used=f" ({inbound_used} so far)" if inbound_used else "")
+    number = phone_number or "a phone number"
+    body = (
+        f'<p style="{_H}">{headline}</p>'
+        f'<p style="{_P}"><b style="{_B}">{_esc(number)}</b>, bought by '
+        f'<b style="{_B}">{_esc(org_name)}</b> through treg, {_esc(what)}</p>'
+        f'<p style="{_FINE}">Questions? Reply to this email.</p>'
+    )
+    text = f"{headline}.\n\n{number}, bought by {org_name} through treg, {what}"
+    # The number stays out of the subject: a subject is logged when no mail key is set.
+    return await _deliver(email, headline, _wrap(body), text,
+                          idempotency_key=idempotency_key) is not None
 
 
 def _about(n: int) -> str:
@@ -413,6 +468,83 @@ async def send_free_credit_used_up(email: str, org_name: str, use: FreeCreditUse
     headers = {"List-Unsubscribe": f"<{unsubscribe_url}>", "List-Unsubscribe-Post": "List-Unsubscribe=One-Click"}
     return await _deliver(email, subject, _wrap(body, footer), text, sender=sender, reply_to=reply_to,
                           api_key=api_key, headers=headers, idempotency_key=idempotency_key)
+
+
+async def send_balance_refused(email: str, org_name: str, *, unsubscribe_url: str,
+                               sender: str, reply_to: str = "", api_key: str = "",
+                               idempotency_key: str = "") -> str | None:
+    """A paying team's calls are refused for balance while its saved card sits idle, because auto
+    top-up is off. Says so and where to change it; it asks for nothing and starts no charge. It names no
+    figure: Resend refuses an `Idempotency-Key` whose body changed, so a retry must send the same one.
+    Returns Resend's id, or None when the email was not accepted."""
+    url = f"{get_settings().public_url.rstrip('/')}/app#billing"
+    headline = "Calls are being refused because the balance is too low"
+    lead = "treg refused calls from {} because the balance was too low to pay for them."
+    state = ("This team has a saved card, but auto top-up is off, so treg does not charge the card and "
+             "does not add credit by itself.")
+    choice = ("In Billing you can top up once, or turn on auto top-up. Both are your choice: treg "
+              "charges nothing unless you do one of them.")
+    fine = ("If you already added credit, you can ignore this email. We send it at most once every two "
+            "days. Questions? Reply to this email.")
+    why = "You get this because you own a team on treg whose calls were refused."
+    body = (
+        f'<p style="{_H}">{headline}</p>'
+        f'<p style="{_P}">{lead.format(_who(org_name))}</p>'
+        f'<p style="{_P}">{state}</p>'
+        f'<p style="{_P}">{choice}</p>'
+        + _button(url, "Open Billing →") +
+        f'<p style="{_FINE}">{fine}</p>'
+    )
+    footer = f'{why} <a href="{_esc(unsubscribe_url)}" style="color:#6e6e6e">Unsubscribe</a>'
+    text = (f"{headline}.\n\n{lead.format(org_name)}\n\n{state}\n\n{choice}\n\n"
+            f"Open Billing: {url}\n\n{fine}\n\n{why}\nUnsubscribe: {unsubscribe_url}")
+    headers = {"List-Unsubscribe": f"<{unsubscribe_url}>", "List-Unsubscribe-Post": "List-Unsubscribe=One-Click"}
+    return await _deliver(email, f"Calls on {org_name} are being refused: the balance is too low",
+                          _wrap(body, footer), text, sender=sender, reply_to=reply_to, api_key=api_key,
+                          headers=headers, idempotency_key=idempotency_key)
+
+
+# What `send_second_day` says per kind of tool: what the agent did, and a related job. General on
+# purpose: never a person, a company, a query or the name of a tool.
+JOBS: dict[str | None, tuple[str, str]] = {
+    "people": ("look up details about people",
+               "collect the latest news about a company before you write to someone there"),
+    "companies": ("look up details about companies", "find the right person to talk to at one of those companies"),
+    "web": ("look something up on the web", "collect the main facts from several pages into one table"),
+    "search": ("look something up in a search engine", "list the questions people search for about your topic"),
+    "social": ("get data from social media", "compare what people say about one topic on two social networks"),
+    "video": ("work on a video", "find popular short videos about your topic, for new ideas"),
+    "image": ("work on an image", "find popular posts about your topic, for new ideas"),
+    "audio": ("work on audio", "find popular short videos about your topic, for new ideas"),
+    "markets": ("look up market data", "collect the latest news about one market you follow"),
+    "shops": ("look up products in online shops", "compare the price of one product in several shops"),
+    "places": ("look up local places", "sum up what reviewers say about one place"),
+    "ads": ("look up ads", "compare the ads of two brands"),
+    "apps": ("look up mobile apps", "sum up what users say in the reviews of one app"),
+    "jobs": ("look up job listings", "look up details about a company that is hiring"),
+    "ai_answers": ("check what AI assistants answer", "list what people search for on the same topic"),
+    None: ("call a tool", "find new TikTok videos about a topic you like"),
+}
+
+
+async def send_second_day(email: str, job: str | None, *, unsubscribe_url: str, sender: str, reply_to: str = "",
+                          api_key: str = "", idempotency_key: str = "") -> str | None:
+    """A team that used treg on one day, two days ago, and kept most of its credit. `job` is a key of
+    `JOBS`. It names no figure, so the body depends on `job` alone.
+    Returns Resend's id, or None when the email was not accepted."""
+    did, related = JOBS[job]
+    url = f"{get_settings().public_url.rstrip('/')}/app"
+    before = [f"Your agent used treg two days ago to {did}. Your team still has most of its credit.",
+              f"Here is something to try next: ask your agent to {related}."]
+    after = "Was it not what you needed? Just reply and tell us what was missing."
+    why = "You get this because you own a team on treg."
+    body = ("".join(f'<p style="{_P}">{p}</p>' for p in before) + _button(url, "Open treg")
+            + f'<p style="{_P};margin:18px 0 0">{after}</p>')
+    footer = f'{why} <a href="{_esc(unsubscribe_url)}" style="color:#6e6e6e">Unsubscribe</a>'
+    text = "\n\n".join([*before, f"Open treg: {url}", after, f"{why}\nUnsubscribe: {unsubscribe_url}"])
+    headers = {"List-Unsubscribe": f"<{unsubscribe_url}>", "List-Unsubscribe-Post": "List-Unsubscribe=One-Click"}
+    return await _deliver(email, "One more thing your agent can do", _wrap(body, footer), text, sender=sender,
+                          reply_to=reply_to, api_key=api_key, headers=headers, idempotency_key=idempotency_key)
 
 
 def _money(amount_micro: int) -> str:

@@ -22,20 +22,7 @@ TESTS = frozenset({"place", "domain", "site", "within_days", "since"})
 _PLACE_NOISE = frozenset({"greater", "area", "metropolitan", "metro", "region", "city", "bay"})
 _COUNTRY_ALIASES = {"usa": "us", "u s": "us", "u s a": "us", "england": "gb", "scotland": "gb",
                     "wales": "gb", "northern ireland": "gb", "great britain": "gb"}
-_US_STATES = {
-    "d c": "dc", "columbia district": "dc", "alabama": "al", "alaska": "ak", "arizona": "az", "arkansas": "ar", "california": "ca",
-    "colorado": "co", "connecticut": "ct", "delaware": "de", "district of columbia": "dc",
-    "florida": "fl", "georgia": "ga", "hawaii": "hi", "idaho": "id", "illinois": "il",
-    "indiana": "in", "iowa": "ia", "kansas": "ks", "kentucky": "ky", "louisiana": "la",
-    "maine": "me", "maryland": "md", "massachusetts": "ma", "michigan": "mi", "minnesota": "mn",
-    "mississippi": "ms", "missouri": "mo", "montana": "mt", "nebraska": "ne", "nevada": "nv",
-    "new hampshire": "nh", "new jersey": "nj", "new mexico": "nm", "new york": "ny",
-    "north carolina": "nc", "north dakota": "nd", "ohio": "oh", "oklahoma": "ok", "oregon": "or",
-    "pennsylvania": "pa", "rhode island": "ri", "south carolina": "sc", "south dakota": "sd",
-    "tennessee": "tn", "texas": "tx", "utah": "ut", "vermont": "vt", "virginia": "va",
-    "washington": "wa", "west virginia": "wv", "wisconsin": "wi", "wyoming": "wy",
-}
-_STATE_CODES = frozenset(_US_STATES.values())
+_STATE_CODES = frozenset(P.US_STATES.values())
 _DATE = re.compile(r"(\d{4})-(\d{2})-(\d{2})")
 
 
@@ -60,7 +47,7 @@ class Result:
 
 
 def _segments(value: Any) -> list[str]:
-    return [f for s in P._strings(value) for part in s.split(",") if (f := P._fold(part))]
+    return [f for s in P._strings(value) for part in s.split(",") if (f := P.fold(part))]
 
 
 def _bare(segment: str) -> str:
@@ -72,7 +59,7 @@ def _state_name(segment: str) -> str | None:
     """The state a part names in full ('Texas Metropolitan Area' is Texas); 'city' is kept, so
     'Kansas City' is no state."""
     words = [w for w in segment.split() if w not in _PLACE_NOISE - {"city"}]
-    return _US_STATES.get(" ".join(words))
+    return P.US_STATES.get(" ".join(words))
 
 
 def _country(text: str) -> str | None:
@@ -273,12 +260,12 @@ def _judge(asked: _Place, row: _Place) -> bool | None:
 
 @lru_cache(maxsize=256)
 def _asked(sent: str) -> tuple[tuple[str, ...], tuple[_Place, ...]]:
-    segs = tuple(f for part in sent.split(",") if (f := P._fold(part)))
+    segs = tuple(f for part in sent.split(",") if (f := P.fold(part)))
     return segs, tuple(_readings(_read_place(list(segs)))) if segs else ()
 
 
 def _one_place(asked_segs: tuple[str, ...], readings: tuple[_Place, ...], text: str) -> bool | None:
-    segs = [f for part in text.split(",") if (f := P._fold(part))]
+    segs = [f for part in text.split(",") if (f := P.fold(part))]
     if not segs:
         return None
     # The asked place itself, or a one-part row naming its first part ('Lebanon' for 'Lebanon, PA').

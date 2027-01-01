@@ -386,7 +386,7 @@
       explain: "Run the invite <b>without</b> the access flags and treg asks interactively - \"give access to all tools?\" - and, on no, shows a checklist of every tool (all pre-ticked) to uncheck the ones to withhold.",
       cmd: `HOME=~/.treg-personas/tom treg org invite sam@superdesign.dev`,
       out: `Give access to all 10 tools? [Y/n]: n\n? Tools this member may use  (↑↓ move, space toggle, enter confirm)\n ◉ gh\n ◯ stripe\n ◉ gcloud\n …`,
-      notice: "The checklist is the same idea as the dashboard's \"Customize\" (last step). Tick <i>every</i> tool and it collapses back to \"all\", so the member keeps auto-getting new tools." },
+      notice: "The checklist is the same idea as the dashboard's \"Choose tools\" picker (last step). Use <code>--all-tools</code> (or <b>All tools</b> in the dashboard) so the member keeps auto-getting new tools." },
 
     { part: "Part 1 · Invite with tailored access", who: "sam", title: "Sam accepts",
       explain: "Sam proves his email (any door), then accepts. His membership is created <b>carrying</b> the access from the invite: only <code>gh</code>, no local runs.",
@@ -437,10 +437,10 @@
       notice: "The same two dials, opened up. Tom can pin Sam to an exact set again any time: <code>treg org access 63 --tools gh,gcloud</code>. An unknown tool name is rejected with a clear 422 - you never grant a typo." },
 
     { part: "Part 4 · Dashboard & API", who: "tom", title: "The same controls, point-and-click",
-      explain: "Everything above is also in the dashboard → <b>Team</b>. The members table gains two cells per person - <b>Tools</b> (shows <code>All</code> or <code>N tools</code>; click for the checklist) and a <b>Local run</b> toggle. The invite box offers <b>All tools / Customize</b> + a <b>Local runs allowed</b> switch. And when you register a <i>new</i> tool while someone has a customized list, a toast reminds you they won't see it until you add it.",
+      explain: "Everything above is also in the dashboard → <b>Team</b>. The members table gains two cells per person - <b>Tools</b> (shows <code>All</code>, <code>None</code>, or the allowed own/catalog counts; click to edit) and a <b>Local run</b> toggle. <b>Add member</b> offers <b>All tools / Choose tools</b> + a <b>Local runs allowed</b> switch. And when you register a <i>new</i> tool while someone has a customized list, a toast reminds you they won't see it until you add it.",
       cmd: `# agents / CI drive the same two endpoints:\nPATCH /orgs/{org_id}/members/{user_id}/access\n  { "tool_access": ["gh","stripe"] | null, "local_run_enabled": true }\nGET   /orgs/{org_id}/members      # returns both fields per member`,
       out: `{\n  "user_id": 63,\n  "tool_access": ["gh", "stripe"],\n  "local_run_enabled": true\n}`,
-      notice: "<code>null</code> = all tools; a list = the allow-list (validated - unknown names → 422; all tools collapses to <code>null</code>). Admin/owner only; an owner cannot be restricted. Prose version: <code>/tutorial-access.md</code>." },
+      notice: "<code>null</code> = all tools (including catalog and future tools); a list = the allow-list (own tools, catalog endpoint IDs, <code>catalog:&lt;provider&gt;</code>, or <code>catalog:all</code>; unknown names → 422). Admin/owner only; an owner cannot be restricted. Prose version: <code>/tutorial-access.md</code>." },
   ];
 
   const RULES = {

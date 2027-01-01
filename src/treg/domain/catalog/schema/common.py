@@ -1,13 +1,14 @@
-"""What both spellings of an endpoint row share: the request contract and the kept keys, which keep
-today's names, shapes and meanings until their module migrates."""
+"""The part of an endpoint row that is not its price or outcome: the request contract and the
+provider facts."""
 
 from __future__ import annotations
 
 from typing import Annotated, Any, Literal
 
-from pydantic import Discriminator, Field, Tag
+from pydantic import Discriminator, Field, Tag, model_validator
 
 from .base import Date, Model, field
+from .paths import ResponsePath
 
 Json = Any
 
@@ -28,6 +29,7 @@ class ParamSpec(Model):
     maxItems: int | None = None
     format: str | None = None
     linkedin: bool | None = None
+    fixed: Literal[True] | None = None
     items: ParamSpec | None = None
     properties: dict[str, ParamSpec] | None = None
     item_required_all: list[str] | None = None
@@ -93,6 +95,21 @@ class TestRequest(Model):
     files: dict[str, Json] | None = None
 
 
+class ProviderCost(Model):
+    """The member of an answer that says what the provider charges treg, and the members to `hide`
+    because they describe treg's own account. A row whose answers never state the charge names only
+    the second."""
+
+    path: ResponsePath | None = None
+    hide: list[ResponsePath] | None = None
+
+    @model_validator(mode="after")
+    def _names_something(self) -> ProviderCost:
+        if self.path is None and not self.hide:
+            raise ValueError("provider_cost names a path, members to hide, or both")
+        return self
+
+
 class RowBase(Model):
     x_kind = "C"
     id: str = field(..., min_length=1)
@@ -123,7 +140,6 @@ class RowBase(Model):
     unverified: str | None = None
     untestable: str | None = None
     skipped: str | None = None
-    observed_time: int | float | None = None
     observed_from: Date | None = None
     status: Literal["retired", "broken"] | None = None
     status_note: str | None = None
@@ -133,9 +149,9 @@ class RowBase(Model):
     platform_blocked: str | None = field(kind="A")
     platform_account: str | None = field(kind="A", pattern=r"^[a-z0-9][a-z0-9_-]{0,31}$")
     platform_request: dict[str, Json] | None = field(kind="A")
+    own_key_fallback: Literal[False] | None = field(kind="A")
     team_label: list[str] | None = field(kind="A")
     caller_email: list[str] | None = field(kind="A")
-    scope_gap: str | None = field(kind="A")
 
     body_allowlist: bool | None = None
     strict_query: bool | None = None
@@ -145,12 +161,12 @@ class RowBase(Model):
     raw_response: Literal["audio"] | None = field(kind="P")
     spooled_response: bool | None = field(kind="P")
     echoes_credential: bool | None = field(kind="P")
+    provider_cost: ProviderCost | None = field(kind="P")
     resource_ownership: dict[str, Json] | None = field(kind="P")
     result_links: dict[str, Json] | None = field(kind="P")
     managed_resource: dict[str, Json] | None = field(kind="P")
     response_retention: str | None = field(kind="P")
 
-    authorization_method: str | None = field(kind="P")
     authorization_methods: list[str] | None = field(kind="P")
     authorization_paths: dict[str, str] | None = field(kind="P")
     required_scopes: list[str] | None = field(kind="P")

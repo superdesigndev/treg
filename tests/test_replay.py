@@ -20,17 +20,25 @@ from treg.application.replay import differ, engine, fixtures, records
 from treg.config import get_settings
 from treg.domain import money as ledger
 from treg.domain.catalog import store as catalog_store
+from treg.domain.catalog.schema import V2Row, served
 
-PER_CALL = {"id": "acme.lookup", "provider": "acme",
-            "cost": {"type": "per_call", "value": 0.01, "currency": "USD", "confidence": "documented"}}
-PER_RESULT = {"id": "acme.rows", "provider": "acme",
-              "cost": {"type": "per_result", "value": 0.002, "currency": "USD", "confidence": "documented"}}
-TABLE = {"id": "acme.crawl", "provider": "acme",
-         "input": {"bodyType": "json",
-                   "body": {"maxPages": {"type": "integer", "required": True, "min": 1, "max": 10}}},
-         "cost": {"type": "per_success", "currency": "USD", "confidence": "documented",
-                  "table": [{"when": {"body.maxPages": 2}, "value": 0.001, "times": "body.maxPages"}],
-                  "fallback": {"value": 0.01}}}
+def _row(endpoint_id: str, input_schema: dict | None = None, **keys) -> dict:
+    parsed = V2Row.model_validate({
+        "id": endpoint_id, "method": "GET", "path": "/x", **keys,
+        "provenance": {"source": "docs", "source_url": "https://example.com", "checked": "2026-10-01",
+                       "confidence": "documented"}})
+    return {"id": endpoint_id, "provider": "acme", "method": "GET", "input": input_schema or {},
+            **served(parsed, input_schema or {})}
+
+
+PER_CALL = _row("acme.lookup", price={"value": "0.01"})
+PER_RESULT = _row("acme.rows", price={"value": "0.002", "unit": "row"}, reserve={"rows": {
+    "param": "query.limit", "default": {"value": 1, "source": "docs"}, "max": 100}})
+TABLE = _row("acme.crawl", {"bodyType": "json", "body": {
+                 "maxPages": {"type": "integer", "required": True, "min": 1, "max": 10}}},
+             price={"table": [{"when": [{"path": "body.maxPages", "op": "equals", "value": 2}],
+                               "value": "0.001", "times": "body.maxPages"}],
+                    "fallback": {"value": "0.01", "note": "ceiling"}})
 
 
 def _call(ep: dict, *, cost_type: str, query=(), body: bytes = b"", consumed=frozenset(),
@@ -40,7 +48,7 @@ def _call(ep: dict, *, cost_type: str, query=(), body: bytes = b"", consumed=fro
         tool=None, upstream="", consumed=set(consumed), endpoint_id=ep["id"], provider=ep["provider"],
         tier="platform", cost_type=cost_type, estimate_micro=pricing.estimate_micro,
         unit_micro=pricing.unit_micro, settlement_basis=pricing.settlement_basis,
-        request_data=pricing.request_data, call_id="c1", payer_org_id=1,
+        request_data=pricing.request_data, cost_terms=pricing.terms, call_id="c1", payer_org_id=1,
         reserved_micro=pricing.estimate_micro, deferred=deferred)
 
 
@@ -48,7 +56,7 @@ def _call(ep: dict, *, cost_type: str, query=(), body: bytes = b"", consumed=fro
 
 def test_price_call_fixed_price_reserves_the_price_and_settles_on_observation():
     pricing = price_call(PER_CALL, QueryValues((("q", "x"),)), b"", set())
-    assert (pricing.estimate_micro, pricing.unit_micro, pricing.reported_charge_unit_micro) == (10_000, 0, 0)
+    assert (pricing.estimate_micro, pricing.unit_micro, pricing.reported_charge_unit_micro) == (10_000, 10_000, 0)
     assert pricing.settlement_basis == {"when": "response", "amount": {"kind": "observed"},
                                         "fallback_micro": 10_000, "reserve_micro": 10_000}
     assert pricing.request_data == {"queryParams": {"q": "x"}, "pathParams": {}, "body": {}}
@@ -63,14 +71,7 @@ def test_price_call_reads_path_params_from_the_query_and_a_row_limit():
 def test_price_call_prices_a_table_from_the_request_body():
     pricing = price_call(TABLE, QueryValues(()), b'{"maxPages": 2}', set())
     assert pricing.estimate_micro == 2_000
-    assert pricing.settlement_basis["amount"]["kind"] == "table"
-    assert (pricing.settlement_basis["reserve_micro"], pricing.settlement_basis["fallback_micro"]) == (2_000, 10_000)
-
-
-def test_price_call_freezes_a_table_without_the_price_it_is_quoted_at():
-    quoted = {**TABLE, "cost": {**TABLE["cost"], "table_default": 0.002}}
-    assert price_call(quoted, QueryValues(()), b'{"maxPages": 2}', set()) == \
-        price_call(TABLE, QueryValues(()), b'{"maxPages": 2}', set())
+    assert price_call(TABLE, QueryValues(()), b'{"maxPages": 3}', set()).estimate_micro == 10_000
 
 
 # ---- decide_settle ---------------------------------------------------------------------------
@@ -140,7 +141,7 @@ class _Adapter:
 
 
 CONTRACT = SimpleNamespace(required_output=("email",))
-CHILD = {"id": "acme.email.find", "provider": "acme", "miss": {"status": 404}}
+CHILD = _row("acme.email.find", price={"value": "0.01"}, miss={"status": [404]})
 
 
 @pytest.mark.parametrize(("status", "raw", "adapter", "tier", "kind", "why"), [
@@ -229,10 +230,10 @@ def _settles_at_its_estimate(line: dict) -> bool:
 def test_a_catalog_price_change_shows_as_a_reserve_and_settle_difference(corpus, monkeypatch):
     record = next(r for r in corpus if r["rid"].endswith(":example")
                   and _settles_at_its_estimate(engine.replay(r))
-                  and isinstance(engine.catalog_store.load().by_id[r["endpoint_id"]]["cost"].get("value"), float))
+                  and float((engine.catalog_store.load().by_id[r["endpoint_id"]].get("price") or {}).get("value") or 0) > 0)
     baseline = {record["rid"]: engine.replay(record)}
     ep = engine.catalog_store.load().by_id[record["endpoint_id"]]
-    monkeypatch.setitem(ep, "cost", {**ep["cost"], "value": ep["cost"]["value"] * 2})
+    monkeypatch.setitem(ep, "price", {**ep["price"], "value": str(float(ep["price"]["value"]) * 2)})
     candidate = {record["rid"]: engine.replay(record)}
     report = differ.compare(baseline, candidate, [])
     assert not report.passed

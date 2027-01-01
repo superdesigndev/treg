@@ -461,6 +461,7 @@ def name_of(query: str, ix: Index, platform: str | None = None,
     for prov in providers:
         d = " ".join(words(provider_display(prov)))
         names = {prov, d, d.replace(" ", ""), d.replace(" ", "-")}
+        names.update("".join(words(name)) for name in store.PROVIDER_SEARCH_NAMES.get(prov, ()))
         if forms & names:
             return NameHit("provider", (prov,), exact=True)
         if any(len(f) >= NAME_PREFIX_MIN and any(x.startswith(f) for x in names) for f in forms):

@@ -14,7 +14,8 @@ that problem.
 ## Rules
 
 - External data comes through treg, with the endpoint ids in "Endpoints". If a call fails on its
-  parameters, run `catalog_get <id>`. Say the cost before any batch or any call over $0.01.
+  parameters, run `catalog_get <id>`. Before any call over $0.01 or a batch
+  loop, tell the human the price or cap and wait for a yes.
 - All scoring is Jev through treg. Hard filters (location, remote, pay floor, duplicates) are
   applied by you, not by Jev.
 - Never invent experience, numbers, people or dates. Missing data: say so.

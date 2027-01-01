@@ -3,6 +3,10 @@ title: Multi-tenancy - orgs, memberships, invites, per-org scoping
 status: shipped
 sources:
   - src/treg/domain/governance/access.py
+  - src/treg/domain/catalog/grants.py
+  - src/treg/application/call/authorize.py
+  - src/treg/application/call/access.py
+  - tests/test_tool_access_catalog.py
   - src/treg/domain/tools/names.py
   - src/treg/alembic/versions/0042_pinned_read_scope.py
   - tests/test_pinned_read_scope.py
@@ -23,6 +27,16 @@ sources:
   - src/treg/domain/identity/access.py
   - src/treg/domain/identity/emails.py
   - src/treg/domain/identity/api_keys.py
+  - src/treg/domain/identity/changes.py
+  - src/treg/application/callers.py
+  - tests/test_caller_cache.py
+  - tests/test_identity_changes.py
+  - src/treg/application/call/team_config.py
+  - src/treg/infra/team_config_version.py
+  - src/treg/alembic/versions/0176_team_config_version.py
+  - tests/test_team_config.py
+  - tests/test_team_config_version.py
+  - tests/team_config_guard.py
   - src/treg/domain/identity/session.py
   - src/treg/application/enterprise_sso.py
   - src/treg/alembic/versions/0079_enterprise_sso.py
@@ -42,10 +56,13 @@ sources:
   - tests/test_token_revocation.py
   - src/treg/routers/auth.py
   - src/treg/infra/turnstile.py
+  - src/treg/infra/google_id_token.py
+  - src/treg/web/media/one-tap.js
   - src/treg/client_ip.py
   - tests/test_client_ip.py
   - src/treg/web/captcha.js
   - tests/test_turnstile.py
+  - tests/test_google_one_tap.py
   - frontend/tests/captcha.test.ts
   - src/treg/routers/orgs.py
   - src/treg/routers/resources.py
@@ -77,9 +94,10 @@ host passthrough to the org ([proxy-model](proxy-model.md)). Health runs take an
   identity, so more keys never mean more quota. A known disabled or revoked key never falls back to `Membership.token_hash`
   (legacy, left empty for new memberships). A signed Default token carries the row's team-local
   generation; rotation increments it, invalidating the prior token without touching other teams.
-  After membership removal the detached, revoked Default row keeps the old token unauthorized.
+  Authentication requires the current membership and its active Default row. A removed
+  membership's detached row remains for audit. Rejoining creates a fresh generation.
 - **`Invite`** is attached to an email. Both accept doors require the caller to be signed in as that
-  email (`require_identity`): `POST /invites/accept` finds the invite by its one-time code,
+  email (`require_team_joiner`). `POST /invites/accept` finds the invite by its one-time code,
   `POST /invites/{id}/accept` by id; both run `_join_invited_team`. The code is returned to the
   admin who created the invite, so it only names the invite: it never signs anyone in, never
   creates a `User`, and never yields a token for an account the caller has not proven.
@@ -107,53 +125,140 @@ the request's raw `Host`. The invite carries the access (`tool_access`, `project
 `domain.identity.session`: sessions and identity tokens share one HMAC key but carry a signed
 audience (`aud=session`, 7-day `exp`; `aud=identity`), and each reader rejects the other audience.
 `token_version` revokes either family; a session's `jti` lets logout revoke that one session
-alone ([api](../interface/api.md#auth)). Signed human credentials declare `scp`: `scp=team` is a
-Default key whose `org` is authoritative (a conflicting `X-Treg-Org` is rejected, never charged to
-another team); `scp=bootstrap` is the 7-day org-less login credential that may list, create and join
-teams but is rejected by `require_member` even with `X-Treg-Org`.
+alone ([api](../interface/api.md#auth)). A Default key (`scp=team`) and any earlier bearer
+carrying an `org` claim identify the issuing team by its current or previous slug. Team routes
+reject a conflicting `X-Treg-Org`. For a CLI team switch, validate the source key first, then
+check membership and SSO eligibility in the requested team.
 
-Legacy tokens predate `aud`: an `org` claim marks a team-pinned copied key, usable past its former
-`exp`; an untyped no-`exp` key is identity-only; an untyped org-less token with `exp` is
+A seven-day `scp=bootstrap` token can list teams, see pending invites and dismiss onboarding.
+`require_team_joiner` also accepts it to create or join a team while the user has zero
+memberships. Each write rechecks this condition under the user lock through commit.
+`require_member` refuses bootstrap even with `X-Treg-Org`.
+
+Legacy tokens predate `aud`. A signed `org` marks a team-pinned Default key, usable past its former
+`exp` as a bearer only. An untyped org-less token without `exp` is identity-only. With `exp` it is
 indistinguishable from a browser session and works only until that timestamp.
 
 `require_member` checks managed key state before the legacy hash fallback and returns 401 for a
 missing, disabled or revoked key. Last-used metadata is a throttled background write after the
 dependency commits; it never extends the auth transaction.
 
+### The caller cache
+
+The call road (`/call/`, `/table/`, `/tasks/`, MCP's call tools and `task_status`) and MCP's OAuth
+exchange and team resolution learn a token's caller from `application.callers`, not from the
+database on every call. It keeps `require_member`'s answer, as a `CallerSnapshot`, for 60 s from the start of the read, keyed on
+what the token proves after its signature is checked: a short-lived identity token's claims without
+`exp` (each MCP tool call mints a fresh one), otherwise the token's hash, plus `X-Treg-Org`. It is
+bounded, one read serves concurrent misses, and refusals are not kept. A browser session and every
+management route still read the database on each request. Deny rules, secrets, tools and balances
+are not in it: each call reads them, or compares the version of its team snapshot (below).
+
+A commit in this process that changes a `User`, `Org`, `Membership`, `ApiKey` or `EnterpriseSSO`
+row drops every answer resting on that row at once (`domain.identity.changes`, listeners on every
+session). A bulk `update()` or `delete()` names its row when its condition plainly
+requires one id, and drops every answer otherwise.
+Writes that touch only the columns in `_NOT_IDENTITY` (balance, daily counters, last-used stamps)
+drop nothing; a column belongs there only if no caller's identity, rights or snapshot rests on it.
+
+**A change made by another process reaches the call road within 60 s**, not at once: a suspension, a
+token-version revocation, a removed membership, a disabled, revoked or rotated key, required SSO, a
+role, tool or project access, caps, and the team settings the snapshot carries, the archive opt-out
+among them.
+
+### The team snapshot
+
+With `TREG_TEAM_CONFIG_CACHE` on (off by default), `/call/` and every road that runs a call keep the
+team's setup in the process: its tools, its credentials' metadata, its capability pins and its deny
+rules (`application/call/team_config.py`). Never a credential's value: a call on the team's own key
+reads that one row by id, as before. Balances, end users' connections and everything about the caller
+are not in it. Off, each call reads the tables, and nothing below but the version's writes runs.
+
+**Every call reads the version first.** `teamconfigversion` holds one number per team, and row 0 for a
+change that names no single team. A call reads both in one statement outside a transaction and uses
+the snapshot only when it was built at exactly those numbers; otherwise it reads the rows, version
+first, in one `REPEATABLE READ` transaction that concurrent misses share. A change committed before a
+call began is therefore in that call, whichever process made it. A call that had to
+wait for its request body (`TeamConfig.body`), or whose version read is older than `RECHECK_S`, reads
+the version again before tier 1 and before the deny rules, because those rows were always read after
+the body; each routed child is a call of its own.
+
+**Every write moves the version in its own commit** (`infra/team_config_version.py`, listeners on
+every `Session`, installed by `infra/db.py` so that no process can open a session without them):
+
+- `REMEMBERED` names the columns the snapshot holds. A write to any of them moves the team's number;
+  one that touches only others (a health mark, a resealed value, `last_error`) does not. The views
+  have exactly those fields, so a call that reads a new column fails until it is listed.
+- An ORM change moves its row's team. A bulk `update()` or `delete()` moves the team its condition
+  plainly names, or the team of the one row id it names, and row 0 otherwise. An end user's
+  connection moves nothing.
+- The move is the last statement before `COMMIT`, teams in ascending order. The version row is
+  locked for those two round trips, no other lock is taken after it, and a reader takes none. Two
+  commits that change one team's setup take turns there; calls and other teams never do.
+- A team's row outlives the team: a number that started again could equal one still remembered.
+
+SQL sent outside a `Session` moves nothing. `tests/team_config_guard.py` fails any test whose code
+commits such a write, and a migration that changes these rows must run `MOVE_EVERY_TEAM`. End a
+session with `await db.commit()`: a savepoint still open at the end of a `begin()` block commits its
+rows without moving the version, so a test keeps such blocks out of the code. A snapshot is also read
+again after `KEEP_S` (60 s) whatever its number says, which bounds a write nobody saw.
+
+**Bounds.** `MAX_TEAMS` and `MAX_BYTES` per process, least recently used out first. A team over
+`MAX_TEAM_BYTES` is not kept: its calls read the tables as before and it is tried again after
+`KEEP_S`. A failed version read fails the call as a failed table read did.
+
+**Turning it on, and back.** A build before alembic 0176 changes the rows without moving the version,
+so the order matters: [deploy](../ops/deploy.md#the-team-snapshot). Who the caller is has no part in
+this: suspensions, removed members and revoked keys keep the caller cache's own 60 s (above).
+
 ## Access control
 
 - **Roles.** Admin and owner manage any resource in the org; a member only what it created
   (`resource.owner == caller.email`). Another org's resource is 404, a failed role gate 403. A viewer
   may call and list only (`require_can_register`). A tool name containing a dot is the shape of a
-  catalog or hub id, and an own tool of that name answers every call to the id in the team, so
-  choosing one needs admin or owner (`_require_admin_for_dotted_names`, on `POST /tools` and skill
+  catalog or hub id. Named calls try the team's own tool first, so choosing a dotted name
+  needs admin or owner (`_require_admin_for_dotted_names`, on `POST /tools` and skill
   registration); an OAuth connection name, like a rename, must pass `_valid_tool_name`. Any other
   name a team chooses for a tool, secret or skill is 1-128 characters with no control or invisible
-  characters, and a tool name has no `:`, which starts a call variant (`<name>:free`)
+  characters. Tool and skill names exclude `:`, reserved for variants and catalog grants
   (`domain/tools/names.py`); names stored before the rule are not rechecked.
 - **The roster is admin-only** (`list_members`); any member may read the team's human owners and
   admins (`list_admins`, email and role only) so a member out of credit knows whom to ask.
-- **Two ACL axes, ANDed** (`tool_usable` = `_tool_allowed` and `_project_allowed`). Both are
-  NULL-means-everything, and the owner is exempt from both. An all-selected list collapses back to
-  NULL so the member keeps getting new tools; a customized list is an explicit allow-list that does
-  not. `project_access` stores ids, not slugs, so the hot path is a set test and a rename cannot strand
-  it. `project_access=[X]` with `tool_access=NULL` means every tool in X, including later ones.
-  Deleting a project frees its tools to org-wide and removes its id from every member's scope, storing
-  an emptied list as `[]`, never NULL: NULL would grant every other project's tools.
+- **Team tools** require both the tool name and project scope. Owners always have full access.
+  `project_access` stores IDs so renaming a project preserves access. With `project_access=[X]`
+  and `tool_access=null` a member can use all tools in X, including future tools, and org-wide tools.
+  Deleting a project frees its tools to the whole team and removes the ID from each member's scope.
+  An emptied project list stays `[]`.
+- **Tool access** defaults to `null`, which includes current and future team and catalog tools.
+  An explicit list (up to 500 entries) stays restricted even when it names every team tool and skill.
+  An empty list grants nothing. Member edits and agent rotations preserve omitted settings.
+  Existing deleted or retired entries can be kept. New catalog entries must be live.
+- **Catalog entries** can name one endpoint (`exa.web.search`), all current and future tools
+  from a provider (`catalog:exa`), or the entire catalog (`catalog:all`). Former IDs still match
+  and are saved under the current ID. A catalog ID takes precedence over an identical team name
+  in a grant. Rename a colliding team tool or skill to grant it separately.
+- **Credentials** keep their normal priority. Catalog grants apply to treg's keys and anonymous
+  calls. A registered tool requires its own grant. Bare team credentials and end-user OAuth
+  connections require unrestricted tool access. A direct denial never triggers paid fallback.
+  A routed call skips withheld credentials and can use another authorized candidate.
+- **Routed tools** such as `treg.companies.search` authorize their own catalog children, including
+  checks, only inside that route. A grant for an individual child also lets a route use that child.
+  Arena legs need independent access. An async starter also grants its declared poll and result
+  readers, subject to the usual task ownership checks. See [tasks](tasks.md).
 - `_require_local_run` gates the local tier on `local_run_enabled`. Server-side CLI execution is
   disabled for every caller, owners included.
-- ACL refusals originate as `AccessPolicyError` and every HTTP surface translates them to the same 403.
+- Calls refused for tool access return 403 `tool_access_denied`. A restricted caller must still
+  have access to replay an idempotent response. Denial preserves the saved answer.
 
 ### Agents
 
 `/orgs/{id}/agents` (admin+) mints a machine member; re-POSTing a name rotates its token. Invariants:
 
-1. An agent token can never act as a user (`create_org` uses `require_identity`, which refuses machine
-   emails); otherwise an agent could create an org it owns and escape every limit.
+1. Only a human identity can create or join a team. `require_team_joiner` rejects machine identities.
 2. An agent can never be an owner (`create_agent` and `set_member_role`), for the same exemption.
-3. The address is org-scoped (`agent-{org.slug}-{name}@...`) so two orgs' `deploy` agents never share
-   a `User`; agents are looked up by org and domain, and `_agent_name` strips the current or previous
-   slug so a rename orphans nothing.
+3. Resolve the roster name within the team. `teams.agent_name` strips the current or previous
+   slug and otherwise shows the full local part. Rotation keeps the original address. A new
+   `agent-{org.slug}-{name}@...` address must be unused because hyphens can occur in both parts.
 4. A rotate replaces the token, never the limits: `create_agent` writes only fields the caller sent
    (`model_fields_set`), because the dashboard's Rotate sends only name, role and cap.
 
@@ -165,7 +270,7 @@ name, so nothing gates on it. Scoping a detected agent means minting it a token.
 
 - `application.signup.find_or_create_user` is the shared registration choke point for every identity
   door; it creates the user only, so a new user has zero teams and must create one. `create_org`
-  therefore uses `require_identity`, not `require_member`. `create_org` stamps ad attribution
+  therefore uses `require_team_joiner`. `create_org` stamps ad attribution
   ([ads-conversions](ads-conversions.md)). A new invitee signs in first (zero teams), then
   `accept_invite` joins them to the invited team only.
 - `find_or_create_user` reports ids it actually inserted, so `signup_completed` fires only for new
@@ -217,6 +322,18 @@ name, so nothing gates on it. Scoping a detected agent means minting it a token.
   GitHub, the account age in days. `TREG_TURNSTILE_SOCIAL=false` skips the check on both social doors
   (a new address signs in at once with credit, its log line reads `captcha=-`) while the email door
   keeps its own.
+- **Google sign-in from X's in-app browser** starts with a handoff. X opens `accounts.google.com` in
+  the system browser, where the state cookie set in-app does not exist. So `/auth/google` first asks
+  Google with `prompt=none`, which returns at once, and the callback discards that answer (a `handoff.`
+  state never signs anyone in) and starts the real login in the browser it landed in. That state carries only the page to return
+  to, validated again on arrival. The state check is unchanged. Cookies kept in the in-app browser (referral, promotion, ad click) do not follow. A
+  `treg login` pairing skips the handoff.
+- **Google One Tap** (`TREG_GOOGLE_ONE_TAP`, off by default) is the Google door without the redirect:
+  `/media/one-tap.js` on the homepage posts Google's ID token to `/auth/google/one-tap/callback`,
+  which verifies it (`infra/google_id_token.py`) and then takes the same social check and credit rules.
+  The token's nonce must match the browser's `treg_one_tap` cookie, or a cross-site form could sign a
+  visitor in as someone else. Both arms of the `google-one-tap` flag are exposed when the prompt is
+  due, not on page load, so the arms compare visitors who would have seen it.
 - **GitHub account age on the device flow.** `treg login --github` passes no browser, so no
   Turnstile: a new address gets credit only when the GitHub account is at least
   `TREG_GITHUB_DEVICE_MIN_ACCOUNT_AGE_DAYS` old (default 30, 0 = any); younger or undated accounts
@@ -234,15 +351,20 @@ name, so nothing gates on it. Scoping a detected agent means minting it a token.
   check and the insert fails on the unique index and `create_org` retries.
 - **Owner changes:** `set_member_role` is owner-only and an admin may not issue an `admin` invite; a
   last-owner guard blocks demoting or leaving as sole owner (transfer = promote, then step down). Owners
-  cannot be removed. `admin_delete_user` promotes the earliest survivor when it removes a sole owner.
-- **`delete_membership`** (remove, leave, revoke agent) deletes that caller's `DenyRule`s and
-  `IdempotentCall` rows; `admin_delete_user` sweeps every org's rules for the user. Org-wide rules are
+  cannot be removed. Deleting a sole owner's account promotes the most senior person left
+  ([super-admin](super-admin.md), "Deleting an account").
+- **`delete_membership`** takes the user lock and rechecks the original membership before ending
+  [OAuth grants and codes](mcp-oauth.md#codes-and-refresh), revoking keys and deleting that caller's
+  `DenyRule`s and `IdempotentCall` rows. Directory and SSO batches remove one user at a time in
+  ascending user ID order. Account deletion sweeps every org's rules for the user. Org-wide rules are
   untouched. SQLite does not enforce FKs, so the suite alone cannot catch a dangling row here.
 - **`cascade_delete_org`** with `ORG_SCOPED_MODELS` (`domain/governance/teams.py`) is the only team
   deletion path: owner delete, admin force-delete, reapers and demo reset all use it, and
   `test_org_delete_clears_EVERY_org_scoped_table` refuses any table with `org_id` missing from the list
   or a private copy. One named exception: it first deletes every `HubRun` whose `caller_org_id` is the
   team, because a run belongs to its caller, and a maker's deletion leaves callers' history intact.
+  It leaves one row behind on purpose, in `callrecordremoval` ([data-model](data-model.md), "Removals
+  of call records").
   Workbench `TableDoc` rows go before their `TeamDatabase` ([workbench-storage](workbench-storage.md)).
   It takes the team's audit guard exclusive before the walk, the hold guard just before it
   locks the allowance hold and deletes queued charges (`teams.lock_allowance_holds`, so a charge
@@ -251,9 +373,14 @@ name, so nothing gates on it. Scoping a detected agent means minting it a token.
   team with no foreign key, [data-model](data-model.md)) once more: those deletes wait for every
   transaction that updated the team row or holds a guard (an audit batch, a fold), so the rows
   those committed while the walk ran are taken too.
+  While `callrecord_partitioned` (the table the backfill fills) or `callrecord_legacy` (the table
+  `callrecord` replaced) exists, that last pass deletes the team's rows there too
+  ([data-model](data-model.md), "weekly partitions and a 64-bit id").
 - **Invites** are one-time and expire after `INVITE_TTL_DAYS` (410). Inviting an existing member is
-  409; a new invite supersedes the prior pending one for that email. Suspended users and orgs can
-  neither view nor accept.
+  409; a new invite supersedes the prior pending one for that email. Every
+  invite, a repeat to the same address included, counts against a daily limit per team and per
+  inviting account (`teams.take_invite_slot`, 429). Suspended users and orgs can neither view nor
+  accept.
 - **Email** is case-insensitive (`norm_email`) at every door and invite comparison.
 - **Slug resolution:** `X-Treg-Org` resolves by slug first (an all-digit slug must not be read as an
   id), then `previous_slug`, then id. A rename moves the old slug to `previous_slug` instead of
@@ -288,11 +415,11 @@ sessions and keys. Rules a change must keep:
 - A profile links by stable profile and IdP ids; later email changes need review, never silent
   reassignment. A new account needs an email on a verified organization domain; an existing global
   account needs a concurrent normal treg session for the same verified user before first linking.
-- After enforcement, non-owners need a signed SSO session for this team; an SSO session or derived
-  token reaches only that team. The owner keeps a regular-login recovery path. A regular session
-  cannot mint a Default key for an enforced team. Earlier non-owner bearer keys and pre-enforcement
-  OAuth grants stop authorizing the team. CLI pairing, OAuth issuance, exchange, refresh and use all
-  recheck SSO scope.
+- After enforcement, non-owners need SSO proof for this team. Human keys inherit the verified
+  sign-in scope even while enforcement is off. An owner's regular login can still mint keys, but
+  they carry no SSO proof and lose team access if the owner is demoted under enforcement.
+  Agent keys carry the team id when issued under enforcement. CLI pairing, OAuth issuance,
+  exchange, refresh and use all recheck SSO scope.
 - Directory Sync: once a directory is connected, sign-in requires a matching active roster user;
   inactive or deleted users lose membership and keys. Only directories in the `linked` state count,
   so a disconnected directory cannot authorize anyone. Groups never map to roles. WorkOS event ids
@@ -318,7 +445,9 @@ Every audit writer stores the pin; async task and resource records snapshot subm
 own transaction, and resources found later inherit the task's tags. The reserve ledger entry freezes
 tags in `meta.tags` (an allowance call's `settle` entry, which has no reserve, or before its fold
 its queued `CallCharge`), so `/calls/{call_ref}` and feedback verification can serve ledger-only
-history when audit was shed. An allowance call that was never billed leaves neither. treg's
+history when audit was shed. A free call served without a hold has no ledger entry; its `TagSpend`
+rows, matched on every pin, serve the same two reads. An allowance call that was never billed, or
+a holdless one that failed, leaves none of these. treg's
 replay key includes the full pin; on the shared key the forwarded idempotency label is partitioned by
 it too (unpinned and BYOK forwarding unchanged). Public media URLs stay bearer-by-possession. A
 `TagBudget` is a ceiling on the shared balance, never a sub-account.

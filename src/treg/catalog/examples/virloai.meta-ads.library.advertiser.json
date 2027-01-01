@@ -1,0 +1,141 @@
+{
+  "data": [
+    {
+      "id": "3422506447952881",
+      "url": "https://www.facebook.com/ads/library/?id=3422506447952881",
+      "advertiser": {
+        "page_id": "15087023444",
+        "name": "Nike",
+        "avatar_url": "https://scontent.fsac1-1.fna.fbcdn.net/v/t39.35426-6/913277567_1452153306410995_121221795579728436_n.jpg?stp=dst-jpg_s60x60_tt6&_nc_cat=111&_nc_map=urlgen_bucketless&ccb=1-7&_nc_sid=c53f8f&_nc_ohc=rg1J3d6b3lgQ7kNvwEjnuED&_nc_oc=Adoex8jJgzbDq3JG44M9j3dBA-klQbQmxBdEhavuLIFkLu6aek6CyueQrVsBpcQM5Cw&_nc_zt=14&_nc_ht=scontent.fsac1-1.fna&_nc_gid=1OEEIXLzAkHp-GGplaKnnw&_nc_ss=7b389&oh=00_AQURtpWEUmtof4QWI517YrjtKKHgFwNOlwAYvk5ZUnNnLA&oe=6B317F91",
+        "url": "https://www.facebook.com/nike"
+      },
+      "is_active": true,
+      "started_at": "2026-11-18T08:00:00.000Z",
+      "ended_at": null,
+      "publisher_platforms": [
+        "facebook",
+        "instagram"
+      ],
+      "media_type": "image",
+      "creatives": [
+        {
+          "body": "Get the gear not afraid to put in the work.",
+          "title": "Nike Air Monarch IV",
+          "description": null,
+          "caption": "nike.com",
+          "cta_text": "Shop Now",
+          "cta_type": "shop_now",
+          "link_url": "https://www.nike.com/t/air-monarch-iv-mens-workout-shoes-extra-wide-p8qNlT/416355-001?dplnk=member",
+          "image_urls": [
+            "https://scontent.fsac1-1.fna.fbcdn.net/v/t39.35426-6/914352421_2065768810767905_7886145108256442527_n.jpg?_nc_cat=107&_nc_map=urlgen_bucketless&ccb=1-7&_nc_sid=c53f8f&_nc_ohc=w08LN7hYKb0Q7kNvwH6b855&_nc_oc=AdpDAEXK4RXuGdQxn2V9jXxsFVbKqf14OHhb4_3uwflPd-fhpt6wlTkeRGxGxpEzRI4&_nc_zt=14&_nc_ht=scontent.fsac1-1.fna&_nc_gid=1OEEIXLzAkHp-GGplaKnnw&_nc_ss=7b389&oh=00_AQVawbJJIMizFn1rBLTv_N6iFCNdbmBDzW-U_cKe5_MiNQ&oe=6B317393"
+          ],
+          "videos": []
+        },
+        {
+          "body": "Get the gear not afraid to put in the work.",
+          "title": "Nike Air Monarch IV",
+          "description": null,
+          "caption": "nike.com",
+          "cta_text": "Shop Now",
+          "cta_type": "shop_now",
+          "link_url": "https://www.nike.com/t/air-monarch-iv-mens-workout-shoes-p8qNlT/415445-001?dplnk=member",
+          "image_urls": [
+            "https://scontent.fsac1-1.fna.fbcdn.net/v/t39.35426-6/911567576_1123003167001379_8684349797530710150_n.jpg?_nc_cat=109&_nc_map=urlgen_bucketless&ccb=1-7&_nc_sid=c53f8f&_nc_ohc=TJdFyqMaKvYQ7kNvwFE7qUV&_nc_oc=Adq4G688F4ybMIz0gDQUj2dHWFoXD1NRkboTvlLVEbtxFK7XBIyG9uVDA4sFwAxrE18&_nc_zt=14&_nc_ht=scontent.fsac1-1.fna&_nc_gid=1OEEIXLzAkHp-GGplaKnnw&_nc_ss=7b389&oh=00_AQUpNiDF6N5bGwiJWxPA2RzmgrLqf7MYLBPpcmk0WjyDag&oe=6B316794"
+          ],
+          "videos": []
+        },
+        "… 4 more item(s) truncated"
+      ],
+      "variant_count": null,
+      "page_categories": [
+        "Sportswear"
+      ],
+      "reach": null,
+      "spend": null,
+      "impressions": null,
+      "platform_data": {
+        "display_format": "dpa",
+        "page_like_count": 39457166,
+        "contains_digitally_created_media": false
+      }
+    },
+    {
+      "id": "1362780035846833",
+      "url": "https://www.facebook.com/ads/library/?id=1362780035846833",
+      "advertiser": {
+        "page_id": "15087023444",
+        "name": "Nike",
+        "avatar_url": "https://scontent.fsac1-2.fna.fbcdn.net/v/t39.35426-6/913054327_1557140389517447_3341463886336475050_n.jpg?stp=dst-jpg_s60x60_tt6&_nc_cat=101&_nc_map=urlgen_bucketless&ccb=1-7&_nc_sid=c53f8f&_nc_ohc=voVEQJmKcHwQ7kNvwG0gCU0&_nc_oc=AdrgZ4uD2BQX9NqnmI3lSKdeZBBnJyw4rvhRjG153LtkJuIGHygSq27Fxwv9r_edqgM&_nc_zt=14&_nc_ht=scontent.fsac1-2.fna&_nc_gid=1OEEIXLzAkHp-GGplaKnnw&_nc_ss=7b389&oh=00_AQUPXWF5PJM_kF9n3qiIlalEGZXJsuo3ryHWngGWfQHBZQ&oe=6B315740",
+        "url": "https://www.facebook.com/nike"
+      },
+      "is_active": true,
+      "started_at": "2026-11-18T08:00:00.000Z",
+      "ended_at": null,
+      "publisher_platforms": [
+        "facebook",
+        "instagram"
+      ],
+      "media_type": "image",
+      "creatives": [
+        {
+          "body": "Get the gear that goes hard on and off the field.",
+          "title": "Nike Air Monarch IV",
+          "description": null,
+          "caption": "nike.com",
+          "cta_text": "Shop Now",
+          "cta_type": "shop_now",
+          "link_url": "https://www.nike.com/t/air-monarch-iv-mens-workout-shoes-p8qNlT/415445-001?dplnk=member",
+          "image_urls": [
+            "https://scontent.fsac1-2.fna.fbcdn.net/v/t39.35426-6/914739606_2096845521703152_4077564722784593808_n.jpg?_nc_cat=101&_nc_map=urlgen_bucketless&ccb=1-7&_nc_sid=c53f8f&_nc_ohc=EoSGVW4znRMQ7kNvwGgloGc&_nc_oc=AdqK5HHODtZd8s0P4jcipc9tpakOA--_3o0rgnKKR8LHzssrBJE_sA7N_Jt3N5r6fEA&_nc_zt=14&_nc_ht=scontent.fsac1-2.fna&_nc_gid=1OEEIXLzAkHp-GGplaKnnw&_nc_ss=7b389&oh=00_AQUV4n35SaPx5LlF67HcBz_WDg75R8rTSChO7d_EpQfroQ&oe=6B31835D"
+          ],
+          "videos": []
+        },
+        {
+          "body": "Get the gear that goes hard on and off the field.",
+          "title": "Nike Air Monarch IV",
+          "description": null,
+          "caption": "nike.com",
+          "cta_text": "Shop Now",
+          "cta_type": "shop_now",
+          "link_url": "https://www.nike.com/t/air-monarch-iv-mens-workout-shoes-extra-wide-p8qNlT/416355-102?dplnk=member",
+          "image_urls": [
+            "https://scontent.fsac1-2.fna.fbcdn.net/v/t39.35426-6/914118096_29247320838256269_5133048563266763331_n.jpg?_nc_cat=100&_nc_map=urlgen_bucketless&ccb=1-7&_nc_sid=c53f8f&_nc_ohc=99arhlsRu5sQ7kNvwGLe6_o&_nc_oc=AdoI_BKJRj_7hGjagNgumi1oFEBA23cS1FDekhq5228KLKO5G3su4AHacWGwUWznu2E&_nc_zt=14&_nc_ht=scontent.fsac1-2.fna&_nc_gid=1OEEIXLzAkHp-GGplaKnnw&_nc_ss=7b389&oh=00_AQWnWU_az83pK-32D5LLq13ZlTPuCz2Q919XMTS9201yxg&oe=6B31640A"
+          ],
+          "videos": []
+        },
+        "… 4 more item(s) truncated"
+      ],
+      "variant_count": null,
+      "page_categories": [
+        "Sportswear"
+      ],
+      "reach": null,
+      "spend": null,
+      "impressions": null,
+      "platform_data": {
+        "display_format": "dpa",
+        "page_like_count": 39457166,
+        "contains_digitally_created_media": false
+      }
+    },
+    "… 28 more item(s) truncated"
+  ],
+  "advertiser": {
+    "page_id": "15087023444",
+    "name": "Nike",
+    "avatar_url": "https://scontent.fsac1-2.fna.fbcdn.net/v/t39.30808-1/284964043_10159903868513445_7696353984967674128_n.jpg?stp=dst-jpg_s148x148_tt6&_nc_cat=1&ccb=1-7&_nc_sid=418b77&_nc_ohc=pINcWAe9WF4Q7kNvwF09W6u&_nc_oc=Adp6SAHE-i3Wbz9-4c6cfcttIdMcxgnkOVtROu3AT8h772ziznclIwPc7OYPOlyuzW0&_nc_zt=24&_nc_ht=scontent.fsac1-2.fna&_nc_gid=1OEEIXLzAkHp-GGplaKnnw&_nc_ss=7b389&oh=00_AQUp07V05ORF2hJVilf9ywna00O-xA97u2RlMYsMfb_Vew&oe=6B314CB0",
+    "url": "https://www.facebook.com/nike",
+    "verified": null,
+    "likes": 39457166,
+    "category": null,
+    "instagram_handle": null,
+    "instagram_followers": null,
+    "platform_data": {
+      "ad_count": 233
+    }
+  },
+  "pagination": {
+    "next_cursor": "Vgn98r2iLcVMdY6U3z_x4wDEWqo9w5iZeOe2lCC1C_0pTkdwRsEjT1LubZToJAnHnw30P3pet03qOXk8gB6e0y24FDWRlum-nl5SSxjMrvoDaiFYaNXkDylJAxZNg6y5T05iIuDpx5NmtaT68lo3q_uCnd4TyPhrpN5UBLSfRIOThgW2eJs_mf40PcRk-csrAkgBfmAnlj1FDiWB8TfiJNm6urI_O0XFwL7N46vAFam-q3-rn2uH-U54tdPeUeqNW9tU83_Zs1LQWl6fF58zUyXo_2rv5he7QCfSAEy-MdjL0jGw735f9pnSuaQ5l25LP9nvg279XM8Jh-lK5n4AwYSOSfPKF8NLAxRWXHgBUsr4bO2MXg8Gd57Xxobrp50eWaVyUvu2oH35-qejJL4EjXeovOShCk3VNfi_hxoIGPyQ1_Dg0yTrgR337_wivbrUcb2vdeOCOMig2gqzBwOohkAMHV3hDcqNWMGGJqv3zga-a2FqV4sM… [615 chars total]",
+    "has_more": true
+  }
+}

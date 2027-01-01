@@ -108,22 +108,17 @@ async def test_an_empty_search_is_free(clients, oceanio_on, monkeypatch):
     assert await _balance(clients) == before
 
 
-@pytest.mark.parametrize('body,status', [
-    ({'size': 101}, 200), ({'size': 10_000}, 200), ({}, 200), ({'size': 10_001}, 400),
-])
-async def test_own_key_keeps_ocean_io_range_and_is_unmetered(clients, oceanio_on, monkeypatch, body, status):
+@pytest.mark.parametrize('body', [{'size': 101}, {'size': 10_000}, {}, {'size': 10_001}])
+async def test_own_key_sends_any_size_and_is_unmetered(clients, oceanio_on, monkeypatch, body):
     saved = await clients.post('/secrets', json={'name': 'oceanio', 'value': 'OWN-OCEANIO'})
     assert saved.status_code == 200, saved.text
     seen = []
     before = await _balance(clients)
     r = await _call(clients, monkeypatch, 'oceanio.companies.search', body, (200, {'creditsUsed': 20.2}), seen)
-    assert r.status_code == status, r.text
-    if status == 200:
-        assert seen[0].headers['x-api-token'] == 'OWN-OCEANIO'
-        assert json.loads(seen[0].content) == body
-        assert 'x-treg-cost-micro' not in r.headers
-    else:
-        assert not seen
+    assert r.status_code == 200, r.text
+    assert seen[0].headers['x-api-token'] == 'OWN-OCEANIO'
+    assert json.loads(seen[0].content) == body
+    assert 'x-treg-cost-micro' not in r.headers
     assert await _balance(clients) == before
 
 

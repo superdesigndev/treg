@@ -34,6 +34,7 @@
     },
     "version": 3
   },
+  "next_cursor": "c1.example-next-page-token",
   "request_id": "req_…",
   "rows": [
     {

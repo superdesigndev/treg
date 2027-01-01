@@ -1,7 +1,7 @@
 """Late terminal evidence is folded into the original UTC day, once and off the read path.
 
 These exercise the public worker against the isolated test database. The SQL event checks also
-pin the important boundary: a recount reads one endpoint/day only through the persisted fold
+pin the important boundary: a recount reads one endpoint/day and counts it only through the fold
 cursor, never locks source audit rows, and does not consume a future incremental batch.
 """
 
@@ -14,7 +14,6 @@ from types import SimpleNamespace
 
 import pytest
 from sqlalchemy import event, select, update
-from sqlalchemy.ext.asyncio import AsyncResult
 
 from treg.application import catalog_stats
 from treg.domain.catalog import stats
@@ -72,7 +71,7 @@ async def _correct(ids: list[int], *, hit: bool, verdict: str | None = None,
 
 def _is_recount(statement: str) -> bool:
     normalized = " ".join(statement.lower().split())
-    return "from callrecord" in normalized and "callrecord.id <=" in normalized
+    return "from callrecord" in normalized and "callrecord.endpoint_id =" in normalized
 
 
 @contextmanager
@@ -398,7 +397,7 @@ async def test_recount_keeps_complete_evidence_across_batches_and_a_partial_tail
     Distinct status/hit/cost/verdict values catch swapped tuple fields as well as a tally reset or
     dropped tail. Keep the sample below its reservoir cap so the successful durations are exact.
     """
-    monkeypatch.setattr(catalog_stats, "BATCH_ROWS", 4)
+    monkeypatch.setattr(catalog_stats, "SLICE_ROWS", 4)
     monkeypatch.setattr(catalog_store, "empty_is_failure", lambda _: empty_fails)
     evidence = [
         # status, duration, hit, observed cost, refused_by, verdict
@@ -448,7 +447,7 @@ async def test_recount_keeps_complete_evidence_across_batches_and_a_partial_tail
 
 
 async def test_cancelled_recount_keeps_previous_bucket_and_dirty_work(clients, monkeypatch):
-    monkeypatch.setattr(catalog_stats, "BATCH_ROWS", 2)
+    monkeypatch.setattr(catalog_stats, "SLICE_ROWS", 2)
     ids = [await _record(ASYNC) for _ in range(5)]
     await catalog_stats.refresh(session_maker, now=NOW)
     await _correct(ids, hit=True, verdict="valid")
@@ -469,7 +468,7 @@ async def test_cancelled_recount_keeps_previous_bucket_and_dirty_work(clients, m
         result = original_fold(tally, **fields)
         if asyncio.current_task() is repair:
             folded += 1
-            if folded >= catalog_stats.BATCH_ROWS and not cancellation_requested:
+            if folded >= catalog_stats.SLICE_ROWS and not cancellation_requested:
                 cancellation_requested = True
                 repair.cancel()
         return result
@@ -492,8 +491,8 @@ async def test_cancelled_recount_keeps_previous_bucket_and_dirty_work(clients, m
     assert bucket.updated_at == NOW and await _dirty() == []
 
 
-async def test_recount_stream_transports_only_upstream_evidence(clients, monkeypatch):
-    monkeypatch.setattr(catalog_stats, "BATCH_ROWS", 4)
+async def test_recount_leaves_out_refused_rows_between_the_evidence(clients, monkeypatch):
+    monkeypatch.setattr(catalog_stats, "SLICE_ROWS", 4)
     monkeypatch.setattr(catalog_store, "empty_is_failure", lambda _: True)
     evidence = [
         (200, 100, True, 0, "valid"),
@@ -521,19 +520,8 @@ async def test_recount_stream_transports_only_upstream_evidence(clients, monkeyp
         await mark_dirty(db, {(ASYNC, _day(YESTERDAY))}, now=NOW)
         await db.commit()
 
-    source_rows = 0
-    original_partitions = AsyncResult.partitions
-
-    async def count_transported_rows(result, *args, **kwargs):
-        nonlocal source_rows
-        async for batch in original_partitions(result, *args, **kwargs):
-            source_rows += len(batch)
-            yield batch
-
-    monkeypatch.setattr(AsyncResult, "partitions", count_transported_rows)
     result = await catalog_stats.refresh(session_maker, max_rows=0, now=NOW)
     assert result["repaired"] == 1 and result["repair_failed"] == result["repair_pending"] == 0
-    assert source_rows == len(evidence)
     bucket = await _bucket()
     assert (bucket.n, bucket.ok, bucket.bad) == (6, 3, 2)
     assert (bucket.hits, bucket.hit_decided, bucket.paid_hits, bucket.free_misses) == (2, 4, 1, 0)
@@ -543,9 +531,7 @@ async def test_recount_stream_transports_only_upstream_evidence(clients, monkeyp
     assert bucket.terminal_reconciled and await _dirty() == []
 
 
-async def test_recount_of_an_all_refused_day_streams_no_rows_and_clears_stale_evidence(
-    clients, monkeypatch,
-):
+async def test_recount_of_an_all_refused_day_clears_stale_evidence(clients):
     for refusal in ("balance", "", "policy"):
         await _record(ASYNC, refused_by=refusal, hit=True, verdict="refused")
     folded = await catalog_stats.refresh(session_maker, now=NOW)
@@ -560,19 +546,8 @@ async def test_recount_of_an_all_refused_day_streams_no_rows_and_clears_stale_ev
         await mark_dirty(db, {(ASYNC, _day(YESTERDAY))}, now=NOW)
         await db.commit()
 
-    source_rows = 0
-    original_partitions = AsyncResult.partitions
-
-    async def count_transported_rows(result, *args, **kwargs):
-        nonlocal source_rows
-        async for batch in original_partitions(result, *args, **kwargs):
-            source_rows += len(batch)
-            yield batch
-
-    monkeypatch.setattr(AsyncResult, "partitions", count_transported_rows)
     result = await catalog_stats.refresh(session_maker, max_rows=0, now=NOW)
     assert result["repaired"] == 1 and result["repair_failed"] == result["repair_pending"] == 0
-    assert source_rows == 0
     bucket = await _bucket()
     assert (bucket.n, bucket.ok, bucket.bad, bucket.hits, bucket.hit_decided,
             bucket.paid_hits, bucket.free_misses, bucket.latency_seen) == (0,) * 8

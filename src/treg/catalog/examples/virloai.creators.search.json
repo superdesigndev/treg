@@ -1,0 +1,56 @@
+{
+  "data": {
+    "creators": [
+      {
+        "author_id": "REDACTED",
+        "username": "REDACTED",
+        "display_name": null,
+        "platform": "tiktok",
+        "profile_url": "REDACTED",
+        "avatar_url": null,
+        "verified": null,
+        "followers": 8487,
+        "bio": null,
+        "account_type": null,
+        "videos_in_virlo": 4,
+        "recent_videos": 100,
+        "median_views": 1308200,
+        "top_video_views": 3500000,
+        "last_posted_at": "2026-12-15T08:08:39+00:00",
+        "breakout_videos": 4,
+        "main_category": "cooking_recipe",
+        "on_topic_videos": 3
+      },
+      {
+        "author_id": "REDACTED",
+        "username": "REDACTED",
+        "display_name": "REDACTED",
+        "platform": "tiktok",
+        "profile_url": "REDACTED",
+        "avatar_url": "REDACTED",
+        "verified": false,
+        "followers": 6410,
+        "bio": "REDACTED",
+        "account_type": "individual",
+        "videos_in_virlo": 5,
+        "recent_videos": 100,
+        "median_views": 815000,
+        "top_video_views": 2400000,
+        "last_posted_at": "2026-12-08T23:33:45+00:00",
+        "breakout_videos": 4,
+        "main_category": "food_beverage",
+        "on_topic_videos": 3
+      },
+      "… 23 more item(s) truncated"
+    ],
+    "total": 3000,
+    "page": 1,
+    "has_more": true,
+    "applied": [
+      "about: espresso",
+      "by top performing"
+    ],
+    "not_applied": [],
+    "thin": false
+  }
+}

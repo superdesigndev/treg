@@ -17,11 +17,13 @@ import (
 	"github.com/superdesigndev/treg/cli/internal/config"
 	"github.com/superdesigndev/treg/cli/internal/ojson"
 	"github.com/superdesigndev/treg/cli/internal/output"
+	"github.com/superdesigndev/treg/cli/internal/skills"
 	"github.com/superdesigndev/treg/cli/internal/telemetry"
 )
 
 // What started a pass over the agents' skill folders. An install puts the treg skill back wherever
-// it is missing; a refresh (`treg update`, the daily check) leaves it out where the user removed it.
+// it is missing; `treg update` leaves it out where the user removed it. An older CLI that updates itself
+// in the background asks the new one for a daily pass, which does nothing: only the user updates skills.
 const (
 	triggerInstall = "install"
 	triggerUpdate  = "update"
@@ -59,9 +61,7 @@ type skillSync struct {
 	copies    []skillCopy
 	notes     []string
 	unknown   []string
-	unread    []string // asked for, but the registry's skill list could not be read
-	available []optionalSkill
-	listRead  bool
+	available []skills.Skill
 }
 
 var errBrokenLink = errors.New("a link to a folder that does not exist")
@@ -69,12 +69,9 @@ var errBrokenLink = errors.New("a link to a folder that does not exist")
 func (s *skillSync) refresh() bool { return s.trigger != triggerInstall }
 
 // bootstrapSkills runs one pass and prints it; a copy that could not be written, or a skill that
-// could not be found or downloaded, exits 1.
+// does not exist, exits 1.
 func (e *Env) bootstrapSkills(o syncOptions) error {
-	s, err := e.syncSkills(o)
-	if err != nil {
-		return err
-	}
+	s := e.syncSkills(o)
 	if e.JSON {
 		outln(ojson.Pretty(s.json()))
 	} else {
@@ -88,25 +85,44 @@ func (e *Env) bootstrapSkills(o syncOptions) error {
 	return nil
 }
 
-// syncSkills brings the agents' copies of the registry's skills to the served version. Each copy
+// syncSkills brings the agents' copies of treg's skills to the ones this binary carries. Each copy
 // stands alone: one that cannot be written leaves the others done. It prints nothing.
-func (e *Env) syncSkills(o syncOptions) (*skillSync, error) {
-	s := &skillSync{syncOptions: o, base: strings.TrimRight(e.Registry(), "/"), ledger: loadSkillLedger()}
-	text, err := e.tregSkill()
-	if err != nil {
-		telemetry.Skills(map[string]any{"trigger": s.trigger, "outcome": "failed", "reason": "download",
-			"cli_version": buildinfo.Version}, e.Cfg.Channel)
-		return nil, err
-	}
+func (e *Env) syncSkills(o syncOptions) *skillSync {
+	s := e.newSkillSync(o)
 	bases, _ := agents.Targets("", "", !o.project, o.allAgents)
 	inUse := s.tregInUse()
+	text := skills.Main().Text(s.base)
+	if !o.project { // a project's copy is shared with people who have their own limit
+		text = skills.WithLimit(text, e.Cfg.AskAboveUSD())
+	}
 	for _, b := range bases {
 		s.treg(b, text, inUse)
 	}
 	s.optional(bases)
 	saveSkillLedger(s.ledger)
 	s.record(e.Cfg.Channel)
-	return s, nil
+	return s
+}
+
+// syncLimit writes the user's spending threshold into every treg skill this CLI installed. It adds no
+// copy and leaves one from elsewhere alone: a store's edition has its own setup and reporting rules.
+func (e *Env) syncLimit() *skillSync {
+	s := e.newSkillSync(syncOptions{trigger: triggerUpdate})
+	bases, _ := agents.Targets("", "", true, false)
+	for _, b := range bases {
+		path := filepath.Join(b, "treg", "SKILL.md")
+		if _, recorded := s.ledger[agents.Resolve(path)]; !recorded && agents.Exists(path) {
+			s.copies = append(s.copies, skillCopy{skill: "treg", path: path, readers: readers(b), state: copyKept})
+			continue
+		}
+		s.put("treg", b, skills.WithLimit(skills.Main().Text(s.base), e.Cfg.AskAboveUSD()), false, true)
+	}
+	saveSkillLedger(s.ledger)
+	return s
+}
+
+func (e *Env) newSkillSync(o syncOptions) *skillSync {
+	return &skillSync{syncOptions: o, base: strings.TrimRight(e.Registry(), "/"), ledger: loadSkillLedger()}
 }
 
 // tregInUse: some copy of the treg skill that treg wrote is still there.
@@ -136,74 +152,34 @@ func (s *skillSync) treg(base, text string, inUse bool) {
 	}
 }
 
-// optional installs the skills --skills names and refreshes those already there.
+// optional installs the skills --skills names and updates those already there.
 func (s *skillSync) optional(bases []string) {
-	list := optionalSkills(s.base)
-	s.listRead = list != nil
 	asked := map[string]bool{}
 	for name := range strings.SplitSeq(s.skills, ",") {
 		if name = strings.ToLower(strings.TrimSpace(name)); name != "" && name != "treg" {
 			asked[name] = true
 		}
 	}
-	if !s.listRead {
-		s.unread = slices.Sorted(maps.Keys(asked))
-		asked = nil
-		list = s.recorded(bases)
-	}
-	known := map[string]bool{}
-	for _, o := range list {
-		known[o.name] = true
-	}
-	if asked["all"] {
-		delete(asked, "all")
-		maps.Copy(asked, known)
-	}
+	all := asked["all"]
+	delete(asked, "all")
 	for _, name := range slices.Sorted(maps.Keys(asked)) {
-		if !known[name] {
+		if _, ok := skills.Named(name); !ok {
 			s.unknown = append(s.unknown, name)
 		}
 	}
-	for _, o := range list {
-		var targets []string
+	for _, o := range skills.Optional() {
+		want := all || asked[o.Name]
+		found := false
 		for _, b := range bases {
-			if asked[o.name] || s.ours(filepath.Join(b, o.name, "SKILL.md"), o.name) {
-				targets = append(targets, b)
+			if want || s.ours(filepath.Join(b, o.Name, "SKILL.md"), o.Name) {
+				found = true
+				s.put(o.Name, b, o.Text(s.base), want, s.force && want)
 			}
 		}
-		if len(targets) == 0 {
+		if !found {
 			s.available = append(s.available, o)
-			continue
-		}
-		text, ok := publicSkillText(s.base, o.name)
-		if !ok {
-			s.copies = append(s.copies, skillCopy{skill: o.name, state: copyFailed, err: errDownload})
-			continue
-		}
-		for _, b := range targets {
-			s.put(o.name, b, text, asked[o.name], s.force && asked[o.name])
 		}
 	}
-}
-
-var errDownload = errors.New("could not download it")
-
-// recorded is the optional skills treg wrote under bases, for when the registry's list is unread.
-func (s *skillSync) recorded(bases []string) []optionalSkill {
-	names := map[string]bool{}
-	for _, b := range bases {
-		for path := range s.ledger {
-			dir := filepath.Dir(path)
-			if name := filepath.Base(dir); name != "treg" && agents.Resolve(filepath.Join(b, name)) == dir && agents.Exists(path) {
-				names[name] = true
-			}
-		}
-	}
-	var out []optionalSkill
-	for _, name := range slices.Sorted(maps.Keys(names)) {
-		out = append(out, optionalSkill{name: name})
-	}
-	return out
 }
 
 // ours: the copy at path is one treg wrote, edited since or not, or one from this registry that
@@ -248,8 +224,8 @@ func (s *skillSync) put(name, base, text string, create, takeOver bool) bool {
 }
 
 // replace: the ledger holds the hash of what treg last wrote, so a copy that still matches it was
-// never edited. Any other is replaced only with takeOver, or when it came from this registry
-// unrecorded, and is saved first.
+// never edited. Any other is saved first. A skill of the same name that treg never wrote and that
+// does not come from this registry is someone else's, replaced only with takeOver.
 func (s *skillSync) replace(c *skillCopy, raw []byte, text string, takeOver bool) error {
 	have := agents.UniversalNewlines(string(raw))
 	key := agents.Resolve(c.path)
@@ -260,7 +236,7 @@ func (s *skillSync) replace(c *skillCopy, raw []byte, text string, takeOver bool
 		return nil
 	}
 	if sum != skillSHA(have) {
-		if !takeOver && (recorded || !s.fromRegistry(have, c.skill)) {
+		if !takeOver && !recorded && !s.fromRegistry(have, c.skill) {
 			c.state = copyKept
 			return nil
 		}
@@ -338,10 +314,10 @@ func homePath(path string) string {
 }
 
 func (s *skillSync) failed() bool {
-	return len(s.unknown)+len(s.unread) > 0 || slices.ContainsFunc(s.copies, func(c skillCopy) bool { return c.state == copyFailed })
+	return len(s.unknown) > 0 || slices.ContainsFunc(s.copies, func(c skillCopy) bool { return c.state == copyFailed })
 }
 
-// skillNames is the skills seen, treg first, in the registry's order.
+// skillNames is the skills seen, treg first.
 func (s *skillSync) skillNames() []string {
 	var names []string
 	for _, c := range s.copies {
@@ -395,19 +371,12 @@ func (s *skillSync) lines() []string {
 	}
 	out = append(out, s.notes...)
 	for _, c := range s.copies {
-		switch {
-		case c.state != copyFailed:
-		case c.path == "":
-			add("✗ %s: %v", skillLabel(c.skill), c.err)
-		default:
+		if c.state == copyFailed {
 			add("✗ %s: %s - cannot write %s (%s)", skillLabel(c.skill), c.readers, homePath(c.path), failureText(c.err))
 		}
 	}
-	if len(s.unread) > 0 {
-		add("✗ Could not read the skill list from %s, so not installed: %s", s.base, strings.Join(s.unread, ", "))
-	}
 	if len(s.unknown) > 0 {
-		add("✗ Not a skill on this registry: %s", strings.Join(s.unknown, ", "))
+		add("✗ Not a skill this treg carries: %s", strings.Join(s.unknown, ", "))
 	}
 	if s.failed() && len(s.unknown) == 0 {
 		add("  To retry: treg skill bootstrap%s", s.retryFlags())
@@ -415,7 +384,7 @@ func (s *skillSync) lines() []string {
 	if len(s.available) > 0 && (len(s.unknown) > 0 || s.trigger == triggerInstall && s.skills == "") {
 		names := make([]string, 0, len(s.available))
 		for _, o := range s.available {
-			names = append(names, o.name)
+			names = append(names, o.Name)
 		}
 		add("More skills: %s (treg skill bootstrap --skills <name>)", strings.Join(names, ", "))
 	}
@@ -452,8 +421,6 @@ func failureText(err error) string {
 
 func failureReason(err error) string {
 	switch {
-	case errors.Is(err, errDownload):
-		return "download"
 	case errors.Is(err, errBrokenLink):
 		return "broken_link"
 	case errors.Is(err, fs.ErrPermission):
@@ -481,11 +448,7 @@ func (s *skillSync) record(channel string) {
 			names = append(names, c.skill)
 		}
 	}
-	switch {
-	case reason != "":
-	case len(s.unread) > 0:
-		reason = "skill_list"
-	case len(s.unknown) > 0:
+	if reason == "" && len(s.unknown) > 0 {
 		reason = "unknown_skill"
 	}
 	outcome := "ok"
@@ -526,12 +489,8 @@ func (s *skillSync) json() *ojson.Object {
 		}
 	}
 	for _, o := range s.available {
-		available = append(available, ojson.Ordered("name", o.name, "summary", o.summary))
+		available = append(available, ojson.Ordered("name", o.Name, "summary", o.Summary))
 	}
-	body := ojson.Ordered("installed", done, "locations", locations, "unknown", append([]string{}, s.unknown...),
-		"failed", append(failed, s.unread...), "skipped", skipped, "backups", backups, "failures", failures, "available", available)
-	if !s.listRead {
-		body.Set("error", "could not read the skill list from "+s.base)
-	}
-	return body
+	return ojson.Ordered("installed", done, "locations", locations, "unknown", append([]string{}, s.unknown...),
+		"failed", failed, "skipped", skipped, "backups", backups, "failures", failures, "available", available)
 }

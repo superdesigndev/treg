@@ -41,7 +41,7 @@ async def test_revoke_kills_old_identity_token_and_issues_a_fresh_one(client):
     h = {"X-Treg-Token": tok}
     assert (await client.get("/invites/mine", headers=h)).status_code == 200  # works before revoke
 
-    r = await client.post("/auth/revoke-tokens", headers=h)
+    r = await client.post("/auth/revoke-tokens")
     assert r.status_code == 200 and r.json()["revoked"] is True
     fresh = r.json()["token"]
 
@@ -109,6 +109,7 @@ async def test_typed_credentials_and_safe_legacy_boundary_end_to_end(client):
     )).json()
     stale_pinned = _legacy_token(
         uid=uid, tv=0, exp=int(time.time()) - 1, org=created["org"],
+        kg=sess.read_identity_claims(created["token"])["kg"],
     )
     stale_orgless = _legacy_token(uid=uid, tv=0, exp=int(time.time()) - 1)
     assert (await client.get(

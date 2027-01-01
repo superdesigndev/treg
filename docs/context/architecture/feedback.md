@@ -27,6 +27,9 @@ sources:
   - src/treg/routers/call.py
   - src/treg/application/call/invite.py
   - src/treg/application/review_targets.py
+  - src/treg/application/review_offers.py
+  - tests/test_review_offers.py
+  - src/treg/alembic/versions/0178_review_offers_off.py
   - src/treg/infra/kv.py
   - src/treg/application/feedback.py
   - src/treg/routers/feedback.py
@@ -66,7 +69,8 @@ friction even after a workaround, asks for references in `call_ids` (CLI `--call
 agent to continue its task after reporting once.
 
 `POST /feedback` (`require_member`) commits the report and the
-per-team rate-limit hit in one transaction before acknowledging 201. It spends no balance, calls no
+per-team rate-limit hit in one transaction before acknowledging 201 (a report that has to wait for
+[old calls](old-calls.md) takes its hit afterwards, so one refused with a 503 spends none). It spends no balance, calls no
 provider and never goes through the best-effort audit writer, so a storage failure cannot produce a
 success acknowledgement.
 
@@ -80,7 +84,8 @@ team's `CallRecord.call_ref`, `LedgerEntry.call_id` or a still-queued `CallCharg
 cross-team lookup runs. A pinned caller verifies only against rows carrying its own pin (on the
 ledger the `reserve` entry, or an allowance call's `settle` entry or queued charge, carries
 `meta.tags`), and its report is stamped with that pin (`Feedback.tags`). Missing audit records never
-reject a report, and verified provenance does not make the problem true. Intake never ranks providers
+reject a report (a reference found nowhere here while [old calls](old-calls.md) cannot be read is
+a 503 to retry, so it is not stored as unverified), and verified provenance does not make the problem true. Intake never ranks providers
 or adjusts charges.
 
 `GET /feedback/{id}` is team-scoped (404 otherwise), narrowed by pin like `/calls`.
@@ -89,8 +94,9 @@ sync or public feed. `Feedback` is in `ORG_SCOPED_MODELS`.
 
 The team `/mcp/` exposes `feedback` (relays to the same HTTP intake).
 `skill.md` links `{BASE}/feedback.md`, the one document with
-syntax and privacy guidance; CLI help and MCP share `FEEDBACK_DESCRIPTION`. Self-hosted submissions
-stay on the configured registry.
+syntax and privacy guidance; CLI help and MCP share `FEEDBACK_DESCRIPTION`. Both tell the agent to
+ask the user at the end of the task and send only if they agree. Self-hosted submissions stay on the
+configured registry.
 
 ## Internal handling storage
 
@@ -132,7 +138,7 @@ is no team read route.
 A review is one opinion per call, often given before the answer is used. A mark is evidence: what
 the caller found wrong, or confirmed right, after checking the answer. `POST /marks` takes
 `call_id`, `basis` (`bounced`, `cross_checked`, `user_said`, `impression`), `items` (each a
-`verdict` from `MARK_VERDICTS`, with an optional 0-based row `index` and `field`; no index means
+`verdict` from `MarkVerdict`, with an optional 0-based row `index` and `field`; no index means
 the whole answer), optional `checked`, `evidence_call_id`, a private `note` and `replaces`.
 
 - **Append-only.** A team may mark one call many times as it learns more. A correction or
@@ -166,15 +172,20 @@ the whole answer), optional `checked`, `evidence_call_id`, a private `note` and 
   `/reviews` with `client = "mcp-prior"` as a background task (`_PRIOR_TASKS`, given up after
   `PRIOR_TIMEOUT_S`), so it never fails or holds the call. `prior` accepts any value and is parsed
   inside the tool, so a malformed one (a string, a list, a bad field) is dropped instead of failing
-  the call's argument check. An
-  OAuth grant sees and sends it only with the `review` tool's scope (`treg:catalog`). `_PriorReviewGate` strips `prior` from `tools/list`
-  for every credential outside `mcp_prior_review_rate` (a deterministic share of bearer tokens,
+  the call's argument check. An OAuth grant sees and sends it only with the `review` tool's scope
+  (`treg:catalog`). `_CallSchemaGate` strips `prior` from `tools/list` for every credential
+  outside `mcp_prior_review_rate` (a deterministic share of bearer tokens,
   never an OpenAI client); a `prior` sent outside the share is ignored. The rate defaults to 0.
 - **Private.** Marks are never published, quoted or folded into verdicts. `GET /admin/marks` is
   superadmin-only and excluded from OpenAPI. The rate limit is per team per hour, separate from
   feedback reports. The sole writer is `domain.feedback.marks`; `CallMark` is in `ORG_SCOPED_MODELS`.
 
 ## Review and feedback invitations
+
+An agent never reviews or marks on its own: a review waits for the user's yes, a mark for the user to
+ask. The invitation words carry the whole rule, since an installed skill may be older than the server.
+`application/review_offers.py` limits review offers per person, on top of the team budgets below.
+`user.review_offers_off_at` is part of the cached caller: never list it in `identity.changes._NOT_IDENTITY`.
 
 `application.call.invite.invitation(context, status, replayed, accepts)` runs in
 `routers.call._relay_answer` before the response streams. The router skips invitation selection
@@ -251,27 +262,34 @@ no-match guidance ahead of the rendered invitation text.
   `hint_attached` records the `variant`. The binary CLI prints the text and the team `/mcp/`
   renders it, so copy changes need no release; the frozen Python CLI ignores the kind.
 - **Feedback**: any other successful, non-replayed, non-cached call that samples in at
-  `feedback_hint_rate`, own tools included. It asks for nothing, so it has no budget.
+  `feedback_hint_rate`, own tools included. It asks the agent to check with the user
+  before it reports, and has no budget.
 - **Custom**: a configured campaign (`hint_campaigns`, a JSON list of `config.HintCampaign`, checked
   at startup) on a successful, non-replayed, non-cached catalog call, never an own tool. A campaign
   names its `clients` (`X-Treg-Client` values, default `mcp`), its `hosts` (each matched on the MCP
   host's lower-cased `clientInfo.name` or its user agent's product, with its own text variants:
   printable ASCII, at most `HINT_TEXT_MAX` characters, `{call_id}` filled), its `capabilities`
   (an endpoint id past its provider segment equal to one or starting with `<capability>.`, so the
-  routed `treg.<capability>` counts too), a `trigger` and a `team_rate`; `orgs`, when set, limits it to those teams (a dry run on our own). Trigger `any` takes
+  routed `treg.<capability>` counts too), a `trigger` and a `team_rate`; `orgs`, when set, limits it to those teams (a dry run on our own). Setting `require_answer: true` (default `false`) skips calls whose `answer_state` is `empty` (`X-Treg-Result-State: empty` or a routed miss with `route_summary["hit"] is False`) or `pending` (`X-Treg-Reserved-Micro`, `X-Treg-Route-Outcome: pending`, or `context.submission_pending` when an async submission body still awaits a terminal result rather than finishing on submission) before recording repeat days, spending the window budget or emitting `hint_eligible` (sync unjudged calls such as own-key or endpoints without result rules still read as `answered`; an async-only capability never fires with `require_answer: true`). Trigger `any` takes
   every matching call; `repeat_capability` keeps the team's days on that capability inside the
   window in the store (`hint-campaign-seen:`) and fires on a later day within `window_days`. Its text
   may name `{days}` (how many earlier days) and `{last_day}` (the latest, like `Dec 8`); startup
-  refuses them on any other trigger, and `hint_eligible` records the count as `earlier_days`. A fired trigger takes
-  the once-per-`window_days` budget `hint-campaign-budget:<campaign>:<org_id>:<capability>`, then
+  refuses them on any other trigger, and `hint_eligible` records the count as `earlier_days`. `repeat_weeks` takes
+  `work` instead of `capabilities`: kinds of work, each a name and its capabilities, and the name stands for the capability
+  everywhere below. It fires on a day's first call of a kind of work the team also did in two of the three seven-day
+  spans before this one, unless that call starts when the earlier days' did (a scheduled job). Its text may name `{weeks}`
+  and `{work}`, `hint_eligible` records `earlier_weeks`, and nothing fires in a campaign's first two weeks, while the store
+  fills. `exclude_agents` skips calls whose MCP user agent contains one of its strings, before any day is recorded. A fired trigger takes
+  the once-per-`window_days` budget `hint-campaign-budget:<campaign>:<org_id>:<capability>` (`repeat_weeks`:
+  `hint-campaign-budget:<campaign>:<org_id>`, one ask per team whatever the work), then
   the team's arm, `hints.campaign_treated` (a draw on the org id salted by the campaign, fixed per
-  team), decides. Both arms emit `hint_eligible` (`campaign`, `arm`, `host`, `capability`) and spend
+  team), decides. Both arms emit `hint_eligible` (`campaign`, `arm`, `host`, `capability`, `answer_state`) and spend
   the budget, so control and treatment are the same population; only a treated team gets
   `X-Treg-Hint: custom` with its words in `X-Treg-Hint-Text` (one variant per team), and
   `hint_attached` adds `campaign`, `host` and `capability`. A control call falls through to the
   other kinds. Team MCP renders the words like a mark's; the Go CLI ignores the kind.
 
-Before deciding, the router removes any `X-Treg-Hint`, `X-Treg-Hint-Text` or `X-Treg-Review` the
+Before deciding, the router removes any `X-Treg-Hint`, `X-Treg-Hint-Text`, `X-Treg-Hint-Audience` or `X-Treg-Review` the
 upstream sent (an own tool included): clients render that text as treg's, so it must be treg's.
 The hook is best-effort: no database or body access, no change to the call service's exits or
 writes; a fault can only lose the header. Sampling rates default to 0.
@@ -345,28 +363,22 @@ never rolled up per provider (a provider average mostly measures how hard its jo
 not affect ranking, routing or `catalog_get` beyond being shown.
 
 `domain.feedback.verdicts` folds the review window into `reviews` on catalog platform, provider and
-endpoint responses (`GET /catalog/endpoints/{id}` also attaches it to each sibling, without quotes).
+endpoint responses (`GET /catalog/endpoints/{id}` also attaches it to each sibling).
 Rules a change must keep:
 
 - One team is one vote per endpoint; a team's several reviews split its vote. This is what keeps a
   batch-rating agent from outweighing a team. `not_sure` is not a verdict.
 - `teams` is a band (`TEAM_BANDS`), never the exact count: beside the shares an exact count would give
   a small group's votes away.
-- Below `MIN_TEAMS` there is no `share`, only early quotes with `teams: 0`; with nothing quotable there
-  is no `reviews` at all.
-- Quotes: at most one per team (its latest), drawn in the proportions the teams voted rather than for
-  tone, with verdict, month (never day) and `client`; no team, user or call is identified. The review
-  tool tells agents reasons may be quoted publicly and to leave private data out, but agents still
-  copy what they found: a reason carrying an email address, a phone number (nine digits or more) or a
-  LinkedIn profile link (public, Sales Navigator or Recruiter) is never quoted (`verdicts.quotable`).
-  Patterns cannot catch a name, so a reason is quoted only after Jev has judged it unlikely to name or
-  identify a person (`person_p` below `verdicts.PERSON_P_MAX`, `verdicts.cleared`); a reason not yet
-  judged is not quoted. Reasons are otherwise quoted as written.
+- Below `MIN_TEAMS` there is no `reviews` at all.
+- Reasons are never published: they can say what a team was looking for even when they name no one.
+  `person_p` is kept on the row, but nothing public reads it.
 
 Jev's judgements are written to the review row by `treg-worker reviews judge`, an hourly cron
 (`application.review_judge`), once per review and in independent passes over the window:
 
-- Privacy: each quotable reason gets `person_p` and `privacy_judged_at`.
+- Privacy: each reason `verdicts.quotable` accepts (long enough, no email address, phone number or
+  LinkedIn profile link) gets `person_p` and `privacy_judged_at`.
 - Attribution: each `partly` or `not_useful` review gets `primary_code`, an optional `secondary_code`
   and `codebook_version` (`domain.feedback.review_codes`, a fixed codebook the vendor report cards
   aggregate per endpoint), first from its reason alone. `code_basis` says what the codes were judged
@@ -463,10 +475,11 @@ between the pilot's reason-only and body codings, shown as A and B in an order
 fixed by the review id. It writes nothing, prints winners per code change and review ids only, and
 starts no request once its spend reaches `--max-usd`.
 
-Without `typesafe_api_key`, or with the cron suspended, nothing new is judged: new reasons are not
-quoted, but reasons already judged clean keep being quoted. To stop quoting those too, revert the
-gate in `verdicts.cleared`.
+Without `typesafe_api_key`, or with the cron suspended, nothing new is judged.
 
-`application.feedback.endpoint_verdicts` caches the fold per process; only the first fold is awaited,
-later refreshes run in the background and a failed refresh keeps the previous fold. With no fold the
+`application.feedback.endpoint_verdicts` caches the fold per process, summarized off the event loop
+(it covers every review in the window); only the first fold is awaited,
+later refreshes (`VERDICTS_TTL_S`) run in the background and a failed refresh keeps the previous fold
+and retries sooner (`VERDICTS_RETRY_S`). Each refresh reads the whole window in every process, so a
+short TTL costs the primary and the web processes more than fresher reviews are worth. With no fold the
 router attaches nothing: an enrichment must never take the catalog down.

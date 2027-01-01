@@ -1,20 +1,35 @@
 <script>
 import { useDashboard } from '../state/context'
 import BrandMark from '../components/BrandMark.vue'
+import WelcomeCredits from '../components/WelcomeCredits.vue'
 import { AgentPicker as TregAgentPicker, SetupInstructions as TregSetupInstructions, TryItOut as TregTryItOut } from '../agent-setup'
-export default { components: { BrandMark, TregAgentPicker, TregSetupInstructions, TregTryItOut }, setup: useDashboard }
+export default {
+  components: { BrandMark, WelcomeCredits, TregAgentPicker, TregSetupInstructions, TregTryItOut },
+  setup: useDashboard,
+  watch: {
+    'welcome.step'(step, previous) { if (previous === 1) this.leftFrom = this.$refs.credits?.origin() },
+  },
+  beforeUnmount() {
+    const origin = this.welcome.step === 1 ? this.$refs.credits?.origin() : this.leftFrom
+    if (origin) this.elements.walletMenu?.collect(origin)
+  },
+}
 </script>
 
 <template>
 <div class="scrim" role="dialog" aria-label="Set up your team" aria-modal="true" v-dialog="welcomeFinish">
       <div class="modal" :style="{width: welcome.step===3?'min(680px,94vw)':'min(560px,94vw)'}">
-        <div style="padding:26px 26px 22px">
+        <div class="wc-body" :class="{ 'wc-start': welcome.step===1 }">
           <template v-if="welcome.step===1">
-            <div class="brand" style="color:var(--accent);font-size:15px;letter-spacing:.5px;margin-bottom:12px"><BrandMark/>treg</div>
-            <div v-if="welcome.campaignMicro" class="welcome-campaign">{{money(welcome.campaignMicro)}} free credit from your link was added to your team.</div>
+            <div class="wc-intro">
+              <div class="brand"><BrandMark/>treg</div>
+              <WelcomeCredits v-if="dailyFree" ref="credits" :limit="freeCalls?.limit" :campaign="!!welcome.campaignMicro"
+                :credit="welcomeCreditMicro>0 ? money(welcomeCreditMicro) : null" @reveal.once="track('onboarding_free_peeled')" />
+            </div>
+            <div v-if="!dailyFree && welcome.campaignMicro" class="welcome-campaign">{{money(welcome.campaignMicro)}} free credit from your link was added to your team.</div>
             <div v-else-if="signupCredit==='withheld'" class="welcome-campaign held">No signup credit was added to this account. Add credit on the team's Billing tab to make calls, or write to dev@treg.to if you think this is a mistake.</div>
-            <h2 style="margin:0 0 8px;font-size:20px">Which agent are you using?</h2>
-            <p class="sub" style="margin:0 0 18px">Choose your agent for the best setup instructions.</p>
+            <h2>Which agent are you using?</h2>
+            <p class="sub">Choose your agent for the best setup instructions.</p>
             <treg-agent-picker v-model="welcome.agent" :icon="agentIcon"></treg-agent-picker>
             <div class="wc-foot">
               <a href="#" class="sub" @click.prevent="welcomeFinish">Skip</a>

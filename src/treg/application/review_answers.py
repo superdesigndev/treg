@@ -11,9 +11,11 @@ from dataclasses import dataclass
 from datetime import timezone
 from urllib.parse import parse_qsl
 
+from sqlalchemy.orm import undefer
 from sqlmodel import select
 
 from .. import archive
+from . import call_objects
 from .call import suppression_answer
 from .call.evidence import platform_answer_mask
 from ..config import get_settings
@@ -55,20 +57,25 @@ async def answer_of(r) -> Answer:
     the call's content hash are a damaged copy, unreadable like any failed read."""
     try:
         async with session_maker() as db:
-            record = (await db.execute(select(CallRecord).where(
+            record = (await db.execute(select(CallRecord).options(undefer(CallRecord.request_text)).where(
                 CallRecord.org_id == r.org_id, CallRecord.call_ref == r.call_id,
             ).order_by(CallRecord.id.asc()).limit(1))).scalar_one_or_none()
         if record is None:
             return UNREADABLE
-        if record.archive_key_hash is None or record.archive_content_hash is None:
+        in_object = record.request_text is not None
+        if not in_object and (record.archive_key_hash is None or record.archive_content_hash is None):
             return ABSENT
         since = get_settings().review_answer_surface_since
         if since is not None and since.tzinfo is not None:  # call rows hold naive UTC
             since = since.astimezone(timezone.utc).replace(tzinfo=None)
         if record.surface is not None or (since is not None and record.created_at < since):
             return ABSENT
-        found = await archive.resolve_result(record.archive_key_hash, record.archive_content_hash,
-                                             prefer_bytes=True, verify=True)
+        if in_object:
+            frame = await call_objects.read(record)
+            found = None if frame is None else call_objects.as_result(frame)
+        else:
+            found = await archive.resolve_result(record.archive_key_hash, record.archive_content_hash,
+                                                 prefer_bytes=True, verify=True)
         if found is None or not found["stored"]:
             return UNREADABLE
         text = found["response"]["body_text"]
@@ -102,8 +109,11 @@ def as_delivered(found: dict, status_code: int, endpoint_id: str | None, charged
         response["body_text"] = platform_answer_mask(provider).answer(
             response["body_text"].encode("utf-8")).decode("utf-8")
     if charged is not None and 200 <= status_code < 300:
-        path = reported_charge.path_of(catalog_store.load().by_id.get(endpoint_id or ""))
-        response["body_text"] = reported_charge.without(path, response["body_text"].encode("utf-8")).decode("utf-8")
+        endpoint = catalog_store.load().by_id.get(endpoint_id or "")
+        body = response["body_text"].encode("utf-8")
+        body = reported_charge.without(reported_charge.path_of(endpoint), body)
+        body = reported_charge.without_private(endpoint, body)
+        response["body_text"] = body.decode("utf-8")
     return dict(found, response=response)
 
 

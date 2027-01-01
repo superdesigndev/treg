@@ -1,0 +1,9 @@
+{
+  "name": "treg-jobs-api",
+  "version": "0.1.1",
+  "openclaw": {
+    "template": "CLAW.md"
+  },
+  "description": "Use treg to compare live openings against a résumé, trace who owns the work, and check what employers actually offer.",
+  "homepage": "https://treg.to/jobs-api"
+}

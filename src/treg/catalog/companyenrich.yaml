@@ -49,7 +49,6 @@ endpoints:
   - id: companyenrich.companies.enrich
     domain: companies
     capability: companies.enrich
-    platform: companies
     scope: any_account
     method: GET
     path: /v2/companies/enrich
@@ -77,7 +76,6 @@ endpoints:
   - id: companyenrich.companies.enrich.by_properties
     domain: companies
     capability: companies.enrich
-    platform: companies
     scope: any_account
     method: POST
     path: /v2/companies/enrich
@@ -112,7 +110,6 @@ endpoints:
   - id: companyenrich.companies.enrich.batch
     domain: companies
     capability: companies.enrich
-    platform: companies
     scope: any_account
     method: POST
     path: /v2/companies/enrich/batch
@@ -140,7 +137,6 @@ endpoints:
   - id: companyenrich.companies.get
     domain: companies
     capability: companies.enrich
-    platform: companies
     scope: any_account
     method: GET
     path: /v2/companies/{id}
@@ -168,7 +164,6 @@ endpoints:
   - id: companyenrich.companies.workforce
     domain: companies
     capability: companies.headcount_trend
-    platform: companies
     scope: any_account
     method: GET
     path: /v2/companies/workforce
@@ -190,7 +185,6 @@ endpoints:
   - id: companyenrich.companies.autocomplete
     domain: companies
     capability: companies.autocomplete
-    platform: companies
     scope: any_account
     method: GET
     path: /v2/companies/autocomplete
@@ -211,7 +205,6 @@ endpoints:
   - id: companyenrich.companies.search
     domain: companies
     capability: companies.search
-    platform: companies
     scope: any_account
     body_allowlist: true
     method: POST
@@ -274,7 +267,6 @@ endpoints:
   - id: companyenrich.companies.similar
     domain: companies
     capability: companies.similar
-    platform: companies
     scope: any_account
     body_allowlist: true
     method: POST
@@ -315,7 +307,6 @@ endpoints:
   - id: companyenrich.companies.search.count
     domain: companies
     capability: companies.search.count
-    platform: companies
     scope: any_account
     body_allowlist: true
     method: POST
@@ -344,7 +335,6 @@ endpoints:
   - id: companyenrich.companies.search.preview
     domain: companies
     capability: companies.search
-    platform: companies
     scope: any_account
     body_allowlist: true
     method: POST
@@ -374,7 +364,6 @@ endpoints:
   - id: companyenrich.companies.enrich.bulk.start
     domain: companies
     capability: companies.enrich.bulk.start
-    platform: companies
     scope: any_account
     method: POST
     path: /v2/companies/enrich/bulk
@@ -419,7 +408,6 @@ endpoints:
   - id: companyenrich.companies.search.async.start
     domain: companies
     capability: companies.export.start
-    platform: companies
     scope: any_account
     body_allowlist: true
     method: POST
@@ -475,7 +463,6 @@ endpoints:
   - id: companyenrich.companies.enrich.bulk.results
     domain: companies
     capability: companies.enrich.bulk.results
-    platform: companies
     scope: any_account
     method: GET
     path: /v2/companies/enrich/bulk/{id}/results
@@ -501,7 +488,6 @@ endpoints:
   - id: companyenrich.companies.search.async.results
     domain: companies
     capability: companies.export.results
-    platform: companies
     scope: any_account
     method: GET
     path: /v2/companies/search/export/{id}/results
@@ -527,7 +513,6 @@ endpoints:
   - id: companyenrich.people.search
     domain: people
     capability: people.search
-    platform: people
     scope: any_account
     body_allowlist: true
     method: POST
@@ -548,7 +533,7 @@ endpoints:
             domain: {type: [array, string, object], items: {type: string}, required: false, note: "current employer domains, up to 2,500", formerly: [domains]}
             position: {type: [array, string, object], items: {type: string}, required: false, note: "phrases in the current job title", formerly: [positionQuery]}
             seniority: {type: [array, string, object], items: {type: string}, required: false, note: "owner, founder, c-suite, partner, vp, head, director, manager, senior, entry, intern", formerly: [seniority]}
-            department: {type: [array, string, object], items: {type: string}, required: false, note: "department slugs, sub-departments included", formerly: [department]}
+            department: {type: [array, string, object], items: {type: string}, required: false, note: "Case-sensitive. c-suite, product-management, engineering-technical, design, education, finance, human-resources, information-technology, legal, marketing, medical-health, operations, sales, consulting. Each includes its sub-departments. For a specific one, use e.g. c-suite/founder or engineering-technical/devops. See https://docs.companyenrich.com/docs/field-values", formerly: [department]}
             country: {type: [array, string, object], items: {type: string}, required: false, note: "ISO 3166-1 alpha-2 codes of the person's country"}
             state: {type: [array, integer, object], items: {type: integer}, required: false, note: "state ids from companyenrich.geo.states.search"}
             city: {type: [array, integer, object], items: {type: integer}, required: false, note: "city ids from companyenrich.geo.cities.search"}
@@ -582,7 +567,6 @@ endpoints:
   - id: companyenrich.people.search.count
     domain: people
     capability: people.search.count
-    platform: people
     scope: any_account
     body_allowlist: true
     method: POST
@@ -611,7 +595,6 @@ endpoints:
   - id: companyenrich.people.search.preview
     domain: people
     capability: people.search
-    platform: people
     scope: any_account
     body_allowlist: true
     method: POST
@@ -639,7 +622,6 @@ endpoints:
   - id: companyenrich.people.get
     domain: people
     capability: people.enrich
-    platform: people
     scope: any_account
     method: GET
     path: /v2/people/{id}
@@ -667,7 +649,6 @@ endpoints:
   - id: companyenrich.people.lookup
     domain: people
     capability: people.enrich
-    platform: people
     scope: any_account
     method: POST
     path: /v2/people/enrich
@@ -695,7 +676,6 @@ endpoints:
   - id: companyenrich.people.email
     domain: people
     capability: people.email.find
-    platform: people
     scope: any_account
     method: GET
     path: /v2/people/{id}/email
@@ -720,7 +700,6 @@ endpoints:
     status_note: "Its result is a download link on the provider's server that treg cannot check against the people opt-out list. Search people with companyenrich.people.search instead."
     domain: people
     capability: people.export.start
-    platform: people
     scope: any_account
     body_allowlist: true
     method: POST
@@ -774,7 +753,6 @@ endpoints:
   - id: companyenrich.people.search.async.results
     domain: people
     capability: people.export.results
-    platform: people
     scope: any_account
     method: GET
     path: /v2/people/search/export/{id}/results
@@ -800,7 +778,6 @@ endpoints:
   - id: companyenrich.jobs.get
     domain: account
     capability: account.jobs.get
-    platform: account
     scope: any_account
     method: GET
     path: /v2/batches/{id}
@@ -827,7 +804,6 @@ endpoints:
   - id: companyenrich.jobs.cancel
     domain: account
     capability: account.jobs.cancel
-    platform: account
     scope: any_account
     method: POST
     path: /v2/batches/{id}/cancel
@@ -854,7 +830,6 @@ endpoints:
   - id: companyenrich.jobs.list
     domain: account
     capability: account.jobs.list
-    platform: account
     scope: own_account
     method: GET
     path: /v2/batches
@@ -881,7 +856,6 @@ endpoints:
   - id: companyenrich.industries.list
     domain: companies
     capability: companies.industries.list
-    platform: companies
     scope: any_account
     method: GET
     path: /v2/industries
@@ -900,7 +874,6 @@ endpoints:
   - id: companyenrich.keywords.autocomplete
     domain: companies
     capability: companies.keywords.autocomplete
-    platform: companies
     scope: any_account
     method: GET
     path: /v2/keywords/autocomplete
@@ -921,7 +894,6 @@ endpoints:
   - id: companyenrich.technologies.autocomplete
     domain: companies
     capability: companies.technologies.autocomplete
-    platform: companies
     scope: any_account
     method: GET
     path: /v2/technologies/autocomplete
@@ -942,7 +914,6 @@ endpoints:
   - id: companyenrich.positions.autocomplete
     domain: people
     capability: people.positions.autocomplete
-    platform: people
     scope: any_account
     method: GET
     path: /v2/positions/autocomplete
@@ -963,7 +934,6 @@ endpoints:
   - id: companyenrich.geo.regions
     domain: companies
     capability: companies.geo.regions
-    platform: companies
     scope: any_account
     method: GET
     path: /v2/geo/regions
@@ -982,7 +952,6 @@ endpoints:
   - id: companyenrich.geo.country.get
     domain: companies
     capability: companies.geo.countries
-    platform: companies
     scope: any_account
     method: GET
     path: /v2/geo/countries/{countryCode}
@@ -1003,7 +972,6 @@ endpoints:
   - id: companyenrich.geo.countries.search
     domain: companies
     capability: companies.geo.countries
-    platform: companies
     scope: any_account
     body_allowlist: true
     method: POST
@@ -1027,7 +995,6 @@ endpoints:
   - id: companyenrich.geo.states.search
     domain: companies
     capability: companies.geo.states
-    platform: companies
     scope: any_account
     body_allowlist: true
     method: POST
@@ -1052,7 +1019,6 @@ endpoints:
   - id: companyenrich.geo.cities.search
     domain: companies
     capability: companies.geo.cities
-    platform: companies
     scope: any_account
     body_allowlist: true
     method: POST
@@ -1078,7 +1044,6 @@ endpoints:
   - id: companyenrich.account.me
     domain: account
     capability: account.usage
-    platform: account
     scope: own_account
     method: GET
     path: /v2/me
@@ -1102,7 +1067,6 @@ endpoints:
     superseded_by: companyenrich.companies.search
     domain: companies
     capability: companies.search
-    platform: companies
     scope: any_account
     method: POST
     path: /companies/search/scroll
@@ -1130,7 +1094,6 @@ endpoints:
     superseded_by: companyenrich.companies.similar
     domain: companies
     capability: companies.similar
-    platform: companies
     scope: any_account
     method: POST
     path: /companies/similar/scroll
@@ -1159,7 +1122,6 @@ endpoints:
     superseded_by: companyenrich.companies.search.count
     domain: companies
     capability: companies.search.count
-    platform: companies
     scope: any_account
     method: POST
     path: /companies/similar/count
@@ -1186,7 +1148,6 @@ endpoints:
     superseded_by: companyenrich.jobs.get
     domain: companies
     capability: companies.enrich.bulk.status
-    platform: companies
     scope: any_account
     method: GET
     path: /companies/enrich/bulk/{jobId}
@@ -1215,7 +1176,6 @@ endpoints:
     superseded_by: companyenrich.jobs.list
     domain: companies
     capability: companies.enrich.bulk.list
-    platform: companies
     scope: own_account
     method: GET
     path: /companies/enrich/bulk/jobs
@@ -1243,7 +1203,6 @@ endpoints:
     superseded_by: companyenrich.jobs.get
     domain: companies
     capability: companies.export.status
-    platform: companies
     scope: any_account
     method: GET
     path: /companies/search/async/{jobId}
@@ -1272,7 +1231,6 @@ endpoints:
     superseded_by: companyenrich.jobs.list
     domain: companies
     capability: companies.export.list
-    platform: companies
     scope: own_account
     method: GET
     path: /companies/search/async/jobs
@@ -1300,7 +1258,6 @@ endpoints:
     superseded_by: companyenrich.people.search
     domain: people
     capability: people.search
-    platform: people
     scope: any_account
     method: POST
     path: /people/search/scroll
@@ -1329,7 +1286,6 @@ endpoints:
     status_note: "CompanyEnrich API v2 has no bulk email lookup: call companyenrich.people.email once per person."
     domain: people
     capability: people.email.bulk.start
-    platform: people
     scope: any_account
     method: POST
     path: /people/email/bulk
@@ -1358,7 +1314,6 @@ endpoints:
     status_note: "CompanyEnrich API v2 has no bulk email lookup: call companyenrich.people.email once per person."
     domain: people
     capability: people.email.bulk.status
-    platform: people
     scope: any_account
     method: GET
     path: /people/email/bulk/{jobId}
@@ -1387,7 +1342,6 @@ endpoints:
     superseded_by: companyenrich.jobs.get
     domain: people
     capability: people.export.status
-    platform: people
     scope: any_account
     method: GET
     path: /people/search/async/{jobId}
@@ -1416,7 +1370,6 @@ endpoints:
     superseded_by: companyenrich.jobs.list
     domain: people
     capability: people.export.list
-    platform: people
     scope: own_account
     method: GET
     path: /people/search/async/jobs

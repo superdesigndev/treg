@@ -11,7 +11,7 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
-from .cli_go_harness import PYTHON_CLI, Run, as_json, normalize, write_config
+from .cli_go_harness import PYTHON_CLI, Run, as_json, normalize, refusal_as_binary, write_config
 
 SYSTEM_PATH = os.pathsep.join(p for p in ("/usr/bin", "/bin") if os.path.isdir(p))
 
@@ -83,7 +83,8 @@ def run_in(m: Machine, cli: list[str], argv: list[str], *, env: dict[str, str] |
            cwd: Path | None = None, stdin: bytes | None = b"", timeout: float = 90) -> Run:
     proc = subprocess.run(cli + argv, input=stdin, capture_output=True, env=m.env(**(env or {})),
                           cwd=cwd or m.home, timeout=timeout)
-    return Run(proc.returncode, proc.stdout, proc.stderr.decode("utf-8", "replace"))
+    result = Run(proc.returncode, proc.stdout, proc.stderr.decode("utf-8", "replace"))
+    return refusal_as_binary(result, argv) if cli == PYTHON_CLI else result
 
 
 def both(py: Machine, go: Machine, go_bin: Path, argv: list[str], **kw) -> tuple[Run, Run]:

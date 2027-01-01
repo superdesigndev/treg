@@ -1,0 +1,25 @@
+{
+  "platform": "jd",
+  "action": "search",
+  "count": 5,
+  "pagination": {
+    "page": 1,
+    "has_more": true,
+    "stop_reason": null
+  },
+  "next_page_token": "example-page-token",
+  "results": [
+    {
+      "item_id": "100255090464",
+      "title": "美的（Midea）【质价比爆款】小魔方X10S全自动咖啡机1分钟冷萃家用办公冷热双萃研磨一体意式半自动磨豆机",
+      "price": 2218.0,
+      "currency": "CNY",
+      "review_count": 100000,
+      "review_count_display": "10万+",
+      "good_rate": 99.0,
+      "shop_name": "Example store",
+      "is_jd_self": true,
+      "platform": "jd"
+    }
+  ]
+}

@@ -6,7 +6,6 @@ from __future__ import annotations
 import json
 import re
 from pathlib import Path
-from urllib.parse import urlsplit
 
 import pytest
 from httpx import AsyncClient
@@ -19,74 +18,44 @@ WEB = Path(__file__).resolve().parents[1] / "src" / "treg" / "web"
 ROOT = WEB.parents[2]
 
 
-async def test_grokbot_icons_are_served_files(clients: AsyncClient):
-    """The page used to inline every icon as base64 (half its weight, re-sent on every visit).
-    Each image it names now has to resolve, or the icon silently disappears."""
-    page = await clients.get("/grokbot")
+async def test_tutorial_offers_current_docs_without_losing_the_walkthrough(clients: AsyncClient):
+    page = await clients.get("/tutorial", follow_redirects=False)
     assert page.status_code == 200
-    assert "data:image" not in page.text
-    srcs = set(re.findall(r'<img[^>]*\ssrc="(/[^"]+)"', page.text))
-    assert len(srcs) > 20
-    for src in sorted(srcs):
-        r = await clients.get(urlsplit(src).path)
-        assert r.status_code == 200, src
-        assert r.headers["content-type"].startswith("image/"), src
+    assert 'href="https://docs.treg.to">Open Treg Docs</a>' in page.text
+    assert re.search(r'src="/tutorial\.js\?v=\d+"', page.text)
 
 
-@pytest.mark.parametrize("slug", ["rea-marketing", "rea-seo"])
-async def test_rea_pages_ship_their_evidence_as_files(clients: AsyncClient, slug: str):
-    """The reports these pages are built from inlined every screenshot as base64 (most of their
-    weight). The pages name bundled files instead; one that does not resolve leaves an empty
-    evidence card, and with relative paths that only holds while the route stays slashless."""
-    page = await clients.get(f"/{slug}")
-    assert page.status_code == 200
-    assert "data:image" not in page.text
-    srcs = set(re.findall(r'src="((?:media|logos)/[^"]+)"', page.text))
-    srcs |= set(re.findall(r'href="(logos/[^"]+)"', page.text))
-    srcs |= set(re.findall(r'url\((media/[^)]+)\)', page.text))
-    assert any(s.startswith(f"media/{slug}/") for s in srcs)
-    for src in sorted(srcs):
-        r = await clients.get("/" + src)
-        assert r.status_code == 200, src
-        assert r.headers["content-type"].startswith("image/"), src
-    assert f"/{slug}<" in (await clients.get("/sitemap.xml")).text
-
-
-def test_rea_marketing_chart_adds_up_to_the_report():
-    """The week-by-week chart is typed into the page by hand from the DJI report, so nothing else
-    checks it. Its squares must add up to the report's channel totals (344 Meta ads, 173 creator
-    collabs, 11 owned posts, 1 retail move), and each week's middle spend estimate must sit inside
-    that week's own low-high range: a mistyped week fails here instead of misleading a reader."""
-    page = (Path(__file__).resolve().parent.parent / "src/treg/web/rea-marketing.html").read_text(encoding="utf-8")
-    raw = re.search(r"var WK = (\[\[.*?\]\]);", page).group(1)
-    weeks = json.loads(raw.replace("'", '"'))
-    ran = [w for w in weeks if len(w) > 2]  # weeks still to come carry only their label
-    assert len(ran) == 11
-    assert [sum(w[2][j] for w in ran) for j in range(4)] == [344, 173, 11, 1]
-    for w in ran:
-        low, high = w[6]
-        assert low <= sum(w[5]) <= high, w[1]
+async def test_docs_and_api_links_stay_distinct_outside_the_api_reference(clients: AsyncClient):
+    for path in ("/pricing", "/docs"):
+        page = await clients.get(path)
+        assert page.status_code == 200
+        docs = "/tutorial" if path == "/docs" else "https://docs.treg.to"
+        header = page.text.split("</nav>", 1)[0]
+        footer = page.text.split("<footer>", 1)[1]
+        for links in (header, footer):
+            assert f'href="{docs}"' in links, path
+            assert 'href="/docs"' in links, path
 
 
 async def test_static_pages_fill_the_catalog_size(clients: AsyncClient):
     endpoints, providers = catalog_store.headline_counts(catalog_store.load())
-    for path in ("/grokbot", "/fable", "/people-search", "/ugc", "/aigc", "/aeo", "/jev", "/gpt6", "/resources"):
+    for path in ("/", "/jev"):
         text = (await clients.get(path)).text
         assert f"{endpoints} " in text, path
-    assert f"{providers} providers" in (await clients.get("/grokbot")).text
+    assert f"{providers} providers" in (await clients.get("/use-cases/seo-data-for-ai-agents")).text
 
 
 async def test_static_page_revalidates_to_a_304(clients: AsyncClient):
     """Filling placeholders turned these pages from FileResponses into rendered HTML; the ETag
     keeps a browser's `no-cache` revalidation cheap, including an edge-weakened tag."""
-    first = await clients.get("/grokbot")
+    first = await clients.get("/jev")
     etag = first.headers["etag"]
     assert first.headers["cache-control"] == "no-cache"
     for sent in (etag, f"W/{etag}", f'"other", {etag}'):
-        again = await clients.get("/grokbot", headers={"If-None-Match": sent})
+        again = await clients.get("/jev", headers={"If-None-Match": sent})
         assert again.status_code == 304, sent
         assert again.content == b""
-    assert (await clients.get("/grokbot", headers={"If-None-Match": '"other"'})).status_code == 200
+    assert (await clients.get("/jev", headers={"If-None-Match": '"other"'})).status_code == 200
 
 
 @pytest.mark.parametrize(("path", "policy"), [
@@ -156,20 +125,13 @@ def test_no_page_types_the_catalog_size():
     assert not hits, "\n".join(hits)
 
 
-@pytest.mark.parametrize("page, heading", [
-    ("landing.html", "OpenRouter for agent tools Turn Claude Code, Codex and OpenClaw into an SEO expert"),
-    ("ugc.html", "Create hyper realistic AI UGC in Claude Code, Codex, OpenClaw and Hermes"),
-    ("web-access.html", "Free WebAccess for Claude Code, Codex, OpenClaw and Hermes"),
-    ("rea-growth.html", "Copy how Lovable grows"),
-])
-def test_the_heading_is_whole_without_scripts(page: str, heading: str):
+def test_the_heading_is_whole_without_scripts():
     """A reader that runs no script (most AI crawlers, Google's first pass) once got "Turn into"
-    on the home page, a heading ending at a row of logos, and four company names at once."""
-    import pathlib
-    import re
-    text = (pathlib.Path(__file__).parent.parent / "src/treg/web" / page).read_text()
+    on the home page."""
+    text = (WEB / "landing.html").read_text(encoding="utf-8")
     h1 = re.search(r"<h1\b(?![^>]*\bhidden\b).*?</h1>", text, re.S).group(0)
-    assert " ".join(re.sub(r"<[^>]+>", " ", h1).split()) == heading
+    assert " ".join(re.sub(r"<[^>]+>", " ", h1).split()) == (
+        "OpenRouter for agent tools Turn Claude Code, Codex and OpenClaw into an SEO expert")
 
 
 def test_the_home_heading_markup_matches_what_its_script_writes():
@@ -255,7 +217,7 @@ async def test_smart_router_landing(clients: AsyncClient):
     for slug in ("people", "linkedin", "google", "meta-ads", "app-store"):
         assert f'href="/catalog/{slug}"' in page.text
     footer = page.text.split('<footer class="site-foot">')[1].split("</footer>")[0]
-    for link in ("/catalog", "/tutorial", "/privacy", "/compare", "https://x.com/treg_ai"):
+    for link in ("/catalog", "https://docs.treg.to", "/docs", "/privacy", "/compare", "https://x.com/treg_ai"):
         assert f'href="{link}"' in footer
     assert 'href="/catalog"' in page.text and 'href="/app?ref=treg-router"' in page.text
     assert 'id="signin-scrim"' in page.text and 'src="/media/compare/signin.js"' in page.text
@@ -264,6 +226,41 @@ async def test_smart_router_landing(clients: AsyncClient):
         assert (await clients.get(asset)).status_code == 200, asset
     cached = await clients.get("/smart-router", headers={"If-None-Match": page.headers["etag"]})
     assert cached.status_code == 304
+
+
+async def test_smart_router_figures_are_in_the_html(clients: AsyncClient):
+    """A reader that runs no script still gets the figures, and they are the snapshot's own."""
+    page = (await clients.get("/smart-router")).text
+    assert not re.search(r"\{ROUTER_[A-Z]+\}", page)
+    base = get_settings().public_url.rstrip("/")
+    snapshot = json.loads((WEB / "media/treg-router/benchmarks.json").read_text())
+    # Nothing is added above the page's last section: the first screens keep their design.
+    assert page.index('id="pricing"') < page.index('id="faq"') < page.index('id="results"')
+    results = page.split('id="results"', 1)[1].split("</details>", 1)[0]
+    assert results.count("<tr><th") == len(snapshot["comparison"])
+    assert ('<tr><th scope="row">Phone number</th><td>LinkedIn</td><td><b>82.0</b> · $0.0612</td>'
+            "<td><b>62.5</b> · $0.0257</td><td><b>58.0</b> · $0.91</td>"
+            "<td>Firecrawl <b>73.5</b> · $1.273</td></tr>") in results
+    assert "<td>n/a</td>" in results and "<b>63.3</b> · $0</td>" in results
+    leaders = page.split('id="leaders"', 1)[1].split("</details>", 1)[0]
+    assert leaders.count("</tr>") - 1 == sum(len(job["boards"]) for job in snapshot["jobs"])
+    assert ('<td>Name + company domain</td><td>27</td><td><a href="/tools/anymailfinder">Anymail Finder</a></td>'
+            "<td><b>55.7</b></td><td>$0.0086 <small>per right answer</small></td><td>1,330</td>") in leaders
+    data = json.loads(re.search(r'<script type="application/ld\+json">(.*?)</script>', page, re.S).group(1))
+    kinds = {node["@type"]: node for node in data["@graph"]}
+    assert set(kinds) == {"WebPage", "BreadcrumbList", "Dataset", "FAQPage"}
+    assert kinds["WebPage"]["url"] == f"{base}/smart-router"
+    assert kinds["Dataset"]["distribution"][0]["contentUrl"] == f"{base}/media/treg-router/benchmarks.json"
+    assert kinds["Dataset"]["temporalCoverage"] == "2026-12"
+    # The structured FAQ is the visible one, word for word.
+    faq = page.split('id="faq"', 1)[1].split("</section>", 1)[0]
+    questions = kinds["FAQPage"]["mainEntity"]
+    assert len(questions) == faq.count("<h3>") == 5
+    for question in questions:
+        assert f"<h3>{question['name']}</h3>" in faq
+        assert "{" not in question["acceptedAnswer"]["text"]
+    assert "on 8 of 9 task and input pairs and tied on 1" in questions[4]["acceptedAnswer"]["text"]
+    assert "charges nothing and can be sent again" in questions[1]["acceptedAnswer"]["text"]
 
 
 async def test_smart_router_header_follows_session(clients: AsyncClient, monkeypatch):
@@ -321,7 +318,8 @@ async def test_smart_router_benchmark_snapshot(clients: AsyncClient):
             for row in rows:
                 assert row["v"] in snapshot["names"]
                 assert (WEB / "logos" / (row["v"] + ".svg")).is_file()
-                assert row["e"] in catalog.by_id and row["e"].startswith(row["v"] + ".")
+                ep = catalog.by_id[row["e"]]
+                assert ep["provider"] == row["v"] == catalog_store.provider_for_id(row["e"])
                 assert row["n"] > 0 and (row["c"] is None or row["c"] >= 0)
             for dim in board["dims"]:
                 for segment in dim["segs"]:

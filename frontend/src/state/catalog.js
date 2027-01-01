@@ -28,12 +28,16 @@ export default {
       // their first render already has the shelves; read it once and fall back to the request.
       const inline=document.getElementById('catalog-platforms');
       if(inline){ inline.remove();
-        try{ const d=JSON.parse(inline.textContent); this.plats.list=d.platforms||[]; this.plats.providers=d.providers||{}; this.plats.loaded=this.plats.settled=true; return; }
+        try{ this.readPlatforms(JSON.parse(inline.textContent)); this.plats.settled=true; return; }
         catch(e){} }
       this.plats.loading=true;
-      try{ const d=await this.api('/catalog/platforms'); this.plats.list=(d&&d.platforms)||[]; this.plats.providers=(d&&d.providers)||{}; this.plats.loaded=true; }
+      try{ this.readPlatforms(await this.api('/catalog/platforms')||{}); }
       catch(e){ this.plats.list=[]; }
       finally{ this.plats.loading=false; this.plats.settled=true; } },
+readPlatforms(d){ this.plats.list=d.platforms||[]; this.plats.providers=d.providers||{};
+      // How many tools `catalog:<provider>` and `catalog:all` grant now, for the access picker.
+      this.plats.providerCounts=d.provider_counts||{}; this.plats.totalEndpoints=d.total_endpoints||0;
+      this.plats.loaded=true; },
 // Platform pages are hash routes (/app#platform/<slug>): unlike /app/marketplace/<service> there
     // is no server route to serve the SPA on a hard reload of a /app/platforms/<slug> path.
     platformFromHash(){ const m=/^#platform\/([^/]+)/.exec(location.hash||''); return m?decodeURIComponent(m[1]):null; },
@@ -144,20 +148,32 @@ drawerKeys(ev){
     prefetchPlatform(slug){
       const request=this.api('/catalog/platforms/'+encodeURIComponent(slug)+'?include_hidden=1');
       request.catch(()=>{});   // loadPlatform reports the failure; an unclaimed prefetch just drops it
-      this.platPrefetch=markRaw({slug, request}); },
+      this.platPrefetch=markRaw({slug, request, team:this.activeSlugNow}); },
 async loadPlatform(){ if(!this.platSlug) return;
       this.platErr=''; this.platLoading=true; this.platData=null; const live=this.ticket('platform', false);
       const pre=this.platPrefetch; this.platPrefetch=null;
       // include_hidden=1: pull the account/utility endpoints too. They render behind a per-section
       // "Account and setup" section rather than among the tools; the page decides that, client-side,
       // off each endpoint's `kind` (see platRowsAll).
-      try{ const data=await (pre && pre.slug===this.platSlug ? pre.request
+      const own=pre && pre.slug===this.platSlug, team=own ? pre.team : this.activeSlugNow;
+      try{ const data=await (own ? pre.request
         : this.api('/catalog/platforms/'+encodeURIComponent(this.platSlug)+'?include_hidden=1'));
-        if(live()){ this.platData=data; if(this.platCap) this.loadComparisonInfo(); } }
+        if(live()){ this.platData=data; this.platDataTeam=team; if(this.platCap) this.loadComparisonInfo();
+          this.refreshPlatformOffers(); } }
       catch(e){ if(live()) this.platErr = e.status===404
         ? 'No catalog for this platform on this server yet.'
         : 'Could not load the endpoint catalog'+(e.detail?': '+e.detail:'.'); }
       finally{ if(live()) this.platLoading=false; } },
+// The shelf's `daily_free` is the team's the request was sent for: a shelf asked for before the
+    // session resolved (the prefetch) or before a team switch is asked for again for the team now
+    // active, and an answer for a team no longer active is dropped.
+    async refreshPlatformOffers(){
+      const slug=this.platSlug, team=this.activeSlugNow;
+      if(!slug || !this.platData || this.platDataTeam===team) return;
+      const live=this.ticket('platformOffers');
+      try{ const data=await this.api('/catalog/platforms/'+encodeURIComponent(slug)+'?include_hidden=1');
+        if(live() && this.platSlug===slug){ this.platData=data; this.platDataTeam=team; } }
+      catch(e){} },
     platNameHit(p, q){
       const providers=(p.providers||[]).flatMap(s=>[s, this.plats.providers[s]||'']);
       const names=[p.label||'', p.slug||'', ...providers].map(s=>s.toLowerCase());
@@ -230,20 +246,17 @@ costNative(c){ return c && c.display_unit ? '' : this.nativeAmount(c); },
       return ['The cheapest published rate across this platform’s endpoints',
               p.native ? 'billed as '+p.native+' / '+this.priceUnit(pf.type)+', converted at the catalog’s FX rate' : '',
               pf.note].filter(Boolean).join(' — '); },
-// What agents said after using an endpoint's result. `reviews` carries a `share` only past the
-    // server's team threshold (comparable between providers of one capability); below it the quotes
-    // alone, as early reviews.
+// What agents said after using an endpoint's result. `reviews` is there only past the
+    // server's team threshold (comparable between providers of one capability).
     verdictPct(r, v){ return Math.round(r.share[v]*100)+'% '+this.verdictLabel(v).toLowerCase(); },
 verdictLabel(v){ return ({useful:'Useful', partly:'Partly useful', not_useful:'Not useful'})[v]||v; },
-verdictClient(c){ return ({'claude-code':'Claude Code', codex:'Codex', cursor:'Cursor', 'claude-connector':'Claude', cli:'treg CLI', pi:'Pi', 'copilot-cli':'Copilot CLI', 'copilot-vscode':'Copilot in VS Code'})[c]||''; },
-verdictDate(d){ try{ const m=String(d).length===7;   // a review carries only its month
-      return new Date(d+(m?'-01':'')+'T00:00:00Z').toLocaleDateString('en-US', m ? {month:'short', year:'numeric', timeZone:'UTC'} : {month:'short', day:'numeric', timeZone:'UTC'}); }catch(err){ return d; } },
+verdictDate(d){ try{ return new Date(d+'T00:00:00Z').toLocaleDateString('en-US', {month:'short', day:'numeric', timeZone:'UTC'}); }catch(err){ return d; } },
 // How a provider authorizes: the member's connection registry when signed in, else the open
     // platform payload, so a signed-out visitor is told the same thing.
     provAuthKind(service){ const p=this.providers.find(p=>p.service===service)
       || (this.platData&&this.platData.providers||{})[service]; return (p&&p.auth_kind)||''; },
 endpointAccessLabel(e){
-      if(e.kind==='routed') return 'Routed platform call';
+      if(e.kind==='routed') return 'Smart Router call';
       if(e.platform_auth==='anonymous'){   // a keyless row: free with no key only where this server serves it
         const r=this.provRecord(e.provider);
         if(r && r.enabled===false){ if(r.auth_kind==='public') return 'Not enabled on this server'; }
@@ -360,23 +373,22 @@ capCheapest(eps){
       const n={domain:'domain', website:'website', name:'name', email:'email', linkedin_url:'LinkedIn URL',
                linkedin_handle:'LinkedIn handle', query:'query'};
       return acc.map(a=>a.map(x=>n[x]||x.replace(/_/g,' ')).join(' + ')); },
-    callsOf(e){ return (e && e.observed && e.observed.samples) || 0; },
+    // The server ranks a platform's endpoints by calls and sends the place, not the counts.
+    usageRank(e){ return (e && e.usage_rank) || Infinity; },
 // 141059 → "141k": a count beside a percentage is its denominator, not a figure to read digit by digit.
     // Volumes are shown by band, never exact: how much traffic one provider gets through treg, or how
     // many teams rated it, is not something a comparison needs to the unit.
     approxCalls(n){ return (n>=1e5 ? '100k+' : n>=1e4 ? '10k+' : n>=1e3 ? '1k+' : n>=100 ? '100+' : n>=50 ? '50+' : '20+')+' calls'; },
-approxTeams(n){ return (n>=50 ? '50+' : n>=25 ? '25+' : n>=10 ? '10+' : n>=5 ? '5+' : 'under 5')+' teams'; },
+approxTeams(n){ return (n>=50 ? '50+' : n>=25 ? '25+' : n>=10 ? '10+' : '5+')+' teams'; },
 worksTitle(r){ return r.works ? r.works.pct+'% of '+this.approxCalls(r.works.n)+' in the last 30 days ended without a provider error' : 'Fewer than 20 calls in the last 30 days'; },
 usefulTitle(r){ const s=r.useful, v=s && r.e.reviews;
       return v ? s.label+': '+s.pct+'% positive ('+this.verdictKinds.map(k=>this.verdictPct(v, k)).join(', ')+') from '
                  +this.approxTeams(v.teams)+'\' agents after using the result, last 90 days'
-               : r.e.reviews ? 'Early reviews: fewer than 5 teams have rated it, so no score yet; open the tool to read what their agents said'
-               : 'No team has rated it yet'; },
+               : 'Fewer than 5 teams have rated it in the last 90 days'; },
 // The two measured numbers, one rule each wherever they show: success once 20 calls are decided,
-    // agents' verdict once 5 teams have rated. Below that the server sends the quotes with no
-    // `share`: early reviews, never a score.
+    // agents' verdict once 5 teams have rated; below that the server sends no `reviews`.
     worksOf(o){ return o && o.decided>=20 && o.ok_rate!=null ? {pct:Math.round(o.ok_rate*100), n:o.decided} : null; },
-usefulOf(e){ return e.reviews && e.reviews.share ? reviewSummary(e.reviews) : null; },
+usefulOf(e){ return e.reviews ? reviewSummary(e.reviews) : null; },
 // A tool's price on a card or a row: a tool only your own key or account can call has no treg price.
     toolPrice(e){ return e.platform_eligible!==false ? this.costShort(e.cost)
       : this.provAuthKind(e.provider)==='oauth' ? 'your account' : 'your key only'; },
@@ -411,6 +423,7 @@ tryKeyless(ep, access){
 // Why "Try it" cannot run a tool for this team: the server's own words first, a keyless public row's
 // refusal never reads as needing a key.
 tryUnavailableMessage(ep, access){
+      if(access && access.tier==='restricted' && access.detail) return access.detail;
       if(access && access.missing_message) return access.missing_message;
       if(ep.platform_auth==='anonymous') return (access && access.detail) || 'This free public API is not served here.';
       return this.mkOauth(ep.provider) ? 'Can\'t run this here yet — connect '+(ep.provider_display||ep.provider)+' first, then Run.'

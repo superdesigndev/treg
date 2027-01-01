@@ -53,6 +53,7 @@
   }
 }
 </script>
+<link rel="stylesheet" href="/media/landing/launch-bar.css">
 <script src="/click-id.js"></script>
 <script src="/gtag.js"></script>
 <script src="/captcha.js" defer></script>
@@ -124,7 +125,7 @@ h2[data-r]{filter:blur(10px);transition:opacity .9s var(--ease),transform 1s var
 h2[data-r].in{filter:none}
 
 /* nav */
-.nav{position:fixed;inset:0 0 auto;z-index:90;border-bottom:1px solid transparent;transition:background .3s,border-color .3s}
+.nav{position:sticky;top:0;margin-bottom:-65px;z-index:90;border-bottom:1px solid transparent;transition:background .3s,border-color .3s}
 .nav.scrolled{background:rgba(251,251,248,.84);-webkit-backdrop-filter:saturate(1.4) blur(14px);backdrop-filter:saturate(1.4) blur(14px);border-color:var(--line)}
 .nav-in{width:min(var(--w),100% - 48px);margin:0 auto;height:64px;padding:0 var(--pad);display:grid;grid-template-columns:1fr auto 1fr;align-items:center}
 .brand{display:flex;align-items:center;gap:9px;font-size:15px;letter-spacing:-.01em;justify-self:start}
@@ -467,6 +468,19 @@ h1 .px{color:var(--acc);letter-spacing:-.035em}
 <body data-signed-in="{SIGNED_IN}">
 <svg width="0" height="0" style="position:absolute"><symbol id="arr" viewBox="0 0 16 16"><path d="M3 8h10M9 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol></svg>
 
+<aside class="launch-bar" aria-label="Announcement">
+  <a href="/smart-router?utm_source=homepage&amp;utm_medium=announcement&amp;utm_campaign=smart_router_launch">
+    <em>New</em>
+    <strong>Treg Smart Router</strong>
+    <span>Every call routed to the best provider at the best price</span>
+    <svg aria-hidden="true" width="15" height="15" viewBox="0 0 16 16"><path d="M2 8h12m-5-5 5 5-5 5"/></svg>
+  </a>
+  <button type="button" aria-label="Dismiss announcement" hidden>
+    <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16"><path d="M3 3l10 10M3 13 13 3"/></svg>
+  </button>
+</aside>
+<script src="/media/landing/launch-bar.js"></script>
+
 <nav class="nav" id="nav"><div class="nav-in">
   <a class="brand" href="/"><img src="/media/home-v2/logos/treg.svg" alt=""><b>treg</b></a>
   <div class="links"><a href="https://github.com/superdesigndev/treg" class="hidem navico" target="_blank" rel="noopener"><svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg>Repo</a>
@@ -642,7 +656,7 @@ h1 .px{color:var(--acc);letter-spacing:-.035em}
       <div class="foot-col"><div class="lab">Explore</div>
         <a href="/search?ref=landing-footer" onclick="window.TregTracking&&TregTracking.capture('nav_clicked',{target:'tools',from:'landing-footer'})">Tools</a><a href="/catalog">Catalog</a><a href="/enrich-arena">Enrich Arena</a><a href="/use-cases">Use cases</a><a href="/workflows">Workflows</a><a href="/showcase">Showcase</a><a href="/gtm-engineering">GTM playbook</a><a href="/ai-seo">AI SEO playbook</a><a href="/ai-ads">AI ads playbook</a><a href="/agents">Agents</a><a href="/blog">Blog</a></div>
       <div class="foot-col"><div class="lab">Build</div>
-        <a href="/tutorial">Docs</a><a href="/docs">API</a><a href="/llms.txt">llms.txt</a><a href="https://github.com/superdesigndev/treg" target="_blank" rel="noopener">GitHub ↗</a></div>
+        <a href="https://docs.treg.to">Docs</a><a href="/docs">API</a><a href="/llms.txt">llms.txt</a><a href="https://github.com/superdesigndev/treg" target="_blank" rel="noopener">GitHub ↗</a></div>
       <div class="foot-col"><div class="lab">Company</div>
         <a href="/resources">Resources</a><a href="/support">Support</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a><!--hosted--><a href="https://trust.treg.to" target="_blank" rel="noopener">Trust ↗</a><!--/hosted--></div>
       <div class="foot-col"><div class="lab">Compare</div>
@@ -744,7 +758,7 @@ const FILMS = [
 $("films").innerHTML = FILMS.map(([name, img, price, post, ask], k) => `<a class="film" href="https://x.com/${post}" target="_blank" rel="noopener" style="--k:${k}"><span class="fshot"><img src="/media/home-v2/launch/${img}.jpg" alt="${name} launch film" loading="lazy"><em>${price}</em></span><b>${name}<svg class="ar"><use href="#arr"/></svg></b><small>${ask}</small></a>`).join("");
 
 // ---- the agent benchmark: 63 LessieAI questions, Claude Code with each toolset (November 2026) ----
-const ARMS = [["treg", "logos/treg.svg", 78.5, 1], ["Deepline", "b/deepline.png", 64.6, 1], ["context.dev", "b/contextdev.png", 60.6, 1], ["Firecrawl", "p/firecrawl.svg", 59.4], ["Composio", "b/composio.png", 58.7, 1], ["Orthogonal", "b/orthogonal.png", 53.4, 1], ["Clay", "v/clay.png", 52.1], ["Claude Code alone", "v/claude-code.png", 44.5, 1]];
+const ARMS = [["treg", "logos/treg.svg", 78.5, 1], ["Deepline", "b/deepline.png", 64.6, 1], ["Context", "b/contextdev.png", 60.6, 1], ["Firecrawl", "p/firecrawl.svg", 59.4], ["Composio", "b/composio.png", 58.7, 1], ["Orthogonal", "b/orthogonal.png", 53.4, 1], ["Clay", "v/clay.png", 52.1], ["Claude Code alone", "v/claude-code.png", 44.5, 1]];
 $("groupsBox").innerHTML = ARMS.map(([n, img, sc, full], k) => `<span class="bcol" style="--h:${sc};--k:${k}"><i class="bbar${k ? "" : " win"}"></i><em${k ? "" : ' class="win"'}>${sc.toFixed(1)}</em><img class="bico${full ? " full" : ""}" src="/media/home-v2/${img}" alt=""><small>${n}</small></span>`).join("");
 
 // ---- reveal each block as it scrolls in ----

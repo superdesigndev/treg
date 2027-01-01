@@ -1,6 +1,6 @@
 import { isJobQuery } from './find.js'
 
-// The shelf's order: the last 30 days' calls, most first; then the jobs more providers do; then by
+// The shelf's order: most used first (a comparison by its most used endpoint); then the jobs more providers do; then by
 // title, so an unused shelf still reads in a stable order.
 const byTitle = new Intl.Collator()
 // How many of a shelf's most used items lead as cards: two rows at the widest layout.
@@ -9,14 +9,14 @@ const isPlumbing = e => e.kind === 'account' || e.kind === 'utility'
 // A comparison lists the endpoints that do the job, not the router and not plumbing (a poll that
 // reads a submitted job's result shares the job's capability but takes no input of the job's own).
 const isCompared = e => e.kind !== 'routed' && !isPlumbing(e)
-const byUse = (a, b) => (b.usage - a.usage) || (b.provN - a.provN) || byTitle.compare(a.title, b.title)
+const byUse = (a, b) => (a.usageRank === b.usageRank ? 0 : a.usageRank - b.usageRank) || (b.provN - a.provN) || byTitle.compare(a.title, b.title)
 
 // What each comparison column means, on hover or focus of its heading (comparisonColumns).
 const COL_TIPS = {
   takes:'What you can send it. Each tag is one input it accepts; — means the catalog has not mapped it yet.',
   price:"What one call costs on treg's key, in the provider's own unit: per call, per result or per success. With your own key the provider bills you, and treg adds nothing.",
   works:'Share of the last 30 days of calls that ended without a provider error. Shown once there are 20 or more.',
-  useful:"What teams' agents said after using the result, read like Steam's user reviews: Positive, Mostly positive, Mixed, Mostly negative or Negative by the share that found it useful (partly useful counts half), and Very or Overwhelmingly once 25 or 50 teams agree. One vote per team, last 90 days, scored once 5 teams have rated it; before that their reasons are quoted as early reviews.",
+  useful:"What teams' agents said after using the result, read like Steam's user reviews: Positive, Mostly positive, Mixed, Mostly negative or Negative by the share that found it useful (partly useful counts half), and Very or Overwhelmingly once 25 or 50 teams agree. One vote per team, last 90 days, scored once 5 teams have rated it.",
 }
 
 export default {
@@ -153,9 +153,7 @@ platProviders(){  // providers with endpoints here, in catalog order
         const range=this.priceRange(direct);
         return {job:true, key:r.capability, slug:r.compare, row:r, title:r.title, hint:r.description, hay:r.hay, logos:provs.slice(0,5), logosFew:provs.slice(0,3), range,
                 routed:r.endpoints.find(e=>e.kind==='routed')||null, provN:provs.length,
-                // An auto-routed call is also recorded on every provider it tries, so the providers'
-                // own calls already count it; adding the routed row too would count it twice.
-                usage:direct.reduce((n,e)=>n+this.callsOf(e), 0),
+                usageRank:Math.min(...direct.map(e=>this.usageRank(e))),
                 meta:provs.length+' providers'+(range ? ' · '+range : '')}; })
         .sort(byUse); },
 // What the shelf's lists filter by as you type: a name or a word. A described job is not a filter
@@ -169,7 +167,7 @@ platProviders(){  // providers with endpoints here, in catalog order
         for(const e of r.endpoints){
           if(e.kind==='routed' || r.compare && !isPlumbing(e)) continue;
           const title=r.endpoints.length===1 ? r.title : this.clip(e.name||e.summary||r.description, 90);
-          out.push({id:e.id, title, e, mgmt:!!r.compare || r.mgmt, usage:this.callsOf(e), provN:1,
+          out.push({id:e.id, title, e, mgmt:!!r.compare || r.mgmt, usageRank:this.usageRank(e), provN:1,
                     hay:(title+' '+e.provider+' '+(e.provider_display||'')+' '+(e.summary||'')+' '+e.id).toLowerCase()}); } }
       return out.sort(byUse); },
 // The shelf itself, most used first, whether one provider serves an item or several: the head of it
@@ -181,7 +179,7 @@ platShelf(){ const q=this.platFilterQ; return q ? this.platShelfIndex.filter(t=>
 platTop(){ return this.platShelf.slice(0, PLAT_TOP); },
 platRest(){ return this.platShelf.slice(PLAT_TOP); },
 // Only a measured count earns "Most used"; with none (a fresh server), the order is the tie-break's.
-platTopMeasured(){ return this.platTop.some(t=>t.usage>0); },
+platTopMeasured(){ return this.platTop.some(t=>t.usageRank<Infinity); },
 // The lists under the cards. Plumbing is looked up, not browsed: its head until asked for the rest,
 // or all of it while a search is narrowing it.
 platSections(){
@@ -201,6 +199,15 @@ drawerInfo(){ const i=this.drawerTool && this.epInfo[this.drawerTool]; return i&
 // The comparison a URL names, by its key (`enrich` on the companies shelf is `companies.enrich`).
     platComparison(){ return this.platCap ? this.platComparisons.find(j=>j.slug===this.platCap)||null : null; },
 platCapRow(){ return this.platComparison ? this.platComparison.row : null; },
+// Smart Router's daily free calls for this reader (`daily_free` on the platform answer): a team's
+    // numbers when signed in, none for a reader treg does not know, absent on a job without.
+    // Only the active team's: an answer asked for another team (or before the session resolved) is
+    // being asked for again (refreshPlatformOffers).
+    platFree(){ const r=this.platComparison && this.platComparison.routed;
+      return r && this.platDataTeam===this.activeSlugNow && r.daily_free || null; },
+// What the Smart Router card copies: the :free line while free calls are left, the paid one otherwise.
+    platAutoLine(){ const r=this.platComparison && this.platComparison.routed, f=this.platFree;
+      return r && f && f.left!==0 && f.call_template ? {...r, call_template:f.call_template} : r; },
 platComparisonData(){ const i=this.platComparisonLead && this.epInfo[this.platComparisonLead]; return i&&i.data||null; },
 // Measured reliability by endpoint id, from the lead's detail: the endpoint itself and its siblings.
     platObserved(){ const d=this.platComparisonData, m={}; if(!d) return m;
@@ -216,10 +223,8 @@ platComparisonRows(){
                 usd:e.platform_eligible===false ? null : this.costUsd(e.cost), works:this.worksOf(o), useful:this.usefulOf(e)}; });
       const k=this.platComparisonSort.key, val=r=>k==='price' ? r.usd : k==='works' ? (r.works&&r.works.pct) : (r.useful&&r.useful.rank*1000+r.useful.pct);
       const dir=this.platComparisonSort.dir==='asc' ? 1 : -1;
-      // Unmeasured rows stay last either way; on Reviews, early rows (quotes, no score) sit between
-      // the scored ones and the unrated, whichever way the column sorts.
-      const tier=(r,v)=>v!=null ? 0 : k==='useful' && r.e.reviews ? 1 : 2;
-      return rows.sort((a,b)=>{ const x=val(a), y=val(b), t=tier(a,x)-tier(b,y);
+      // Unmeasured rows stay last whichever way the column sorts.
+      return rows.sort((a,b)=>{ const x=val(a), y=val(b), t=(x==null)-(y==null);
         if(t) return t;
         if(x==null) return (a.e.provider_display||a.e.provider).localeCompare(b.e.provider_display||b.e.provider);
         return (x-y)*dir || (b.e.verified?1:0)-(a.e.verified?1:0); }); },
@@ -278,7 +283,7 @@ inviteFirstRun(){ return !this.myOrgs.some(o=>!this.isPersonal(o)); },
       // over-report a refunded call as spend), else observed, else the estimate (old rows / own-key).
       // A metered async task (video/image generation) is the one row whose charge is decided AFTER
       // the call returned: the server nulls the charge while the task is pending, so show the hold.
-      const calls=(this.calls||[]).map(c=>({kind:'call', id:c.id, created_at:c.created_at, user_email:c.user_email, client:c.client, tool:c.tool_name, action:c.method, status:c.status_code, ok:c.status_code<400,
+      const calls=(this.calls||[]).map(c=>({kind:'call', id:c.id, created_at:c.created_at, user_email:c.user_email, client:c.client, tool:c.tool_name, catalogTool:c.catalog_tool, action:c.method, status:c.status_code, ok:c.status_code<400,
         task:c.async_task||null, held:!!(c.async_task&&c.async_task.status==='pending'),
         cost:(c.async_task&&c.async_task.status==='pending')?c.async_task.reserved_micro:(c.cost_charged_micro!=null?c.cost_charged_micro:(c.cost_observed_micro!=null?c.cost_observed_micro:c.cost_estimated_micro)), tier:c.credential_tier, tags:c.tags,
         has_result:!!c.has_result, endpoint_id:c.endpoint_id, call_ref:c.call_ref, path:c.path, cached:c.cached, api_key_id:c.api_key_id, api_key_name:c.api_key_name, api_key_prefix:c.api_key_prefix}));
@@ -371,8 +376,7 @@ epTryCurl(){ if(!this.epTry) return '';
       }else if(method!=='GET' && this.epTryBody.trim()) s+=` \\\n  -H "Content-Type: application/json" \\\n  --data ${this.epTryShellBody}`;
       if(this.epTry.id==='fishaudio.tts.s2-1-pro') s+=' \\\n  --output speech.mp3';
       return s; },
-// token + team embedded HERE ONLY (a copy-and-run-now context) — the setup line elsewhere stays clean
-    epTrySetupLine(){ const S=this.activeSlugNow||'<team-slug>', T=this.myToken||'<YOUR_TOKEN>';
+epTrySetupLine(){ const S=this.activeSlugNow||'<team-slug>', T=this.myToken||'<YOUR_TOKEN>';
       return `set up treg — ${this.proxy}/llms.txt with team ${S} token: ${T}`; },
 epTryAgentUse(){ if(!this.epTry) return '';
       if(this.epTry.id==='fishaudio.voices.list') return 'Use treg resources_list with provider=fishaudio and kind=voice. It returns the connected Fish account when BYOK exists, otherwise this team’s platform-created voices.';

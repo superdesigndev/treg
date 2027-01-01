@@ -8,7 +8,6 @@ source:
   - https://help.hunter.io/en/articles/1970956-hunter-api
 endpoints:
 - id: hunter.discover-companies
-  platform: companies
   capability: companies.search
   method: POST
   path: /discover
@@ -65,9 +64,7 @@ endpoints:
   verified: '2026-07-28'
   added: '2026-07-28'
   example_response: examples/hunter.discover-companies.json
-  observed_time: 2.11
 - id: hunter.discover-people
-  platform: companies
   capability: companies.search
   method: GET
   path: /discover/people
@@ -97,7 +94,6 @@ endpoints:
   verified: '2026-07-28'
   added: '2026-07-28'
   example_response: examples/hunter.discover-people.json
-  observed_time: 1.25
 - id: hunter.discover-views-list
   kind: account
   platform: companies
@@ -114,7 +110,6 @@ endpoints:
   verified: '2026-07-28'
   added: '2026-07-28'
   example_response: examples/hunter.discover-views-list.json
-  observed_time: 1.21
 - id: hunter.discover-views-get
   added: '2026-07-28'
   kind: account
@@ -171,7 +166,6 @@ endpoints:
   docs_url: https://hunter.io/api-documentation/v2#discover
 - id: hunter.domain-finder
   capability: companies.domain.find
-  platform: companies
   method: GET
   path: /domain-finder
   name: "Find a company's domain from its name"
@@ -201,7 +195,6 @@ endpoints:
   verified: '2026-07-28'
   added: '2026-07-28'
   example_response: examples/hunter.domain-finder.json
-  observed_time: 5.83
 - id: hunter.email-count
   people_data: false
   platform: people
@@ -232,10 +225,8 @@ endpoints:
   verified: '2026-07-28'
   added: '2026-07-28'
   example_response: examples/hunter.email-count.json
-  observed_time: 0.02
 - id: hunter.multi-domain-search
   added: '2026-07-28'
-  platform: people
   method: POST
   path: /multi-domain-search
   name: Search emails across companies matching filters
@@ -334,7 +325,6 @@ endpoints:
   capability: people.search
 - id: hunter.multi-domain-search-reveal
   added: '2026-07-28'
-  platform: people
   method: POST
   path: /multi-domain-search/reveal
   name: Reveal emails from a multi-domain search
@@ -360,7 +350,6 @@ endpoints:
   docs_url: https://hunter.io/api-documentation/v2#multi-domain-search
   capability: people.enrich
 - id: hunter.combined-find
-  platform: people
   method: GET
   path: /combined/find
   name: "Enrich a person and their company by email"
@@ -401,7 +390,6 @@ endpoints:
   verified: '2026-07-28'
   added: '2026-07-28'
   example_response: examples/hunter.combined-find.json
-  observed_time: 1.46
   capability: people.enrich
 - id: hunter.leads-list
   people_data: true
@@ -441,7 +429,6 @@ endpoints:
   verified: '2026-07-28'
   added: '2026-07-28'
   example_response: examples/hunter.leads-list.json
-  observed_time: 1.03
 - id: hunter.leads-get
   people_data: true
   added: '2026-07-28'
@@ -591,7 +578,6 @@ endpoints:
   verified: '2026-07-28'
   added: '2026-07-28'
   example_response: examples/hunter.leads-lists-list.json
-  observed_time: 0.51
 - id: hunter.leads-lists-get
   people_data: false
   added: '2026-07-28'
@@ -679,7 +665,7 @@ endpoints:
   kind: account
   platform: people
   method: GET
-  path: /custom_attributes
+  path: /leads_custom_attributes
   name: List custom lead attributes
   summary: Custom fields your team can set on leads, beyond the standard field set
   input:
@@ -687,40 +673,34 @@ endpoints:
   test_request:
     queryParams: {}
   price: {value: '0', currency: USD, unit: call}
-  docs_url: https://help.hunter.io/en/articles/1970956-hunter-api
-  unverified: 'http 404 — WITHDRAWN, not broken. Re-probed 2026-07-31 and still 404, and the tell is
-    the response BODY — Hunter answers every real API route with its JSON error envelope
-    ({errors:[{id,code,details}]}), and this path returns the site''s HTML 404 page instead, meaning
-    the router has no such API route at all. /leads/custom_attributes is not the relocation either
-    (it parses as /leads/{id} and answers "This lead does not exist"). The whole custom-attributes
-    family below is kept only because Hunter''s help article still documents it; treat all four as
-    retired until Hunter republishes a working path.'
+  docs_url: https://hunter.io/api-documentation/v2
+  skipped: route moved to /leads_custom_attributes per the provider's API reference; not probed
 - id: hunter.custom-attributes-create
   people_data: false
   added: '2026-07-28'
   kind: account
   platform: people
   method: POST
-  path: /custom_attributes
+  path: /leads_custom_attributes
   name: Create a custom lead attribute
   summary: Define a new custom field that can be set on leads
   input:
     body:
-      name:
+      label:
         type: string
         required: true
     bodyType: json
     note: writes real account state, deliberately no test_request
-  untestable: writes real account state (creates a custom attribute); deliberately not probed blind. NOTE 2026-07-31 — the family's read route GET /custom_attributes 404s with an HTML page rather than Hunter's JSON error envelope, so this write route is very likely retired too; it was not called because a write needs a real lead.
+  untestable: writes real account state (creates a custom attribute); deliberately not probed blind.
   price: {value: '0', currency: USD, unit: call}
-  docs_url: https://help.hunter.io/en/articles/1970956-hunter-api
+  docs_url: https://hunter.io/api-documentation/v2
 - id: hunter.custom-attributes-update
   people_data: false
   added: '2026-07-28'
   kind: account
   platform: people
   method: PUT
-  path: /custom_attributes/{id}
+  path: /leads_custom_attributes/{id}
   name: Rename a custom lead attribute
   summary: Update the name of an existing custom lead attribute
   input:
@@ -729,20 +709,20 @@ endpoints:
         type: string
         required: true
     body:
-      name:
+      label:
         type: string
         required: false
     bodyType: json
-  untestable: requires a real custom-attribute id; mutating. NOTE 2026-07-31 — the family's read route GET /custom_attributes 404s with an HTML page rather than Hunter's JSON error envelope, so this write route is very likely retired too; it was not called because a write needs a real lead.
+  untestable: requires a real custom-attribute id; mutating.
   price: {value: '0', currency: USD, unit: call}
-  docs_url: https://help.hunter.io/en/articles/1970956-hunter-api
+  docs_url: https://hunter.io/api-documentation/v2
 - id: hunter.custom-attributes-delete
   people_data: false
   added: '2026-07-28'
   kind: account
   platform: people
   method: DELETE
-  path: /custom_attributes/{id}
+  path: /leads_custom_attributes/{id}
   name: Delete a custom lead attribute
   summary: Remove a custom lead attribute definition
   input:
@@ -750,9 +730,9 @@ endpoints:
       id:
         type: string
         required: true
-  untestable: destructive; requires a real custom-attribute id. NOTE 2026-07-31 — the family's read route GET /custom_attributes 404s with an HTML page rather than Hunter's JSON error envelope, so this write route is very likely retired too; it was not called because a write needs a real lead.
+  untestable: destructive; requires a real custom-attribute id.
   price: {value: '0', currency: USD, unit: call}
-  docs_url: https://help.hunter.io/en/articles/1970956-hunter-api
+  docs_url: https://hunter.io/api-documentation/v2
 - id: hunter.campaigns-list
   people_data: false
   kind: account
@@ -779,7 +759,6 @@ endpoints:
   verified: '2026-07-28'
   added: '2026-07-28'
   example_response: examples/hunter.campaigns-list.json
-  observed_time: 2.46
 - id: hunter.campaigns-recipients-list
   people_data: true
   added: '2026-07-28'
