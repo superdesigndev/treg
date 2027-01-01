@@ -1,0 +1,29 @@
+{
+  "results": [
+    {
+      "case": {
+        "caseId": "<redacted>",
+        "caseName": "<redacted>",
+        "court": {
+          "courtId": "<redacted>"
+        },
+        "citations": [
+          "<redacted>"
+        ],
+        "sourceUrl": null,
+        "leadOpinionId": "<redacted>",
+        "status": null
+      },
+      "opinionId": "<redacted>",
+      "status": null,
+      "leadOpinionId": "<redacted>",
+      "citation": "<redacted>",
+      "title": "<redacted>",
+      "jurisdiction": "us"
+    }
+  ],
+  "count": 1,
+  "hasMore": true,
+  "nextCursor": "<redacted>",
+  "creditsConsumed": 2
+}

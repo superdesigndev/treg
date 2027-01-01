@@ -1,0 +1,12 @@
+{
+  "data": {
+    "jurisdictions": [
+      {
+        "code": "tx",
+        "kind": "state",
+        "sectionCount": 584789,
+        "hasData": true
+      }
+    ]
+  }
+}

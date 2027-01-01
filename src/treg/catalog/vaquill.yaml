@@ -2,12 +2,18 @@ provider: vaquill
 source:
   docs: https://www.vaquill.ai/docs/api-guide/quickstart
   openapi: https://api.vaquill.ai/external/openapi.json
-  curated: 2026-12-29
+  curated: 2027-01-01
 limits: "A key without a plan: 30 requests a minute, 500 an hour, 1,000 a day. A 429 carries Retry-After"
 pricing_url: https://api.vaquill.ai/api/v1/api-credits/pricing
+cache:
+  mode: forbidden
+  license_quote: "Responses are not cached, stored, or resold in bulk."
+  source_url: https://www.vaquill.ai/terms
+  checked: '2027-01-01'
+response_retention: forbidden
 defaults:
-  provenance: {source: observed, source_url: 'https://api.vaquill.ai/api/v1/api-credits/pricing', checked: '2026-12-29', confidence: verified}
-  # Every priced answer states its own charge after refunds, 0 included.
+  note: "Legal data by Vaquill AI (https://vaquill.ai). This is legal information, not legal advice. It can be wrong or incomplete. Check official sources before relying on it, publishing it or using it in a legal matter."
+  provenance: {source: observed, source_url: 'https://api.vaquill.ai/api/v1/api-credits/pricing', checked: '2027-01-01', confidence: verified}
   settle: {reported: {path: response.creditsConsumed, unit: credit}}
 proposed_capabilities:
   law.search.statutes: "Search statutes, regulations, constitutions and court rules"
@@ -28,14 +34,17 @@ proposed_capabilities:
 endpoints:
   # --- Statutes and regulations ----------------------------------------------------------------
   - id: vaquill.law.search.statutes
-    added: '2026-12-29'
+    verified: '2027-01-01'
+    example_response: examples/vaquill.law.search.statutes.json
+    added: '2027-01-01'
     capability: law.search.statutes
     scope: any_account
     method: POST
     path: /us/statutes/search
     name: "Search US statutes and regulations"
     summary: "Search US federal and state statutes, regulations, constitutions and court rules, with citation, excerpt, status and official source link"
-    note: "`noGoodMatch: true` means the rows are the nearest sections and none is a match: rephrase or drop a filter."
+    note: "`noGoodMatch: true` means the rows are the nearest sections and none is a match: rephrase or drop a filter. Legal data by Vaquill AI (https://vaquill.ai). This is legal information, not legal advice. It can be wrong or incomplete. Check official sources before relying on it, publishing it or using it in a legal matter. For full text, use vaquill.law.statute.text."
+    body_allowlist: true
     input:
       body:
         query: {type: string, required: true, minLength: 2, maxLength: 500, note: "a question, keywords or a citation", example: "security deposit return deadline"}
@@ -48,62 +57,73 @@ endpoints:
         excludeRepealed: {type: boolean, required: false, default: false, note: "true drops repealed, expired and superseded sections"}
         matchType: {type: string, required: false, enum: [any, all, phrase, boolean], default: any, note: "`any` ranks by meaning and keywords; the others match words exactly"}
         limit: {type: integer, required: false, min: 1, max: 50, default: 10}
-        offset: {type: integer, required: false, min: 0, max: 10000, default: 0, note: "send the previous answer's nextOffset"}
+        offset: {type: integer, required: false, min: 0, max: 10000, default: 0, note: "at most 70 for matchType any"}
+        cursor: {type: string, required: false, maxLength: 300, note: "send nextCursor with the same query and filters instead of offset"}
     test_request:
       body: {query: "security deposit return deadline", corpusType: "STATE", state: "tx", limit: 1}
-    price: {value: '2', currency: credit, per: 1, unit: call, note: "one price at any limit; an empty page is free when a filter is set and charged when none is"}
-    bill: {miss: charged}
+    price: {value: '2', currency: credit, per: 1, unit: call, display: {unit: call}, note: "2 credits at any limit. Filtered empty pages and degraded rankings are free. Unfiltered empty pages cost 2 credits"}
+    bills_miss: true
     miss: {when: {path: response.results, op: empty}}
     docs_url: https://www.vaquill.ai/docs/api-reference/us-statutes/search-us-statutes-constitutions-court-rules-and-executive-actions
 
   - id: vaquill.law.statute.resolve
-    added: '2026-12-29'
+    verified: '2027-01-01'
+    example_response: examples/vaquill.law.statute.resolve.json
+    added: '2027-01-01'
     capability: law.statute.resolve
     scope: any_account
     method: GET
     path: /us/statutes/resolve
     name: "Resolve a statute citation"
     summary: "Resolve a US statute, regulation, constitution or court rule citation to its exact section, with id, title and official source link"
-    note: "Answers 200 with `resolved: false` and a `missReason` when no section matches: check `resolved` before using `section`."
+    note: "Answers 200 with `resolved: false` and a `missReason` when no section matches: check `resolved` before using `section`. Legal data by Vaquill AI (https://vaquill.ai). This is legal information, not legal advice. It can be wrong or incomplete. Check official sources before relying on it, publishing it or using it in a legal matter."
     input:
       queryParams:
         cite: {type: string, required: true, minLength: 2, maxLength: 200, note: "one citation, not a sentence", example: "15 U.S.C. 78j"}
         state: {type: string, required: false, note: "two-letter code, or `federal`, when states share the citation form"}
     test_request:
       queryParams: {cite: "15 U.S.C. 78j"}
-    price: {value: '1', currency: credit, per: 1, unit: call, note: "an unresolved citation is charged"}
-    bill: {miss: charged}
+    price: {value: '1', currency: credit, per: 1, unit: call, display: {unit: call}, note: "Malformed citations and ambiguous jurisdictions are free. A valid citation outside the collection costs 1 credit"}
+    bills_miss: true
     miss: {when: {path: response.resolved, op: equals, value: false}}
     docs_url: https://www.vaquill.ai/docs/api-reference/us-statutes/resolve-a-citation-to-its-section
 
   - id: vaquill.law.citations.extract
-    added: '2026-12-29'
+    verified: '2027-01-01'
+    example_response: examples/vaquill.law.citations.extract.json
+    added: '2027-01-01'
     capability: law.citations.extract
     scope: any_account
     method: POST
     path: /us/statutes/extract-citations
     name: "Extract the citations in a text"
     summary: "Find the statute, regulation and court rule citations in a text and resolve each one to its section"
+    settle: {reported: {path: response.creditsConsumed, unit: credit, missing: 0}, worst_case: '200'}
     input:
       body:
-        text: {type: string, required: true, minLength: 1, maxLength: 200000, note: "plain text", example: "The claim arises under 29 U.S.C. 794 and 34 C.F.R. 104.4."}
+        text: {type: string, required: true, minLength: 1, maxLength: 200000, note: "plain text. Keep section signs (§) to improve detection", example: "The claim arises under 29 U.S.C. 794 and 34 C.F.R. 104.4."}
         state: {type: string, required: false, note: "two-letter code of the document's state, for citations that name none"}
         resolve: {type: boolean, required: false, default: true, note: "false returns the citations without resolving them, for free"}
         includeUnresolved: {type: boolean, required: false, default: true}
     test_request:
       body: {text: "The claim arises under 29 U.S.C. 794."}
-    price: {value: '1', currency: credit, per: 1, unit: item, note: "charged for each distinct citation in the text; a text with none is free"}
+    price: {value: '1', currency: credit, per: 1, unit: item, display: {unit: section}, note: "1 credit per distinct section sent for resolution, including unresolved sections. Every request holds 200 credits, even with resolve=false. Extraction without resolution settles at zero"}
+    bills_miss: true
     miss: {when: {path: response.citations, op: empty}}
     docs_url: https://www.vaquill.ai/docs/api-reference/us-statutes/find-the-citations-in-a-text-and-resolve-each
 
   - id: vaquill.law.statute.detail
-    added: '2026-12-29'
+    verified: '2027-01-01'
+    example_response: examples/vaquill.law.statute.detail.json
+    added: '2027-01-01'
     capability: law.statute.detail
     scope: any_account
     method: GET
     path: /us/statutes/section/{act_id}
     name: "Get a section's record"
     summary: "Get a section's citation, title, status, place in its code, amendment history and official source link"
+    strict_query: true
+    settle: {reported: {path: response.creditsConsumed, unit: credit, missing: 0}, worst_case: '2'}
     input:
       pathParams:
         act_id: {type: string, required: true, note: "the actId from a search or resolve answer", example: "USC_T42_C21_S1983"}
@@ -114,13 +134,16 @@ endpoints:
     docs_url: https://www.vaquill.ai/docs/api-reference/us-statutes/get-statute-section-metadata
 
   - id: vaquill.law.statute.text
-    added: '2026-12-29'
+    verified: '2027-01-01'
+    example_response: examples/vaquill.law.statute.text.json
+    added: '2027-01-01'
     capability: law.statute.text
     scope: any_account
     method: GET
     path: /us/statutes/section/{act_id}/body
     name: "Read a section's full text"
     summary: "Read the full text of a US statute, regulation or rule section, or one subsection of it, with its official source link"
+    settle: {reported: {path: response.creditsConsumed, unit: credit, missing: 0}, worst_case: '3'}
     input:
       pathParams:
         act_id: {type: string, required: true, note: "the actId from a search or resolve answer", example: "USC_T42_C21_S1983"}
@@ -136,13 +159,16 @@ endpoints:
     docs_url: https://www.vaquill.ai/docs/api-reference/us-statutes/get-statute-full-text
 
   - id: vaquill.law.statute.cited_by
-    added: '2026-12-29'
+    verified: '2027-01-01'
+    example_response: examples/vaquill.law.statute.cited_by.json
+    added: '2027-01-01'
     capability: law.statute.cited_by
     scope: any_account
     method: GET
     path: /us/statutes/section/{act_id}/cited-by
     name: "Sections that cite a section"
     summary: "List the US Code and CFR sections whose text cites a given section"
+    settle: {reported: {path: response.creditsConsumed, unit: credit, missing: 0}, worst_case: '3'}
     input:
       pathParams:
         act_id: {type: string, required: true, note: "the actId from a search or resolve answer", example: "USC_T42_C21_S1983"}
@@ -152,19 +178,23 @@ endpoints:
     test_request:
       pathParams: {act_id: "USC_T42_C21_S1983"}
       queryParams: {limit: 1}
-    price: {value: '2', currency: credit, per: 1, unit: call, note: "a page with no citing section is free; a citation in place of the actId adds 1 credit"}
-    miss: {when: {path: response.citers, op: empty}}
+    price: {value: '2', currency: credit, per: 1, unit: call, display: {unit: call}, note: "An empty page refunds the page cost. Resolving a citation instead of an actId still costs 1 credit"}
+    bills_miss: true
+    miss: {status: [404], ok_when: {path: response.citers, op: empty}}
     docs_url: https://www.vaquill.ai/docs/api-reference/us-section-context/find-the-sections-that-cite-this-one
 
   - id: vaquill.law.statute.cross_state
-    added: '2026-12-29'
+    verified: '2027-01-01'
+    example_response: examples/vaquill.law.statute.cross_state.json
+    added: '2027-01-01'
     capability: law.statute.cross_state
     scope: any_account
     method: GET
     path: /us/statutes/section/{act_id}/cross-state
     name: "Compare a statute across states"
     summary: "Find the provisions in other states on the same subject as a state statute section, closest first"
-    note: "Takes a state statute section. A federal section answers with an empty `neighbors` list."
+    note: "Takes a state statute section. A federal section answers with an empty `neighbors` list. Legal data by Vaquill AI (https://vaquill.ai). This is legal information, not legal advice. It can be wrong or incomplete. Check official sources before relying on it, publishing it or using it in a legal matter."
+    settle: {reported: {path: response.creditsConsumed, unit: credit, missing: 0}, worst_case: '3'}
     input:
       pathParams:
         act_id: {type: string, required: true, note: "the actId of a state statute section, from a search or resolve answer", example: "STATE_CA_Cciv_D3_P4_T1.81.5_S1798.100"}
@@ -173,12 +203,15 @@ endpoints:
     test_request:
       pathParams: {act_id: "STATE_CA_Cciv_D3_P4_T1.81.5_S1798.100"}
       queryParams: {limit: 1}
-    price: {value: '2', currency: credit, per: 1, unit: call, note: "an empty answer is free; a citation in place of the actId adds 1 credit"}
-    miss: {when: {path: response.neighbors, op: empty}}
+    price: {value: '2', currency: credit, per: 1, unit: call, display: {unit: call}, note: "An empty answer refunds the search cost. Resolving a citation instead of an actId still costs 1 credit"}
+    bills_miss: true
+    miss: {status: [404], ok_when: {path: response.neighbors, op: empty}}
     docs_url: https://www.vaquill.ai/docs/api-reference/us-section-context/compare-this-provision-against-other-states
 
   - id: vaquill.law.statutes.count
-    added: '2026-12-29'
+    verified: '2027-01-01'
+    example_response: examples/vaquill.law.statutes.count.json
+    added: '2027-01-01'
     capability: law.statutes.count
     kind: utility
     scope: any_account
@@ -196,11 +229,14 @@ endpoints:
         excludeRepealed: {type: boolean, required: false, default: false}
     test_request:
       body: {corpusType: "USC", titleNumber: 17}
-    price: {value: '1', currency: credit, per: 1, unit: call}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: "A zero count is free"}
+    miss: {when: {path: response.count, op: equals, value: 0}}
     docs_url: https://www.vaquill.ai/docs/api-reference/us-statutes/count-the-sections-in-a-scope
 
   - id: vaquill.law.statutes.coverage
-    added: '2026-12-29'
+    verified: '2027-01-01'
+    example_response: examples/vaquill.law.statutes.coverage.json
+    added: '2027-01-01'
     capability: law.statutes.coverage
     kind: utility
     scope: any_account
@@ -219,14 +255,17 @@ endpoints:
 
   # --- Case law --------------------------------------------------------------------------------
   - id: vaquill.law.search.cases
-    added: '2026-12-29'
+    verified: '2027-01-01'
+    example_response: examples/vaquill.law.search.cases.json
+    added: '2027-01-01'
     capability: law.search.cases
     scope: any_account
     method: POST
     path: /us/cases/search
     name: "Search US court opinions"
     summary: "Search the text of US federal and state court opinions, with case name, court, date, citations and the matching passage"
-    note: "Every word of `query` must appear in the opinion: use a few key terms, not a question."
+    note: "Every word of `query` must appear in the opinion: use a few key terms, not a question. Legal data by Vaquill AI (https://vaquill.ai). This is legal information, not legal advice. It can be wrong or incomplete. Check official sources before relying on it, publishing it or using it in a legal matter."
+    people_data: true
     input:
       body:
         query: {type: string, required: true, minLength: 1, maxLength: 1000, note: "words that must all appear; double quotes for an exact phrase", example: "\"qualified immunity\" excessive force"}
@@ -246,50 +285,60 @@ endpoints:
     docs_url: https://www.vaquill.ai/docs/api-reference/us-case-law/search-us-court-opinions
 
   - id: vaquill.law.case.resolve
-    added: '2026-12-29'
+    verified: '2027-01-01'
+    example_response: examples/vaquill.law.case.resolve.json
+    added: '2027-01-01'
     capability: law.case.resolve
     scope: any_account
     method: POST
     path: /us/cases/resolve
     name: "Resolve case citations"
     summary: "Resolve US reporter citations such as 384 U.S. 436 to the court decisions they name, with case id, court and date"
-    note: "Each result carries its own `status`: `not_found` means no decision matches that citation."
+    note: "Each result carries its own `status`: `not_found` means no decision matches that citation. Legal data by Vaquill AI (https://vaquill.ai). This is legal information, not legal advice. It can be wrong or incomplete. Check official sources before relying on it, publishing it or using it in a legal matter."
+    body_allowlist: true
+    people_data: true
     input:
       body:
-        citations: {type: array, items: {type: string}, required: true, note: "1 to 100 reporter citations, answered in order", example: ["384 U.S. 436"]}
+        citations: {type: array, items: {type: string}, required: true, minItems: 1, maxItems: 100, note: "1 to 100 reporter citations, answered in order", example: ["384 U.S. 436"]}
     test_request:
       body: {citations: ["384 U.S. 436"]}
     price: {value: '1', currency: credit, per: 1, unit: item, note: "charged for each distinct citation, found or not"}
-    reserve: {entities: {from: body.citations, max: 100}}
+    reserve: {entities: {from: body.citations, max: 100, required: true}}
     bill: {miss: charged}
     miss: {when: {path: response.resolved, op: equals, value: 0}}
     docs_url: https://www.vaquill.ai/docs/api-reference/us-case-law/resolve-citations-to-cases
 
   - id: vaquill.law.case.detail
-    added: '2026-12-29'
+    verified: '2027-01-01'
+    example_response: examples/vaquill.law.case.detail.json
+    added: '2027-01-01'
     capability: law.case.detail
     scope: any_account
     method: GET
     path: /us/cases/{case_id}
     name: "Get a court decision"
     summary: "Get a US court decision's name, court, date, docket number, citations, judges and list of opinions"
+    people_data: true
     input:
       pathParams:
         case_id: {type: string, required: true, note: "the caseId from a case search or resolve answer", example: "USCASE_CDD655426B6997D13F77"}
     test_request:
       pathParams: {case_id: "USCASE_CDD655426B6997D13F77"}
     price: {value: '1', currency: credit, per: 1, unit: call}
-    miss: {status: [404], means: "no decision on record for this id"}
+    miss: {status: [404, 410], means: "no decision on record for this id"}
     docs_url: https://www.vaquill.ai/docs/api-reference/us-case-law/get-a-us-court-decision
 
   - id: vaquill.law.case.opinion
-    added: '2026-12-29'
+    verified: '2027-01-01'
+    example_response: examples/vaquill.law.case.opinion.json
+    added: '2027-01-01'
     capability: law.case.opinion
     scope: any_account
     method: GET
     path: /us/opinions/{opinion_id}
     name: "Read a court opinion"
     summary: "Read the full text of a US court opinion, with its author, kind and decision date"
+    people_data: true
     input:
       pathParams:
         opinion_id: {type: string, required: true, note: "an opinionId from a court decision's record or a case search", example: "USOP_F9BB34BF14F1C9AF8A84"}
@@ -299,17 +348,20 @@ endpoints:
       pathParams: {opinion_id: "USOP_F9BB34BF14F1C9AF8A84"}
       queryParams: {format: "text"}
     price: {value: '2', currency: credit, per: 1, unit: call}
-    miss: {status: [404], means: "no opinion on record for this id"}
+    miss: {status: [404, 410], means: "no opinion on record for this id"}
     docs_url: https://www.vaquill.ai/docs/api-reference/us-case-law/get-the-text-of-an-opinion
 
   - id: vaquill.law.case.citations
-    added: '2026-12-29'
+    verified: '2027-01-01'
+    example_response: examples/vaquill.law.case.citations.json
+    added: '2027-01-01'
     capability: law.case.citations
     scope: any_account
     method: GET
     path: /us/cases/{case_id}/citations
     name: "Cases cited by or citing a decision"
     summary: "List the decisions that cite a US court decision, or the ones it cites, with how each treats it when known"
+    people_data: true
     input:
       pathParams:
         case_id: {type: string, required: true, note: "the caseId from a case search or resolve answer", example: "USCASE_CDD655426B6997D13F77"}
@@ -321,19 +373,22 @@ endpoints:
       pathParams: {case_id: "USCASE_CDD655426B6997D13F77"}
       queryParams: {direction: "cites", limit: 1}
     price: {value: '1', currency: credit, per: 1, unit: call, note: "one price at any limit"}
-    miss: {when: {path: response.results, op: empty}}
+    miss: {status: [404, 410], ok_when: {path: response.results, op: empty}}
     docs_url: https://www.vaquill.ai/docs/api-reference/us-case-law/case-citations-in-either-direction
 
   # --- Bills -----------------------------------------------------------------------------------
   - id: vaquill.law.search.bills
-    added: '2026-12-29'
+    verified: '2027-01-01'
+    example_response: examples/vaquill.law.search.bills.json
+    added: '2027-01-01'
     capability: law.search.bills
     scope: any_account
     method: POST
     path: /us/bills/search
     name: "Search US bills"
     summary: "Search bills in Congress and the state legislatures by topic, bill number or the code section they amend, with status, sponsors and latest action"
-    note: "A bill is proposed law. `status` says whether it was enacted."
+    note: "A bill is proposed law. `status` says whether it was enacted. Legal data by Vaquill AI (https://vaquill.ai). This is legal information, not legal advice. It can be wrong or incomplete. Check official sources before relying on it, publishing it or using it in a legal matter."
+    people_data: true
     input:
       body:
         query: {type: string, required: true, minLength: 2, maxLength: 500, example: "data privacy"}

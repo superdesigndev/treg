@@ -1,0 +1,18 @@
+{
+  "resolved": true,
+  "section": {
+    "actId": "<redacted>",
+    "citation": "<redacted>",
+    "title": "<redacted>",
+    "corpusType": "USC",
+    "body": null,
+    "titleNumber": "15",
+    "actStatus": "in_force",
+    "sourceUrl": "<redacted>",
+    "jurisdiction": "us"
+  },
+  "creditsConsumed": 1.0,
+  "count": 1,
+  "hasMore": false,
+  "nextCursor": null
+}

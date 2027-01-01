@@ -4532,7 +4532,7 @@ VILLAGE = OAuthProvider(
 
 VAQUILL = OAuthProvider(
     service="vaquill",
-    display_name="Vaquill",
+    display_name="Vaquill AI",
     auth_kind="key",
     token_label="API key",
     token_placeholder="your Vaquill API key (vq_key_...)",
@@ -4545,7 +4545,7 @@ VAQUILL = OAuthProvider(
         "Sign up or sign in to Vaquill and open the Developer page.",
         "Create an API key and copy it.",
     ),
-    setup_note="Calls spend Vaquill credits at $0.01 each; the balance check is free.",
+    setup_note="Vaquill charges by usage. Checking your balance is free.",
     auth_uri="", token_uri="",
     scopes={},
     client_id_setting="", client_secret_setting="",

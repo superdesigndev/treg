@@ -1,5 +1,5 @@
 {
- "version": 33,
+ "version": 34,
  "providers": [
   {
    "provider": "Google Ads",
@@ -1269,6 +1269,18 @@
     "shape": "bearer"
    },
    "probe": "v1/credits"
+  },
+  {
+   "provider": "vaquill",
+   "tokens": [
+    "VAQUILL"
+   ],
+   "base_url": "https://api.vaquill.ai/api/v1",
+   "auth": {
+    "shape": "api_key_header",
+    "header": "X-API-Key"
+   },
+   "probe": "credits/balance"
   },
   {
    "provider": "queryingai",
