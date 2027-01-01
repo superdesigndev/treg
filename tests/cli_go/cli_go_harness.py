@@ -185,6 +185,9 @@ def _money(m: re.Match) -> str:
 
 _SKILL_HINT = re.compile(r"^(?:spending: |skill: treg --skill|treg: `treg --skill`).*\n", re.M)
 
+_CLI_SCAN_INSTALLED = re.compile(r"^Scanned (\d+) catalog CLIs - (\d+) installed here\.\n", re.M)
+_CLI_SCAN_NOT_INSTALLED = re.compile(r"^\d+ more catalog CLIs aren't installed\.[^\n]*\n", re.M)
+_CLI_SCAN_UNSUPPORTED = re.compile(r"\n\nNot supported:\n(?:  [^\n]+\n)+", re.M)
 
 _ESCAPED = re.compile(r"\\u([0-9a-f]{4})")
 
@@ -195,11 +198,16 @@ def normalize(text: str) -> str:
     where Python wrote 'x' and a list as ['a', 'b']), the system's reason for a file it cannot read
     instead of Python's errno text and exception name, its own JSON parser's errors, dollars with
     cents (every micro-dollar under a dollar), JSON in its own spelling (non-ASCII unescaped, a line
-    holding one value compared as that value), no "None" where the Python CLI printed an absent value, and the lines
-    naming `treg --skill` and the spending threshold, which only the binary has."""
+    holding one value compared as that value), no "None" where the Python CLI printed an absent value, the lines
+    naming `treg --skill` and the spending threshold, which only the binary has, and the CLI scan
+    installed counts (the Go CLI correctly counts only installed CLIs, while the frozen Python CLI
+    counts unsupported ones as installed even when not on PATH)."""
     text = _SKILL_HINT.sub("", text)
     text = _ESCAPED.sub(lambda m: chr(int(m.group(1), 16)), text)
     text = text.replace(" — ", " - ").replace("—", "-")
+    text = _CLI_SCAN_INSTALLED.sub(r"Scanned \1 catalog CLIs - <N> installed here.\n", text)
+    text = _CLI_SCAN_NOT_INSTALLED.sub("<M> more catalog CLIs aren't installed.\n", text)
+    text = _CLI_SCAN_UNSUPPORTED.sub("\n", text)
     text = _ERRNO.sub(lambda m: f"{m.group(2)}: {m.group(1).lower()}", text)
     text = _CRASH.sub("treg: cannot read ", text)
     text = _LIST.sub(lambda m: ", ".join(item.strip("'") for item in m.group(1).split(", ")), text)
