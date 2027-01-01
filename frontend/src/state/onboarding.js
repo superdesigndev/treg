@@ -42,6 +42,7 @@ async autoTeam(){ if(this.firstTeam.busy) return; this.firstTeam.busy=true; this
       catch(e){ this.firstTeam.err='Could not create your team: '+(e.detail||e.status)+'.'; }
       finally{ this.firstTeam.busy=false; } },
 welcomeFinish(){ this.track('onboarding_finished',{agent:this.welcome.agent, step:this.welcome.step}); this.welcome.on=false;
+      if(this.crustdataDeal){ this.startTokenShow=false; return; }
       // Someone who signed up on the way to a platform (a /search result) stays on it; otherwise
       // Getting started, where the setup line lives.
       if(this.view!=='platform') this.go('start'); },

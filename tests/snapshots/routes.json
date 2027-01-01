@@ -805,8 +805,26 @@
       "GET",
       "HEAD"
     ],
+    "name": "crustdata_checkout",
+    "path": "/crustdata-deal/checkout"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
     "name": "dashboard",
     "path": "/app"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "dashboard",
+    "path": "/crustdata-deal"
   },
   {
     "kind": "APIRoute",

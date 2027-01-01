@@ -27,7 +27,7 @@ async toggleReviewOffers(){
 toggleTheme(){ this.theme=this.theme==='dark'?'light':'dark'; document.documentElement.dataset.theme=this.theme; storageSet('treg-theme',this.theme); },
 _stashNext(){
       const path=location.pathname;
-      const next=this.routeFromPath(path)||this.mkFromPath(path) ? path : recoveryTarget(path+location.hash);
+      const next=this.crustdataDeal || this.routeFromPath(path)||this.mkFromPath(path) ? path : recoveryTarget(path+location.hash);
       if(next) sessionSet('treg-next',next);
     },
 ssoGo(slug){ this._stashNext(); location.href='/auth/sso/'+encodeURIComponent(slug)+'/start'; },
@@ -70,7 +70,8 @@ async addToken(tok, isAdd){ tok=(tok||'').trim(); if(!tok) return; this.busy=tru
         this.cfg.active=active.slug; this.save(); this.tokenInput=''; this.addOrg=false; await this.loadAll();
         if(!isAdd){
           this.demo.signin=false;
-          if(recoveryTarget(location.pathname+location.hash)) this.go(this.viewFromHash(),true);
+          if(this.crustdataDeal) this.go('start',true);
+          else if(recoveryTarget(location.pathname+location.hash)) this.go(this.viewFromHash(),true);
         }
       }catch(e){ this.loginErr = e.status===401?'Invalid token.':('Error: '+(e.detail||e.status)); }
       finally{ this.busy=false; } },

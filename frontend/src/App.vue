@@ -6,6 +6,7 @@ import BrandMark from './components/BrandMark.vue'
 import PublicNavigation from './components/PublicNavigation.vue'
 import LandingNavigation from './components/LandingNavigation.vue'
 import DashboardNavigation from './components/DashboardNavigation.vue'
+import CrustdataToast from './components/CrustdataToast.vue'
 import SignInDialog from './components/SignInDialog.vue'
 // The shell (navigation, sign-in) is bundled with the entry; pages and dialogs load on demand (views.ts).
 const {
@@ -13,7 +14,7 @@ const {
   detail: DetailPage, secrets: SecretsPage, resources: TeamResourcesPage, orgs: TeamPage, activity: ActivityPage,
   start: GettingStartedPage, referrals: ReferralsPage, hub: HubPage, run: HubRunPage, help: HelpPage,
 } = pages
-export default { ...controller, components: { ...controller.components, ...dialogs, TeamResourcesPage, CatalogPage, ConnectionsPage, ProviderPage, PlatformPage, ToolsPage, DetailPage, SecretsPage, TeamPage, ActivityPage, GettingStartedPage, ReferralsPage, HelpPage, SearchPage, HubPage, HubRunPage, SignedOutPage, BrandMark, PublicNavigation, LandingNavigation, DashboardNavigation, SignInDialog } }
+export default { ...controller, components: { ...controller.components, ...dialogs, TeamResourcesPage, CatalogPage, ConnectionsPage, ProviderPage, PlatformPage, ToolsPage, DetailPage, SecretsPage, TeamPage, ActivityPage, GettingStartedPage, ReferralsPage, HelpPage, SearchPage, HubPage, HubRunPage, SignedOutPage, BrandMark, PublicNavigation, LandingNavigation, DashboardNavigation, SignInDialog, CrustdataToast } }
 </script>
 
 <template>
@@ -166,6 +167,8 @@ export default { ...controller, components: { ...controller.components, ...dialo
 
     <!-- FIRST-RUN WELCOME: pick your agent → the setup line → a first prompt (the team is already made) -->
     <WelcomeDialog v-if="welcome.on" />
+    <CrustdataDialog v-else-if="crustdataDeal && !firstTeam.busy && !firstTeam.err && !inviteChoice"
+      :key="activeOrgId" />
 
     <!-- CREATE TEAM -->
     <div class="scrim" role="dialog" aria-labelledby="new-team-title" aria-modal="true" v-if="newOrg" v-dialog="() => { newOrg=false }" @click.self="newOrg=false">
@@ -231,8 +234,11 @@ export default { ...controller, components: { ...controller.components, ...dialo
     <TryEndpointDialog v-if="epTry" />
     <UserAvatarDialog v-if="avatarDialog" />
 
-    <!-- Toasts, bottom right: a newer dashboard build is live, and the access reminder (fired when
-         a new tool is registered while some members have customized access). -->
+    <!-- The offer yields to setup, navigation and operational notices. -->
+    <CrustdataToast v-if="authed && !publicCatalog && activeOrgId"
+      v-show="!welcome.on && !inviteChoice && !mobileNav && !newVersion && !accessNote"
+      :claim-open="crustdataDeal" :class="{ 'above-chat': meta?.intercom_app_id }"
+      @open="crustdataDeal = true" />
     <div v-if="newVersion" class="app-toast" role="status">
       <p>A new version of the dashboard is available.</p>
       <div class="app-toast-a"><button class="btn sm" @click="newVersion=false">Later</button><button class="btn sm primary" @click="reloadApp()">Refresh now</button></div>

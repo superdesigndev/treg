@@ -14,7 +14,11 @@ export function parseTabHash(hash){ const m=/^#?(activity|orgs)(?:\/([a-z-]+))?(
   return { view:m[1], tab, key:/^\d+$/.test(key||'') ? key : '' };
 }
 
+export const DEAL_PATH = '/crustdata-deal'
+export const DEAL_END = Date.UTC(2027, 0, 1, 8) // Midnight Pacific after Dec 31
+
 export function recoveryTarget(path){
+  if(path===DEAL_PATH) return path;
   if(['/app#billing','/app#usage','/app#customers','/app#orgs','/app#activity'].includes(path)) return path;
   const match=/^\/app#(orgs|activity)\/([a-z-]+)(\?key=\d+)?$/.exec(path);
   if(!match || !Object.values(TAB_SLUGS[match[1]]).includes(match[2])) return null;

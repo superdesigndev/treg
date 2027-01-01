@@ -1,8 +1,9 @@
 <script>
+import { defineAsyncComponent } from 'vue'
 import { useDashboard } from '../state/context'
 import BrandMark from './BrandMark.vue'
 export default {
-  components: { BrandMark }, setup: useDashboard,
+  components: { BrandMark, CrustdataHeader: defineAsyncComponent(() => import('./CrustdataHeader.vue')) }, setup: useDashboard,
   data: () => ({ ssoChoices: [], ssoBusy: false, ssoMode: false }),
   methods: {
     setSsoMode(enabled) {
@@ -32,9 +33,14 @@ export default {
 </script>
 
 <template>
-<div v-if="demo.signin" class="lc-scrim open" @click.self="demo.signin=false">
+<div v-if="demo.signin" class="lc-scrim open" :class="{'deal-signin':crustdataDeal}" @click.self="demo.signin=false">
     <div class="lc-modal" role="dialog" aria-modal="true" aria-label="Sign in" v-dialog="() => { demo.signin=false }">
       <button class="cls" @click="demo.signin=false" aria-label="Close">✕</button>
+      <template v-if="crustdataDeal">
+        <CrustdataHeader/>
+        <p class="deal-caption">Sign up or sign in to Treg to continue.</p>
+      </template>
+      <template v-else>
       <div style="font-size:22px;line-height:1"><BrandMark/></div>
       <h2 style="margin:8px 0 2px;font-family:var(--mono)">{{oauthSignin?'Sign in to continue connecting Treg':(invitePrefill?'Accept your invite':(shareGate?'Sign in to view it':(publicCatalog?'Start calling':'Make it yours')))}}</h2>
       <p v-if="oauthSignin" class="sub">After sign-in, review the requested access before you approve it.</p>
@@ -42,6 +48,7 @@ export default {
       <p v-else-if="shareGate" class="sub">You'll land on “{{shareGate.name}}” right after.</p>
       <p v-else-if="publicCatalog" class="sub">Verify your new account and create a team to call these tools. <b>$1.00 of credit once</b> on an eligible team, no card.</p>
       <p v-else class="sub">Sign in to connect your agent and manage your team.</p>
+      </template>
       <div v-if="!emailStage">
         <label for="sign-in-email" class="sub" style="display:block;text-align:left;margin:14px 0 4px">Email</label>
         <div class="field"><input id="sign-in-email" v-model="emailInput" type="email" autocomplete="email" data-captcha="email_start" placeholder="you@work.com" @input="ssoChoices=[];loginErr=''" @keyup.enter="ssoMode?ssoLogin():emailStart()"/></div>
@@ -59,11 +66,11 @@ export default {
         <button type="button" class="btn" style="width:100%;margin-top:8px" @click="emailResend" :disabled="busy||resendWait>0">{{resending?'Sending…':resendWait?'Send again in '+resendWait+'s':"Didn't receive the email? Send again"}}</button>
         <p v-if="resendNote" class="sub" role="status" style="margin-top:8px">{{resendNote}}</p>
       </div>
-      <div class="sub" style="margin:14px 0 8px;text-align:center">or sign in with</div>
+      <div v-if="!crustdataDeal || meta.github || meta.google || !emailStage" class="sub" style="margin:14px 0 8px;text-align:center">{{crustdataDeal?'or':'or sign in with'}}</div>
       <button v-if="meta.github" class="btn" style="width:100%;padding:11px;margin-bottom:8px;display:flex;align-items:center;justify-content:center;gap:9px" @click="githubLogin"><img src="/media/recruit/github.svg" alt="" aria-hidden="true" style="width:17px;height:17px"/>GitHub</button>
       <button v-if="meta.google" class="btn" style="width:100%;padding:11px;margin-bottom:8px;display:flex;align-items:center;justify-content:center;gap:9px" @click="googleLogin"><img src="/media/aeo/logos/google.svg" alt="" aria-hidden="true" style="width:17px;height:17px"/>Google</button>
       <button v-if="!emailStage" class="btn" style="width:100%;padding:11px;margin-bottom:8px;display:flex;align-items:center;justify-content:center;gap:9px" @click="setSsoMode(!ssoMode)"><img :src="ssoMode?'/media/signin/arrow-left.svg':'/media/signin/shield.svg'" alt="" aria-hidden="true" style="width:17px;height:17px"/>{{ssoMode?'Email sign-in code':'Company SSO'}}</button>
-      <details v-if="!oauthSignin" style="margin-top:12px;text-align:left">
+      <details v-if="!oauthSignin && !crustdataDeal" style="margin-top:12px;text-align:left">
         <summary class="sub" style="cursor:pointer;text-align:center">or paste an org token (agents &amp; CLI)</summary>
         <div class="field" style="margin-top:8px"><input v-model="tokenInput" type="password" placeholder="X-Treg-Token" @keyup.enter="addToken(tokenInput)"/></div>
         <button class="btn" style="width:100%" @click="addToken(tokenInput)" :disabled="busy">{{busy?'Checking…':'Sign in with token'}}</button>
@@ -72,3 +79,16 @@ export default {
     </div>
   </div>
 </template>
+
+<style scoped>
+.lc-scrim.deal-signin { padding:14px; background:radial-gradient(ellipse at center,#fff 0%,#f1f7f2 80%); overflow:auto; grid-template-columns:minmax(0,1fr) }
+.deal-signin .lc-modal { width:min(456px,100%); padding:0 28px 22px; border:1px solid #d5e2da; border-radius:20px; box-shadow:0 14px 54px #164b3014,0 3px 6px #18332208; overflow:hidden; font-family:var(--sans) }
+.deal-signin .offer-head { margin:0 -28px }
+.deal-signin .lc-modal .cls { z-index:1; color:#385e48; font:16px var(--sans); padding:5px }
+.deal-caption { margin:21px auto 16px; font-size:15px; letter-spacing:-.02em }
+.deal-signin .lc-modal .btn,.deal-signin .field input { font:500 14px var(--sans); min-height:43px; border-radius:9px }
+.deal-signin .lc-modal .primary { background:#095935; color:#fff; border-color:#095935 }
+.deal-signin .lc-modal .primary:hover { background:#064329 }
+.deal-signin .sub { font:400 13px/1.5 var(--sans) }
+@media(max-width:480px){ .deal-signin .lc-modal { padding-inline:18px } .deal-signin .offer-head { margin-inline:-18px } }
+</style>
