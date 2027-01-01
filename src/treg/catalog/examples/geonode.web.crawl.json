@@ -1,0 +1,7 @@
+{
+  "job_id": "01a26497-dbad-70df-9788-26b2a6d05c0c",
+  "url": "https://example.com/",
+  "status": "queued",
+  "status_url": "/v1/crawl/01a26497-dbad-70df-9788-26b2a6d05c0c",
+  "estimated_pages": 1
+}
