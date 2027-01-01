@@ -1,0 +1,19 @@
+{
+  "id": "example-prediction-id",
+  "model": "kwaivgi/kling-v3-motion-control",
+  "input": {
+    "image": "https://example.com/portrait.jpg",
+    "video": "https://example.com/motion.mp4",
+    "mode": "std",
+    "character_orientation": "image"
+  },
+  "status": "succeeded",
+  "output": "https://example.com/video.mp4",
+  "metrics": {
+    "model_variant": "std",
+    "video_output_duration_seconds": 4
+  },
+  "urls": {
+    "get": "https://api.replicate.com/v1/predictions/example-prediction-id"
+  }
+}

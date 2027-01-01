@@ -7870,55 +7870,6 @@ endpoints:
     checked: '2026-09-01'
     confidence: unknown
   docs_url: https://replicate.com/wavespeedai/wan-2.1-t2v-720p
-- id: replicate.xai-grok-imagine-video-1-5
-  added: '2026-09-04'
-  platform: video-gen
-  domain: models
-  method: POST
-  path: /models/xai/grok-imagine-video-1.5/predictions
-  name: xai/grok-imagine-video-1.5
-  summary: Image-to-video with synchronized audio using xAI's Grok Imagine Video 1.5 preview model
-  input:
-    body:
-      input:
-        type: object
-        required: true
-        properties:
-          prompt:
-            type: string
-            note: Text prompt describing the motion or scene for the generated video.
-            required: true
-          image:
-            type: string
-            note: Input image to animate (image-to-video). Supports jpg, jpeg, png, webp. The output aspect ratio defaults to the image's native aspect ratio.
-            required: true
-          duration:
-            type: integer
-            note: Duration of the video in seconds.
-            default: 5
-            min: 1
-            max: 15
-            required: false
-          aspect_ratio:
-            type: string
-            note: Aspect ratio of the output video. Defaults to the input image's native aspect ratio when 'auto' is selected.
-            default: auto
-            required: false
-          resolution:
-            type: string
-            note: Resolution of the video.
-            default: 720p
-            required: false
-    bodyType: json
-  price:
-    value: null
-    note: Replicate does not expose this model's price in the collection API; the generated row is BYOK-only.
-  provenance:
-    source: docs
-    source_url: https://replicate.com/xai/grok-imagine-video-1.5
-    checked: '2026-09-01'
-    confidence: unknown
-  docs_url: https://replicate.com/xai/grok-imagine-video-1.5
 - id: replicate.xai-grok-imagine-video
   added: '2026-09-04'
   platform: video-gen
