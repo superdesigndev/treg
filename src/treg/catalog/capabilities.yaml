@@ -140,9 +140,12 @@ platforms:
   ebay: {label: "eBay", category: "E-commerce", summary: "Product listings and search results from eBay."}
   walmart: {label: "Walmart", category: "E-commerce", summary: "Product listings and search results from Walmart."}
   home-depot: {label: "Home Depot", category: "E-commerce", summary: "Search Home Depot products by keyword."}
+  target: {label: "Target", category: "E-commerce", summary: "Products, prices and ratings from Target."}
+  shein: {label: "SHEIN", category: "E-commerce", summary: "Products, prices and ratings from SHEIN."}
   yandex: {label: "Yandex Search Results (SERP)", category: "SEO/AEO", summary: "Organic results and rankings from Yandex."}
   duckduckgo: {label: "DuckDuckGo Search Results (SERP)", category: "SEO/AEO", summary: "Organic results from DuckDuckGo."}
   yelp: {label: "Yelp", category: "Reviews & Apps", summary: "Business listings and reviews from Yelp."}
+  opentable: {label: "OpenTable", category: "Reviews & Apps", summary: "Restaurants and open reservation times from OpenTable."}
   places: {label: "Places (local search)", category: "Reviews & Apps", summary: "Restaurants, cafes and other local places: search, details and review-based scores."}
   nextdoor: {label: "Nextdoor", category: "Reviews & Apps", summary: "Local businesses and US city and neighborhood facts from Nextdoor."}
   # --- Sites served by ready-made scrapers (Crawl4AI recipes) ----------------------------------
@@ -170,6 +173,13 @@ platforms:
   wikipedia: {label: "Wikipedia", category: "Research & public data", summary: "Article summaries, sections and search from Wikipedia."}
   weather: {label: "Weather", category: "Research & public data", summary: "Daily weather forecasts for a place."}
   account: {label: "The provider account itself — usage, quota, balance (not a content platform)", category: "Other"}
+
+  # --- Sports, film, tickets and collectibles --------------------------------------------------
+  sports: {label: "Sports scores & teams", category: "Research & public data", summary: "Live matches, scores, teams and players across football, basketball, tennis and other sports."}
+  entertainment: {label: "Film & TV", category: "Reviews & Apps", summary: "Critic scores and where to stream films and shows."}
+  tickets: {label: "Event tickets", category: "E-commerce", summary: "Concerts, games and shows: events, venues, dates and ticket prices."}
+  collectibles: {label: "Collectibles & resale prices", category: "E-commerce", summary: "Trading card, sneaker and resale prices from specialist marketplaces."}
+  vehicles: {label: "Vehicles for sale", category: "E-commerce", summary: "Used-car listings with price, mileage, VIN and seller."}
 
   # --- Market data: prices & financial markets --------------------------------------------------
   crypto: {label: "Crypto Market Data", category: "Market data", featured: 1, summary: "Live and historical prices, market caps, trends and exchanges across 17,000+ coins."}
