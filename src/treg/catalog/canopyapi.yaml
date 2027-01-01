@@ -1,0 +1,366 @@
+provider: canopyapi
+source:
+  docs: https://docs.canopyapi.co
+  openapi: https://rest.canopyapi.co/api/v1/openapi.json
+  curated: 2026-12-31
+limits: "Hobby plan: 20 requests a minute and 100 requests a month; paid plans have no per-minute cap"
+pricing_url: https://www.canopyapi.co/#pricing
+defaults:
+  provenance:
+    source: docs
+    source_url: https://www.canopyapi.co/#pricing
+    checked: '2026-12-31'
+    confidence: documented
+  bill:
+    miss: charged
+  expect:
+    path: response.data
+    op: present
+proposed_capabilities:
+  amazon.bestsellers.categories: "List Amazon best-seller category slugs and URLs for a marketplace"
+  amazon.categories.list: "List top-level Amazon product categories and taxonomy"
+  amazon.category.products: "List products and subcategories in an Amazon category"
+  amazon.deals.list: "List current Amazon deals, optionally filtered by category"
+  amazon.search.autocomplete: "Get Amazon search autocomplete suggestions for a keyword prefix"
+  amazon.seller.profile: "Get an Amazon seller's storefront profile and product catalog"
+  amazon.product.stock: "Estimate live stock availability and inventory level for an Amazon product"
+  amazon.product.gtin: "Look up a product's GTIN (UPC, EAN or ISBN) from its Amazon ASIN"
+  amazon.product.by_gtin: "Look up an Amazon ASIN from a product's GTIN (UPC, EAN or ISBN)"
+  amazon.product.markdown: "Fetch an Amazon product page as clean Markdown"
+proposed_people_data:
+  amazon.bestsellers.categories: false
+  amazon.categories.list: false
+  amazon.category.products: false
+  amazon.deals.list: false
+  amazon.search.autocomplete: false
+  amazon.seller.profile: true
+  amazon.product.stock: false
+  amazon.product.gtin: false
+  amazon.product.by_gtin: false
+  amazon.product.markdown: false
+endpoints:
+  - id: canopyapi.amazon.product.detail
+    added: '2026-12-30'
+    capability: amazon.product.detail
+    scope: any_account
+    method: GET
+    path: /api/amazon/product
+    name: "Amazon product detail"
+    summary: "Get one Amazon product by ASIN, URL or GTIN: title, brand, Buy Box price, stock status, ratings, images, bullets, specs, coupons and seller."
+    note: "Pass exactly one of asin, url or gtin; passing zero or more than one answers HTTP 400. When url is given, the marketplace comes from the URL and domain is ignored."
+    input:
+      queryParams:
+        asin: {type: string, required: false, note: "10-character Amazon ASIN; supply exactly one of asin, url or gtin", example: "B0F7K8DPPT"}
+        url: {type: string, format: url, required: false, note: "Amazon product URL; supply exactly one of asin, url or gtin", example: "https://www.amazon.com/dp/B0F7K8DPPT"}
+        gtin: {type: string, required: false, note: "UPC, EAN or ISBN code; supply exactly one of asin, url or gtin", example: "9780735619678"}
+        domain: {type: string, required: false, default: "US", note: "Amazon marketplace code (US, UK, CA, DE, FR, IT, ES, AU, IN, MX, BR, JP, PL, AE, SG, NL, SE, BE, CN, EG, IE, SA, TR, ZA)", example: "US"}
+    test_request:
+      queryParams: {asin: "B0F7K8DPPT", domain: "US"}
+    price: {value: '0.01', currency: USD, per: 1, unit: call, note: "Pay As You Go rate ($0.01/request after 100 free requests/month); a 404 product miss is still billed as 1 request."}
+    miss:
+      status: [404]
+      ok_when: {path: response.data.amazonProduct, op: absent}
+      means: "no Amazon product found for this identifier"
+    docs_url: https://rest.canopyapi.co/
+
+  - id: canopyapi.amazon.search.products
+    added: '2026-12-30'
+    capability: amazon.search.products
+    scope: any_account
+    method: GET
+    path: /api/amazon/search
+    name: "Search Amazon products"
+    summary: "Search Amazon products by keyword with filters, sorting and available refinements, returning ASIN, title, price, rating, Prime status and coupons."
+    input:
+      queryParams:
+        searchTerm: {type: string, required: true, note: "search keywords", example: "laptop stand"}
+        domain: {type: string, required: false, default: "US", note: "Amazon marketplace code (US, UK, CA, DE, FR, IT, ES, AU, IN, MX, BR, JP, PL, AE, SG, NL, SE, BE, CN, EG, IE, SA, TR, ZA)", example: "US"}
+        categoryId: {type: string, required: false, note: "Amazon browse-node ID to scope the search (not a bestseller slug)", example: "172282"}
+        page: {type: integer, required: false, default: 1, min: 1, note: "results page number", example: 1}
+        limit: {type: integer, required: false, min: 1, note: "cap on results returned from the page; omit for the full page", example: 10}
+        minPrice: {type: number, required: false, min: 0, note: "minimum price filter in marketplace currency", example: 20}
+        maxPrice: {type: number, required: false, min: 0, note: "maximum price filter in marketplace currency", example: 100}
+        conditions: {type: string, required: false, note: "comma-separated conditions from NEW, USED, RENEWED", example: "NEW"}
+        refinements: {type: object, required: false, note: "bracketed key-value refinement filters from availableRefinements, e.g. refinements[brand]=Apple", example: {brand: "Apple"}}
+        sort: {type: string, required: false, default: "FEATURED", enum: [FEATURED, MOST_RECENT, PRICE_ASCENDING, PRICE_DESCENDING, AVERAGE_CUSTOMER_REVIEW, BEST_SELLERS], note: "Amazon sort order", example: "FEATURED"}
+    test_request:
+      queryParams: {searchTerm: "laptop stand", domain: "US", limit: 1}
+    price: {value: '0.01', currency: USD, per: 1, unit: call, note: "Pay As You Go rate ($0.01/request after 100 free requests/month); an empty search is still billed as 1 request."}
+    miss: {when: {path: response.data.amazonProductSearchResults.productResults.results, op: empty}}
+    docs_url: https://rest.canopyapi.co/
+
+  - id: canopyapi.amazon.product.variants
+    added: '2026-12-30'
+    capability: amazon.product.variants
+    scope: any_account
+    method: GET
+    path: /api/amazon/product/variants
+    name: "Amazon product variants"
+    summary: "List every ASIN variation of an Amazon product with variant text, URL, attribute pairs and price."
+    note: "Pass exactly one of asin, url or gtin; passing zero or more than one answers HTTP 400."
+    input:
+      queryParams:
+        asin: {type: string, required: false, note: "10-character Amazon ASIN; supply exactly one of asin, url or gtin", example: "B0F7K8DPPT"}
+        url: {type: string, format: url, required: false, note: "Amazon product URL; supply exactly one of asin, url or gtin", example: "https://www.amazon.com/dp/B0F7K8DPPT"}
+        gtin: {type: string, required: false, note: "UPC, EAN or ISBN code; supply exactly one of asin, url or gtin", example: "9780735619678"}
+        domain: {type: string, required: false, default: "US", note: "Amazon marketplace code (24 supported marketplaces, default US)", example: "US"}
+    test_request:
+      queryParams: {asin: "B0F7K8DPPT", domain: "US"}
+    price: {value: '0.01', currency: USD, per: 1, unit: call, note: "Pay As You Go rate ($0.01/request after 100 free requests/month); a miss is billed as 1 request."}
+    miss:
+      status: [404]
+      ok_when: {path: response.data.amazonProduct.variants, op: empty}
+      means: "no product or variants found for this identifier"
+    docs_url: https://rest.canopyapi.co/
+
+  - id: canopyapi.amazon.product.sellers
+    added: '2026-12-30'
+    capability: amazon.product.sellers
+    scope: any_account
+    method: GET
+    path: /api/amazon/product/offers
+    name: "Amazon product offers"
+    summary: "List the seller offers for an Amazon product with offer price, condition, FBA fulfillment, delivery info and seller rating."
+    note: "Pass exactly one of asin, url or gtin; passing zero or more than one answers HTTP 400."
+    input:
+      queryParams:
+        asin: {type: string, required: false, note: "10-character Amazon ASIN; supply exactly one of asin, url or gtin", example: "B0F7K8DPPT"}
+        url: {type: string, format: url, required: false, note: "Amazon product URL; supply exactly one of asin, url or gtin", example: "https://www.amazon.com/dp/B0F7K8DPPT"}
+        gtin: {type: string, required: false, note: "UPC, EAN or ISBN code; supply exactly one of asin, url or gtin", example: "9780735619678"}
+        domain: {type: string, required: false, default: "US", note: "Amazon marketplace code (24 supported marketplaces, default US)", example: "US"}
+        page: {type: integer, required: false, min: 1, note: "offers page number", example: 1}
+    test_request:
+      queryParams: {asin: "B0F7K8DPPT", domain: "US", page: 1}
+    price: {value: '0.01', currency: USD, per: 1, unit: call, note: "Pay As You Go rate ($0.01/request after 100 free requests/month); a miss is billed as 1 request."}
+    miss:
+      status: [404]
+      ok_when:
+        any:
+          - {path: response.data.amazonProduct.offersPaginated, op: absent}
+          - {path: response.data.amazonProduct.offersPaginated.offers, op: empty}
+      means: "no offers found for this product"
+    docs_url: https://rest.canopyapi.co/
+
+  - id: canopyapi.amazon.bestsellers.list
+    added: '2026-12-30'
+    capability: amazon.bestsellers.list
+    scope: any_account
+    method: GET
+    path: /api/amazon/bestsellers
+    name: "Amazon best sellers"
+    summary: "List ranked Amazon Best Sellers in a category with rank position, ASIN, title, price, rating and category navigation."
+    note: "Pass categoryId (a marketplace-specific slug from /api/amazon/bestseller-categories, not a numeric browse-node ID) or url. When url is given, domain is ignored."
+    input:
+      queryParams:
+        categoryId: {type: string, required: false, note: "bestseller category slug from /api/amazon/bestseller-categories; required unless url is provided", example: "bestsellers_electronics"}
+        url: {type: string, format: url, required: false, note: "Amazon Best Sellers page URL; required unless categoryId is provided", example: "https://www.amazon.com/Best-Sellers-Electronics/zgbs/electronics"}
+        domain: {type: string, required: false, default: "US", note: "Amazon marketplace code (24 supported marketplaces, default US)", example: "US"}
+        page: {type: integer, required: false, default: 1, min: 1, note: "results page number", example: 1}
+        limit: {type: integer, required: false, min: 1, note: "cap on results returned from the page; omit for the full page", example: 10}
+    test_request:
+      queryParams: {categoryId: "bestsellers_electronics", domain: "US", limit: 1}
+    price: {value: '0.01', currency: USD, per: 1, unit: call, note: "Pay As You Go rate ($0.01/request after 100 free requests/month); an empty result is still billed as 1 request."}
+    miss: {when: {path: response.data.amazonBestSellers.productResults.results, op: empty}}
+    docs_url: https://rest.canopyapi.co/
+
+  - id: canopyapi.amazon.bestsellers.categories
+    added: '2026-12-30'
+    capability: amazon.bestsellers.categories
+    scope: any_account
+    method: GET
+    path: /api/amazon/bestseller-categories
+    name: "Amazon best-seller categories"
+    summary: "List top-level Amazon Best Seller category slugs, names and URLs for a marketplace."
+    input:
+      queryParams:
+        domain: {type: string, required: false, default: "US", note: "Amazon marketplace code (24 supported marketplaces, default US)", example: "US"}
+    test_request:
+      queryParams: {domain: "US"}
+    price: {value: '0.01', currency: USD, per: 1, unit: call, note: "Pay As You Go rate ($0.01/request after 100 free requests/month)."}
+    docs_url: https://rest.canopyapi.co/
+
+  - id: canopyapi.amazon.categories.list
+    added: '2026-12-30'
+    capability: amazon.categories.list
+    scope: any_account
+    method: GET
+    path: /api/amazon/categories
+    name: "Amazon category taxonomy"
+    summary: "List top-level Amazon product categories with category IDs, names, URLs, breadcrumb paths and subcategories."
+    input:
+      queryParams:
+        domain: {type: string, required: false, default: "US", note: "Amazon marketplace code (24 supported marketplaces, default US)", example: "US"}
+    test_request:
+      queryParams: {domain: "US"}
+    price: {value: '0.01', currency: USD, per: 1, unit: call, note: "Pay As You Go rate ($0.01/request after 100 free requests/month)."}
+    docs_url: https://rest.canopyapi.co/
+
+  - id: canopyapi.amazon.category.products
+    added: '2026-12-30'
+    capability: amazon.category.products
+    scope: any_account
+    method: GET
+    path: /api/amazon/category
+    name: "Amazon category products"
+    summary: "Get an Amazon category's metadata, subcategories and paginated products with ASIN, title, price, rating and Prime status."
+    note: "Accepts only category IDs from /api/amazon/categories; other Amazon browse-node IDs answer HTTP 400 (use /api/amazon/search with categoryId for arbitrary browse nodes)."
+    input:
+      queryParams:
+        categoryId: {type: string, required: true, note: "category ID from /api/amazon/categories", example: "16310161"}
+        domain: {type: string, required: false, default: "US", note: "Amazon marketplace code (24 supported marketplaces, default US)", example: "US"}
+        page: {type: integer, required: false, default: 1, min: 1, note: "results page number", example: 1}
+        sort: {type: string, required: false, default: "FEATURED", enum: [FEATURED, MOST_RECENT, PRICE_ASCENDING, PRICE_DESCENDING, AVERAGE_CUSTOMER_REVIEW, BEST_SELLERS], note: "Amazon sort order", example: "FEATURED"}
+    test_request:
+      queryParams: {categoryId: "16310161", domain: "US", page: 1}
+    price: {value: '0.01', currency: USD, per: 1, unit: call, note: "Pay As You Go rate ($0.01/request after 100 free requests/month); an empty category is billed as 1 request."}
+    miss: {when: {path: response.data.amazonProductCategory.productResults.results, op: empty}}
+    docs_url: https://rest.canopyapi.co/
+
+  - id: canopyapi.amazon.deals.list
+    added: '2026-12-30'
+    capability: amazon.deals.list
+    scope: any_account
+    method: GET
+    path: /api/amazon/deals
+    name: "Amazon deals"
+    summary: "List current Amazon deals with deal price, list price, discount percentage, deal badge and product details."
+    input:
+      queryParams:
+        domain: {type: string, required: false, default: "US", note: "Amazon marketplace code (24 supported marketplaces, default US)", example: "US"}
+        page: {type: integer, required: false, default: 1, min: 1, note: "results page number", example: 1}
+        limit: {type: integer, required: false, min: 1, note: "cap on deals returned from the page; omit for the full page", example: 10}
+        categoryId: {type: string, required: false, note: "category ID from /api/amazon/categories to filter deals; cannot be combined with categoryIds", example: "172282"}
+        categoryIds: {type: string, required: false, note: "deprecated: comma-separated list of up to 3 category IDs; cannot be combined with categoryId", example: "3760911,172282"}
+    test_request:
+      queryParams: {domain: "US", limit: 1}
+    price: {value: '0.01', currency: USD, per: 1, unit: call, note: "Pay As You Go rate ($0.01/request after 100 free requests/month); an empty deals list is billed as 1 request."}
+    miss: {when: {path: response.data.amazonDeals.productResults.results, op: empty}}
+    docs_url: https://rest.canopyapi.co/
+
+  - id: canopyapi.amazon.search.autocomplete
+    added: '2026-12-30'
+    capability: amazon.search.autocomplete
+    scope: any_account
+    method: GET
+    path: /api/amazon/autocomplete
+    name: "Amazon search autocomplete"
+    summary: "Get Amazon search bar autocomplete suggestions for a partial query string."
+    input:
+      queryParams:
+        searchTerm: {type: string, required: true, note: "partial search keyword", example: "laptop st"}
+        domain: {type: string, required: false, default: "US", note: "Amazon marketplace code (24 supported marketplaces, default US)", example: "US"}
+        category: {type: string, required: false, note: "Amazon search-alias category slug", example: "electronics"}
+    test_request:
+      queryParams: {searchTerm: "laptop st", domain: "US"}
+    price: {value: '0.01', currency: USD, per: 1, unit: call, note: "Pay As You Go rate ($0.01/request after 100 free requests/month); an empty suggestion list is billed as 1 request."}
+    miss: {when: {path: response.data.amazonSearchAutocompleteResults, op: empty}}
+    docs_url: https://rest.canopyapi.co/
+
+  - id: canopyapi.amazon.seller.profile
+    added: '2026-12-30'
+    capability: amazon.seller.profile
+    scope: any_account
+    method: GET
+    path: /api/amazon/seller
+    name: "Amazon seller profile"
+    summary: "Get an Amazon seller's storefront details (name, logo, rating, phone, about) and paginated product listings."
+    note: "Seller IDs are marketplace-specific; a seller with no active listings still returns storefront details with an empty productResults list."
+    input:
+      queryParams:
+        sellerId: {type: string, required: true, note: "marketplace-specific Amazon seller ID from a product or offers response", example: "A2L77EE7U53NWQ"}
+        domain: {type: string, required: false, default: "US", note: "Amazon marketplace code (24 supported marketplaces, default US)", example: "US"}
+        page: {type: integer, required: false, default: 1, min: 1, note: "product listings page number", example: 1}
+    test_request:
+      queryParams: {sellerId: "A2L77EE7U53NWQ", domain: "US", page: 1}
+    price: {value: '0.01', currency: USD, per: 1, unit: call, note: "Pay As You Go rate ($0.01/request after 100 free requests/month); a miss is billed as 1 request."}
+    miss: {when: {path: response.data.amazonSeller.name, op: absent}}
+    docs_url: https://rest.canopyapi.co/
+
+  - id: canopyapi.amazon.product.stock
+    added: '2026-12-30'
+    capability: amazon.product.stock
+    scope: any_account
+    method: GET
+    path: /api/amazon/product/stock
+    name: "Amazon product stock estimate"
+    summary: "Estimate live stock availability, inventory level, offer ID and availability message for an Amazon product."
+    note: "Pass exactly one of asin, url or gtin; passing zero or more than one answers HTTP 400."
+    input:
+      queryParams:
+        asin: {type: string, required: false, note: "10-character Amazon ASIN; supply exactly one of asin, url or gtin", example: "B0F7K8DPPT"}
+        url: {type: string, format: url, required: false, note: "Amazon product URL; supply exactly one of asin, url or gtin", example: "https://www.amazon.com/dp/B0F7K8DPPT"}
+        gtin: {type: string, required: false, note: "UPC, EAN or ISBN code; supply exactly one of asin, url or gtin", example: "9780735619678"}
+        domain: {type: string, required: false, default: "US", note: "Amazon marketplace code (24 supported marketplaces, default US)", example: "US"}
+    test_request:
+      queryParams: {asin: "B0F7K8DPPT", domain: "US"}
+    price: {value: '0.02', currency: USD, per: 1, unit: call, note: "Billed as two usage units (product lookup plus stock estimation = $0.02 on Pay As You Go)."}
+    miss: {when: {path: response.data.amazonProduct.stockEstimate, op: absent}}
+    docs_url: https://rest.canopyapi.co/
+
+  - id: canopyapi.amazon.product.gtin
+    added: '2026-12-30'
+    capability: amazon.product.gtin
+    scope: any_account
+    method: GET
+    path: /api/amazon/product/gtin-from-asin
+    name: "GTIN from Amazon ASIN"
+    summary: "Look up a product's GTIN (UPC, EAN or ISBN) from its Amazon ASIN."
+    note: "Returns null gtin for digital items such as Kindle books and Audible audiobooks."
+    input:
+      queryParams:
+        asin: {type: string, required: true, note: "10-character Amazon ASIN", example: "0735619670"}
+        domain: {type: string, required: false, default: "US", note: "Amazon marketplace code (24 supported marketplaces, default US)", example: "US"}
+    test_request:
+      queryParams: {asin: "0735619670", domain: "US"}
+    price: {value: '0.01', currency: USD, per: 1, unit: call, note: "Pay As You Go rate ($0.01/request after 100 free requests/month); a null GTIN miss is still billed as 1 request."}
+    miss:
+      status: [404]
+      ok_when: {path: response.data.amazonProduct.gtin, op: absent}
+      means: "no GTIN found for this ASIN"
+    docs_url: https://rest.canopyapi.co/
+
+  - id: canopyapi.amazon.product.by_gtin
+    added: '2026-12-30'
+    capability: amazon.product.by_gtin
+    scope: any_account
+    method: GET
+    path: /api/amazon/product/asin-from-gtin
+    name: "Amazon ASIN from GTIN"
+    summary: "Look up an Amazon product's ASIN from its GTIN (UPC, EAN or ISBN barcode)."
+    input:
+      queryParams:
+        gtin: {type: string, required: true, note: "8-, 12-, 13- or 14-digit GTIN (UPC, EAN or ISBN)", example: "9780735619678"}
+        domain: {type: string, required: false, default: "US", note: "Amazon marketplace code (24 supported marketplaces, default US)", example: "US"}
+    test_request:
+      queryParams: {gtin: "9780735619678", domain: "US"}
+    price: {value: '0.01', currency: USD, per: 1, unit: call, note: "Pay As You Go rate ($0.01/request after 100 free requests/month); a 404 miss is billed as 1 request."}
+    miss:
+      status: [404]
+      ok_when: {path: response.data.amazonProduct.asin, op: absent}
+      means: "no Amazon ASIN found for this GTIN"
+    docs_url: https://rest.canopyapi.co/
+
+  - id: canopyapi.amazon.product.markdown
+    added: '2026-12-30'
+    capability: amazon.product.markdown
+    scope: any_account
+    method: GET
+    path: /api/amazon/product/markdown
+    name: "Amazon product page Markdown"
+    summary: "Fetch an Amazon product page rendered as clean Markdown for LLM ingestion."
+    note: "Pass exactly one of asin, url or gtin; passing zero or more than one answers HTTP 400."
+    input:
+      queryParams:
+        asin: {type: string, required: false, note: "10-character Amazon ASIN; supply exactly one of asin, url or gtin", example: "B0F7K8DPPT"}
+        url: {type: string, format: url, required: false, note: "Amazon product URL; supply exactly one of asin, url or gtin", example: "https://www.amazon.com/dp/B0F7K8DPPT"}
+        gtin: {type: string, required: false, note: "UPC, EAN or ISBN code; supply exactly one of asin, url or gtin", example: "9780735619678"}
+        domain: {type: string, required: false, default: "US", note: "Amazon marketplace code (24 supported marketplaces, default US)", example: "US"}
+    test_request:
+      queryParams: {asin: "B0F7K8DPPT", domain: "US"}
+    price: {value: '0.01', currency: USD, per: 1, unit: call, note: "Pay As You Go rate ($0.01/request after 100 free requests/month); billed only once the page is delivered."}
+    bill: null
+    miss:
+      status: [404]
+      ok_when: {path: response.data.amazonProductPage.markdown, op: empty}
+      means: "no Amazon product page found for this identifier"
+    docs_url: https://rest.canopyapi.co/
