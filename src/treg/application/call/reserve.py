@@ -28,7 +28,7 @@ from ...domain.catalog import store as catalog_store
 from ...domain.governance import budgets as budget_policy
 from ...domain.governance.usage import day_start_utc
 from ...domain.identity.access import Caller, role_at_least
-from ...infra.db import is_db_busy, session_maker
+from ...infra.db import is_db_busy, read_session, session_maker
 from ...infra import empty_balance, money_admission, team_backpressure
 from ...infra.money_session import money_session
 from ...infra.money_timing import observe_money
@@ -124,7 +124,7 @@ async def backpressure_admit(org_id: int):
 
 async def _committed_today(org_id: int) -> int:
     """The day's committed spend (`allowance.committed_today`), read on its own session."""
-    async with session_maker() as db:
+    async with read_session() as db:
         return await money_allowance.committed_today(db, org_id)
 
 
@@ -614,7 +614,7 @@ async def _schedule_autotopup_after(org_id: int) -> None:
     The money is committed; a failed read must not fail the call."""
     org = None
     try:
-        async with session_maker() as read_db:
+        async with read_session() as read_db:
             org = await read_db.get(Org, org_id)
     except Exception as exc:  # noqa: BLE001
         logging.getLogger("treg.ledger").warning(

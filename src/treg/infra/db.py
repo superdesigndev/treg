@@ -591,6 +591,15 @@ async def autocommit_connection(*, background: bool = False) -> AsyncIterator[As
 
 
 @asynccontextmanager
+async def read_session() -> AsyncIterator[AsyncSession]:
+    """An API-pool session for reads that need no transaction around them: no BEGIN and no ROLLBACK
+    is sent, and each statement reads at its own moment, as it does in a READ COMMITTED transaction.
+    Not for a write, nor for a read bounded by `SET LOCAL`."""
+    async with autocommit_connection() as connection, session_maker(bind=connection) as session:
+        yield session
+
+
+@asynccontextmanager
 async def only_one_run(key: int) -> AsyncIterator[bool]:
     """Hold the session-level advisory lock `key` for a job's run -> whether this run got it.
 

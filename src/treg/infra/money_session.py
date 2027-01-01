@@ -26,9 +26,10 @@ LOCK_WAIT_MS = 1000
 
 def _bound_transaction(_session, _transaction, connection) -> None:
     if connection.dialect.name == "postgresql":
+        # `SET LOCAL` twice, in one round trip: `true` ends each with the transaction.
         connection.exec_driver_sql(
-            f"SET LOCAL idle_in_transaction_session_timeout = '{IDLE_IN_TRANSACTION_TIMEOUT}'")
-        connection.exec_driver_sql(f"SET LOCAL statement_timeout = '{STATEMENT_TIMEOUT}'")
+            f"SELECT set_config('idle_in_transaction_session_timeout', '{IDLE_IN_TRANSACTION_TIMEOUT}', true),"
+            f" set_config('statement_timeout', '{STATEMENT_TIMEOUT}', true)")
 
 
 async def bound_lock_wait(db: AsyncSession, wait_ms: int = LOCK_WAIT_MS) -> None:

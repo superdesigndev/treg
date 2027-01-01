@@ -779,7 +779,7 @@ async def test_a_fold_and_a_refill_do_not_wait_for_a_charge_write_in_progress(or
     await _finish(org_id, "queued", epoch, 600, billable=True, actual_micro=400)
     store.expire()
     async with session_maker() as writer:
-        assert await allowance.holds_behind(writer, [org_id]) == {org_id: epoch}
+        assert await allowance.team_and_hold_behind(writer, org_id) == (True, epoch)
         async with session_maker() as db:
             folded = await asyncio.wait_for(allowance.fold_charges_in_transaction(db, org_id), 5)
             await db.commit()
@@ -795,7 +795,7 @@ async def test_a_close_that_deletes_the_hold_waits_for_a_charge_write_in_progres
     before, held = await _state(org_id)
     charge = allowance.Charge("in-flight", org_id, "e.metered", None, None, 600, epoch)
     async with session_maker() as writer:
-        assert await allowance.holds_behind(writer, [org_id]) == {org_id: epoch}
+        assert await allowance.team_and_hold_behind(writer, org_id) == (True, epoch)
         assert await allowance.record_charges(writer, [charge]) == {"in-flight"}
 
         async def close() -> allowance.Closed:
@@ -848,7 +848,7 @@ async def test_a_charge_write_takes_no_row_lock_on_the_hold(org_id, store):
         before = (await db.execute(xmax, {"id": hold_id})).scalar_one()
     charge = allowance.Charge("unlocked", org_id, "e.metered", 400, None, 600, epoch)
     async with session_maker() as writer:
-        assert await allowance.holds_behind(writer, [org_id]) == {org_id: epoch}
+        assert await allowance.team_and_hold_behind(writer, org_id) == (True, epoch)
         assert await allowance.record_charges(writer, [charge]) == {"unlocked"}
         async with session_maker() as other:
             assert (await other.execute(xmax, {"id": hold_id})).scalar_one() == before
@@ -911,7 +911,7 @@ async def test_a_team_deletion_waits_for_a_charge_write_in_progress_and_takes_it
     epoch = await runtime.take(org_id, 600)
     charge = allowance.Charge("before-delete", org_id, "e.metered", 400, None, 600, epoch)
     async with session_maker() as writer:
-        assert await allowance.holds_behind(writer, [org_id]) == {org_id: epoch}
+        assert await allowance.team_and_hold_behind(writer, org_id) == (True, epoch)
         assert await allowance.record_charges(writer, [charge]) == {"before-delete"}
 
         async def delete() -> None:

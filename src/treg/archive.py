@@ -2060,13 +2060,13 @@ async def _lookup_key(kh: str, *, entry, endpoint_id: str, result_aware: bool,
     # The API pool, deliberately: a lookup runs INSIDE a caller's /call/. Every other session in
     # this module is a write nobody awaits and goes to the background pool; this one is on the
     # hot path and must not queue behind them.
-    from .infra.db import session_maker
+    from .infra.db import read_session
     from .models import ArchiveKey, ArchiveKeyOrg, ArchiveSnapshot
 
     def miss(reason: str) -> str:
         return reason
 
-    async with session_maker() as s:
+    async with read_session() as s:
         key = (await s.execute(
             select(ArchiveKey).where(ArchiveKey.key_hash == kh))).scalars().one_or_none()
         if key is None:

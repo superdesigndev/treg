@@ -970,6 +970,12 @@ for the WAL flush. `background=True` takes the connection from the background po
 first recording of a question uses it (`archive._store_first`), and that statement turns the WAL
 wait off for itself.
 
+`read_session()` is an ORM session on such a connection, for reads on the request path that need no
+transaction around them: the archive lookup, the day's committed spend, the org row auto top-up
+looks at after a reserve. It sends the reads alone, without BEGIN and ROLLBACK. In READ COMMITTED
+each statement of a transaction already read at its own moment, so nothing they can see changes. A
+read bounded by `SET LOCAL` (the tag-spend check) needs its transaction and keeps it.
+
 ### Commits that do not wait for the WAL
 
 `commit_loss_tolerant(session)` commits with `SET LOCAL synchronous_commit = off`: PostgreSQL

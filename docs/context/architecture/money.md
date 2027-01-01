@@ -637,7 +637,9 @@ past the bound do not make every new team scan them.
   writer freezes the same way for a charge its own hold no longer backs, whatever it cost: that
   charge too comes out of the balance. It learns which in the transaction that writes the
   rows, holding the team's hold guard shared as its first statement and then reading the hold
-  row plainly (`allowance.holds_behind`; `HOLD_GUARD` in `infra/team_guard.py`,
+  row plainly, with whether the team exists, in one read (`allowance.team_and_hold_behind`; the
+  guard stays a statement of its own, since a read that waited for it would answer from before
+  the wait; `HOLD_GUARD` in `infra/team_guard.py`,
   an advisory lock keyed by the team's id). Everything that may delete the hold takes that guard exclusive
   before it locks the hold row or claims a queued charge: a full close
   (`close_allowance_in_transaction` with no amount), the idle sweep's close, and a team's
@@ -1011,11 +1013,12 @@ queries, so slow-transaction snapshots can tie a PostgreSQL blocker PID to an op
 order nor accounting.
 
 Lock order does bound which rows wait, not for how long. Every transaction a `money_session` begins
-sets `idle_in_transaction_session_timeout` (`IDLE_IN_TRANSACTION_TIMEOUT`): a process that stops
+opens with one statement that sets two bounds for that transaction (`set_config(..., true)`, which
+is `SET LOCAL`). `idle_in_transaction_session_timeout` (`IDLE_IN_TRANSACTION_TIMEOUT`) means a process that stops
 running between two statements (an event-loop stall) is disconnected by Postgres, its transaction
 rolls back and the team's org and credit-block rows are free again. The stalled request then fails
 as on any database error; a rolled-back settle leaves its hold open for the reaper, so each hold is
-still closed exactly once by its claim. It also sets `statement_timeout` (`STATEMENT_TIMEOUT`), far
+still closed exactly once by its claim. The other bound is `statement_timeout` (`STATEMENT_TIMEOUT`), far
 above any money statement's own running time: a statement queued behind another session's row
 locks is cancelled there, so the request behind a slow holder gives its connection back instead of
 waiting for as long as the holder keeps the row, and each of the holder's own statements is bounded
