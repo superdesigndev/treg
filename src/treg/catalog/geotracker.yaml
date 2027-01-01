@@ -76,7 +76,7 @@ endpoints:
     test_request:
       body: {brand: "Notion", domain: "notion.so", prompt: "What is the best note-taking app for teams?", engines: ["perplexity"]}
       bodyType: json
-    price: {value: '1', currency: credit, per: 1, unit: call, note: "1 engine check per engine that answers successfully. Failed, timed-out or unavailable engines and answers cached in the last 24 hours use 0 checks. billing.checks_charged is the number of checks used."}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: "1 engine check per engine that answers successfully. Failed, timed-out or unavailable engines and answers cached in the last 24 hours use 0 checks. billing.checks_charged is the number of checks used. Claude checks $0.20; full 9-engine $0.65"}
     reserve: {entities: {from: body.engines}}
     settle: {reported: {path: response.billing.checks_charged, unit: credit}, worst_case: '9'}
     docs_url: https://geo.mentionmcp.com/api/docs
@@ -102,7 +102,7 @@ endpoints:
     test_request:
       body: {prompt: "What is the best note-taking app for teams?", engines: ["perplexity"], limit: 10}
       bodyType: json
-    price: {value: '1', currency: credit, per: 1, unit: call, note: "1 engine check per engine that answers successfully. Failed, timed-out or unavailable engines and answers cached in the last 24 hours use 0 checks. billing.checks_charged is the number of checks used."}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: "1 engine check per engine that answers successfully. Failed, timed-out or unavailable engines and answers cached in the last 24 hours use 0 checks. billing.checks_charged is the number of checks used. Claude checks $0.20; full 9-engine $0.65"}
     reserve: {entities: {from: body.engines}}
     settle: {reported: {path: response.billing.checks_charged, unit: credit}, worst_case: '9'}
     docs_url: https://geo.mentionmcp.com/api/docs
@@ -128,7 +128,7 @@ endpoints:
     test_request:
       body: {brand: "Notion", domain: "notion.so", prompt: "What is the best note-taking app for teams?", competitors: ["Evernote", "Coda"], engines: ["perplexity"]}
       bodyType: json
-    price: {value: '1', currency: credit, per: 1, unit: call, note: "1 engine check per engine that answers successfully. Failed, timed-out or unavailable engines and answers cached in the last 24 hours use 0 checks. billing.checks_charged is the number of checks used."}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: "1 engine check per engine that answers successfully. Failed, timed-out or unavailable engines and answers cached in the last 24 hours use 0 checks. billing.checks_charged is the number of checks used. Claude checks $0.20; full 9-engine $0.65"}
     reserve: {entities: {from: body.engines}}
     settle: {reported: {path: response.billing.checks_charged, unit: credit}, worst_case: '9'}
     docs_url: https://geo.mentionmcp.com/api/docs
