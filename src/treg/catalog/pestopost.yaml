@@ -1,0 +1,281 @@
+# Every endpoint acts on the Pestopost workspace the key belongs to, so it needs a treg connection to
+# a Pestopost account. Each connected social account has a mode only a person can change: draft_only
+# keeps posts as drafts, ask_me waits for the person's approval, autopilot publishes. No endpoint
+# approves a post.
+#
+# The usual flow: list accounts, check a post, create it (as a draft or scheduled), read its state,
+# then its results.
+provider: pestopost
+source:
+  docs: https://pestopost.com/docs/api
+  openapi: https://pestopost.com/api/v1/openapi.json
+  curated: 2026-12-28
+limits: "per workspace: 1,000 requests a day and 60 a minute on Free, 10,000 and 600 on Plus, 30,000 and 1,800 on Pro"
+pricing_url: https://pestopost.com/pricing
+defaults:
+  provenance: {source: docs, source_url: 'https://pestopost.com/pricing', checked: '2026-12-28', confidence: documented}
+  price: {value: '0', currency: USD, unit: call, note: "included with every plan of the connected workspace, Free too"}
+
+proposed_capabilities:
+  pestopost.workspace.detail: "Get the connected workspace, its plan and the key's permissions"
+  pestopost.accounts.list: "List your connected social accounts"
+  pestopost.account.choices: "Get what one of your accounts accepts right now"
+  pestopost.posts.list: "List your posts by state, account, text or date"
+  pestopost.post.detail: "Get one of your posts with its state and live links"
+  pestopost.post.check: "Check a post against each network's rules without saving it"
+  pestopost.post.create: "Draft, schedule or publish a post to your accounts"
+  pestopost.post.update: "Change a post that is not published yet"
+  pestopost.post.schedule: "Schedule a draft or move a post to a new time"
+  pestopost.post.cancel: "Cancel a draft or a scheduled post"
+  pestopost.post.insights: "Get a published post's results on each account"
+  pestopost.insights.summary: "Get what your posts gained in a period, with the best ones"
+  pestopost.slots.list: "List your posting times, the next free ones and the best hours"
+  pestopost.media.upload: "Add an image or video from a URL for your posts"
+
+endpoints:
+  - id: pestopost.pestopost.workspace.detail
+    added: '2026-12-28'
+    kind: account
+    capability: pestopost.workspace.detail
+    scope: own_account
+    method: GET
+    path: /me
+    name: "Your Pestopost workspace: plan, limits, key permissions"
+    summary: "Get the workspace this key belongs to, its plan and limits, its time zone and the permissions of the key"
+    test_request: {queryParams: {}}
+    docs_url: https://pestopost.com/docs/api
+
+  - id: pestopost.pestopost.accounts.list
+    added: '2026-12-28'
+    capability: pestopost.accounts.list
+    scope: own_account
+    method: GET
+    path: /accounts
+    name: "Your social accounts in Pestopost: id, network, mode"
+    summary: "List the social accounts connected to your workspace, with id, network, name and posting mode"
+    input:
+      note: "an account's `id` is what every post takes. `mode` says what scheduling does there: draft_only keeps a draft, ask_me waits for the person's approval, autopilot publishes"
+    test_request: {queryParams: {}}
+    docs_url: https://pestopost.com/docs/api
+
+  - id: pestopost.pestopost.account.choices
+    added: '2026-12-28'
+    kind: account
+    capability: pestopost.account.choices
+    scope: own_account
+    method: GET
+    path: /accounts/{id}/choices
+    name: "What one Pestopost account accepts now, by account id"
+    summary: "Ask the network what one account accepts right now, such as the longest video on TikTok"
+    input:
+      pathParams:
+        id: {type: string, required: true, note: "an account id from pestopost.accounts.list"}
+    unverified: "the path takes an id from the connected workspace"
+    docs_url: https://pestopost.com/docs/api
+
+  - id: pestopost.pestopost.posts.list
+    added: '2026-12-28'
+    capability: pestopost.posts.list
+    scope: own_account
+    method: GET
+    path: /posts
+    name: "Your Pestopost posts by state, account, text or date"
+    summary: "List your posts, newest first, with text, state, planned time and the link on each account"
+    input:
+      queryParams:
+        state: {type: string, required: false, enum: [draft, waiting_approval, scheduled, publishing, published, failed, unconfirmed, cancelled], example: "scheduled"}
+        account_id: {type: string, required: false, note: "an account id from pestopost.accounts.list"}
+        query: {type: string, required: false, minLength: 1, maxLength: 200, note: "words in the text", example: "launch"}
+        from: {type: string, required: false, note: "planned time from this date and time, with a UTC offset", example: "2027-01-15T00:00:00Z"}
+        to: {type: string, required: false, note: "planned time up to this date and time, with a UTC offset", example: "2027-01-22T00:00:00Z"}
+        order: {type: string, required: false, enum: [newest, soonest], default: newest, note: "soonest sorts by planned time and lists only posts that have one", example: "soonest"}
+        limit: {type: integer, required: false, min: 1, max: 100, default: 20, example: 10}
+        cursor: {type: string, required: false, note: "`next_cursor` of the previous page"}
+    test_request:
+      queryParams: {limit: 1}
+    docs_url: https://pestopost.com/docs/api
+
+  - id: pestopost.pestopost.post.detail
+    added: '2026-12-28'
+    capability: pestopost.post.detail
+    scope: own_account
+    method: GET
+    path: /posts/{id}
+    name: "One Pestopost post by id: state, live links, errors"
+    summary: "Get one post with its state, and its live link or error on each account"
+    input:
+      pathParams:
+        id: {type: string, required: true, note: "a post id from pestopost.posts.list or pestopost.post.create"}
+    unverified: "the path takes an id from the connected workspace"
+    docs_url: https://pestopost.com/docs/api
+
+  - id: pestopost.pestopost.post.check
+    added: '2026-12-28'
+    kind: utility
+    capability: pestopost.post.check
+    scope: own_account
+    method: POST
+    path: /posts/check
+    name: "Check a post against each network's rules in Pestopost"
+    summary: "Try a post without saving it: get each problem with its fix, and a preview of what every network would receive"
+    input:
+      body:
+        account_ids: {type: array, required: true, items: {type: string}, note: "1 to 50 account ids from pestopost.accounts.list", example: ["11111111-1111-4111-8111-111111111111"]}
+        text: {type: string, required: false, maxLength: 10000, note: "used for every account without an override", example: "We open at 8 from Monday."}
+        media_ids: {type: array, required: false, items: {type: string}, note: "ids from pestopost.media.upload: up to 20 images in order, or one video that is ready"}
+        overrides: {type: array, required: false, items: {type: object}, note: "different text per account: [{account_id, text}]"}
+        settings: {type: array, required: false, items: {type: object}, note: "choices per account, such as a title for YouTube: [{account_id, title}]"}
+      note: "takes the same body as pestopost.post.create. `ok` is false when a network would refuse the post, and `problems` says why"
+    unverified: "the body takes account ids from the connected workspace"
+    docs_url: https://pestopost.com/docs/api
+
+  - id: pestopost.pestopost.post.create
+    added: '2026-12-28'
+    kind: action
+    capability: pestopost.post.create
+    scope: own_account
+    method: POST
+    path: /posts
+    name: "Draft, schedule or publish a post with Pestopost"
+    summary: "Save a draft, schedule a post or publish it now on one or more of your social accounts, each with its own text and settings"
+    input:
+      body:
+        account_ids: {type: array, required: true, items: {type: string}, note: "1 to 50 account ids from pestopost.accounts.list", example: ["11111111-1111-4111-8111-111111111111"]}
+        text: {type: string, required: false, maxLength: 10000, note: "used for every account without an override", example: "We open at 8 from Monday."}
+        action: {type: string, required: false, enum: [draft, schedule, next_free_time, now], default: draft, note: "schedule needs `scheduled_for`; now publishes at once. On ask_me accounts the post waits for the person's approval", example: "draft"}
+        scheduled_for: {type: string, required: false, note: "date and time with a UTC offset, or without one for the time zone pestopost.workspace.detail shows", example: "2027-01-15T09:00:00+01:00"}
+        media_ids: {type: array, required: false, items: {type: string}, note: "ids from pestopost.media.upload: up to 20 images in order, or one video that is ready"}
+        media_urls: {type: array, required: false, items: {type: string}, note: "public links to images, placed after `media_ids`"}
+        overrides: {type: array, required: false, items: {type: object}, note: "different text per account: [{account_id, text}]"}
+        settings: {type: array, required: false, items: {type: object}, note: "choices per account, such as a title for YouTube: [{account_id, title}]"}
+        first_comment: {type: string, required: false, maxLength: 10000, note: "sent under the post on Bluesky, Mastodon, LinkedIn and Threads"}
+      note: "to schedule or publish, every network's rules must pass: a post that breaks one is not saved, and the answer lists the problems. Drafts are saved with their problems"
+    unverified: "write action: it can publish to real social accounts, so it needs a deliberate manual test"
+    price: {value: '0', currency: USD, unit: call, note: "included with the workspace's plan; counts against the plan's monthly posts"}
+    docs_url: https://pestopost.com/docs/api
+
+  - id: pestopost.pestopost.post.update
+    added: '2026-12-28'
+    kind: action
+    capability: pestopost.post.update
+    scope: own_account
+    method: PATCH
+    path: /posts/{id}
+    name: "Change an unpublished Pestopost post by id"
+    summary: "Change the text, media, settings or time of a post that is not published yet"
+    input:
+      pathParams:
+        id: {type: string, required: true, note: "a post id from pestopost.posts.list or pestopost.post.create"}
+      body:
+        text: {type: string, required: false, maxLength: 10000, example: "We open at 9 from Monday."}
+        media_ids: {type: array, required: false, items: {type: string}, note: "the full list of media, in order"}
+        overrides: {type: array, required: false, items: {type: object}, note: "the full list of accounts with their own text: [{account_id, text}]"}
+        settings: {type: array, required: false, items: {type: object}, note: "choices of the accounts listed: [{account_id, title}]"}
+        first_comment: {type: string, required: false, maxLength: 10000, note: "an empty text removes it"}
+        scheduled_for: {type: string, required: false, note: "date and time with a UTC offset, or without one for the workspace's time zone", example: "2027-01-15T09:00:00+01:00"}
+        version: {type: integer, required: false, note: "refuses the change when the post is at another version"}
+      note: "fields you leave out stay the same. An approved post asks for approval again, except on autopilot accounts"
+    unverified: "write action: changes a post in the connected workspace"
+    docs_url: https://pestopost.com/docs/api
+
+  - id: pestopost.pestopost.post.schedule
+    added: '2026-12-28'
+    kind: action
+    capability: pestopost.post.schedule
+    scope: own_account
+    method: POST
+    path: /posts/{id}/schedule
+    name: "Schedule or move a Pestopost post by id"
+    summary: "Schedule a draft, move a post to a new time, or retry a failed post on the accounts where it failed"
+    input:
+      pathParams:
+        id: {type: string, required: true, note: "a post id from pestopost.posts.list or pestopost.post.create"}
+      body:
+        scheduled_for: {type: string, required: false, note: "date and time with a UTC offset, or without one for the workspace's time zone. Left out: the time already on the post", example: "2027-01-15T09:00:00+01:00"}
+        next_free_time: {type: boolean, required: false, default: false, note: "use the next free posting time instead of `scheduled_for`", example: true}
+        now: {type: boolean, required: false, default: false, note: "publish at once instead of `scheduled_for`", example: false}
+        version: {type: integer, required: false, note: "refuses the change when the post is at another version"}
+      note: "on ask_me accounts the post waits for the person's approval before it is published"
+    unverified: "write action: it can publish to real social accounts"
+    docs_url: https://pestopost.com/docs/api
+
+  - id: pestopost.pestopost.post.cancel
+    added: '2026-12-28'
+    kind: action
+    capability: pestopost.post.cancel
+    scope: own_account
+    method: POST
+    path: /posts/{id}/cancel
+    name: "Cancel a Pestopost post by id"
+    summary: "Cancel a draft or a scheduled post for good, so it is never published"
+    input:
+      pathParams:
+        id: {type: string, required: true, note: "a post id from pestopost.posts.list or pestopost.post.create"}
+    unverified: "write action: cancels a post in the connected workspace"
+    docs_url: https://pestopost.com/docs/api
+
+  - id: pestopost.pestopost.post.insights
+    added: '2026-12-28'
+    capability: pestopost.post.insights
+    scope: own_account
+    method: GET
+    path: /posts/{id}/insights
+    name: "Results of one Pestopost post by id: likes, views"
+    summary: "Get how one published post is doing on each account: likes, views and what else its network reports"
+    input:
+      pathParams:
+        id: {type: string, required: true, note: "a published post's id from pestopost.posts.list"}
+    unverified: "the path takes an id from the connected workspace"
+    docs_url: https://pestopost.com/docs/api
+
+  - id: pestopost.pestopost.insights.summary
+    added: '2026-12-28'
+    capability: pestopost.insights.summary
+    scope: own_account
+    method: GET
+    path: /insights
+    name: "Your Pestopost results over a period, best posts first"
+    summary: "Get what your posts gained in a period against the one before it, with followers and the best posts first"
+    input:
+      queryParams:
+        from: {type: string, required: false, note: "start of the period with a UTC offset, default 30 days before `to`; a period can last up to a year", example: "2026-12-01T00:00:00Z"}
+        to: {type: string, required: false, note: "end of the period with a UTC offset, default now", example: "2026-12-28T00:00:00Z"}
+        account_id: {type: string, required: false, note: "an account id from pestopost.accounts.list"}
+        sort_by: {type: string, required: false, enum: [interactions, views, reach, likes, comments, shares, reposts, quotes, saves, clicks, follows, profile_visits, profile_actions], default: interactions, example: "views"}
+        limit: {type: integer, required: false, min: 1, max: 50, default: 10, note: "best posts to return", example: 5}
+    test_request:
+      queryParams: {limit: 1}
+    docs_url: https://pestopost.com/docs/api
+
+  - id: pestopost.pestopost.slots.list
+    added: '2026-12-28'
+    capability: pestopost.slots.list
+    scope: own_account
+    method: GET
+    path: /posting-times
+    name: "Your Pestopost posting times and the next free ones"
+    summary: "List your weekly posting times, the next free ones, and the hours at which each account's posts did better"
+    input:
+      queryParams:
+        account_ids: {type: string, required: false, note: "account ids separated by commas, default all accounts"}
+        count: {type: integer, required: false, min: 1, max: 30, default: 3, note: "free times to return", example: 3}
+    test_request:
+      queryParams: {count: 1}
+    docs_url: https://pestopost.com/docs/api
+
+  - id: pestopost.pestopost.media.upload
+    added: '2026-12-28'
+    kind: action
+    capability: pestopost.media.upload
+    scope: own_account
+    method: POST
+    path: /media
+    name: "Add media to Pestopost by URL"
+    summary: "Copy an image or a video from a public URL into your workspace and get the id a post's `media_ids` takes"
+    input:
+      body:
+        url: {type: string, required: true, note: "a public https link to the file", example: "https://example.com/photo.jpg"}
+        kind: {type: string, required: false, enum: [image, video], default: image, note: "a video is prepared in the background; a post takes it once it is ready", example: "image"}
+        alt: {type: string, required: false, maxLength: 1000, note: "description for people who cannot see it", example: "The shop front at sunrise"}
+    unverified: "write action: stores a file in the connected workspace"
+    docs_url: https://pestopost.com/docs/api

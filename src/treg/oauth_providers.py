@@ -863,6 +863,32 @@ POSTIZ = OAuthProvider(
     identity_label_path="organization.name",
 )
 
+PESTOPOST = OAuthProvider(
+    service="pestopost",
+    display_name="Pestopost",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="your Pestopost API key",
+    token_header="Authorization",
+    token_format="Bearer {secret}",
+    setup_url="https://app.pestopost.com/settings/developers",
+    setup_action_label="Get your Pestopost API key",
+    setup_steps=(
+        "Sign in to Pestopost and open Settings, then API and automation.",
+        "Create an API key, choose what it may do, and copy it.",
+    ),
+    setup_note="The API is part of every Pestopost plan. A key can never approve a post.",
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Social media",
+    summary="Draft, check and schedule posts to your social accounts, and read how they performed.",
+    base_url="https://pestopost.com/api/v1",
+    docs_url="https://pestopost.com/docs/api",
+    probe_path="/me",  # free; an invalid key gets a 401 here
+    resource_label="workspace",
+)
+
 SLACK = OAuthProvider(
     service="slack",
     display_name="Slack",
@@ -5235,7 +5261,7 @@ REGISTRY: dict[str, OAuthProvider] = {
     for p in (
         GOOGLE_SEARCH_CONSOLE, GOOGLE_ANALYTICS, GOOGLE_BUSINESS_PROFILE, GOOGLE_TAG_MANAGER,
         GOOGLE_ADS, YOUTUBE,
-        LINKEDIN, POSTIZ, SLACK, X, TIKTOK, FACEBOOK, INSTAGRAM, META_ADS,
+        LINKEDIN, POSTIZ, PESTOPOST, SLACK, X, TIKTOK, FACEBOOK, INSTAGRAM, META_ADS,
         # API-key providers
         AIRSCALE, ANYAPI, APOLLO, PDL, THESWARM, AKTA, HUNTER, MOBIUSENGINE_JOBS, GREENHOUSE, SUMBLE, MOLTSETS, OPENMART, HARVESTAPI, FETCHINIO, SIXTYFOUR, LEADOCEAN, BLITZAPI, DROPLEADS, ASHBY, WORKABLE, SMARTRECRUITERS, HIREBASE, LEVER,
         QUICKENRICH, PROSPEO, AIARK, WIZA, LIMADATA, GETLEADSIO, SCRUBBY, ZEROBOUNCE, DATAGMA,
