@@ -210,7 +210,7 @@ class Catalog:
     def for_provider(self, service: str) -> list[dict]:
         return [e for e in self.endpoints if e["provider"] == service]
 
-    def retention_forbidden(self, service: str | None) -> bool:
+    def providers_forbidding_retention(self) -> frozenset[str]:
         """True when every row of the provider says `response_retention: forbidden`: no answer of
         that provider may be kept, whichever of its routes a call reaches, catalog row or not."""
         if self._retention_forbidden is None:
@@ -219,7 +219,10 @@ class Catalog:
                 rows.setdefault(e["provider"], []).append(e.get("response_retention") == "forbidden")
             object.__setattr__(self, "_retention_forbidden",
                                frozenset(p for p, flags in rows.items() if all(flags)))
-        return bool(service) and service in self._retention_forbidden
+        return self._retention_forbidden
+
+    def retention_forbidden(self, service: str | None) -> bool:
+        return bool(service) and service in self.providers_forbidding_retention()
 
     def platform_accounts(self) -> dict[str, frozenset[str]]:
         """provider -> the treg accounts its rows name (`platform_account`). A provider listed here

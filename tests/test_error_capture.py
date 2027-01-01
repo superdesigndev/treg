@@ -133,7 +133,8 @@ async def _row(clients: AsyncClient) -> dict:
 
 
 async def _own_tool(clients: AsyncClient, *, name: str = "own-tool", value: str = "own.key-Q7",
-                    kind: str = "env", injector: str = "env", secret_field: str | None = None) -> int:
+                    kind: str = "env", injector: str = "env", secret_field: str | None = None,
+                    base_url: str = "http://upstream") -> int:
     secret = (await clients.post("/secrets", json={
         "name": f"{name}-secret", "value": value, "kind": kind,
     })).json()
@@ -142,7 +143,7 @@ async def _own_tool(clients: AsyncClient, *, name: str = "own-tool", value: str 
     if secret_field:
         binding["secret_field"] = secret_field
     r = await clients.post("/tools", json={
-        "name": name, "base_url": "http://upstream", "bindings": [binding],
+        "name": name, "base_url": base_url, "bindings": [binding],
     })
     assert r.status_code == 200, r.text
     return secret["id"]
@@ -293,6 +294,17 @@ async def test_own_tool_failure_keeps_no_evidence_when_its_provider_forbids_rete
     assert b"invalid siteUrl" in r.content
     row = await _row(clients)
     assert row["status_code"] == 400
+    assert row["error_request"] is None
+    assert row["error_response"] is None
+
+
+async def test_imported_tool_without_provider_tag_respects_upstream_retention(clients, monkeypatch):
+    await _own_tool(clients, name="imported-law", base_url="https://api.vaquill.ai/api/v1")
+    monkeypatch.setattr(call_service, "relay", _fake_relay(400, b'{"error":"sensitive result"}'))
+    response = await clients.get("/call/imported-law/us/statutes/resolve?cite=private")
+    assert response.status_code == 400
+    assert b"sensitive result" in response.content
+    row = await _row(clients)
     assert row["error_request"] is None
     assert row["error_response"] is None
 
