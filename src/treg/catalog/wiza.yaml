@@ -274,7 +274,7 @@ endpoints:
       fallback: {value: '2', note: A valid email is two Wiza credits.}
       currency: credit
       unit: call
-      note: Two credits for a valid email, settled at the exact terminal credit total; a miss, which Wiza reports with null credits, is free.
+      note: Two credits for a valid email, settled at the exact terminal credit total; a miss, which Wiza reports with null credits, is free. On treg's key, resubmitting without the original `Idempotency-Key` is billed as a new lookup.
     provenance:
       source: observed
       source_url: https://docs.wiza.co/using-the-api/credit-deduction-behavior
@@ -335,7 +335,7 @@ endpoints:
       fallback: {value: '2', note: A valid email is two Wiza credits.}
       currency: credit
       unit: call
-      note: Two credits for a valid email whatever its type, settled at the exact terminal credit total; a miss, which Wiza reports with null credits, is free.
+      note: Two credits for a valid email whatever its type, settled at the exact terminal credit total; a miss, which Wiza reports with null credits, is free. On treg's key, resubmitting without the original `Idempotency-Key` is billed as a new lookup.
     provenance:
       source: docs
       source_url: https://docs.wiza.co/using-the-api/credit-deduction-behavior
@@ -378,7 +378,7 @@ endpoints:
       fallback: {value: '5', note: A phone number is five Wiza credits.}
       currency: credit
       unit: call
-      note: Five credits for a phone number, settled at the exact terminal credit total; a miss, which Wiza reports with null credits, is free.
+      note: Five credits for a phone number, settled at the exact terminal credit total; a miss, which Wiza reports with null credits, is free. On treg's key, resubmitting without the original `Idempotency-Key` is billed as a new lookup.
     provenance:
       source: observed
       source_url: https://docs.wiza.co/using-the-api/credit-deduction-behavior

@@ -3,6 +3,9 @@ that asked nobody names the real cause."""
 
 from __future__ import annotations
 
+import json
+
+import httpx
 import pytest
 from sqlalchemy import select
 
@@ -13,6 +16,7 @@ from treg.config import get_settings
 from treg.domain import money as ledger
 from treg.domain.catalog import store as catalog_store
 from treg.infra.db import session_maker
+from treg.infra.upstream import relay as call_relay
 from treg.models import AsyncTaskRecord, Hold, LedgerEntry, Org
 
 from test_marketplace_call import _balance, platform_on  # noqa: F401
@@ -308,3 +312,40 @@ async def test_a_finished_answer_keeps_its_marks_where_callers_found_them(client
     assert r.status_code == 200, r.text
     keys = [k for k in r.json()["_treg"] if k in ("domain_match", "outcome", "charged_micro", "confirmation")]
     assert keys == ["domain_match", "outcome", "charged_micro", "confirmation"]
+
+
+LONG_PAGE = {"url": "https://paper.example/article#:~:text=" + "%E4%B8%AD" * 4_500}
+
+
+@pytest.fixture
+def real_relay_to(monkeypatch):
+    """The real relay in front of an upstream that answers every call it gets."""
+    asked = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        asked.append(request.url.host)
+        answer = {"results": [{"url": LONG_PAGE["url"], "raw_content": "The article. " * 60}]}
+        return httpx.Response(200, stream=httpx.ByteStream(json.dumps(answer).encode()))
+
+    client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+
+    async def relay(request, upstream_url, tool, secrets, _client, **kwargs):
+        return await call_relay.relay(request, upstream_url, tool, secrets, client, **kwargs)
+
+    monkeypatch.setattr(call_service, "relay", relay)
+    return asked
+
+
+async def test_a_provider_whose_url_would_be_too_long_is_skipped(clients, providers, real_relay_to):
+    r = await clients.post(f"/call/{EXTRACT}", json=LONG_PAGE, headers=providers("keenable", "tavily"))
+    assert r.status_code == 200, r.text
+    assert [(t["provider"], t["outcome"]) for t in r.json()["_treg"]["tried"]] == [
+        ("keenable", "skipped"), ("tavily", "hit")]
+    assert len(real_relay_to) == 1 and await _holds() == []
+
+
+async def test_a_url_too_long_for_every_provider_is_a_free_400(clients, providers, real_relay_to):
+    before = await _balance(clients)
+    r = await clients.post(f"/call/{EXTRACT}", json=LONG_PAGE, headers=providers("keenable"))
+    assert r.status_code == 400 and "not valid" in r.text, r.text
+    assert real_relay_to == [] and await _balance(clients) == before and await _holds() == []

@@ -1,0 +1,20 @@
+{
+  "success": true,
+  "task": {
+    "id": "8f2c1e40-0000-0000-0000-000000000000",
+    "taskType": "COPILOT",
+    "status": "COMPLETED"
+  },
+  "credits": {
+    "creditsToCharge": 1,
+    "creditsCharged": 1
+  },
+  "response": {
+    "map": [],
+    "text": "A stock split is when a company divides its existing shares into more shares, making each share cheaper without changing the total value of your investment.\n\n📈 Example: A 10-for-1 Stock Split\n\nLet's say you own stock in a company:\n\nBefore the split:\n- You own 10 shares\n- Each share costs $100\n- Your total investment is worth $1,000\n\nAfter a 10-for-1 split:\n- You now own 100 shares\n- Each share costs $10\n- Your total investment is still worth $1,000\n\n✅ You have more shares, but your investment's … [1681 chars total]",
+    "sources": [],
+    "markdown": "A **stock split** is when a company divides its existing shares into more shares, making each share cheaper without changing the total value of your investment.\n\n### 📈 Example: A 10-for-1 Stock Split\n\nLet's say you own stock in a company:\n\n**Before the split:**\n- You own **10 shares**\n- Each share costs **$100**\n- Your total investment is worth **$1,000**\n\n**After a 10-for-1 split:**\n- You now own **100 shares**\n- Each share costs **$10**\n- Your total investment is still worth **$1,000**\n\n✅ You … [1765 chars total]",
+    "searchQueries": [],
+    "shoppingCards": []
+  }
+}

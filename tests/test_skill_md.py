@@ -148,6 +148,17 @@ async def test_opt_in_skills_are_served_but_not_indexed(clients):
         assert name not in indexed
 
 
+def test_video_workflow_copies_match_the_catalog_credit_policy():
+    from treg.domain.catalog import store
+
+    root = Path(__file__).resolve().parents[1]
+    skill = Path("skills/ai-ugc-video/SKILL.md")
+    source = (root / "src/treg/web" / skill).read_text()
+    assert source == (root / skill).read_text() == (root / "plugins/workflows/ai-ugc-video" / skill).read_text()
+    if not store.load().platforms["video-gen"].get("purchased_credit_only"):
+        assert "refused on free treg credit" not in source
+
+
 async def test_the_cli_carries_every_indexed_skill(clients):
     """The binary installs the skills built into it, so a skill added to the index alone would never
     reach the people who install with the CLI."""

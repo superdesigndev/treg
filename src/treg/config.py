@@ -307,6 +307,9 @@ class Settings(BaseSettings):
     review_target_window_days: int = Field(default=14, ge=1)
     review_target_team_cap: int = Field(default=10, ge=1)
     review_target_new_team_rate: float = Field(default=0, ge=0, le=1)
+    # Days between two review offers to one person (application/review_offers.py), one entry per
+    # offer they left unanswered; past the last, no more offers. Empty = no per-person limit.
+    review_offer_gap_days: tuple[int, ...] = (1, 7, 30)
     # A second hourly budget a team's invitations draw on only once `review_budget_per_hour` is
     # spent, and only for a boosted call (`review_targets.boosted`: an endpoint short of its target,
     # or a team new to it). 0 = off.
@@ -837,6 +840,7 @@ class Settings(BaseSettings):
     platform_key_influencersclub: str = ""  # Bearer key (dashboard JWT); creator discovery + enrichment, fx.yaml $0.598/credit
     platform_key_leewou: str = ""  # Bearer lw_live_ key; postpaid credits under a credit limit, free balance on /v1/account/credits
     platform_key_crustdata: str = ""  # Bearer key; every call also needs the pinned x-api-version header
+    platform_key_bloomberry: str = ""
     platform_key_theirstack: str = ""  # Bearer key; jobs and companies draw API credits
     platform_key_jobspipe: str = ""   # Bearer key; Builder plan, 25,000 credits a month, one per new job
     platform_key_aviato: str = ""     # Bearer key; $10 auto-top-up buys 1,000 credits
@@ -869,6 +873,8 @@ class Settings(BaseSettings):
     platform_key_upspring: str = ""   # Bearer upk_…; credits with month-end overage, priced at the public Starter rate
     platform_key_perplexity: str = ""    # Bearer; prepaid USD credits, no documented balance API
     platform_key_cloro: str = ""      # Bearer key (sk_live_…); Hobby metered rate $0.0004/credit; settles from X-Credits-Charged
+    platform_key_vaquill: str = ""
+    platform_key_queryingai: str = ""  # Bearer, credits per task or successfully extracted URL
     platform_key_mapsdata: str = ""   # Bearer key (mdk_live_…); scrapes settle from the finished job's email_count
     platform_key_minimax: str = ""    # Bearer key for MiniMax voice, image and video generation
     platform_key_fishaudio: str = ""  # Bearer key for Fish Audio speech and private voices
@@ -1208,6 +1214,14 @@ class Settings(BaseSettings):
     archive_serve_endpoints: str = "*"
     # Stable team/endpoint cohorts; 0 disables serving, 100 includes every team.
     archive_serve_percent: int = 100
+    # Endpoints whose archived calls are each kept as one object in the archive's bucket
+    # (docs/context/architecture/archive.md, "Call objects"), not in the archive's tables. The same
+    # entries as above; empty, the default, is none. An endpoint that `archive_serve_endpoints` names
+    # too stays in the tables, so with its "*" no endpoint is kept this way.
+    call_store_endpoints: str = ""
+    # What the frames of calls whose upload failed may take in the database (`callobjectpending`), over all
+    # processes. Past it a call is not kept, so that an outage of storage cannot fill the primary.
+    call_store_queue_max_bytes: int = Field(default=5 * 1024**3, gt=0)
     # What a metered REPEAT hit costs, as a percentage of the live price: a team's first call on a
     # question pays full price whether the vendor or the archive answered it; from its second call
     # on, a hit pays this share. 100 restores "a hit bills exactly like a live call".
@@ -1262,6 +1276,8 @@ class Settings(BaseSettings):
     old_calls_user: str = ""
     old_calls_password: str = ""
     old_calls_after_days: int = 0
+    # That table has `callrecord.request_text`, nullable, and the login may read it. Off, it is not named.
+    old_calls_request_text: bool = False
     # Where `treg-worker catalog stats` counts calls: this database, or the ClickHouse of
     # `old_calls_url`. `compare` keeps counting here and prints how the other differs.
     catalog_stats_source: Literal["postgres", "compare", "clickhouse"] = "postgres"
@@ -1277,6 +1293,8 @@ class Settings(BaseSettings):
                 raise ValueError("usage_rollup_source needs old_calls_url")
             if self.old_calls_after_days:
                 raise ValueError("old_calls_after_days needs old_calls_url")
+            if self.old_calls_request_text:
+                raise ValueError("old_calls_request_text needs old_calls_url")
             return self
         try:
             url = urlsplit(self.old_calls_url)
@@ -2036,6 +2054,10 @@ class Settings(BaseSettings):
         return frozenset(p.strip().lower() for p in self.oauth_billed_providers.split(",") if p.strip())
 
     @property
+    def otp_retry_first_domains_set(self) -> frozenset[str]:
+        return frozenset(d.strip().lower() for d in self.otp_retry_first_domains.split(",") if d.strip())
+
+    @property
     def end_user_paused_set(self) -> frozenset[str]:
         return frozenset(p.strip().lower() for p in self.end_user_paused_providers.split(",") if p.strip())
 
@@ -2089,6 +2111,9 @@ class Settings(BaseSettings):
     # key is read only with a From; empty = `resend_api_key`, which must be allowed that domain.
     otp_retry_from: str = ""
     otp_retry_resend_api_key: str = ""
+    # Comma-separated recipient domains, matched exactly, whose first code also goes from
+    # `otp_retry_from`. Empty = only a retry does.
+    otp_retry_first_domains: str = ""
     # The owner email of `treg-worker billing autotopup-blocked` (application/autotopup_notice.py):
     # its own From, Reply-To and Resend key. An empty From sends no such email. Resend refuses a key
     # for a domain it is not allowed to send from, so a From outside treg.to needs its own key; the

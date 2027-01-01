@@ -99,18 +99,23 @@ async def test_unmetered_response_cannot_spoof_result_state(clients, monkeypatch
     assert RESULT not in response.headers and ROUTED not in response.headers
 
 
-async def test_error_replay_keeps_the_treg_error_marker(clients):
-    body = b'{"detail":"stored error"}'
-    row_id = await _seed_answer(clients, "error-replay", body=body)
+@pytest.mark.parametrize(("target", "status", "body", "treg_error"), [
+    (EP, 410, b'{"detail":{"error":"idempotency_outcome_unknown"}}', True),
+    (COMMENTS_ROUTE, 409, b'{"detail":"stored error"}', True),
+    (EP, 409, b'{"error":"provider_conflict"}', False),
+])
+async def test_error_replay_keeps_the_treg_error_marker(clients, target, status, body, treg_error):
+    key = f"error-replay-{target}-{status}"
+    row_id = await _seed_answer(clients, key, body=body)
     async with session_maker() as db:
         row = await db.get(IdempotentCall, row_id)
-        row.response_status = 409
+        row.response_status = status
         await db.commit()
 
-    response = await clients.get(f"/call/{EP}", headers={"Idempotency-Key": "error-replay"})
-    assert response.status_code == 409 and response.content == body
+    response = await clients.get(f"/call/{target}", headers={"Idempotency-Key": key})
+    assert response.status_code == status and response.content == body
     assert response.headers["X-Treg-Idempotent-Replay"] == "true"
-    assert response.headers["X-Treg-Error"] == "1"
+    assert (response.headers.get("X-Treg-Error") == "1") is treg_error
     assert RESULT not in response.headers and ROUTED not in response.headers
 
 

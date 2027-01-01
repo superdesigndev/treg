@@ -33,6 +33,17 @@ RULES: dict[str, tuple[str, ...]] = {
     "influencersclub": ("credits_left", "trial_searches_left"),
     "jobspipe": ("balance", "metadata.credits_remaining", "metadata.credits_allowance"),
     "quickenrich": ("meta.remaining_credits",),
+    "queryingai": (
+        "task.priority", "task.createdAt", "task.latencyMs", "requestId", "results.[].id", "statuses.[].id",
+        "response.conversation", "response.citationPills.[].citationPillId",
+        "response.aioverview.citationPills.[].citationPillId", "response.sources.[].thumbnail",
+        "response.serp", "response.results.[].text", "response.results.[].snippet",
+        "response.organicResults.[].redirectLink", "response.relatedSearches.[].link", "response.videos.[].link",
+        "response.newsResults.[].link", "response.newsResults.[].snippet", "response.newsResults.[].thumbnail",
+        "response.newsResults.[].redirectLink", "response.places.[].mapsUrl", "response.places.[].placeId",
+        "response.places.[].phoneNumber", "response.places.[].location",
+    ),
+    "queryingai.ai-search.chatgpt.scrape": ("response.sources.[].url",),
     "scrapecreators": ("credits_remaining",),
     "scrubby": ("remaining_credits",),
     "sumble": ("credits_remaining",),
@@ -107,6 +118,8 @@ PLACEHOLDERS: dict[str, dict[str, object]] = {
     "orbisearch.account.usage": {**_auto("credits"), "user_id": "user_example"},
     "predictleads.account.subscription": _auto(
         "data.[].id", "data.[].attributes.monthly_credits_quota", "data.[].attributes.monthly_credits_used"),
+    "queryingai": {"task.id": "8f2c1e40-0000-0000-0000-000000000000"},
+    "queryingai.account.usage": _auto("*"),
     "scrapecreators.account.usage": {**_auto("creditCount"), "message": "You have 100 credits remaining."},
     "scrapecreators.v1-account-get-api-usage": {
         **_auto("[].id", "[].endpoint", "[].duration_ms", "[].duration_secs", "[].response_time",

@@ -373,6 +373,14 @@ async def _columns(db, table: str) -> str:
     return ", ".join(f'"{name}"' for name in names)
 
 
+async def has_column(db, table: str, column: str) -> bool:
+    """Whether a table of call records has it. One cut off from `callrecord` before a revision lacks
+    the columns added since."""
+    return bool((await db.execute(text(
+        "SELECT count(*) FROM pg_attribute WHERE attrelid = to_regclass(:name) AND attname = :column "
+        "AND NOT attisdropped"), {"name": table, "column": column})).scalar())
+
+
 async def _copy_ids(db, source: str, target: str, first: int, below: int, session_factory) -> int:
     """Copy the rows with `first <= id < below`, after creating the partitions their weeks need.
     The column list is read again for every batch, so a column added meanwhile is copied too."""

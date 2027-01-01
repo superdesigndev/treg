@@ -120,7 +120,7 @@ async def erase_org(org_id: int, *, include_sole_public: bool = False,
     that snapshot goes with the key and its object, if new, stays behind unreferenced.
 
     `progress`, when given, receives the running totals after every committed batch."""
-    if not await _opted_out(org_id, session_factory):
+    if not await opted_out(org_id, session_factory):
         raise NotOptedOut(f"org {org_id} is still in the archive; opt it out first")
     result: dict = {"org_id": org_id}
     if include_sole_public:
@@ -207,7 +207,7 @@ async def _erase_sole_public(org_id: int, session_factory,
     return keys, objects
 
 
-async def _opted_out(org_id: int, session_factory) -> bool:
+async def opted_out(org_id: int, session_factory) -> bool:
     """A team that is gone counts as out: nothing of its is being recorded."""
     async with session_factory() as db:
         await _bounded(db)
@@ -221,7 +221,7 @@ async def count_org(org_id: int, *, include_sole_public: bool = False,
 
     `bodies` counts the distinct content hashes under the team's keys: an upper bound on the
     objects the erasure deletes, since a body another key's snapshot shares stays."""
-    result: dict = {"org_id": org_id, "opted_out": await _opted_out(org_id, session_factory)}
+    result: dict = {"org_id": org_id, "opted_out": await opted_out(org_id, session_factory)}
     if include_sole_public:
         candidates = await _sole_public_candidates(org_id, session_factory)
         snapshots = 0

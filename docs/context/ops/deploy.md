@@ -196,6 +196,19 @@ pausing a random time between half and all of `TREG_MIGRATION_LOCK_RETRY_PAUSE_S
 transactions drain, and `env.py` commits each revision on its own (`transaction_per_migration`) so a
 retry resumes at the revision that timed out. Any other error fails the deploy at once.
 
+**An `ALTER` of the partitioned `callrecord`** locks the table and then every week, and `lock_timeout`
+limits each wait, not their sum: behind busy weeks it would hold up call records several times as long.
+Take two locks first, as `0179` does. The advisory lock of `call_record_partitions._attach` keeps a
+week from being made meanwhile, which would deadlock. `SHARE UPDATE EXCLUSIVE` on the table waits for
+the autovacuums, which give way, while records are written and read. The `ALTER` then waits for the
+open statements on the table, up to `lock_timeout`, and up to that again for each week that a session
+reads by its own name, as the drop of old weeks does. Records wait meanwhile.
+
+**A release that adds a column to `callrecord`** (`0179` adds `request_text`) comes after whatever copies
+that table elsewhere, such as the job behind [old calls](../architecture/old-calls.md): give the copy
+the column and make the job accept it first. A job that meets a column it does not know can stop, or
+leave it out unseen, and `TREG_CALLRECORD_RETENTION_DAYS` drops no week whose copy is not equal.
+
 **Dropping a constraint ahead of the deploy.** A revision that drops a constraint and reads
 `pg_constraint` first (0140) takes no lock when the constraint is already gone, so an operator may
 drop it at a quiet moment before the deploy. That avoids the release's `ALTER`, not the check below:
@@ -501,6 +514,9 @@ meaning is not obvious from the field:
   day while no sign-in used the last one. It is sent with `otp_retry_resend_api_key` (empty uses
   `resend_api_key`). When the provider refuses that send, the code goes from `email_from`; a later
   bounce is not retried. The code email carries no link or image, which could get it refused.
+- `otp_retry_first_domains` lists recipient domains whose first code already goes from
+  `otp_retry_from`, for mail hosts that refuse `email_from`. Subdomains are listed separately. Keep it
+  short: the second sender stays useful only while it carries little mail.
 - `TREG_PLATFORM_PROVIDERS` is the shared-serving allow-list; most providers also need a platform
   key, but a `platform_auth: anonymous` endpoint needs only the allow-list.
 - `TREG_PLATFORM_DAILY_CAP_USD` is the default per-UTC-day shared-provider limit for a team without
@@ -1129,6 +1145,14 @@ Unlike active commands, `treg-worker compare collect` remains a compatibility no
   If `usage rollup` stops, reports read the tail after its cursor live and slow down as it grows;
   deleting `callusagecursor` returns reports to the live aggregate, but suspend the schedule first,
   because the next run clears the old rollup and backfills again.
+- **`archive call-objects`** uploads and deletes the call objects still to do ([archive](../architecture/archive.md),
+  "Call objects"). Run it every few minutes with the settings of the bucket: until it has run, an erasure
+  has hidden a call but not deleted its object. `open` in its output is what is left, `parked` what needs a
+  person. It fails when a step failed, or when there is work and no bucket. Schedule it before
+  `TREG_CALL_STORE_ENDPOINTS` names an endpoint: calls whose upload failed wait in the database for it,
+  up to `TREG_CALL_STORE_QUEUE_MAX_BYTES` (5 GiB by default, at least 1); more than that is not kept.
+  Taking an endpoint out of that setting sends its next calls the old way; the calls already kept stay readable, so
+  the bucket, `TREG_OLD_CALLS_REQUEST_TEXT` and this command stay. A build from before call objects cannot read them.
 - **`tagspend rollup`** rolls closed UTC days of settled tag spend into `TagSpendDay`, which the
   monthly tag spend cap reads instead of the month's tag rows. Run it hourly. Its first run starts at
   the first day of the current month; `--max-days` caps one run. A run rolls nothing while a client

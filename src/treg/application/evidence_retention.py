@@ -14,13 +14,13 @@ from __future__ import annotations
 
 import logging
 from datetime import timedelta
-from urllib.parse import urlsplit
 
 from sqlalchemy import case, column, func, or_, select, table, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..domain.governance import call_removals
 from ..domain.governance.teams import CALL_RECORD_COPIES, call_record_copies
+from ..infra import team_guard
 from ..infra.db import only_one_run, session_maker
 from ..models import CallRecord
 from ..timeutil import utcnow_naive
@@ -28,7 +28,7 @@ from . import call_record_partitions
 
 ERROR_EVIDENCE_TTL_DAYS = 14
 ERROR_EVIDENCE_EXPIRED = "<expired>"
-ERROR_EVIDENCE_ERASED = "<erased>"
+ERROR_EVIDENCE_ERASED = call_removals.ERROR_EVIDENCE_ERASED
 
 
 def cutoff():
@@ -106,11 +106,6 @@ def _erased(column):
     return case((column.is_(None), None), else_=ERROR_EVIDENCE_ERASED)
 
 
-def _origin(url: str) -> str:
-    parts = urlsplit(url)
-    return f"{parts.scheme}://{parts.netloc}" if parts.netloc else ""
-
-
 # What an erasure rewrites, and what names the rows: enough to address a copy of `callrecord`.
 _ERASURE_COLUMNS = ("id", "org_id", "call_ref", "path", "params_hash", "error_request",
                     "error_response", "archive_key_hash", "archive_content_hash",
@@ -126,7 +121,8 @@ async def erase_for_calls(db: AsyncSession, org_id: int, *, evidence: list[str],
     Evidence the row holds becomes the erased sentinel; a column that never held any stays NULL,
     so a successful call does not start to look like a failure. The archive pointers go, so
     `/calls/{id}/result` answers expired. The stored upstream URL keeps only its origin and the
-    params hash goes, as on a call recorded with `forget_request`. The rest of the row is the
+    params hash goes, as on a call recorded with `forget_request`. The request of an unlinked or trimmed
+    call goes too, with every hash, so the row leads to no stored answer. The rest of the row is the
     audit trail and stays.
 
     A copy of `callrecord` (`governance.teams.call_record_copies`) gets the same statements in the same
@@ -135,23 +131,40 @@ async def erase_for_calls(db: AsyncSession, org_id: int, *, evidence: list[str],
     and trimmed calls from `callrecordremoval`, written here too."""
     if not (evidence or unlink or trim):
         return 0, 0, 0
+    # Every audit batch in flight ends first and its rows are erased below; a later one sees the removals.
+    await team_guard.exclusive(db, org_id, guard=team_guard.ERASURE_GUARD)
     await call_record_partitions.wait_for_copy_batches(db)
     counts = await _erase_in(db, CallRecord.__table__, org_id, evidence, unlink, trim)
     # Read after the statements above took their lock on `callrecord`: the tables cannot trade
     # names between them and the ones below.
     for name in await call_record_copies(db):
-        await _erase_in(db, table(name, *(column(c) for c in _ERASURE_COLUMNS)),
-                        org_id, evidence, unlink, trim)
+        names = [*_ERASURE_COLUMNS]
+        if await call_record_partitions.has_column(db, name, "request_text"):
+            names.append("request_text")
+        await _erase_in(db, table(name, *(column(c) for c in names)), org_id, evidence, unlink, trim)
     await call_removals.record_calls(db, org_id, unlinked=unlink, trimmed=trim)
     return counts
 
 
-def erase_from(call: CallRecord, *, trim: bool) -> None:
-    """What `_erase_in` does to an unlinked and, with `trim`, trimmed row, on a call read from a copy
-    outside this database that its removal may not have reached yet."""
-    call.archive_key_hash = call.archive_content_hash = call.served_content_hash = None
-    if trim:
-        call.path, call.params_hash = _origin(call.path or ""), None
+async def erase_late(db: AsyncSession, org_id: int, call_ref: str) -> None:
+    """Once more for a call that an erasure named, in case its row was written after (no commit). Only where
+    a row says that the call is kept as an object: the hashes of any other lead to what is still stored."""
+    # Before any row is locked, as every erasure does.
+    await team_guard.share(db, org_id, guard=team_guard.AUDIT_GUARD)
+    trimmed = (await call_removals.removed(db, [(org_id, call_ref)])).get((org_id, call_ref))
+    if trimmed is not None and await _kept_as_object(db, org_id, call_ref):
+        whole = [call_ref] if trimmed else []
+        await erase_for_calls(db, org_id, evidence=whole, unlink=[call_ref], trim=whole)
+
+
+async def _kept_as_object(db: AsyncSession, org_id: int, call_ref: str) -> bool:
+    for name in ("callrecord", *await call_record_copies(db)):
+        c = table(name, column("org_id"), column("call_ref"), column("request_text")).c
+        if (name == "callrecord" or await call_record_partitions.has_column(db, name, "request_text")) and (
+                await db.execute(select(c.call_ref).where(
+                    c.org_id == org_id, c.call_ref == call_ref, c.request_text.is_not(None)).limit(1))).first():
+            return True
+    return False
 
 
 async def _erase_in(db: AsyncSession, calls, org_id: int, evidence: list[str],
@@ -179,11 +192,18 @@ async def _erase_in(db: AsyncSession, calls, org_id: int, evidence: list[str],
     if trim:
         rows = (await db.execute(select(c.id, c.path, c.params_hash).where(*mine(trim)))).all()
         for row_id, path, params_hash in rows:
-            cut = _origin(path or "")
+            cut = call_removals.origin(path or "")
             if cut == (path or "") and params_hash is None:
                 continue
             await db.execute(update(calls).where(c.id == row_id, c.org_id == org_id)
                              .values(path=cut, params_hash=None)
                              .execution_options(synchronize_session=False))
             trimmed += 1
+    if (unlink or trim) and "request_text" in c:
+        await db.execute(
+            update(calls)
+            .where(*mine([*{*unlink, *trim}]), c.request_text.is_not(None))
+            .values(request_text=None, archive_key_hash=None, archive_content_hash=None,
+                    served_content_hash=None)
+            .execution_options(synchronize_session=False))
     return scrubbed, unlinked, trimmed

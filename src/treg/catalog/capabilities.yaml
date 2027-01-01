@@ -178,6 +178,7 @@ platforms:
   research: {label: "Academic literature", category: "Research & public data", summary: "Search scholarly papers and preprints across academic sources."}
   procurement: {label: "Public tenders & contracts", category: "Research & public data", summary: "Government tenders and contract awards from official procurement portals."}
   trademarks: {label: "Trademarks", category: "Research & public data", summary: "Official trademark records: status, owners, dates and classes."}
+  law: {label: "US law", category: "Research & public data", summary: "Statutes, regulations, court opinions and bills: search them, resolve a citation and read the text."}
   health: {label: "Health & biomedical", category: "Research & public data", summary: "Clinical studies, medicine labels and public health statistics."}
   economics: {label: "Economic indicators", category: "Research & public data", summary: "Official labor and development statistics."}
 
@@ -335,6 +336,8 @@ capabilities:
   companies.similar: "Find companies similar to a seed company or domain"
   companies.search.count: "Count the companies a search would return, before paying for rows"
   companies.tech_stack: "Get the technologies a company uses"
+  companies.tech_stack.users: "Find companies that use a given technology"
+  companies.technologies.list: "Browse the catalog of tracked technologies"
   companies.tech_stack.taxonomy: "Look up exact technology names in a provider's tech-detection taxonomy"
   companies.products: "List the products and services a company sells"
   companies.funding.feed: "Browse the latest funding rounds across all companies"
@@ -944,6 +947,8 @@ capabilities:
   zhihu.video.feed: "List the recommended video feed"
 
   # --- Meta -------------------------------------------------------------------------------------
+  account.coverage.countries: "List the countries a provider can run a request from"
+  account.coverage.regions: "List the sub-national regions a provider can target"
   account.usage: "Check your usage, quota & balance"
   account.jobs.get: "Get one background job's details"
 
@@ -955,6 +960,7 @@ capabilities:
   ai-search.chatgpt.scrape: "Scrape a live ChatGPT answer page for a keyword"
   ai-search.claude.answer: "Get a Claude answer"
   ai-search.doubao.answer: "Get a Doubao answer"
+  ai-search.copilot.scrape: "Scrape a live Microsoft Copilot answer page for a keyword"
   ai-search.gemini.answer: "Get a Gemini answer"
   ai-search.gemini.scrape: "Scrape a live Gemini answer page for a keyword"
   ai-search.keywords.volume: "Get AI-tool search volume for keywords"
@@ -986,6 +992,7 @@ capabilities:
   bing.keywords.performance: "Get keyword ad performance stats"
   bing.keywords.volume: "Get keyword search volume & CPC"
   bing.keywords.volume_history: "Get historical keyword search volume"
+  bing.serp.ai_mode: "Get Bing AI Mode results for a keyword"
   bing.serp.images: "Get image search results for a keyword"
   bing.serp.news: "Get news results for a keyword"
   bing.serp.organic: "Get organic search results for a keyword"
@@ -1424,6 +1431,10 @@ capability_titles:
 
 # Whether a capability's tools find or describe a specific person's contact or work identity.
 capability_people_data:
+  google.serp.maps: true
+  ai-search.chatgpt.scrape: false
+  ai-search.perplexity.answer: false
+  ai-search.gemini.scrape: false
   people.enrich: true
   people.search: true
   people.email.find: true
@@ -1461,6 +1472,8 @@ capability_people_data:
   companies.jobs.search: false
   companies.email_pattern: false
   companies.tech_stack: false
+  companies.technologies.list: false
+  companies.tech_stack.users: false
   linkedin.search.ads: false
   linkedin.company.posts: false
   web.extract: false

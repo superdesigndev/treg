@@ -11,6 +11,9 @@ BASE="{BASE}"
 # agent, header-authed — no browser. The key bakes in the team, so nothing else is needed. Without a
 # token, it installs the CLI + skill and prints the sign-in step (the original behavior, unchanged).
 #
+# `--code <code>` does the same with a one-time setup code. Only the binary CLI takes one, so that is
+# installed whatever its share; if it cannot be, the Python CLI is, and prints the sign-in step.
+#
 # Only the treg skill installs by default. The registry's other skills are opt-in, named with
 #   curl -fsSL {BASE}/install.sh | sh -s -- --skills lead-signals,recruit      (or: --skills all)
 #
@@ -19,6 +22,7 @@ BASE="{BASE}"
 #   curl -fsSL {BASE}/install.sh | sh -s -- --ref <code>                     (or: TREG_REF=<code> … | sh)
 #     leaves an affiliate partner's code in ~/.treg/ref for the binary CLI's next team
 TOKEN="${TREG_TOKEN:-}"
+CODE=""
 SKILLS=""
 REF="${TREG_REF:-}"
 # The code when fetched as {BASE}/i/<code>; empty on the plain URL.
@@ -27,6 +31,8 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --token) TOKEN="${2:-}"; [ $# -gt 1 ] && shift; shift ;;
     --token=*) TOKEN="${1#--token=}"; shift ;;
+    --code) CODE="${2:-}"; [ $# -gt 1 ] && shift; shift ;;
+    --code=*) CODE="${1#--code=}"; shift ;;
     --skills) SKILLS="${2:-}"; [ $# -gt 1 ] && shift; shift ;;
     --skills=*) SKILLS="${1#--skills=}"; shift ;;
     --ref) REF="${2:-}"; [ $# -gt 1 ] && shift; shift ;;
@@ -126,6 +132,7 @@ install_binary() {  # install_binary [note]: the binary CLI's installer on its s
   [ -z "$note" ] || printf '\n%s\n\n' "$note"
   leave_ad_link
   set -- --channel "$CHANNEL"
+  if [ -n "$CODE" ]; then set -- "$@" --code "$CODE"; fi
   if [ -n "$TOKEN" ]; then set -- "$@" --token "$TOKEN"; fi
   if [ -n "$SKILLS" ]; then set -- "$@" --skills "$SKILLS"; fi
   if [ -n "$REF" ]; then set -- "$@" --ref "$REF"; fi
@@ -153,6 +160,7 @@ case "$PRIOR_VERSION" in
     grep -qE '"channel": *"beta"' "$(config_file)" 2>/dev/null && CHANNEL=beta ;;
   *) SHARE=0 ;;
 esac
+[ -z "$CODE" ] || SHARE=100
 if [ "$SHARE" -gt 0 ] 2>/dev/null; then
   if [ -n "$INSTALL_ID" ]; then
     slot=$(printf '%s' "$INSTALL_ID" | cksum | cut -d' ' -f1)

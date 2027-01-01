@@ -1414,6 +1414,17 @@
               }
             ],
             "title": "Primary Dim"
+          },
+          "public_skills": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Public Skills"
           }
         },
         "title": "OrgSettingsIn",
@@ -1816,6 +1827,20 @@
         "title": "ReviewIn",
         "type": "object"
       },
+      "ReviewOffersIn": {
+        "additionalProperties": false,
+        "properties": {
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "enabled"
+        ],
+        "title": "ReviewOffersIn",
+        "type": "object"
+      },
       "RoleIn": {
         "properties": {
           "role": {
@@ -1981,6 +2006,43 @@
           }
         },
         "title": "SecretUpdate",
+        "type": "object"
+      },
+      "SetupCodeExchangeIn": {
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "signed_in_as": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Signed In As"
+          }
+        },
+        "required": [
+          "code"
+        ],
+        "title": "SetupCodeExchangeIn",
+        "type": "object"
+      },
+      "SetupCodeIn": {
+        "properties": {
+          "org": {
+            "title": "Org",
+            "type": "string"
+          }
+        },
+        "required": [
+          "org"
+        ],
+        "title": "SetupCodeIn",
         "type": "object"
       },
       "SkillAnalyzeIn": {
@@ -2816,6 +2878,70 @@
           }
         },
         "summary": "Admin Archive Body"
+      }
+    },
+    "/admin/archive/call": {
+      "get": {
+        "description": "What one call kept as an object asked and got. `id` is the call's row, not its call ref.",
+        "operationId": "admin_archive_call_admin_archive_call_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "title": "Org Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-treg-token",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "X-Treg-Token",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Admin Archive Call Admin Archive Call Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Admin Archive Call"
       }
     },
     "/admin/archive/keys": {
@@ -5843,6 +5969,100 @@
           }
         },
         "summary": "Auth Revoke Tokens"
+      }
+    },
+    "/auth/setup-code": {
+      "post": {
+        "description": "Mint a one-time code for the setup text a signed-in person pastes to their agent. Only a\nbrowser session can: a key cannot mint its own successor.",
+        "operationId": "auth_setup_code_auth_setup_code_post",
+        "parameters": [
+          {
+            "in": "cookie",
+            "name": "treg_session",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Treg Session",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetupCodeIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Auth Setup Code Auth Setup Code Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Auth Setup Code"
+      }
+    },
+    "/auth/setup-code/exchange": {
+      "post": {
+        "description": "The CLI trades a setup code for the team's Default key, once. The code travels only in this\nbody, never in a URL. `signed_in_as` is the account the CLI already holds: a code for another\none is refused and stays usable. A lost answer needs a new code.",
+        "operationId": "auth_setup_code_exchange_auth_setup_code_exchange_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetupCodeExchangeIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Auth Setup Code Exchange Auth Setup Code Exchange Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Auth Setup Code Exchange"
       }
     },
     "/auth/social/check": {
@@ -10581,6 +10801,69 @@
           }
         },
         "summary": "Submit Mark"
+      }
+    },
+    "/me/review-offers": {
+      "put": {
+        "description": "Whether agents may offer to post a review on your behalf. Yours, in every team.",
+        "operationId": "set_review_offers_me_review_offers_put",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-treg-token",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "X-Treg-Token",
+              "type": "string"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "treg_session",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Treg Session",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReviewOffersIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Set Review Offers Me Review Offers Put",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Set Review Offers"
       }
     },
     "/media": {

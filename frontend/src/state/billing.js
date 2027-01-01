@@ -120,6 +120,12 @@ async setArchive(on){ this.archiveBusy=true; this.archiveErr='';
           {method:'PATCH', headers:{'content-type':'application/json'}, body:JSON.stringify({archive:!!on})});
       }catch(e){ this.archiveErr=this._errMsg(e, 'could not change that'); }
       finally{ this.archiveBusy=false; } },
+async setPublicSkills(on){ this.publicSkillsBusy=true; this.publicSkillsErr='';
+      try{
+        this.capCfg=await this.api(`/orgs/${this.activeOrgId}/settings`,
+          {method:'PATCH', headers:{'content-type':'application/json'}, body:JSON.stringify({public_skills:!!on})});
+      }catch(e){ this.publicSkillsErr=this._errMsg(e, 'could not change that'); }
+      finally{ this.publicSkillsBusy=false; } },
 async saveCap(){ this.capBusy=true; this.capErr='';
       try{
         const micro=Math.round(parseFloat(this.capUsd||'0')*1e6);

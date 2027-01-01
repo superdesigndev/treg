@@ -79,6 +79,11 @@ sources:
   - src/treg/alembic/versions/0171_org_first_free_call_at.py
   - src/treg/alembic/versions/0172_endpoint_refusals.py
   - src/treg/alembic/versions/0176_team_config_version.py
+  - src/treg/alembic/versions/0177_call_object_pending.py
+  - src/treg/alembic/versions/0178_review_offers_off.py
+  - src/treg/alembic/versions/0179_callrecord_request_text.py
+  - src/treg/alembic/versions/0180_call_object_cutoff.py
+  - tests/test_callrecord_request_text.py
   - src/treg/infra/team_config_version.py
   - src/treg/application/call_record_partitions.py
   - src/treg/domain/governance/call_removals.py
@@ -182,11 +187,14 @@ Single writers (AGENTS.md lists the money, audit and showcase ones):
 | `ArchiveKey`, `ArchiveSnapshot`, `ArchiveKeyOrg`, `ArchiveEndpointStat` | `archive.py`; deletes through `governance.teams` for erasure and row retention ([archive](archive.md)) |
 | `ArchiveRetentionCursor` | `application/archive_retention.py` (`treg-worker archive retain`) |
 | `ArchiveObjectPending` | `domain/governance/archive_objects.py`, for row retention (`treg-worker archive retain`) and every erasure of archive rows; the recorder locks the row of the hash it is about to name, and reopens it when a delete had started |
+| `CallObjectPending` | `domain/governance/call_object_jobs.py`, called by the worker (`application/call_object_worker.py`) and `cascade_delete_org`; rows outlive their team ([archive](archive.md), "Call objects") |
+| `CallObjectCutoff` | `domain/governance/call_object_cutoffs.py`, called by `cascade_delete_org`, `application/call_object_erasure.py` and the worker; rows outlive their team ([archive](archive.md), "Call objects") |
 | `CallRecordRemoval` | `domain/governance/call_removals.py`, called by `cascade_delete_org` and `evidence_retention.erase_for_calls`; rows outlive their team ("Removals of call records") |
 | `Media` | `application.media` ([media](media.md)) |
 | `Feedback` | `domain.feedback` inserts, `application.feedback` commits ([feedback](feedback.md)) |
 | `FeedbackHandling`, `FeedbackHandlingEvent` | the private admin service only |
 | `Referral`, `ReferralAffiliateEvent` | `domain/referrals.py`; its money goes through `ledger.grant` |
+| `User.review_offers_off_at` | `application/review_offers.py` ([feedback](feedback.md)) |
 | `LifecycleEmail`, `User.lifecycle_email_off_at` | `application/lifecycle_email.py` ([lifecycle email](lifecycle-email.md)) |
 
 Rollups and analytics tables are optional read models: they never determine a money transaction.
@@ -233,10 +241,10 @@ Rollups and analytics tables are optional read models: they never determine a mo
   `scan` holds the position and counts of an unfinished recount and `failures` its failed tries in a
   row; both go with the marker, so deleting one loses the correction and never leaves a half count.
 - **`Ephemeral`** is the DB home for state that must survive restarts and stay correct across
-  instances (OTPs, rate windows, CLI pairing); see [api](../interface/api.md), "CLI pairing".
+  instances (OTPs, rate windows, CLI pairing, setup codes); see [api](../interface/api.md), "CLI pairing".
   `rate_check` reads and rewrites a key's hit list without a lock unless called with `atomic=True`
   (agent payments), which locks the row through an upsert until the commit.
-  `_prune_handshakes` deletes at most 100 expired pairing rows per CLI start, so physical removal
+  `_prune_handshakes` deletes at most 100 expired pairing and setup-code rows per CLI start, so physical removal
   can lag while reads still enforce expiry.
 - **`AdConversion`**: unique `(org_id, action)` is the sole idempotency mechanism, not a
   check-then-insert; rows are written synchronously in the firing transaction, unlike audit.
@@ -526,6 +534,21 @@ statements ahead of the deploy, one table at a time; `upgrade()` reads `pg_class
 value. Downgrade resets what the revision added and keeps `idempotentcall`'s values, which were in
 place before it.
 
+## The request on a call's row
+
+`callrecord.request_text` is for a call whose record is one object in storage ([archive](archive.md),
+"Call objects"): the query and body it was made with, cut to a bound (`call_object_writer.request_text`).
+
+- **It also says where the call is kept.** NULL: in the archive's tables, or nowhere. Not NULL, also
+  `''`: in an object. So `''` and NULL must stay apart in every copy.
+- **It is what a customer asked, so no list, feed, page or export shows it.** The model defers it:
+  `select(CallRecord)` leaves it out and using it unread raises. A reader that needs it names it
+  (`undefer`, `load_only`, or the column itself) and answers for who sees it.
+- **An erasure sets it to NULL with the hashes** (`evidence_retention.erase_for_calls`), in every copy
+  of `callrecord` that has the column. `callrecord_legacy` and a detached week can lack it.
+- **A copy of `callrecord` outside this database must accept the column before a release adds it**
+  ([deploy](../ops/deploy.md)).
+
 ## Removals of call records
 
 A copy of `callrecord` kept outside this database cannot see what is deleted or erased here, so
@@ -546,7 +569,8 @@ For a reader of the table:
 - Match on `(org_id, call_ref)`; a team row covers every call of the team, with all its fields.
 - Keep applying every row, also to call records copied later: a queued audit row can commit after
   the erasure. A call can be listed more than once, and is trimmed if any of its rows says so.
-- A listed call loses `archive_key_hash`, `archive_content_hash` and `served_content_hash`; a trimmed
+- A listed call loses `request_text`, `archive_key_hash`, `archive_content_hash` and
+  `served_content_hash`; a trimmed
   one also loses `params_hash` and all of `path` but its origin.
 - A lower `id` can become visible after a higher one, and `created_at` is no commit order either: do
   not read by the highest `id` or time alone.
@@ -841,7 +865,9 @@ explicitly and the FK cascades as a backstop, so token revocation never 500s on 
   `trim_archived_answers` drops `response_body` from a live `done` 2xx row whose call's archive answer
   `archive.bytes_on_file` confirms and whose own sha256 matches; after hashing it holds those keys `FOR SHARE SKIP
   LOCKED` and re-checks the answer in its UPDATE, so row retention cannot remove it meanwhile. The UPDATE
-  also re-checks that the row is still a 2xx, so an erasure committed meanwhile keeps its 410. The row keeps `archive_key_hash` /
+  also re-checks that the row is still a 2xx, so an erasure committed meanwhile keeps its 410. A call kept
+  as one object (`request_text` is not NULL) keeps its retry answer until it expires, even when the
+  archive has the same bytes: they are another call's, whose erasure would not know of this one. The row keeps `archive_key_hash` /
   `archive_content_hash`; a replay reads the bytes with `archive.answer_bytes` (the newest version
   that kept them) after its session closes, hash-checked, and answers 410 `idempotency_response_lost` if they are gone, never a new run.
   The trim reads a page's bodies in groups of at most `_TRIM_READ_BYTES` (one answer alone when it is
@@ -975,6 +1001,7 @@ It is never for:
   is already in object storage, since team erasure finds that object only through its snapshot;
 - the pruner, which pairs its rows with object deletes.
 
+An audit batch that queues the delete of an erased call's object commits durably.
 `tests/test_loss_tolerant_commit.py` names the callers and the tables they may write, and runs a
 metered call to show reserve and settle stay synchronous.
 
@@ -1204,11 +1231,12 @@ For `unknown_argument`, `unknown_arguments` holds up to
 ten undeclared top-level names in sorted input order, each capped at 64 printable ASCII characters.
 It is null for other refusals or when no name survives filtering. Values and nested keys are omitted.
 
-`mcp_call_recovery_shown` records fresh treg 400 guidance on `call`. It names the `tool`, receipt's `call_ref` when available, catalog `endpoint_id`,
-`provider`, `capability` and `error_code` (`catalog_parameter_invalid` or `method_mismatch`).
+`mcp_call_recovery_shown` records fresh treg 400 and routed 422 guidance on `call`. It names the
+`tool`, receipt's `call_ref` when available, catalog `endpoint_id`, `provider`, `capability` and
+`error_code` (`catalog_parameter_invalid`, `method_mismatch` or a recognized routed `detail.error`).
 `rule` is a fixed classification of the refusal, with `other` for unrecognized rules.
 `slot_kind` is `url`, `body`, `headers`, `query_only` or `other`. `has_call_template` and `has_reason`
-indicate whether recovery supplied a template and prepended a specific parameter reason.
+indicate whether recovery supplied a template and explained the refusal.
 The event omits parameter names and values, error text, templates and bodies.
 
 Sponsored calls report `funding=sponsored` on `tool_called`,

@@ -1,0 +1,49 @@
+{
+  "success": true,
+  "task": {
+    "id": "8f2c1e40-0000-0000-0000-000000000000",
+    "taskType": "BING_AIMODE",
+    "status": "COMPLETED"
+  },
+  "credits": {
+    "creditsToCharge": 1.25,
+    "creditsCharged": 1.25
+  },
+  "response": {
+    "ads": [],
+    "text": "A stock split is when a company increases the number of its shares while reducing the price per share, leaving the total value of your investment unchanged. It’s essentially a re‑packaging of ownership that makes shares more affordable without altering the company’s underlying fundamentals. [1][2]\n\nWhat a Stock Split Is\n\nA stock split occurs when a company divides its existing shares into more shares, lowering the price per share but keeping the overall market value the same. For example, in a 2… [2117 chars total]",
+    "places": [],
+    "videos": [],
+    "sources": [
+      {
+        "url": "https://www.usbank.com/investing/financial-perspectives/investing-insights/what-is-a-stock-split.html",
+        "label": "What is a stock split and how does it work? - U.S. Bank",
+        "position": 1
+      },
+      {
+        "url": "https://www.fool.com/terms/s/stock-split/",
+        "label": "What Are Stock Splits? - The Motley Fool",
+        "position": 2
+      },
+      "… 1 more item(s) truncated"
+    ],
+    "markdown": "**A stock split is when a company increases the number of its shares while reducing the price per share, leaving the total value of your investment unchanged.** It’s essentially a re‑packaging of ownership that makes shares more affordable without altering the company’s underlying fundamentals. [1][2]\n\n### What a Stock Split Is\n\nA **stock split** occurs when a company divides its existing shares into more shares, lowering the price per share but keeping the overall market value the same. For exa… [2177 chars total]",
+    "durationMs": 7449,
+    "citationPills": [
+      {
+        "url": "https://www.usbank.com/investing/financial-perspectives/investing-insights/what-is-a-stock-split.html",
+        "label": "What is a stock split and how does it work? - U.S. Bank",
+        "domain": "usbank.com",
+        "position": 1
+      },
+      {
+        "url": "https://www.fool.com/terms/s/stock-split/",
+        "label": "What Are Stock Splits? - The Motley Fool",
+        "domain": "fool.com",
+        "position": 2
+      },
+      "… 6 more item(s) truncated"
+    ],
+    "sponsoredProducts": []
+  }
+}

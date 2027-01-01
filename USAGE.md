@@ -53,6 +53,7 @@ present a per-org token directly.
 | `treg login` | `--email EMAIL` | email one-time-code sign-in (register-or-login); prompts for the code. A server that requires a browser check finishes the sign-in in the browser instead |
 | `treg login` | `--github` · `--source NAME` | binary CLI only. GitHub sign-in from the terminal: type the printed code at github.com/login/device, no treg page. `--source` names the tool that started it, and gives someone without a team a first one, named after their email (or "My team" when the registry refuses that name), whose key the saved token becomes |
 | `treg login` | `--token TOKEN` | agents/CI: use a per-org token directly |
+| `treg login` | `--code CODE` · `--replace` | binary CLI only. Sign in with a one-time setup code from the dashboard. It refuses a code for an account other than the one signed in here unless `--replace` is given. Also taken by `install.sh --code CODE` and, on Windows, `TREG_SETUP_CODE` |
 | `treg login` | `--ref CODE` | binary CLI only. An affiliate partner's code: kept for the first team you create, and spent once you are in a team. Also read from `TREG_REF`, or left by `install.sh --ref CODE` |
 | `treg logout` | — | clear your stored credentials |
 | `treg onboard` | `--path catalog\|setup\|access\|demo` · `--source local\|global\|both` · `--yes` · `--reset` | guided first-run: **catalog** (find a tool and call it with no key), **setup** (share this project's or your global agent skills and keys), **access** (pull your team's shared skills, then a test call) or **demo**; asked when `--path` is omitted. Offered `[Y/n]` after your first login; `--reset` removes demo teams and example teammates |
@@ -154,7 +155,7 @@ treg tool add google-ads --base-url https://googleads.googleapis.com \
 | `treg call ENDPOINT_ID --await` | `--timeout N` (default 900) | a generation call (video/image): submit, poll the provider, print the final response |
 | `treg host FILE` | `--content-type T`, `--json` | host a reference image/audio/video at a public URL a vendor can fetch (30 MB, 7-day TTL, free); prints the URL for `image_urls` / `audio_urls` |
 | any command failing | `--json` | in text the error is on stderr; with `--json` it is one object on stdout, `{"detail": …}`, with a stable `detail.code` for an unknown id (`unknown_endpoint`) and for what the CLI itself refuses (`usage_error`, `unreachable`, `command_failed`). The exit status says whether it worked. `treg call` always prints the provider's answer on stdout |
-| `treg catalog request` | `"what's missing"` | searched, not there? file it — requests steer what gets added next |
+| `treg catalog request` | `"what's missing"` | searched, not there? file it (an agent asks its user first); requests steer what gets added next |
 | `treg resources list` | `--provider fishaudio --kind voice` | list Fish-account voices with BYOK, otherwise platform-created voices for the active team |
 
 ```bash
@@ -210,7 +211,7 @@ number) stays in treg's account, so calls on it keep using rung 4 after you conn
 ## Review a catalog call
 
 `treg review <call_id> <useful|partly|not_useful|not_sure> [--reason "text"] [--rows ROWS]`
-rates a catalog call after you have used the result. Invitations go to direct catalog calls served
+rates a catalog call after you have used the result. An agent sends one only when its user asks. Invitations go to direct catalog calls served
 on treg's own platform key and to routed calls; sampled calls print an invitation on stderr.
 Own-key catalog calls can still be reviewed uninvited. When the result was partly or not useful,
 `--rows 2/email:wrong,5:missing` names the 0-based rows you found wrong (binary CLI). `not_sure` is
@@ -223,7 +224,7 @@ If the call record is not written yet, retry shortly with the same call ID.
 ## Mark a result you checked
 
 `treg mark <call_id> [item...] --basis <bounced|cross_checked|user_said|impression>` records what
-you found wrong, or confirmed right, in a call's result once you know. Each item is
+you found wrong, or confirmed right, in a call's result once you know. An agent marks only when its user asks. Each item is
 `[INDEX][/FIELD]:VERDICT` (INDEX the 0-based row, a bare verdict meaning the whole result) with a
 verdict of `correct`, `wrong`, `stale`, `wrong_entity`, `missing`, `irrelevant`, `duplicate` or
 `other`: `treg mark CALL_ID 2/email:wrong --basis bounced --checked 10`.

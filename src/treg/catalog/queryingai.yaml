@@ -1,0 +1,611 @@
+provider: queryingai
+source:
+  docs: https://docs.querying.ai
+  openapi: https://querying.ai/openapi.json
+  curated: '2027-01-01'
+limits: "Concurrency limit set by plan (50 Basic, 200 Pro, 500 Scale, 1,000 Max); POST /v1/search is rate-limited to 5 req/s on paid plans (1 req/s free). Failed tasks are free. A page that exceeds livecrawlTimeout keeps running and is charged."
+pricing_url: https://querying.ai/pricing
+defaults:
+  platform_query: declared
+  provenance: {source: observed, source_url: 'https://querying.ai/pricing', checked: '2027-01-01', confidence: verified}
+  expect: {path: response.task.status, op: equals, value: COMPLETED}
+  error: {when: {path: response.error, op: present}}
+endpoints:
+  # --- Account & pre-flight coverage ------------------------------------------------------------
+  - id: queryingai.account.usage
+    added: '2027-01-01'
+    verified: '2027-01-01'
+    example_response: examples/queryingai.account.usage.json
+    kind: account
+    domain: account
+    capability: account.usage
+    scope: own_account
+    method: GET
+    path: /v1/credits
+    name: "Check credit balance"
+    summary: "Return remaining credits, reserved holds, billing cycle allowance, plan name and top-up balance for the account"
+    test_request: {queryParams: {}}
+    price: {value: '0', currency: USD, unit: call}
+    settle: null
+    expect: null
+    error: null
+    docs_url: https://docs.querying.ai/api-reference/credits
+
+  - id: queryingai.account.coverage.countries
+    added: '2027-01-01'
+    verified: '2027-01-01'
+    example_response: examples/queryingai.account.coverage.countries.json
+    kind: utility
+    domain: account
+    capability: account.coverage.countries
+    scope: any_account
+    method: GET
+    path: /v1/countries
+    name: "List supported countries"
+    summary: "List ISO 3166-1 alpha-2 country codes supported for querying, optionally filtered to one engine"
+    input:
+      queryParams:
+        model: {type: string, required: false, note: "filter to one engine (e.g. chatgpt, perplexity, gemini, google, aioverview, aimode, copilot, meta_ai)", example: "chatgpt"}
+    test_request: {queryParams: {model: "chatgpt"}}
+    price: {value: '0', currency: USD, unit: call}
+    settle: null
+    expect: null
+    error: null
+    docs_url: https://docs.querying.ai/api-reference/countries
+
+  - id: queryingai.account.coverage.regions
+    added: '2027-01-01'
+    verified: '2027-01-01'
+    example_response: examples/queryingai.account.coverage.regions.json
+    kind: utility
+    domain: account
+    capability: account.coverage.regions
+    scope: any_account
+    method: GET
+    path: /v1/states
+    name: "List supported US states"
+    summary: "List state codes available for state-level geo-targeting on engines that support it"
+    input:
+      queryParams:
+        country: {type: string, required: true, minLength: 2, maxLength: 2, note: "ISO 3166-1 alpha-2 country code; US returns the 50 states plus DC, other countries return an empty array", example: "US"}
+    test_request: {queryParams: {country: "US"}}
+    price: {value: '0', currency: USD, unit: call}
+    settle: null
+    expect: null
+    error: null
+    docs_url: https://docs.querying.ai/api-reference/states
+
+  # --- Web search & page extraction -------------------------------------------------------------
+  - id: queryingai.web.search
+    added: '2027-01-01'
+    verified: '2027-01-01'
+    example_response: examples/queryingai.web.search.json
+    domain: search
+    capability: web.search
+    scope: any_account
+    body_allowlist: true
+    method: POST
+    path: /v1/search
+    name: "Search the web"
+    summary: "Search the open web across Bing, Brave and Google and return ranked URLs, snippets, scores and extracted page passages"
+    input:
+      bodyType: json
+      body:
+        query: {type: string, required: true, maxLength: 400, note: "search query; supports site:, -site: and after:YYYY-MM-DD operators", example: "how do heat pumps work"}
+        type: {type: string, required: false, enum: [standard, pro], default: standard, note: "standard (0.5 credits, ~2s) or pro (2 credits, deeper multi-source search)", example: "standard"}
+        source: {type: string, required: false, enum: [bing, google, naver], note: "restrict to one search engine; omit to blend Bing, Brave and Google", example: "google"}
+        numResults: {type: integer, required: false, min: 1, max: 20, default: 5, note: "number of results to return, default 5", example: 3}
+        contents: {type: object, required: false, note: "passage extraction options, e.g. {text: {maxCharacters: 2000}}"}
+        userLocation: {type: string, required: false, minLength: 2, maxLength: 2, note: "two-letter ISO country code for market localization", example: "US"}
+        includeDomains: {type: array, items: {type: string}, required: false, note: "limit results to these hostnames and subdomains"}
+        excludeDomains: {type: array, items: {type: string}, required: false, note: "exclude results from these hostnames"}
+    test_request:
+      body: {query: "how do heat pumps work", type: "standard", numResults: 3}
+    price:
+      value: '0.5'
+      currency: credit
+      per: 1
+      unit: call
+      note: "0.5 credits for type standard (default), 2 credits for type pro; exact charge is reported in credits.creditsCharged. Failed searches cost 0."
+    settle: {reported: {path: response.credits.creditsCharged, unit: credit}, worst_case: '2'}
+    bill: {miss: charged}
+    miss: {when: {any: [{path: response.response.results, op: absent}, {path: response.response.results, op: empty}]}}
+    docs_url: https://docs.querying.ai/api-reference/search
+
+  - id: queryingai.web.extract
+    added: '2027-01-01'
+    verified: '2027-01-01'
+    example_response: examples/queryingai.web.extract.json
+    domain: extract
+    capability: web.extract
+    scope: any_account
+    body_allowlist: true
+    people_data: true
+    method: POST
+    path: /v1/scrape
+    name: "Read web pages"
+    summary: "Extract clean text, Markdown, highlighted passages, links and metadata from up to 100 public web URLs in one synchronous call"
+    input:
+      bodyType: json
+      body:
+        urls: {type: array, items: {type: string}, required: true, note: "1 to 100 public http or https URLs (max 2,048 characters each)", example: ["https://example.com"]}
+        text: {type: boolean, required: false, note: "return plain text (default when text, markdown and highlights are all omitted); also accepts {maxCharacters: N}", example: true}
+        markdown: {type: boolean, required: false, note: "return the page as Markdown with links and images", example: true}
+        highlights: {type: object, required: false, note: "BM25 passage extraction: {query, maxCharacters}"}
+        extras: {type: object, required: false, note: "optional extra fields such as links and imageLinks"}
+        livecrawlTimeout: {type: integer, required: false, min: 1000, max: 90000, default: 10000, note: "maximum wait time in milliseconds (default 10000, max 90000)", example: 10000}
+        maxAgeHours: {type: integer, required: false, min: 0, max: 168, note: "maximum cache age in hours (0 forces a live read; cached up to 168 hours by default)"}
+        livecrawl: {type: string, required: false, enum: [always, fallback, preferred, auto], note: "always forces a live read (same as maxAgeHours: 0)"}
+        country: {type: string, required: false, minLength: 2, maxLength: 2, note: "two-letter ISO country code for region and language", example: "US"}
+        render: {type: boolean, required: false, note: "force headless browser rendering after JavaScript runs"}
+        screenshot: {type: boolean, required: false, note: "include a 1366x900 viewport screenshot"}
+        rawHtml: {type: boolean, required: false, note: "include raw HTML"}
+        contentHtml: {type: boolean, required: false, note: "include main content HTML"}
+        jsonLd: {type: boolean, required: false, note: "include schema.org JSON-LD blocks"}
+    test_request:
+      body: {urls: ["https://example.com"], markdown: true}
+    price:
+      value: '0.3'
+      currency: credit
+      per: 1
+      unit: page
+      note: "Each successful URL costs 0.3 credits. A CRAWL_LIVECRAWL_TIMEOUT page continues running and costs 0.3 credits even when omitted from results. Other failures are free."
+    reserve: {entities: {from: body.urls, max: 100}}
+    settle: {plugin: queryingai.extract_used}
+    bill: {miss: charged}
+    expect: null
+    miss: {plugin: queryingai.no_page}
+    docs_url: https://docs.querying.ai/api-reference/scrape
+
+  # --- AI answer engines ------------------------------------------------------------------------
+  - id: queryingai.ai-search.chatgpt.scrape
+    added: '2027-01-01'
+    verified: '2027-01-01'
+    example_response: examples/queryingai.ai-search.chatgpt.scrape.json
+    terminal_example_response: examples/queryingai.ai-search.chatgpt.scrape.json
+    domain: search
+    capability: ai-search.chatgpt.scrape
+    scope: any_account
+    method: POST
+    path: /v1/answers/chatgpt
+    name: "Ask ChatGPT"
+    summary: "Run a prompt through live ChatGPT with web search from a chosen country and return the answer text, Markdown, cited sources and search queries"
+    note: "After 110 seconds, a pending task returns 202. Poll queryingai.web.answer.status with task.id."
+    input:
+      bodyType: json
+      body:
+        prompt: {type: string, required: true, note: "question to ask ChatGPT", example: "what is a stock split"}
+        country: {type: string, required: false, minLength: 2, maxLength: 2, default: US, note: "ISO 3166-1 alpha-2 country code, default US", example: "US"}
+        state: {type: string, required: false, minLength: 2, maxLength: 2, note: "US state code for state-level targeting; adds 1 credit", example: "CA"}
+        location: {type: object, required: false, note: "{latitude, longitude} coordinate targeting; adds 1 credit"}
+        webSearch: {type: boolean, required: false, default: true, note: "keep ChatGPT web search enabled (default true)"}
+        locale: {type: string, required: false, note: "BCP-47 locale override such as en-GB or de-DE"}
+        followUps: {type: array, items: {type: object}, required: false, note: "Up to four follow-ups. Each object has prompt (text) or select (a form choice), one credit per answer."}
+        include: {type: object, required: false, note: "Boolean flags such as markdown and resolvedPlaces. HTML, raw output, public links and citation analysis require your own key."}
+    test_request:
+      body: {prompt: "what is a stock split", country: "US", include: {markdown: true}}
+    price:
+      value: '1'
+      currency: credit
+      per: 1
+      unit: call
+      note: "1 credit base. state or location adds 1; include.html on your own key adds 0.25; include.analysis or include.resolvedPlaces adds 1 each; each follow-up answer adds 1. Failed tasks cost 0."
+    body_allowlist: true
+    cache: forbidden
+    expect: &task_accepted {path: response.task.status, op: in, value: [QUEUED, PROCESSING, COMPLETED]}
+    settle: {usage: {path: response.credits.creditsCharged, unit: credit}, worst_case: '10'}
+    bill: {miss: metered}
+    async: &product_task
+      id_from: task.id
+      terminal_on_submission: true
+      poll:
+        endpoint: queryingai.web.answer.status
+        param: {in: pathParams, name: id}
+      status:
+        path: task.status
+        progress: [QUEUED, PROCESSING]
+        success: [COMPLETED]
+        failure: [FAILED]
+      result: {path: response}
+      interval: 5
+      max_age: 86400
+    platform_check: {plugin: queryingai.answer_options}
+    people_data: true
+    miss: {when: [{path: response.task.status, op: equals, value: COMPLETED}, {any: [{path: response.response.text, op: absent}, {path: response.response.text, op: empty}]}]}
+    docs_url: https://docs.querying.ai/api-reference/answers/chatgpt
+
+  - id: queryingai.ai-search.perplexity.answer
+    added: '2027-01-01'
+    verified: '2027-01-01'
+    example_response: examples/queryingai.ai-search.perplexity.answer.json
+    terminal_example_response: examples/queryingai.ai-search.perplexity.answer.json
+    domain: search
+    capability: ai-search.perplexity.answer
+    scope: any_account
+    method: POST
+    path: /v1/answers/perplexity
+    name: "Ask Perplexity"
+    summary: "Run a prompt through live Perplexity from a chosen country and return the answer text, Markdown and cited sources"
+    note: "Requires the Pro plan or higher (Basic returns 403 PLAN_UPGRADE_REQUIRED). After 110 seconds, a pending task returns 202. Poll queryingai.web.answer.status with task.id."
+    input:
+      bodyType: json
+      body:
+        prompt: {type: string, required: true, note: "question to ask Perplexity", example: "what is a stock split"}
+        country: {type: string, required: false, minLength: 2, maxLength: 2, default: US, note: "ISO 3166-1 alpha-2 country code, default US", example: "US"}
+        location: {type: object, required: false, note: "{latitude, longitude} coordinate targeting; adds 1 credit"}
+        include: {type: object, required: false, note: "Boolean flags such as markdown and resolvedPlaces. HTML, raw output, public links and citation analysis require your own key."}
+    test_request:
+      body: {prompt: "what is a stock split", country: "US", include: {markdown: true}}
+    price:
+      value: '1'
+      currency: credit
+      per: 1
+      unit: call
+      note: "1 credit base (Pro plan or higher required). location, include.analysis and include.resolvedPlaces add 1 credit each. Failed tasks cost 0."
+    body_allowlist: true
+    cache: forbidden
+    expect: *task_accepted
+    async: *product_task
+    settle: {usage: {path: response.credits.creditsCharged, unit: credit}, worst_case: '4.25'}
+    bill: {miss: metered}
+    platform_check: {plugin: queryingai.answer_options}
+    people_data: true
+    miss: {when: [{path: response.task.status, op: equals, value: COMPLETED}, {any: [{path: response.response.text, op: absent}, {path: response.response.text, op: empty}]}]}
+    docs_url: https://docs.querying.ai/api-reference/answers/perplexity
+
+  - id: queryingai.ai-search.gemini.scrape
+    added: '2027-01-01'
+    verified: '2027-01-01'
+    example_response: examples/queryingai.ai-search.gemini.scrape.json
+    terminal_example_response: examples/queryingai.ai-search.gemini.scrape.json
+    domain: search
+    capability: ai-search.gemini.scrape
+    scope: any_account
+    method: POST
+    path: /v1/answers/gemini
+    name: "Ask Google Gemini"
+    summary: "Run a prompt through live Google Gemini from a chosen country and return the answer text, Markdown and cited sources"
+    note: "After 110 seconds, a pending task returns 202. Poll queryingai.web.answer.status with task.id."
+    input:
+      bodyType: json
+      body:
+        prompt: {type: string, required: true, note: "question to ask Gemini", example: "what is a stock split"}
+        country: {type: string, required: false, minLength: 2, maxLength: 2, default: US, note: "ISO 3166-1 alpha-2 country code, default US", example: "US"}
+        state: {type: string, required: false, minLength: 2, maxLength: 2, note: "US state code for state-level targeting; adds 1 credit", example: "CA"}
+        location: {type: object, required: false, note: "{latitude, longitude} coordinate targeting; adds 1 credit"}
+        include: {type: object, required: false, note: "Boolean flags such as markdown and resolvedPlaces. HTML, raw output, public links and citation analysis require your own key."}
+    test_request:
+      body: {prompt: "what is a stock split", country: "US", include: {markdown: true}}
+    price:
+      value: '1.25'
+      currency: credit
+      per: 1
+      unit: call
+      note: "1.25 credits base. Markdown is free; state or location, include.analysis and include.resolvedPlaces add 1 credit each. Failed tasks cost 0."
+    body_allowlist: true
+    cache: forbidden
+    expect: *task_accepted
+    async: *product_task
+    settle: {usage: {path: response.credits.creditsCharged, unit: credit}, worst_case: '4.25'}
+    bill: {miss: metered}
+    platform_check: {plugin: queryingai.answer_options}
+    people_data: true
+    miss: {when: [{path: response.task.status, op: equals, value: COMPLETED}, {any: [{path: response.response.text, op: absent}, {path: response.response.text, op: empty}]}]}
+    docs_url: https://docs.querying.ai/api-reference/answers/gemini
+
+  - id: queryingai.google.serp.ai_overview
+    added: '2027-01-01'
+    verified: '2027-01-01'
+    example_response: examples/queryingai.google.serp.ai_overview.json
+    terminal_example_response: examples/queryingai.google.serp.ai_overview.json
+    domain: search
+    capability: google.serp.ai_overview
+    scope: any_account
+    method: POST
+    path: /v1/answers/google-ai-overviews
+    name: "Get Google AI Overview"
+    summary: "Search Google from a chosen country and return the AI Overview panel with its text, sources, citation chips and surrounding SERP results"
+    note: "When Google shows no AI Overview for the query, the task still completes with response.aioverview set to null and charges 1.25 credits."
+    input:
+      bodyType: json
+      body:
+        query: {type: string, required: true, note: "search query for Google AI Overviews", example: "what is a stock split"}
+        country: {type: string, required: false, minLength: 2, maxLength: 2, default: US, note: "ISO 3166-1 alpha-2 country code, default US", example: "US"}
+        hl: {type: string, required: false, note: "Google interface language override, e.g. en", example: "en"}
+        state: {type: string, required: false, minLength: 2, maxLength: 2, note: "US state code; adds 1 credit", example: "CA"}
+        location: {type: object, required: false, note: "{latitude, longitude} coordinate targeting; adds 1 credit"}
+        uule: {type: string, required: false, note: "Google UULE location string"}
+        gotoMode: {type: string, required: false, enum: [live, none], default: live, note: "live (default, resolves /goto links immediately) or none (leaves redirectLink unresolved); both cost 1.25 credits"}
+        include: {type: object, required: false, note: "Boolean flags such as markdown and resolvedPlaces. HTML, raw output, public links and citation analysis require your own key."}
+    test_request:
+      body: {query: "what is a stock split", country: "US", include: {markdown: true}}
+    price:
+      value: '1.25'
+      currency: credit
+      per: 1
+      unit: call
+      note: "1.25 credits base (including when Google shows no AI Overview). Markdown is free; state or location, include.analysis and include.resolvedPlaces add 1 credit each. Failed tasks cost 0."
+    body_allowlist: true
+    cache: forbidden
+    expect: *task_accepted
+    async: *product_task
+    settle: {usage: {path: response.credits.creditsCharged, unit: credit}, worst_case: '4.25'}
+    bill: {miss: metered}
+    platform_check: {plugin: queryingai.answer_options}
+    people_data: true
+    miss: {when: [{path: response.task.status, op: equals, value: COMPLETED}, {any: [{path: response.response.aioverview, op: absent}, {path: response.response.aioverview.text, op: absent}, {path: response.response.aioverview.text, op: empty}]}]}
+    docs_url: https://docs.querying.ai/api-reference/answers/google-ai-overviews
+
+  - id: queryingai.google.serp.ai_mode
+    added: '2027-01-01'
+    verified: '2027-01-01'
+    example_response: examples/queryingai.google.serp.ai_mode.json
+    terminal_example_response: examples/queryingai.google.serp.ai_mode.json
+    domain: search
+    capability: google.serp.ai_mode
+    scope: any_account
+    method: POST
+    path: /v1/answers/google-ai-mode
+    name: "Ask Google AI Mode"
+    summary: "Run a query through Google AI Mode from a chosen country and return the generated answer, cited sources, citation chips, products and places"
+    note: "After 110 seconds, a pending task returns 202. Poll queryingai.web.answer.status with task.id."
+    input:
+      bodyType: json
+      body:
+        query: {type: string, required: true, note: "question or search query for Google AI Mode", example: "what is a stock split"}
+        country: {type: string, required: false, minLength: 2, maxLength: 2, default: US, note: "ISO 3166-1 alpha-2 country code, default US", example: "US"}
+        hl: {type: string, required: false, note: "Google interface language override, e.g. en", example: "en"}
+        state: {type: string, required: false, minLength: 2, maxLength: 2, note: "US state code; adds 1 credit", example: "CA"}
+        location: {type: object, required: false, note: "{latitude, longitude} coordinate targeting; adds 1 credit"}
+        uule: {type: string, required: false, note: "Google UULE location string"}
+        gotoMode: {type: string, required: false, enum: [live, none], default: live, note: "live (default, resolves /goto links immediately) or none; both cost 1.25 credits"}
+        include: {type: object, required: false, note: "Boolean flags such as markdown and resolvedPlaces. HTML, raw output, public links and citation analysis require your own key."}
+    test_request:
+      body: {query: "what is a stock split", country: "US", include: {markdown: true}}
+    price:
+      value: '1.25'
+      currency: credit
+      per: 1
+      unit: call
+      note: "1.25 credits base. Markdown is free; state or location, include.analysis and include.resolvedPlaces add 1 credit each. Failed tasks cost 0."
+    body_allowlist: true
+    cache: forbidden
+    expect: *task_accepted
+    async: *product_task
+    settle: {usage: {path: response.credits.creditsCharged, unit: credit}, worst_case: '4.25'}
+    bill: {miss: metered}
+    platform_check: {plugin: queryingai.answer_options}
+    people_data: true
+    miss: {when: [{path: response.task.status, op: equals, value: COMPLETED}, {any: [{path: response.response.text, op: absent}, {path: response.response.text, op: empty}]}]}
+    docs_url: https://docs.querying.ai/api-reference/answers/google-ai-mode
+
+  - id: queryingai.ai-search.copilot.scrape
+    added: '2027-01-01'
+    verified: '2027-01-01'
+    example_response: examples/queryingai.ai-search.copilot.scrape.json
+    terminal_example_response: examples/queryingai.ai-search.copilot.scrape.json
+    domain: search
+    capability: ai-search.copilot.scrape
+    scope: any_account
+    method: POST
+    path: /v1/answers/bing-copilot
+    name: "Ask Microsoft Copilot"
+    summary: "Run a prompt through live Microsoft Copilot from a chosen country and return the answer text, Markdown and cited sources"
+    note: "Requires the Pro plan or higher (Basic returns 403 PLAN_UPGRADE_REQUIRED). After 110 seconds, a pending task returns 202. Poll queryingai.web.answer.status with task.id."
+    input:
+      bodyType: json
+      body:
+        prompt: {type: string, required: true, note: "question to ask Microsoft Copilot", example: "what is a stock split"}
+        country: {type: string, required: false, minLength: 2, maxLength: 2, default: US, note: "ISO 3166-1 alpha-2 country code, default US", example: "US"}
+        location: {type: object, required: false, note: "{latitude, longitude} coordinate targeting; adds 1 credit"}
+        include: {type: object, required: false, note: "Boolean flags such as markdown and resolvedPlaces. HTML, raw output, public links and citation analysis require your own key."}
+    test_request:
+      body: {prompt: "what is a stock split", country: "US", include: {markdown: true}}
+    price:
+      value: '1'
+      currency: credit
+      per: 1
+      unit: call
+      note: "1 credit base (Pro plan or higher required). location and include.resolvedPlaces each add 1 credit. Failed tasks cost 0."
+    body_allowlist: true
+    cache: forbidden
+    expect: *task_accepted
+    async: *product_task
+    settle: {usage: {path: response.credits.creditsCharged, unit: credit}, worst_case: '3.25'}
+    bill: {miss: metered}
+    platform_check: {plugin: queryingai.answer_options}
+    people_data: true
+    miss: {when: [{path: response.task.status, op: equals, value: COMPLETED}, {any: [{path: response.response.text, op: absent}, {path: response.response.text, op: empty}]}]}
+    docs_url: https://docs.querying.ai/api-reference/answers/bing-copilot
+
+  - id: queryingai.bing.serp.ai_mode
+    added: '2027-01-01'
+    verified: '2027-01-01'
+    example_response: examples/queryingai.bing.serp.ai_mode.json
+    terminal_example_response: examples/queryingai.bing.serp.ai_mode.json
+    domain: search
+    capability: bing.serp.ai_mode
+    scope: any_account
+    method: POST
+    path: /v1/answers/bing-ai-mode
+    name: "Ask Bing AI Mode"
+    summary: "Run a query through live Bing AI Mode from a chosen country and return the generated answer, Markdown and cited sources"
+    note: "After 110 seconds, a pending task returns 202. Poll queryingai.web.answer.status with task.id."
+    input:
+      bodyType: json
+      body:
+        query: {type: string, required: true, note: "question or search query for Bing AI Mode", example: "what is a stock split"}
+        country: {type: string, required: false, minLength: 2, maxLength: 2, default: US, note: "ISO 3166-1 alpha-2 country code, default US", example: "US"}
+        state: {type: string, required: false, minLength: 2, maxLength: 2, note: "US state code for state-level targeting; adds 1 credit", example: "CA"}
+        include: {type: object, required: false, note: "Boolean flags such as markdown and resolvedPlaces. HTML, raw output, public links and citation analysis require your own key."}
+    test_request:
+      body: {query: "what is a stock split", country: "US", include: {markdown: true}}
+    price:
+      value: '1.25'
+      currency: credit
+      per: 1
+      unit: call
+      note: "1.25 credits base. Markdown is free; state and include.resolvedPlaces each add 1 credit. Failed tasks cost 0."
+    body_allowlist: true
+    cache: forbidden
+    expect: *task_accepted
+    async: *product_task
+    settle: {usage: {path: response.credits.creditsCharged, unit: credit}, worst_case: '3.25'}
+    bill: {miss: metered}
+    platform_check: {plugin: queryingai.answer_options}
+    people_data: true
+    miss: {when: [{path: response.task.status, op: equals, value: COMPLETED}, {any: [{path: response.response.text, op: absent}, {path: response.response.text, op: empty}]}]}
+    docs_url: https://docs.querying.ai/api-reference/answers/bing-ai-mode
+
+  # --- Google SERP ------------------------------------------------------------------------------
+  - id: queryingai.google.serp.organic
+    added: '2027-01-01'
+    verified: '2027-01-01'
+    example_response: examples/queryingai.google.serp.organic.json
+    terminal_example_response: examples/queryingai.google.serp.organic.json
+    domain: search
+    capability: google.serp.organic
+    scope: any_account
+    method: POST
+    path: /v1/serp/google/search
+    name: "Search Google organic SERP"
+    summary: "Return parsed Google Search results for a keyword from a chosen country: organic links, People Also Ask, related searches, ads and knowledge panel"
+    note: "Synchronous calls default to gotoMode: live (0.4 credits per page, resolving /goto links immediately); pass gotoMode: none for 0.2 credits per page with unresolved redirectLink values."
+    input:
+      bodyType: json
+      body:
+        query: {type: string, required: true, note: "search keyword", example: "what is a stock split"}
+        country: {type: string, required: false, minLength: 2, maxLength: 2, default: US, note: "ISO 3166-1 alpha-2 country code, default US", example: "US"}
+        hl: {type: string, required: false, note: "Google interface language override, e.g. en", example: "en"}
+        page: {type: integer, required: false, min: 1, max: 10, default: 1, note: "single results page to read (1-10, default 1)", example: 1}
+        pages: {type: integer, required: false, min: 1, max: 50, default: 1, note: "number of results pages to read (1-50, default 1); priced per page read", example: 1}
+        device: {type: string, required: false, enum: [desktop, mobile, android, ios, tablet, ipad], default: desktop, note: "device viewport, default desktop", example: "desktop"}
+        state: {type: string, required: false, minLength: 2, maxLength: 2, note: "US state code; adds 1 credit (2 credits with gotoMode: live)"}
+        location: {type: object, required: false, note: "{latitude, longitude} coordinate targeting; adds 1 credit (2 credits with gotoMode: live)"}
+        uule: {type: string, required: false, note: "Google UULE location string"}
+        gotoMode: {type: string, required: false, enum: [live, none], default: live, note: "live (default on sync route, 2x credits) or none (1x credits, 0.2/page)", example: "live"}
+        include: {type: object, required: false, note: "Use your own key for HTML and AI Overview options."}
+    test_request:
+      body: {query: "what is a stock split", country: "US", pages: 1}
+    price:
+      value: '0.4'
+      currency: credit
+      per: 1
+      unit: call
+      note: "0.4 credits per page with default gotoMode: live (0.2 credits per page with gotoMode: none). Pages past Google's last are not charged. Failed tasks cost 0."
+    body_allowlist: true
+    cache: forbidden
+    expect: *task_accepted
+    async: *product_task
+    settle: {usage: {path: response.credits.creditsCharged, unit: credit}, worst_case: '25'}
+    bill: {miss: metered}
+    platform_check: {plugin: queryingai.answer_options}
+    miss: {when: [{path: response.task.status, op: equals, value: COMPLETED}, {any: [{path: response.response.organicResults, op: absent}, {path: response.response.organicResults, op: empty}]}]}
+    docs_url: https://docs.querying.ai/api-reference/serp/google-search
+
+  - id: queryingai.google.serp.news
+    added: '2027-01-01'
+    verified: '2027-01-01'
+    example_response: examples/queryingai.google.serp.news.json
+    terminal_example_response: examples/queryingai.google.serp.news.json
+    domain: search
+    capability: google.serp.news
+    scope: any_account
+    method: POST
+    path: /v1/serp/google/news
+    name: "Search Google News"
+    summary: "Return parsed Google News articles for a keyword from a chosen country, with title, link, snippet, publisher, date and thumbnail"
+    input:
+      bodyType: json
+      body:
+        query: {type: string, required: true, note: "search keyword", example: "federal reserve interest rate"}
+        country: {type: string, required: false, minLength: 2, maxLength: 2, default: US, note: "ISO 3166-1 alpha-2 country code, default US", example: "US"}
+        pages: {type: integer, required: false, min: 1, max: 10, default: 1, note: "News pages to read (1-10, ~10 articles each); 1 credit per page read", example: 1}
+        device: {type: string, required: false, enum: [desktop, mobile, android], default: desktop, note: "device viewport, default desktop", example: "desktop"}
+        hl: {type: string, required: false, note: "Google interface language override, e.g. en", example: "en"}
+    test_request:
+      body: {query: "federal reserve interest rate", country: "US", pages: 1}
+    price:
+      value: '1'
+      currency: credit
+      per: 1
+      unit: call
+      note: "1 credit per News page read (1-10 pages, ~10 articles each); pages past Google's last are not charged. Failed tasks cost 0."
+    body_allowlist: true
+    cache: forbidden
+    expect: *task_accepted
+    async: *product_task
+    settle: {usage: {path: response.credits.creditsCharged, unit: credit}, worst_case: '10'}
+    bill: {miss: metered}
+    miss: {when: [{path: response.task.status, op: equals, value: COMPLETED}, {any: [{path: response.response.newsResults, op: absent}, {path: response.response.newsResults, op: empty}]}]}
+    docs_url: https://docs.querying.ai/api-reference/serp/google-news
+
+  - id: queryingai.google.serp.maps
+    added: '2027-01-01'
+    verified: '2027-01-01'
+    example_response: examples/queryingai.google.serp.maps.json
+    terminal_example_response: examples/queryingai.google.serp.maps.json
+    domain: search
+    capability: google.serp.maps
+    scope: any_account
+    method: POST
+    path: /v1/serp/google/places
+    name: "Search Google Maps and Places"
+    summary: "Search Google Maps and Places for a query and location and return business names, place IDs, addresses, coordinates, ratings, phone numbers and websites"
+    input:
+      bodyType: json
+      body:
+        query: {type: string, required: true, note: "business or place search query", example: "coffee shops"}
+        country: {type: string, required: false, minLength: 2, maxLength: 2, default: US, note: "ISO 3166-1 alpha-2 country code, default US", example: "US"}
+        city: {type: string, required: false, note: "city, state/region and country for Places search", example: "Seattle, Washington, United States"}
+        location: {type: object, required: false, note: "{latitude, longitude} center point for Google Maps search"}
+        zoom: {type: number, required: false, note: "Google Maps zoom level around location (e.g. 14)"}
+        uule: {type: string, required: false, note: "Google UULE location string"}
+        hl: {type: string, required: false, note: "Google interface language override, e.g. en", example: "en"}
+        limit: {type: integer, required: false, min: 1, max: 100, default: 20, note: "places to return (1-100, default 20); billed at 1 credit per 20-place page read", example: 20}
+        page: {type: integer, required: false, min: 1, max: 5, default: 1, note: "single 20-place page to read (1-5); costs 1 credit", example: 1}
+        device: {type: string, required: false, enum: [desktop, mobile, android], default: desktop, note: "device viewport, default desktop", example: "desktop"}
+    test_request:
+      body: {query: "coffee shops", country: "US", city: "Seattle, Washington, United States", limit: 20}
+    price:
+      value: '1'
+      currency: credit
+      per: 1
+      unit: call
+      note: "1 credit per 20-place page read (limit 1-100 holds up to 5 credits; pages past Google's end are not charged). Failed tasks cost 0."
+    body_allowlist: true
+    cache: forbidden
+    expect: *task_accepted
+    async: *product_task
+    settle: {usage: {path: response.credits.creditsCharged, unit: credit}, worst_case: '5'}
+    bill: {miss: metered}
+    people_data: true
+    miss: {when: [{path: response.task.status, op: equals, value: COMPLETED}, {any: [{path: response.response.places, op: absent}, {path: response.response.places, op: empty}]}]}
+    docs_url: https://docs.querying.ai/api-reference/serp/google-places
+
+  - id: queryingai.web.answer.status
+    added: '2027-01-01'
+    people_data: true
+    kind: utility
+    domain: answer
+    capability: web.answer.status
+    scope: any_account
+    method: GET
+    path: /v1/async/task/{id}
+    strict_query: true
+    cache: forbidden
+    resource_ownership:
+      requires: {kind: "poll:queryingai.web.answer.status", param: id}
+    name: Check a Querying.ai task
+    summary: Read the status and result of an AI answer or search this team started.
+    input:
+      pathParams:
+        id: {type: string, required: true, note: "task.id from a pending answer or search", example: "8f2c1e40-0000-0000-0000-000000000000"}
+    test_request: {pathParams: {id: "8f2c1e40-0000-0000-0000-000000000000"}}
+    price: {value: '0', currency: USD, unit: call}
+    settle: null
+    expect: null
+    error: null
+    verified: '2027-01-01'
+    example_response: examples/queryingai.web.answer.status.json
+    docs_url: https://querying.ai/openapi.json
