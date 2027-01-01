@@ -3,11 +3,19 @@ source:
   docs: https://embedscan.com/docs/api-mcp
   openapi: https://embedscan.com/openapi.json
   curated: 2027-01-01
-limits: "Per key and minute: 120 lists, 120 single websites and 60 counts. Many lists of 1,000 at once can answer a 5xx, which is free and safe to retry."
+limits: "Per key and minute: 120 searches, 120 website checks and 60 counts. Per hour: 3,000 website visits, at most 2,500 of them for lists that need more than 20 visits. Many lists of 1,000 at once can answer a 5xx, which is free and safe to retry."
 pricing_url: https://embedscan.com/pricing
+# EmbedScan ignores this today. It is meant for sharing visits fairly between teams later (relay rewrite 6).
+client_header: x-embedscan-client
 defaults:
   provenance: {source: rate_card_api, source_url: 'https://embedscan.com/v1/prices', checked: '2027-01-01', confidence: documented}
   docs_url: https://embedscan.com/docs/api-mcp
+proposed_capabilities:
+  companies.tech_stack.batch: "Get the technologies used by each company on a list"
+  companies.tech_stack.check: "Check a technology lookup that is still running"
+proposed_people_data:
+  companies.tech_stack.batch: false
+  companies.tech_stack.check: false
 endpoints:
   - id: embedscan.companies.tech_stack.users
     added: '2026-12-31'
@@ -30,7 +38,7 @@ endpoints:
     price: {value: '0.03', currency: USD, per: 1, unit: result, note: "per website returned; an empty list is free"}
     reserve: {rows: {param: query.limit, default: {value: 25, source: docs}, max: 1000}}
     provenance: {source: observed, source_url: 'https://embedscan.com/v1/prices', checked: '2027-01-01', confidence: verified}
-    settle: {reported: {path: response.charged_usd, unit: usd}}
+    settle: {reported: {path: response.price_usd, unit: usd}}
     miss: {when: {path: response.websites, op: empty}}
 
   - id: embedscan.companies.tech_stack.users.count
@@ -75,19 +83,68 @@ endpoints:
     domain: companies
     scope: any_account
     method: GET
-    path: /site
+    path: /check
     name: "Tools found on one website"
     summary: "List the booking, chat, form, review, ecommerce and marketing tools found on a website, each with the page it was seen on"
-    note: "Answers from a saved visit dated `checked_at`. Tools in `not_confirmed` are unknown, not absent."
+    note: "Answers from a saved visit, or visits the website now: the call then waits up to 25 seconds, and hands back a `check_id` when the visit needs longer. A website it can't read is free. Tools in `not_confirmed` are unknown, not absent."
     input:
       queryParams:
-        host: {type: string, required: true, note: "a website's domain", example: "scenthound.com"}
+        website: {type: string, required: true, note: "a website's domain", example: "scenthound.com"}
+        tool: {type: string, required: false, note: "ask about one tool, by its usual name or product_id; leave out for every tool found", example: "Jobber"}
     test_request:
-      queryParams: {host: "scenthound.com"}
-    price: {value: '0.005', currency: USD, per: 1, unit: call, note: "a website with no saved visit is free"}
-    provenance: {source: observed, source_url: 'https://embedscan.com/v1/prices', checked: '2027-01-01', confidence: verified}
-    settle: {reported: {path: response.charged_usd, unit: usd}}
-    miss: {status: [404], means: "no saved visit for this website"}
+      queryParams: {website: "scenthound.com"}
+    price: {value: '0.03', currency: USD, per: 1, unit: call, display: {unit: call, variable: true}, note: "$0.005 from a saved visit, $0.03 when the website is visited for this call; a website that can't be read is free. The hold is $0.03 and the finished answer's `price_usd` settles it."}
+    provenance: {source: docs, source_url: 'https://embedscan.com/v1/prices', checked: '2027-01-01', confidence: documented}
+    settle: {usage: {path: response.price_usd, unit: usd}, worst_case: '0.03'}
+    async: &check
+      id_from: check_id
+      poll:
+        endpoint: embedscan.companies.tech_stack.check
+        param: {in: pathParams, name: id}
+      status: {path: status, progress: [running], success: [done], failure: []}
+      result: {path: websites}
+      interval: 5
+      max_age: 86400
+      terminal_on_submission: true
+
+  - id: embedscan.companies.tech_stack.batch
+    added: '2027-01-01'
+    capability: companies.tech_stack.batch
+    domain: companies
+    scope: any_account
+    method: POST
+    path: /check
+    name: "Tools found on a list of websites"
+    summary: "Check up to 1,000 websites for the tools they use, and visit every website there is no saved answer for"
+    note: "Every website gets an answer, in the order sent. About 50 new websites a minute. Name `tools` to ask only about those: `not_found` lists the ones that weren't there, and `not_confirmed` the ones it couldn't tell."
+    input:
+      body:
+        websites: {type: array, items: {type: string}, required: true, minItems: 1, maxItems: 1000, note: "website domains or addresses; repeats and rows that aren't a website are free", example: ["scenthound.com", "thelightpark.com"]}
+        tools: {type: array, items: {type: string}, required: false, minItems: 1, maxItems: 20, note: "only these tools, by usual name or product_id", example: ["Jobber"]}
+    test_request:
+      body: {websites: ["scenthound.com", "thelightpark.com"]}
+    price: {value: '0.03', currency: USD, per: 1, unit: result, display: {unit: result, variable: true}, note: "per website: $0.005 from a saved visit, $0.03 when it is visited for this call; unreadable websites and repeats are free. The hold is $0.03 for each website sent and the finished answer's `price_usd` settles it."}
+    reserve: {entities: {from: body.websites, max: 1000}}
+    provenance: {source: docs, source_url: 'https://embedscan.com/v1/prices', checked: '2027-01-01', confidence: documented}
+    settle: {usage: {path: response.price_usd, unit: usd}}
+    async: *check
+
+  - id: embedscan.companies.tech_stack.check
+    added: '2027-01-01'
+    capability: companies.tech_stack.check
+    domain: companies
+    kind: utility
+    scope: any_account
+    method: GET
+    path: /checks/{id}
+    name: "Read a website check"
+    summary: "Read the progress and answers of a website check started earlier"
+    input:
+      pathParams:
+        id: {type: string, required: true, note: "the check_id a website check answered", example: "op_0f8fad5b-d9cb-469f-a165-70867728950e"}
+    test_request:
+      pathParams: {id: "op_0f8fad5b-d9cb-469f-a165-70867728950e"}
+    price: {value: '0', currency: USD, unit: call}
 
   - id: embedscan.companies.tech_stack.taxonomy
     added: '2026-12-31'
