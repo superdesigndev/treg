@@ -5244,7 +5244,9 @@ adapters:
   queryingai.ai-search.chatgpt.scrape:
     accepts: [[q]]
     in: {q: body.prompt}
-    in_expr: {body.country: "upper(country_code(coalesce(country, 'US')))", body.locale: language}
+    in_expr:
+      body.country: "upper(country_code(coalesce(country, 'US')))"
+      body.locale: "choose(after(language, '-'), language, fmt('{}-{}', lower(language), upper(country_code(coalesce(country, 'US')))))"
     const: {body.include.markdown: true}
     out: {answer: response.text, markdown: response.markdown, sources: "where(response.sources, 'cited', true)"}
   queryingai.ai-search.gemini.scrape:
