@@ -1,0 +1,5 @@
+{
+  "id": "gen-vid-example",
+  "polling_url": "https://openrouter.ai/api/v1/videos/gen-vid-example",
+  "status": "pending"
+}

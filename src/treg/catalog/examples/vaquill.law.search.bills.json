@@ -1,0 +1,24 @@
+{
+  "isLaw": false,
+  "creditsConsumed": 2,
+  "results": [
+    {
+      "isLaw": false,
+      "bill": {
+        "isLaw": false,
+        "billId": "<redacted>",
+        "jurisdiction": "federal",
+        "title": "<redacted>",
+        "status": "adopted",
+        "sourceUrl": "<redacted>"
+      },
+      "citation": null,
+      "title": "<redacted>",
+      "jurisdiction": "us"
+    }
+  ],
+  "hasMore": true,
+  "nextOffset": 1,
+  "count": 1,
+  "nextCursor": "<redacted>"
+}

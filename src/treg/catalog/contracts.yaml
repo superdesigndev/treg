@@ -609,6 +609,7 @@ contracts:
     idempotent: true
 
   google.serp.maps:
+    ask_last: [queryingai]
     summary: "Google Maps places for a keyword — provider-native place rows in `places`"
     identity:
       - {q: string}
@@ -705,7 +706,7 @@ contracts:
     idempotent: true
 
   google.serp.news:
-    ask_last: [everyinfra]
+    ask_last: [everyinfra, queryingai]
     summary: "Google News results for a keyword — provider-native result rows in `results`"
     identity:
       - {q: string}
@@ -1687,6 +1688,7 @@ contracts:
 
   # ---- open web -----------------------------------------------------------------------------
   ai-search.perplexity.answer:
+    ask_last: [queryingai]
     summary: "Ask Perplexity a question — the answer text and its cited sources; `source_kind` says whether it came from the Perplexity website or its model API"
     identity:
       - {prompt: string}
@@ -1732,6 +1734,7 @@ contracts:
     idempotent: true
 
   web.search:
+    ask_last: [queryingai]
     summary: "Search the open web — provider-native result rows in `results`"
     identity:
       - {q: string}
@@ -1763,6 +1766,7 @@ contracts:
     idempotent: true
 
   web.extract:
+    ask_last: [queryingai]
     summary: "Extract clean content from one web page, such as a G2 or Capterra software reviews page — provider-native rows in `pages`"
     identity:
       - {url: {type: string, format: url}}

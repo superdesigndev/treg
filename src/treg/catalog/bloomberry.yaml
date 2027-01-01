@@ -1,0 +1,237 @@
+provider: bloomberry
+source:
+  docs: https://docs.bloomberry.com
+  openapi: null
+  curated: 2026-12-29
+limits: "120 calls per 10 seconds per key"
+pricing_url: https://bloomberry.com/pricing.html
+proposed_capabilities:
+  companies.tech_stack.changes: "Find companies that recently adopted or dropped a given technology"
+  companies.tech_stack.trend: "Count how many companies newly adopted a technology each month"
+proposed_people_data:
+  companies.tech_stack.changes: true
+  companies.tech_stack.trend: false
+defaults:
+  provenance: {source: docs, source_url: 'https://docs.bloomberry.com/reference/how-api-credits-are-calculated', checked: '2026-12-29', confidence: documented}
+  # The API answers some bad requests (an unknown vendor name) with a 200 and an `error` field.
+  error: {when: {path: response.error, op: present}}
+endpoints:
+  - id: bloomberry.companies.tech_stack
+    verified: '2026-12-31'
+    example_response: examples/bloomberry.companies.tech_stack.json
+    added: '2026-12-31'
+    domain: companies
+    capability: companies.tech_stack
+    scope: any_account
+    platform_query: declared
+    method: GET
+    path: /enrichments/tech.json
+    name: "A company's tech stack by domain"
+    summary: "Look up software detected on a company domain, with each vendor's category and the date usage was first detected"
+    input:
+      queryParams:
+        domain: {type: string, required: true, note: "the company's website domain", example: "stripe.com"}
+        list_mode: {type: string, required: false, enum: ['true', 'false'], default: 'false', note: "'true' returns vendor names only", example: 'false'}
+        category: {type: string, required: false, note: "only vendors in this category", example: "customer relationship management"}
+        upper_level_category: {type: string, required: false, note: "only vendors in this broader category", example: "Customer Experience & Support"}
+      note: "detects back-office and infrastructure software (DNS records, subdomains, public links) as well as website scripts"
+    test_request:
+      queryParams: {domain: "stripe.com"}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: "1 credit per company found; an unknown domain returns an empty list and costs nothing"}
+    provenance: {source: observed, source_url: 'X-Credits-Month-Remaining response header', checked: '2026-12-29', confidence: verified}
+    miss: {when: {path: response.vendors, op: empty}}
+    docs_url: https://docs.bloomberry.com/reference/get_enrichments-tech-json
+
+  - id: bloomberry.companies.tech_stack.users
+    verified: '2026-12-31'
+    example_response: examples/bloomberry.companies.tech_stack.users.json
+    added: '2026-12-31'
+    domain: companies
+    capability: companies.tech_stack.users
+    scope: any_account
+    platform_query: declared
+    method: GET
+    path: /accounts/tech.json
+    name: "Companies that use a given software vendor"
+    people_data: true
+    summary: "List companies where Bloomberry detected a software vendor (or any vendor in a category), with domain, size, industry, country and first-detected date"
+    input:
+      queryParams:
+        vendor_name: {type: string, required: false, note: "exact vendor name from bloomberry.companies.technologies.list; pass vendor_name or category, not both", example: "Salesforce CRM"}
+        category: {type: string, required: false, note: "a product category, or 'all'; pass vendor_name or category, not both", example: "human capital management"}
+        company_employee_size_range: {type: string, required: false, note: "semicolon-separated: 1 employee, 2-10, 11-50, 51-200, 201-500, 501-1,000, 1,001-5,000, 5,001-10,000, 10,001+", example: "51-200;201-500"}
+        company_industry: {type: string, required: false, note: "semicolon-separated LinkedIn industries", example: "Software Development"}
+        company_country: {type: string, required: false, note: "semicolon-separated ISO 3166-1 alpha-2 codes", example: "US;GB"}
+        company_region: {type: string, required: false, note: "semicolon-separated: Africa, Asia, Europe, North America, Oceania, South America", example: "North America"}
+        exclude_domains: {type: string, required: false, note: "semicolon-separated domains to leave out", example: "salesforce.com"}
+        omit_linkedin_data: {type: string, required: false, enum: ['true', 'false'], default: 'false', example: 'false'}
+        limit: {type: integer, required: false, min: 0, max: 20, default: 20, note: "companies per page; 0 returns only pagination.total_items, for free", example: 1}
+        next_token: {type: string, required: false, note: "pagination.next_token from the previous page"}
+      note: "an unknown vendor name answers 200 with an `error` field: look the exact name up in bloomberry.companies.technologies.list first"
+    test_request:
+      queryParams: {vendor_name: "Salesforce CRM", limit: 1}
+    price: {value: '2', currency: credit, per: 1, unit: row, note: "2 credits per company returned; limit=0 and an empty page cost nothing"}
+    provenance: {source: observed, source_url: 'X-Credits-Month-Remaining response header', checked: '2026-12-29', confidence: verified}
+    reserve: {rows: {param: query.limit, default: {value: 20, source: docs}, max: 20}}
+    settle: {count: {path: response.users}}
+    miss: {when: {path: response.users, op: empty}}
+    docs_url: https://docs.bloomberry.com/reference/get_accounts-tech-json
+
+  - id: bloomberry.companies.search.count
+    verified: '2026-12-31'
+    example_response: examples/bloomberry.companies.search.count.json
+    added: '2026-12-31'
+    domain: companies
+    capability: companies.search.count
+    kind: utility
+    scope: any_account
+    platform_query: declared
+    method: GET
+    path: /accounts/tech.json
+    name: "Count companies using a software vendor (free)"
+    summary: "Count companies where Bloomberry detected a software vendor, optionally filtered by company size, industry or country, before paying for rows"
+    input:
+      queryParams:
+        vendor_name: {type: string, required: false, note: "exact vendor name; pass vendor_name or category, not both", example: "Salesforce CRM"}
+        category: {type: string, required: false, note: "a product category, or 'all'", example: "human capital management"}
+        company_employee_size_range: {type: string, required: false, note: "semicolon-separated size ranges", example: "51-200"}
+        company_industry: {type: string, required: false, note: "semicolon-separated LinkedIn industries", example: "Software Development"}
+        company_country: {type: string, required: false, note: "semicolon-separated ISO 3166-1 alpha-2 codes", example: "US"}
+        company_region: {type: string, required: false, note: "semicolon-separated: Africa, Asia, Europe, North America, Oceania, South America", example: "North America"}
+        exclude_domains: {type: string, required: false, note: "semicolon-separated domains to leave out", example: "salesforce.com"}
+        limit: {type: string, required: true, enum: ['0'], fixed: true, note: "must be 0", example: '0'}
+      note: "the count is in pagination.total_items"
+    test_request:
+      queryParams: {vendor_name: "Salesforce CRM", limit: '0'}
+    price: {value: '0', currency: USD, unit: call}
+    provenance: {source: observed, source_url: 'X-Credits-Month-Remaining response header', checked: '2026-12-29', confidence: verified}
+    docs_url: https://docs.bloomberry.com/reference/get_accounts-tech-json
+
+  - id: bloomberry.companies.tech_stack.changes
+    verified: '2026-12-31'
+    example_response: examples/bloomberry.companies.tech_stack.changes.json
+    added: '2026-12-31'
+    domain: companies
+    capability: companies.tech_stack.changes
+    scope: any_account
+    platform_query: declared
+    method: GET
+    path: /signals/tech.json
+    people_data: true
+    name: "Companies that recently adopted or dropped a software vendor"
+    summary: "List companies that recently adopted, dropped, upgraded or downgraded a software vendor (or any vendor in a category), newest first, with change date and type"
+    input:
+      queryParams:
+        vendor_name: {type: string, required: false, note: "exact vendor name; pass one of vendor_name, category or domain", example: "Salesforce CRM"}
+        category: {type: string, required: false, note: "a product category, or 'all'", example: "human capital management"}
+        domain: {type: string, required: false, note: "all changes at one company; vendor_name and category are then ignored", example: "stripe.com"}
+        begin_date: {type: string, required: false, note: "YYYY-MM-DD", example: "2026-12-01"}
+        end_date: {type: string, required: false, note: "YYYY-MM-DD", example: "2026-12-29"}
+        new_only: {type: string, required: false, enum: ['true', 'false'], default: 'false', note: "'true' returns new adoptions only", example: 'false'}
+        churn_only: {type: string, required: false, enum: ['true', 'false'], default: 'false', note: "'true' returns churn only", example: 'false'}
+        company_employee_size_range: {type: string, required: false, note: "semicolon-separated size ranges", example: "51-200"}
+        company_industry: {type: string, required: false, note: "semicolon-separated LinkedIn industries", example: "Software Development"}
+        company_country: {type: string, required: false, note: "semicolon-separated ISO 3166-1 alpha-2 codes", example: "US"}
+        company_region: {type: string, required: false, note: "semicolon-separated: Africa, Asia, Europe, North America, Oceania, South America", example: "North America"}
+        exclude_domains: {type: string, required: false, note: "semicolon-separated domains to leave out", example: "salesforce.com"}
+        omit_churned: {type: string, required: false, enum: ['true', 'false'], default: 'false', note: "'true' leaves out companies that have since stopped using the vendor", example: 'false'}
+        omit_current_customers: {type: string, required: false, enum: ['true', 'false'], default: 'false', note: "'true' leaves out companies that still use the vendor", example: 'false'}
+        omit_linkedin_data: {type: string, required: false, enum: ['true', 'false'], default: 'false', note: "'true' removes the LinkedIn-derived fields from each row", example: 'false'}
+        facets: {type: string, required: false, enum: ['true', 'false'], default: 'false', note: "'true' adds changes per month in facets.changes_per_month", example: 'false'}
+        limit: {type: integer, required: false, min: 0, max: 20, default: 20, note: "changes per page; 0 returns only pagination.total_items, for free", example: 1}
+        next_token: {type: string, required: false, note: "pagination.next_token from the previous page"}
+      note: "Supply vendor_name, category or domain to avoid paying for unrelated changes. A reported drop can still appear in the company stack."
+    test_request:
+      queryParams: {vendor_name: "Salesforce CRM", limit: 1}
+    price: {value: '10', currency: credit, per: 1, unit: row, note: "10 credits per change returned; limit=0 and an empty page cost nothing"}
+    provenance: {source: observed, source_url: 'X-Credits-Month-Remaining response header', checked: '2026-12-29', confidence: verified}
+    reserve: {rows: {param: query.limit, default: {value: 20, source: docs}, max: 20}}
+    settle: {count: {path: response.signals}}
+    miss: {when: {path: response.signals, op: empty}}
+    docs_url: https://docs.bloomberry.com/reference/get_signals-tech-json
+
+  - id: bloomberry.companies.tech_stack.trend
+    verified: '2026-12-31'
+    example_response: examples/bloomberry.companies.tech_stack.trend.json
+    added: '2026-12-31'
+    domain: companies
+    capability: companies.tech_stack.trend
+    scope: any_account
+    platform_query: declared
+    method: GET
+    path: /vendors/trend.json
+    name: "A software vendor's monthly new-customer trend (free)"
+    summary: "Count how many companies newly adopted a software vendor each month, over the available reporting period"
+    input:
+      queryParams:
+        vendor_name: {type: string, required: true, note: "exact vendor name", example: "Salesforce CRM"}
+        company_employee_size_range: {type: string, required: false, note: "semicolon-separated size ranges", example: "51-200"}
+        company_industry: {type: string, required: false, note: "semicolon-separated LinkedIn industries", example: "Software Development"}
+        company_country: {type: string, required: false, note: "semicolon-separated ISO 3166-1 alpha-2 codes", example: "US"}
+        company_region: {type: string, required: false, note: "semicolon-separated: Africa, Asia, Europe, North America, Oceania, South America", example: "North America"}
+      note: "See facets.changes_per_month. Coverage starts at trend_begin_date in the vendor list and can lag by two days."
+    test_request:
+      queryParams: {vendor_name: "Salesforce CRM"}
+    price: {value: '0', currency: USD, unit: call}
+    provenance: {source: observed, source_url: 'X-Credits-Month-Remaining response header', checked: '2026-12-29', confidence: verified}
+    docs_url: https://docs.bloomberry.com/reference/get_vendors-trend-json
+
+  - id: bloomberry.companies.technologies.list
+    verified: '2026-12-31'
+    example_response: examples/bloomberry.companies.technologies.list.json
+    added: '2026-12-31'
+    domain: companies
+    capability: companies.technologies.list
+    scope: any_account
+    platform_query: declared
+    method: GET
+    path: /vendors/all_vendors.json
+    name: "List every tracked software vendor (free)"
+    summary: "List every software vendor Bloomberry tracks, with its exact name, category, website and market"
+    input:
+      queryParams:
+        show_counts: {type: string, required: false, enum: ['true', 'false'], default: 'false', note: "'true' returns company counts per vendor and omits market", example: 'false'}
+      note: "returns the full list in one answer; use the exact `name` as vendor_name elsewhere"
+    test_request:
+      queryParams: {show_counts: 'false'}
+    price: {value: '0', currency: USD, unit: call}
+    provenance: {source: observed, source_url: 'X-Credits-Month-Remaining response header', checked: '2026-12-29', confidence: verified}
+    docs_url: https://docs.bloomberry.com/reference/get_vendors-all-vendors-json
+
+  - id: bloomberry.companies.jobs.search
+    verified: '2026-12-31'
+    example_response: examples/bloomberry.companies.jobs.search.json
+    added: '2026-12-31'
+    domain: jobs
+    capability: companies.jobs.search
+    scope: any_account
+    platform_query: declared
+    method: GET
+    path: /signals/jobs.json
+    name: "Search job postings by keyword or technology"
+    summary: "Search job postings whose title or full description mentions a keyword or technology, across all companies, for one company domain, or by normalized job title"
+    people_data: true
+    input:
+      queryParams:
+        keyword: {type: string, required: false, note: "searched in title and description; join alternatives with OR; pass one of keyword, normalized_job_titles or domain", example: "Snowflake"}
+        normalized_job_titles: {type: string, required: false, note: "semicolon-separated normalized titles", example: "backend engineer"}
+        domain: {type: string, required: false, note: "only this company's postings", example: "stripe.com"}
+        search_job_title_only: {type: boolean, required: false, default: false, example: false}
+        exact_match: {type: boolean, required: false, default: true, note: "match the keyword as an exact phrase", example: true}
+        active_only: {type: boolean, required: false, default: false, note: "only postings still up", example: true}
+        begin_date: {type: string, required: false, note: "YYYY-MM-DD", example: "2026-12-01"}
+        end_date: {type: string, required: false, note: "YYYY-MM-DD", example: "2026-12-29"}
+        region_countries: {type: string, required: false, note: "countries where the job is located, semicolon-separated ISO 3166-1 alpha-2 codes; a posting with no readable country in its location is left out", example: "US;GB"}
+        countries: {type: string, required: false, note: "countries where the company is headquartered, semicolon-separated ISO 3166-1 alpha-2 codes; for the job's own location use region_countries", example: "US"}
+        company_industry: {type: string, required: false, note: "semicolon-separated LinkedIn industries", example: "Software Development"}
+        company_size_range: {type: string, required: false, note: "semicolon-separated size ranges", example: "51-200"}
+        remote_only: {type: boolean, required: false, default: false, example: false}
+        limit: {type: integer, required: false, min: 0, max: 20, default: 20, note: "postings per page; 0 returns only pagination.total_items", example: 1}
+        next_token: {type: string, required: false, note: "pagination.next_token from the previous page"}
+    test_request:
+      queryParams: {domain: "ford.com", limit: 5}
+    price: {value: '0.2', currency: credit, per: 1, unit: row, note: "0.2 credits per posting returned; an empty page costs nothing"}
+    reserve: {rows: {param: query.limit, default: {value: 20, source: docs}, max: 20}}
+    settle: {count: {path: response.jobs}}
+    miss: {when: {path: response.jobs, op: empty}}
+    docs_url: https://docs.bloomberry.com/reference/get_signals-jobs-json
