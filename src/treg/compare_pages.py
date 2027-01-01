@@ -2339,11 +2339,11 @@ COMPETITORS: dict[str, dict] = {
         "group": "gtm",
         "mono": "#5B4CF0",
         "logo": "/media/compare/logos/clay.png",
-        "title": "treg vs Clay: a Clay alternative with no plan or seats",
-        "description": "Looking for a Clay alternative for AI agents? treg gives your agent enrichment "
-                       "and other data APIs per call at 0% markup, no seats.",
-        "sub": "Enrichment for your agent per call, with no plan and no seats. Clay gives GTM teams "
-               "tables, waterfalls and CRM sync.",
+        "title": "treg vs Clay: a Clay alternative you run from Claude Code",
+        "description": "A Clay alternative you run from Claude Code, Codex or Cursor: your agent calls "
+                       "enrichment APIs itself and you pay per call, with no plan and no seats.",
+        "sub": "A Clay alternative you run from Claude Code: enrichment for your agent, paid per call "
+               "with no plan and no seats. Clay gives GTM teams tables, waterfalls and CRM sync.",
         "their_words": "Build systems to grow revenue.",
         "tldr": "Both give you people and company data from many vendors under one account, and both "
                 "accept your own keys. treg is like OpenRouter for tools: one API key and one balance "
@@ -2418,6 +2418,12 @@ COMPETITORS: dict[str, dict] = {
                  "fits a GTM team that works in tables. treg gives an agent in Claude Code, Codex or "
                  "Cursor enrichment and research APIs beside SEO, social and ad library tools. Clay "
                  "builds waterfalls, Claygent, CRM sync and a sequencer around its tables."),
+            ("Is there a Clay alternative I can run from Claude Code and pay per lead?",
+                 "Yes. In Claude Code, treg is an MCP server and a CLI: the agent searches for people, "
+                 "finds and verifies work emails and enriches companies itself. There is no plan and "
+                 "no seat, so a lead costs the calls it takes, each at the provider's rate with 0% "
+                 "markup. In our run of 23 Sep 2026, 50 companies came to $2.33, or $0.12 per "
+                 "verified contact. Clay bills Actions and Data Credits on a plan."),
             ("How much does Clay cost?",
                  "Clay pricing starts with a Free plan of 500 Actions and 100 Data Credits a month; "
                  "Launch is from $167 a month and Growth from $446 a month on Clay's plan cards. The "
@@ -2579,7 +2585,7 @@ COMPETITORS: dict[str, dict] = {
 
 # The day the pages' copy last changed (titles, FAQ, layout). Move it with every copy change and
 # set it to the launch day when a change ships; facts keep their own `checked` day.
-UPDATED = "2026-12-08"
+UPDATED = "2026-12-29"
 
 # The comparisons a site footer names, by search demand; the hand-written footers (landing, rankings,
 # showcase, grokbot, people-search, gtm-engineering, aeo) list the same ones

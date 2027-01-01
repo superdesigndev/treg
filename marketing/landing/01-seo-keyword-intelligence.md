@@ -218,6 +218,9 @@ pay per run, so a paused project costs nothing while it is paused.
 
 ## Before you sign up
 
+**Is there an MCP server for SEO data I can use in Claude Code?**
+Yes. treg.to is one MCP server for SEO data: live Google results, keyword volume and ideas, backlinks and page authority, from DataForSEO, Serpstat, SE Ranking, SerpApi, Majestic and Moz behind one key. Add it to Claude Code once and pay per call from one prepaid balance, with no plan at any provider.
+
 **Why not just call the providers directly?**
 For one provider you already pay for, do: connect that key and those calls route through it, unmetered.
 The arithmetic changes at the second provider. This workflow touches keyword data, live results and
