@@ -374,10 +374,13 @@ def test_account_answers_the_shared_rows_already_read():
                           ("fishaudio", b""),
                           ("queryingai", b'{"error":{"code":"INSUFFICIENT_CREDITS"}}'),
                           ("queryingai", b'{"tag":"INSUFFICIENT_CREDITS"}'),
+                          ("vaquill", b'{"code":"insufficient_credits","creditsAvailable":0}'),
                           ("tikhub", b'{"detail":{"code":402,"message":"Insufficient balance, this endpoint '
                                      b'requires payment"}}'),
                           ("exa", b'{"error":"You have exceeded your credits limit.","tag":"NO_MORE_CREDITS"}')):
         assert S.classify(provider, 402, None, out).kind == "balance", provider
+    throttle = S.classify("vaquill", 429, {"retry-after": "42"}, b'{"code":"rate_limited"}')
+    assert throttle.kind == "burst" and throttle.retry_after_s == 42
     daily = S.classify("contactout", 429, httpx.Headers({"retry-after": "45280", "x-ratelimit-limit": "3000"}),
                        b'{"message":"You have reached the daily limit for this API."}', now=_NOW)
     assert daily.kind == "quota" and daily.resets_at == _NOW + timedelta(seconds=45280)
@@ -489,6 +492,7 @@ def test_an_unrecorded_vendor_phrase_is_a_tripwire_never_a_mark():
 # gap, not a claim the vendor never runs dry: their 4xx trips `unrecorded` instead.
 _UNRECORDED_SIGNATURE = {
     "computesdk",  # prepaid credit remains; its insufficient_credits answer is not yet observed
+    "vaquill",  # The documented 402 uses the shared balance rule.
     "queryingai",  # The documented 402 uses the shared balance rule. No account was drained.
     "tastelabs",  # plan credits remain; its documented 402 INSUFFICIENT_CREDITS is not yet observed
     "virloai",  # prepaid credits remain; its documented 402 insufficient_credits is not yet observed

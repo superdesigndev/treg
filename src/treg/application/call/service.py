@@ -1927,7 +1927,14 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
         if mk is not None:
             return _response_retention_forbidden(mk.endpoint_id)
         catalog = catalog_store.load()
-        return any(catalog.retention_forbidden(s.provider) for s in secrets.values())
+        if any(catalog.retention_forbidden(s.provider) for s in secrets.values()):
+            return True
+        host = (urlsplit(upstream_url).hostname or "").rstrip(".")
+        return any(
+            host == urlsplit(profile.base_url).hostname
+            for service in catalog.providers_forbidding_retention()
+            if (profile := oauth_providers.get(service))
+        )
 
     def _answered(whole: bytes | None) -> None:
         request.answered = suppression_rehearse.Answered(

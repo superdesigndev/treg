@@ -4530,6 +4530,32 @@ VILLAGE = OAuthProvider(
     probe_path="/v2/user/me",  # free; a bad token gets HTTP 401 (verified live 2026-10-07)
 )
 
+VAQUILL = OAuthProvider(
+    service="vaquill",
+    display_name="Vaquill AI",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="your Vaquill API key (vq_key_...)",
+    # Vaquill also accepts `Authorization: Bearer <key>`.
+    token_header="X-API-Key",
+    token_format="{secret}",
+    setup_url="https://app.vaquill.ai/developer",
+    setup_action_label="Get your Vaquill API key",
+    setup_steps=(
+        "Sign up or sign in to Vaquill and open the Developer page.",
+        "Create an API key and copy it.",
+    ),
+    setup_note="Vaquill charges by usage. Checking your balance is free.",
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Research & public data",
+    summary="Search US statutes, regulations, court opinions and bills, resolve legal citations, and read the full text.",
+    base_url="https://api.vaquill.ai/api/v1",
+    docs_url="https://www.vaquill.ai/docs/api-guide/quickstart",
+    probe_path="/credits/balance",  # free; an invalid key gets a 401 here
+)
+
 ATLY = OAuthProvider(
     service="atly",
     display_name="Atly",
@@ -5288,6 +5314,8 @@ REGISTRY: dict[str, OAuthProvider] = {
         INFLUENCERSCLUB, LEEWOU, VILLAGE,
         # Places: intent-scored local search
         ATLY,
+        # US law
+        VAQUILL,
         # Market data API-key providers
         COINGECKO, POLYGON, FINNHUB, TWELVEDATA, FMP, EODHD, MARKETSTACK, TIINGO,
         FINANCIALDATASETS,

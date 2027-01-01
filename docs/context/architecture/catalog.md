@@ -649,9 +649,10 @@ is distinct from `cache: forbidden`. The latter prevents archive storage and rep
 suppresses response bodies in call events, failure evidence, idempotency bodies, routed parent
 output and Web Arena records. Idempotency keeps a body-free 410 receipt so the same key cannot call
 the provider again. `/call/` still returns the body to the active caller.
-A call with no catalog row (a plain address on a connection's own tool) follows its bound
-credentials' providers: when every row of one of them forbids retention
-(`Catalog.retention_forbidden`), the call keeps no failure evidence and no idempotency body either.
+A call with no catalog row keeps no failure evidence or idempotency body when every row of a
+bound credential's provider forbids retention (`Catalog.retention_forbidden`). The same rule applies
+when the upstream hostname matches such a provider's registered API base, since an imported tool's
+secret can lack a provider label.
 A deployment sets both for every endpoint of the providers named in `TREG_NO_CACHE_PROVIDERS`
 (read at catalog load), whatever their rows declare ([archive](archive.md)).
 

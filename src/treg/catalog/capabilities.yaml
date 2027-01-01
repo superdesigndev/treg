@@ -178,6 +178,7 @@ platforms:
   research: {label: "Academic literature", category: "Research & public data", summary: "Search scholarly papers and preprints across academic sources."}
   procurement: {label: "Public tenders & contracts", category: "Research & public data", summary: "Government tenders and contract awards from official procurement portals."}
   trademarks: {label: "Trademarks", category: "Research & public data", summary: "Official trademark records: status, owners, dates and classes."}
+  law: {label: "US law", category: "Research & public data", summary: "Statutes, regulations, court opinions and bills: search them, resolve a citation and read the text."}
   health: {label: "Health & biomedical", category: "Research & public data", summary: "Clinical studies, medicine labels and public health statistics."}
   economics: {label: "Economic indicators", category: "Research & public data", summary: "Official labor and development statistics."}
 

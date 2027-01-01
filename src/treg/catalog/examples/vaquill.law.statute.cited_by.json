@@ -1,0 +1,29 @@
+{
+  "section": {
+    "actId": "<redacted>",
+    "citation": "<redacted>",
+    "title": "<redacted>",
+    "corpusType": "USC",
+    "body": null,
+    "titleNumber": "42",
+    "actStatus": "in_force",
+    "sourceUrl": "<redacted>"
+  },
+  "citers": [
+    {
+      "actId": "<redacted>",
+      "citation": "<redacted>",
+      "title": "<redacted>",
+      "corpusType": "USC",
+      "body": null,
+      "titleNumber": "42",
+      "actStatus": "in_force",
+      "sourceUrl": "<redacted>"
+    }
+  ],
+  "returned": 1,
+  "truncated": true,
+  "hasMore": true,
+  "nextOffset": 1,
+  "creditsConsumed": 2.0
+}

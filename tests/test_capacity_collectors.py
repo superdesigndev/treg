@@ -156,6 +156,20 @@ async def test_anymailfinder_balance_rejects_invalid_values(credits, monkeypatch
         _refused(await _balance(monkeypatch, "anymailfinder", client, "test-key"), "invalid credit balance")
 
 
+@pytest.mark.parametrize("remaining", [3.25, 0])
+async def test_vaquill_reads_spendable_credits(monkeypatch, remaining):
+    def probe(request):
+        assert request.method == "GET"
+        assert request.url == "https://api.vaquill.ai/api/v1/credits/balance"
+        assert request.headers["authorization"] == "Bearer test-key"
+        return httpx.Response(200, json={"creditsRemaining": remaining, "totalPurchased": 100,
+                                         "totalConsumed": 10, "rateLimit": {"perMinute": 60}})
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(probe)) as client:
+        row = await _balance(monkeypatch, "vaquill", client, "test-key")
+    assert (row["value"], row["unit"]) == (remaining, "credits")
+
+
 @pytest.mark.parametrize("remaining", ["120", "0", None, "-1", "bad"])
 async def test_bloomberry_monthly_balance(monkeypatch, remaining):
     def probe(request):
@@ -1272,9 +1286,9 @@ async def test_documented_balance_collectors(provider, payload, value, unit, mon
 
 
 @pytest.mark.parametrize("provider", ["anyapi", "reapi", "piapi",
-                                        "enrow", "filtrat"])
+                                        "enrow", "filtrat", "vaquill"])
 @pytest.mark.parametrize("payload", [{}, {"usd": -1, "balance": -1, "equivalent_in_usd": -1,
-                                        "credits": -1}])
+                                        "credits": -1, "creditsRemaining": -1}])
 async def test_documented_balance_collectors_reject_missing_or_negative(provider, payload, monkeypatch):
     _refused(await _serve_json(monkeypatch, provider, payload))
 
