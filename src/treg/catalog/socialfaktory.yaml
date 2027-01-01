@@ -51,7 +51,6 @@ endpoints:
   - id: socialfaktory.socialfaktory.brands.list
     added: '2026-12-07'
     capability: socialfaktory.brands.list
-    platform: socialfaktory
     scope: own_account
     method: GET
     path: /brands
@@ -63,7 +62,6 @@ endpoints:
   - id: socialfaktory.socialfaktory.channels.list
     added: '2026-12-07'
     capability: socialfaktory.channels.list
-    platform: socialfaktory
     scope: own_account
     method: GET
     path: /channels
@@ -79,7 +77,6 @@ endpoints:
     added: '2026-12-07'
     kind: utility
     capability: socialfaktory.channel.requirements
-    platform: socialfaktory
     scope: own_account
     method: GET
     path: /channels/{channel_id}
@@ -97,7 +94,6 @@ endpoints:
     added: '2026-12-07'
     kind: action
     capability: socialfaktory.post.create
-    platform: socialfaktory
     scope: own_account
     method: POST
     path: /posts
@@ -128,7 +124,6 @@ endpoints:
     added: '2026-12-07'
     kind: action
     capability: socialfaktory.post.send
-    platform: socialfaktory
     scope: own_account
     method: POST
     path: /posts/{post_id}/send
@@ -149,7 +144,6 @@ endpoints:
   - id: socialfaktory.socialfaktory.posts.list
     added: '2026-12-07'
     capability: socialfaktory.posts.list
-    platform: socialfaktory
     scope: own_account
     method: GET
     path: /posts
@@ -167,7 +161,6 @@ endpoints:
     added: '2026-12-07'
     kind: action
     capability: socialfaktory.post.delete
-    platform: socialfaktory
     scope: own_account
     method: DELETE
     path: /posts/{post_id}
@@ -186,7 +179,6 @@ endpoints:
   - id: socialfaktory.socialfaktory.brand.insights
     added: '2026-12-07'
     capability: socialfaktory.brand.insights
-    platform: socialfaktory
     scope: own_account
     method: GET
     path: /stats
@@ -203,7 +195,6 @@ endpoints:
     added: '2026-12-07'
     kind: action
     capability: socialfaktory.media.import
-    platform: socialfaktory
     scope: own_account
     method: POST
     path: /media_imports
@@ -223,7 +214,6 @@ endpoints:
     added: '2026-12-07'
     kind: action
     capability: socialfaktory.text.generate
-    platform: socialfaktory
     scope: own_account
     method: POST
     path: /text_generations
@@ -247,7 +237,6 @@ endpoints:
   - id: socialfaktory.socialfaktory.text.detail
     added: '2026-12-07'
     capability: socialfaktory.text.detail
-    platform: socialfaktory
     scope: own_account
     method: GET
     path: /text_generations/{text_generation_id}
@@ -263,7 +252,6 @@ endpoints:
   - id: socialfaktory.socialfaktory.formats.list
     added: '2026-12-07'
     capability: socialfaktory.formats.list
-    platform: socialfaktory
     scope: own_account
     method: GET
     path: /formats
@@ -278,7 +266,6 @@ endpoints:
   - id: socialfaktory.socialfaktory.actors.list
     added: '2026-12-07'
     capability: socialfaktory.actors.list
-    platform: socialfaktory
     scope: own_account
     method: GET
     path: /actors
@@ -297,7 +284,6 @@ endpoints:
     added: '2026-12-07'
     kind: utility
     capability: socialfaktory.video.quote
-    platform: socialfaktory
     scope: own_account
     method: POST
     path: /generations/quote
@@ -317,7 +303,6 @@ endpoints:
     added: '2026-12-07'
     kind: action
     capability: socialfaktory.video.generate
-    platform: socialfaktory
     scope: own_account
     method: POST
     path: /generations
@@ -341,7 +326,6 @@ endpoints:
   - id: socialfaktory.socialfaktory.video.detail
     added: '2026-12-07'
     capability: socialfaktory.video.detail
-    platform: socialfaktory
     scope: own_account
     method: GET
     path: /generations/{generation_id}
