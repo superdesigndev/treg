@@ -24,7 +24,7 @@ curl -fsSL https://treg.to/install.sh | sh   # the CLI, pointed at treg
 treg login                                   # sign in; first login registers you
 ```
 
-A new team starts with **$1.00 of free balance**, so there is nothing to pay before the first call.
+A new verified account gets **$1.00 of credit once** on its first eligible team, so there is usually nothing to pay before the first call; `treg balance` says whether the active team has it.
 If sign-in is needed, say so plainly and stop — never ask the human for a provider's API key, which
 is the thing treg exists to avoid.
 
