@@ -3434,6 +3434,33 @@ KEENABLE = OAuthProvider(
     probe_cost_micro=4_000,
 )
 
+CONQUEROR = OAuthProvider(
+    service="conqueror",
+    display_name="Conqueror",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="cq_…",
+    setup_url="https://winwith.conquerorapp.com/ai",
+    setup_action_label="Get your Conqueror API key",
+    setup_steps=(
+        "Sign in to Conqueror and open Developers, then API keys.",
+        "Name a key, click Create key and copy it: it is shown once.",
+        "Create a project (or pick one): every data call runs in a project of the key's workspace.",
+    ),
+    setup_note=(
+        "Paid lookups draw on the workspace's usage balance and report their charge in the "
+        "X-Conqueror-Cost-Usd header. Connecting checks the free /me endpoint."
+    ),
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="SEO",
+    summary="Keyword ideas and metrics, live Google results, domain and backlink overviews, and brand visibility in AI search.",
+    base_url="https://winwith.conquerorapp.com/api/v1",
+    docs_url="https://docs.conquerorapp.com/docs/api",
+    probe_path="/me",  # free; an invalid key gets a 401 here
+)
+
 OLOSTEP = OAuthProvider(
     service="olostep",
     display_name="Olostep",
@@ -5247,7 +5274,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         TIKHUB, GETXAPI, BRIGHTDATA, SEMRUSH, JUSTONEAPI, EVERYINFRA,
         SCRAPECREATORS, VIRLOAI, UNLIMITEDSCRAPERS,
         # SEO API-key providers
-        DATAFORSEO, SERANKING, MOZ, MAJESTIC, SERPSTAT, EXA, SEARCH1API, TAVILY, OCTEN, LINKUP, PARALLEL, YOU, VALYU, KEENABLE, OLOSTEP, FIRECRAWL, CRAWL4AI, SPIDERCLOUD, PERPLEXITY,
+        DATAFORSEO, SERANKING, MOZ, MAJESTIC, SERPSTAT, EXA, SEARCH1API, TAVILY, OCTEN, LINKUP, PARALLEL, YOU, VALYU, KEENABLE, CONQUEROR, OLOSTEP, FIRECRAWL, CRAWL4AI, SPIDERCLOUD, PERPLEXITY,
         SCRAPEGRAPHAI, SERPER, SEARCHAPI, BRAVESEARCH, TASTELABS, LITESCRAPE, CLORO, LOCALFALCON,
         # more Enrichment API-key providers
         LUSHA, CORESIGNAL, DIFFBOT, THECOMPANIESAPI, LEADMAGIC, ENRICHLAYER, FIBER_AI, CRUSTDATA, THEIRSTACK, JOBSPIPE, AVIATO,
