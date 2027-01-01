@@ -117,6 +117,10 @@ func envelope(r *api.Response, ctype string) callEnvelope {
 				m.Set("charged_micro", n)
 			}
 		}
+	} else if reserved := h.Get("X-Treg-Reserved-Micro"); reserved != "" {
+		if n, err := strconv.ParseInt(strings.TrimSpace(reserved), 10, 64); err == nil {
+			m.Set("reserved_micro", n)
+		}
 	}
 	if h.Get("X-Treg-Idempotent-Replay") != "" {
 		m.Set("replay", true)
@@ -211,14 +215,18 @@ func (p *Printer) chargeLine(r *api.Response) {
 	if cost == "" {
 		cost = h.Get("X-Treg-Cost-Micro")
 	}
+	held := IsHold(h)
 	if cost == "" {
-		return
+		cost = h.Get("X-Treg-Reserved-Micro")
+		if cost == "" {
+			return
+		}
+		held = true
 	}
 	micro, err := strconv.ParseInt(strings.TrimSpace(cost), 10, 64)
 	if err != nil {
 		return
 	}
-	held := IsHold(h)
 	line := "treg: charged " + USD(micro)
 	if held {
 		line = "treg: reserved up to " + USD(micro) + " for async settlement"

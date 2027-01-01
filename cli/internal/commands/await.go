@@ -102,12 +102,19 @@ func (w *taskWaiter) follow(sub *api.Response, timeout float64) error {
 			fmt.Fprintf(stderr, "resume: %s\n", first.Resume)
 		}
 	}
-	if cost := strings.TrimSpace(sub.Header.Get("X-Treg-Cost-Micro")); cost != "" {
+	cost := strings.TrimSpace(sub.Header.Get("X-Treg-Cost-Micro"))
+	label := "charged"
+	if output.IsHold(sub.Header) {
+		label = "reservation"
+	}
+	if cost == "" {
+		cost = strings.TrimSpace(sub.Header.Get("X-Treg-Reserved-Micro"))
+		if cost != "" {
+			label = "reservation"
+		}
+	}
+	if cost != "" {
 		if micro, err := strconv.ParseInt(cost, 10, 64); err == nil {
-			label := "charged"
-			if output.IsHold(sub.Header) {
-				label = "reservation"
-			}
 			fmt.Fprintf(stderr, "async task %s: %s\n", label, output.USD(micro))
 		}
 	}
