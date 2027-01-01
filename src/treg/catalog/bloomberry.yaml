@@ -97,6 +97,8 @@ endpoints:
         company_employee_size_range: {type: string, required: false, note: "semicolon-separated size ranges", example: "51-200"}
         company_industry: {type: string, required: false, note: "semicolon-separated LinkedIn industries", example: "Software Development"}
         company_country: {type: string, required: false, note: "semicolon-separated ISO 3166-1 alpha-2 codes", example: "US"}
+        company_region: {type: string, required: false, note: "semicolon-separated: Africa, Asia, Europe, North America, Oceania, South America", example: "North America"}
+        exclude_domains: {type: string, required: false, note: "semicolon-separated domains to leave out", example: "salesforce.com"}
         limit: {type: string, required: true, enum: ['0'], fixed: true, note: "must be 0", example: '0'}
       note: "the count is in pagination.total_items"
     test_request:
@@ -130,6 +132,11 @@ endpoints:
         company_employee_size_range: {type: string, required: false, note: "semicolon-separated size ranges", example: "51-200"}
         company_industry: {type: string, required: false, note: "semicolon-separated LinkedIn industries", example: "Software Development"}
         company_country: {type: string, required: false, note: "semicolon-separated ISO 3166-1 alpha-2 codes", example: "US"}
+        company_region: {type: string, required: false, note: "semicolon-separated: Africa, Asia, Europe, North America, Oceania, South America", example: "North America"}
+        exclude_domains: {type: string, required: false, note: "semicolon-separated domains to leave out", example: "salesforce.com"}
+        omit_churned: {type: string, required: false, enum: ['true', 'false'], default: 'false', note: "'true' leaves out companies that have since stopped using the vendor", example: 'false'}
+        omit_current_customers: {type: string, required: false, enum: ['true', 'false'], default: 'false', note: "'true' leaves out companies that still use the vendor", example: 'false'}
+        omit_linkedin_data: {type: string, required: false, enum: ['true', 'false'], default: 'false', note: "'true' removes the LinkedIn-derived fields from each row", example: 'false'}
         facets: {type: string, required: false, enum: ['true', 'false'], default: 'false', note: "'true' adds changes per month in facets.changes_per_month", example: 'false'}
         limit: {type: integer, required: false, min: 0, max: 20, default: 20, note: "changes per page; 0 returns only pagination.total_items, for free", example: 1}
         next_token: {type: string, required: false, note: "pagination.next_token from the previous page"}
@@ -161,6 +168,7 @@ endpoints:
         company_employee_size_range: {type: string, required: false, note: "semicolon-separated size ranges", example: "51-200"}
         company_industry: {type: string, required: false, note: "semicolon-separated LinkedIn industries", example: "Software Development"}
         company_country: {type: string, required: false, note: "semicolon-separated ISO 3166-1 alpha-2 codes", example: "US"}
+        company_region: {type: string, required: false, note: "semicolon-separated: Africa, Asia, Europe, North America, Oceania, South America", example: "North America"}
       note: "See facets.changes_per_month. Coverage starts at trend_begin_date in the vendor list and can lag by two days."
     test_request:
       queryParams: {vendor_name: "Salesforce CRM"}
@@ -213,7 +221,9 @@ endpoints:
         active_only: {type: boolean, required: false, default: false, note: "only postings still up", example: true}
         begin_date: {type: string, required: false, note: "YYYY-MM-DD", example: "2026-12-01"}
         end_date: {type: string, required: false, note: "YYYY-MM-DD", example: "2026-12-29"}
-        countries: {type: string, required: false, note: "company HQ countries, semicolon-separated ISO 3166-1 alpha-2 codes", example: "US"}
+        region_countries: {type: string, required: false, note: "countries where the job is located, semicolon-separated ISO 3166-1 alpha-2 codes; a posting with no readable country in its location is left out", example: "US;GB"}
+        countries: {type: string, required: false, note: "countries where the company is headquartered, semicolon-separated ISO 3166-1 alpha-2 codes; for the job's own location use region_countries", example: "US"}
+        company_industry: {type: string, required: false, note: "semicolon-separated LinkedIn industries", example: "Software Development"}
         company_size_range: {type: string, required: false, note: "semicolon-separated size ranges", example: "51-200"}
         remote_only: {type: boolean, required: false, default: false, example: false}
         limit: {type: integer, required: false, min: 0, max: 20, default: 20, note: "postings per page; 0 returns only pagination.total_items", example: 1}
