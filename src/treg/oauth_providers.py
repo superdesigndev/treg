@@ -2192,6 +2192,33 @@ COMPUTESDK = OAuthProvider(
     probe_path="/api/v1/billing/balance",
 )
 
+CHRONOVM = OAuthProvider(
+    service="chronovm",
+    display_name="ChronoVM",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="your ChronoVM API key",
+    token_header="Authorization",
+    token_format="Bearer {secret}",
+    setup_url="https://chronovm.com/studio?tab=billing&mode=register&utm_source=treg&utm_medium=catalog",
+    setup_action_label="Get your ChronoVM API key",
+    setup_steps=(
+        "Sign in with GitHub in the ChronoVM Studio ($5 free starter credit, no card required).",
+        "Open API Keys and copy your Bearer API key (or mint a 24h $0.25 trial key via POST /edge/v1/agent/trial).",
+    ),
+    setup_note="Bare-metal Linux 6.12 KVM microVMs bill per second while active ($0.015/hr for 4 vCPU / 8 GiB); "
+               "sleeping/frozen checkpoints cost $0.00/hr compute, and listing/exec/scale calls are free.",
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Other",
+    summary="Run bare-metal Linux 6.12 KVM microVM sandboxes for AI agent swarms with live Merkle CoW forks, "
+            "zero-reboot scaling, 3-way workspace merges, and $0/hr sleep/wake.",
+    base_url="https://chronovm.com",
+    docs_url="https://chronovm.com/llms-full.txt",
+    probe_path="/edge/v1/sandboxes",
+)
+
 OPENROUTER = OAuthProvider(
     service="openrouter",
     display_name="OpenRouter",
@@ -5225,7 +5252,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         SPYFU, APIFY, META_AD_LIBRARY, SERPAPI, DANSUGC, UPSPRING,
         MICROSOFT_ADS, SNAPCHAT_ADS, TIKTOK_ADS, PINTEREST_ADS,
         # Phone numbers, calls and text messages for agents
-        AGENTLINE, COMPUTESDK,
+        AGENTLINE, COMPUTESDK, CHRONOVM,
     )
 }
 

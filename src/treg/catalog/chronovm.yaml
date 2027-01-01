@@ -1,0 +1,184 @@
+provider: chronovm
+source:
+  docs: https://chronovm.com/llms-full.txt
+  openapi: https://chronovm.com/openapi.json
+  curated: '2027-01-01'
+pricing_url: https://chronovm.com/#pricing
+limits: "Free Starter includes $5 credit and 2 concurrent 4-vCPU sandboxes; Builder ($29/mo, $30 credit) supports 8 concurrent sandboxes; Pro ($149/mo, $150 credit) supports 32 concurrent sandboxes and up to 32-vCPU burst. Active 4 vCPU / 8 GiB microVMs bill $0.015/hr; sleeping/frozen checkpoints bill $0.00/hr compute."
+proposed_capabilities:
+  sandboxes.create: "Start a cloud sandbox"
+  sandboxes.get: "Check a cloud sandbox's status and time left"
+  sandboxes.list: "List your cloud sandboxes"
+  sandboxes.destroy: "Shut a cloud sandbox down for good"
+  sandboxes.pause: "Pause a cloud sandbox"
+  sandboxes.resume: "Resume a paused cloud sandbox"
+  sandboxes.commands.run: "Run a command in a cloud sandbox and get its output"
+  sandboxes.urls.get: "Get a public URL for a port of a cloud sandbox"
+  sandboxes.snapshots.create: "Save a cloud sandbox's files as a snapshot"
+  sandboxes.scale: "Resize a running cloud sandbox's vCPUs, RAM or network bandwidth without rebooting"
+  sandboxes.merge: "Three-way merge filesystem changes from parallel forked cloud sandboxes"
+
+defaults:
+  scope: any_account
+  price: {value: '0', currency: USD, unit: call}
+  provenance: {source: docs, source_url: 'https://chronovm.com/#pricing', checked: '2027-01-01', confidence: documented}
+  docs_url: https://chronovm.com/llms-full.txt
+
+endpoints:
+  - id: chronovm.sandboxes.list
+    added: '2027-01-01'
+    kind: utility
+    scope: own_account
+    capability: sandboxes.list
+    method: GET
+    path: /edge/v1/sandboxes
+    name: "List your ChronoVM account's sandboxes"
+    summary: "List the calling tenant's microVM sandboxes with each sandbox's vm_id, status, template, vCPUs, RAM and creation timestamp."
+    test_request: {queryParams: {}}
+
+  - id: chronovm.sandboxes.create
+    added: '2027-01-01'
+    untestable: "Starts a bare-metal microVM sandbox that consumes active runtime credit until stopped."
+    kind: action
+    capability: sandboxes.create
+    method: POST
+    path: /edge/v1/sandboxes
+    name: "Start or fork a ChronoVM microVM sandbox"
+    summary: "Start a bare-metal Linux 6.12 KVM microVM from a template, OCI image or Merkle checkpoint, returning its vm_id and Merkle roots."
+    input:
+      body:
+        template: {type: string, required: false, default: base, example: base, note: "Template or checkpoint name (e.g. base, python, smp-4vcpu, or an existing checkpoint ID)."}
+        vcpus: {type: integer, required: false, default: 2, min: 1, max: 32, example: 2, note: "Initial vCPU count; up to 32 on Pro."}
+        mem_mib: {type: integer, required: false, default: 1024, min: 256, max: 16384, example: 1024, note: "Guest memory in MiB."}
+        image: {type: string, required: false, example: "python:3.12-alpine", note: "Optional public OCI container image to boot."}
+        auto_sleep_secs: {type: integer, required: false, min: 10, max: 86400, example: 300, note: "Automatically Merkle-sleep the sandbox to $0/hr after this many idle seconds."}
+    price: {value: '0.015', currency: USD, unit: call, display: {unit: hour, value: '0.015'}, note: "Entry-level rate is $0.015/hr for an active 4 vCPU / 8 GiB microVM billed per second while running; sleeping checkpoints cost $0.00/hr compute."}
+    docs_url: https://chronovm.com/llms-full.txt
+
+  - id: chronovm.sandboxes.get
+    added: '2027-01-01'
+    untestable: "Needs the vm_id of an existing sandbox."
+    kind: utility
+    capability: sandboxes.get
+    method: GET
+    path: /edge/v1/sandboxes/{vm_id}
+    name: "Check a ChronoVM sandbox's status"
+    summary: "Read a single microVM sandbox's status, vCPU/memory allocation, Merkle roots and lifecycle metadata."
+    input:
+      pathParams: &sandbox
+        vm_id: {type: string, required: true, example: "sbx-12345678", note: "The vm_id returned by chronovm.sandboxes.create."}
+
+  - id: chronovm.sandboxes.destroy
+    added: '2027-01-01'
+    untestable: "Stops and deletes a running sandbox."
+    kind: action
+    capability: sandboxes.destroy
+    method: DELETE
+    path: /edge/v1/sandboxes/{vm_id}
+    name: "Stop and delete a ChronoVM sandbox"
+    summary: "Stop a running or sleeping microVM sandbox and stop its compute clock immediately."
+    input:
+      pathParams: *sandbox
+
+  - id: chronovm.sandboxes.commands.run
+    added: '2027-01-01'
+    untestable: "Needs the vm_id of a running sandbox."
+    kind: action
+    capability: sandboxes.commands.run
+    method: POST
+    path: /edge/v1/sandboxes/{vm_id}/exec
+    name: "Run a shell command in a ChronoVM sandbox"
+    summary: "Execute a shell command inside a running Linux 6.12 KVM microVM and return exit status, stdout and stderr."
+    input:
+      pathParams: *sandbox
+      body:
+        command: {type: string, required: true, minLength: 1, maxLength: 65536, example: "python3 -c 'print(1 + 1)'"}
+        timeout_secs: {type: integer, required: false, default: 60, min: 1, max: 600, example: 60, note: "Command timeout in seconds (max 600)."}
+        idempotency_key: {type: string, required: false, example: "step-42-run-tests", note: "Optional key for Idempotent Action Outbox deduplication across agent retries."}
+
+  - id: chronovm.sandboxes.pause
+    added: '2027-01-01'
+    untestable: "Needs the vm_id of a running sandbox on the calling account."
+    kind: action
+    scope: own_account
+    capability: sandboxes.pause
+    method: POST
+    path: /edge/v1/sandboxes/{vm_id}/sleep
+    name: "Sleep a ChronoVM sandbox at $0/hr"
+    summary: "Merkle-checkpoint a running microVM's RAM and disk and park it at $0.00/hr idle compute cost."
+    input:
+      pathParams: *sandbox
+
+  - id: chronovm.sandboxes.resume
+    added: '2027-01-01'
+    untestable: "Needs the vm_id of a sleeping sandbox on the calling account."
+    kind: action
+    scope: own_account
+    capability: sandboxes.resume
+    method: POST
+    path: /edge/v1/sandboxes/{vm_id}/wake
+    name: "Wake a sleeping ChronoVM sandbox"
+    summary: "Restore a sleeping microVM from its Merkle RAM and disk checkpoint in milliseconds with process state intact."
+    input:
+      pathParams: *sandbox
+
+  - id: chronovm.snapshots.create
+    added: '2027-01-01'
+    untestable: "Needs the vm_id of a running sandbox on the calling account."
+    kind: action
+    scope: own_account
+    capability: sandboxes.snapshots.create
+    method: POST
+    path: /edge/v1/sandboxes/{vm_id}/checkpoint
+    name: "Checkpoint a ChronoVM sandbox for live CoW forks"
+    summary: "Capture a live Merkle CoW checkpoint of a running microVM's RAM and disk that child sandboxes can fork from in milliseconds."
+    input:
+      pathParams: *sandbox
+      body:
+        name: {type: string, required: false, example: "after-deps-installed", note: "Optional label for the checkpoint."}
+
+  - id: chronovm.sandboxes.url
+    added: '2027-01-01'
+    untestable: "Needs the vm_id of a running sandbox."
+    kind: action
+    capability: sandboxes.urls.get
+    method: POST
+    path: /edge/v1/sandboxes/{vm_id}/preview
+    name: "Create a scoped preview URL for a ChronoVM sandbox port"
+    summary: "Mint a scoped HTTPS preview tunnel URL forwarding to a listening TCP port inside a running microVM."
+    input:
+      pathParams: *sandbox
+      body:
+        port: {type: integer, required: true, min: 1, max: 65535, example: 3000, note: "TCP port inside the sandbox."}
+        ttl_secs: {type: integer, required: false, default: 3600, min: 60, max: 86400, example: 3600, note: "Preview token lifetime in seconds."}
+
+  - id: chronovm.sandboxes.scale
+    added: '2027-01-01'
+    untestable: "Needs the vm_id of a running sandbox."
+    kind: action
+    capability: sandboxes.scale
+    method: POST
+    path: /edge/v1/sandboxes/{vm_id}/scale
+    name: "Live-resize a running ChronoVM sandbox without reboot"
+    summary: "Hot-scale a running microVM's vCPUs (1-32), guest RAM via virtio-balloon and network bandwidth without restarting processes."
+    input:
+      pathParams: *sandbox
+      body:
+        vcpus: {type: integer, required: false, min: 1, max: 32, example: 4, note: "Target active vCPU count."}
+        mem_mib: {type: integer, required: false, min: 256, max: 16384, example: 4096, note: "Target guest memory in MiB."}
+        net_mbps: {type: integer, required: false, min: 1, max: 10000, example: 500, note: "Optional egress bandwidth cap in Mbps."}
+
+  - id: chronovm.sandboxes.merge
+    added: '2027-01-01'
+    untestable: "Needs base and branch checkpoint IDs from forked sandboxes."
+    kind: action
+    scope: own_account
+    capability: sandboxes.merge
+    method: POST
+    path: /edge/v1/chronofs/merge
+    name: "Three-way merge parallel ChronoVM agent branches"
+    summary: "Perform a host-side 3-way Merkle disk merge across forked agent sandbox branches without git conflicts."
+    input:
+      body:
+        base: {type: string, required: true, example: "ckpt-base", note: "Common ancestor checkpoint ID."}
+        branches: {type: array, items: {type: string}, required: true, example: ["ckpt-agent-a", "ckpt-agent-b"], note: "Branch checkpoint IDs to three-way merge."}
