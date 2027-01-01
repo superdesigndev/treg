@@ -213,9 +213,9 @@ do not grant consent. Keep private data, credentials and raw payloads out of rep
 
 ## When something goes wrong
 
-- For a provider 4xx other than 429, read the error and fix the request.
-- For a provider 429 or 5xx on a read, check `catalog_get` for another provider and tell the human
-  which one.
+- For a provider 4xx other than 424 and 429, read the error and fix the request.
+- For a provider 424, 429 or 5xx on a read, check `catalog_get` for another provider and tell the
+  human which one. Only a 424 may have been charged.
 - After a timeout or dropped connection, check `call_result` before retrying. If the original
   request had an `idempotency_key`, reuse it for the same request. Use a new key for new work.
 - When treg itself refuses a call, tell the human why. Take a next step its `message` names only when
@@ -308,10 +308,10 @@ X bills per call.
 
 ## Errors, retries, and privacy
 
-- On a provider 4xx other than 429, read the error and fix the request. Never retry that error
-  across providers.
-- On a provider 429 or 5xx, or `provider_capacity_unavailable`, pick another provider from
-  `catalog_get` and tell the human which one.
+- On a provider 4xx other than 424 and 429, read the error and fix the request. Never retry that
+  error across providers.
+- On a provider 424, 429 or 5xx, or `provider_capacity_unavailable`, pick another provider from
+  `catalog_get` and tell the human which one. Only a 424 may have been charged.
 - On other treg 429 or 503 responses (`whose_error: "treg"`), respect `retry_after` and keep the
   same provider. Stop on `member_spend_cap_reached`.
 - If a response times out, check `call_result` or retry a replayable call with the same
