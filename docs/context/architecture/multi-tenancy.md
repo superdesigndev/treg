@@ -3,6 +3,10 @@ title: Multi-tenancy - orgs, memberships, invites, per-org scoping
 status: shipped
 sources:
   - src/treg/domain/governance/access.py
+  - src/treg/domain/catalog/grants.py
+  - src/treg/application/call/authorize.py
+  - src/treg/application/call/access.py
+  - tests/test_tool_access_catalog.py
   - src/treg/domain/tools/names.py
   - src/treg/alembic/versions/0042_pinned_read_scope.py
   - tests/test_pinned_read_scope.py
@@ -27,6 +31,12 @@ sources:
   - src/treg/application/callers.py
   - tests/test_caller_cache.py
   - tests/test_identity_changes.py
+  - src/treg/application/call/team_config.py
+  - src/treg/infra/team_config_version.py
+  - src/treg/alembic/versions/0176_team_config_version.py
+  - tests/test_team_config.py
+  - tests/test_team_config_version.py
+  - tests/team_config_guard.py
   - src/treg/domain/identity/session.py
   - src/treg/application/enterprise_sso.py
   - src/treg/alembic/versions/0079_enterprise_sso.py
@@ -142,7 +152,7 @@ what the token proves after its signature is checked: a short-lived identity tok
 `exp` (each MCP tool call mints a fresh one), otherwise the token's hash, plus `X-Treg-Org`. It is
 bounded, one read serves concurrent misses, and refusals are not kept. A browser session and every
 management route still read the database on each request. Deny rules, secrets, tools and balances
-are not in it: each call reads them.
+are not in it: each call reads them, or compares the version of its team snapshot (below).
 
 A commit in this process that changes a `User`, `Org`, `Membership`, `ApiKey` or `EnterpriseSSO`
 row drops every answer resting on that row at once (`domain.identity.changes`, listeners on every
@@ -156,29 +166,89 @@ token-version revocation, a removed membership, a disabled, revoked or rotated k
 role, tool or project access, caps, and the team settings the snapshot carries, the archive opt-out
 among them.
 
+### The team snapshot
+
+With `TREG_TEAM_CONFIG_CACHE` on (off by default), `/call/` and every road that runs a call keep the
+team's setup in the process: its tools, its credentials' metadata, its capability pins and its deny
+rules (`application/call/team_config.py`). Never a credential's value: a call on the team's own key
+reads that one row by id, as before. Balances, end users' connections and everything about the caller
+are not in it. Off, each call reads the tables, and nothing below but the version's writes runs.
+
+**Every call reads the version first.** `teamconfigversion` holds one number per team, and row 0 for a
+change that names no single team. A call reads both in one statement outside a transaction and uses
+the snapshot only when it was built at exactly those numbers; otherwise it reads the rows, version
+first, in one `REPEATABLE READ` transaction that concurrent misses share. A change committed before a
+call began is therefore in that call, whichever process made it. A call that had to
+wait for its request body (`TeamConfig.body`), or whose version read is older than `RECHECK_S`, reads
+the version again before tier 1 and before the deny rules, because those rows were always read after
+the body; each routed child is a call of its own.
+
+**Every write moves the version in its own commit** (`infra/team_config_version.py`, listeners on
+every `Session`, installed by `infra/db.py` so that no process can open a session without them):
+
+- `REMEMBERED` names the columns the snapshot holds. A write to any of them moves the team's number;
+  one that touches only others (a health mark, a resealed value, `last_error`) does not. The views
+  have exactly those fields, so a call that reads a new column fails until it is listed.
+- An ORM change moves its row's team. A bulk `update()` or `delete()` moves the team its condition
+  plainly names, or the team of the one row id it names, and row 0 otherwise. An end user's
+  connection moves nothing.
+- The move is the last statement before `COMMIT`, teams in ascending order. The version row is
+  locked for those two round trips, no other lock is taken after it, and a reader takes none. Two
+  commits that change one team's setup take turns there; calls and other teams never do.
+- A team's row outlives the team: a number that started again could equal one still remembered.
+
+SQL sent outside a `Session` moves nothing. `tests/team_config_guard.py` fails any test whose code
+commits such a write, and a migration that changes these rows must run `MOVE_EVERY_TEAM`. End a
+session with `await db.commit()`: a savepoint still open at the end of a `begin()` block commits its
+rows without moving the version, so a test keeps such blocks out of the code. A snapshot is also read
+again after `KEEP_S` (60 s) whatever its number says, which bounds a write nobody saw.
+
+**Bounds.** `MAX_TEAMS` and `MAX_BYTES` per process, least recently used out first. A team over
+`MAX_TEAM_BYTES` is not kept: its calls read the tables as before and it is tried again after
+`KEEP_S`. A failed version read fails the call as a failed table read did.
+
+**Turning it on, and back.** A build before alembic 0176 changes the rows without moving the version,
+so the order matters: [deploy](../ops/deploy.md#the-team-snapshot). Who the caller is has no part in
+this: suspensions, removed members and revoked keys keep the caller cache's own 60 s (above).
+
 ## Access control
 
 - **Roles.** Admin and owner manage any resource in the org; a member only what it created
   (`resource.owner == caller.email`). Another org's resource is 404, a failed role gate 403. A viewer
   may call and list only (`require_can_register`). A tool name containing a dot is the shape of a
-  catalog or hub id, and an own tool of that name answers every call to the id in the team, so
-  choosing one needs admin or owner (`_require_admin_for_dotted_names`, on `POST /tools` and skill
+  catalog or hub id. Named calls try the team's own tool first, so choosing a dotted name
+  needs admin or owner (`_require_admin_for_dotted_names`, on `POST /tools` and skill
   registration); an OAuth connection name, like a rename, must pass `_valid_tool_name`. Any other
   name a team chooses for a tool, secret or skill is 1-128 characters with no control or invisible
-  characters, and a tool name has no `:`, which starts a call variant (`<name>:free`)
+  characters. Tool and skill names exclude `:`, reserved for variants and catalog grants
   (`domain/tools/names.py`); names stored before the rule are not rechecked.
 - **The roster is admin-only** (`list_members`); any member may read the team's human owners and
   admins (`list_admins`, email and role only) so a member out of credit knows whom to ask.
-- **Two ACL axes, ANDed** (`tool_usable` = `_tool_allowed` and `_project_allowed`). Both are
-  NULL-means-everything, and the owner is exempt from both. An all-selected list collapses back to
-  NULL so the member keeps getting new tools; a customized list is an explicit allow-list that does
-  not. `project_access` stores ids, not slugs, so the hot path is a set test and a rename cannot strand
-  it. `project_access=[X]` with `tool_access=NULL` means every tool in X, including later ones.
-  Deleting a project frees its tools to org-wide and removes its id from every member's scope, storing
-  an emptied list as `[]`, never NULL: NULL would grant every other project's tools.
+- **Team tools** require both the tool name and project scope. Owners always have full access.
+  `project_access` stores IDs so renaming a project preserves access. With `project_access=[X]`
+  and `tool_access=null` a member can use all tools in X, including future tools, and org-wide tools.
+  Deleting a project frees its tools to the whole team and removes the ID from each member's scope.
+  An emptied project list stays `[]`.
+- **Tool access** defaults to `null`, which includes current and future team and catalog tools.
+  An explicit list (up to 500 entries) stays restricted even when it names every team tool and skill.
+  An empty list grants nothing. Member edits and agent rotations preserve omitted settings.
+  Existing deleted or retired entries can be kept. New catalog entries must be live.
+- **Catalog entries** can name one endpoint (`exa.web.search`), all current and future tools
+  from a provider (`catalog:exa`), or the entire catalog (`catalog:all`). Former IDs still match
+  and are saved under the current ID. A catalog ID takes precedence over an identical team name
+  in a grant. Rename a colliding team tool or skill to grant it separately.
+- **Credentials** keep their normal priority. Catalog grants apply to treg's keys and anonymous
+  calls. A registered tool requires its own grant. Bare team credentials and end-user OAuth
+  connections require unrestricted tool access. A direct denial never triggers paid fallback.
+  A routed call skips withheld credentials and can use another authorized candidate.
+- **Routed tools** such as `treg.companies.search` authorize their own catalog children, including
+  checks, only inside that route. A grant for an individual child also lets a route use that child.
+  Arena legs need independent access. An async starter also grants its declared poll and result
+  readers, subject to the usual task ownership checks. See [tasks](tasks.md).
 - `_require_local_run` gates the local tier on `local_run_enabled`. Server-side CLI execution is
   disabled for every caller, owners included.
-- ACL refusals originate as `AccessPolicyError` and every HTTP surface translates them to the same 403.
+- Calls refused for tool access return 403 `tool_access_denied`. A restricted caller must still
+  have access to replay an idempotent response. Denial preserves the saved answer.
 
 ### Agents
 

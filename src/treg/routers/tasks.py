@@ -37,8 +37,7 @@ def _refused(status: int, error: str, call_id: str, message: str) -> Response:
 
 
 async def _task(call_id: str, request: Request, caller: CallerSnapshot):
-    return await tasks_app.find(call_id, caller.org_id, caller.membership.pinned_tags,
-                                request.headers.get(END_USER_HEADER))
+    return await tasks_app.find(call_id, caller, request.headers.get(END_USER_HEADER))
 
 
 def _not_found(call_id: str) -> Response:

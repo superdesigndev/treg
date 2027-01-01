@@ -27,7 +27,7 @@ from dataclasses import dataclass, field
 # `auth` is the provider's DEFAULT shape; a per-variable form (CLIENT_ID/SECRET → oauth2) can override
 # it. Served at GET /providers.json so the CLI can refresh centrally (bundled copy = offline fallback);
 # bump CATALOG_VERSION whenever entries change so a cache can tell it's stale.
-CATALOG_VERSION = 30  # v30: Virlo, ComputeSDK, Taste Labs
+CATALOG_VERSION = 32
 # `skills` (optional) matches a SKILL FOLDER name for file-credential skills that have no env var to
 # key on (OAuth token files etc.) — see `match_skill`. Such providers carry `tokens: []` so the env
 # scanner never mis-detects them as a simple bearer key (their real auth is OAuth + extra headers).
@@ -133,8 +133,12 @@ CATALOG: list[dict] = [
     {"provider": "Ahrefs",      "tokens": ["AHREFS"],              "base_url": "https://api.ahrefs.com/v3",                       "auth": {"shape": "bearer"}},
     {"provider": "Apify",       "tokens": ["APIFY"],               "base_url": "https://api.apify.com/v2",                        "auth": {"shape": "bearer"}, "probe": "users/me"},
     {"provider": "ScrapeCreators", "tokens": ["SCRAPECREATORS"],   "base_url": "https://api.scrapecreators.com",                  "auth": {"shape": "api_key_header", "header": "x-api-key"}},
+    {"provider": "EveryInfra", "tokens": ["EVERYINFRA"], "base_url": "https://api.everyinfra.com",
+     "auth": {"shape": "bearer"}, "probe": "api/v1/account"},
     {"provider": "Virlo", "tokens": ["VIRLOAI", "VIRLO"], "base_url": "https://api.virlo.ai/v1",
      "auth": {"shape": "bearer"}, "probe": "account/balance"},
+    {"provider": "Unlimited Scrapers", "tokens": ["UNLIMITEDSCRAPERS"], "base_url": "https://api.unlimitedscrapers.com/v1",
+     "auth": {"shape": "api_key_header", "header": "x-api-key"}, "probe": "usage?days=1"},
     {"provider": "Taste Labs", "tokens": ["TASTELABS", "TASTE"], "base_url": "https://api.tastelabs.com/v2",
      "auth": {"shape": "api_key_header", "header": "X-API-Key"}, "probe": "account"},
     {"provider": "ComputeSDK", "tokens": ["COMPUTESDK"], "base_url": "https://platform.computesdk.com",
@@ -163,6 +167,8 @@ CATALOG: list[dict] = [
     {"provider": "Crustdata", "tokens": ["CRUSTDATA"], "base_url": "https://api.crustdata.com",
      "auth": {"shape": "bearer"}, "probe": "account/credits",
      "required_headers": {"x-api-version": "2025-11-01"}},
+    {"provider": "Bloomberry", "tokens": ["BLOOMBERRY"], "base_url": "https://api.revealera.com",
+     "auth": {"shape": "bearer"}, "probe": "vendors/trend.json?vendor_name=Salesforce%20CRM"},
     {"provider": "TheirStack", "tokens": ["THEIRSTACK"], "base_url": "https://api.theirstack.com",
      "auth": {"shape": "bearer"}, "probe": "v0/billing/credit-balance"},
     {"provider": "JobsPipe", "tokens": ["JOBSPIPE"], "base_url": "https://api.jobspipe.dev",

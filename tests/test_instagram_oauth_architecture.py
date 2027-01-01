@@ -496,3 +496,85 @@ async def test_review_pending_scopes_show_on_the_connection_and_the_refused_call
     approved = await publish()
     assert approved.status_code == 403
     assert "X-Treg-Review-Pending" not in approved.headers
+
+
+async def test_repeat_direct_sign_in_keeps_the_tool_and_updates_the_handle(
+    clients: AsyncClient, instagram_apps, monkeypatch,
+):
+    first = await _complete(clients, {"provider": "instagram", "capability": "read", "name": "work"})
+
+    async def renamed(*args):
+        return "17841400000000000", "new_handle"
+
+    monkeypatch.setattr(connect_use_cases, "_record_connected_identity", renamed)
+    second = await _complete(clients, {"provider": "instagram", "capability": "manage"})
+    assert first["secret_id"] == second["secret_id"]
+    assert second["name"] == "work"
+    row, = (await clients.get("/connections")).json()
+    assert row["resource_name"] == "new_handle"
+    assert "instagram_business_manage_messages" in row["scopes"]
+    tool, = (await clients.get("/tools")).json()
+    assert tool["name"] == "work"
+    assert tool["bindings"][0]["secret_id"] == first["secret_id"]
+    edit = await clients.post(f"/connections/{row['id']}/resource", json={"resource_ref": "999"})
+    assert edit.status_code == 422
+
+
+async def test_direct_reconnect_cannot_swap_accounts_or_drop_access(
+    clients: AsyncClient, instagram_apps, monkeypatch,
+):
+    first = await _complete(clients, {"provider": "instagram", "capability": "manage"})
+    original = (await clients.get("/connections")).json()
+
+    async def other(*args):
+        return "999", "direct_ig"
+
+    for body in ({"capability": "read"}, {"capability": "manage", "connection_id": first["secret_id"]}):
+        if "connection_id" in body:
+            monkeypatch.setattr(connect_use_cases, "_record_connected_identity", other)
+        start = (await clients.post("/oauth/start", json={"provider": "instagram", **body})).json()
+        callback = await clients.get(f"/oauth/callback?code=AUTHCODE&state={start['state']}")
+        assert callback.status_code == 409
+        assert (await clients.get("/connections")).json() == original
+    second = await _complete(clients, {"provider": "instagram", "capability": "manage"})
+    assert second["secret_id"] != first["secret_id"]
+
+
+async def test_concurrent_consents_for_one_professional_account_keep_one_tool(
+    clients: AsyncClient, instagram_apps, monkeypatch,
+):
+    import asyncio
+
+    started = [(await clients.post("/oauth/start", json={
+        "provider": "instagram", "capability": "manage",
+    })).json() for _ in range(2)]
+    ready = asyncio.Barrier(2)
+    lookup = connect_use_cases._record_connected_identity
+
+    async def together(*args):
+        result = await lookup(*args)
+        await asyncio.wait_for(ready.wait(), timeout=5)
+        return result
+
+    monkeypatch.setattr(connect_use_cases, "_record_connected_identity", together)
+    callbacks = await asyncio.gather(*(
+        clients.get(f"/oauth/callback?code=CODE{i}&state={start['state']}")
+        for i, start in enumerate(started)
+    ))
+    assert [response.status_code for response in callbacks] == [200, 200]
+    row, = (await clients.get("/connections")).json()
+    tool, = (await clients.get("/tools")).json()
+    assert tool["bindings"][0]["secret_id"] == row["id"]
+    for start in started:
+        status = (await clients.get(f"/oauth/status/{start['state']}")).json()
+        assert status["secret_id"] == row["id"]
+
+
+async def test_account_choice_only_offers_the_requested_instagram_method(clients, instagram_apps):
+    await _complete(clients, {"provider": "instagram", "capability": "manage"})
+    body = {"provider": "instagram", "capability": "page-tools"}
+    headers = {"X-Treg-Check-Connections": "1"}
+    assert "state" in (await clients.post("/oauth/start", headers=headers, json=body)).json()
+    page = await _complete(clients, body)
+    choices = (await clients.post("/oauth/start", headers=headers, json=body)).json()
+    assert [row["id"] for row in choices["existing_connections"]] == [page["secret_id"]]

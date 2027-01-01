@@ -1,8 +1,8 @@
 """Per-member tool access control + local-run toggle (the pre-release ACL).
 
 Proves: `tool_access` gates proxy calls and local runs; `local_run_enabled` gates local execution;
-NULL access = all tools; the owner is never restricted; the access PATCH validates tool names and collapses
-'all checked' to NULL; and an invite carries its access onto the accepted membership.
+NULL access = all tools; the owner is never restricted; the access PATCH validates tool names and preserves
+explicit lists; and an invite carries its access onto the accepted membership.
 """
 
 from __future__ import annotations
@@ -90,13 +90,13 @@ async def test_local_run_toggle_blocks_only_local(env):
     assert "local execution is disabled" not in g2.text
 
 
-async def test_set_access_validates_and_collapses(env):
+async def test_set_access_validates_and_keeps_explicit_lists(env):
     bad = await env.c.patch(f"/orgs/{env.org_id}/members/{env.member_uid}/access",
                             headers=_h(env.owner), json={"tool_access": ["nope"], "local_run_enabled": True})
     assert bad.status_code == 422 and "nope" in bad.json()["detail"]
-    # selecting EVERY tool collapses to 'all' (NULL) so new tools auto-apply
+    # a list stays a list, even one naming every tool of today: only null means everything
     out = await _set_access(env, ["alpha", "beta"])
-    assert out["tool_access"] is None
+    assert out["tool_access"] == ["alpha", "beta"]
 
 
 async def test_owner_cannot_be_restricted(env):
@@ -200,10 +200,7 @@ async def test_tool_access_gates_skill_visibility(env):
     assert {b["name"] for b in (await env.c.get("/bundles", headers=_h(env.owner))).json()} == {"beta", "gamma"}
 
 
-async def test_restricted_member_gets_no_marketplace_calls(env):
-    """Governance for direct catalog calls: a member scoped to a tool LIST can never satisfy the
-    virtual tool's name (the endpoint id), so the marketplace path is closed to them — while an
-    unrestricted member walks the ladder normally (here to tier 3, no credential)."""
+async def test_restricted_member_cannot_use_a_bare_credential(env):
     await env.c.post("/secrets", headers=_h(env.owner), json={"name": "tikhub", "value": "MK"})
     await _set_access(env, ["alpha"])
     r = await env.c.get("/call/tikhub.tiktok.video.comments?aweme_id=7", headers=_h(env.member))

@@ -18,7 +18,13 @@ test('sign in, switch pages, refresh and navigate back, asking for nothing that 
   await page.goForward()
   await expect(navigation.getByRole('button', { name: 'Team', exact: true })).toHaveAttribute('aria-current', 'page')
   await page.locator('.rd-account-menu summary').click()
-  await page.locator('.rd-account-menu').getByRole('button', { name: 'Billing', exact: true }).click()
+  const menu = page.locator('.rd-account-menu')
+  await menu.getByRole('button', { name: 'Review offers: on', exact: true }).click()
+  await expect(menu.getByRole('button', { name: 'Review offers: off', exact: true })).toBeVisible()
+  expect((await (await page.request.get('/auth/me')).json()).review_offers).toBe(false)
+  await menu.getByRole('button', { name: 'Review offers: off', exact: true }).click()
+  await expect(menu.getByRole('button', { name: 'Review offers: on', exact: true })).toBeVisible()
+  await menu.getByRole('button', { name: 'Billing', exact: true }).click()
   await expect(page).toHaveURL(/#orgs\/billing$/)   // the Team page names its tab in the address
   const referral = page.getByRole('link', { name: 'Referral: Give $5, get $5, or become an affiliate partner', exact: true })
   await expect(referral).toHaveText('Referral')
@@ -121,4 +127,30 @@ test('company sign-in preserves the selected tab through a pending SSO link, onc
   expect(await page.evaluate(() => sessionStorage.getItem('treg-next'))).toBeNull()
   await page.goto('/app')
   await expect(page).toHaveURL(/\/app#start$/)
+})
+
+test('Activity shows catalog branding and leaves a team tool with the same name alone', async ({ page }) => {
+  await signIn(page)
+  const call = { source: 'call', tool_name: 'branddev.web.scrape', method: 'POST', status_code: 200,
+    user_email: 'tester@example.com', created_at: new Date().toISOString() }
+  await page.route('**/activity?*', route => route.fulfill(json({ next: null, rows: [
+    { ...call, id: 2, endpoint_id: call.tool_name, catalog_tool: {
+      id: 'contextdev.web.scrape', provider: 'Context', name: 'Scrape a web page', logo: 'branddev' } },
+    { ...call, id: 1 },
+  ] })))
+  await page.getByRole('navigation', { name: 'Primary navigation' }).getByRole('button', { name: 'Activity' }).click()
+  const catalog = page.locator('.act-catalog')
+  await expect(catalog).toHaveAttribute('title', 'contextdev.web.scrape')
+  await expect(catalog).toContainText('Context · Scrape a web page')
+  await expect(catalog.locator('img')).toBeVisible()
+  await expect.poll(() => catalog.locator('img').evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0)
+  await expect(page.locator('.act-tool', { hasText: 'branddev.web.scrape' })).toBeVisible()
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect(catalog).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
+  await page.route('**/calls/2/result', route => route.fulfill(json({ endpoint_id: call.tool_name, provider: 'branddev' })))
+  await catalog.click()
+  const details = page.getByRole('dialog', { name: 'contextdev.web.scrape' })
+  await expect(details).toContainText('Context')
+  await expect(details).toContainText('branddev.web.scrape')
 })

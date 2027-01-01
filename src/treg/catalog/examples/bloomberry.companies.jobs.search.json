@@ -1,0 +1,27 @@
+{
+  "jobs": [
+    {
+      "id": "website_jobs:123936662",
+      "title": "Manager, HR Business Partner",
+      "normalized_job_title": "human resources business partner",
+      "remote": "0",
+      "company_domain": "ford.com",
+      "company_name": "Ford Motor Company"
+    },
+    {
+      "id": "website_jobs:123936663",
+      "title": "Product Development Engineer",
+      "normalized_job_title": null,
+      "remote": "0",
+      "company_domain": "ford.com",
+      "company_name": "Ford Motor Company"
+    },
+    "… 3 more item(s) truncated"
+  ],
+  "pagination": {
+    "page": 1,
+    "per_page": 5,
+    "total_pages": 8655,
+    "total_items": 43273
+  }
+}

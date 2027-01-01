@@ -14,11 +14,10 @@ from .evm import AUTHORIZATION_USED_TOPIC, Chain, ChainUnavailable, moved, topic
 
 PUBLIC_RPC = {"eip155:8453": "https://mainnet.base.org", "eip155:84532": "https://sepolia.base.org"}
 STRIPE_NETWORK = {"eip155:8453": "base", "eip155:84532": "base"}
-# Tempo's facilitator: a payment that asks for this binding lets the buyer commit its EIP-3009
-# nonce to `tempoSettlement`, which the signature does not cover; the facilitator then refuses to
-# pay that authorization out anywhere else. Buyers that do not bind still pay.
+# Tempo's facilitator pays out to this address. Never offer `tempoSettlementBinding` with it: Tempo
+# then refuses (`unbound_tempo_settlement`) every buyer that does not sign the binding, and most
+# x402 clients cannot.
 TEMPO_SETTLEMENT = "tempoSettlement"
-TEMPO_BINDING = {"tempoSettlementBinding": "nonce-v1"}
 # Block timestamps and our clock disagree a little; this is the margin around the window.
 EXPIRY_GRACE = timedelta(seconds=60)
 
@@ -64,7 +63,7 @@ class X402Rail:
         self._asset = asset
         self._extra = {"name": asset_name, "version": asset_version}
         if tempo_settlement:
-            self._extra |= {TEMPO_SETTLEMENT: tempo_settlement, **TEMPO_BINDING}
+            self._extra[TEMPO_SETTLEMENT] = tempo_settlement
         self._max_timeout_s = max_timeout_s
         if facilitator is None:
             from mpp.x402 import HttpFacilitator

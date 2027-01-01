@@ -45,6 +45,32 @@ async def test_call_rechecks_dns(clients, monkeypatch, fake_getaddrinfo, address
         assert "non-public address" in response.text
 
 
+UNCALLABLE = ["http://64.ff9b::7f00:1:8000/", "http://①②⑦.0.0.1:8000/", "http://0251.0.0.1:8000/",
+              "https://xn--abc.example/", "https://example.com:65536/", "https://example.com:-1/"]
+
+
+@pytest.mark.parametrize("base_url", UNCALLABLE)
+async def test_registration_refuses_an_address_the_client_cannot_read(clients, base_url):
+    assert (await clients.post("/tools", json={"name": "odd", "base_url": base_url})).status_code == 422
+
+
+@pytest.mark.parametrize("base_url", UNCALLABLE)
+async def test_a_tool_registered_with_one_before_answers_400(clients, base_url):
+    assert (await clients.post("/tools", json={"name": "odd", "base_url": "https://up.example"})).status_code == 200
+    async with session_maker() as db:
+        tool = (await db.execute(select(Tool).where(Tool.name == "odd"))).scalar_one()
+        tool.base_url = base_url
+        await db.commit()
+    response = await clients.get("/call/odd")
+    assert response.status_code == 400 and "upstream URL is not valid" in response.text
+
+
+async def test_a_call_whose_whole_url_is_too_long_answers_400(clients):
+    """What the caller sent fits; with the tool's own address in front it no longer does."""
+    base_url = "https://up.example/" + "b" * 1_000
+    assert (await clients.post("/tools", json={"name": "up", "base_url": base_url})).status_code == 200
+    response = await clients.get("/call/up/" + "a" * 65_000)
+    assert response.status_code == 400 and "URL too long" in response.text
 
 
 def test_registration_refuses_a_trailing_dot_local_name():

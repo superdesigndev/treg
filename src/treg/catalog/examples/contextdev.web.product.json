@@ -1,0 +1,44 @@
+{
+  "url": "https://books.toscrape.com/catalogue/a-light-in-the-attic_1000/index.html",
+  "key_metadata": {
+    "credits_consumed": 2
+  },
+  "product": {
+    "requested": true,
+    "success": true,
+    "data": {
+      "isProductPage": true,
+      "product": {
+        "name": "A Light in the Attic",
+        "description": "A special 20th-anniversary edition of Shel Silverstein’s classic collection of poetry and drawings, featuring humorous and creative verse for adults and children.",
+        "brand": null,
+        "sku": "a897fe39b1053632",
+        "price": 51.77,
+        "regularPrice": null,
+        "currency": "GBP",
+        "availability": "in_stock",
+        "category": "Books",
+        "imageUrl": "https://books.toscrape.com/media/cache/fe/72/fe72f0532301ec28892ae79a629a293c.jpg",
+        "images": [
+          "https://books.toscrape.com/media/cache/fe/72/fe72f0532301ec28892ae79a629a293c.jpg"
+        ],
+        "dimensions": [],
+        "features": [
+          "Poetry and drawings",
+          "20th-anniversary special edition",
+          "… 1 more item(s) truncated"
+        ],
+        "targetAudience": [
+          "Adults",
+          "Children"
+        ],
+        "tags": [
+          "poetry",
+          "illustrated book",
+          "… 2 more item(s) truncated"
+        ],
+        "variants": []
+      }
+    }
+  }
+}

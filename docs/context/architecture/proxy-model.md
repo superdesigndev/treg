@@ -400,8 +400,10 @@ walks them, cuts every occurrence of the member out of each and keeps every othe
 separators, escapes, number spellings); an answer that is not one UTF-8 JSON document, a path
 selecting nothing or one ending in an index or a filter returns the bytes unchanged.
 
-The members a row's `provider_cost` names (`path` and `hide`) are removed on the same path always: neither the switch nor the
-header applies to it. A team's free read of its own task loses them too: it can repeat what the submission cost.
+The members a row's `provider_cost` names (`path` and `hide`) are removed regardless of the switch
+or header. Shared-key errors can carry the same account balance as successes, so
+`_without_private_error` removes them after settlement and before error evidence is captured.
+A team's free read of its own task loses them too because it can repeat what the submission cost.
 A row naming only `hide` describes treg's account in a free answer, so that answer is read whole and
 never streams (`MarketplaceCall.hides_account`).
 
@@ -572,7 +574,8 @@ and never to raw own-tool relays.
 
 After resolution `application.call.authorize` runs path, tool/project ACL, deny and member cap gates
 in that order, each where the controls table has the call's entry run it, with no hold and no
-upstream access, and closes its session before reserve.
+upstream access, and closes its session before reserve. The deny rules, tools, pins and own-key lookups
+come from the [team snapshot](multi-tenancy.md#the-team-snapshot) when it is on.
 
 The path gate refuses with `400 invalid_target` an upstream path holding a `.` or `..` segment in
 any spelling (`%2e%2e`, twice-encoded, behind `%2f` or `\`; `access.has_dot_segment`): the upstream
@@ -638,10 +641,15 @@ code exchange (`HTTPXOAuthExchangePort.exchange_code`). The MCP OAuth client-id 
 async path never calls it directly. Registration
 (`ssrf.safe_webhook_url`) strips a trailing dot (`localhost.`; for a tool's `base_url` only while
 `proxy_ssrf_check` is on, so a local registry can still name a loopback upstream) and normalizes numeric IP encodings
-(`2130706433`, `0x7f000001`, `127.1`) through `inet_aton` before the literal-IP block. Targets must be globally routable
+(`2130706433`, `0x7f000001`, `127.1`) through `inet_aton` before the literal-IP block. It also refuses a URL the HTTP client cannot
+call though `urlsplit` reads it (`callable_url`: `http://0251.0.0.1`, bad punycode, a port above 65535). Targets must be globally routable
 unicast. CGNAT `100.64.0.0/10` is internal service space (Tailscale, WireGuard overlays, Fly.io,
 some Kubernetes pod CIDRs, Alibaba Cloud's metadata endpoint `100.100.100.200`). NAT64 prefixes
 mapping non-global IPv4 do not make a target public; `64:ff9b::/96` stays blocked.
+
+A tool stored with such a URL, or a call whose full URL is too long for httpx, answers `400`
+(`invalid_url`) from `relay()`, before anything is sent. A routed call skips that provider and asks the
+next: one that takes the input in its body may still serve it.
 
 The check before sending gives a clean refusal; the connection is what makes it binding. The shared
 client (`bootstrap.upstream_http_client`, used by calls, health probes, webhooks and OAuth token

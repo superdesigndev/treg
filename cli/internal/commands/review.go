@@ -13,10 +13,11 @@ import (
 
 var reviewUsefulness = []string{"useful", "partly", "not_useful", "not_sure"}
 
-const reviewDescription = "Rate a catalog call after you have used its result; not_sure is fine when you cannot tell. " +
-	"The reason may be quoted on the endpoint's catalog page without naming your team, so write " +
-	"about the endpoint. Use feedback for anything confusing or wrong, omit private information, " +
-	"credentials and raw requests, responses or logs, and keep going with the task afterward. " +
+const reviewDescription = "Rate a catalog call's result, only once the user has asked for it or said yes to your offer; " +
+	"not_sure is fine when you cannot tell. The catalog shows ratings as a combined score and never the reason. " +
+	"Write about the endpoint. If treg itself got in the way, ask the user whether to send feedback. Omit " +
+	"private information, credentials and raw requests, responses or logs, and keep going with the " +
+	"task afterward. " +
 	"When it was partly or not useful, add --rows with the 0-based rows you found wrong, e.g. " +
 	"--rows 2/email:wrong,5:missing (INDEX[/FIELD]:VERDICT; FIELD:VERDICT or VERDICT alone for the " +
 	"whole result). Only rows you looked at."
@@ -80,6 +81,33 @@ func reviewCmd(env *Env) *cobra.Command {
 			return feedbackError("invalid_response", uncertain, nil)
 		}
 		outln(ojson.Pretty(receipt))
+		return nil
+	}
+	cmd.AddCommand(reviewOffersCmd(env))
+	return cmd
+}
+
+func reviewOffersCmd(env *Env) *cobra.Command {
+	cmd := leaf("offers <on|off>", "Let agents offer to post a review for you (on, the default), or stop them asking (off). "+
+		"Yours, in every team.", "treg review offers off")
+	cmd.Short = "Stop agents asking you for reviews, or let them again."
+	cmd.Args = cobra.ExactArgs(1)
+	cmd.RunE = func(cmd *cobra.Command, args []string) error {
+		if err := choice("offers", args[0], "on", "off"); err != nil {
+			return err
+		}
+		body := ojson.Compact(ojson.Ordered("enabled", args[0] == "on"))
+		r, err := env.Client().Do(api.Request{Method: "PUT", Path: "/me/review-offers", Body: body, Header: jsonHeader})
+		if err != nil {
+			return feedbackError("change_unconfirmed", "Could not confirm the change. Run the command again.", nil)
+		}
+		if r.Status == 401 || r.Status == 403 {
+			return env.receiptAuthError(r)
+		}
+		if r.Status >= 400 {
+			return feedbackError("change_unconfirmed", "Could not confirm the change. Run the command again.", ojson.Ordered("http_status", r.Status))
+		}
+		outln(ojson.Pretty(ojson.Ordered("review_offers", args[0])))
 		return nil
 	}
 	return cmd

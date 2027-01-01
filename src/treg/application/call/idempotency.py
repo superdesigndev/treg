@@ -671,6 +671,26 @@ def _too_large_note(key: str, call_ref: str, charged_micro: int, size: int) -> t
     return json.dumps({"detail": detail}, separators=(",", ":")).encode(), 410, "application/json"
 
 
+_RECEIPT_ERRORS = frozenset({
+    "idempotency_response_too_large",
+    "idempotency_response_not_retained",
+    "idempotency_response_lost",
+    "idempotency_outcome_unknown",
+})
+
+
+def is_idempotency_receipt(status_code: int, body: bytes) -> bool:
+    """Whether a stored replay is one of treg's own 410 receipts rather than a provider answer."""
+    if status_code != 410 or not body:
+        return False
+    try:
+        detail = json.loads(body).get("detail")
+    except (ValueError, AttributeError):
+        return False
+    return isinstance(detail, dict) and (
+        detail.get("error") in _RECEIPT_ERRORS or detail == ERASED_REPLAY_DETAIL)
+
+
 def _not_retained_note(call_ref: str, charged_micro: int) -> tuple[bytes, int, str]:
     """Keep the claim and charge when an upstream response cannot be retained."""
     detail = {"error": "idempotency_response_not_retained", "call_id": call_ref,
@@ -684,17 +704,18 @@ async def _store_idempotent(key: str, caller: Caller, *, status_code: int, body:
                             call_ref: str, terminal: bool = False, answer_copy: bool = False,
                             response_retention_forbidden: bool = False,
                             free_failure: bool = False, route_variant: str | None = None) -> None:
-    """Remember a metered success or an explicitly terminal, partially charged routed failure.
+    """Remember a metered success, a billed direct failure, or an explicitly terminal failure.
 
-    Metered calls keep their answer. A team calling on its OWN key is billed by the provider, not
-    by us, so its ordinary response is not kept. When retention is forbidden, every successful
-    call keeps a 410 receipt instead of a response body, including an own-key call. Ordinary
-    failures are not retained, because no charge landed and the caller should be free to retry.
+    Metered calls keep their answer when successful or charged. A team calling on its OWN key is
+    billed by the provider, not by us, so its ordinary response is not kept. When retention is
+    forbidden, every kept call stores a 410 receipt instead of a response body, including an
+    own-key success. Uncharged failures are not retained, because no charge landed and the caller
+    should be free to retry.
     A 2xx that fails the endpoint's `expect` rule is such a failure (`free_failure`) only once
     its settlement committed at zero; one charged, or whose settlement is unconfirmed, is kept, so
     a retry cannot repeat a charge.
-    A routed waterfall may already have settled paid children before its terminal failure;
-    `terminal=True` retains that exact failure so a retry cannot repeat those charges.
+    A routed waterfall or hub run may already have settled paid children before its terminal
+    failure; `terminal=True` retains that exact failure so a retry cannot repeat those charges.
 
     Anything else drops the claim, which frees the label immediately rather than making the caller
     wait out the window before they can try again.
@@ -708,7 +729,8 @@ async def _store_idempotent(key: str, caller: Caller, *, status_code: int, body:
     served call into a 500. Its own session, because the request's may be mid-rollback. Fenced on
     `call_ref`: a claim another call took over is left alone.
     """
-    keep = ((metered or response_retention_forbidden) and (200 <= status_code < 300 or terminal)
+    keep = ((metered or response_retention_forbidden)
+            and (200 <= status_code < 300 or terminal or charged_micro > 0)
             and not free_failure)
     owned = (*_owned(caller.membership.id, key, call_ref), IdempotentCall.status == "pending")
     if keep and response_retention_forbidden:
@@ -1126,7 +1148,8 @@ async def trim_archived_answers(*, batch_size: int = 200, pause_s: float = 0.25,
                                      CallRecord.org_id, CallRecord.call_ref, CallRecord.archive_key_hash,
                                      CallRecord.archive_content_hash,
                                  ).where(CallRecord.call_ref.in_({r.call_ref for r in rows}),
-                                         CallRecord.archive_content_hash.is_not(None)))).all()}
+                                         CallRecord.archive_content_hash.is_not(None),
+                                         CallRecord.request_text.is_(None)))).all()}
                         wanted = {r.id: links[(r.org_id, r.call_ref)] for r in rows
                                   if (r.org_id, r.call_ref) in links}
                         on_file = await archive.bytes_on_file(rdb, set(wanted.values()))

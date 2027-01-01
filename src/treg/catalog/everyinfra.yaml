@@ -1,0 +1,755 @@
+provider: everyinfra
+source:
+  docs: https://everyinfra.com/en/docs
+  openapi: https://api.everyinfra.com/openapi.json
+  curated: 2026-12-29
+pricing_url: https://everyinfra.com/en/pricing
+limits: "On treg's key, each request returns one synchronous result or page. Use page_token or page where listed. Multi-page limits and async jobs require your own key."
+defaults:
+  platform_query: declared
+  platform_check: {plugin: everyinfra.single_page}
+  provider_cost:
+    path: response.billing.charged_usd
+    hide: [response.billing, response.quota, response.refund, response.async_hint]
+  settle: {reported: {path: response.billing.charged_usd, unit: usd}}
+  error: {when: {path: response.error.code, op: present}}
+  miss: {when: {path: response.results, op: empty}}
+  provenance: {source: observed, source_url: 'https://everyinfra.com/en/pricing', checked: '2026-12-29', confidence: verified}
+proposed_capabilities:
+  seek.search.jobs: "Search SEEK job postings by keyword"
+  upwork.search.jobs: "Search Upwork freelance projects by keyword"
+  shopee.categories.list: "List a market’s category tree"
+  shopee.flash.sales: "List flash sale products by session"
+  shopee.home.feed: "Browse daily product recommendations"
+  shopee.official.shops: "List official shops by market"
+  shopee.product.detail: "Get a product’s price, seller and ratings"
+  shopee.product.specs: "Get product attributes and SKU options"
+  shopee.product.profile: "Get a product and its shop together"
+  shopee.product.reviews: "List reviews of a product"
+  shopee.search.products: "Search for products by keyword"
+  shopee.search.suggestions: "Complete a product search term"
+  shopee.shop.items: "List a shop’s products"
+  shopee.shop.detail: "Get shop details and ratings"
+  shopee.trending.searches: "List trending searches by market"
+endpoints:
+  - id: everyinfra.douyin.search.videos
+    verified: 2026-12-29
+    example_response: examples/everyinfra.douyin.search.videos.json
+    added: '2026-12-29'
+    capability: douyin.search.videos
+    scope: any_account
+    method: POST
+    path: /api/v1/social/douyin/search
+    name: "Search Douyin videos"
+    summary: "Search Douyin videos by keyword, with play links, engagement counts and author details"
+    note: "One call returns one page of videos. Without `page_token` the answer has no next page."
+    input:
+      body:
+        keyword: {type: string, required: true, example: "咖啡"}
+        sort: {type: string, required: false, enum: [relevance, newest, most_liked], default: relevance}
+        publish_time: {type: string, required: false, enum: [unlimited, one_day, one_week, half_year], default: unlimited}
+        page_token: {type: string, required: false, note: "send an empty string to start paging, then `next_page_token` from the previous answer; a token lasts about 1 hour"}
+    test_request:
+      body: {keyword: "咖啡", page_token: ""}
+    price: {value: '0.008333', currency: USD, per: 1, unit: call}
+    docs_url: https://everyinfra.com/en/douyin-api/search
+
+  - id: everyinfra.douyin.video.detail
+    verified: 2026-12-29
+    example_response: examples/everyinfra.douyin.video.detail.json
+    added: '2026-12-29'
+    capability: douyin.video.detail
+    scope: any_account
+    method: POST
+    path: /api/v1/social/douyin/video
+    name: "Douyin video detail"
+    summary: "Get a Douyin video by URL: caption, play link, engagement counts, author, music and publish time"
+    input:
+      body:
+        url: {type: string, required: true, note: "https://www.douyin.com/video/<video_id>", example: "https://www.douyin.com/video/7411423755882253618"}
+    test_request:
+      body: {url: "https://www.douyin.com/video/7411423755882253618"}
+    price: {value: '0.000556', currency: USD, per: 1, unit: call}
+    docs_url: https://everyinfra.com/en/douyin-api/video
+
+  - id: everyinfra.douyin.user.profile
+    verified: 2026-12-29
+    example_response: examples/everyinfra.douyin.user.profile.json
+    added: '2026-12-29'
+    capability: douyin.user.profile
+    scope: any_account
+    method: POST
+    path: /api/v1/social/douyin/profile
+    name: "Douyin user profile"
+    summary: "Get a Douyin account by sec_uid: nickname, bio, verification, follower, like and video counts"
+    input:
+      body:
+        user_id: {type: string, required: true, note: "the sec_uid, starting MS4w, or the profile URL; `author_id` in video answers", example: "MS4wLjABAAAA8oK4GK-9oIJV61HFiWp2MNkgiJbP0QqVpjbiA6CZT4g"}
+    test_request:
+      body: {user_id: "MS4wLjABAAAA8oK4GK-9oIJV61HFiWp2MNkgiJbP0QqVpjbiA6CZT4g"}
+    price: {value: '0.000556', currency: USD, per: 1, unit: call}
+    docs_url: https://everyinfra.com/en/douyin-api/profile
+
+  - id: everyinfra.douyin.video.comments
+    verified: 2026-12-29
+    example_response: examples/everyinfra.douyin.video.comments.json
+    added: '2026-12-29'
+    capability: douyin.video.comments
+    scope: any_account
+    method: POST
+    path: /api/v1/social/douyin/comments
+    name: "Douyin video comments"
+    summary: "List top-level comments on a Douyin video, with text, likes, reply count and region"
+    note: "One call returns one page of up to 20 comments. Replies are not included."
+    input:
+      body:
+        url: {type: string, required: true, note: "https://www.douyin.com/video/<video_id>", example: "https://www.douyin.com/video/7411423755882253618"}
+        page_token: {type: string, required: false, note: "`next_page_token` from the previous answer, other parameters unchanged"}
+    test_request:
+      body: {url: "https://www.douyin.com/video/7411423755882253618"}
+    price: {value: '0.000556', currency: USD, per: 1, unit: call}
+    # no_comments is billed, while post_unavailable reports zero.
+    bill: {miss: charged}
+    docs_url: https://everyinfra.com/en/douyin-api/comments
+
+  - id: everyinfra.xiaohongshu.search.notes
+    verified: 2026-12-29
+    example_response: examples/everyinfra.xiaohongshu.search.notes.json
+    added: '2026-12-29'
+    capability: xiaohongshu.search.notes
+    scope: any_account
+    method: POST
+    path: /api/v1/social/xiaohongshu/search
+    name: "Search Xiaohongshu notes"
+    summary: "Search Xiaohongshu (RedNote) notes by keyword, with title, text, images, author and engagement counts"
+    note: "One call returns one page of up to 20 notes. A short page is not the last one: continue while `next_page_token` is set."
+    input:
+      body:
+        keyword: {type: string, required: true, example: "咖啡"}
+        sort: {type: string, required: false, enum: [relevance, newest, most_liked], default: relevance}
+        page_token: {type: string, required: false, note: "`next_page_token` from the previous answer, other parameters unchanged"}
+    test_request:
+      body: {keyword: "咖啡"}
+    price: {value: '0.005556', currency: USD, per: 1, unit: call}
+    docs_url: https://everyinfra.com/en/xiaohongshu-api/search
+
+  - id: everyinfra.xiaohongshu.note.detail
+    verified: 2026-12-29
+    example_response: examples/everyinfra.xiaohongshu.note.detail.json
+    added: '2026-12-29'
+    capability: xiaohongshu.note.detail
+    scope: any_account
+    method: POST
+    path: /api/v1/social/xiaohongshu/note
+    name: "Xiaohongshu note detail"
+    summary: "Get a Xiaohongshu (RedNote) note by URL or id: title, text, images, tags, author and engagement counts"
+    input:
+      body:
+        url: {type: string, required: true, note: "note URL, share link or 24-character note id", example: "https://www.xiaohongshu.com/explore/6addf237000000002c017168"}
+    test_request:
+      body: {url: "https://www.xiaohongshu.com/explore/6addf237000000002c017168"}
+    price: {value: '0.005556', currency: USD, per: 1, unit: call}
+    # A note the platform is not showing answers 200 with no result and `empty_reason.code`
+    # note_unavailable, and is charged; other empty answers report a charge of 0.
+    bill: {miss: charged}
+    docs_url: https://everyinfra.com/en/xiaohongshu-api/note
+
+  - id: everyinfra.taobao.search.items
+    verified: 2026-12-29
+    example_response: examples/everyinfra.taobao.search.items.json
+    added: '2026-12-29'
+    capability: taobao.search.items
+    scope: any_account
+    method: POST
+    path: /api/v1/social/taobao/search
+    name: "Search Taobao products"
+    summary: "Search Taobao and Tmall products by keyword, with price, shop, location and image"
+    note: "One call returns up to 20 products. `price_basis` says what each `price` is: page, list or promotion."
+    input:
+      body:
+        keyword: {type: string, required: true, example: "咖啡机"}
+        page: {type: integer, required: false, min: 1, max: 50, default: 1, note: "above 1 only without price filters, `tmall_only` or a `sort` other than relevance"}
+        sort: {type: string, required: false, enum: [relevance, popular, price_desc], default: relevance}
+        min_price: {type: number, required: false, note: "CNY"}
+        max_price: {type: number, required: false, note: "CNY"}
+        tmall_only: {type: boolean, required: false, default: false}
+    test_request:
+      body: {keyword: "咖啡机"}
+    price: {value: '0.0135', currency: USD, per: 1, unit: call}
+    docs_url: https://everyinfra.com/en/taobao-api/search
+
+  - id: everyinfra.taobao.item.detail
+    verified: 2026-12-29
+    example_response: examples/everyinfra.taobao.item.detail.json
+    added: '2026-12-29'
+    capability: taobao.item.detail
+    scope: any_account
+    method: POST
+    path: /api/v1/social/taobao/product_detail
+    name: "Taobao product detail"
+    summary: "Get a Taobao or Tmall product by URL or item id: title, price, stock, SKUs, images and shop"
+    input:
+      body:
+        url: {type: string, required: true, note: "product URL or numeric item id", example: "https://item.taobao.com/item.htm?id=1027743700632"}
+    test_request:
+      body: {url: "https://item.taobao.com/item.htm?id=1027743700632"}
+    price: {value: '0.0045', currency: USD, per: 1, unit: call}
+    docs_url: https://everyinfra.com/en/taobao-api/product_detail
+
+  - id: everyinfra.jd.search.items
+    verified: 2026-12-29
+    example_response: examples/everyinfra.jd.search.items.json
+    added: '2026-12-29'
+    capability: jd.search.items
+    scope: any_account
+    method: POST
+    path: /api/v1/social/jd/search
+    name: "Search JD.com products"
+    summary: "Search JD.com products by keyword, with price, shop, review count and image"
+    note: "One call returns one page of 5 products."
+    input:
+      body:
+        keyword: {type: string, required: true, example: "咖啡机"}
+        page_token: {type: string, required: false, note: "`next_page_token` from the previous answer, other parameters unchanged"}
+    test_request:
+      body: {keyword: "咖啡机"}
+    price: {value: '0.002472', currency: USD, per: 1, unit: call}
+    docs_url: https://everyinfra.com/en/jd-api/search
+
+  - id: everyinfra.jd.item.detail
+    verified: 2026-12-29
+    example_response: examples/everyinfra.jd.item.detail.json
+    added: '2026-12-29'
+    capability: jd.item.detail
+    scope: any_account
+    method: POST
+    path: /api/v1/social/jd/product_detail
+    name: "JD.com product detail"
+    summary: "Get a JD.com product by item id: title, price, stock state, brand, model, variants, images and shop"
+    input:
+      body:
+        item_id: {type: string, required: true, note: "digits from the product URL", example: "100465869088"}
+    test_request:
+      body: {item_id: "100465869088"}
+    price: {value: '0.002444', currency: USD, per: 1, unit: call}
+    docs_url: https://everyinfra.com/en/jd-api/product_detail
+
+  - id: everyinfra.1688.search.items
+    verified: 2026-12-29
+    example_response: examples/everyinfra.1688.search.items.json
+    added: '2026-12-29'
+    capability: 1688.search.items
+    scope: any_account
+    method: POST
+    path: /api/v1/social/alibaba1688/search
+    name: "Search 1688 wholesale listings"
+    summary: "Search 1688 wholesale listings by keyword, with price, supplier, location and image"
+    note: "One call returns one page of up to 20 listings."
+    input:
+      body:
+        keyword: {type: string, required: true, example: "保温杯"}
+        sort: {type: string, required: false, enum: [relevance, popular, price_asc, price_desc], default: relevance}
+        min_price: {type: number, required: false, note: "CNY"}
+        max_price: {type: number, required: false, note: "CNY"}
+        city: {type: string, required: false, note: "supplier city, in Chinese", example: "杭州"}
+        page_token: {type: string, required: false, note: "`next_page_token` from the previous answer, other parameters unchanged"}
+    test_request:
+      body: {keyword: "保温杯"}
+    price: {value: '0.002778', currency: USD, per: 1, unit: call}
+    docs_url: https://everyinfra.com/en/alibaba1688-api/search
+
+  - id: everyinfra.1688.item.detail
+    verified: 2026-12-29
+    example_response: examples/everyinfra.1688.item.detail.json
+    added: '2026-12-29'
+    capability: 1688.item.detail
+    scope: any_account
+    method: POST
+    path: /api/v1/social/alibaba1688/product_detail
+    name: "1688 listing detail"
+    summary: "Get a 1688 wholesale listing by URL or offer id: price range, minimum order, stock, SKUs, images and supplier"
+    note: "When `source_notice` is present, the fields named in its `missing_fields` are empty in this answer."
+    input:
+      body:
+        url: {type: string, required: true, note: "listing URL or numeric offer id", example: "https://detail.1688.com/offer/674035283676.html"}
+    test_request:
+      body: {url: "https://detail.1688.com/offer/674035283676.html"}
+    price: {value: '0.002444', currency: USD, per: 1, unit: call}
+    docs_url: https://everyinfra.com/en/alibaba1688-api/product_detail
+
+  - id: everyinfra.xianyu.search.items
+    verified: 2026-12-29
+    example_response: examples/everyinfra.xianyu.search.items.json
+    added: '2026-12-29'
+    capability: xianyu.search.items
+    scope: any_account
+    method: POST
+    path: /api/v1/social/xianyu/search
+    name: "Search Xianyu listings"
+    summary: "Search Xianyu (Goofish) second-hand listings by keyword, with price, condition tags, region and seller name"
+    note: "One call returns up to 20 listings. There is no next page."
+    input:
+      body:
+        keyword: {type: string, required: true, minLength: 1, maxLength: 100, example: "相机"}
+    test_request:
+      body: {keyword: "相机"}
+    price: {value: '0.008', currency: USD, per: 1, unit: call}
+    docs_url: https://everyinfra.com/en/xianyu-api/search
+
+  - id: everyinfra.weibo.search.posts
+    verified: 2026-12-29
+    example_response: examples/everyinfra.weibo.search.posts.json
+    added: '2026-12-29'
+    capability: weibo.search.posts
+    scope: any_account
+    method: POST
+    path: /api/v1/social/weibo/search
+    name: "Search Weibo posts"
+    summary: "Search public Weibo posts by keyword, newest first, with text, media, author and engagement counts"
+    note: "One call returns one page of up to 11 posts."
+    input:
+      body:
+        keyword: {type: string, required: true, example: "咖啡"}
+        since: {type: string, required: false, note: "YYYY-MM-DD, Beijing time, within the last 365 days", example: "2026-12-01"}
+        until: {type: string, required: false, note: "YYYY-MM-DD, Beijing time, not before `since`", example: "2026-12-14"}
+        page_token: {type: string, required: false, note: "`next_page_token` from the previous answer, other parameters unchanged"}
+    test_request:
+      body: {keyword: "咖啡"}
+    price: {value: '0.000806', currency: USD, per: 1, unit: call}
+    docs_url: https://everyinfra.com/en/weibo-api/search
+
+  - id: everyinfra.bilibili.search.videos
+    verified: 2026-12-29
+    example_response: examples/everyinfra.bilibili.search.videos.json
+    added: '2026-12-29'
+    capability: bilibili.search.videos
+    scope: any_account
+    method: POST
+    path: /api/v1/social/bilibili/search
+    name: "Search Bilibili videos"
+    summary: "Search Bilibili videos by keyword, with views, likes, duration, tags and uploader"
+    note: "One call returns one page of up to 20 videos."
+    input:
+      body:
+        keyword: {type: string, required: true, example: "咖啡"}
+        sort: {type: string, required: false, enum: [relevance, newest, most_viewed, most_liked, most_commented], default: relevance}
+        since: {type: string, required: false, note: "YYYY-MM-DD, Beijing time; not with sort most_commented", example: "2026-12-01"}
+        until: {type: string, required: false, note: "YYYY-MM-DD, Beijing time; not with sort most_commented", example: "2026-12-14"}
+        page_token: {type: string, required: false, note: "`next_page_token` from the previous answer, other parameters unchanged"}
+    test_request:
+      body: {keyword: "咖啡"}
+    price: {value: '0.000556', currency: USD, per: 1, unit: call}
+    docs_url: https://everyinfra.com/en/bilibili-api/search
+
+  - id: everyinfra.airbnb.listing.detail
+    verified: 2026-12-29
+    example_response: examples/everyinfra.airbnb.listing.detail.json
+    added: '2026-12-29'
+    capability: airbnb.listing.detail
+    people_data: true
+    scope: any_account
+    method: POST
+    path: /api/v1/social/airbnb/property_detail
+    name: "Get an Airbnb listing"
+    summary: "Read an Airbnb listing by URL, including amenities, capacity, room type and guest ratings"
+    note: "A listing without stay dates can omit the price. A response with N/A as the title still incurs a charge."
+    input:
+      body:
+        url: {type: string, required: true, example: 'https://www.airbnb.com/rooms/12937'}
+    test_request:
+      body: {url: 'https://www.airbnb.com/rooms/12937'}
+    price: {value: '0.001389', currency: USD, per: 1, unit: call}
+    miss: {when: {any: [{path: response.results, op: empty}, {path: response.results.title, op: equals, value: N/A}]}}
+    bill: {miss: charged}
+    docs_url: https://everyinfra.com/en/airbnb-api/property_detail
+
+  - id: everyinfra.google.serp.news
+    verified: 2026-12-29
+    example_response: examples/everyinfra.google.serp.news.json
+    added: '2026-12-29'
+    capability: google.serp.news
+    people_data: false
+    scope: any_account
+    method: POST
+    path: /api/v1/social/google_news/search
+    name: "Search Google News"
+    summary: "Find news articles by keyword, edition, language and publication period"
+    note: "Up to 20 articles. Some links redirect through Google News."
+    input:
+      body:
+        keyword: {type: string, required: true, example: artificial intelligence}
+        country: {type: string, required: false, example: us, default: us}
+        language: {type: string, required: false, example: en, default: en}
+        time_window: {type: string, required: false, enum: [hour, day, week, month, year]}
+    test_request:
+      body: {keyword: artificial intelligence, country: us, language: en}
+    price: {value: '0.000792', currency: USD, per: 1, unit: call}
+    docs_url: https://everyinfra.com/en/google-news-api/search
+
+  - id: everyinfra.seek.search.jobs
+    verified: 2026-12-29
+    example_response: examples/everyinfra.seek.search.jobs.json
+    added: '2026-12-29'
+    capability: seek.search.jobs
+    people_data: true
+    scope: any_account
+    method: POST
+    path: /api/v1/social/seek/search
+    name: "Search SEEK jobs"
+    summary: "Find job postings on SEEK by keyword, country and location, with employer and salary details"
+    input:
+      body:
+        keyword: {type: string, required: true, example: data analyst}
+        country: {type: string, required: false, enum: [australia, hongkong, indonesia, malaysia, new zealand, philippines, singapore, thailand], default: australia}
+        location: {type: string, required: false, note: City or region within the selected country.}
+        page_token: {type: string, required: false, note: Send next_page_token from the previous response with the same filters.}
+        sort: {type: string, required: false, enum: [newest, relevance]}
+    test_request:
+      body: {keyword: data analyst}
+    price: {value: '0.001389', currency: USD, per: 1, unit: call}
+    docs_url: https://everyinfra.com/en/seek-api/search
+
+  - id: everyinfra.shopee.categories.list
+    verified: 2026-12-29
+    example_response: examples/everyinfra.shopee.categories.list.json
+    added: '2026-12-29'
+    capability: shopee.categories.list
+    people_data: false
+    scope: any_account
+    method: POST
+    path: /api/v1/social/shopee/categories
+    name: "List Shopee categories"
+    summary: "Get the category tree for a Shopee market with category IDs, names and parent IDs"
+    input:
+      body:
+        country: {type: string, required: false, enum: [tw, vn, sg, my, ph, th, id, mx, br], example: id}
+    test_request:
+      body: {country: id}
+    price: {value: '0.000556', currency: USD, per: 1, unit: call}
+    docs_url: https://everyinfra.com/en/shopee-api/categories
+
+  - id: everyinfra.shopee.flash.sales
+    verified: 2026-12-29
+    example_response: examples/everyinfra.shopee.flash.sales.json
+    added: '2026-12-29'
+    capability: shopee.flash.sales
+    people_data: true
+    scope: any_account
+    method: POST
+    path: /api/v1/social/shopee/flash_sales
+    name: "List Shopee flash sales"
+    summary: "List featured flash sale products for a Shopee market and sale session"
+    note: "One session returns up to 16 featured products."
+    input:
+      body:
+        country: {type: string, required: false, enum: [tw, vn, sg, my, ph, th, id, mx, br], example: id}
+        session_id: {type: string, required: false, note: ID from sessions in a flash sale result. Omit for the current session.}
+    test_request:
+      body: {country: id}
+    price: {value: '0.016931', currency: USD, per: 1, unit: call}
+    docs_url: https://everyinfra.com/en/shopee-api/flash_sales
+
+  - id: everyinfra.shopee.home.feed
+    verified: 2026-12-29
+    example_response: examples/everyinfra.shopee.home.feed.json
+    added: '2026-12-29'
+    capability: shopee.home.feed
+    people_data: true
+    scope: any_account
+    method: POST
+    path: /api/v1/social/shopee/home_feed
+    name: "Browse the Shopee home feed"
+    summary: "Browse daily product recommendations for a Shopee market with prices, shops and ratings"
+    input:
+      body:
+        country: {type: string, required: false, enum: [tw, vn, sg, my, ph, th, id, mx, br], example: id}
+        page_token: {type: string, required: false, note: Send next_page_token from the previous response with the same filters.}
+    test_request:
+      body: {country: id}
+    price: {value: '0.03', currency: USD, per: 1, unit: call}
+    docs_url: https://everyinfra.com/en/shopee-api/home_feed
+
+  - id: everyinfra.shopee.official.shops
+    verified: 2026-12-29
+    example_response: examples/everyinfra.shopee.official.shops.json
+    added: '2026-12-29'
+    capability: shopee.official.shops
+    people_data: true
+    scope: any_account
+    method: POST
+    path: /api/v1/social/shopee/official_shops
+    name: "List official Shopee shops"
+    summary: "Browse the directory of official Shopee shops by market, with brand names and shop links"
+    input:
+      body:
+        country: {type: string, required: false, enum: [tw, vn, sg, my, ph, th, id, mx, br], example: id}
+        page_token: {type: string, required: false, note: Send next_page_token from the previous response with the same filters.}
+    test_request:
+      body: {country: id}
+    price: {value: '0.03', currency: USD, per: 1, unit: call}
+    docs_url: https://everyinfra.com/en/shopee-api/official_shops
+
+  - id: everyinfra.shopee.product.detail
+    verified: 2026-12-29
+    example_response: examples/everyinfra.shopee.product.detail.json
+    added: '2026-12-29'
+    capability: shopee.product.detail
+    people_data: true
+    scope: any_account
+    method: POST
+    path: /api/v1/social/shopee/product_detail
+    name: "Get Shopee product details"
+    summary: "Read a Shopee product page by URL for its price, description, seller and ratings"
+    input:
+      body:
+        url: {type: string, required: true, example: 'https://shopee.co.id/product/1003966504/53252749487'}
+        country: {type: string, required: false, enum: [br, id, mx, my, ph, sg, th, vn]}
+    test_request:
+      body: {url: 'https://shopee.co.id/product/1003966504/53252749487'}
+    price: {value: '0.001389', currency: USD, per: 1, unit: call}
+    docs_url: https://everyinfra.com/en/shopee-api/product_detail
+
+  - id: everyinfra.shopee.product.specs
+    verified: 2026-12-29
+    example_response: examples/everyinfra.shopee.product.specs.json
+    added: '2026-12-29'
+    capability: shopee.product.specs
+    people_data: true
+    scope: any_account
+    method: POST
+    path: /api/v1/social/shopee/product_specs
+    name: "Get Shopee product specifications"
+    summary: "Get Shopee product attributes, variations, SKUs, stock status and shipping information by URL"
+    note: "For the current price and rating, use everyinfra.shopee.product.detail."
+    input:
+      body:
+        url: {type: string, required: true, example: 'https://shopee.sg/product/285901479/15134762530'}
+        country: {type: string, required: false, enum: [tw, vn, sg, my, ph, th, id, mx, br]}
+    test_request:
+      body: {url: 'https://shopee.sg/product/285901479/15134762530'}
+    price: {value: '0.000556', currency: USD, per: 1, unit: call}
+    docs_url: https://everyinfra.com/en/shopee-api/product_specs
+
+  - id: everyinfra.shopee.product.profile
+    verified: 2026-12-29
+    example_response: examples/everyinfra.shopee.product.profile.json
+    added: '2026-12-29'
+    capability: shopee.product.profile
+    people_data: true
+    scope: any_account
+    method: POST
+    path: /api/v1/social/shopee/profile
+    name: "Get a Shopee product profile"
+    summary: "Look up a Shopee product and its shop together by product URL"
+    note: "A missing product can return only IDs and a link and still incur a charge."
+    input:
+      body:
+        url: {type: string, required: true, example: 'https://shopee.co.id/product/1761879954/56511647417'}
+        country: {type: string, required: false, enum: [br, cl, co, id, mx, my, ph, sg, th, tw, vn]}
+    test_request:
+      body: {url: 'https://shopee.co.id/product/1761879954/56511647417'}
+    price: {value: '0.005597', currency: USD, per: 1, unit: call}
+    miss: {when: {any: [{path: response.results, op: empty}, {path: response.results.name, op: absent}]}}
+    bill: {miss: charged}
+    docs_url: https://everyinfra.com/en/shopee-api/profile
+
+  - id: everyinfra.shopee.product.reviews
+    verified: 2026-12-29
+    example_response: examples/everyinfra.shopee.product.reviews.json
+    added: '2026-12-29'
+    capability: shopee.product.reviews
+    people_data: false
+    scope: any_account
+    method: POST
+    path: /api/v1/social/shopee/reviews
+    name: "List Shopee product reviews"
+    summary: "Read Shopee product reviews by URL, filtered by star rating or attached media"
+    note: "Each page contains up to 20 reviews."
+    input:
+      body:
+        url: {type: string, required: true, example: 'https://shopee.sg/product/285901479/15134762530'}
+        country: {type: string, required: false, enum: [tw, vn, sg, my, ph, th, id, mx, br]}
+        page_token: {type: string, required: false, note: Send next_page_token from the previous response with the same filters.}
+        rating: {type: integer, required: false, min: 1, max: 5, note: Use either rating or with_media.}
+        with_media: {type: boolean, required: false, note: True selects reviews with photos or videos. Omit rating.}
+    test_request:
+      body: {url: 'https://shopee.sg/product/285901479/15134762530'}
+    price: {value: '0.013069', currency: USD, per: 1, unit: call}
+    docs_url: https://everyinfra.com/en/shopee-api/reviews
+
+  - id: everyinfra.shopee.search.products
+    verified: 2026-12-29
+    example_response: examples/everyinfra.shopee.search.products.json
+    added: '2026-12-29'
+    capability: shopee.search.products
+    people_data: true
+    scope: any_account
+    method: POST
+    path: /api/v1/social/shopee/search
+    name: "Search Shopee products"
+    summary: "Find Shopee products by keyword, market and price range with prices and shop IDs"
+    input:
+      body:
+        keyword: {type: string, required: true, example: wireless mouse}
+        country: {type: string, required: false, enum: [id, sg, my, th, ph, vn, br, tw], example: id}
+        max_price: {type: number, required: false, note: Maximum in the local currency.}
+        min_price: {type: number, required: false, note: Minimum in the local currency.}
+        page_token: {type: string, required: false, note: 'Start with an empty string, then send next_page_token. Paging supports sg, tw, my, vn, ph and th with relevance sorting and no price filters.'}
+        sort: {type: string, required: false, enum: [newest, popular, price_asc, price_desc, relevance]}
+    test_request:
+      body: {keyword: wireless mouse, country: id}
+    price:
+      currency: USD
+      unit: call
+      table:
+        - {when: [{path: body.page_token, op: absent}], value: '0.006403'}
+      fallback: {value: '0.019209', note: "Up to three groups of 20 products when page_token is present"}
+      note: "Without page_token, one group of 20. With a token, including an empty string, the hold covers up to 60 products. The charge follows the returned groups of 20."
+    docs_url: https://everyinfra.com/en/shopee-api/search
+
+  - id: everyinfra.shopee.search.suggestions
+    verified: 2026-12-29
+    example_response: examples/everyinfra.shopee.search.suggestions.json
+    added: '2026-12-29'
+    capability: shopee.search.suggestions
+    people_data: false
+    scope: any_account
+    method: POST
+    path: /api/v1/social/shopee/search_suggest
+    name: "Suggest Shopee searches"
+    summary: "Get ranked Shopee autocomplete suggestions for a keyword in a market"
+    input:
+      body:
+        keyword: {type: string, required: true, example: phone case}
+        country: {type: string, required: false, enum: [tw, vn, sg, my, ph, th, id, mx, br]}
+    test_request:
+      body: {keyword: phone case}
+    price: {value: '0.000556', currency: USD, per: 1, unit: call}
+    docs_url: https://everyinfra.com/en/shopee-api/search_suggest
+
+  - id: everyinfra.shopee.shop.items
+    verified: 2026-12-29
+    example_response: examples/everyinfra.shopee.shop.items.json
+    added: '2026-12-29'
+    capability: shopee.shop.items
+    people_data: true
+    scope: any_account
+    method: POST
+    path: /api/v1/social/shopee/shop
+    name: "List products in a Shopee shop"
+    summary: "Browse a Shopee seller’s products by shop ID or username, with prices and ratings"
+    input:
+      body:
+        shop: {type: string, required: true, example: rasyidjaya_computer, note: Shop ID or username}
+        country: {type: string, required: false, enum: [br, cl, co, id, mx, my, ph, sg, th, tw, vn]}
+        page_token: {type: string, required: false, note: Send next_page_token from the previous response with the same filters.}
+    test_request:
+      body: {shop: rasyidjaya_computer}
+    price: {value: '0.001389', currency: USD, per: 1, unit: call}
+    docs_url: https://everyinfra.com/en/shopee-api/shop
+
+  - id: everyinfra.shopee.shop.detail
+    verified: 2026-12-29
+    example_response: examples/everyinfra.shopee.shop.detail.json
+    added: '2026-12-29'
+    capability: shopee.shop.detail
+    people_data: true
+    scope: any_account
+    method: POST
+    path: /api/v1/social/shopee/shop_info
+    name: "Get Shopee shop details"
+    summary: "Look up a Shopee shop by ID, username or URL for ratings, followers and product counts"
+    input:
+      body:
+        shop: {type: string, required: true, example: 'https://shopee.tw/fe_amart', note: Shop ID or username or shop URL}
+        country: {type: string, required: false, enum: [tw, vn, sg, my, ph, th, id, mx, br]}
+    test_request:
+      body: {shop: 'https://shopee.tw/fe_amart'}
+    price: {value: '0.000556', currency: USD, per: 1, unit: call}
+    docs_url: https://everyinfra.com/en/shopee-api/shop_info
+
+  - id: everyinfra.shopee.trending.searches
+    verified: 2026-12-29
+    example_response: examples/everyinfra.shopee.trending.searches.json
+    added: '2026-12-29'
+    capability: shopee.trending.searches
+    people_data: false
+    scope: any_account
+    method: POST
+    path: /api/v1/social/shopee/trending_searches
+    name: "List trending Shopee searches"
+    summary: "Get ranked trending search terms for a Shopee market"
+    input:
+      body:
+        country: {type: string, required: false, enum: [tw, vn, sg, my, ph, th, id, mx], example: id}
+    test_request:
+      body: {country: id}
+    price: {value: '0.000556', currency: USD, per: 1, unit: call}
+    docs_url: https://everyinfra.com/en/shopee-api/trending_searches
+
+  - id: everyinfra.spotify.search
+    verified: 2026-12-29
+    example_response: examples/everyinfra.spotify.search.json
+    added: '2026-12-29'
+    capability: spotify.search
+    people_data: false
+    scope: any_account
+    method: POST
+    path: /api/v1/social/spotify/search
+    name: "Search Spotify"
+    summary: "Search Spotify for tracks, artists, albums or playlists by keyword"
+    input:
+      body:
+        keyword: {type: string, required: true, example: arctic monkeys}
+        content_type: {type: string, required: false, enum: [albums, artists, playlists, tracks]}
+        page_token: {type: string, required: false, note: Send next_page_token from the previous response with the same filters.}
+    test_request:
+      body: {keyword: arctic monkeys}
+    price: {value: '0.001389', currency: USD, per: 1, unit: call}
+    docs_url: https://everyinfra.com/en/spotify-api/search
+
+  - id: everyinfra.threads.post.comments
+    verified: 2026-12-29
+    example_response: examples/everyinfra.threads.post.comments.json
+    added: '2026-12-29'
+    capability: threads.post.comments
+    people_data: false
+    scope: any_account
+    method: POST
+    path: /api/v1/social/threads/comments
+    name: "List Threads comments"
+    summary: "Read comments on a public Threads post by URL with author and engagement details"
+    note: "Each page contains up to 10 comments."
+    input:
+      body:
+        url: {type: string, required: true, example: 'https://www.threads.com/@openai/post/DW7RXR7EnRC'}
+        page_token: {type: string, required: false, note: Send next_page_token from the previous response with the same filters.}
+    test_request:
+      body: {url: 'https://www.threads.com/@openai/post/DW7RXR7EnRC'}
+    price: {value: '0.000556', currency: USD, per: 1, unit: call}
+    docs_url: https://everyinfra.com/en/threads-api/comments
+
+  - id: everyinfra.upwork.search.jobs
+    verified: 2026-12-29
+    example_response: examples/everyinfra.upwork.search.jobs.json
+    added: '2026-12-29'
+    capability: upwork.search.jobs
+    people_data: true
+    scope: any_account
+    method: POST
+    path: /api/v1/social/upwork/search
+    name: "Search Upwork jobs"
+    summary: "Find freelance jobs on Upwork by keyword, experience level, date and contract type"
+    input:
+      body:
+        keyword: {type: string, required: true, example: Python automation}
+        experience_level: {type: string, required: false, enum: [entry_level, expert_level, intermediate_level]}
+        job_type: {type: string, required: false, enum: [fixed_price, hourly]}
+        page_token: {type: string, required: false, note: Send next_page_token from the previous response with the same filters.}
+        since: {type: string, required: false}
+        sort: {type: string, required: false, enum: [newest, oldest, relevance]}
+        until: {type: string, required: false}
+    test_request:
+      body: {keyword: Python automation}
+    price: {value: '0.001389', currency: USD, per: 1, unit: call}
+    docs_url: https://everyinfra.com/en/upwork-api/search

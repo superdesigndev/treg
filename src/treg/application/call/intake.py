@@ -9,6 +9,7 @@ from typing import NamedTuple
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ...infra.db import session_maker
+from ...domain.governance import access as access_policy
 from ...domain.governance import budgets as budget_policy
 from ...domain.identity.access import Caller
 from ...caller_metadata import _META_KEY_RE
@@ -22,7 +23,8 @@ from .idempotency import (
     resolve_archived_replay,
     _scoped_idempotency_key,
 )
-from .types import IdempotentReplay, IntakeFailed
+from .authorize import check_saved_access
+from .types import CallInput, IdempotentReplay, IntakeFailed
 
 
 # A builder reselling treg through one token stamps their OWN ids on each call —
@@ -173,6 +175,7 @@ async def prepare_call_intake(
     surface: str | None = None,
     end_user: str = "",
     variant: str | None = None,
+    call_input: CallInput | None = None,
 ) -> IntakeResult:
     """Run the pre-resolve gates in their frozen order using bounded transactions."""
     # Blocked status and the per-tag call count, BEFORE the replay below: a blocked user must neither
@@ -211,5 +214,17 @@ async def prepare_call_intake(
                                         surface=surface)
     if replay is not None:
         # Outside the session on purpose: a trimmed row's bytes may come from object storage.
-        return IntakeResult(key, fingerprint, await resolve_archived_replay(replay, key), None, meta)
+        replay = await resolve_archived_replay(replay, key)
+        if access_policy.restricted(caller):
+            # Only the restored routed answer identifies which providers contributed.
+            async with session_maker() as db:
+                await check_saved_access(
+                    caller, db, rest, catalog_only=bool(call_input and call_input.catalog_only), method=method,
+                    query=call_input.query_items if call_input else (), end_user=bool(end_user),
+                    authorization_method=call_input.options.authorization_method if call_input else "",
+                    replay=replay.body, request_body=body,
+                    request_headers=({k.decode("latin-1").lower(): v.decode("latin-1")
+                                      for k, v in call_input.raw_headers} if call_input else {}),
+                    replay_metered=bool(replay.charged_micro > 0 or replay.body or replay.answer_copy))
+        return IntakeResult(key, fingerprint, replay, None, meta)
     return IntakeResult(key, fingerprint, None, (caller.membership.id, key, call_ref), meta)

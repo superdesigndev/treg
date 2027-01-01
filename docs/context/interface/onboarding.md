@@ -47,7 +47,8 @@ and says that free calls are not listed in Activity instead of linking there.
 
 Until the first call, "Run a first call here" (`openFirstCall`) opens the Try dialog on `FIRST_CALL_TOOL`,
 a flat-priced read with its request filled in, and shows its price; nothing is sent before Run. It is an
-ordinary `/call/` on the browser session, so it needs no key and is charged like any call. A refused one
+ordinary `/call/` on the browser session. The dialog manages its [request key and recovery](dashboard.md#manual-catalog-calls)
+and a recovered success restarts the first-call check if needed. A refused one
 also counts as "Connected" (the server sees a call record with a caller), which is why that text does
 not say an agent did it. The example must stay cheap, flat-priced and served on treg's key.
 

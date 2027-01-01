@@ -50,6 +50,17 @@ def test_the_startup_check_names_every_listed_endpoint_that_cannot_be_opened():
                                   "p.job (out of scope), p.search:free (unknown), p.zero (priced at $0), t.quote (trial pool)")
 
 
+def test_a_route_can_list_a_child_alias_only_alongside_its_current_id():
+    aliases = {"old.search": "p.search", "old.other": "p.other"}
+    rows = {"p.search": _ep(), "p.other": _ep(id="p.other"),
+            "treg.search": _ep(id="treg.search", kind="routed", routed_children=["p.search"])}
+    cat = catalog_store.Catalog(by_id=catalog_store.EndpointIndex(rows, aliases), id_aliases=aliases)
+    sponsored.check_sponsored_endpoints([], cat, _NOTHING_READ, {"treg.search": ["old.search", "p.search"]})
+    for children in (["old.search"], ["old.other", "p.search"]):
+        with pytest.raises(RuntimeError, match="not routed by treg.search"):
+            sponsored.check_sponsored_endpoints([], cat, _NOTHING_READ, {"treg.search": children})
+
+
 def test_the_startup_check_names_the_call_path_s_reason():
     cat = catalog_store.Catalog(by_id={"p.search": _ep(), "p.gone": _ep(id="p.gone")})
     with pytest.raises(RuntimeError) as refused:

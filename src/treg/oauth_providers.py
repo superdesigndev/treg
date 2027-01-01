@@ -180,6 +180,8 @@ class OAuthProvider:
     # PendingOAuth so the callback and every later refresh speak the same dialect as the consent URL.
     client_id_param: str = "client_id"  # TikTok: "client_key"
     scope_separator: str = " "  # TikTok: ","
+    consent_only_scopes: tuple[str, ...] = ()
+    unreported_scopes: tuple[str, ...] = ()
     # Meta hands back a ~1-2 HOUR user token from the authorization-code exchange and never issues
     # a refresh_token. Left alone, every Meta connection would be dead before the user finished
     # reading the success page. A second call — grant_type=fb_exchange_token — swaps it for a
@@ -373,6 +375,7 @@ class OAuthProvider:
     identity_ref_format: str = "{id}"  # e.g. "urn:li:person:{id}"
     # A successful token exchange is not a usable connection when this lookup returns no account.
     identity_required: bool = False
+    identity_is_handle: bool = False
     # Keep a required-identity failure beside the identity protocol. The shared callback must not
     # need provider names to explain why a completed consent did not yield a callable account.
     identity_missing_detail: str = ""
@@ -393,6 +396,10 @@ class OAuthProvider:
     @property
     def has_identity(self) -> bool:
         return bool(self.identity_path and self.identity_id_path)
+
+    @property
+    def match_account(self) -> bool:
+        return self.auth_kind == "oauth" and self.has_identity and not self.supports_discovery
 
     @property
     def capabilities(self) -> list[str]:
@@ -492,7 +499,7 @@ class OAuthProvider:
         Providers do not backfill scopes onto an issued grant, so adding a capability later means
         re-consenting. Comparing what was granted against what each capability needs is how we know
         to prompt for that instead of letting the call fail with an opaque 403."""
-        have = set(granted)
+        have = set(granted).union(self.unreported_scopes)
         return [cap for cap, needed in sorted(self.scopes.items()) if set(needed) <= have]
 
     def scopes_for(self, capability: str) -> list[str]:
@@ -904,12 +911,17 @@ X = OAuthProvider(
     display_name="X (Twitter)",
     auth_uri="https://x.com/i/oauth2/authorize",
     token_uri="https://api.x.com/2/oauth2/token",
+    # X can omit media.write from the token response even when media uploads succeed.
+    unreported_scopes=("media.write",),
     # offline.access is what makes the credential auto-refreshable; without it every connection
     # becomes a manual-reconnect chore in ~2 hours.
+    default_capability_name="write",
     scopes={
         "read": ["tweet.read", "users.read", "offline.access"],
         "write": ["tweet.read", "tweet.write", "media.write", "bookmark.read", "bookmark.write",
                   "users.read", "offline.access"],
+        "messages": ["tweet.read", "tweet.write", "media.write", "bookmark.read", "bookmark.write",
+                     "users.read", "offline.access", "dm.read", "dm.write"],
     },
     client_id_setting="x_client_id",
     client_secret_setting="x_client_secret",
@@ -926,6 +938,7 @@ X = OAuthProvider(
     # Same path as the identity lookup and the Try-panel sample: cheap, authenticated, and it
     # returns the handle rather than an opaque id.
     probe_path="/2/users/me",
+    identity_is_handle=True,
     identity_path="/2/users/me",
     identity_id_path="data.id",
     identity_label_path="data.username",
@@ -1237,7 +1250,7 @@ INSTAGRAM = OAuthProvider(
                 ("scope_separator", " "), ("long_lived_exchange", True),
                 ("long_lived_exchange_style", ""),
                 ("identity_path", ""), ("identity_id_path", ""),
-                ("identity_label_path", ""), ("identity_required", False),
+                ("identity_label_path", ""), ("identity_required", False), ("identity_is_handle", False),
                 ("discover_path", "/me/accounts?fields=instagram_business_account{id,username}"),
                 ("discover_key", "data"),
                 ("discover_paging", "graph"), ("discover_page_size", 100),
@@ -1267,6 +1280,7 @@ INSTAGRAM = OAuthProvider(
     ),
     resource_label="account",
     resource_label_plural="accounts",
+    identity_is_handle=True,
     identity_path="/me?fields=user_id,username",
     identity_id_path="user_id",
     identity_label_path="username",
@@ -2546,6 +2560,33 @@ JUSTONEAPI = OAuthProvider(
     probe_path="/api/tiktok/get-user-detail/v1?uniqueId=tiktok",
 )
 
+EVERYINFRA = OAuthProvider(
+    service="everyinfra",
+    display_name="EveryInfra",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="your EveryInfra API key",
+    # token_header / token_format default to Authorization: Bearer {secret}
+    setup_url="https://everyinfra.com/app#keys",
+    setup_action_label="Get your EveryInfra API key",
+    setup_steps=(
+        "Sign in to EveryInfra and open API Keys in the console.",
+        "Create a key and copy it.",
+    ),
+    setup_note="Data calls are billed per request; the account check is free.",
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Social media",
+    summary=(
+        "Search and read Douyin, Xiaohongshu, Weibo and Bilibili posts, and Taobao, JD.com, 1688 "
+        "and Xianyu products."
+    ),
+    base_url="https://api.everyinfra.com",
+    docs_url="https://everyinfra.com/en/docs",
+    probe_path="/api/v1/account",  # free; an invalid key gets a 401 here
+)
+
 SCRAPECREATORS = OAuthProvider(
     service="scrapecreators",
     display_name="ScrapeCreators",
@@ -2602,6 +2643,35 @@ VIRLOAI = OAuthProvider(
     docs_url="https://dev.virlo.ai/docs",
     # Free: 200 with the balance for a good key; 401 invalid_api_key or missing_api_key otherwise.
     probe_path="/account/balance",
+)
+
+
+UNLIMITEDSCRAPERS = OAuthProvider(
+    service="unlimitedscrapers",
+    display_name="Unlimited Scrapers",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="usk_...",
+    token_header="x-api-key",
+    token_format="{secret}",
+    setup_url="https://unlimitedscrapers.com/login?next=/dashboard/keys",
+    setup_action_label="Get your Unlimited Scrapers API key",
+    setup_steps=(
+        "Sign in to unlimitedscrapers.com by email and open Dashboard, then Keys.",
+        "Create a key and copy it.",
+    ),
+    setup_note=("Calls are paid from a prepaid USD wallet; the key check is free. A missing, private "
+                "or empty target is charged like any other answer."),
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Social media",
+    summary=("Read public TikTok data: profiles, videos, followers, comments and replies, sounds, "
+             "hashtags, and video, user, hashtag and keyword search."),
+    base_url="https://api.unlimitedscrapers.com/v1",
+    docs_url="https://unlimitedscrapers.com/docs",
+    # Free, even at a zero balance: 200 with the wallet balance for a good key; 401 invalid_api_key otherwise.
+    probe_path="/usage?days=1",
 )
 
 
@@ -3960,6 +4030,43 @@ PREDICTLEADS = OAuthProvider(
 )
 
 
+BLOOMBERRY = OAuthProvider(
+    service="bloomberry",
+    display_name="Bloomberry",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="your Bloomberry API key",
+    # Documented: `Authorization: Bearer <key>` or an `api_key` query parameter. The header
+    # keeps the key out of URLs.
+    token_header="Authorization",
+    token_format="Bearer {secret}",
+    setup_url="https://app.bloomberry.com",
+    setup_action_label="Get your Bloomberry API key",
+    setup_steps=(
+        "Sign up or sign in at bloomberry.com, then open the API section of the dashboard.",
+        "Copy your API key.",
+    ),
+    setup_note=(
+        "Data calls spend API credits: 1 per company tech stack, 2 per customer returned, "
+        "10 per tech stack change returned, 0.2 per job posting returned. Counts (limit=0), "
+        "vendor trends and the vendor list are free."
+    ),
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Enrichment",
+    summary=(
+        "Technographics: which companies use a software vendor, who just adopted or dropped one, "
+        "a company's tech stack, and job postings that mention a technology."
+    ),
+    base_url="https://api.revealera.com",
+    docs_url="https://docs.bloomberry.com",
+    # FREE - spends no credits. An invalid key gets a clean 401
+    # {"error":"You are not authorized!"}; a valid key gets 200 with monthly counts.
+    probe_path="/vendors/trend.json?vendor_name=Salesforce%20CRM",
+)
+
+
 FINDYMAIL = OAuthProvider(
     service="findymail",
     display_name="Findymail",
@@ -4219,19 +4326,19 @@ DROPCONTACT = OAuthProvider(
 
 BRANDDEV = OAuthProvider(
     service="branddev",
-    display_name="Context.dev",
+    display_name="Context",
     auth_kind="key",
     token_label="API key",
-    token_placeholder="your Context.dev API key",
+    token_placeholder="your Context API key",
     # token_header / token_format default to Authorization: Bearer {secret} — which is exactly
     # what this API wants (on the Context.dev host).
     setup_url="https://context.dev",
-    setup_action_label="Get your Context.dev API key",
+    setup_action_label="Get your Context API key",
     setup_steps=(
-        "Create a Context.dev account.",
+        "Create a Context account.",
         "Open the dashboard's API keys page and copy your key.",
     ),
-    setup_note="Context.dev calls spend credits; the response reports credits_consumed. "
+    setup_note="Context calls spend credits; the response reports credits_consumed. "
                "Brand records cost 10 credits and basic web requests start at 1 credit.",
     auth_uri="", token_uri="",
     scopes={},
@@ -4861,6 +4968,8 @@ MICROSOFT_ADS = OAuthProvider(
     token_uri="https://login.microsoftonline.com/common/oauth2/v2.0/token",
     # One combined read+write scope; offline_access buys a refresh token, openid the identity.
     scopes={"manage": ["https://ads.microsoft.com/msads.manage", "offline_access", "openid"]},
+    # Microsoft reports access-token scopes separately from the ID and refresh token requests.
+    consent_only_scopes=("openid", "offline_access"),
     client_id_setting="microsoft_ads_client_id",
     client_secret_setting="microsoft_ads_client_secret",
     category="Advertising",
@@ -5168,14 +5277,14 @@ REGISTRY: dict[str, OAuthProvider] = {
         TYPESAFE,
         REPLICATE,
         REAPI, PIAPI, GOOGLE_AI, TINYFISH,
-        TIKHUB, GETXAPI, BRIGHTDATA, SEMRUSH, JUSTONEAPI,
-        SCRAPECREATORS, VIRLOAI,
+        TIKHUB, GETXAPI, BRIGHTDATA, SEMRUSH, JUSTONEAPI, EVERYINFRA,
+        SCRAPECREATORS, VIRLOAI, UNLIMITEDSCRAPERS,
         # SEO API-key providers
         DATAFORSEO, SERANKING, MOZ, MAJESTIC, SERPSTAT, EXA, SEARCH1API, TAVILY, OCTEN, LINKUP, PARALLEL, YOU, VALYU, KEENABLE, OLOSTEP, FIRECRAWL, CRAWL4AI, SPIDERCLOUD, PERPLEXITY,
         SCRAPEGRAPHAI, SERPER, SEARCHAPI, BRAVESEARCH, TASTELABS, LITESCRAPE, CLORO, QUERYINGAI, LOCALFALCON,
         # more Enrichment API-key providers
         LUSHA, CORESIGNAL, DIFFBOT, THECOMPANIESAPI, LEADMAGIC, ENRICHLAYER, FIBER_AI, CRUSTDATA, THEIRSTACK, JOBSPIPE, AVIATO,
-        COMPANYENRICH, FUNDABLE, CORPOAPI, OCEANIO, ADYNTEL, TOMBA, TRESTLEIQ, HLRLOOKUP, FORAGER, PREDICTLEADS, FINDYMAIL, MILLIONPHONES, DESCOVO, DATALEGION, UPCELL, SURFE, ANYMAILFINDER, ENROW, FILTRAT, FILTRAT_FINDER, DROPCONTACT, BRANDDEV, ICYPEAS, LEADSFORGE, MAPSDATA, FIRMABLE,
+        COMPANYENRICH, FUNDABLE, CORPOAPI, OCEANIO, ADYNTEL, TOMBA, TRESTLEIQ, HLRLOOKUP, FORAGER, PREDICTLEADS, BLOOMBERRY, FINDYMAIL, MILLIONPHONES, DESCOVO, DATALEGION, UPCELL, SURFE, ANYMAILFINDER, ENROW, FILTRAT, FILTRAT_FINDER, DROPCONTACT, BRANDDEV, ICYPEAS, LEADSFORGE, MAPSDATA, FIRMABLE,
         INFLUENCERSCLUB, LEEWOU, VILLAGE,
         # Places: intent-scored local search
         ATLY,
@@ -5382,6 +5491,8 @@ SCOPE_LABELS: dict[str, str] = {
     "email": "See your email address",
     "w_member_social": "Post, comment and react as you",
     # X
+    "dm.read": "Read your direct messages",
+    "dm.write": "Send and manage direct messages",
     "tweet.read": "Read posts and timelines",
     "users.read": "See profiles, including your own",
     "offline.access": "Stay connected without asking you to sign in again",

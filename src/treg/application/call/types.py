@@ -92,6 +92,8 @@ FAILURE_KINDS: dict[str, tuple[Blame, str]] = {
     "platform_account_split": ("treg", "our_provider_account"),
     "platform_account_unavailable": ("treg", "our_provider_account"),
     "ssrf_refused": ("treg", "treg_error"),
+    # The tool's address with the caller's path and query is no URL httpx can call, or is too long.
+    "invalid_url": ("caller", "caller_input"),
     # No connection to the provider was free within the pool wait, or this process already has the
     # provider's cap of calls in flight: nothing was sent, not charged, retry shortly.
     "upstream_busy": ("treg", "treg_capacity"),
@@ -265,6 +267,7 @@ class BytesBody:
 class UserSnapshot:
     id: int | None
     email: str
+    review_offers_off: bool = False
 
 
 @dataclass(frozen=True)
@@ -355,7 +358,8 @@ class CallerSnapshot:
                              if membership.pinned_tags is not None else None),
                 daily_spend_cap_micro=membership.daily_spend_cap_micro,
             ),
-            user=UserSnapshot(id=caller.user.id, email=caller.user.email),
+            user=UserSnapshot(id=caller.user.id, email=caller.user.email,
+                              review_offers_off=caller.user.review_offers_off_at is not None),
             org=OrgSnapshot(
                 id=org.id,
                 slug=org.slug,
@@ -481,6 +485,8 @@ class CallInput:
     child_of: str | None = None
     # Set on every child call of a routed call.
     routed_child: bool = False
+    # Server-only root routed endpoint ID, distinct from the caller's routing options.
+    route: str | None = None
     # Set on the one child an own-key fallback sends: it resolves on treg's key only.
     own_key_fallback: bool = False
     # Set on a sponsored call: treg's key only, no money moved, nothing recorded but its call event.
@@ -510,6 +516,8 @@ class CallContext:
     answer_copy: Awaitable[Media | None] | None = None
     answer_files_allowed: bool = False
     streaming_free_result: bool = False
+    # The team's setup this call resolves and authorizes with (`team_config.TeamConfig`), when kept.
+    team: Any = None
     target: Any = None
     marketplace: Any = None
     credentials: dict[int, Any] | None = None

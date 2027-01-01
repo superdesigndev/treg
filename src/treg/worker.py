@@ -5,6 +5,8 @@
     treg-worker overflow verify [--all] [--max-usd 0.02]   # weekly re-verify of enabled routes
     treg-worker idempotency prune [--dry-run]       # expired completed replay answers
     treg-worker archive retain [--dry-run]           # delete archive questions no one asked for in N days
+    treg-worker archive call-objects [--max-seconds 600]   # upload and delete the call objects still to do (every few minutes)
+    treg-worker archive check-call-objects --endpoint ID [--since T] [--until T] [--limit 1000]   # compare calls with their objects (read-only)
     treg-worker asynctasks settle [--limit 50]       # complete deferred metered-call holds
     treg-worker agentpay reconcile [--limit 50]      # resolve agent payments whose settlement went unanswered
     treg-worker agentpay stripe-address --network tempo|base   # one-time setup for settlement `stripe`
@@ -670,11 +672,13 @@ async def _usage_rollup(args) -> int:
 
     await verify_db()
     # This cron reads `callrecord` every few minutes, so it also keeps the table's coming week
-    # partitions in place. A failure here (a lock timeout) must not stop the fold; the next run
-    # tries again, and the run exits 1 so a scheduler's failure alert names it.
+    # partitions in place and drops the expired ones. A failure here, or an expired week that must
+    # stay, does not stop the fold; the next run tries again, and the run exits 1 so a scheduler's
+    # failure alert names it. A drop that only waited too long for a lock is no failure: it logs a
+    # warning.
     upkeep_failed = False
     try:
-        await call_record_partitions.maintain()
+        upkeep_failed = (await call_record_partitions.maintain())["kept"] is not None
     except Exception:
         import logging
         upkeep_failed = True
@@ -734,8 +738,9 @@ async def _admin_callrecord_partitions(args) -> int:
     from .infra.db import verify_db
 
     await verify_db()
-    print(json.dumps(await call_record_partitions.maintain(), sort_keys=True))
-    return 0
+    result = await call_record_partitions.maintain()
+    print(json.dumps(result, sort_keys=True))
+    return 1 if result["kept"] else 0
 
 
 async def _admin_callrecord_backfill(args) -> int:
@@ -782,31 +787,76 @@ async def _admin_purge_ad_clicks(args) -> int:
     return 0
 
 
+async def _archive_call_objects(args) -> int:
+    """Upload and delete the call objects still to do (application/call_object_worker). `open` counts
+    what is left: an erasure is complete only once its deletes are not in it. 1 if a step failed,
+    or if there is work and no bucket."""
+    from .application import call_object_worker
+    from .infra.db import verify_db
+
+    await verify_db()
+    result = await call_object_worker.run(max_seconds=args.max_seconds)
+    print(json.dumps(result, sort_keys=True))
+    return int(bool(result["failed"] or result.get("error")))
+
+
+async def _archive_check_call_objects(args) -> int:
+    """Read the objects of one endpoint's newest calls and compare them with their rows
+    (application/call_object_check). Counts only. 1 when an object is missing, parked or not its
+    row's, and when there was no call to compare."""
+    from datetime import timedelta
+
+    from .application import call_object_check, call_objects
+    from .infra.db import verify_db
+    from .timeutil import utcnow_naive
+
+    await verify_db()
+    # A younger call may still be on its way in another process.
+    until = args.until or utcnow_naive() - call_objects.UPLOADED_WITHIN
+    result = await call_object_check.run(
+        args.endpoint, since=args.since or until - timedelta(hours=1), until=until, limit=args.limit)
+    print(json.dumps(result, sort_keys=True))
+    return int(bool(result["failed"] or result.get("error")))
+
+
 async def _admin_erase_archive(args) -> int:
     """Erase what one opted-out team stored in the archive (application/archive_erasure): the
     answer to an erasure request. Refuses a team still in the archive; opt it out first.
     `--dry-run` counts what would go, opted out or not, and touches neither rows nor objects.
+    Calls kept as one object each come first (application/call_object_erasure): the command clears their
+    rows, and `archive call-objects` deletes the objects.
     Progress after each committed batch goes to stderr as one JSON line; the result to stdout."""
     from . import bootstrap
-    from .application import archive_erasure
+    from .application import archive_erasure, call_object_erasure
     from .infra.db import verify_db
 
     await verify_db()
     sole_public = getattr(args, "include_sole_public", False)
+    not_asked = {"not_asked": "calls that only ClickHouse has: TREG_OLD_CALLS_REQUEST_TEXT is off, which is right only "
+                 "where no call was ever kept as an object"} if call_object_erasure.old_calls_not_asked() else {}
     if getattr(args, "dry_run", False):
-        print(json.dumps(await archive_erasure.count_org(args.org, include_sole_public=sole_public),
-                         sort_keys=True))
-        return 0
+        counted = await archive_erasure.count_org(args.org, include_sole_public=sole_public)
+        try:
+            calls = await call_object_erasure.kept(args.org)
+            counted |= {} if calls is None else {"call_objects": {"calls": len(calls), **not_asked}}
+        except call_object_erasure.Refused as exc:
+            counted["error"] = str(exc)
+        print(json.dumps(counted, sort_keys=True))
+        return int("error" in counted)
     def progress(totals: dict) -> None:
         print(json.dumps({"progress": totals}, sort_keys=True), file=sys.stderr, flush=True)
 
     try:
+        cleared = await call_object_erasure.erase_archive(args.org, progress=progress)
         async with bootstrap.archive_object_store():
             result = await archive_erasure.erase_org(args.org, include_sole_public=sole_public,
                                                      progress=progress)
-    except archive_erasure.NotOptedOut as exc:
+    except (archive_erasure.NotOptedOut, call_object_erasure.Refused) as exc:
         print(json.dumps({"error": str(exc)}, sort_keys=True))
         return 1
+    if cleared is not None:
+        result["call_objects"] = {"calls": cleared, "objects": "still to be deleted by `treg-worker archive "
+                                  "call-objects`: done once its `open` has no teams", **not_asked}
     print(json.dumps(result, sort_keys=True))
     return 0
 
@@ -1038,6 +1088,14 @@ def _answer_budget(value: str) -> int:
     return n
 
 
+def _utc_moment(value: str):
+    """An ISO time as UTC with no offset, the form the database holds."""
+    from datetime import UTC, datetime
+
+    at = datetime.fromisoformat(value)
+    return at if at.tzinfo is None else at.astimezone(UTC).replace(tzinfo=None)
+
+
 def _positive_int(value: str) -> int:
     n = int(value)
     if n < 1:
@@ -1121,8 +1179,11 @@ async def _idempotency_prune(args) -> int:
 async def _run_command(args) -> int:
     from . import analytics
     from .infra import kv
+    from .infra.db import announce_process
     from .infra.money_admission_reporting import emit_snapshot
     from .infra.money_trace_runner import money_trace_lifespan
+
+    announce_process("worker")
 
     # In particular, async hold settlement runs here without any web application's lifespan.
     try:
@@ -1459,6 +1520,16 @@ def main(argv: list[str] | None = None) -> int:
                         help="keys deleted per run at most; default TREG_ARCHIVE_RETENTION_MAX_KEYS (200000)")
     retain.add_argument("--after", type=int, help="start after this key id instead of the saved cursor")
     retain.set_defaults(fn=_archive_retain)
+    objects = archsub.add_parser("call-objects", help="upload and delete the call objects still to do")
+    objects.add_argument("--max-seconds", type=_positive_int, default=600, help="start nothing new after this long")
+    objects.set_defaults(fn=_archive_call_objects)
+    check = archsub.add_parser("check-call-objects", help="compare one endpoint's calls with their objects (read-only)")
+    check.add_argument("--endpoint", required=True, help="an exact endpoint id")
+    check.add_argument("--since", type=_utc_moment, help="ISO time, UTC; default: an hour before --until")
+    check.add_argument("--until", type=_utc_moment, help="ISO time, UTC; default: ten minutes ago")
+    check.add_argument("--limit", type=_positive_int, default=1000, help="the newest calls, one object read each")
+    check.set_defaults(fn=_archive_check_call_objects)
+
     idem = sub.add_parser("idempotency", help="expired replay-cache maintenance")
     idemsub = idem.add_subparsers(dest="cmd", required=True)
     prune = idemsub.add_parser("prune", help="delete completed answers past their 24-hour window")

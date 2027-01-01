@@ -27,6 +27,7 @@ var helpGroups = []struct {
 		{"skill", "Install treg's skill and your team's skills into your coding agents."},
 		{"secret", "Manage stored credentials (encrypted server-side, never returned)."},
 		{"connections", "Your connected accounts: connect providers, health, expiry."},
+		{"dm", "Read and reply to X and Instagram direct messages."},
 		{"mcp", "Register treg's MCP server with your coding agents."},
 	}},
 	{"BULK UPLOAD", [][2]string{
@@ -40,7 +41,7 @@ var helpGroups = []struct {
 		{"accept", "Accept an invite addressed to your email."},
 	}},
 	{"CONFIG", [][2]string{
-		{"config", "Show or set the registry this CLI talks to."},
+		{"config", "Show or set the registry, spending threshold and telemetry."},
 		{"login", "Sign in (browser, --email code, or --token for agents/CI)."},
 		{"logout", "Clear stored credentials for this machine."},
 		{"whoami", "Who this CLI acts as: account, team and role, registry."},
@@ -99,7 +100,7 @@ func frontPage(root *cobra.Command) func(*cobra.Command, []string) {
 			fmt.Fprintf(&b, "    %-16s %s\n", o[0], o[1])
 		}
 		b.WriteString("\nENVIRONMENT\n")
-		fmt.Fprintf(&b, "    %-16s %s\n", "TREG_TELEMETRY=0", "Disable anonymous usage events (also false/off, or DO_NOT_TRACK=1).")
+		fmt.Fprintf(&b, "    %-16s %s\n", "TREG_TELEMETRY=0", "Never share usage data (also false/off, or DO_NOT_TRACK=1). Off unless `treg config --telemetry on`.")
 		b.WriteString("\n" + rootExamples)
 		fmt.Fprint(cmd.OutOrStdout(), b.String())
 	}

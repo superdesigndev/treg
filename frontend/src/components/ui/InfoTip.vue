@@ -9,17 +9,26 @@ export default {
     text: { type: String, required: true },
     align: { type: String, default: 'left' },  // left | right: which edge the tooltip hangs from
     side: { type: String, default: 'top' },    // top | bottom: bottom for a table header under a sticky bar
+    fixed: Boolean,                            // placed below in the window, so a scrolling container cannot clip it
   },
-  data: () => ({ id: 'tip-' + (++uid) }),
+  data() { return { id: 'tip-' + (++uid), at: this.fixed ? { position: 'fixed', top: 0, left: 0, right: 'auto', bottom: 'auto' } : null } },
+  methods: {
+    place() {
+      if (!this.fixed) return
+      const button = this.$refs.button.getBoundingClientRect(), width = this.$refs.tip.offsetWidth
+      const left = this.align === 'right' ? button.right + 6 - width : button.left - 6
+      this.at = { ...this.at, top: button.bottom + 8 + 'px', left: Math.max(12, Math.min(left, innerWidth - width - 12)) + 'px' }
+    },
+  },
 }
 </script>
 
 <template>
-  <span class="it" :class="['it-' + align, 'it-' + side]">
-    <button type="button" class="it-trigger" :aria-label="'About ' + title" :aria-describedby="id">
+  <span class="it" :class="['it-' + align, 'it-' + side]" @mouseenter="place" @focusin="place">
+    <button ref="button" type="button" class="it-trigger" :aria-label="'About ' + title" :aria-describedby="id">
       <svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><circle cx="10" cy="10" r="7" /><path d="M10 9v5M10 6v1" /></svg>
     </button>
-    <span :id="id" role="tooltip" class="it-tip"><strong>{{title}}</strong><span>{{text}}</span><slot /></span>
+    <span :id="id" ref="tip" role="tooltip" class="it-tip" :style="at"><strong>{{title}}</strong><span>{{text}}</span><slot /></span>
   </span>
 </template>
 

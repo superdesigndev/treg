@@ -107,6 +107,12 @@ def routed_endpoint(contract: Contract, children: list[dict], adapters: dict[str
                             "note": "; ".join(["filter"]
                                               + ([f"default {spec['default']!r}"] if (spec or {}).get("default") is not None else [])
                                               + ([spec["note"]] if (spec or {}).get("note") else []))})
+    if contract.required_fields:
+        body["required_fields"] = {
+            "type": "array", "items": {"type": "string", "enum": list(contract.required_fields)}, "required": False,
+            "note": "option: only the fields the answer is useless without. A provider that cannot return them is "
+                    "skipped, and an answer missing one asks up to 2 more, each billed at its own price; "
+                    "_treg.missing_fields lists what the returned answer lacks"}
     cap = contract.capability
     pro_checks = cap == "people.email.find" and bool(contract.check and contract.check.accept)
     # The section its providers file under, so the platform page shows the row beside theirs.

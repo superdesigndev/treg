@@ -195,6 +195,16 @@ and returns credentials only after commit; a pending or unknown poll never write
 at-most-once, not guaranteed delivery: a lost response means a new login. Store failures return a
 generic non-cacheable 503 with no local fallback. All workers need the same database and secrets.
 
+`POST /auth/setup-code` mints a one-time code for the setup text a person pastes to an agent, and
+`POST /auth/setup-code/exchange` trades it for that team's Default key. Only a same-origin browser
+session mints; the exchange needs no credential, so the code alone must resist guessing across every
+live code (100 random bits), and limits per address only bound abuse. The code travels in the body and
+must never appear in a URL, because link previews and prefetching send GET. The row stores the
+code's hash and what it was minted for; the exchange takes it with `DELETE RETURNING` and rechecks
+the user, team, membership, SSO proof and key generation in the same transaction, so any refusal
+or failure rolls back and leaves the code usable. `signed_in_as` lets the CLI refuse a code for an
+account other than the one it holds. As above, a lost response needs a new code.
+
 ## Managed API keys
 
 A human membership has one signed, team-specific Default key. Only its assigned person can
@@ -249,6 +259,11 @@ The first match in this sequence of indexed `EXISTS` checks sets `connected` to 
   every other org route, so a client normalizing `..` turns `DELETE /orgs/{id}/<x>/..` into it
   before the request leaves; server-side validation cannot see that. Keep user-supplied values out
   of path segments for the same reason.
+- `PATCH /orgs/{org_id}/members/{user_id}/access` preserves omitted fields. Send
+  `{"tool_access": ["my-tool", "exa.web.search", "catalog:harvestapi"]}` to grant a team
+  tool, an endpoint and a provider. An explicit list stays restricted. `catalog:all` covers
+  the catalog, `[]` grants nothing and `null` clears the tool restriction.
+  See [multi-tenancy](../architecture/multi-tenancy.md) for credential and project checks.
 - Deleting a project removes its id from every member's `project_access`, leaving `[]` (NULL would
   mean every project).
 - An all-empty deny rule is refused (it would freeze the org); a full URL is reduced to its host.
@@ -308,11 +323,17 @@ gives the UTC reset and the explicit `<id>:free` lookup omits the call template.
 and shows the balance. An unoffered `:free` request keeps the plain template and adds a hint
 about the listed price. Unknown variants return 404.
 
+`GET /catalog/daily-free` (a team credential) answers `{left, limit}`: the team's `:free` calls left
+today over every pool, with `unavailable_until` during a pause and nulls when there is no such number.
+It backs the dashboard's count and is never cached (`architecture/policy-extensions.md`).
+
 `GET /catalog/endpoints/{id}/access` previews which service tier would serve a catalog endpoint
 for the caller's team. It accepts an optional `authorization_method`. The shared access use case
 checks team capability pins (`tier: "restricted"` when pinned to another provider), the selected
 binding's grant readiness, whether treg meters that credential, and whether a metered own-key
-fallback is offered (`fallback: true`). Team deny rules remain evaluated at call time.
+fallback is offered (`fallback: true`). Tool access refusals return `tier: "restricted"`
+and a `detail` message. A routed preview omits unauthorized candidates from its plan.
+Team deny rules remain evaluated at call time.
 
 `POST /catalog/endpoints/access` checks the default authorization for up to 50 IDs in
 `{"endpoint_ids": [...]}` for an authenticated team member. It deduplicates IDs and returns
@@ -331,8 +352,11 @@ sponsored call may name (a routed one over a sponsored provider included) the an
 `pasted_secret_provider`, naming `POST /connections/token`) and stashes every per-provider auth
 quirk on the `PendingOAuth` so the callback exchanges the code exactly as the consent URL was built.
 `redirect_uri` is pinned to treg's own callback (consent-phishing guard). `connection_id` targets
-one existing connection to reconnect or widen instead of adding an account. The callback
-auto-provisions the provider tool; its `examples` stamp only verified core endpoints, because an
+one existing connection to reconnect or widen. Without an ID, a verified sign-in can still
+reuse a team connection. Clients that send `X-Treg-Check-Connections: 1` must handle
+`existing_connections` in place of a consent URL when the login needs a choice
+([matching rules](../architecture/auth-secrets.md)). A conflicting callback returns 409 and
+records the reason for the status poll. The callback auto-provisions the provider tool; its `examples` stamp only verified core endpoints, because an
 example promises the call works. `TREG_OAUTH_REVIEW_PENDING` and Instagram's strategies are in
 [instagram-oauth](../architecture/instagram-oauth.md); an unmet grant fails before relay with a
 typed 428 naming the required method, scopes and the CLI/dashboard action.
@@ -346,12 +370,14 @@ bindings. `PATCH /connections/{id}` renames the account, which is the tool name 
 secret, main and companion tools and `tool_access` lists move in one transaction, the old name
 stops resolving (no alias), and a taken name or a live hub recipe `uses` naming the old tool is a
 409 (a published version is never rewritten). `PATCH /secrets/{id}` refuses renaming a provider
-connection for the same reason.
+connection for the same reason. Renaming a tool updates only team grants. A catalog ID that
+matches the old name keeps granting the catalog endpoint.
 
 `GET /orgs/{id}/provider-resources?source=platform` returns only rows the org owns; the
 dashboard's Team resources tab uses it so BYOK account objects are never shown as treg-owned. With
-`source=auto` a team Fish credential relays Fish's own voice list, and `X-Treg-Resource-Source`
-says `byok` or `platform`. A resource that ends by itself leaves the list once it has;
+`source=auto`, a caller allowed to use the team's Fish credential can list voices from Fish.
+A restricted access decision returns 403. On success `X-Treg-Resource-Source` says `byok`
+or `platform`. A resource that ends by itself leaves the list once it has;
 `include_ended=true` adds the latest ones. The raw `/call/fishaudio.voices.list` remains a faithful BYOK relay.
 `GET /orgs/{id}/provider-resources/status` is the dashboard's live read of the team's resources that
 lapse, end by themselves or spend a prepaid balance (renewal or end date, balance left,
@@ -386,7 +412,7 @@ the provider.
 | `X-Treg-Cost-Micro` | The metered charge; on an async submission the reservation; explicit `0` for a reserved call that failed before a provider answer (the balance can lag it if the release fails, [money](../architecture/money.md)) and for owned free polls. Absent on own-key and own-tool calls. |
 | `X-Treg-Reserved-Micro` | The deferred hold amount in micro-USD on a metered pending async submission (direct deferred `when: terminal` calls and routed `202` pending calls). Stripped from upstream responses when not pending. |
 | `X-Treg-Error: 1` | treg's own refusal on `/call/` and `/table/`, so a caller can tell treg's 404 from the vendor's. Status and body untouched. |
-| `X-Treg-Error-Code` | The refusal's kind in one word: a `CallFailure` kind, a token refusal (`revoked_key`) or an `/end-users/*` error. The body is unchanged. |
+| `X-Treg-Error-Code` | The refusal's kind in one word: a `CallFailure` kind, a token refusal (`revoked_key`), an `/end-users/*` error, or a CLI pairing or setup-code refusal. The body is unchanged. |
 | `X-Treg-Async` | The effective async descriptor as compact JSON, attached before streaming; the router reads no provider bytes. |
 | `X-Treg-Served-Via` | `overflow:<aggregator>` when served through an overflow relay ([proxy-model](../architecture/proxy-model.md), Overflow); `own-key-fallback` when treg's key served a catalog call the team's own key failed ([proxy-model](../architecture/proxy-model.md), Own-key fallback), with `X-Treg-Own-Key-Status` naming what the own key answered and `X-Treg-Fallback-Call-Id` the child's call id. MCP results carry `served_via`. |
 | `X-Treg-Result-State: empty` | A metered direct response classified as no match, including a declared 4xx miss. The status, body, and charge still report the original result. |
@@ -647,7 +673,7 @@ runs (a rejected token) or by an exception handler is rendered too. Routes with 
   advertises itself. `/.well-known/skills/index.json` reads its `description` from the skill's
   frontmatter at request time, never a second copy ([skill](skill.md)).
 - `/install.sh?channel=beta` and `/install.ps1` install the binary CLI; `/cli/latest` names its
-  release per channel and platform, `/cli/latest/<os>-<arch>` redirects to that archive, and `/cli/events` relays its anonymous usage events
+  release per channel and platform, `/cli/latest/<os>-<arch>` redirects to that archive, and `/cli/events` relays its usage events
   ([cli-binary](cli-binary.md)).
 - `/privacy` is the URL given to OAuth providers at app verification; never rename it.
 - `/use-cases/{slug}`: an unknown slug is a 404, not the SPA, so a typo in a live ad is visible,
@@ -702,10 +728,7 @@ is audited and advances the version. The event principal is `env-admin`, the sha
 which cannot prove which individual approved an operation; the reason is context, not
 authenticated identity.
 
-**`user_notice` is a line for the person, not the agent** (user notices and `audience: "user"` hints,
-[feedback](../architecture/feedback.md)). Team `/mcp/` returns it only on a `call` answer. Agents relay
-it because of one sentence, `user_notice.RULE`, in the team server's instructions, the `call`
-description and the skill: a line inside a tool result alone is not relayed. A team MCP 402 drops
+A team MCP 402 drops
 `topup_url` and every line carrying a URL (`mcp._without_purchase_pointers`), the ChatGPT listing's
 "no link out to buy a digital good" answer.
 
@@ -721,6 +744,11 @@ on read because a cookie is attacker-supplied and reaches a query; an affiliate'
 parked in `treg_dub` the same way, on any HTML page a partner's link opens, not only the landing,
 and through `GET /visit` for a page another project serves
 ([affiliates](../architecture/affiliates.md)).
+While a team made through the link could still earn the reward (`referrals.paying_referrer`), a
+signed-out visitor sees a bar naming the reward and its minimum top-up, also on a plain `/` while the
+cookie is parked, and the link's signed-in owner sees one that copies it. A promo offer takes the
+bar's place, and a visit carrying a partner's click or code gets none, because that team is not
+redeemed as a referral. A signed-out owner cannot be told from a friend.
 A promo campaign code is parked in `treg_promo` the same way; while the campaign has a spot, a
 signed-out visitor sees a bar offering its amount to new accounts (also on a plain `/` while the
 cookie is parked), and every team-creation door drops the cookie once it has read it; a team the

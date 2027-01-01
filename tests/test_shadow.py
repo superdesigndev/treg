@@ -61,6 +61,26 @@ async def _served_call(domain: str, response: dict, *, status=200) -> int:
         return row.id
 
 
+async def test_a_call_erased_after_sampling_is_not_sent(clients, monkeypatch):
+    monkeypatch.setenv("TREG_SHADOW_PROVIDER", json.dumps(SPEC))
+    monkeypatch.setenv("TREG_SHADOW_PROVIDER_KEY", "candidate-key")
+    get_settings.cache_clear()
+    await service.collect(session_factory=session_maker)
+    call_id = await _served_call("kept.example", {"data": {"name": "Kept", "domain": "kept.example"}})
+
+    async def erase_first(*args, read=service._evidence):
+        async with session_maker() as db:
+            row = await db.get(CallRecord, call_id)
+            row.archive_key_hash = row.archive_content_hash = None
+            await db.commit()
+        return await read(*args)
+    monkeypatch.setattr(service, "_evidence", erase_first)
+    sent = []
+    async with httpx.AsyncClient(transport=httpx.MockTransport(lambda request: sent.append(request))) as client:
+        result = await service.collect(session_factory=session_maker, client=client, max_seconds=10)
+    assert (result["skipped"], result["paired"], sent) == (1, 0, [])
+
+
 async def test_collect_pairs_served_calls_with_the_candidate_and_keeps_no_values(clients, monkeypatch):
     monkeypatch.setenv("TREG_SHADOW_PROVIDER", json.dumps(SPEC))
     monkeypatch.setenv("TREG_SHADOW_PROVIDER_KEY", "candidate-key")

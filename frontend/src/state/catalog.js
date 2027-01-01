@@ -28,12 +28,16 @@ export default {
       // their first render already has the shelves; read it once and fall back to the request.
       const inline=document.getElementById('catalog-platforms');
       if(inline){ inline.remove();
-        try{ const d=JSON.parse(inline.textContent); this.plats.list=d.platforms||[]; this.plats.providers=d.providers||{}; this.plats.loaded=this.plats.settled=true; return; }
+        try{ this.readPlatforms(JSON.parse(inline.textContent)); this.plats.settled=true; return; }
         catch(e){} }
       this.plats.loading=true;
-      try{ const d=await this.api('/catalog/platforms'); this.plats.list=(d&&d.platforms)||[]; this.plats.providers=(d&&d.providers)||{}; this.plats.loaded=true; }
+      try{ this.readPlatforms(await this.api('/catalog/platforms')||{}); }
       catch(e){ this.plats.list=[]; }
       finally{ this.plats.loading=false; this.plats.settled=true; } },
+readPlatforms(d){ this.plats.list=d.platforms||[]; this.plats.providers=d.providers||{};
+      // How many tools `catalog:<provider>` and `catalog:all` grant now, for the access picker.
+      this.plats.providerCounts=d.provider_counts||{}; this.plats.totalEndpoints=d.total_endpoints||0;
+      this.plats.loaded=true; },
 // Platform pages are hash routes (/app#platform/<slug>): unlike /app/marketplace/<service> there
     // is no server route to serve the SPA on a hard reload of a /app/platforms/<slug> path.
     platformFromHash(){ const m=/^#platform\/([^/]+)/.exec(location.hash||''); return m?decodeURIComponent(m[1]):null; },
@@ -242,14 +246,11 @@ costNative(c){ return c && c.display_unit ? '' : this.nativeAmount(c); },
       return ['The cheapest published rate across this platform’s endpoints',
               p.native ? 'billed as '+p.native+' / '+this.priceUnit(pf.type)+', converted at the catalog’s FX rate' : '',
               pf.note].filter(Boolean).join(' — '); },
-// What agents said after using an endpoint's result. `reviews` carries a `share` only past the
-    // server's team threshold (comparable between providers of one capability); below it the quotes
-    // alone, as early reviews.
+// What agents said after using an endpoint's result. `reviews` is there only past the
+    // server's team threshold (comparable between providers of one capability).
     verdictPct(r, v){ return Math.round(r.share[v]*100)+'% '+this.verdictLabel(v).toLowerCase(); },
 verdictLabel(v){ return ({useful:'Useful', partly:'Partly useful', not_useful:'Not useful'})[v]||v; },
-verdictClient(c){ return ({'claude-code':'Claude Code', codex:'Codex', cursor:'Cursor', 'claude-connector':'Claude', cli:'treg CLI', pi:'Pi', 'copilot-cli':'Copilot CLI', 'copilot-vscode':'Copilot in VS Code'})[c]||''; },
-verdictDate(d){ try{ const m=String(d).length===7;   // a review carries only its month
-      return new Date(d+(m?'-01':'')+'T00:00:00Z').toLocaleDateString('en-US', m ? {month:'short', year:'numeric', timeZone:'UTC'} : {month:'short', day:'numeric', timeZone:'UTC'}); }catch(err){ return d; } },
+verdictDate(d){ try{ return new Date(d+'T00:00:00Z').toLocaleDateString('en-US', {month:'short', day:'numeric', timeZone:'UTC'}); }catch(err){ return d; } },
 // How a provider authorizes: the member's connection registry when signed in, else the open
     // platform payload, so a signed-out visitor is told the same thing.
     provAuthKind(service){ const p=this.providers.find(p=>p.service===service)
@@ -378,18 +379,16 @@ capCheapest(eps){
     // Volumes are shown by band, never exact: how much traffic one provider gets through treg, or how
     // many teams rated it, is not something a comparison needs to the unit.
     approxCalls(n){ return (n>=1e5 ? '100k+' : n>=1e4 ? '10k+' : n>=1e3 ? '1k+' : n>=100 ? '100+' : n>=50 ? '50+' : '20+')+' calls'; },
-approxTeams(n){ return (n>=50 ? '50+' : n>=25 ? '25+' : n>=10 ? '10+' : n>=5 ? '5+' : 'under 5')+' teams'; },
+approxTeams(n){ return (n>=50 ? '50+' : n>=25 ? '25+' : n>=10 ? '10+' : '5+')+' teams'; },
 worksTitle(r){ return r.works ? r.works.pct+'% of '+this.approxCalls(r.works.n)+' in the last 30 days ended without a provider error' : 'Fewer than 20 calls in the last 30 days'; },
 usefulTitle(r){ const s=r.useful, v=s && r.e.reviews;
       return v ? s.label+': '+s.pct+'% positive ('+this.verdictKinds.map(k=>this.verdictPct(v, k)).join(', ')+') from '
                  +this.approxTeams(v.teams)+'\' agents after using the result, last 90 days'
-               : r.e.reviews ? 'Early reviews: fewer than 5 teams have rated it, so no score yet; open the tool to read what their agents said'
-               : 'No team has rated it yet'; },
+               : 'Fewer than 5 teams have rated it in the last 90 days'; },
 // The two measured numbers, one rule each wherever they show: success once 20 calls are decided,
-    // agents' verdict once 5 teams have rated. Below that the server sends the quotes with no
-    // `share`: early reviews, never a score.
+    // agents' verdict once 5 teams have rated; below that the server sends no `reviews`.
     worksOf(o){ return o && o.decided>=20 && o.ok_rate!=null ? {pct:Math.round(o.ok_rate*100), n:o.decided} : null; },
-usefulOf(e){ return e.reviews && e.reviews.share ? reviewSummary(e.reviews) : null; },
+usefulOf(e){ return e.reviews ? reviewSummary(e.reviews) : null; },
 // A tool's price on a card or a row: a tool only your own key or account can call has no treg price.
     toolPrice(e){ return e.platform_eligible!==false ? this.costShort(e.cost)
       : this.provAuthKind(e.provider)==='oauth' ? 'your account' : 'your key only'; },

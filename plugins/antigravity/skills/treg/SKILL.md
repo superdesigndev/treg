@@ -26,7 +26,7 @@ provider call, run `catalog_get` with `endpoint_id: "treg.web.search"`.
 | `balance` | check the team's prepaid balance and holds |
 | `my_tools` | list your own tools registered by your team |
 | `resources_list` | list durable provider resources your team created, such as voices |
-| `catalog_request` | request a tool when the catalog has no match |
+| `catalog_request` | request a tool the catalog lacks, **once the user agrees** |
 | `feedback` | send a problem report or suggestion to treg **only when the user asks** |
 | `review` | rate the usefulness of a call result **only when the user asks** |
 | `mark` | flag an outcome on a call **only when the user asks** |
@@ -35,8 +35,8 @@ provider call, run `catalog_get` with `endpoint_id: "treg.web.search"`.
 
 1. Search by job in plain words with `catalog_search`. Read `verdict` and `results`. `strong`
    means the returned tools can do the job. `closest` means inspect the candidates for gaps with
-   `catalog_get`. On `none`, file a one-line `catalog_request` (and check any `matches` in its
-   reply) before telling the human.
+   `catalog_get`. On `none`, tell the human and offer to file a one-line `catalog_request`
+   (check any `matches` in its reply).
 2. Prefer a routed `treg.<capability>` tool when it fits. Common examples are `treg.web.search`,
    `treg.web.extract`, `treg.google.serp.organic`, `treg.google.serp.maps`, `treg.people.email.find`
    and `treg.people.email.verify`. Pick a specific provider when you need its inputs or options.
@@ -64,12 +64,13 @@ provider call, run `catalog_get` with `endpoint_id: "treg.web.search"`.
 Calls on your own tools are free of treg charges, except X connections on treg's own X app, where
 X bills per call.
 
-- **Agree on a budget before the first paid call of a task.** Tell the human which tool you plan
-  to use, its fixed price, billing unit or cap, and the expected total. Wait for agreement.
-  Tell the human the price or cap before any call over $0.01 or a batch loop.
+- For a single call with a clear price of $0.01 or less, call at the listed price and report what it
+  cost.
+- Before any call over $0.01 or a batch loop, tell the human the price or cap and wait for a yes. For a
+  batch loop, agree on the total once. If they name another amount than $0.01, use theirs.
 - Cap each metered call with `max_cost_usd` or `X-Treg-Route-Max-Cost`. Track the running `cost_usd`,
   counting each charge once. Check one or two sample calls before a bulk loop and ask before
-  exceeding the agreed budget.
+  exceeding the agreed total.
 - Get explicit approval before any write call that changes provider state. Tell the human what
   it will change.
 - Never attempt to add funds. On `insufficient_balance` or `funds_required`, check `balance` and

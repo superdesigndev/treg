@@ -26,7 +26,7 @@ from starlette.routing import BaseRoute, Mount
 
 from . import adsconv, analytics, archive, audit, call_events
 from .application.call import route as routed_call
-from .application import arena, find_index, images, media
+from .application import arena, call_object_writer, find_index, images, media
 from .application.call import idempotency
 from .application.old_calls import OldCallsUnavailable
 from . import bootstrap_handlers, page_media, policy
@@ -43,8 +43,9 @@ from .infra import kv, money_timing, org_traffic, process_memory, request_cpu, t
 from .infra.upstream import ssrf
 from .infra.loop_stall import start_loop_stall_watch, stop_loop_stall_watch
 from .infra.money_trace_runner import start_money_trace, stop_money_trace
+from .infra.structured_logging import apply_access_log
 from .infra.db import (DB_BUSY_ERRORS, DB_BUSY_WRAPPERS, ReportBusy, background_session_maker,
-                       log_connection_budget, verify_db)
+                       announce_process, log_connection_budget, verify_db)
 from .infra.catalog_observations import (
     CachedEndpointObservationReader,
     PostgresEndpointObservationReader,
@@ -95,6 +96,7 @@ _CONTROL_ROUTE_KEYS: frozenset[RouteKey] = frozenset({
     ('/catalog/platforms', ('GET',), 'catalog_platforms'),
     ('/catalog/platforms/{slug}', ('GET',), 'catalog_platform'),
     ('/catalog/search', ('GET',), 'catalog_search'),
+    ('/catalog/daily-free', ('GET',), 'catalog_daily_free'),
     ('/catalog/skills', ('GET',), 'catalog_skills'),
     ('/catalog/find', ('GET',), 'catalog_find'),
     ('/catalog/providers/{service}', ('GET',), 'catalog_provider'),
@@ -163,6 +165,8 @@ _CONTROL_ROUTE_KEYS: frozenset[RouteKey] = frozenset({
     ('/auth/github/device/poll', ('POST',), 'auth_github_device_poll'),
     ('/auth/cli/orgs', ('GET',), 'auth_cli_orgs'),
     ('/auth/cli/approve', ('POST',), 'auth_cli_approve'),
+    ('/auth/setup-code', ('POST',), 'auth_setup_code'),
+    ('/auth/setup-code/exchange', ('POST',), 'auth_setup_code_exchange'),
     ('/login', ('GET',), 'login_page'),
     ('/auth/me', ('GET',), 'auth_me'),
     ('/auth/sso/callback', ('GET',), 'sso_callback'),
@@ -291,6 +295,7 @@ _CONTROL_ROUTE_KEYS: frozenset[RouteKey] = frozenset({
     ('/images/staging/{key:path}', ('GET',), 'staged_image'),
     ('/media-files/{key:path}', ('GET',), 'public_image'),
     ('/me/avatar', ('PUT',), 'set_my_avatar'),
+    ('/me/review-offers', ('PUT',), 'set_review_offers'),
     ('/orgs/{org_id}/avatar', ('PUT',), 'set_team_avatar'),
     ('/treg-router', ('GET',), 'legacy_treg_router_page'),
     ('/smart-router', ('GET',), 'treg_router_page'),
@@ -332,6 +337,7 @@ _CONTROL_ROUTE_KEYS: frozenset[RouteKey] = frozenset({
     ('/.well-known/oauth-protected-resource', ('GET',), 'oauth_protected_resource'),
     ('/.well-known/oauth-authorization-server', ('GET',), 'oauth_authorization_server'),
     ('/.well-known/openai-apps-challenge', ('GET',), 'openai_apps_challenge'),
+    ('/.well-known/security.txt', ('GET',), 'security_txt'),
     ('/.well-known/skills/index.json', ('GET',), 'well_known_skills_index'),
     ('/.well-known/skills/treg/SKILL.md', ('GET',), 'well_known_skill_md'),
     ('/.well-known/skills/make-ugc/SKILL.md', ('GET',), 'well_known_make_ugc_md'),
@@ -505,8 +511,6 @@ _CONTROL_ROUTE_KEYS: frozenset[RouteKey] = frozenset({
     ('/admin/orgs/{org_id}/end-users', ('POST',), 'admin_set_end_users'),
     ('/admin/orgs/{org_id}', ('DELETE',), 'admin_delete_org'),
     ('/admin/orgs/{org_id}/credit', ('POST',), 'admin_credit_org'),
-    ('/admin/orgs/{org_id}/user-notice', ('PUT',), 'admin_leave_user_notice'),
-    ('/admin/orgs/{org_id}/user-notice', ('DELETE',), 'admin_withdraw_user_notice'),
     ('/admin/promo-campaigns', ('POST',), 'admin_create_promo_campaign'),
     ('/admin/promo-campaigns/{code}', ('PATCH',), 'admin_change_promo_campaign'),
     ('/admin/promo-campaigns', ('GET',), 'admin_promo_campaigns'),
@@ -517,6 +521,7 @@ _CONTROL_ROUTE_KEYS: frozenset[RouteKey] = frozenset({
     ('/admin/archive', ('GET',), 'admin_archive'),
     ('/admin/archive/keys', ('GET',), 'admin_archive_keys'),
     ('/admin/archive/body', ('GET',), 'admin_archive_body'),
+    ('/admin/archive/call', ('GET',), 'admin_archive_call'),
     ('/admin/referrals', ('GET',), 'admin_referrals'),
     ('/admin/referrals/users', ('GET',), 'admin_referral_user_by_email'),
     ('/admin/referrals/users/{user_id}', ('GET',), 'admin_referral_user'),
@@ -951,12 +956,15 @@ def frozen_startup_heap() -> Iterator[None]:
 def _lifespan(role: AppRole):
     @asynccontextmanager
     async def lifespan(app: FastAPI):
+        apply_access_log(get_settings().access_log)
         async with (request_cpu.metering(get_settings().request_cpu_log),
                     archive_object_store(getattr(app.state, "archive_object_store", None))):
             media.validate_configuration()
             idempotency.validate_configuration()
+            call_object_writer.validate_configuration()
             await verify_db()
             log_connection_budget()
+            announce_process(role)
             if kv.configured() and not await kv.store().ping():
                 # Not fatal: the store's tenants fail closed (infra/kv.py). Loud, because until it
                 # answers no team receives a review invitation. /admin/kv shows the live state.
@@ -1071,11 +1079,11 @@ def _lifespan(role: AppRole):
                     await endpoint_observations.aclose()
                     # analytics LAST: it is the sink the other two report their losses into, and a
                     # drop during their drain is the one most worth hearing about.
-                    await audit.drain()
-                    await media.drain()
-                    await idempotency.drain()
-                    await archive.drain()
-                    await call_events.drain()
+                    for sink in (audit, media, idempotency, call_object_writer, archive, call_events):
+                        try:
+                            await sink.drain()
+                        except Exception as exc:  # noqa: BLE001 - what the others hold must not go with it
+                            logging.getLogger("treg").error("drain of %s failed: %s", sink.__name__, type(exc).__name__)
                     if gauge_task is not None:
                         _emit_money_timings()
                     if rate_task is not None:
@@ -1109,7 +1117,10 @@ def create_app(role: AppRole = "all", *, archive_object_store=None) -> FastAPI:
     # Deferred to avoid a cycle: api.py defines the router, then calls this factory for api:app.
     from . import api as api_module
     from .application.call import keyslots
+    from .domain.catalog import store as catalog_store
+    from .domain.governance import access as access_policy
 
+    access_policy.configure_catalog_ids(lambda name: name in catalog_store.load().by_id)
     configure_table_price()
     keyslots.check_accounts()  # an unusable TREG_PLATFORM_ACCOUNTS entry refuses to start
     configure_provider_labels()

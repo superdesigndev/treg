@@ -1,0 +1,25 @@
+{
+  "platform": "seek",
+  "action": "search",
+  "count": 20,
+  "pagination": {
+    "page": 1,
+    "has_more": true,
+    "stop_reason": null
+  },
+  "next_page_token": "example-page-token",
+  "results": [
+    {
+      "id": "123456",
+      "url": "https://example.com/item/123456",
+      "title": "Example title",
+      "company_name": "Example company name",
+      "location": "Example location",
+      "country_code": "AU",
+      "posted_at": "2026-12-22T09:20:14+00:00",
+      "employment_type": "Full time",
+      "text": "Example text",
+      "platform": "seek"
+    }
+  ]
+}

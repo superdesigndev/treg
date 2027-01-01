@@ -9,21 +9,25 @@ export default async function boot(){
     listen(document, 'click', ()=>{ if(this.mdMenu) this.mdMenu=false; if(this.keyMenu) this.keyMenu=null; });  // outside-click closes compact menus
     listen(document, 'keydown', e=>{
       // Escape closes any open modal/drawer
-      if(e.key==='Escape'){ const orgWasOpen=this.orgMenu; this.closeOverlays(); if(orgWasOpen) this.elements.orgmain?.focus(); if(this.startAgentOpen){ this.startAgentOpen=false; this.elements.startAgentTrigger?.focus(); } else if(this.elements.walletMenu?.open){ this.elements.walletMenu.open=false; this.elements.walletMenu.querySelector('summary')?.focus(); } else if(this.elements.accountMenu?.open){ this.elements.accountMenu.open=false; this.elements.accountMenu.querySelector('summary').focus(); } return; }
+      if(e.key==='Escape'){ const orgWasOpen=this.orgMenu; this.closeOverlays(); if(orgWasOpen) this.elements.orgmain?.focus(); if(this.startAgentOpen){ this.startAgentOpen=false; this.elements.startAgentTrigger?.focus(); } else if(this.elements.walletMenu?.open){ this.elements.walletMenu.close(true); } else if(this.elements.accountMenu?.open){ this.elements.accountMenu.open=false; this.elements.accountMenu.querySelector('summary').focus(); } return; }
       // "/" focuses the search box
       const t=e.target, typing = t && (t.tagName==='INPUT'||t.tagName==='TEXTAREA'||t.tagName==='SELECT'||t.isContentEditable);
       if(e.key==='/' && !typing && this.authed && (this.view==='tools'||this.view==='resources'||this.view==='catalog')){ e.preventDefault(); this.elements.search && this.elements.search.focus(); }
     });
+    listen(document, 'click', e=>{
+      if(this.elements.walletMenu?.open && !e.target.closest('.rd-wallet')) this.elements.walletMenu.close();
+    }, true);
     listen(document, 'click', e=>{  // the org dropdown closes on an outside click
       if(this.elements.accountMenu && !e.target.closest('.rd-account-menu')) this.elements.accountMenu.open=false;
-      if(this.elements.walletMenu && !e.target.closest('.rd-wallet')) this.elements.walletMenu.open=false;
       if(this.startAgentOpen && !e.target.closest('.rd-agent-picker')) this.startAgentOpen=false;
       if(this.orgMenu && !e.target.closest('.orgblock') && !e.target.closest('.dropdown')) this.orgMenu=false;
     });
     // the fixed-position dropdown must follow its trigger when anything scrolls or resizes
     listen(window, 'scroll', ()=>{ if(this.orgMenu) this.placeOrgMenu(); if(this.keyMenu)this.keyMenu=null; }, true);
     listen(window, 'resize', ()=>{ if(this.orgMenu) this.placeOrgMenu(); if(this.keyMenu)this.keyMenu=null; });
+    listen(window, 'pagehide', ()=>{ if(this.epTry) this.closeEpTry(); });
     listen(window, 'popstate', e=>{  // browser Back moves between views
+      if(this.epTry) this.closeEpTry();
       const mk=(e.state&&e.state.mk)||this.mkFromPath(location.pathname);
       if(mk){ this.openProvider(mk, true); return; }
       const pf=(e.state&&e.state.platform)||this.platformFromHash();
@@ -63,7 +67,7 @@ export default async function boot(){
     // deploy detection: long-lived tabs learn about a new bundle on tab focus + a slow poll,
     // then offer a one-click refresh (index.html is no-cache, so a soft reload is enough)
     this.bootVersion = this.meta.app_version || '';
-    listen(document, 'visibilitychange', ()=>{ if(!document.hidden) this.checkVersion(); });
+    listen(document, 'visibilitychange', ()=>{ if(!document.hidden){ this.checkVersion(); if(this.authed) this.loadFreeCalls(); } });
     versionTimer = setInterval(()=>this.checkVersion(), 5*60*1000);
     // Invite-link params, parsed BEFORE the session check: ?invite_org= arrives freshly signed in
     // from the email link's POST-confirm; ?invite= is the legacy code path (prefilled login).
@@ -104,7 +108,7 @@ export default async function boot(){
         route=this.routeFromPath(stashed); mkRoute=this.mkFromPath(stashed);
         if(route || mkRoute || recoveryTarget(stashed)) history.replaceState(null,'',stashed);
       }
-      this.sessionMode=true; this.me=me.email; this.signupCredit=me.signup_credit||''; this.onboarded=!!me.onboarded; this.icHash=me.intercom_user_hash||''; this.meAvatar=me.avatar_url||null; this.uploadsOn=!!me.uploads; await this.loadAll(); this.followStripeReturn(stripeReturn); this.analyticsIdentify(); this.initIntercom();
+      this.sessionMode=true; this.me=me.email; this.signupCredit=me.signup_credit||''; this.onboarded=!!me.onboarded; this.icHash=me.intercom_user_hash||''; this.meAvatar=me.avatar_url||null; this.reviewOffers=me.review_offers!==false; this.uploadsOn=!!me.uploads; await this.loadAll(); this.followStripeReturn(stripeReturn); this.analyticsIdentify(); this.initIntercom();
       if(welcomeReplay && (this.onboarded || !this.inviteFirstRun)){ this.welcome.replay=true; this.welcome.on=true; }
       // Share-born arrival (/app/skills/x?invite_org=N from the invite email): accept silently and
       // enter that team — the emailed "Sign in & accept" click was the consent. Otherwise the normal
