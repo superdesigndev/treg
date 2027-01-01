@@ -3694,7 +3694,8 @@ def _projection_refusal(endpoint_id: str, response_fields: Any) -> TeamCallOut |
         "tools; `params` are its inputs, see catalog_get for them). treg injects the credential "
         "server-side. You get JSON or text, or the type and size of a binary response. "
         "For raw audio use `call_media`. Catalog calls on treg's key are metered "
-        "from the team's prepaid balance; a team's own tool is never metered. Use pricing from "
+        "from the team's prepaid balance; a team's own API key is never metered; a managed OAuth "
+        "connection can be when the deployment bills that provider. Use pricing from "
         "catalog_search or catalog_get. "
         f"{_SEARCH_CALL_GUIDANCE}\n\n"
         "`idempotency_key`: pass the SAME key when you are repeating a call whose answer you did "
@@ -6524,7 +6525,8 @@ async def _balance_impl(ctx: Context) -> BalanceOut:
     description=(
         "What THIS team has registered and you can call without holding the credential: their own "
         "API keys, OAuth connections, vendor CLIs and skills. A team's own tool always wins over "
-        "treg's catalog key, and those calls are never metered."
+        "treg's catalog key; calls on the team's own API key are never metered, though a managed "
+        "OAuth connection can be when the deployment bills that provider."
     ),
     annotations=_READS,
     structured_output=True
