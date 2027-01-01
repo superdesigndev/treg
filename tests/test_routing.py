@@ -261,6 +261,28 @@ def test_a_route_false_adapter_is_never_routed():
     assert C.parse_adapters({"adapters": {"c.find": {"route": False}}})["c.find"].route is False
 
 
+def test_skip_if_true_excludes_only_requests_requiring_the_flag():
+    from dataclasses import replace
+
+    from treg.domain.catalog.routing import contracts as C, plan
+
+    contract = C.parse_contracts({"contracts": {"x.find": {
+        "identity": [{"q": "string"}], "filters": {"remote": {"type": "boolean"}},
+        "output": {"rows": {"type": "array", "required": True}}, "miss": "rows == []"}}})["x.find"]
+    adapter = C.parse_adapters({"adapters": {"a.find": {
+        "accepts": [["q"]], "in": {"q": "body.q"}, "skip_if_true": "remote",
+        "out": {"rows": "rows"}, "miss": "rows == []"}}})["a.find"]
+    ep = {"id": "a.find", "test_request": {"body": {"q": "jobs"}}}
+    assert C.verify(adapter, contract, ep, {"rows": [1]})[0]
+    assert not C.verify(replace(adapter, skip_if_true="typo"), contract, ep, {"rows": [1]})[0]
+    adapters = {"a.find": replace(adapter, verified=True)}
+    for request in ({"q": "jobs"}, {"q": "jobs", "remote": False}):
+        assert plan.candidates_for(contract, [ep], adapters, request)[0]
+    candidates, dropped = plan.candidates_for(contract, [ep], adapters, {"q": "jobs", "remote": True})
+    assert not candidates
+    assert "remote" in dropped[0]["why"]
+
+
 def test_a_row_map_puts_every_provider_row_in_the_contract_shape():
     """`row:` reads each provider row into the contract's keys, so an agent reads the same fields
     whoever answered; a row the map cannot read stays the provider's own, never dropped."""

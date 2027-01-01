@@ -912,8 +912,7 @@ contracts:
     # JobsPipe match a company name in part, so they take title searches only (adapters.yaml); a
     # name goes to Hirebase first, then the other whole-name indexes.
     prefer: [mobiusengine-jobs, hirebase, jobspipe]
-    # Its request carries the company alone: no title, place or age.
-    ask_last: [leadmagic]
+    ask_last: [leadmagic, bloomberry]
     # Strict filters: a job row whose own place or posting date breaks the one sent leaves output.
     row_filters:
       location: {test: place, field: [location, location_raw, locations_derived]}
@@ -951,6 +950,7 @@ contracts:
     # A name goes only to whole-name indexes, Hirebase then TheirStack; a domain keeps PredictLeads
     # ahead of TheirStack, as its price puts it.
     prefer: [hirebase, predictleads, theirstack]
+    ask_last: [bloomberry]
 
   jobs.salary.benchmark:
     summary: "Posted-pay percentiles for a job title in a country or a city"
