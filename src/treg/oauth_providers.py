@@ -3953,6 +3953,31 @@ FORAGER = OAuthProvider(
 )
 
 
+EMBEDSCAN = OAuthProvider(
+    service="embedscan",
+    display_name="EmbedScan",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="your EmbedScan API key",
+    # Authorization: Bearer {secret} - the defaults.
+    setup_url="https://embedscan.com/billing",
+    setup_action_label="Get your EmbedScan API key",
+    setup_steps=(
+        "Sign in to EmbedScan and open Billing and access.",
+        "Choose Create API key, then copy the key.",
+    ),
+    setup_note="Lists cost $0.03 per website returned and a saved website check $0.005; counts, previews and the account check are free.",
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Enrichment",
+    summary="Websites that use a given booking, field service, chat, review or marketing tool, each with the page and date it was seen.",
+    base_url="https://embedscan.com/v1",
+    docs_url="https://embedscan.com/docs/api-mcp",
+    probe_path="/me",  # free; an invalid key gets a 401 here
+)
+
+
 PREDICTLEADS = OAuthProvider(
     service="predictleads",
     display_name="PredictLeads",
@@ -5214,7 +5239,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         SCRAPEGRAPHAI, SERPER, SEARCHAPI, BRAVESEARCH, TASTELABS, LITESCRAPE, CLORO, LOCALFALCON,
         # more Enrichment API-key providers
         LUSHA, CORESIGNAL, DIFFBOT, THECOMPANIESAPI, LEADMAGIC, ENRICHLAYER, FIBER_AI, CRUSTDATA, THEIRSTACK, JOBSPIPE, AVIATO,
-        COMPANYENRICH, FUNDABLE, CORPOAPI, OCEANIO, ADYNTEL, TOMBA, TRESTLEIQ, HLRLOOKUP, FORAGER, PREDICTLEADS, FINDYMAIL, MILLIONPHONES, DESCOVO, DATALEGION, UPCELL, SURFE, ANYMAILFINDER, ENROW, FILTRAT, FILTRAT_FINDER, DROPCONTACT, BRANDDEV, ICYPEAS, LEADSFORGE, MAPSDATA, FIRMABLE,
+        COMPANYENRICH, FUNDABLE, CORPOAPI, OCEANIO, ADYNTEL, TOMBA, TRESTLEIQ, HLRLOOKUP, FORAGER, PREDICTLEADS, EMBEDSCAN, FINDYMAIL, MILLIONPHONES, DESCOVO, DATALEGION, UPCELL, SURFE, ANYMAILFINDER, ENROW, FILTRAT, FILTRAT_FINDER, DROPCONTACT, BRANDDEV, ICYPEAS, LEADSFORGE, MAPSDATA, FIRMABLE,
         INFLUENCERSCLUB, LEEWOU, VILLAGE,
         # Places: intent-scored local search
         ATLY,
