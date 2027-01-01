@@ -3600,6 +3600,38 @@ SCRAPEGRAPHAI = OAuthProvider(
     probe_path="/api/credits",
 )
 
+GEOTRACKER = OAuthProvider(
+    service="geotracker",
+    display_name="GEO Tracker",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="geo_live_…",
+    token_header="Authorization",
+    token_format="Bearer {secret}",
+    setup_url="https://mentionmcp.com/app/keys",
+    setup_action_label="Get your GEO Tracker API key",
+    setup_steps=(
+        "Sign in at MentionMCP and open the API keys page.",
+        "Subscribe to a paid plan, then click Create or replace GEO Tracker API key.",
+        "Copy the key; it is shown only once.",
+    ),
+    setup_note=(
+        "Visibility, cited-sources and compare calls use one engine check for each engine that "
+        "answers successfully; failed engines and answers cached in the last 24 hours use none. "
+        "The GEO readiness audit, the engines list and the account check are free. API keys "
+        "require a paid plan. treg checks the free account endpoint when you connect the key."
+    ),
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="SEO",
+    summary="Check whether AI answer engines mention a brand for a buyer question, which competitors "
+            "they name and which sources they cite, across up to 9 engines.",
+    base_url="https://geo.mentionmcp.com",
+    docs_url="https://geo.mentionmcp.com/api/docs",
+    probe_path="/api/v1/account",  # free; an invalid key gets a 401 here
+)
+
 CLORO = OAuthProvider(
     service="cloro",
     display_name="cloro",
@@ -5248,7 +5280,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         SCRAPECREATORS, VIRLOAI, UNLIMITEDSCRAPERS,
         # SEO API-key providers
         DATAFORSEO, SERANKING, MOZ, MAJESTIC, SERPSTAT, EXA, SEARCH1API, TAVILY, OCTEN, LINKUP, PARALLEL, YOU, VALYU, KEENABLE, OLOSTEP, FIRECRAWL, CRAWL4AI, SPIDERCLOUD, PERPLEXITY,
-        SCRAPEGRAPHAI, SERPER, SEARCHAPI, BRAVESEARCH, TASTELABS, LITESCRAPE, CLORO, LOCALFALCON,
+        SCRAPEGRAPHAI, SERPER, SEARCHAPI, BRAVESEARCH, TASTELABS, LITESCRAPE, GEOTRACKER, CLORO, LOCALFALCON,
         # more Enrichment API-key providers
         LUSHA, CORESIGNAL, DIFFBOT, THECOMPANIESAPI, LEADMAGIC, ENRICHLAYER, FIBER_AI, CRUSTDATA, THEIRSTACK, JOBSPIPE, AVIATO,
         COMPANYENRICH, FUNDABLE, CORPOAPI, OCEANIO, ADYNTEL, TOMBA, TRESTLEIQ, HLRLOOKUP, FORAGER, PREDICTLEADS, BLOOMBERRY, FINDYMAIL, MILLIONPHONES, DESCOVO, DATALEGION, UPCELL, SURFE, ANYMAILFINDER, ENROW, FILTRAT, FILTRAT_FINDER, DROPCONTACT, BRANDDEV, ICYPEAS, LEADSFORGE, MAPSDATA, FIRMABLE,

@@ -1,0 +1,155 @@
+provider: geotracker
+source:
+  docs: https://geo.mentionmcp.com/api/docs
+  openapi: https://geo.mentionmcp.com/openapi.json
+  curated: '2027-01-01'
+limits: "Billed per successful engine check from the key's monthly plan quota, then top-up checks. Failed, timed-out or unavailable engines are refunded, and an answer fetched in the last 24 hours for the same prompt, engine and locale is reused from cache and uses 0 checks. Every paid response carries billing.checks_charged. No per-minute rate limit is published."
+pricing_url: https://geo.mentionmcp.com/api/v1/pricing
+
+defaults:
+  provenance: {source: docs, source_url: 'https://geo.mentionmcp.com/api/v1/pricing', checked: '2027-01-01', confidence: documented}
+  people_data: false
+proposed_capabilities:
+  ai-search.brand.visibility: "Check whether AI answer engines mention or recommend a brand for a buyer question, with its rank and the competitors named instead"
+  ai-search.cited-sources.list: "List the domains and URLs that AI answer engines cite for a query"
+  ai-search.competitors.compare: "Compare a brand with its competitors in AI answers: share of voice, mention rate and average rank"
+proposed_people_data:
+  ai-search.brand.visibility: false
+  ai-search.cited-sources.list: false
+  ai-search.competitors.compare: false
+endpoints:
+  # --- Account ------------------------------------------------------------------------------
+  - id: geotracker.account.usage
+    added: '2027-01-01'
+    kind: account
+    capability: account.usage
+    scope: own_account
+    method: GET
+    path: /api/v1/account
+    name: "Check an API key and remaining checks"
+    summary: "Check that a GEO Tracker API key is valid and return its plan and remaining engine checks"
+    input:
+      queryParams: {}
+    test_request:
+      queryParams: {}
+    price: {value: '0', currency: USD, unit: call}
+    settle: null
+    docs_url: https://geo.mentionmcp.com/api/docs
+
+  - id: geotracker.ai-search.engines.list
+    added: '2027-01-01'
+    kind: utility
+    capability: account.datasets.list
+    scope: any_account
+    method: GET
+    path: /api/v1/engines
+    name: "List AI engines"
+    summary: "List the AI engines GEO Tracker can query, which are configured, and the key's remaining checks"
+    input:
+      queryParams: {}
+    test_request:
+      queryParams: {}
+    price: {value: '0', currency: USD, unit: call}
+    settle: null
+    docs_url: https://geo.mentionmcp.com/api/docs
+
+  # --- AI visibility --------------------------------------------------------------------------
+  - id: geotracker.ai-search.brand.visibility
+    added: '2027-01-01'
+    capability: ai-search.brand.visibility
+    scope: any_account
+    method: POST
+    path: /api/v1/visibility
+    name: "Brand visibility in AI answers"
+    summary: "Ask up to 9 AI engines a buyer question and return, per engine, whether the brand is mentioned, its rank, the competitors named and the cited URLs"
+    input:
+      bodyType: json
+      body:
+        brand: {type: string, required: true, note: "brand name to detect in AI answers", example: "Notion"}
+        domain: {type: string, required: true, note: "brand domain, used to detect citations of the brand's site", example: "notion.so"}
+        prompt: {type: string, required: true, maxLength: 300, note: "buyer-intent question asked to each engine, max 300 characters", example: "What is the best note-taking app for teams?"}
+        engines: {type: array, items: {type: string}, required: false, note: "any of chatgpt, gemini, perplexity, claude, grok, copilot, deepseek, google_aio, google_ai_mode; gigachat and yandex only for RU, BY or KZ. Omit to query only google_aio.", example: ["perplexity", "deepseek"]}
+        competitors: {type: array, items: {type: string}, required: false, note: "competitor names to look for in the answers", example: ["Evernote", "Coda"]}
+        aliases: {type: array, items: {type: string}, required: false, note: "alternative brand names", example: ["Notion Labs"]}
+        locale: {type: string, required: false, note: "default en-US", example: "en-US"}
+        country: {type: string, required: false, note: "target market country code, e.g. US, GB; RU, BY or KZ add the regional engines", example: "US"}
+    test_request:
+      body: {brand: "Notion", domain: "notion.so", prompt: "What is the best note-taking app for teams?", engines: ["perplexity"]}
+      bodyType: json
+    price: {value: '1', currency: credit, per: 1, unit: call, note: "1 engine check per engine that answers successfully. Failed, timed-out or unavailable engines and answers cached in the last 24 hours use 0 checks. billing.checks_charged is the number of checks used. Claude checks $0.20; full 9-engine $0.65"}
+    reserve: {entities: {from: body.engines}}
+    settle: {reported: {path: response.billing.checks_charged, unit: credit}, worst_case: '9'}
+    docs_url: https://geo.mentionmcp.com/api/docs
+
+  - id: geotracker.ai-search.cited-sources.list
+    added: '2027-01-01'
+    capability: ai-search.cited-sources.list
+    scope: any_account
+    method: POST
+    path: /api/v1/cited-sources
+    name: "Sources cited by AI answers"
+    summary: "Run a query on up to 9 AI engines and list the domains and URLs they cite, ranked by citation count, plus each engine's citations"
+    input:
+      bodyType: json
+      body:
+        prompt: {type: string, required: true, maxLength: 300, note: "question asked to each engine, max 300 characters; query is accepted as an alias", example: "What is the best note-taking app for teams?"}
+        brand: {type: string, required: false, note: "brand name to detect in AI answers", example: "Notion"}
+        domain: {type: string, required: false, note: "brand domain, used to mark citations of the brand's site", example: "notion.so"}
+        engines: {type: array, items: {type: string}, required: false, note: "any of chatgpt, gemini, perplexity, claude, grok, copilot, deepseek, google_aio, google_ai_mode; gigachat and yandex only for RU, BY or KZ. Omit to query only google_aio.", example: ["perplexity", "deepseek"]}
+        limit: {type: integer, required: false, min: 1, max: 50, default: 20, note: "maximum number of cited domains to return", example: 10}
+        locale: {type: string, required: false, note: "default en-US", example: "en-US"}
+        country: {type: string, required: false, note: "target market country code, e.g. US, GB", example: "US"}
+    test_request:
+      body: {prompt: "What is the best note-taking app for teams?", engines: ["perplexity"], limit: 10}
+      bodyType: json
+    price: {value: '1', currency: credit, per: 1, unit: call, note: "1 engine check per engine that answers successfully. Failed, timed-out or unavailable engines and answers cached in the last 24 hours use 0 checks. billing.checks_charged is the number of checks used. Claude checks $0.20; full 9-engine $0.65"}
+    reserve: {entities: {from: body.engines}}
+    settle: {reported: {path: response.billing.checks_charged, unit: credit}, worst_case: '9'}
+    docs_url: https://geo.mentionmcp.com/api/docs
+
+  - id: geotracker.ai-search.competitors.compare
+    added: '2027-01-01'
+    capability: ai-search.competitors.compare
+    scope: any_account
+    method: POST
+    path: /api/v1/compare
+    name: "Compare brand and competitors in AI answers"
+    summary: "Compare a brand with its competitors across up to 9 AI engines: share of voice, mention rate and average rank per engine"
+    input:
+      bodyType: json
+      body:
+        brand: {type: string, required: true, note: "brand name to detect in AI answers", example: "Notion"}
+        domain: {type: string, required: true, note: "brand domain", example: "notion.so"}
+        prompt: {type: string, required: true, maxLength: 300, note: "buyer-intent question asked to each engine, max 300 characters", example: "What is the best note-taking app for teams?"}
+        competitors: {type: array, items: {type: string}, required: false, note: "competitor names to compare with; detected from the answers when omitted", example: ["Evernote", "Coda"]}
+        engines: {type: array, items: {type: string}, required: false, note: "any of chatgpt, gemini, perplexity, claude, grok, copilot, deepseek, google_aio, google_ai_mode; gigachat and yandex only for RU, BY or KZ. Omit to query only google_aio.", example: ["perplexity", "deepseek"]}
+        locale: {type: string, required: false, note: "default en-US", example: "en-US"}
+        country: {type: string, required: false, note: "target market country code, e.g. US, GB", example: "US"}
+    test_request:
+      body: {brand: "Notion", domain: "notion.so", prompt: "What is the best note-taking app for teams?", competitors: ["Evernote", "Coda"], engines: ["perplexity"]}
+      bodyType: json
+    price: {value: '1', currency: credit, per: 1, unit: call, note: "1 engine check per engine that answers successfully. Failed, timed-out or unavailable engines and answers cached in the last 24 hours use 0 checks. billing.checks_charged is the number of checks used. Claude checks $0.20; full 9-engine $0.65"}
+    reserve: {entities: {from: body.engines}}
+    settle: {reported: {path: response.billing.checks_charged, unit: credit}, worst_case: '9'}
+    docs_url: https://geo.mentionmcp.com/api/docs
+
+  # --- GEO readiness --------------------------------------------------------------------------
+  - id: geotracker.web.geo-readiness.audit
+    added: '2027-01-01'
+    capability: web.page.audit
+    scope: any_account
+    method: POST
+    path: /api/v1/audit
+    name: "GEO readiness audit"
+    summary: "Audit a domain's readiness for AI crawlers: robots.txt rules for GPTBot, ClaudeBot, PerplexityBot, Google-Extended and CCBot, llms.txt and JSON-LD structured data"
+    input:
+      bodyType: json
+      body:
+        domain: {type: string, required: false, note: "public domain or URL; only the site root is audited", example: "notion.so"}
+        url: {type: string, required: false, note: "alternative to domain", example: "https://www.notion.so/pricing"}
+    test_request:
+      body: {domain: "notion.so"}
+      bodyType: json
+    price: {value: '0', currency: USD, unit: call}
+    settle: null
+    docs_url: https://geo.mentionmcp.com/api/docs
