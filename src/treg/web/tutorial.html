@@ -79,6 +79,19 @@
   .md-menu button:hover{background:var(--hover)}
   [data-theme="light"] .i-sun,[data-theme="dark"] .i-moon{display:none}
 
+  .docs-move{display:flex;align-items:center;justify-content:center;gap:24px;padding:16px 20px;
+    background:var(--surface);border-bottom:1px solid var(--line2)}
+  .docs-move h2{margin:0;font-size:19px;font-weight:600;line-height:1.3;letter-spacing:-.025em;text-wrap:balance}
+  .docs-move a{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 18px;
+    background:#0F7A4C;color:#fff;border-radius:9px;font-size:14px;font-weight:600;white-space:nowrap;text-decoration:none}
+  .docs-move a:hover{background:#0b683f}
+  .docs-move a:active{background:#095534}
+  .docs-move a:focus-visible{outline:2px solid var(--ink);outline-offset:3px;box-shadow:none}
+  @media (max-width:640px){
+    .docs-move{flex-direction:column;gap:12px;padding:18px 16px;text-align:center}
+    .docs-move a{width:100%}
+  }
+
   /* ---------- reference panels ---------- */
   .panel{display:none;border-bottom:1px solid var(--line);background:var(--panel);padding:22px 20px 26px}
   .panel.show{display:block}
@@ -128,7 +141,7 @@
     background:var(--surface);box-shadow:var(--shadow-sm);font-size:12.5px;color:var(--ink)}
   .persona::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--who,var(--muted2))}
   .persona.tom{--who:var(--teal)} .persona.bob{--who:var(--green)} .persona.alice{--who:var(--amber)}
-  .persona.ops{--who:var(--red)} .persona.you,.persona.sam{--who:var(--violet)}
+  .persona.you,.persona.sam{--who:var(--violet)}
   .persona.sys{display:none}
   .explain{margin:18px 0 0;font-size:15.5px;line-height:1.7;color:var(--muted);max-width:68ch}
   .explain b{color:var(--ink);font-weight:600}
@@ -210,6 +223,11 @@
   </div>
 </header>
 
+<aside class="docs-move" aria-labelledby="docs-move-title">
+  <h2 id="docs-move-title">Treg documentation has moved to docs.treg.to</h2>
+  <a href="https://docs.treg.to">Open Treg Docs</a>
+</aside>
+
 <div id="conceptsPanel" class="panel"><div class="panel-in"><h3>Concepts</h3><div class="cards" id="conceptsCards"></div></div></div>
 <div id="rolesPanel" class="panel"><div class="panel-in"><h3>What each role can do</h3><div class="tw"><table id="rolesTable"></table></div></div></div>
 <div id="authPanel" class="panel"><div class="panel-in"><h3>Auth shapes</h3><div class="cards wide" id="authCards"></div></div></div>
@@ -278,7 +296,7 @@
     R.rows.map(r=>`<tr><td>${r[0]}</td>${r[1].map(v=>`<td><span class="${v?'yes':'no'}">${v?ICON.yes:ICON.no}<span class="sr">${v?'yes':'no'}</span></span></td>`).join('')}</tr>`).join('');
 
   let cur=0;
-  function go(i){
+  function go(i, scroll=true){
     cur=Math.max(0,Math.min(STEPS.length-1,i)); const s=STEPS[cur];
     $('crumbs').textContent=s.part; $('title').textContent=s.title;
     const per=$('persona'); per.className='persona '+s.who; per.textContent=(T.personas[s.who]||{}).label||s.who;
@@ -292,6 +310,7 @@
     $('prev').disabled=cur===0; $('next').disabled=cur===STEPS.length-1;
     $('prevT').textContent=cur>0?STEPS[cur-1].title:''; $('nextT').textContent=cur<STEPS.length-1?STEPS[cur+1].title:'';
     [...nav.querySelectorAll('button.step')].forEach(b=>{ const on=+b.dataset.i===cur; b.classList.toggle('active',on); b.toggleAttribute('aria-current',on); });
+    if(!scroll) return;
     const act=nav.querySelector('button.step.active'); if(act) act.scrollIntoView({block:'nearest'});
     window.scrollTo({top:0,behavior:'smooth'});
   }
@@ -323,7 +342,7 @@
   $('mdCopy').onclick=async()=>{ try{ const t=await(await fetch('/tutorial.md')).text(); await navigator.clipboard.writeText(t);
     flash($('mdLabel'),'Copied','Copy markdown'); }catch(e){ flash($('mdLabel'),'Copy failed','Copy markdown'); } };
   $('mdOpen').onclick=()=>window.open('/tutorial.md','_blank');
-  go(0);
+  go(0, false);
 })();
 </script>
 <script src="/click-id.js"></script>

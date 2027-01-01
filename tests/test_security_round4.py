@@ -22,7 +22,7 @@ import pytest
 from httpx import ASGITransport, AsyncClient
 from sqlmodel import select
 
-from conftest import make_upstream
+from conftest import delete_account, make_upstream
 
 from treg import api, crypto
 from treg.api import LOCAL_ORG_NAME, LOCAL_USER_EMAIL, app
@@ -130,7 +130,7 @@ async def test_rotating_can_still_change_the_limits_when_asked(env):
     await _agent(env, tool_access=["a-tool"], daily_call_cap=5)
     widened = await _agent(env, tool_access=["a-tool", "g-tool", "shared", "hidden"],
                            daily_call_cap=-1)
-    assert widened["tool_access"] is None, "everything selected collapses to NULL, as elsewhere"
+    assert widened["tool_access"] == ["a-tool", "g-tool", "hidden", "shared"], "a list stays a list"
     assert widened["daily_call_cap"] == -1
     narrowed = await _agent(env, tool_access=["shared"])
     assert narrowed["tool_access"] == ["shared"]
@@ -242,7 +242,7 @@ async def test_deleting_a_user_clears_their_rules_in_every_org(env, monkeypatch)
     try:
         await env.c.post(f"/orgs/{env.org_id}/deny", headers=_h(env.owner),
                          json={"host": "upstream", "user_id": env.member_uid})
-        r = await env.c.delete(f"/admin/users/{env.member_uid}", headers=_h("sa-token"))
+        r = await delete_account(env.c, env.member_uid, _h("sa-token"))
         assert r.status_code == 200, r.text
         async with session_maker() as s:
             left = (await s.execute(select(DenyRule).where(

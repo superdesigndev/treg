@@ -9,8 +9,7 @@ import httpx
 import yaml
 
 from treg import cli
-from treg.application.call.types import UpstreamResponse
-from treg.routers import call as call_router
+from treg.application.call import run as call_run
 
 
 class FakeClock:
@@ -223,6 +222,7 @@ def test_call_await_writes_only_terminal_raw_body_to_stdout(monkeypatch, capsys)
     descriptor = static_descriptor(fetch=True)
     submitted = response(202, {"task_id": "task-7"}, {
         "X-Treg-Async": json.dumps(descriptor), "X-Treg-Cost-Micro": "100000",
+        "X-Treg-Reserved-Micro": "100000",
     })
     terminal = response(200, {"task": {"status": "succeeded"}, "file": {"id": "file-7"}})
 
@@ -274,24 +274,84 @@ def test_call_await_routes_dynamic_poll_urls_back_through_treg(monkeypatch, caps
     assert capsys.readouterr().out == terminal.text
 
 
-def test_router_attaches_static_async_metadata_without_reading_body(monkeypatch):
+def test_async_metadata_is_the_catalog_descriptor(monkeypatch):
     descriptor = static_descriptor()
-    monkeypatch.setattr(call_router.catalog_store, "load", lambda: SimpleNamespace(
+    monkeypatch.setattr(call_run.catalog_store, "load", lambda: SimpleNamespace(
         by_id={"vendor.submit": {"async": descriptor}}
     ))
-
-    async def body():
-        raise AssertionError("attaching metadata must not consume the body")
-        yield b""
-
-    async def close():
-        return None
-
-    upstream = UpstreamResponse(202, ((b"content-type", b"application/json"),), body(), close)
     context = SimpleNamespace(marketplace=SimpleNamespace(endpoint_id="vendor.submit"))
-    call_router._attach_async_descriptor(upstream, context)
-    headers = httpx.Headers(upstream.raw_headers)
-    assert json.loads(headers["X-Treg-Async"]) == descriptor
+    assert json.loads(call_run.async_descriptor(context)) == descriptor
+
+
+def test_video_ingest_refreshes_required_media_and_discrete_durations(tmp_path, monkeypatch):
+    from scripts import catalog_ingest as ingest
+
+    monkeypatch.setattr(ingest, "CATALOG", tmp_path)
+    models = [
+        {"id": "vendor/animate", "input_modalities": [{"type": "text"}, {"type": "image"}],
+         "required_input_modalities": ["text", "image"], "supported_frame_images": ["first_frame"],
+         "supported_durations": [3, 5]},
+        {"id": "vendor/edit", "input_modalities": [{"type": "text"}, {"type": "video"}, {"type": "audio"}],
+         "required_input_modalities": ["video", "audio"]},
+        {"id": "vendor/optional", "input_modalities": [{"type": "text"}, {"type": "image"}, {"type": "audio"}],
+         "required_input_modalities": ["text"], "supported_frame_images": ["first_frame", "last_frame"]},
+    ]
+    monkeypatch.setattr(ingest, "fetch", lambda *a, **kw: json.dumps({"data": models}))
+    path, _ = ingest.ingest_openrouter(False)
+    first = path.read_bytes()
+    ingest.ingest_openrouter(False)
+    assert path.read_bytes() == first
+    animate, edit, optional = [ep["input"]["body"] for ep in yaml.safe_load(first)["endpoints"]]
+    assert animate["duration"]["enum"] == [3, 5]
+    assert animate["frame_images"]["required"]
+    assert animate["frame_images"]["example"][0]["frame_type"] == "first_frame"
+    assert not edit["prompt"]["required"] and edit["input_references"]["required"]
+    assert {r["type"] for r in edit["input_references"]["example"]} == {"video_url", "audio_url"}
+    assert not optional["input_references"]["required"] and not optional["frame_images"]["required"]
+    assert "audio_url" in optional["input_references"]["note"]
+    assert "last_frame" in optional["frame_images"]["note"]
+
+    reviewed = yaml.safe_load(first)
+    reviewed["endpoints"][0]["input"]["body"]["duration"].update(required=True, note="Clip length.")
+    reviewed["endpoints"][1].update(status="broken", status_note="Cannot submit video jobs.",
+                                    superseded_by="openrouter.vendor-optional")
+    path.write_text(yaml.safe_dump(reviewed))
+    models[0].update(required_input_modalities=["text"], supported_durations=[4, 6, 8])
+    models[1]["required_input_modalities"] = ["text"]
+    ingest.ingest_openrouter(False)
+    refreshed = yaml.safe_load(path.read_bytes())["endpoints"]
+    assert refreshed[1]["status"] == "broken" and refreshed[1]["status_note"] == "Cannot submit video jobs."
+    assert refreshed[1]["superseded_by"] == "openrouter.vendor-optional"
+    animate, edit, _ = [ep["input"]["body"] for ep in refreshed]
+    assert animate["duration"]["enum"] == [4, 6, 8]
+    assert animate["duration"]["required"] and animate["duration"]["note"] == "Clip length."
+    assert (animate["duration"]["default"], animate["duration"]["max"]) == (4, 8)
+    assert not animate["frame_images"]["required"]
+    assert edit["prompt"]["required"] and not edit["input_references"]["required"]
+
+
+def test_video_ingest_keeps_edit_instructions_without_injecting_capabilities(tmp_path, monkeypatch):
+    from scripts import catalog_ingest as ingest
+    from treg.domain.catalog import store
+
+    monkeypatch.setattr(ingest, "CATALOG", tmp_path)
+    models = [
+        {"id": "google/veo-3.1-fast"}, {"id": "google/veo-3.1"},
+        {"id": "runway/aleph-2", "input_modalities": [{"type": "text"}, {"type": "video"}],
+         "required_input_modalities": ["video"]},
+    ]
+    monkeypatch.setattr(ingest, "fetch", lambda *a, **kw: json.dumps({"data": models}))
+    path, _ = ingest.ingest_openrouter(False)
+    first = path.read_bytes()
+    ingest.ingest_openrouter(False)
+    assert path.read_bytes() == first
+    rows = {ep["id"]: ep for ep in yaml.safe_load(first)["endpoints"]}
+    assert "capability" not in rows["openrouter.google-veo-3-1-fast"]
+    assert "capability" not in rows["openrouter.google-veo-3-1"]
+    aleph = rows["openrouter.runway-aleph-2"]
+    assert aleph["input"]["body"]["prompt"]["required"]
+    body = store.call_template_parts(aleph).body
+    assert body["prompt"] and body["input_references"][0]["type"] == "video_url"
 
 
 def test_ingesters_are_byte_deterministic(tmp_path, monkeypatch):
@@ -313,12 +373,12 @@ def test_ingesters_are_byte_deterministic(tmp_path, monkeypatch):
     (tmp_path / "replicate.yaml").write_text("provider: replicate\nendpoints: []\n")
     (tmp_path / "openrouter.extended.yaml").write_text(
         "provider: openrouter\nendpoints:\n"
-        "  - id: openrouter.x.minimax-hailuo-test\n    method: POST\n    path: /videos\n"
+        "  - id: openrouter.minimax-hailuo-test\n    method: POST\n    path: /videos\n"
         "    capability: video-gen.from_text\n    platform: video-gen\n"
         "    verified: '2026-09-02'\n    example_response: examples/openrouter.json\n")
     (tmp_path / "replicate.extended.yaml").write_text(
         "provider: replicate\nendpoints:\n"
-        "  - id: replicate.x.vendor-video-model\n    method: POST\n"
+        "  - id: replicate.vendor-video-model\n    method: POST\n"
         "    path: /models/vendor/video-model/predictions\n"
         "    capability: video-gen.from_text\n    platform: video-gen\n"
         "    verified: '2026-09-02'\n    example_response: examples/replicate.json\n")
@@ -347,7 +407,8 @@ def test_ingesters_are_byte_deterministic(tmp_path, monkeypatch):
         "owner": "vendor", "name": "video-model", "is_official": True,
         "description": "A video model", "url": "https://replicate.com/vendor/video-model",
         "latest_version": {"openapi_schema": {"components": {"schemas": {"Input": {
-            "required": ["prompt"], "properties": {"prompt": {"type": "string", "x-order": 0}}
+            "required": ["prompt"],
+            "properties": {"prompt": {"type": "string", "x-order": 0, "description": "What to show"}}
         }}}}},
     }
 
@@ -365,7 +426,8 @@ def test_ingesters_are_byte_deterministic(tmp_path, monkeypatch):
     assert priced["input"]["body"]["generate_audio"]["default"] is True
     assert [row["value"] for row in priced["price"]["table"]] == ["0.05", "0.1"]
     assert float(priced["price"]["fallback"]["value"]) >= 0.5
-    assert "provenance" not in priced and "settle" not in priced and "tier" not in priced
+    assert priced["provenance"]["checked"] == ingest.OPENROUTER_CHECKED
+    assert "settle" not in priced and "tier" not in priced
     assert priced["domain"] == "models"
     assert "capability" not in priced
     assert priced["verified"] == "2026-09-02"
@@ -383,6 +445,11 @@ def test_ingesters_are_byte_deterministic(tmp_path, monkeypatch):
     generated = doc["endpoints"][0]
     input_spec = generated["input"]["body"]["input"]
     assert input_spec["properties"]["prompt"]["required"] is True
+    assert input_spec["properties"]["prompt"]["note"] == "What to show"
+    assert "description" not in input_spec["properties"]["prompt"]
+    assert generated["price"]["value"] is None and generated["provenance"]["confidence"] == "unknown"
+    assert generated["provenance"]["source_url"] == "https://replicate.com/vendor/video-model"
+    assert "cost" not in generated and "tier" not in generated and "async" not in doc
     assert generated["domain"] == "models"
     assert "capability" not in generated
     assert generated["verified"] == "2026-09-02"

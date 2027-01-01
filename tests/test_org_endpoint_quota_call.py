@@ -73,7 +73,7 @@ async def _reject_before_send(*args, before_outbound=None, **kwargs):
     raise AssertionError("quota refusal must prevent the upstream send")
 
 
-@pytest.mark.parametrize("surface", ["call", "catalog/call", "table"])
+@pytest.mark.parametrize("surface", ["call", "table"])
 @pytest.mark.parametrize("unavailable,status,code", [
     (False, 429, "org_endpoint_quota_exceeded"),
     (True, 200, None),

@@ -1,6 +1,11 @@
 package commands
 
-import "testing"
+import (
+	"net/http"
+	"net/url"
+	"strings"
+	"testing"
+)
 
 // The expectations are what the toon_format encoder the registry renders with writes.
 func TestToonStringQuotesOnlyWhatAReaderWouldMisread(t *testing.T) {
@@ -38,5 +43,33 @@ func TestCatalogArgsReadNewAsArgparseDid(t *testing.T) {
 	}
 	if _, _, err = parseCatalogArgs([]string{"search", "--new", "phone"}); err == nil {
 		t.Fatal("--new phone is a mistake, not a search for phone")
+	}
+	a, _, err = parseCatalogArgs([]string{"search", "serp", "--free"})
+	if err != nil || !a.free || len(a.rest) != 1 || a.rest[0] != "serp" {
+		t.Fatalf("--free is a flag and takes no value: got %+v, %v", a, err)
+	}
+	a, _, err = parseCatalogArgs([]string{"search", "serp", "--task", "Audit a shop's SEO"})
+	if err != nil || a.task != "Audit a shop's SEO" || len(a.rest) != 1 {
+		t.Fatalf("--task takes one sentence and is not search words: got %+v, %v", a, err)
+	}
+}
+
+func TestCatalogSearchSendsTheTaskOutsideTheURL(t *testing.T) {
+	const task = "Audit a café's SEO, 100%"
+	var got string
+	env := loginEnv(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/catalog/search" {
+			return
+		}
+		got, _ = url.PathUnescape(r.Header.Get("X-Treg-Task"))
+		if strings.Contains(r.URL.RawQuery, "Audit") {
+			t.Errorf("the task is in the URL: %s", r.URL.RawQuery)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"text":"ok"}`))
+	}, false)
+	_ = env.catalogSearch("serp", catalogArgs{task: task})
+	if got != task {
+		t.Fatalf("X-Treg-Task = %q, want %q", got, task)
 	}
 }

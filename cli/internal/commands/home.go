@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -54,6 +55,11 @@ func (e *Env) home() error {
 		problem = fmt.Sprintf("HTTP %d from /home is not a treg answer", resp.Status)
 	}
 	outln(e.homeLines(problem))
+	if problem == "" {
+		outf("spending: ask before a call over $%s   # change: treg config --ask-above <usd>\n",
+			strconv.FormatFloat(e.Cfg.AskAboveUSD(), 'f', -1, 64))
+		outln("skill: treg --skill   # agent without treg's skill loaded? read this first")
+	}
 	outf("%s", v.Text)
 	return nil
 }

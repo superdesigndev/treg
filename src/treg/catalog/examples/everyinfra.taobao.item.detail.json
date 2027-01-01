@@ -1,0 +1,17 @@
+{
+  "platform": "taobao",
+  "action": "product_detail",
+  "results": {
+    "id": "1027743700632",
+    "url": "https://item.taobao.com/item.htm?id=1027743700632",
+    "title": "礼物飞利浦全自动家用小型咖啡机意式现磨研磨一体2026新款",
+    "price": 3999.0,
+    "currency": "CNY",
+    "price_basis": "page",
+    "stock": 327,
+    "shop_name": "Example store",
+    "sku_count": 2,
+    "has_price_range": true,
+    "platform": "taobao"
+  }
+}

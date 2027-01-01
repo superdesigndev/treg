@@ -19,6 +19,25 @@ def is_dot_segment(value) -> bool:
     return decoded(value) in (b".", b"..")
 
 
+def without_dot_segments(url: str) -> str:
+    """`url` with its literal `.` and `..` path segments resolved (RFC 3986 section 5.2.4), as an
+    HTTP client sends it. For a URL treg writes itself: a catalog path may climb out of its
+    provider's base path, and policy must see the path that is sent."""
+    split = urlsplit(url)
+    segments = split.path.split("/")[1:]
+    if not any(segment in (".", "..") for segment in segments):
+        return url
+    resolved: list[str] = []
+    for segment in segments:
+        if segment == "..":
+            if resolved:
+                resolved.pop()
+        elif segment != ".":
+            resolved.append(segment)
+    trailing = "/" if segments[-1] in (".", "..") and resolved else ""
+    return urlunsplit(split._replace(path="/" + "/".join(resolved) + trailing))
+
+
 def encode(value) -> str:
     """`value` as exactly one path segment. `@` is a legal pchar (RFC 3986) and some email-path
     APIs validate it before percent-decoding, so it stays literal; every delimiter is escaped."""

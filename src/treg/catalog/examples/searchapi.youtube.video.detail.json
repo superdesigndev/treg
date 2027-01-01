@@ -1,0 +1,154 @@
+{
+  "search_metadata": {
+    "id": "search_BZAYNyvAW2iN1WN6beo93VJQ",
+    "status": "Success",
+    "created_at": "2026-12-13T23:59:36Z",
+    "request_time_taken": 1.08,
+    "parsing_time_taken": 0.02,
+    "total_time_taken": 1.1,
+    "request_url": "https://www.youtube.com/watch?v=RcYjXbSJBN8",
+    "html_url": "https://www.searchapi.io/api/v1/searches/search_BZAYNyvAW2iN1WN6beo93VJQ.html",
+    "json_url": "https://www.searchapi.io/api/v1/searches/search_BZAYNyvAW2iN1WN6beo93VJQ"
+  },
+  "search_parameters": {
+    "engine": "youtube_video",
+    "video_id": "RcYjXbSJBN8",
+    "gl": "US",
+    "hl": "en"
+  },
+  "video": {
+    "id": "RcYjXbSJBN8",
+    "title": "Joe Rogan Experience #1470 - Elon Musk",
+    "length_seconds": 7209,
+    "views": 34951413,
+    "likes": 625000,
+    "author": "PowerfulJRE",
+    "category": "People & Blogs",
+    "published_time": "May 7, 2020",
+    "description": "Elon Musk is a business magnet, entrepreneur and engineer.",
+    "keywords": [
+      "Joe Rogan Experience",
+      "JRE",
+      "… 13 more item(s) truncated"
+    ],
+    "is_family_safe": true,
+    "thumbnail": "https://i.ytimg.com/vi/RcYjXbSJBN8/hqdefault.jpg?sqp=-oaymwEnCNACELwBSFryq4qpAxkIARUAAIhCGAHYAQHiAQoIGBACGAY4AUAB&rs=AOn4CLD5HRlRTc2c0qu6_XuJ_SyEkUPjtQ",
+    "formats": [
+      {
+        "itag": 137,
+        "mime_type": "video/mp4; codecs=\"avc1.640028\"",
+        "bitrate": 2354731,
+        "width": 1920,
+        "height": 1080,
+        "last_modified_unix": "1709948387864976",
+        "last_modified": "2024-03-09 01:39:47 UTC",
+        "content_length": "1070429789",
+        "quality": "hd1080",
+        "fps": 30,
+        "quality_label": "1080p",
+        "projection_type": "RECTANGULAR"
+      },
+      {
+        "itag": 248,
+        "mime_type": "video/webm; codecs=\"vp9\"",
+        "bitrate": 2134777,
+        "width": 1920,
+        "height": 1080,
+        "last_modified_unix": "1795567310178895",
+        "last_modified": "2026-11-25 00:41:50 UTC",
+        "content_length": "650026536",
+        "quality": "hd1080",
+        "fps": 30,
+        "quality_label": "1080p",
+        "projection_type": "RECTANGULAR"
+      },
+      "… 28 more item(s) truncated"
+    ],
+    "is_paid_promotion": false
+  },
+  "channel": {
+    "id": "UCzQUP1qoWDoEbmsQxvdjxgQ",
+    "name": "PowerfulJRE",
+    "link": "http://www.youtube.com/@joerogan",
+    "subscribers": 21200000,
+    "featured_channel": {
+      "id": "UCzQUP1qoWDoEbmsQxvdjxgQ",
+      "name": "PowerfulJRE",
+      "link": "https://www.youtube.com/channel/UCzQUP1qoWDoEbmsQxvdjxgQ"
+    },
+    "thumbnail": "https://yt3.ggpht.com/ytc/AIdro_kIOv8XSayB3mVzdmGH6r6nOuncclc_QxWr7TYTXM4dFrs=s176-c-k-c0x00ffffff-no-rj"
+  },
+  "comment": {
+    "total": 90000
+  },
+  "key_moments": [
+    {
+      "title": "Essential Elements of an Ai Neural Net",
+      "start_seconds": 250,
+      "thumbnail": "https://i.ytimg.com/vi/RcYjXbSJBN8/hqdefault_278066.jpg?sqp=-oaymwEnCNACELwBSFryq4qpAxkIARUAAIhCGAHYAQHiAQoIGBACGAY4AUAB&rs=AOn4CLCwGj1qfp_NtWrhE_KC11WbUlNCHQ"
+    },
+    {
+      "title": "Why Do You Buy Houses",
+      "start_seconds": 726,
+      "thumbnail": "https://i.ytimg.com/vi/RcYjXbSJBN8/hqdefault_732266.jpg?sqp=-oaymwEnCNACELwBSFryq4qpAxkIARUAAIhCGAHYAQHiAQoIGBACGAY4AUAB&rs=AOn4CLApBLyF7_ylyn2Crm7q-RLVVEAAaQ"
+    },
+    "… 12 more item(s) truncated"
+  ],
+  "available_transcripts_languages": [
+    {
+      "name": "English (auto-generated)",
+      "lang": "en"
+    }
+  ],
+  "recommended_videos": {
+    "videos": [
+      {
+        "position": 1,
+        "id": "AX3o7sIswVw",
+        "title": "\"I'm Calling It: The A.I. Bubble Has Officially Burst\" | Ed Dowd",
+        "link": "https://www.youtube.com/watch?v=AX3o7sIswVw",
+        "views": 53000,
+        "channel": {
+          "id": "UCjqe6xtZYTfvA4pHs0HgJsQ",
+          "title": "Adam Taggart | Thoughtful Money®",
+          "link": "https://www.youtube.com/@adam.taggart",
+          "thumbnail": "https://yt3.ggpht.com/afRwmZ6QgzS6jQsSpnaFoP98sB2aQmQXjh7ZktPPdRofdKN_DAPxNEmFXC5Ku43HGB4ZcGRaeYQ=s68-c-k-c0x00ffffff-no-rj"
+        },
+        "length": "1:51:14",
+        "published_time": "7 hours ago",
+        "thumbnail": "https://i.ytimg.com/vi/AX3o7sIswVw/hqdefault.jpg?sqp=-oaymwEmCKgBEF5IWvKriqkDGQgBFQAAiEIYAdgBAeIBCggYEAIYBjgBQAE=&rs=AOn4CLBQk65ARs6PBS7SfjW7dMZq4L3UhQ"
+      },
+      {
+        "position": 2,
+        "id": "t9HmOz8H0qI",
+        "title": "A 28-year-old Steve Jobs gives a talk at the 1983 International Design Conference in Aspen",
+        "link": "https://www.youtube.com/watch?v=t9HmOz8H0qI",
+        "views": 1000000,
+        "channel": {
+          "id": "UCtieZ1nS_tpjGEama6Kjxcg",
+          "title": "Steve Jobs Archive",
+          "link": "https://www.youtube.com/@Steve-Jobs-Archive",
+          "thumbnail": "https://yt3.ggpht.com/Hit7mYk8GOgrd2d8yL-iMx7cWNj41rS_aUm3Vx6kRWYlDaLx1hJS75-cj31YufdrGlSjLJDYFf8=s68-c-k-c0x00ffffff-no-rj"
+        },
+        "length": "55:15",
+        "published_time": "1 year ago",
+        "thumbnail": "https://i.ytimg.com/vi/t9HmOz8H0qI/hqdefault.jpg?sqp=-oaymwFACKgBEF5IWvKriqkDMwgBFQAAiEIYAdgBAeIBCggYEAIYBjgBQAHwAQH4AYQFgALgA4oCDAgAEAEYZSBEKEEwDw==&rs=AOn4CLApuzVkXAVN4jEj6WojQfV-QdUjUA"
+      },
+      "… 18 more item(s) truncated"
+    ]
+  },
+  "pagination": {
+    "comments_next_page_token": "Eg0SC1JjWWpYYlNKQk44GAYyJSIRIgtSY1lqWGJTSkJOODAAeAJCEGNvbW1lbnRzLXNlY3Rpb24%3D",
+    "comments_sorting_token": [
+      {
+        "title": "Top",
+        "next_page_token": "Eg0SC1JjWWpYYlNKQk44GAYyWCIxIgtSY1lqWGJTSkJOODAAeAKqAhpVZ3p1YnY1Wk95Q1RWU1pqcFoxNEFhQUJBZ_ADATABQiFlbmdhZ2VtZW50LXBhbmVsLWNvbW1lbnRzLXNlY3Rpb24%3D"
+      },
+      {
+        "title": "Newest",
+        "next_page_token": "Eg0SC1JjWWpYYlNKQk44GAYyOyIUIgtSY1lqWGJTSkJOODABeALwAwEwAUIhZW5nYWdlbWVudC1wYW5lbC1jb21tZW50cy1zZWN0aW9u"
+      }
+    ],
+    "recommended_videos_next_page_token": "CBQSJRILUmNZalhiU0pCTjgyAMgBAOABAaICDSj___________8BQAAYACqeBk1nb0k1TzJMeTdMWTU1MHcyczZMNnd6REJBckFCQW9EOGo0QUNnM0NQZ29JM0lLemtleWQtcjRCQ2dQeVBnQUtEc0ktQ3dpaXBaXzRzOGY1NkxjQkNnUHlQZ0FLRGNJLUNnajdtdnFNakp1cmsxd0tBX0ktQUFvTndqNEtDSUtzejRla2djbktPQW9EOGo0QUNnM0NQZ29JMTdxTTRwakZpdlZlQ2dQeVBnQUtEY0ktQ2dqX3JMdlc3Y1BudEVjS0FfSS1BQW9Pd2o0TENNdkszTGlYbmN6M29BRUtBX0ktQUFvT3dqNExDSkt4X0lhSGxfT0wyQUVLQV9JLUFBb093ajRMQ05xcC1ZZkpwLXlSc1FFS0FfSS1BQW9Od2o0S0NJRHMzY21pOV9iQ0JRb0Q4ajRBQ2c3Q1Bnc0lpdVBfazVTbGdaV3NB… [1148 chars total]"
+  }
+}

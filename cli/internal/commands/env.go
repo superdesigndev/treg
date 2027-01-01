@@ -3,6 +3,7 @@
 package commands
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"net"
@@ -21,6 +22,8 @@ type Env struct {
 	JSON bool
 	// OrgOverride is the global --org, for this invocation only.
 	OrgOverride string
+	once        teamKey
+	verified    *accountIdentity
 	Out         *output.Printer
 	Telemetry   map[string]string
 }
@@ -29,22 +32,32 @@ func NewEnv(cfg *config.Config, json bool, org string) *Env {
 	return &Env{Cfg: cfg, JSON: json, OrgOverride: org, Out: output.NewPrinter(json, org), Telemetry: map[string]string{}}
 }
 
-// EffectiveOrg is --org, else TREG_ORG, else the stored active team.
+type teamKey struct {
+	token, org string
+}
+
+func (e *Env) requestedOrg() string {
+	return cmp.Or(e.OrgOverride, os.Getenv("TREG_ORG"))
+}
+
 func (e *Env) EffectiveOrg() string {
-	if e.OrgOverride != "" {
-		return e.OrgOverride
+	if target := cmp.Or(e.once.org, e.requestedOrg()); target != "" {
+		return target
 	}
-	if v := os.Getenv("TREG_ORG"); v != "" {
-		return v
+	if token := os.Getenv("TREG_TOKEN"); token != "" {
+		return tokenClaim(token, "org")
 	}
 	return e.Cfg.ActiveOrg
 }
 
 func (e *Env) Registry() string { return api.RegistryURL(e.Cfg) }
 
-// Client talks to the registry as this CLI's identity: TREG_TOKEN, else the stored token.
+func (e *Env) token() string {
+	return cmp.Or(e.once.token, api.Token(e.Cfg))
+}
+
 func (e *Env) Client() *api.Client {
-	return api.New(e.Registry(), api.Token(e.Cfg), e.EffectiveOrg(), e.JSON)
+	return api.New(e.Registry(), e.token(), e.EffectiveOrg(), e.JSON)
 }
 
 // AnonymousClient sends no token: the login routes and the public catalog.
@@ -68,7 +81,8 @@ func (e *Env) Note(key, value string) { e.Telemetry[key] = value }
 // kind for telemetry.
 func (e *Env) unreachable(err error) error {
 	e.Note("error", api.FailureKind(err))
-	return output.Fail("treg: could not reach %s: %s", e.Registry(), transportReason(err))
+	return &output.Exit{Code: 1, Kind: "unreachable",
+		Message: fmt.Sprintf("treg: could not reach %s: %s", e.Registry(), transportReason(err))}
 }
 
 // transportReason is why a request got no answer, in the system's words, without the operation
@@ -102,8 +116,8 @@ func (e *Env) do(c *api.Client, r api.Request) (*api.Response, error) {
 	return resp, nil
 }
 
-func outf(format string, a ...any) { fmt.Fprintf(os.Stdout, format, a...) }
+func outf(format string, a ...any) { fmt.Fprintf(output.Stdout, format, a...) }
 
-func outln(a ...any) { fmt.Fprintln(os.Stdout, a...) }
+func outln(a ...any) { fmt.Fprintln(output.Stdout, a...) }
 
 func errln(a ...any) { fmt.Fprintln(os.Stderr, a...) }

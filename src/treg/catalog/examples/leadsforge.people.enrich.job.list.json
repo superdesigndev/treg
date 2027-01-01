@@ -12,7 +12,7 @@
       "createdAt": "2026-08-20T00:47:21.004103Z",
       "updatedAt": "2026-08-20T00:47:21.273791Z",
       "completedAt": "2026-08-20T00:47:21.272315Z",
-      "clientRequestID": "treg-verify-3",
+      "clientRequestID": "my-request-123",
       "statusURL": "/public/v1/enrichment/jobs/98c9b6f1-1991-42dd-a061-4c6456eabdb0",
       "resultsURL": "/public/v1/enrichment/jobs/98c9b6f1-1991-42dd-a061-4c6456eabdb0/results"
     },
@@ -29,7 +29,7 @@
       "createdAt": "2026-08-20T00:47:18.984773Z",
       "updatedAt": "2026-08-20T00:47:19.819281Z",
       "completedAt": "2026-08-20T00:47:19.805587Z",
-      "clientRequestID": "treg-verify-2",
+      "clientRequestID": "my-request-123",
       "statusURL": "/public/v1/enrichment/jobs/af10f308-7b6e-4dfe-a1b3-ccdb18022f88",
       "resultsURL": "/public/v1/enrichment/jobs/af10f308-7b6e-4dfe-a1b3-ccdb18022f88/results"
     }

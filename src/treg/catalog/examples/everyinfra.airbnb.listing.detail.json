@@ -1,0 +1,20 @@
+{
+  "platform": "airbnb",
+  "action": "property_detail",
+  "results": {
+    "id": "123456",
+    "url": "https://example.com/item/123456",
+    "title": "Example title",
+    "text": "Example text",
+    "property_type": "townhouse",
+    "room_type": "private_room",
+    "person_capacity": 2,
+    "beds": 2,
+    "location": "Example location",
+    "rating": 4.92,
+    "review_count": 514,
+    "is_superhost": true,
+    "platform": "airbnb",
+    "rating_scale": 5
+  }
+}

@@ -9,16 +9,22 @@ credited to the confirmer."""
 from __future__ import annotations
 
 import json
+from datetime import timedelta
 from decimal import Decimal
 
+import pytest
 from sqlmodel import select
 
 from treg import archive, audit
+from treg.api import app
+from treg.application import catalog_stats
 from treg.application.call import route as call_route
 from treg.application.call import service as call_service
 from treg.config import get_settings
+from treg.domain.catalog import stats
 from treg.infra.db import session_maker
-from treg.models import CallRecord, CallReview
+from treg.models import CallRecord, CallReview, EndpointDayStat
+from treg.timeutil import utcnow_naive
 
 from test_marketplace_call import platform_on  # noqa: F401
 from test_route_confirm import ON as CONFIRM, _hunter
@@ -95,14 +101,52 @@ async def test_a_miss_everywhere_links_no_child(clients, verifiers_on, monkeypat
     assert d["_treg"]["served_by"] is None and d["raw"] is None
     parent, child = await _served(r)
     assert parent.served_call_ref is None and parent.served_content_hash is None and child is None
+    result = (await clients.get(f"/calls/{parent.call_ref}/result")).json()
+    assert parent.route_cost_hit is False and "miss" in result["note"]
+    assert not result["stored"] and len(result["children"]) == 2
 
 
 async def test_a_route_failure_links_no_child(clients, verifiers_on, monkeypatch):
-    monkeypatch.setattr(call_service, "relay", _relay({"tomba": [(503, {})], "hunter": [(503, {})]}, []))
+    seen = []
+    monkeypatch.setattr(call_service, "_now_ms", lambda: 1000 + 17 * len(seen))
+    monkeypatch.setattr(call_service, "relay", _relay({"tomba": [(503, {})], "hunter": [(503, {})]}, seen))
     r = await clients.post(f"/call/{FIND}", json=ASK)
     assert r.status_code == 502, r.text
     parent = await _row(r.headers["X-Treg-Call-Id"])
     assert parent.status_code == 502 and parent.served_call_ref is None
+    assert parent.duration_ms == 34
+    result = (await clients.get(f"/calls/{parent.call_ref}/result")).json()
+    assert not result["stored"] and "failed" in result["note"] and len(result["children"]) == 2
+
+
+async def test_parent_latency_covers_the_whole_waterfall_and_reaches_the_catalog(clients, verifiers_on, monkeypatch):
+    seen = []
+    misses = stats.MIN_SAMPLES - 1
+    monkeypatch.setattr(call_service, "_now_ms", lambda: 1000 + 17 * len(seen))
+    monkeypatch.setattr(call_service, "relay", _relay({
+        "tomba": [TOMBA_MISS] * misses + [TOMBA_HIT], "hunter": [_hunter(None)] * misses,
+    }, seen))
+    for outcome, elapsed in [("miss", 34)] * misses + [("hit", 17)]:
+        r = await clients.post(f"/call/{FIND}", json=ASK)
+        assert r.status_code == 200 and r.json()["_treg"]["outcome"] == outcome, r.text
+        parent = await _row(r.headers["X-Treg-Call-Id"])
+        assert parent.duration_ms == elapsed
+
+    assert (await catalog_stats.refresh(session_maker, now=utcnow_naive() + timedelta(minutes=2)))["caught_up"]
+    async with session_maker() as db:
+        buckets = (await db.execute(select(EndpointDayStat).where(EndpointDayStat.endpoint_id == FIND))).scalars()
+        assert sorted(ms for bucket in buckets for ms in bucket.latency_sample) == [17] + [34] * misses
+
+    reader = app.state.endpoint_observation_reader
+    await reader.reset()
+    await clients.get(f"/catalog/endpoints/{FIND}")
+    await reader.wait_for_idle()
+    detail = (await clients.get(f"/catalog/endpoints/{FIND}")).json()
+    assert detail["endpoint"]["observed"]["p50_ms"] == 34
+    assert detail["endpoint"]["observed"]["p95_ms"] == 34
+    plan = {row["endpoint_id"]: row for row in detail["routing"]["plan"]}
+    assert plan["tomba.people.email.find"]["p50_ms"] == 17
+    assert "p50_ms" not in plan["hunter.people.email.find"]
 
 
 async def test_an_upgrade_links_the_upgraded_vendors_answer(clients, enrich_on, monkeypatch):
@@ -223,6 +267,9 @@ async def test_a_merged_search_links_the_answer_whose_body_is_raw(clients, peopl
     parent, child = await _served(r)
     assert parent.served_call_ref == f"{parent.call_ref}:r1" and child.endpoint_id == "parallel.people.search"
     assert await _delivered(parent) == d["raw"]
+    result = (await clients.get(f"/calls/{parent.call_ref}/result")).json()
+    assert result["served_endpoint_id"] == child.endpoint_id
+    assert json.loads(result["response"]["body_text"]) == d["raw"]
 
 
 async def _news_through_overflow(clients, monkeypatch, *, shed_overflow_row: bool = False):
@@ -327,11 +374,22 @@ async def test_a_pending_call_links_no_child_even_after_its_task_finishes(client
                            json={"first_name": "Peter", "last_name": "Jackson", "domain": "company.com"},
                            headers={"X-Treg-Route-Prefer": "dropcontact", "X-Treg-Route-Waterfall": "0"})
     assert r.status_code == 202 and "request_id" in r.json()["raw"], r.text
+    await audit.drain()
+    ref = r.headers["X-Treg-Call-Id"]
+    pending = (await clients.get(f"/calls/{ref}/result")).json()
+    assert not pending["stored"] and pending["children"] and "pending" in pending["note"]
+    assert f"task_status(call_id={ref!r})" in pending["note"] and f"GET /tasks/{ref}" in pending["note"]
     task = r.json()["_treg"]["async"]["task_id"]
     done = await clients.get("/call/dropcontact.jobs.get", params={"request_id": task})
     assert done.status_code == 200 and "data" in done.json(), done.text
     parent = await _row(r.headers["X-Treg-Call-Id"])
     assert parent.status_code == 202 and parent.served_call_ref is None
+    assert parent.duration_ms is None
+    submission = await _row(r.json()["_treg"]["call_ref"])
+    assert submission.duration_ms is not None
+    receipt = (await clients.get(f"/calls/{ref}/result")).json()
+    assert not receipt["stored"] and receipt["response"] is None and "served_call_ref" not in receipt
+    assert receipt["note"] == pending["note"]
 
 
 def _dropcontact_found(email: str) -> dict:
@@ -382,6 +440,8 @@ async def test_an_async_answer_another_poller_archived_first_is_not_taken_for_th
     terminal = await archive.load_terminal_responses([(parent.served_call_ref, "dropcontact.people.email.find")])
     assert "a.answer@company.com" in terminal[parent.served_call_ref].decode(), "the ref leads to A"
     assert await _delivered(parent) is None, "A is not what the caller got: archive unavailable"
+    result = (await clients.get(f"/calls/{parent.call_ref}/result")).json()
+    assert not result["stored"] and "unavailable" in result["note"] and "a.answer@" not in json.dumps(result)
 
 
 async def _enrich_by_harvest(clients, monkeypatch, headers: dict | None = None):
@@ -398,21 +458,40 @@ async def _enrich_by_harvest(clients, monkeypatch, headers: dict | None = None):
     return r, await _row(r.headers["X-Treg-Call-Id"])
 
 
-async def test_a_body_changed_before_delivery_is_not_taken_for_the_archived_one(clients, enrich_on, monkeypatch):
-    """With `strip_reported_charge` on, the caller's `raw` lacks the provider's `cost`, which the
-    archive keeps verbatim: the hashes differ, so the archived answer is not the delivered one."""
-    r, parent = await _enrich_by_harvest(clients, monkeypatch)
-    assert "cost" not in json.dumps(r.json()["raw"])
+@pytest.mark.parametrize("headers", [{}, {"X-Treg-Keep-Reported-Charge": "true"}])
+async def test_a_routed_answer_without_its_provider_cost_reads_back(clients, enrich_on, monkeypatch, headers):
+    """The archive keeps the provider's own bytes, so `raw` and the archived body differ by the
+    declared `provider_cost` alone. That difference still proves the archived answer is the one
+    delivered."""
+    r, parent = await _enrich_by_harvest(clients, monkeypatch, headers)
+    raw = r.json()["raw"]
+    assert "cost" not in raw
     child = await _row(parent.served_call_ref)
-    assert '"cost"' in json.dumps(await _archived(child)), "the archive keeps the provider's bytes"
-    assert await _delivered(parent) is None
+    assert "cost" in await _archived(child), "the archive keeps the provider's bytes"
+    result = (await clients.get(f"/calls/{parent.call_ref}/result", headers=headers)).json()
+    assert result["stored"] and json.loads(result["response"]["body_text"]) == raw
 
 
-async def test_a_body_delivered_unchanged_reads_back_from_the_archive(clients, enrich_on, monkeypatch):
-    """The control: the caller keeps the reported charge, so `raw` is the archived body itself."""
-    r, parent = await _enrich_by_harvest(clients, monkeypatch, {"X-Treg-Keep-Reported-Charge": "true"})
-    assert '"cost"' in json.dumps(r.json()["raw"])
-    assert await _delivered(parent) == r.json()["raw"]
+async def test_another_archived_answer_is_not_taken_for_the_delivered_one(clients, enrich_on, monkeypatch):
+    r, parent = await _enrich_by_harvest(clients, monkeypatch)
+    async with session_maker() as db:
+        row = await db.get(CallRecord, parent.id)
+        row.served_content_hash = archive.content_hash(b'{"element": "another answer"}')
+        await db.commit()
+    result = (await clients.get(f"/calls/{parent.call_ref}/result")).json()
+    assert "unavailable" in result["note"] and result["response"] is None
+
+
+async def test_an_answer_delivered_with_its_provider_cost_reads_back_without_it(clients, enrich_on, monkeypatch):
+    """Calls routed before the row declared `provider_cost` were delivered as archived."""
+    r, parent = await _enrich_by_harvest(clients, monkeypatch)
+    child = await _row(parent.served_call_ref)
+    async with session_maker() as db:
+        row = await db.get(CallRecord, parent.id)
+        row.served_content_hash = child.archive_content_hash
+        await db.commit()
+    result = (await clients.get(f"/calls/{parent.call_ref}/result")).json()
+    assert result["stored"] and json.loads(result["response"]["body_text"]) == r.json()["raw"]
 
 
 async def test_an_async_provider_finished_on_submission_reads_its_own_archive(clients, verifiers_on, monkeypatch):
@@ -456,10 +535,14 @@ def _bytes_relay(payload: bytes):
     return relay
 
 
-async def _found_with(clients, monkeypatch, extra: bytes, encoding: str = "utf-8"):
+async def _found_with(clients, monkeypatch, extra: bytes, encoding: str = "utf-8", *, size: int | None = None):
     monkeypatch.setattr(get_settings(), "archive_mode", "shadow")
-    text = json.dumps(TOMBA_HIT[1])[:-1] + ", " + extra.decode() + "}"
-    body = text.encode(encoding)
+    text = json.dumps(TOMBA_HIT[1])[:-1] + ", " + extra.decode()
+    if size is not None:
+        text = (text + ', "note": "').ljust(size - 2, "x") + '"'
+    body = (text + "}").encode(encoding)
+    if size is not None:
+        assert len(body) == size
     monkeypatch.setattr(call_service, "relay", _bytes_relay(body))
     r = await clients.post(f"/call/{FIND}", json=ASK, headers={"X-Treg-Route-Prefer": "tomba"})
     assert r.status_code == 200 and r.json()["_treg"]["outcome"] == "hit", r.text
@@ -498,6 +581,9 @@ async def test_a_hash_only_archive_reads_as_unavailable_not_an_error(clients, ve
     assert child.archive_content_hash == parent.served_content_hash, "the hashes agree"
     found = await archive.resolve_result(child.archive_key_hash, child.archive_content_hash)
     assert found["stored"] is False, "only the hash is on file"
+    result = (await clients.get(f"/calls/{parent.call_ref}/result")).json()
+    assert not result["stored"] and result["children"] and "size cap" in result["note"]
+    assert result["request"] is result["response"] is None
     assert await _delivered(parent) is None
 
 
@@ -531,10 +617,66 @@ async def test_a_number_the_check_cannot_read_costs_the_link_not_the_call(client
     assert parent.served_call_ref is None
 
 
-async def test_an_answer_too_large_to_check_is_served_unchanged_and_not_linked(clients, verifiers_on, monkeypatch):
-    """Past `SERVED_CHECK_MAX` the router does no extra work: the answer is served as before and
-    the parent row records no link."""
-    padding = "x" * (call_route.SERVED_CHECK_MAX + 1)
-    r, parent = await _found_with(clients, monkeypatch, f'"note": "{padding}"'.encode())
-    assert r.status_code == 200 and r.json()["raw"]["note"] == padding
+@pytest.mark.parametrize(("size", "linked"), [(256 * 1024, True), (256 * 1024 + 1, False)])
+async def test_served_check_byte_boundary(clients, verifiers_on, monkeypatch, size, linked):
+    r, parent = await _found_with(clients, monkeypatch, b'"measure": 0.5', size=size)
+    child = await _row(f"{parent.call_ref}:r0")
+    assert await _archived(child) == r.json()["raw"]
+    assert parent.served_call_ref == (child.call_ref if linked else None)
+    assert parent.served_content_hash == (child.archive_content_hash if linked else None)
+
+
+async def test_large_answer_reads_back_by_parent_over_http_and_mcp(clients, verifiers_on, monkeypatch):
+    from test_mcp import _call_tool, mcp_session
+
+    r, parent = await _found_with(clients, monkeypatch, b'"measure": 0.5', size=186 * 1024)
+    ref = parent.call_ref
+    receipt = (await clients.get(f"/calls/{ref}/result")).json()
+    assert receipt["stored"] and receipt["served_call_ref"] == f"{ref}:r0"
+    text = receipt["response"]["body_text"]
+    assert len(text.encode()) == 186 * 1024 and _exactly(text) == _exactly(r.content)["raw"]
+
+    token = clients.headers["X-Treg-Token"]
+    pages, offset = [], 0
+    async with mcp_session(clients) as client:
+        while offset is not None:
+            reply = await _call_tool(client, "call_result", {"call_id": ref, "offset": offset}, token)
+            result = reply["result"]
+            assert result["stored"] and result["served_call_ref"] == receipt["served_call_ref"]
+            assert result["children"] == receipt["children"]
+            pages.append(result["response"]["body_text"])
+            assert reply["page"]["next_offset"] is None or reply["page"]["next_offset"] > offset
+            offset = reply["page"]["next_offset"]
+    assert "".join(pages) == text
+
+
+@pytest.mark.parametrize("measure", [b"1.234567890123456789", b"1e1000000", b'[{"n":1,"n":2}]'])
+async def test_large_inexact_answer_is_not_linked(clients, verifiers_on, monkeypatch, measure):
+    _, parent = await _found_with(clients, monkeypatch, b'"measure": ' + measure, size=186 * 1024)
     assert parent.served_call_ref is None and parent.served_content_hash is None
+
+
+@pytest.mark.parametrize("raw", [b"0.5", b"-0.0", b"1e20", b"5e-324", b'"\\ud835"', b'[true,1,null]'])
+def test_exact_json_survives_delivery(raw):
+    assert call_route._delivered_as_received(raw, json.loads(raw))
+
+
+@pytest.mark.parametrize("raw", [
+    b"1e-400", b"1e500", b"1e1000000", b"1.234567890123456789", b"NaN", b"Infinity", b"-Infinity",
+    b'{"rows":[{"x":1,"x":1}]}', b'"\xed\xa0\x80\\udc00"',
+])
+def test_lossy_or_nonstandard_json_cannot_link(raw):
+    assert not call_route._delivered_as_received(raw, json.loads(raw))
+
+
+@pytest.mark.parametrize("raw", [b'"\xff"', b'{"x":', pytest.param(b"[" * 2000 + b"]" * 2000, id="too-deep")])
+def test_unreadable_json_cannot_link(raw):
+    assert not call_route._delivered_as_received(raw, {})
+
+
+@pytest.mark.parametrize("replacement", [2, True, Decimal(1)])
+def test_mutation_after_parse_breaks_the_link(replacement):
+    raw = b'{"values":[1]}'
+    doc = json.loads(raw)
+    doc["values"][0] = replacement
+    assert not call_route._delivered_as_received(raw, doc)

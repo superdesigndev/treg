@@ -30,6 +30,7 @@ from conftest import make_upstream, verified_signup
 from treg.application import billing
 from treg.domain import money as ledger
 from treg.domain import referrals
+from treg.domain.identity.session import make_session
 from treg.api import app
 from treg.config import get_settings
 from treg.infra.db import reset_db, session_maker
@@ -173,6 +174,59 @@ async def test_ref_link_with_utm_tags_still_parks_the_code(c):
     r = await c.get("/?ref=ann-ab3cd&utm_source=youtube&utm_medium=influencer&utm_campaign=x")
     assert r.status_code == 200
     assert r.cookies.get(referrals_cookie()) == "ann-ab3cd"
+
+
+async def _share_code(c: AsyncClient, email: str) -> str:
+    _, token = await _signup(c, email)
+    code = (await c.get("/referrals", headers=_h(token))).json()["code"]
+    c.cookies.clear()
+    return code
+
+
+@pytest.mark.parametrize("arm", ["control", "v2"])
+async def test_a_friend_sees_the_offer_and_its_condition_before_signing_up(c, arm):
+    code = await _share_code(c, "ann@superdesign.dev")
+    page = (await c.get(f"/?ref={code}&home={arm}")).text
+    bar = page[page.index('<div role="note"'):page.index("</body>")]
+    assert "$5" in bar and "$10" in bar and '"role": "friend"' in bar
+    dialog = page[page.index('id="signin-scrim"'):]
+    assert "+$5 credit on a $10+ top-up" in dialog
+    assert "ann@" not in page
+    c.cookies.clear()
+    back = (await c.get(f"/?home={arm}", headers=_ref_cookie(code))).text
+    assert '"role": "friend"' in back and '"from_link": false' in back
+
+
+async def test_the_owner_sees_their_own_link_to_copy(c):
+    code = await _share_code(c, "ann@superdesign.dev")
+    other = await _share_code(c, "bob@superdesign.dev")
+    async with session_maker() as db:
+        owner = (await db.execute(select(User).where(User.referral_code == code))).scalar_one()
+        session = {"Cookie": f"treg_session={make_session(owner.id, token_version=owner.token_version)}"}
+    own = (await c.get(f"/?ref={code}", headers=session)).text
+    assert '"role": "owner"' in own and f"/?ref={code}" in own and '"role": "friend"' not in own
+    c.cookies.clear()
+    assert '<div role="note"' not in (await c.get(f"/?ref={other}", headers=session)).text
+
+
+async def test_a_link_that_cannot_pay_promises_nothing(c, monkeypatch):
+    code = await _share_code(c, "ann@superdesign.dev")
+
+    async def offers(url: str, cookie: str = "") -> bool:
+        c.cookies.clear()
+        return '<div role="note"' in (await c.get(url, headers={"Cookie": cookie} if cookie else None)).text
+
+    assert await offers(f"/?ref={code}")
+    assert not await offers("/?ref=landing-nav")
+    assert not await offers(f"/?ref={code}&dub_id=cm3w8x2abc")
+    assert not await offers(f"/?ref={code}", "treg_dub=cm3w8x2abc")
+    with monkeypatch.context() as at_cap:
+        at_cap.setattr(get_settings(), "referral_cap", 0)
+        assert not await offers(f"/?ref={code}")
+    async with session_maker() as db:
+        (await db.execute(select(User).where(User.referral_code == code))).scalar_one().suspended = True
+        await db.commit()
+    assert not await offers(f"/?ref={code}")
 
 
 async def test_code_is_minted_once_and_is_stable(c, monkeypatch):
@@ -658,13 +712,6 @@ async def test_affiliate_api_auth_validation_lookup_and_audit_principal(c, monke
     assert (await _set_affiliate(c, 999999, body)).status_code == 404
     changed = (await _set_affiliate(c, uid, body)).json()
     assert changed["event"]["principal"] == "env-admin"
-    async with session_maker() as db:
-        user = await db.get(User, uid)
-        user.is_superadmin = True
-        await db.commit()
-    changed = await c.put(url, json=_affiliate_operation(False, 1), headers=_h(token))
-    assert changed.status_code == 200, changed.text
-    assert changed.json()["event"]["principal"] == "ann@superdesign.dev"
 
 
 async def test_affiliate_operation_replay_does_not_undo_later_revocation(c, monkeypatch):

@@ -1,0 +1,83 @@
+{
+  "data": [
+    {
+      "id": "DeMvUt9PLDw",
+      "platform": "instagram",
+      "url": "REDACTED",
+      "caption": "REDACTED",
+      "hashtags": [
+        "coffee",
+        "coffeelover",
+        "… 3 more item(s) truncated"
+      ],
+      "published_at": "2026-10-07T16:04:58.000Z",
+      "duration_seconds": 54,
+      "thumbnail_url": "https://scontent-phl2-1.cdninstagram.com/v/t51.82787-15/837396410_17924469534424654_2326482595498281307_n.jpg?stp=dst-jpg_e15_tt6&_nc_cat=107&_nc_map=urlgen_bucketless&ig_cache_key=NDAwMjc4MjMwMDc0Njg1NDY0MDE3OTI0NDY5NTI4NDI0NjU0.3-ccb7-5&ccb=7-5&_nc_sid=58cdad&efg=eyJ2ZW5jb2RlX3RhZyI6IkNMSVBTLnhwaWRyLjcyMC5zZHIudmlkZW9fdXNlcl9zZWxlY3RlZF90aHVtYm5haWwuQzIuIUFiQ1F0N2tIWG9XIn0%3D&_nc_ohc=nXWobeLpFigQ7kNvwFnyvbu&_nc_oc=AdpWsL05jLmxV7Ne7-jPb037gd1Uz398rv7zPa-nKhFPdB0j-QTruEsKY73hGYbNCyE&_nc_zt=23&_n… [677 chars total]",
+      "author": {
+        "id": "100",
+        "handle": "REDACTED",
+        "display_name": "REDACTED",
+        "avatar_url": "REDACTED",
+        "verified": true
+      },
+      "stats": {
+        "views": 68923,
+        "likes": 3141,
+        "comments": 28,
+        "shares": null,
+        "saves": null
+      },
+      "sound": {
+        "id": "29857299723860694",
+        "title": "Original audio",
+        "artist": "created2coffee"
+      },
+      "platform_data": {
+        "media_id": "4002782300746854640",
+        "product_type": "clips",
+        "is_paid_partnership": false,
+        "likes_hidden": false
+      }
+    },
+    {
+      "id": "DXzULYhhzdC",
+      "platform": "instagram",
+      "url": "REDACTED",
+      "caption": "REDACTED",
+      "hashtags": [],
+      "published_at": "2026-05-01T15:55:33.000Z",
+      "duration_seconds": 129,
+      "thumbnail_url": "https://scontent-lga3-2.cdninstagram.com/v/t51.82787-15/685864184_18121725355629071_6768588962078298713_n.jpg?stp=dst-jpg_e15_tt6&_nc_cat=110&_nc_map=urlgen_bucketless&ig_cache_key=Mzg4NzUzOTY0NjUyNzY0OTYwMjE4MTIxNzI1MzQ5NjI5MDcx.3-ccb7-5&ccb=7-5&_nc_sid=58cdad&efg=eyJ2ZW5jb2RlX3RhZyI6IkNMSVBTLnhwaWRyLjExNDIuc2RyLnZpZGVvX2RlZmF1bHRfY292ZXJfZnJhbWUuQzMuIUFiQ1FwQU5XZm9XIn0%3D&_nc_ohc=EcA65YpRoQ0Q7kNvwFHr6f7&_nc_oc=Ados4KxUpnbQ_4nmHvMR_HZDe2mFjjcMuNdzkmnW73tWyzKpFjUlRMcE-SWFq-ZdvOk&_nc_zt=23&_nc_ht… [673 chars total]",
+      "author": {
+        "id": "100",
+        "handle": "REDACTED",
+        "display_name": "REDACTED",
+        "avatar_url": "REDACTED",
+        "verified": true
+      },
+      "stats": {
+        "views": 197292,
+        "likes": 18915,
+        "comments": 96,
+        "shares": null,
+        "saves": null
+      },
+      "sound": {
+        "id": "26312000345162429",
+        "title": "Original audio",
+        "artist": "morgandrinkscoffee"
+      },
+      "platform_data": {
+        "media_id": "3887539646527649602",
+        "product_type": "clips",
+        "is_paid_partnership": false,
+        "likes_hidden": false
+      }
+    },
+    "… 8 more item(s) truncated"
+  ],
+  "pagination": {
+    "next_cursor": "kF4-PyI567YmGYfLNB5vp2vcn2D91_4HXyqe6tsUw54CDdUxm-5Lb39LC_CzqAyR3JYqDA4W3JbnhqmShmHuIALtoiyVtdftVIeSRyr0QfnmYXUFcTym8ATWfpOhNsp19VYRiyi8YOZJ35D2Fw25E049vz1hF6kVe0nQh6Rgkb-awU-s8C46gxledRIEUTvUVkOwEdXFgYAb5cr5D--0MtPjnp8dX7GoeWCJHuOy3783sbCIpsElL0LwbhTMGim7xw",
+    "has_more": true
+  }
+}

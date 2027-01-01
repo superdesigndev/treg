@@ -42,8 +42,13 @@ money(micro){ const m=Math.round(Number(micro)||0), s=m<0?'-':'', a=Math.abs(m);
     // wants the dollars; the exact figure is on hover and on the Billing tab.
     moneyGlance(micro){ const m=Math.round(Number(micro)||0);
       return m>0 && m<10000 ? '<$0.01' : this.money(Math.trunc(m/10000)*10000); },
+// The team's free calls left today, over every tool. A failed or numberless answer shows no count.
+async loadFreeCalls(){ if(!this.dailyFree || !this.activeOrgId) return;
+      const live=this.ticket('freeCalls');
+      const answer=await this.api('/catalog/daily-free').catch(()=>null);
+      if(live()) this.freeCalls=answer && answer.left!=null && answer.limit ? answer : null; },
 async loadBilling(){ if(!this.canAdmin || !this.activeOrgId){ this.billing=null; return; }
-      this.autoOpen=false; this.autoConsent=false;
+      this.autoOpen=false; this.autoConsent=false; this.autoErr='';
       const live=this.ticket('billing'), org=this.activeOrgId;
       const billing=await this.api('/billing').catch(()=>null);
       if(!live()) return;
@@ -59,9 +64,13 @@ async loadBilling(){ if(!this.canAdmin || !this.activeOrgId){ this.billing=null;
       // The daily cap lives beside the balance for the user even though it is an org setting.
       const capCfg=await this.api(`/orgs/${org}/settings`).catch(()=>null);
       if(!live()) return;
-      this.capCfg=capCfg;
-      if(this.capCfg){ this.capUsd=this.capCfg.daily_cap_micro ? (this.capCfg.daily_cap_micro/1e6).toFixed(2) : '';
-        this.memberCapUsd=this.usdField(this.capCfg.member_daily_spend_cap_micro);
+      // An answer that lands while someone types a limit must not clear it: Save would then store no limit.
+      const before=this.capOrgId===org ? this.capCfg : null;
+      const typedCap=before && this.capUsd!==this.usdField(before.daily_cap_micro||null);
+      const typedMemberCap=before && this.memberCapUsd!==this.usdField(before.member_daily_spend_cap_micro);
+      this.capCfg=capCfg; this.capOrgId=org;
+      if(this.capCfg){ if(!typedCap) this.capUsd=this.usdField(this.capCfg.daily_cap_micro||null);
+        if(!typedMemberCap) this.memberCapUsd=this.usdField(this.capCfg.member_daily_spend_cap_micro);
         const k=await this.api(`/orgs/${org}/tag-keys`).catch(()=>null);
         if(!live()) return;
         this.budDims=[...new Set([...((k&&k.seen)||[]), ...(this.capCfg.budget_dims||[])])];
@@ -111,13 +120,19 @@ async setArchive(on){ this.archiveBusy=true; this.archiveErr='';
           {method:'PATCH', headers:{'content-type':'application/json'}, body:JSON.stringify({archive:!!on})});
       }catch(e){ this.archiveErr=this._errMsg(e, 'could not change that'); }
       finally{ this.archiveBusy=false; } },
+async setPublicSkills(on){ this.publicSkillsBusy=true; this.publicSkillsErr='';
+      try{
+        this.capCfg=await this.api(`/orgs/${this.activeOrgId}/settings`,
+          {method:'PATCH', headers:{'content-type':'application/json'}, body:JSON.stringify({public_skills:!!on})});
+      }catch(e){ this.publicSkillsErr=this._errMsg(e, 'could not change that'); }
+      finally{ this.publicSkillsBusy=false; } },
 async saveCap(){ this.capBusy=true; this.capErr='';
       try{
         const micro=Math.round(parseFloat(this.capUsd||'0')*1e6);
         this.capCfg=await this.api(`/orgs/${this.activeOrgId}/settings`,
           {method:'PATCH', headers:{'content-type':'application/json'},
            body:JSON.stringify({daily_cap_micro:micro})});
-        this.capUsd=this.capCfg.daily_cap_micro ? (this.capCfg.daily_cap_micro/1e6).toFixed(2) : '';
+        this.capUsd=this.usdField(this.capCfg.daily_cap_micro||null);
       }catch(e){
         this.capErr=this._errMsg(e, 'could not save that limit');
       }finally{ this.capBusy=false; } },
@@ -141,12 +156,13 @@ async saveMemberCap(){ this.memberCapErr='';
       }catch(e){ this.memberCapErr=this._errMsg(e, 'could not save that limit');
       }finally{ this.memberCapBusy=false; } },
 // Top-ups use our credit ledger; subscription invoices come from Stripe and never change balance.
-    async loadBillingHistory(){ if(!this.canAdmin || !this.billing || !this.billing.configured){ this.bhist={items:[],loading:false,ok:true,invoicesOk:true,nextCursor:null,error:false}; return; }
+    async loadBillingHistory(){ if(!this.canAdmin || !this.billing){ this.bhist={items:[],credits:[],loading:false,ok:true,invoicesOk:true,nextCursor:null,error:false}; return; }
       this.bhist={...this.bhist,loading:true,error:false}; const live=this.ticket('billingHistory');
       const cursor=this.bhistCursors[this.bhistPage]||'';
       const query=new URLSearchParams({kind:this.bhistFilter,limit:'20',cursor});
       const out=await this.api('/billing/history?'+query).catch(()=>null);
-      if(live()) this.bhist={items:(out&&out.items)||[],loading:false,ok:!out||out.stripe_ok!==false,
+      const credits=cursor?this.bhist.credits:(out&&out.credits)||[];
+      if(live()) this.bhist={items:(out&&out.items)||[],credits,loading:false,ok:!out||out.stripe_ok!==false,
         invoicesOk:!out||out.subscription_invoices_ok!==false,nextCursor:out?.next_cursor||null,error:!out}; },
     setBillingHistoryFilter(kind){ if(this.bhistFilter===kind)return;
       this.bhistFilter=kind; this.bhistPage=0; this.bhistCursors=['']; this.loadBillingHistory(); },
@@ -224,14 +240,16 @@ async payTopup(){ const usd=this.topupUsd; if(!this.topupValid) return;
 // The toggle itself never arms auto top-up - it can only DISARM (off is safe) or open the
     // settings panel; arming still goes through the consent checkbox + confirm button below.
     autoToggled(){ if(this.billing.autotopup.enabled){ this.autoOpen=false; this.setAuto(false); return; }
-      this.autoOpen=!this.autoOpen; if(!this.autoOpen) this.autoConsent=false; },
-async setAuto(on){ this.billingBusy=true; this.err='';
+      this.autoOpen=!this.autoOpen; this.autoErr=''; if(!this.autoOpen) this.autoConsent=false; },
+async setAuto(on){ if(on&&this.autoAmountErr) return;
+      this.billingBusy=true; this.err=''; this.autoErr='';
       try{ const out=await this.api('/billing/autotopup',{method:'POST',headers:{'content-type':'application/json'},
              body:JSON.stringify({enabled:on, consent:on, amount_usd:on?this.autoAmount:null, threshold_usd:on?this.autoThreshold:null, per_hour:on?this.autoPerHour:null, monthly_cap_usd:on?this._autoCapChange():null})});
         // No card yet: consent is stored, and Stripe's hosted card page finishes the job. Auto top-up
         // arms itself from the setup_intent.succeeded webhook, so there's nothing more to click here.
         if(out.setup_url){ window.location.href=out.setup_url; return; }
         this.billing=out; this.autoConsent=false; this.autoOpen=false; }
-      catch(e){ this.err='Auto top-up change failed: '+(e.detail||e.status); }
+      catch(e){ const said='Auto top-up change failed: '+(e.detail||e.status);
+        if(on) this.autoErr=said; else this.err=said; }
       this.billingBusy=false; }
 }

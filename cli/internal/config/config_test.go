@@ -19,7 +19,7 @@ func sandbox(t *testing.T, content string) string {
 }
 
 func TestReadsAndWritesThePythonLayout(t *testing.T) {
-	path := sandbox(t, `{"base_url": "http://x", "token": "t", "email": "a@b.c", "active_org": "acme", "identity": true, "admin_token": null, "future": {"k": [1, 2]}}`)
+	path := sandbox(t, `{"base_url": "http://x", "token": "t", "email": "a@b.c", "active_org": "acme", "identity": true, "admin_token": "retired", "future": {"k": [1, 2]}}`)
 	cfg := Load()
 	if cfg.BaseURL != "http://x" || cfg.Token != "t" || cfg.Email != "a@b.c" || cfg.ActiveOrg != "acme" || !cfg.Identity {
 		t.Fatalf("cfg = %+v", cfg)
@@ -30,7 +30,7 @@ func TestReadsAndWritesThePythonLayout(t *testing.T) {
 	}
 	raw, _ := os.ReadFile(path)
 	want := "{\n  \"base_url\": \"http://x\",\n  \"token\": null,\n  \"email\": \"a@b.c\",\n  \"active_org\": \"acme\",\n" +
-		"  \"identity\": true,\n  \"admin_token\": null,\n  \"future\": {\n    \"k\": [\n      1,\n      2\n    ]\n  }\n}"
+		"  \"identity\": true,\n  \"future\": {\n    \"k\": [\n      1,\n      2\n    ]\n  }\n}"
 	if string(raw) != want {
 		t.Fatalf("wrote\n%s", raw)
 	}
@@ -60,17 +60,5 @@ func TestLegacyMultiOrgConfig(t *testing.T) {
 	json.Unmarshal(raw, &saved)
 	if _, ok := saved["orgs"]; ok || saved["token"] != "tb" {
 		t.Fatalf("saved %v", saved)
-	}
-}
-
-func TestOneCommandOrgIsNotSaved(t *testing.T) {
-	sandbox(t, `{"token": "mine", "active_org": "a"}`)
-	cfg := Load()
-	cfg.UseOnce("theirs", "b")
-	cfg.Email = "changed"
-	cfg.Save()
-	again := Load()
-	if again.Token != "mine" || again.ActiveOrg != "a" || again.Email != "changed" {
-		t.Fatalf("saved %+v", again)
 	}
 }

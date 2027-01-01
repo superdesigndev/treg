@@ -27,7 +27,15 @@ func updateCmd(env *Env) *cobra.Command {
 	var channel string
 	cmd := &cobra.Command{
 		Use:   "update",
-		Short: "Upgrade the treg CLI in place to the newest release on its channel.",
+		Short: "Upgrade the treg CLI, and your agents' treg skills with it.",
+		Long: "Upgrade the treg CLI in place to the newest release on its channel, and your agents' treg\n" +
+			"skills to the ones that release carries. A skill you edited is saved to ~/.treg/skill-backups\n" +
+			"first.\n\n" +
+			"The CLI also updates itself in the background, at most once a day. That never changes a skill:\n" +
+			"when a newer one is ready, treg says so, at most once a week. To turn either off, set it in\n" +
+			"~/.treg/config.json:\n\n" +
+			"  \"auto_update\": false    no background CLI updates (or TREG_NO_AUTO_UPDATE=1)\n" +
+			"  \"skill_notice\": false   no notice about newer skills",
 		Example: "  treg update                    # the newest release on this machine's channel\n" +
 			"  treg update --channel beta     # join the beta channel\n" +
 			"  treg update --channel stable   # leave it",
@@ -42,7 +50,7 @@ func updateCmd(env *Env) *cobra.Command {
 			}
 			if method := update.Method(exe); method != "self" {
 				outf("treg is installed with %s; upgrade it with: %s\n", method, update.UpgradeHint(method))
-				return nil
+				return env.bootstrapSkills(syncOptions{trigger: triggerUpdate})
 			}
 			switched := channel != "" && channel != env.channel()
 			if channel != "" {
@@ -55,14 +63,14 @@ func updateCmd(env *Env) *cobra.Command {
 			if _, none := errors.AsType[*update.NoRelease](err); none {
 				outf("The %s channel has no release yet, so this stays treg %s; it updates to the channel's "+
 					"first release newer than this one.\n", env.channel(), buildinfo.Version)
-				return nil
+				return env.bootstrapSkills(syncOptions{trigger: triggerUpdate})
 			}
 			if err != nil {
 				return output.Fail("treg: could not check for an update: %v", err)
 			}
 			if m.Version == buildinfo.Version || (!switched && !update.Newer(m.Version, buildinfo.Version)) {
 				outf("treg %s is the newest release on the %s channel.\n", buildinfo.Version, env.channel())
-				return nil
+				return env.bootstrapSkills(syncOptions{trigger: triggerUpdate})
 			}
 			errln(fmt.Sprintf("Downloading treg %s...", m.Version))
 			d, err := update.Install(context.Background(), m, exe)
@@ -73,16 +81,17 @@ func updateCmd(env *Env) *cobra.Command {
 				errln(fmt.Sprintf("(the first download failed: %s; used the mirror)", d.Detail))
 			}
 			outf("Updated treg %s -> %s (%s channel).\n", buildinfo.Version, m.Version, env.channel())
-			refreshSkills(exe, false)
-			return nil
+			return updateSkills(exe)
 		},
 	}
 	cmd.Flags().StringVar(&channel, "channel", "", "switch to this release channel: stable or beta")
 	return cmd
 }
 
-// backgroundUpdateCmd is what a command starts, detached, once a day: it never prints, keeps its
-// outcome for `treg update` to report, and records it as a usage event the next command sends.
+// backgroundUpdateCmd is what a command starts, detached, once a day. It replaces the binary and
+// never an agent's skill: those change only when the user runs `treg update` or an install. It never
+// prints, keeps its outcome for `treg update` to report, and records it as a usage event the next
+// command sends.
 func backgroundUpdateCmd(env *Env) *cobra.Command {
 	return &cobra.Command{
 		Use:    "__update",
@@ -129,7 +138,6 @@ func backgroundUpdateCmd(env *Env) *cobra.Command {
 				return &output.Exit{Code: 1}
 			}
 			report("updated", "updated "+buildinfo.Version+" -> "+m.Version)
-			refreshSkills(exe, true)
 			return nil
 		},
 	}
@@ -143,12 +151,15 @@ func checkFailure(err error) string {
 	return api.FailureKind(err)
 }
 
-// refreshSkills re-runs the skill bootstrap with the new binary, as re-running the installer did,
-// so the SKILL.md copies agents read describe the CLI they now call.
-func refreshSkills(exe string, quiet bool) {
+// updateSkills runs the skill bootstrap of the binary just installed, which carries the skills. The
+// trigger travels in the environment because a channel switch can install an older binary, which
+// would refuse a new flag.
+func updateSkills(exe string) error {
 	cmd := exec.Command(exe, "skill", "bootstrap")
-	if !quiet {
-		cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
+	cmd.Env = append(os.Environ(), triggerEnv+"="+triggerUpdate)
+	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
+	if cmd.Run() != nil {
+		return &output.Exit{Code: 1}
 	}
-	_ = cmd.Run()
+	return nil
 }

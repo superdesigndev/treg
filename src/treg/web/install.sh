@@ -11,6 +11,9 @@ BASE="{BASE}"
 # agent, header-authed — no browser. The key bakes in the team, so nothing else is needed. Without a
 # token, it installs the CLI + skill and prints the sign-in step (the original behavior, unchanged).
 #
+# `--code <code>` does the same with a one-time setup code. Only the binary CLI takes one, so that is
+# installed whatever its share; if it cannot be, the Python CLI is, and prints the sign-in step.
+#
 # Only the treg skill installs by default. The registry's other skills are opt-in, named with
 #   curl -fsSL {BASE}/install.sh | sh -s -- --skills lead-signals,recruit      (or: --skills all)
 #
@@ -19,6 +22,7 @@ BASE="{BASE}"
 #   curl -fsSL {BASE}/install.sh | sh -s -- --ref <code>                     (or: TREG_REF=<code> … | sh)
 #     leaves an affiliate partner's code in ~/.treg/ref for the binary CLI's next team
 TOKEN="${TREG_TOKEN:-}"
+CODE=""
 SKILLS=""
 REF="${TREG_REF:-}"
 # The code when fetched as {BASE}/i/<code>; empty on the plain URL.
@@ -27,6 +31,8 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --token) TOKEN="${2:-}"; [ $# -gt 1 ] && shift; shift ;;
     --token=*) TOKEN="${1#--token=}"; shift ;;
+    --code) CODE="${2:-}"; [ $# -gt 1 ] && shift; shift ;;
+    --code=*) CODE="${1#--code=}"; shift ;;
     --skills) SKILLS="${2:-}"; [ $# -gt 1 ] && shift; shift ;;
     --skills=*) SKILLS="${1#--skills=}"; shift ;;
     --ref) REF="${2:-}"; [ $# -gt 1 ] && shift; shift ;;
@@ -51,15 +57,16 @@ SRC="tools-registry[proxy]"
 # (or downloading) a compatible Python. With the constraint, uv fetches one if none is installed.
 PYREQ=">=3.12,<3.14"
 
-# Anonymous install telemetry, the CLI's own rules (docs/context/interface/cli.md): only a registry
-# that sets a PostHog key sends, TREG_TELEMETRY=0|false|off or DO_NOT_TRACK=1 turn it off, and a
+# Install telemetry, the CLI's own rules (docs/context/interface/cli.md): only a registry that sets a
+# PostHog key sends, and only when the user already agreed (TREG_TELEMETRY=1|true|on, or `"telemetry":
+# true` in the config of an earlier install). TREG_TELEMETRY=0|false|off or DO_NOT_TRACK=1 win, and a
 # failed send never changes the install. The id is the CLI's `analytics-id`, written here when it is
 # missing, so a later command joins the install that produced it.
 PH_KEY="{POSTHOG_KEY}"
 PH_HOST="{POSTHOG_HOST}"
-case "$(printf '%s' "${TREG_TELEMETRY:-}" | tr '[:upper:]' '[:lower:]')" in 0|false|off) PH_KEY="" ;; esac
-[ "${DO_NOT_TRACK:-}" = "1" ] && PH_KEY=""
 BINARY_PERCENT="{BINARY_PERCENT}"
+MIGRATE_PERCENT="{MIGRATE_PERCENT}"
+CHANNEL=stable
 BINARY_TRIED=""
 METHOD=""
 VERSION=""
@@ -76,13 +83,19 @@ new_uuid() {
       sed -E 's/^(.{8})(.{4})(.{4})(.{4})(.{12})$/\1-\2-\3-\4-\5/'
   fi
 }
-install_id() {
+config_file() {
   # shellcheck disable=SC2088 # a literal ~/ in TREG_CONFIG, which the CLI expands itself
   case "${TREG_CONFIG:-}" in
-    "") dir="$HOME/.treg" ;;
-    "~/"*) dir=$(dirname "$HOME/${TREG_CONFIG#"~/"}") ;;
-    *) dir=$(dirname "$TREG_CONFIG") ;;
+    "") printf '%s' "$HOME/.treg/config.json" ;;
+    "~/"*) printf '%s' "$HOME/${TREG_CONFIG#"~/"}" ;;
+    *) printf '%s' "$TREG_CONFIG" ;;
   esac
+}
+case "$(printf '%s' "${TREG_TELEMETRY:-}" | tr '[:upper:]' '[:lower:]')" in 1|true|on) ;; 0|false|off) PH_KEY="" ;;
+  *) grep -qE '"telemetry": *true' "$(config_file)" 2>/dev/null || PH_KEY="" ;; esac
+[ "${DO_NOT_TRACK:-}" = "1" ] && PH_KEY=""
+install_id() {
+  dir=$(dirname "$(config_file)")
   file="$dir/analytics-id"
   if [ ! -s "$file" ]; then
     mkdir -p "$dir" 2>/dev/null || return 0
@@ -118,7 +131,8 @@ install_binary() {  # install_binary [note]: the binary CLI's installer on its s
   case "$script" in "#!/bin/sh"*) ;; *) return 1 ;; esac
   [ -z "$note" ] || printf '\n%s\n\n' "$note"
   leave_ad_link
-  set -- --channel stable
+  set -- --channel "$CHANNEL"
+  if [ -n "$CODE" ]; then set -- "$@" --code "$CODE"; fi
   if [ -n "$TOKEN" ]; then set -- "$@" --token "$TOKEN"; fi
   if [ -n "$SKILLS" ]; then set -- "$@" --skills "$SKILLS"; fi
   if [ -n "$REF" ]; then set -- "$@" --ref "$REF"; fi
@@ -138,13 +152,22 @@ PRIOR_VERSION=$(treg_version || true)
 AD=false; [ -n "$AD_LINK" ] && AD=true
 TOK=false; [ -n "$TOKEN" ] && TOK=true
 ARM=python
-if [ -z "$PRIOR_VERSION" ] && [ "$BINARY_PERCENT" -gt 0 ] 2>/dev/null; then
+case "$PRIOR_VERSION" in
+  "") SHARE=$BINARY_PERCENT ;;
+  0.*) SHARE=$MIGRATE_PERCENT ;;
+  [1-9]*)
+    SHARE=100
+    grep -qE '"channel": *"beta"' "$(config_file)" 2>/dev/null && CHANNEL=beta ;;
+  *) SHARE=0 ;;
+esac
+[ -z "$CODE" ] || SHARE=100
+if [ "$SHARE" -gt 0 ] 2>/dev/null; then
   if [ -n "$INSTALL_ID" ]; then
     slot=$(printf '%s' "$INSTALL_ID" | cksum | cut -d' ' -f1)
   else
     slot=$(od -An -N4 -tu4 /dev/urandom | tr -d ' \n')
   fi
-  if [ $((slot % 100)) -lt "$BINARY_PERCENT" ]; then ARM=binary; fi
+  if [ $((slot % 100)) -lt "$SHARE" ]; then ARM=binary; fi
 fi
 report started
 
@@ -152,6 +175,10 @@ printf '\n\033[38;5;173m▚ treg\033[0m - installing the treg CLI…\n\n'
 
 if [ "$ARM" = binary ]; then
   install_binary && exit 0
+  case "$PRIOR_VERSION" in [1-9]*)
+    printf '\nCould not update the treg binary; treg %s is unchanged.\n' "$PRIOR_VERSION" >&2
+    fail binary_install ;;
+  esac
   printf '\nInstalling the Python CLI instead…\n\n'
 fi
 

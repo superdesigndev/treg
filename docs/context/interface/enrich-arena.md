@@ -20,8 +20,9 @@ sources:
   - scripts/import_arena_verification.py
   - tests/test_arena_verification_insights.py
   - src/treg/application/arena_insights.py
-  - src/treg/domain/arena_insights.py
   - src/treg/alembic/versions/0028_arena_insights.py
+  - src/treg/alembic/versions/0152_arena_observation_day.py
+  - src/treg/alembic/versions/0174_drop_arena_observations.py
   - tests/test_arena_insights.py
   - src/treg/web/logos/apollo.svg
   - src/treg/web/logos/branddev.svg
@@ -75,6 +76,8 @@ value) and vendors before signing in; running is authenticated and metered again
   Signed-in visitors without a team create one there; authenticated users never fall back to guest
   instructions. The CLI token is fetched for the active team, masked, copied only on click, never
   persisted, and cleared on close; stale responses cannot restore a closed or wrong-team token.
+  In both Arenas a disabled Default key keeps setup on the agent picker even if a token was
+  returned. The recovery link opens Team > API Keys for the selected team.
 - **OAuth return paths** are allowlisted (Arena, Leaderboard, Benchmark and Web Arena paths, and the bare `/follower-analysis` scanner, with
   task/run/team query parameters), checked before redirect and again at callback after decrypting
   the Fernet-encrypted return cookie; missing or tampered cookies fall back to the dashboard.
@@ -232,48 +235,13 @@ accuracy. Rates below the sample threshold are withheld (a dash, no label); genu
 Leaderboard prices are public per-entry catalog estimates; all chart geometry is derived in the
 browser from the loaded aggregate.
 
-`GET /arena/insights` reads the current version's persisted aggregate by primary key with its
-window, actual first/last observation dates and status, exposing only public aggregate fields. If
-that version has not published, one bounded query serves the latest completed publication of a
-previous version, ordered by the payload's publication timestamp (the worker clears the cursor's
-`updated_at` during refresh); the current version wins as soon as it publishes, even empty. A fresh
-database returns `warming`. No production metrics ship in assets or fixtures.
+The statistics are no longer collected: `GET /arena/insights` serves the last complete publication
+kept in `ArenaInsightState`, with its window, first/last observation dates and publication date, and
+the page says they are not updated since. A database without one returns `warming` and no rows. No
+production metrics ship in assets or fixtures. To publish again, compute the same payload from an
+analytics copy of the calls: the retired collector walked `callrecord` on the money-path database.
 
-`application.arena_insights.drain` is the collector, run by the `treg-worker arena insights` cron.
-It must not run in web processes: every web process would contend for the cursor row and walk
-`callrecord` on the money-path database. Once caught up it re-aggregates only every
-`REFRESH_SECONDS`, because each aggregate scans the whole window. The rewind that revisits recent
-evidence is constrained to Arena endpoints so it rides `ix_callrecord_endpoint_id_created_at`,
-and asks for `min(id + 0)`: PostgreSQL answers a bare `min(id)` by walking the primary key from
-the oldest row, filtering every row until it reaches the last ten minutes (`rewind_query`). The
-batch read has the same trap: `endpoint_id IN (...) AND id > cursor ORDER BY id LIMIT n` walks the
-primary key from the cursor through every endpoint's rows, and to the end of the table once fewer
-than `n` remain before the cycle's cutoff. On PostgreSQL it therefore asks one endpoint at a time
-(a `LATERAL` probe per endpoint on `ix_callrecord_endpoint_id_id` with the window applied before
-each limit, `batch_ids_query`), over at most `SCAN_SPAN` ids after the cursor and no further than
-the first row written at or after the cutoff plus `LATE` (`_batch_span`, a binary search on the
-primary key), and then reads those rows by id. Ids follow insertion, not `created_at`, so the
-bound holds only for rows inserted within `LATE` of their `created_at`, the same allowance the
-rewind makes. A span with fewer than `n` rows of the window is read whole and the cursor moves
-to its end. That end can be past the id of a row still being committed, so the cursor is only the
-cycle's progress: `resume_cursor` keeps where the cycle started, moved up to each row it
-collects, and a cycle whose rewind finds no recent row hands that to the next one instead.
-
-- It reads a bounded batch of audit records and archive pointers, closes the session, resolves
-  bodies through `archive_bodies.read` (path `arena`), then reacquires the cursor lock and
-  revalidates before publishing; no cursor lock or DB connection is held across object-store I/O,
-  and evidence from a superseded batch is discarded.
-- It reclassifies with current rules and upserts anonymous `ArenaObservation` facts. It never calls
-  vendors or trusts `CallRecord.hit`. Missing exact content stays unresolved; a newer different
-  answer never substitutes. Invalid compressed bodies stay unresolved per record.
-- The values CTE needs SQLAlchemy 2.0.42+ (the server dependency floor).
-- The version is a hash of `domain.arena_insights.RULES_VERSION` and `domain.arena.VERSION`: bump one
-  when classification changes and the collector rebuilds. Catalog changes apply at aggregation time,
-  not by moving the cursor. `prune` (every pass) drops current-version facts outside the window and
-  every superseded version's facts, and deletes superseded state rows once the current version has
-  a ready payload; a superseded row's cursor is reset with its facts so a rolled-back collector
-  rebuilds before publishing. Partial initial history is withheld; a refresh failure keeps the last
-  aggregate and its timestamp.
+How the published figures were judged:
 
 Coverage is structurally usable results over usable results plus genuine misses, using the latest
 decided observation per endpoint/input/request hash. Wrong requests, rate limits, balances,
@@ -281,14 +249,12 @@ access/service failures, refusals and pending results are excluded; ambiguous er
 bodies and missing request hashes are unresolved. Own-key, overflow and cached scopes are omitted.
 Async endpoints are omitted (their first answer is a task id) except rows declaring
 `terminal_on_submission`, whose finished first answers count and whose "still working" answers are
-`unresolved_pending`, never a miss. Late evidence beyond the revisit window waits for a rebuild;
-lossy audit cannot establish complete traffic.
+`unresolved_pending`, never a miss. Lossy audit cannot establish complete traffic.
 
 ### Published verification pilot
 
 `application.arena_verification_insights` publishes aggregate-only data in
-`ArenaVerificationSnapshot`; `GET /arena/insights` attaches the latest as `verification`. The
-rolling worker cannot overwrite it; reimporting an identical run is a no-op and different contents
+`ArenaVerificationSnapshot`; `GET /arena/insights` attaches the latest as `verification`. Reimporting an identical run is a no-op and different contents
 under the same run id fail. **Email validity rate** is the share of sampled distinct returned emails
 labelled valid by both verifiers over completed checks (risky, unknown and conflicting stay in the
 denominator; unfinished checks are excluded); it is verifier agreement, not delivery or ownership.

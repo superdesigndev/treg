@@ -1,0 +1,61 @@
+name: SDK release
+
+# Publishes one SDK per tag, separately from the CLI and the server:
+#   sdk-ts-v<version>  -> @superdesign/treg-sdk on npm (packages/sdk-ts)
+#   sdk-py-v<version>  -> treg-sdk on PyPI (packages/sdk-python)
+# The tag must equal the package's version. Both registries use trusted publishing (OIDC), no stored
+# token: docs/context/architecture/sdks.md.
+on:
+  push:
+    tags: ["sdk-ts-v*", "sdk-py-v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  npm:
+    if: startsWith(github.ref_name, 'sdk-ts-v')
+    runs-on: ubuntu-latest
+    environment: npm
+    permissions:
+      contents: read
+      id-token: write
+    defaults:
+      run:
+        working-directory: packages/sdk-ts
+    steps:
+      - uses: actions/checkout@v4
+      # No registry-url: setup-node would write an .npmrc with a placeholder token, and npm would
+      # send it instead of the OIDC identity.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      # Trusted publishing needs npm 11.5.1 or later; Node 22 ships npm 10.
+      - run: npm install -g npm@11.21.3
+      - name: The tag names the package version
+        run: test "${GITHUB_REF_NAME#sdk-ts-v}" = "$(node -p 'require("./package.json").version')"
+      - name: The version constant matches
+        run: grep -q "SDK_VERSION = \"${GITHUB_REF_NAME#sdk-ts-v}\"" src/index.ts
+      - run: npm ci && npm test
+      - run: npm publish --access public
+
+  pypi:
+    if: startsWith(github.ref_name, 'sdk-py-v')
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      contents: read
+      id-token: write
+    defaults:
+      run:
+        working-directory: packages/sdk-python
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v7
+        with:
+          python-version: "3.13"
+      - name: The tag names the package version
+        run: grep -q "__version__ = \"${GITHUB_REF_NAME#sdk-py-v}\"" src/treg_sdk/_version.py
+      - run: uv run --isolated --with-editable . --with pytest --with pytest-asyncio pytest -q tests
+      - run: uv build --out-dir dist
+      - run: uv publish --trusted-publishing always dist/*

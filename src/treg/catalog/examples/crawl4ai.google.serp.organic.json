@@ -1,42 +1,58 @@
 {
-  "age_s": 0,
-  "ai_overview": {
-    "sources": [
-      {
-        "title": "HubSpot CRM",
-        "url": "https://www.hubspot.com"
-      },
-      {
-        "title": "Salesforce Sales Cloud",
-        "url": "https://www.salesforce.com"
-      }
+  "data": {
+    "age_s": 0,
+    "ai_overview": {
+      "sources": [
+        {
+          "title": "HubSpot CRM",
+          "url": "https://www.hubspot.com"
+        },
+        {
+          "title": "Salesforce Sales Cloud",
+          "url": "https://www.salesforce.com"
+        }
+      ],
+      "text": "The best CRM software depends on your company's size and goals, with HubSpot CRM leading for AI-driven sales and free tools, and Salesforce Sales Cloud leading for large-scale enterprise customization. Top CRM Software Choices HubSpot CRM: Best for AI-driven sales and growing small businesses due to"
+    },
+    "blocks": [
+      "ai_overview",
+      "organic",
+      "people_also_ask",
+      "related_searches"
     ],
-    "text": "The best CRM software depends on your company's size and goals, with HubSpot CRM leading for AI-driven sales and free tools, and Salesforce Sales Cloud leading for large-scale enterprise customization. Top CRM Software Choices HubSpot CRM: Best for AI-driven sales and growing small businesses due to"
+    "cached": false,
+    "ms": 1045,
+    "pages": {
+      "asked": 1,
+      "got": 1,
+      "missing": []
+    },
+    "people_also_ask": [
+      "What is the #1 CRM platform?",
+      "Will CRM be replaced by AI?",
+      "What is the fastest growing CRM?"
+    ],
+    "related_searches": [
+      "Best CRM software for real estate",
+      "Top 10 CRM software for small business",
+      "Different CRM software"
+    ],
+    "search": {
+      "country": "us",
+      "device": "desktop",
+      "engine": "google",
+      "language": "en",
+      "location": null,
+      "num": 10,
+      "page": 1,
+      "q": "best crm software",
+      "time": null,
+      "type": "organic"
+    },
+    "source": "gg"
   },
-  "blocks": [
-    "ai_overview",
-    "organic",
-    "people_also_ask",
-    "related_searches"
-  ],
-  "cached": false,
-  "ms": 1045,
-  "pages": {
-    "asked": 1,
-    "got": 1,
-    "missing": []
-  },
-  "people_also_ask": [
-    "What is the #1 CRM platform?",
-    "Will CRM be replaced by AI?",
-    "What is the fastest growing CRM?"
-  ],
-  "related_searches": [
-    "Best CRM software for real estate",
-    "Top 10 CRM software for small business",
-    "Different CRM software"
-  ],
-  "results": [
+  "request_id": "req_…",
+  "rows": [
     {
       "displayed_url": "https://www.salesforce.com",
       "domain": "salesforce.com",
@@ -67,17 +83,9 @@
       "url": "https://zapier.com/blog/best-crm-app/"
     }
   ],
-  "search": {
-    "country": "us",
-    "device": "desktop",
-    "engine": "google",
-    "language": "en",
-    "location": null,
-    "num": 10,
-    "page": 1,
-    "q": "best crm software",
-    "time": null,
-    "type": "organic"
-  },
-  "source": "gg"
+  "took_ms": 1045,
+  "tool": "serp",
+  "usage": {
+    "credits": 0.38
+  }
 }

@@ -29,6 +29,10 @@ INVOICE_PAYMENT_LIST = "InvoicePayment.list"
 PAYMENT_INTENT_CREATE = "PaymentIntent.create"
 SETUP_INTENT_RETRIEVE = "SetupIntent.retrieve"
 
+# The SDK's default client waits 80 seconds for each attempt.
+TIMEOUT_S = 30
+stripe_sdk.default_http_client = stripe_sdk.new_default_http_client(timeout=TIMEOUT_S)
+
 CardError = stripe_sdk.CardError
 InvalidRequestError = stripe_sdk.InvalidRequestError
 StripeError = stripe_sdk.StripeError
@@ -80,7 +84,8 @@ CRYPTO_PAYMENT_VERSION = "2026-05-27.preview"
 
 
 def _raw(api_key: str, version: str, method: str, path: str, **params) -> dict:
-    client = stripe_sdk.StripeClient(api_key, stripe_version=version)
+    client = stripe_sdk.StripeClient(api_key, stripe_version=version,
+                                     http_client=stripe_sdk.default_http_client)
     return client.deserialize(client.raw_request(method, path, **params), api_mode="V1").to_dict()
 
 

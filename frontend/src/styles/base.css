@@ -76,10 +76,6 @@
   .godot{width:6px;height:6px;border-radius:50%;background:var(--green);flex:0 0 6px;
     box-shadow:0 0 0 3px color-mix(in srgb,var(--green) 24%,transparent)}
   .chip.any{color:var(--muted)}
-  /* onboarding "waiting for your agent" status: a soft pulsing dot */
-  .wc-wait{display:inline-flex;align-items:center;gap:8px;font-family:var(--sans);font-size:13px;color:var(--muted)}
-  .wc-waitdot{width:8px;height:8px;border-radius:50%;background:var(--accent);flex:none;animation:wcpulse 1.4s ease-in-out infinite}
-  @keyframes wcpulse{0%,100%{opacity:.35;box-shadow:0 0 0 0 color-mix(in srgb,var(--accent) 40%,transparent)}50%{opacity:1;box-shadow:0 0 0 5px color-mix(in srgb,var(--accent) 0%,transparent)}}
   /* Marketplace tab bar: All + one tab per catalog category + Platform (the provider shelves).
      Scrolls rather than wraps — ten tabs and a narrow window must not become two ragged rows.
      The rule under the tabs lives on the WRAPPER, not the scroller: the scroller carries a mask,
@@ -194,7 +190,7 @@
   .pubnav-links a:hover,.pubnav-links a[aria-current]{color:var(--ink)}
   .pubnav .brand,.pubnav-links a{white-space:nowrap}
   @media(max-width:640px){ .pubnav{gap:12px;padding:10px 14px} .pubnav-links{gap:13px} .pubnav-links .hidem{display:none} }
-  @media(max-width:440px){ .pubnav-links{gap:11px;font-size:13px} .pubnav-links a[href="/tutorial"],.pubnav-links a[href="/docs"]{display:none} }
+  @media(max-width:440px){ .pubnav-links{gap:11px;font-size:13px} .pubnav-links a[href="https://docs.treg.to"],.pubnav-links a[href="/docs"]{display:none} }
   .side{border-right:1px solid var(--line);padding:12px 10px;background:var(--panel);display:flex;flex-direction:column}
   .side .nav{display:flex;gap:10px;align-items:center;width:100%;text-align:left;background:none;border:0;color:var(--ink);padding:9px 11px;border-radius:var(--rb);font-size:13.5px}
   .side .nav:hover{background:var(--panel2)} .side .nav.active{background:var(--panel2);color:var(--accent);font-weight:600}
@@ -294,6 +290,7 @@
   @keyframes treg-spin{to{transform:rotate(360deg)}}
   .modal{background:var(--panel);border:1px solid var(--line);border-radius:14px;width:min(680px,94vw);max-height:88vh;overflow:auto}
   /* first-run welcome: agent picker cards + the Skip/Next footer */
+  .welcome-campaign{display:block;width:fit-content;margin:0 0 14px;padding:5px 12px;border:1px solid #a7dcb8;border-radius:6px;background:#effaf2;color:#15803d;font-size:13px;font-weight:600}
   .agent-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
   @media(max-width:560px){ .agent-grid{grid-template-columns:repeat(2,1fr)} }
   .agent-card{display:flex;align-items:center;gap:9px;padding:12px 13px;border:1px solid var(--line);border-radius:10px;background:var(--panel2);color:var(--ink);font-family:inherit;font-size:13.5px;cursor:pointer;text-align:left}
@@ -317,6 +314,8 @@
   .try-ico.avatar{border-radius:50%}
   .try-copy{font-weight:400;letter-spacing:0;text-transform:none;font-size:11.5px;color:var(--muted)}
   .try-card:hover .try-copy{color:var(--accent)} .try-copy.done{color:var(--green)}
+  .try-note{display:block;margin-top:6px;font-family:var(--sans);font-size:12px;line-height:1.45;color:var(--muted)}
+  .welcome-campaign.held{border-color:var(--line);background:var(--panel2);color:var(--ink);font-weight:500}
   .try-txt{display:block;font-family:var(--sans);font-size:13px;line-height:1.55;color:var(--ink)}
   .oauth-grp{font-family:var(--sans);font-size:12.5px;font-weight:600;color:var(--ink);margin-bottom:8px}
   .prov-chip{display:inline-flex;align-items:center;gap:7px;padding:7px 12px;border:1px solid var(--line);border-radius:999px;background:var(--panel2);font-family:var(--sans);font-size:12.5px;color:var(--ink);cursor:pointer;transition:border-color .15s}
@@ -705,6 +704,9 @@ a:hover{text-decoration-color:var(--muted)}
 .badge.ok{color:var(--green);border-color:color-mix(in srgb,var(--green) 30%,transparent);background:none}
 .badge.invalid{color:var(--red);border-color:color-mix(in srgb,var(--red) 30%,transparent);background:none}
 .badge.unknown{color:var(--muted);border-color:var(--line2);background:none}
+.badge.warn{color:var(--amber);border-color:color-mix(in srgb,var(--amber) 30%,transparent);background:none}
+.tr-state{display:flex;flex-direction:column;align-items:flex-start;gap:3px}
+.tr-ended{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--muted)}
 .role{font-weight:500;font-size:10px;letter-spacing:.09px}
 .role.admin{color:var(--muted)}
 .tgh-n{border-radius:999px}
@@ -848,8 +850,6 @@ main.flush,.redesign main.flush{padding:0;max-width:none}
   font-variant-numeric:tabular-nums}
 .td-rev-legend span{display:inline-flex;align-items:center;gap:6px}
 .td-rev-legend i{width:8px;height:8px;border-radius:2px;display:inline-block}
-.td-rev-v{font-size:10.5px;font-weight:500;white-space:nowrap}
-.td-rev-v.useful{color:var(--green)} .td-rev-v.partly{color:var(--amber)} .td-rev-v.not_useful{color:var(--red)}
 /* ---- Catalog shelf, comparison and provider tool pages (PlatformPage, ToolDrawer, ProviderPage) ----
    The landing page's rules (usecase.css): no accent colour, emphasis is ink; sans everywhere, mono
    only for identifiers, commands and counts; Geist Pixel on the h1 only; cards are surfaces lifted
@@ -905,12 +905,12 @@ main.flush,.redesign main.flush{padding:0;max-width:none}
 .pl-card:focus-visible{outline:none;box-shadow:var(--shadow-sm),0 0 0 1.5px var(--ink)}
 .pl-card.on{box-shadow:var(--shadow-sm),0 0 0 1.5px var(--ink)}
 .pl-cmp b{font-size:15.5px;font-weight:500;line-height:1.4}
-/* A comparison's foot is two fixed lines, logos (and Auto-route) over the provider count and price,
+/* A comparison's foot is two fixed lines, logos (and Smart Router) over the provider count and price,
    so no card wraps them differently from its neighbour. */
 .pl-cmp.sm{gap:6px;padding:15px 18px}
 .pl-cmp.sm b{font-size:14px}
 .pl-meta{font-family:var(--mono);font-size:11.5px;color:var(--muted2);font-variant-numeric:tabular-nums}
-/* Auto-route's look on the comparison page's card: a green light and a dot field. */
+/* Smart Router's look on the comparison page's card: a green light and a dot field. */
 .pl-autocard{--pl-glow:#5b8a5a38;--pl-dot:#ffffff1c}
 [data-theme="light"] .pl-autocard{--pl-glow:#dce8d5;--pl-dot:#1a1a1a1a}
 .pl-logo{display:inline-grid;place-items:center;width:24px;height:24px;flex:0 0 24px;border-radius:7px;background:#fbfaf7;
@@ -950,9 +950,23 @@ main.flush,.redesign main.flush{padding:0;max-width:none}
   mask-image:radial-gradient(ellipse 85% 130% at 25% -10%,#000 10%,transparent 70%)}
 .pl-autocard h2{margin:10px 0 0;font-size:26px;font-weight:600;letter-spacing:-.02em;line-height:1.2}
 .pl-autocard p{margin:10px 0 0;font-size:14.5px;line-height:1.6;color:var(--muted)}
-.pl-auto-f{display:flex;gap:28px;margin:22px 0 0;padding:0;list-style:none;font-size:12px;color:var(--muted)}
+.pl-auto-f{display:flex;flex-wrap:wrap;gap:14px 28px;margin:22px 0 0;padding:0;list-style:none;font-size:12px;color:var(--muted)}
 .pl-auto-f b{display:block;margin-bottom:2px;font-family:var(--mono);font-size:15px;font-weight:500;color:var(--ink)}
 .pl-auto-a{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;margin-top:14px}
+/* Daily free on Smart Router: the starting price struck through for "Free", today's calls left, and
+   under the table a line that the providers' own prices still hold for a direct call. */
+.pl-autocard .pl-eyebrow{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px}
+.pl-free-pill{padding:1px 8px;border-radius:999px;letter-spacing:.08em;
+  background:color-mix(in srgb,var(--green) 16%,transparent);color:var(--green)}
+.pl-free-pill.off{background:color-mix(in srgb,var(--muted2) 14%,transparent);color:var(--muted2)}
+.pl-auto-f .pl-was{margin-right:8px;color:var(--muted2);font-weight:400;text-decoration-thickness:1.5px}
+.pl-auto-f .pl-now{color:var(--green)}
+.pl-free-bar{display:block;width:120px;height:4px;margin:6px 0 4px;border-radius:2px;overflow:hidden;background:var(--line2)}
+.pl-free-bar i{display:block;height:100%;border-radius:2px;background:var(--green)}
+.pl-autocard .pl-free-note{margin:12px 0 0;max-width:460px;font-size:13px;line-height:1.5}
+.pl-free-banner{margin:0 0 14px;padding:12px 16px;border-radius:12px;font-size:14px;line-height:1.5;color:var(--ink);
+  background:color-mix(in srgb,var(--green) 9%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--green) 22%,transparent)}
+.pl-free-banner b{font-weight:600}
 /* A command is read and copied, never the headline: a quiet inset, not a black slab. The copy is
    the primary button beside it. */
 .pl-code{display:flex;align-items:flex-start;gap:10px;padding:12px 16px;border-radius:12px;
@@ -993,7 +1007,7 @@ main.flush,.redesign main.flush{padding:0;max-width:none}
 .cn-card{gap:10px;padding:16px 18px}
 .cn-top{display:flex;align-items:center;gap:12px;min-width:0}
 .cn-id{display:flex;flex-direction:column;gap:3px;flex:1;min-width:0}
-.cn-id b{font-size:14.5px;font-weight:500;line-height:1.35}
+.cn-id b{overflow-wrap:anywhere;font-size:14.5px;font-weight:500;line-height:1.35}
 .cn-id .pl-meta{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 /* A status is a soft pill, the one place colour is spent: green works, amber needs a person soon,
    red is broken now. The card around it stays plain; its primary button is the call to act. */
@@ -1004,6 +1018,9 @@ main.flush,.redesign main.flush{padding:0;max-width:none}
 .cn-bad .cn-st{--cn-tone:var(--red)}
 .cn-quiet .cn-st{--cn-tone:var(--muted)}
 .cn-what{margin:0;font-size:12.5px;line-height:1.5;color:var(--muted)}
+.cn-card details{overflow-wrap:anywhere}
+.cn-card summary{cursor:pointer;color:var(--ink)}
+.cn-card details p{margin:6px 0 0}
 .cn-review{color:var(--amber)}
 .cn-fix p{margin:0 0 8px;font-size:12.5px;line-height:1.5;color:var(--ink)}
 .cn-fix-r{display:flex;gap:8px}
@@ -1074,6 +1091,7 @@ main.flush,.redesign main.flush{padding:0;max-width:none}
 .act-feed .act-static:hover .ui-td{background:none}
 .act-who{display:block;white-space:nowrap}
 .act-dim{color:var(--muted2)}
+.act-catalog{display:flex;align-items:center;gap:9px;overflow-wrap:anywhere}
 .act-tool{font-weight:500}
 .act-kind{margin-left:8px;font-size:11.5px;color:var(--muted2)}
 .act-extra{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:7px}
@@ -1119,7 +1137,6 @@ main.flush,.redesign main.flush{padding:0;max-width:none}
 /* A review label reads like Steam's: blue when positive, amber when mixed, red when negative. */
 .c-rev{display:block;font-size:13.5px;font-weight:550;white-space:nowrap}
 .c-rev.pos,.rev.pos{color:var(--teal)} .c-rev.mixed,.rev.mixed{color:var(--amber)} .c-rev.neg,.rev.neg{color:var(--red)}
-.c-rev.early,.rev.early{color:var(--muted)}   /* quotes, no score yet: a neutral word, not a verdict */
 .td-stats b.rev{font-family:var(--sans);font-size:14.5px;font-weight:600;line-height:1.35;margin-top:5px}
 .td-rev-sum{margin:0 0 10px;font-size:13.5px;color:var(--muted)}
 .c-n{display:block;margin-top:1px;font-size:11px;color:var(--muted2)}
@@ -1179,10 +1196,6 @@ a.td-prov:hover{color:var(--ink);text-decoration:underline;text-underline-offset
 .td-byok{margin:22px 0 0;padding:14px 16px;border-radius:12px;background:var(--panel2);font-size:13px;line-height:1.55;color:var(--muted)}
 .td-json pre{margin:0;max-height:none;padding:16px;border-radius:12px;background:#0f0f0f;color:#e8e8e2;font-family:var(--mono);
   font-size:12px;line-height:1.55;overflow:auto;white-space:pre}
-.td-quotes{list-style:none;margin:18px 0 0;padding:0;display:flex;flex-direction:column;gap:12px}
-.td-quotes li{padding:14px 16px;border-radius:12px;background:var(--panel2)}
-.td-quotes p{margin:6px 0;font-size:13.5px;line-height:1.55;color:var(--ink)}
-.td-qm{font-size:11.5px;color:var(--muted2)}
 
 @media(max-width:760px){
   .pl-hero{padding:8px 0 32px}

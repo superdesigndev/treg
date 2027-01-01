@@ -1,17 +1,63 @@
-
+import { watch } from 'vue'
 import { TIKTOK_PUBLISH } from '../tiktokPost'
+import { ConsoleCall } from './consoleCall'
+import { managedHeader, snapshot } from './consoleRequest'
+
+function accessTicket(vm) {
+  const endpoint=vm.epTry, method=vm.epTryAuthMethod, org=vm.activeOrgId, generation=vm.orgSequence;
+  const ticket=vm.elements.epAccess={};
+  return ()=>vm.elements.epAccess===ticket && vm.epTry===endpoint && vm.epTryAuthMethod===method
+    && vm.activeOrgId===org && vm.orgSequence===generation;
+}
+
+function releaseCall(vm, outcome) {
+  vm.elements.epInputs?.();
+  vm.elements.epInputs=null;
+  vm.elements.epCall?.finish(outcome);
+  vm.elements.epCall=null;
+}
+
+function discard(vm, outcome) {
+  vm.elements.epAttempt?.abort();
+  vm.elements.epAttempt=null;
+  vm.epTryBusy=false;
+  releaseCall(vm,outcome);
+}
+
+function clearResult(vm) {
+  if(vm.epTryAudioUrl) URL.revokeObjectURL(vm.epTryAudioUrl);
+  vm.epTryAudioUrl=''; vm.epTryResp=''; vm.epTryStatus=null; vm.epTryMs=null;
+  vm.epTryCost=null; vm.epTryEmpty=false; vm.epTryRecovery=null; vm.epTryConfirm=false; vm.epTryReceipt={};
+}
+
+function showResult(vm, call, result) {
+  vm.epTryStatus=result.status;
+  vm.epTryEmpty=!!result.empty;
+  vm.epTryCost=call.pending?null:call.cost;
+  vm.epTryReceipt={replay:call.replay, recovered:call.recovered, pending:call.pending, reserved:call.reserved,
+    note:result.answer!=null?result.notice:'', download:result.download};
+  vm.epTryRecovery=result.answer==null?{message:result.notice, retry:result.uncertain,
+    check:result.uncertain && !!call.id, billed:call.onTregKey}:null;
+  if(result.answer instanceof Blob){
+    const blob=result.answer, type=blob.type.split(';')[0], audio=type.startsWith('audio/');
+    vm.epTryReceipt.audio=audio;
+    vm.epTryAudioUrl=URL.createObjectURL(blob);
+    vm.epTryAudioName=audio?'speech.'+({'audio/mpeg':'mp3','audio/wav':'wav','audio/opus':'opus'}[type]||'audio'):'answer';
+    vm.epTryResp=(audio?'Audio':'File')+' ready ('+vm.fmtBytes(blob.size)+')';
+  }else vm.epTryResp=result.answer||'';
+}
 
 export default {
     openEpTry(e){
       this.closeEpTry();
-      this.epTry=e; this.epTryTab=this.isTikTokPost(e)?'manual':'agent'; this.epTryResp=''; this.epTryStatus=null; this.epTryMs=null; this.epTryCost=null;
+      this.epTry=e; this.epTryTab=this.isTikTokPost(e)?'manual':'agent';
       this.epTryAccess=null; this.epTryAccessByMethod={}; this.epTryBusy=false;
       this.epTryAuthMethod=e.authorization_method||((e.authorization_methods||[])[0])||'';
       const secs=this.paramSections(e);
       const tr=e.test_request||{};  // the live-verified request — the best possible prefill
-      const trq={...(tr.queryParams||{}), ...(tr.pathParams||{}), ...(tr.headers||{})};
+      const trq={...(tr.queryParams||{}), ...(tr.pathParams||{}), ...Object.fromEntries(Object.entries(tr.headers||{}).filter(([name])=>!managedHeader(name)))};
       const qp=[];  // query + path params (path placeholders are consumed from query server-side)
-      for(const s of secs) if(s.key!=='body') for(const p of s.rows)
+      for(const s of secs) if(s.key!=='body') for(const p of s.rows) if(s.key!=='headers'||!managedHeader(p.name))
         qp.push({name:p.name, required:!!p.required, authorization_methods:p.authorization_methods||[],
                  location:s.key==='headers'?'header':s.key,
                  value: trq[p.name]!=null ? this.fmtExample(trq[p.name])
@@ -49,38 +95,66 @@ async loadEpTryAccessPolicy(){
       const e=this.epTry; if(!e) return;
       const methods=this.epTryAuthMethods;
       if(!methods.length){ this.loadEpTryAccess(); return; }
+      const live=accessTicket(this);
       const rows=await Promise.all(methods.map(async m=>{
         try{ return [m, await this.api('/catalog/endpoints/'+e.id+'/access?authorization_method='+encodeURIComponent(m))]; }
         catch(_){ return [m, null]; }
       }));
-      if(this.epTry!==e) return;
+      if(!live()) return;
       this.epTryAccessByMethod=Object.fromEntries(rows);
-      const connected=this.epTryConnectedMethods;
-      if(connected.length===1) this.epTryAuthMethod=connected[0];
-      else this.epTryAuthMethod=e.authorization_method||methods[0]||'';
+      if(!this.epTryBusy && !this.elements.epCall){
+        const connected=this.epTryConnectedMethods;
+        if(connected.length===1) this.epTryAuthMethod=connected[0];
+        else this.epTryAuthMethod=e.authorization_method||methods[0]||'';
+      }
       this.epTryAccess=this.epTryAccessByMethod[this.epTryAuthMethod]||null;
     },
 loadEpTryAccess(){
       if(!this.epTry) return;
+      const live=accessTicket(this);
       if(this.epTryAccessByMethod[this.epTryAuthMethod]){
         this.epTryAccess=this.epTryAccessByMethod[this.epTryAuthMethod]; return;
       }
       const q=this.epTryAuthMethod?'?authorization_method='+encodeURIComponent(this.epTryAuthMethod):'';
       this.epTryAccess=null;
       this.api('/catalog/endpoints/'+this.epTry.id+'/access'+q).then(a=>{
+        if(!live()) return;
         this.epTryAccess=a;
         if(this.epTryAuthMethod) this.epTryAccessByMethod={...this.epTryAccessByMethod,[this.epTryAuthMethod]:a};
       }).catch(()=>{});
     },
-async runEpTry(){
-      const e=this.epTry; if(!e) return; this.epTryBusy=true; const t0=performance.now();
+closeEpTry(){
+      discard(this, 'closed');
+      clearResult(this);
+      this.elements.epAccess=null;
+      this.epTry=null; this.epTryFirst=false;
+      this.epTryFiles={}; this.epTryMultipart=[]; this.epTryParams=[]; this.epTryBody='';
+    },
+stopEpTry(){
+      if(this.epTryRecovery?.waiting) this.elements.epAttempt?.abort('stopped');
+    },
+async runEpTry(action='run'){
+      const e=this.epTry, first=this.epTryFirst;
+      if(!e || this.epTryBusy || this.isTikTokPost(e)) return;
+      const resume=action==='retry'||action==='check';
+      if(resume && (!this.elements.epCall || !this.epTryRecovery?.[action])) return;
+      if(!resume && this.epTryRecovery && !(action==='new' && this.epTryConfirm)) return;
+      if(!resume) discard(this,'new');
+      this.epTryBusy=true;
+      clearResult(this);
+      const controller=new AbortController(), org=this.activeOrgId, generation=this.orgSequence;
+      this.elements.epAttempt=controller;
+      const live=()=>this.elements.epAttempt===controller && this.epTry===e
+        && this.activeOrgId===org && this.orgSequence===generation;
+      const t0=performance.now();
       try{
-        if(this.epTryAudioUrl) URL.revokeObjectURL(this.epTryAudioUrl);
-        this.epTryAudioUrl='';
         if(e.id==='fishaudio.voices.list'){
-          const r=await fetch('/orgs/'+this.activeOrgId+'/provider-resources?provider=fishaudio&kind=voice',
-            {credentials:'include',headers:{...this.headers()}});
-          const text=await r.text(); this.epTryStatus=r.status; this.epTryMs=Math.round(performance.now()-t0);
+          const r=await fetch('/orgs/'+org+'/provider-resources?provider=fishaudio&kind=voice',
+            {credentials:'include',headers:this.headers(),signal:controller.signal});
+          if(!live()) return;
+          const text=await r.text();
+          if(!live()) return;
+          this.epTryStatus=r.status;
           if(!r.ok) throw new Error(text||('HTTP '+r.status));
           const payload=text?JSON.parse(text):[]; this.epTryResp=JSON.stringify(payload,null,2);
           this.fishVoices=this.fishVoiceRows(payload);
@@ -90,40 +164,52 @@ async runEpTry(){
             :'These voices belong only to this treg team.';
           return;
         }
-        const qs=this.epTryVisibleParams.filter(p=>['query','path'].includes(p.location)&&String(p.value)!=='').map(p=>encodeURIComponent(p.name)+'='+encodeURIComponent(p.value)).join('&');
-        const opts={method:e.method||'GET', credentials:'include', headers:{...this.headers()}};
-        if(this.epTryAuthMethod) opts.headers['X-Treg-Authorization-Method']=this.epTryAuthMethod;
-        for(const p of this.epTryVisibleParams.filter(p=>p.location==='header'&&String(p.value)!=='')) opts.headers[p.name]=String(p.value);
-        if(this.epTryBodyType==='multipart'){
-          const form=new FormData();
-          for(const p of this.epTryMultipart){
-            if(p.file) for(const file of (this.epTryFiles[p.name]||[])) form.append(p.name,file,file.name);
-            else if(String(p.value)!=='') form.append(p.name,String(p.value));
-          }
-          opts.body=form;
-        }else if(opts.method!=='GET' && this.epTryBody.trim()){ opts.body=this.epTryBody; opts.headers['content-type']='application/json'; }
-        const r=await fetch('/call/'+e.id+(qs?'?'+qs:''), opts);
-        this.epTryStatus=r.status; this.epTryMs=Math.round(performance.now()-t0);
-        const contentType=(r.headers.get('content-type')||'').toLowerCase();
-        if(contentType.startsWith('audio/')){
-          const blob=await r.blob(); this.epTryAudioUrl=URL.createObjectURL(blob);
-          this.epTryAudioName='speech.'+({'audio/mpeg':'mp3','audio/wav':'wav','audio/opus':'opus'}[contentType.split(';')[0]]||'audio');
-          this.epTryResp='Audio ready ('+this.fmtBytes(blob.size)+')';
-        }else{
-          const txt=await r.text();
-          if(!txt){ this.epTryResp='(empty response body - status '+r.status+')'; }
-          else{ try{ const parsed=JSON.parse(txt); this.epTryResp=JSON.stringify(parsed,null,2).slice(0,20000); }catch(_){ this.epTryResp=txt.slice(0,8000); } }
+        if(!resume){
+          this.elements.epInputs=watch(()=>[this.epTryParams,this.epTryAuthMethod,this.epTryBody,
+            this.epTryBodyType,this.epTryMultipart,this.epTryFiles,e.id,e.method,this.activeOrgId,this.orgSequence],()=>{
+            if(this.activeOrgId!==org || this.orgSequence!==generation){ this.closeEpTry(); return; }
+            discard(this,'changed');
+            clearResult(this);
+            this.epTryRecovery={message:'Inputs changed. Check Activity before starting a new call.'};
+          },{deep:true,flush:'sync'});
+          const request=await snapshot(this);
+          if(!live()) return;
+          this.elements.epCall=new ConsoleCall(request,(name,props)=>this.track(name,props));
         }
-        // The charge, read back from the same telemetry Activity renders. The audit writer is
-        // fire-and-forget, so give it a beat; also refresh the balance pill.
-        setTimeout(async()=>{ try{
-          const rows=await this.api('/calls?limit=5');
-          const row=(rows||[]).find(c=>c.endpoint_id===e.id);
-          if(row && row.cost_charged_micro!=null) this.epTryCost=row.cost_charged_micro;
+        const call=this.elements.epCall;
+        const result=await call.execute(action==='check'?'check':'send',controller,()=>{
+          if(live()) this.epTryRecovery={waiting:true};
+        });
+        if(!live()) return;
+        showResult(this,call,result);
+        if(!result.uncertain){
+          if(first && result.status>=200 && result.status<300 && !this.startWatching) this.pollFirstCall();
           this.loadBilling();
-        }catch(_){}} , 900);
-      }catch(err){ this.epTryResp='Request failed: '+err; this.epTryStatus=0; this.epTryMs=Math.round(performance.now()-t0); }
-      finally{ this.epTryBusy=false; }
+          releaseCall(this,result.answer==null?'unavailable':result.status>=400?'failed':'recovered');
+        }
+      }catch(err){
+        if(!live()) return;
+        const call=this.elements.epCall;
+        if(call && controller.signal.aborted){
+          const timeout=controller.signal.reason==='timeout';
+          showResult(this,call,call.interrupted(timeout
+            ? 'Waiting timed out. The call may still finish. Check Activity or check again later.'
+            : 'Stopped waiting. This does not cancel the original call.'));
+          call.finish(controller.signal.reason);
+          if(!this.epTryRecovery.retry) releaseCall(this,'unavailable');
+        }else{
+          this.epTryResp=e.id==='fishaudio.voices.list'?'Request failed: '+err:'Could not prepare this request.';
+          this.epTryStatus=0;
+          releaseCall(this,'failed');
+        }
+      }finally{
+        if(live()){
+          this.epTryMs=Math.round(performance.now()-t0);
+          this.epTryBusy=false;
+          this.elements.epAttempt=null;
+          if(first) this.track('onboarding_first_call_run',{status:this.epTryStatus});
+        }
+      }
     },
 async runTry(){ this.trying=true; const t0=performance.now();
       try{ const opts={method:this.tryMethod, credentials:'include', headers:{...this.headers()}};

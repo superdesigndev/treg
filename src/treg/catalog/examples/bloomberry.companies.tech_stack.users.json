@@ -1,0 +1,20 @@
+{
+  "users": [
+    {
+      "id": "364508297",
+      "domain": "conaprole.uy",
+      "company_name": "CONAPROLE",
+      "industry": "Food and Beverage Manufacturing",
+      "country": "UY",
+      "vendor_name": "Salesforce CRM",
+      "vendor_category": "CRM",
+      "usage_started_at": "2026-12-31"
+    }
+  ],
+  "pagination": {
+    "page": 1,
+    "per_page": 1,
+    "total_pages": 55235,
+    "total_items": 55235
+  }
+}

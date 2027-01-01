@@ -1,0 +1,41 @@
+{
+  "currency": "USD",
+  "running": {
+    "count": 100,
+    "costUsd": 100
+  },
+  "settled": {
+    "count": 100,
+    "costUsd": 100.0
+  },
+  "totalUsd": 100.0,
+  "byProvider": [
+    {
+      "provider": "REDACTED",
+      "count": 100,
+      "costUsd": 100.0,
+      "running": {
+        "count": 100,
+        "costUsd": 100
+      },
+      "settled": {
+        "count": 100,
+        "costUsd": 100.0
+      }
+    },
+    {
+      "provider": "REDACTED",
+      "count": 100,
+      "costUsd": 100.0,
+      "running": {
+        "count": 100,
+        "costUsd": 100
+      },
+      "settled": {
+        "count": 100,
+        "costUsd": 100.0
+      }
+    },
+    "… 2 more item(s) truncated"
+  ]
+}

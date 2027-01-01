@@ -4,9 +4,8 @@ Two passes over the last `verdicts.WINDOW_DAYS`, newest first, each on its own: 
 or an unreadable answer leaves that review unjudged for the next run and never blocks the other
 pass.
 
-- Privacy: every reason that could be quoted (`verdicts.quotable`) gets `person_p`, the
-  probability it names or identifies a person. The catalog quotes only reasons judged below
-  `verdicts.PERSON_P_MAX`; an unjudged reason is never quoted.
+- Privacy: every reason long enough and free of contact data (`verdicts.quotable`) gets
+  `person_p`, the probability it names or identifies a person. No reason is published.
 - Attribution: every `partly` or `not_useful` review gets the codebook's `primary_code` and
   optional `secondary_code` under `CODEBOOK_VERSION` from its reason (`code_basis`), and a direct
   call's review is then upgraded with the call's answer in view when it can be read
@@ -36,7 +35,6 @@ from ..infra import judge
 from ..infra.db import session_maker
 from ..models import CallReview
 from ..timeutil import utcnow_naive
-from . import compare_judge
 from .review_answers import Answer, answer_of, view
 
 log = logging.getLogger("treg.review_judge")
@@ -329,8 +327,8 @@ async def judge_answers(*, deadline: float) -> dict:
 
 async def run(*, max_seconds: float) -> dict:
     """The passes, sharing `max_seconds`: privacy first (it gates what the catalog may quote), then
-    attribution from reasons, then the upgrade with answers, then praise, then Jev's blind verdicts on
-    stored comparisons (`compare_judge`), with whatever time is left. Off (`{"skipped": "no_judge_key"}`) without a key.
+    attribution from reasons, then the upgrade with answers, then praise. Off
+    (`{"skipped": "no_judge_key"}`) without a key.
 
     No lock: no connection is held across a Jev request (each pass reads its rows in a session it
     closes before asking, and each batch writes in a session of its own), and the writes in `domain.feedback.reviews` keep the first answer. An
@@ -345,8 +343,6 @@ async def run(*, max_seconds: float) -> dict:
         passes.append(("answers", judge_answers))
     if get_settings().review_judge_praise:
         passes.append(("praise", judge_praise))
-    if get_settings().compare_judge:
-        passes.append(("comparisons", compare_judge.judge_pairs))
     for name, judge_pass in passes:
         try:
             out[name] = await judge_pass(deadline=deadline)

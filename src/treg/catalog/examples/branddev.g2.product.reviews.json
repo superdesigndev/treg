@@ -1,0 +1,124 @@
+{
+  "url": "https://www.g2.com/products/slack/reviews",
+  "html": {
+    "requested": false,
+    "success": null,
+    "data": null
+  },
+  "markdown": {
+    "requested": false,
+    "success": null,
+    "data": null
+  },
+  "screenshot": {
+    "requested": false,
+    "success": null,
+    "data": null
+  },
+  "images": {
+    "requested": false,
+    "success": null,
+    "data": null
+  },
+  "bytes": {
+    "requested": false,
+    "success": null,
+    "data": null
+  },
+  "parsed": {
+    "requested": true,
+    "success": true,
+    "data": {
+      "product": {
+        "slug": "slack",
+        "name": "Slack"
+      },
+      "reviews": [
+        {
+          "id": "14408972",
+          "url": "https://www.g2.com/products/slack/reviews/slack-review-14408972",
+          "title": "Keeps Our Team Connected and PTO Visibility Crystal Clear",
+          "rating": 4.5,
+          "published_at": "2026-12-14T20:23:51.000Z",
+          "reviewer": {
+            "name": "Verified User",
+            "role": "G2 User",
+            "company_size": "2-10 employees",
+            "industry": "Consumer Services"
+          },
+          "likes": "It connects me with my coworkers right away and helps me stay aware of who is on PTO and who isn’t, so I can respect their time.",
+          "dislikes": "Most of the time, when I set my status to offline, it still makes sounds to notify me about a message or alert.",
+          "problems_solved": "I use it to provide an accurate timestamp system."
+        },
+        {
+          "id": "14405705",
+          "url": "https://www.g2.com/products/slack/reviews/slack-review-14405705",
+          "title": "Slack streamlines finance team communication with AI summaries and integrations",
+          "rating": 4,
+          "published_at": "2026-12-14T16:42:59.000Z",
+          "reviewer": {
+            "name": "Wamko b.",
+            "role": "Agency",
+            "company_size": "51-200 employees",
+            "industry": "Accounting"
+          },
+          "likes": "Slack is helping me communicate daily with my team in finance in an organised way, through channels, file sharing and quick updates. Its straightforward design, stability, summaries powered by AI and integrations are aiding my work in accounting communications.",
+          "dislikes": "Some of the more sophisticated AI capabilities are available in higher tier, more expensive plans that may be prohibitive for smaller operations. The notification preferences have a bit of a learning curve and support, while helpful, is not always quick for integration questions.",
+          "problems_solved": "Slack helps avoid emails and back and forths on invoices, payments, and financial reports. With its integrations, AI powered search, and rock-solid reliability, it enables my team to coordinate action and answer accounting questions more efficiently."
+        },
+        {
+          "id": "14402162",
+          "url": "https://www.g2.com/products/slack/reviews/slack-review-14402162",
+          "title": "Convenient and Easy to Use, Though Occasional Crashes",
+          "rating": 3.5,
+          "published_at": "2026-12-14T13:09:38.000Z",
+          "reviewer": {
+            "name": "Alyssa B.",
+            "role": "Administrator",
+            "company_size": null,
+            "industry": null
+          },
+          "likes": "Convenient to use, easy to use for people who aren't tech-savvy",
+          "dislikes": "I've had a few issues with it crashing on both my phone and my computer",
+          "problems_solved": "I've contacted their support lines, and they are helpful"
+        }
+      ]
+    },
+    "type": "g2-reviews"
+  },
+  "highlights": {
+    "requested": false,
+    "success": null,
+    "data": null
+  },
+  "json": {
+    "requested": false,
+    "success": null,
+    "data": null
+  },
+  "product": {
+    "requested": false,
+    "success": null,
+    "data": null
+  },
+  "network": {
+    "requested": false,
+    "success": null,
+    "data": null
+  },
+  "changes": {
+    "requested": false,
+    "success": null,
+    "data": null
+  },
+  "profile": null,
+  "metadata": {},
+  "request_id": "ff0a227e-c5dd-487a-b079-b5582ff9e575",
+  "cache_metadata": {
+    "status": "miss",
+    "age_ms": 0
+  },
+  "key_metadata": {
+    "credits_consumed": 1
+  }
+}

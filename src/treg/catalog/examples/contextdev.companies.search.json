@@ -1,0 +1,32 @@
+{
+  "results": [
+    {
+      "url": "https://californiasolarandelectric.com",
+      "title": "California Solar & Electric",
+      "description": "California Solar & Electric is a California-based solar installer serving residential and commercial customers. The company designs and installs solar systems, including rooftop and ground-mounted panels, battery storage, and backup power solutions. It offers cash purchases, financing, solar leases for homes, and PPA options for businesses, as well as guidance on rebates and incentives. Its services include consultations, installation, and system activation, with products such as microinverters … [524 chars total]",
+      "published_at": null,
+      "entities": [
+        {
+          "type": "company",
+          "name": "California Solar & Electric",
+          "domain": "californiasolarandelectric.com",
+          "description": "California Solar & Electric is a California-based solar installer serving residential and commercial customers. The company designs and installs solar systems, including rooftop and ground-mounted panels, battery storage, and backup power solutions. It offers cash purchases, financing, solar leases for homes, and PPA options for businesses, as well as guidance on rebates and incentives. Its services include consultations, installation, and system activation, with products such as microinverters … [524 chars total]",
+          "industries": [
+            "Construction",
+            "Consumer Services",
+            "… 2 more item(s) truncated"
+          ],
+          "founded_year": null,
+          "employees": {
+            "count": 10,
+            "min": 10,
+            "max": 10
+          }
+        }
+      ]
+    }
+  ],
+  "key_metadata": {
+    "credits_consumed": 2
+  }
+}

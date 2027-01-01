@@ -60,13 +60,14 @@ proposed_capabilities:
   companies.segment.results: "Read a finished segmentation's segments"
   companies.segment.feedback: "Mark companies as good or poor fit for a segmentation"
   companies.segment.attribute: "Assign new companies to an existing segment"
+proposed_people_data:
+  people.search.autocomplete: false
 
 endpoints:
   # ---------------------------------------------------------------- company enrichment ---------
   - id: oceanio.companies.enrich
     domain: companies
     capability: companies.enrich
-    platform: companies
     scope: any_account
     platform_blocked: Shared-key launch is limited to the four synchronous search and person-enrichment tools; connect your own Ocean.io key for this route.
     method: POST
@@ -90,7 +91,6 @@ endpoints:
   - id: oceanio.companies.lookup_bulk
     domain: companies
     capability: companies.enrich
-    platform: companies
     scope: any_account
     platform_blocked: Shared-key launch is limited to the four synchronous search and person-enrichment tools; connect your own Ocean.io key for this route.
     method: POST
@@ -115,7 +115,6 @@ endpoints:
   - id: oceanio.companies.enrich_bulk
     domain: companies
     capability: companies.enrich
-    platform: companies
     scope: any_account
     platform_blocked: Shared-key launch is limited to the four synchronous search and person-enrichment tools; connect your own Ocean.io key for this route.
     method: POST
@@ -140,7 +139,6 @@ endpoints:
   - id: oceanio.companies.warmup
     domain: companies
     capability: companies.coverage.check
-    platform: companies
     scope: any_account
     method: POST
     path: /v2/warmup/companies
@@ -163,7 +161,6 @@ endpoints:
   - id: oceanio.people.enrich
     domain: people
     capability: people.enrich
-    platform: people
     scope: any_account
     method: POST
     path: /v2/enrich/person
@@ -189,7 +186,6 @@ endpoints:
   - id: oceanio.people.lookup_bulk
     domain: people
     capability: people.enrich
-    platform: people
     scope: any_account
     platform_blocked: Shared-key launch is limited to the four synchronous search and person-enrichment tools; connect your own Ocean.io key for this route.
     method: POST
@@ -214,7 +210,6 @@ endpoints:
   - id: oceanio.people.enrich_bulk
     domain: people
     capability: people.enrich
-    platform: people
     scope: any_account
     platform_blocked: Shared-key launch is limited to the four synchronous search and person-enrichment tools; connect your own Ocean.io key for this route.
     method: POST
@@ -239,7 +234,6 @@ endpoints:
   - id: oceanio.companies.search
     domain: companies
     capability: companies.search
-    platform: companies
     scope: any_account
     method: POST
     path: /v3/search/companies
@@ -272,7 +266,6 @@ endpoints:
   - id: oceanio.companies.lookalike
     domain: companies
     capability: companies.similar
-    platform: companies
     scope: any_account
     method: POST
     path: /v3/search/companies
@@ -305,7 +298,6 @@ endpoints:
   - id: oceanio.people.search
     domain: people
     capability: people.search
-    platform: people
     scope: any_account
     method: POST
     path: /v3/search/people
@@ -327,7 +319,7 @@ endpoints:
       body:
         size: 2
         companiesFilters: {includeDomains: ["stripe.com"]}
-        peopleFilters: {seniorities: ["C-Level"]}
+        peopleFilters: {jobTitleKeywords: {anyOf: ["Chief"]}}
     price: {value: '0.2', currency: credit, unit: record, note: "0.2 credit per person returned, not per person asked for in size; an empty search costs nothing. Each page and each repeat is billed again"}
     provenance: {source: observed, checked: '2026-11-25', confidence: verified}
     reserve: {rows: {param: body.size, max: 10000, platform_max: 100}}
@@ -341,7 +333,6 @@ endpoints:
   - id: oceanio.people.email.reveal
     domain: people
     capability: people.email.find
-    platform: people
     scope: any_account
     platform_blocked: Shared-key launch is limited to the four synchronous search and person-enrichment tools; connect your own Ocean.io key for this route.
     method: POST
@@ -366,7 +357,6 @@ endpoints:
   - id: oceanio.people.phone.reveal
     domain: people
     capability: people.phone.find
-    platform: people
     scope: any_account
     platform_blocked: Shared-key launch is limited to the four synchronous search and person-enrichment tools; connect your own Ocean.io key for this route.
     method: POST
@@ -392,7 +382,6 @@ endpoints:
   - id: oceanio.companies.segment.create
     domain: companies
     capability: companies.segment.start
-    platform: companies
     scope: any_account
     method: POST
     path: /v2/segmentation
@@ -421,7 +410,6 @@ endpoints:
   - id: oceanio.companies.segment.get
     domain: companies
     capability: companies.segment.results
-    platform: companies
     scope: any_account
     method: GET
     path: /v2/segmentation/{segmentation_id}
@@ -445,7 +433,6 @@ endpoints:
   - id: oceanio.companies.segment.mark_domains
     domain: companies
     capability: companies.segment.feedback
-    platform: companies
     scope: any_account
     method: POST
     path: /v2/segmentation/{segmentation_id}/markDomains
@@ -474,7 +461,6 @@ endpoints:
     added: '2026-08-20'
     domain: companies
     capability: companies.segment.attribute
-    platform: companies
     scope: any_account
     method: POST
     path: /v2/segmentation/{segmentation_id}/attribute-domains
@@ -500,7 +486,6 @@ endpoints:
   - id: oceanio.companies.data_fields
     domain: companies
     capability: companies.search.fields
-    platform: companies
     scope: any_account
     method: GET
     path: /v2/data-fields
@@ -520,7 +505,6 @@ endpoints:
   - id: oceanio.companies.autocomplete
     domain: companies
     capability: companies.search.autocomplete
-    platform: companies
     scope: any_account
     platform_blocked: Shared-key launch is limited to the four synchronous search and person-enrichment tools; connect your own Ocean.io key for this route.
     method: POST
@@ -547,7 +531,6 @@ endpoints:
   - id: oceanio.companies.autocomplete.keywords
     domain: companies
     capability: companies.search.autocomplete
-    platform: companies
     scope: any_account
     platform_blocked: Shared-key launch is limited to the four synchronous search and person-enrichment tools; connect your own Ocean.io key for this route.
     method: POST
@@ -572,7 +555,6 @@ endpoints:
   - id: oceanio.people.autocomplete.job_titles
     domain: people
     capability: people.search.autocomplete
-    platform: people
     scope: any_account
     platform_blocked: Shared-key launch is limited to the four synchronous search and person-enrichment tools; connect your own Ocean.io key for this route.
     method: POST
@@ -597,7 +579,6 @@ endpoints:
   - id: oceanio.people.autocomplete.locations
     domain: people
     capability: people.search.autocomplete
-    platform: people
     scope: any_account
     platform_blocked: Shared-key launch is limited to the four synchronous search and person-enrichment tools; connect your own Ocean.io key for this route.
     method: POST
@@ -623,7 +604,6 @@ endpoints:
   - id: oceanio.people.autocomplete.skills
     domain: people
     capability: people.search.autocomplete
-    platform: people
     scope: any_account
     platform_blocked: Shared-key launch is limited to the four synchronous search and person-enrichment tools; connect your own Ocean.io key for this route.
     method: POST
@@ -650,7 +630,6 @@ endpoints:
     kind: utility
     domain: account
     capability: account.usage
-    platform: account
     scope: own_account
     method: GET
     path: /v2/credits/balance

@@ -1,6 +1,6 @@
 """`/table/<tool id>`: one ordinary call, its answer read in full and returned as rows and columns.
 
-The call itself runs on the call road unchanged (`routers.call.run_call_surface`): the same gates,
+The call itself runs on the call road unchanged (`application.call.run.run_call`): the same gates,
 the same key injection, the same hold and settle, the same audit row, the same `Idempotency-Key`.
 By the time `table_answer` runs, the call is finished and its money is final (the cost is already on
 the answer as `X-Treg-Cost-Micro`), so nothing here can charge, refund or hold anything. A table is

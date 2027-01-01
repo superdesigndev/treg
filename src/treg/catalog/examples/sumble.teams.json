@@ -1,7 +1,6 @@
 {
   "id": "example-request-id",
   "credits_used": 6,
-  "credits_remaining": 9000,
   "teams": [
     {
       "team_id": 4077202,

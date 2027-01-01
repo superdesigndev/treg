@@ -17,20 +17,18 @@ source:
 # examples/); person-enrich-preview returned http 402 (this account's Preview allotment is
 # exhausted) and is marked `unverified` rather than a broken-route guess. The remaining 8 entries
 # (subscription CRUD, person/retrieve by id and bulk, person/subjectrequest) have no safe or
-# possible test request — see their individual `untestable`/scope_gap notes.
+# possible test request — see their individual `untestable` notes.
 #
 # Not carried forward: skill_title/enrich — PDL's own docs state "The Skill Enrichment API is now
 # fully removed... removed in our April 2025 (v30.0) Release and is no longer available." Not in
 # the current OpenAPI spec either.
 
 endpoints:
-  - id: pdl.x.person-enrich-preview
+  - id: pdl.person-enrich-preview
     status: retired
     status_note: "Hidden from treg's PDL catalog; definition retained for later review."
     added: '2026-07-28'
     domain: contacts
-    tier: extended
-    platform: people
     method: GET
     path: /person/enrich/preview
     name: "Preview a person enrichment by email, name or phone"
@@ -52,7 +50,7 @@ endpoints:
         phone: {type: string, required: false}
         email: {type: string, required: false, example: "sean@peopledatalabs.com"}
         email_hash: {type: string, required: false, note: "SHA-256 email hash"}
-        profile: {type: string, required: false, note: "a social profile the person has used", example: "linkedin.com/in/seanthorne"}
+        profile: {type: string, required: false, linkedin: true, note: "a social profile the person has used", example: "linkedin.com/in/seanthorne"}
         lid: {type: string, required: false, note: "LinkedIn numerical ID"}
         birth_date: {type: string, required: false, note: "year, or full birth date"}
         min_likelihood: {type: integer, required: false}
@@ -61,17 +59,25 @@ endpoints:
         include_if_matched: {type: boolean, required: false, note: "adds a top-level 'matched' field listing which query fields matched"}
     test_request:
       queryParams: {email: "sean@peopledatalabs.com"}
-    cost: {type: per_success, value: null, currency: credit, per: 1, unit: call, source: docs, checked: '2026-07-28', confidence: unknown, note: 'PDL bills a preview at a reduced credit rate vs a full enrich; exact rate is plan-negotiated, not published'}
+    price:
+      value: null
+      currency: credit
+      per: 1
+      unit: call
+      note: PDL bills a preview at a reduced credit rate vs a full enrich; exact rate is plan-negotiated, not published
+    provenance:
+      source: docs
+      source_url: https://www.peopledatalabs.com/pricing
+      checked: '2026-07-28'
+      confidence: unknown
     docs_url: https://docs.peopledatalabs.com/docs/reference-person-enrich-preview-api
     unverified: "http 402 — payment_required: \"You have hit your account maximum for person_enrich_preview (all matches used)\". This account's Preview allotment is exhausted; the route itself was reached and answered, not a broken endpoint."
     capability: people.enrich
 
-  - id: pdl.x.person-identify
+  - id: pdl.person-identify
     status: retired
     status_note: "Hidden from treg's PDL catalog; definition retained for later review."
     domain: contacts
-    tier: extended
-    platform: people
     method: GET
     path: /person/identify
     name: "Recover all profiles for one identity by email or name"
@@ -93,7 +99,7 @@ endpoints:
         phone: {type: string, required: false}
         email: {type: string, required: false, example: "sean@peopledatalabs.com"}
         email_hash: {type: string, required: false}
-        profile: {type: string, required: false, example: "linkedin.com/in/seanthorne"}
+        profile: {type: string, required: false, linkedin: true, example: "linkedin.com/in/seanthorne"}
         lid: {type: string, required: false}
         birth_date: {type: string, required: false}
         min_likelihood: {type: integer, required: false}
@@ -103,20 +109,34 @@ endpoints:
         include_if_matched: {type: boolean, required: false}
     test_request:
       queryParams: {email: "sean@peopledatalabs.com"}
-    cost: {type: per_success, value: 1, currency: credit, per: 1, unit: call, source: docs, source_url: 'https://www.peopledatalabs.com/pricing', checked: '2026-07-28', confidence: documented, note: flat 1 credit per call regardless of profiles returned; PDL does not publish a flat $/credit}
+    price:
+      value: '1'
+      currency: credit
+      per: 1
+      unit: call
+      note: flat 1 credit per call regardless of profiles returned; PDL does not publish a flat $/credit
+    provenance:
+      source: docs
+      source_url: https://www.peopledatalabs.com/pricing
+      checked: '2026-07-28'
+      confidence: documented
+    bill: {error: charged}
+    error:
+      when:
+        - {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}
+        - {path: response.matches, op: absent}
+    miss: {when: [{path: response.matches, op: present}, {path: response.matches, op: empty}]}
     docs_url: https://docs.peopledatalabs.com/docs/reference-identify-api
     verified: 2026-07-28
     added: '2026-07-28'
-    example_response: examples/pdl.x.person-identify.json
+    example_response: examples/pdl.person-identify.json
     capability: people.identity.resolve
 
-  - id: pdl.x.person-retrieve-by-id
+  - id: pdl.person-retrieve-by-id
     status: retired
     status_note: "Hidden from treg's PDL catalog; definition retained for later review."
     added: '2026-07-28'
     domain: contacts
-    tier: extended
-    platform: people
     method: GET
     path: /person/retrieve/{person_id}
     name: "A person record by PDL id"
@@ -129,17 +149,20 @@ endpoints:
         filter_updated: {type: string, required: false, note: "comma-delimited key(s); skip returning if not updated since the most recent request"}
         request_version: {type: string, required: false, note: "bypass last_requested_version for filter_updated"}
     untestable: "requires a real PDL person_id from a prior enrich/search result; no public well-known id is documented"
-    cost: {type: per_success, value: 1, currency: credit, per: 1, unit: call, source: docs, source_url: 'https://www.peopledatalabs.com/pricing', checked: '2026-07-28', confidence: documented, note: billed like enrich — 1 credit on a hit}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: billed like enrich — 1 credit on a hit}
+    provenance:
+      source: docs
+      source_url: https://www.peopledatalabs.com/pricing
+      checked: '2026-07-28'
+      confidence: documented
     docs_url: https://docs.peopledatalabs.com/docs/reference-person-retrieve-api
     capability: people.enrich
 
-  - id: pdl.x.person-retrieve-bulk
+  - id: pdl.person-retrieve-bulk
     status: retired
     status_note: "Hidden from treg's PDL catalog; definition retained for later review."
     added: '2026-07-28'
     domain: contacts
-    tier: extended
-    platform: people
     method: POST
     path: /person/retrieve/bulk
     name: "Up to 100 person records by PDL id in one call"
@@ -153,17 +176,20 @@ endpoints:
         requests: {type: array, items: {type: object}, required: true, note: "list of {person_id, metadata?} objects, up to 100"}
       bodyType: json
     untestable: "requires real PDL person_ids from a prior enrich/search result; no public well-known ids are documented"
-    cost: {type: per_success, value: 1, currency: credit, per: 1, unit: call, source: docs, source_url: 'https://www.peopledatalabs.com/pricing', checked: '2026-07-28', confidence: documented, note: 1 credit per record returned}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: 1 credit per record returned}
+    provenance:
+      source: docs
+      source_url: https://www.peopledatalabs.com/pricing
+      checked: '2026-07-28'
+      confidence: documented
     docs_url: https://docs.peopledatalabs.com/docs/reference-person-retrieve-api
     capability: people.enrich
 
-  - id: pdl.x.person-search-post
+  - id: pdl.person-search-post
     status: retired
     status_note: "Hidden from treg's PDL catalog; definition retained for later review."
     domain: contacts
-    tier: extended
     capability: people.search
-    platform: people
     method: POST
     path: /person/search
     name: "Search people (POST, size up to 1000)"
@@ -181,19 +207,30 @@ endpoints:
       note: "core file (pdl.yaml) already curates the GET variant; this is the same route, POST method, for the size>100 case"
     test_request:
       body: {sql: "SELECT * FROM person WHERE location_country='united states'", size: 1}
-    cost: {type: per_result, value: 1, currency: credit, per: 1, unit: record, source: docs, source_url: 'https://www.peopledatalabs.com/pricing', checked: '2026-07-28', confidence: documented, note: 1 credit PER RECORD in the data array; a size=1000 call costs 1000 credits}
+    price:
+      value: '1'
+      currency: credit
+      per: 1
+      unit: record
+      note: 1 credit PER RECORD in the data array; a size=1000 call costs 1000 credits
+    provenance:
+      source: docs
+      source_url: https://www.peopledatalabs.com/pricing
+      checked: '2026-07-28'
+      confidence: documented
+    reserve: {rows: {param: body.size, default: {value: 1, source: docs}, max: 1000}}
+    settle: {count: {path: response.data}}
+    bill: {miss: charged, error: charged}
     docs_url: https://docs.peopledatalabs.com/docs/reference-person-search-api
     verified: 2026-07-28
     added: '2026-07-28'
-    example_response: examples/pdl.x.person-search-post.json
+    example_response: examples/pdl.person-search-post.json
 
-  - id: pdl.x.company-search-post
+  - id: pdl.company-search-post
     status: retired
     status_note: "Hidden from treg's PDL catalog; definition retained for later review."
     domain: companies
-    tier: extended
     capability: companies.search
-    platform: companies
     method: POST
     path: /company/search
     name: "Search companies (POST)"
@@ -210,18 +247,24 @@ endpoints:
       note: "core file (pdl.yaml) already curates the GET variant; this is the same route, POST method"
     test_request:
       body: {sql: "SELECT * FROM company WHERE name='people data labs'", size: 1}
-    cost: {type: per_result, value: 1, currency: credit, per: 1, unit: record, source: docs, source_url: 'https://www.peopledatalabs.com/pricing', checked: '2026-07-28', confidence: documented, note: 1 credit PER RECORD returned}
+    price: {value: '1', currency: credit, per: 1, unit: record, note: 1 credit PER RECORD returned}
+    provenance:
+      source: docs
+      source_url: https://www.peopledatalabs.com/pricing
+      checked: '2026-07-28'
+      confidence: documented
+    reserve: {rows: {param: body.size, default: {value: 1, source: docs}, max: 100}}
+    settle: {count: {path: response.data}}
+    bill: {miss: charged, error: charged}
     docs_url: https://docs.peopledatalabs.com/docs/reference-company-search-api
     verified: 2026-07-28
     added: '2026-07-28'
-    example_response: examples/pdl.x.company-search-post.json
+    example_response: examples/pdl.company-search-post.json
 
-  - id: pdl.x.job-title-enrich
+  - id: pdl.job-title-enrich
     status: retired
     status_note: "Hidden from treg's PDL catalog; definition retained for later review."
     kind: utility
-    tier: extended
-    platform: people
     method: GET
     path: /job_title/enrich
     name: "Enrich a raw job title"
@@ -232,17 +275,26 @@ endpoints:
         pretty: {type: boolean, required: false}
     test_request:
       queryParams: {job_title: "software engineer"}
-    cost: {type: per_success, value: 1, currency: credit, per: 1, unit: call, source: docs, source_url: 'https://www.peopledatalabs.com/pricing', checked: '2026-07-28', confidence: documented, note: billed like other enrich routes — 1 credit per matched title; NOT free despite looking like a lookup utility}
+    price:
+      value: '1'
+      currency: credit
+      per: 1
+      unit: call
+      note: billed like other enrich routes — 1 credit per matched title; NOT free despite looking like a lookup utility
+    provenance:
+      source: docs
+      source_url: https://www.peopledatalabs.com/pricing
+      checked: '2026-07-28'
+      confidence: documented
     docs_url: https://docs.peopledatalabs.com/docs/reference-job-title-enrichment-api
     verified: 2026-07-28
     added: '2026-07-28'
-    example_response: examples/pdl.x.job-title-enrich.json
+    example_response: examples/pdl.job-title-enrich.json
     capability: people.title.enrich
 
-  - id: pdl.x.ip-enrich
+  - id: pdl.ip-enrich
     status: retired
     status_note: "Hidden from treg's PDL catalog; definition retained for later review."
-    tier: extended
     platform: web
     method: GET
     path: /ip/enrich
@@ -260,17 +312,26 @@ endpoints:
         titlecase: {type: boolean, required: false}
     test_request:
       queryParams: {ip: "72.212.42.169", return_ip_location: true}
-    cost: {type: per_success, value: 1, currency: credit, per: 1, unit: call, source: docs, source_url: 'https://www.peopledatalabs.com/pricing', checked: '2026-07-28', confidence: documented, note: charged per match on HTTP 200; a 404 is free — 1 credit per successful lookup}
+    price:
+      value: '1'
+      currency: credit
+      per: 1
+      unit: call
+      note: charged per match on HTTP 200; a 404 is free — 1 credit per successful lookup
+    provenance:
+      source: docs
+      source_url: https://www.peopledatalabs.com/pricing
+      checked: '2026-07-28'
+      confidence: documented
     docs_url: https://docs.peopledatalabs.com/docs/reference-ip-enrichment-api
     verified: 2026-07-28
     added: '2026-07-28'
-    example_response: examples/pdl.x.ip-enrich.json
+    example_response: examples/pdl.ip-enrich.json
 
-  - id: pdl.x.company-clean
+  - id: pdl.company-clean
     status: retired
     status_note: "Hidden from treg's PDL catalog; definition retained for later review."
     kind: utility
-    tier: extended
     platform: companies
     method: GET
     path: /company/clean
@@ -285,17 +346,17 @@ endpoints:
       note: "at least one of name | website | profile required"
     test_request:
       queryParams: {website: "peopledatalabs.com"}
-    cost: {type: free, value: 0, currency: USD, unit: call, note: 'free — 10 requests/minute, 10,000/month'}
+    price: {value: '0', currency: USD, unit: call, note: 'free — 10 requests/minute, 10,000/month'}
     docs_url: https://docs.peopledatalabs.com/docs/cleaner-apis-reference
     verified: 2026-07-28
     added: '2026-07-28'
-    example_response: examples/pdl.x.company-clean.json
+    example_response: examples/pdl.company-clean.json
 
-  - id: pdl.x.location-clean
+  - id: pdl.location-clean
+    people_data: false
     status: retired
     status_note: "Hidden from treg's PDL catalog; definition retained for later review."
     kind: utility
-    tier: extended
     platform: people
     method: GET
     path: /location/clean
@@ -307,18 +368,16 @@ endpoints:
         pretty: {type: boolean, required: false}
     test_request:
       queryParams: {location: "san francisco"}
-    cost: {type: free, value: 0, currency: USD, unit: call, note: 'free — 10 requests/minute, 10,000/month'}
+    price: {value: '0', currency: USD, unit: call, note: 'free — 10 requests/minute, 10,000/month'}
     docs_url: https://docs.peopledatalabs.com/docs/cleaner-apis-reference
     verified: 2026-07-28
     added: '2026-07-28'
-    example_response: examples/pdl.x.location-clean.json
+    example_response: examples/pdl.location-clean.json
 
-  - id: pdl.x.school-clean
+  - id: pdl.school-clean
     status: retired
     status_note: "Hidden from treg's PDL catalog; definition retained for later review."
     kind: utility
-    tier: extended
-    platform: people
     method: GET
     path: /school/clean
     name: "Clean and standardize a school identifier"
@@ -332,25 +391,24 @@ endpoints:
       note: "at least one of name | website | profile required"
     test_request:
       queryParams: {name: "stanford university"}
-    cost: {type: free, value: 0, currency: USD, unit: call, note: 'free — 10 requests/minute, 10,000/month'}
+    price: {value: '0', currency: USD, unit: call, note: 'free — 10 requests/minute, 10,000/month'}
     docs_url: https://docs.peopledatalabs.com/docs/cleaner-apis-reference
     verified: 2026-07-28
     added: '2026-07-28'
-    example_response: examples/pdl.x.school-clean.json
+    example_response: examples/pdl.school-clean.json
     capability: people.school.clean
 
-  - id: pdl.x.subscription-list
+  - id: pdl.subscription-list
     status: retired
     status_note: "Hidden from treg's PDL catalog; definition retained for later review."
     added: '2026-07-28'
     kind: account
-    tier: extended
+    bill: {miss: free}
     platform: account
     method: GET
     path: /subscription
     name: "List active subscriptions"
     summary: "List subscriptions on the account"
-    scope_gap: "requires an account already holding subscriptions; nothing to list on a fresh key"
     unverified: "http 404 — {\"status\": 404, \"error\": {\"type\": [\"not_found\"], \"message\": \"This
       endpoint is currently turned off via 'subscription' and is not available.\"}}. Probed live
       2026-07-31 and free (a 404 spends no credits). This is a FEATURE FLAG on the account, not an
@@ -359,12 +417,12 @@ endpoints:
       the same way. It clears with a plan that enables subscriptions, not with a fix."
     docs_url: https://docs.peopledatalabs.com/docs/reference-subscriptions-api
 
-  - id: pdl.x.subscription-create
+  - id: pdl.subscription-create
     status: retired
     status_note: "Hidden from treg's PDL catalog; definition retained for later review."
     added: '2026-07-28'
     kind: account
-    tier: extended
+    bill: {miss: free}
     platform: account
     method: POST
     path: /subscription
@@ -373,12 +431,12 @@ endpoints:
     untestable: "creating a subscription has ongoing billing/webhook side effects; not a safe smoke test"
     docs_url: https://docs.peopledatalabs.com/docs/reference-subscriptions-api
 
-  - id: pdl.x.subscription-get
+  - id: pdl.subscription-get
     status: retired
     status_note: "Hidden from treg's PDL catalog; definition retained for later review."
     added: '2026-07-28'
     kind: account
-    tier: extended
+    bill: {miss: free}
     platform: account
     method: GET
     path: /subscription/{subscription_id}
@@ -390,12 +448,12 @@ endpoints:
     untestable: "requires a real subscription_id from a prior /subscription create call"
     docs_url: https://docs.peopledatalabs.com/docs/reference-subscriptions-api
 
-  - id: pdl.x.subscription-update
+  - id: pdl.subscription-update
     status: retired
     status_note: "Hidden from treg's PDL catalog; definition retained for later review."
     added: '2026-07-28'
     kind: account
-    tier: extended
+    bill: {miss: free}
     platform: account
     method: PUT
     path: /subscription/{subscription_id}
@@ -407,12 +465,12 @@ endpoints:
     untestable: "requires a real subscription_id; mutates account state"
     docs_url: https://docs.peopledatalabs.com/docs/reference-subscriptions-api
 
-  - id: pdl.x.subscription-delete
+  - id: pdl.subscription-delete
     status: retired
     status_note: "Hidden from treg's PDL catalog; definition retained for later review."
     added: '2026-07-28'
     kind: account
-    tier: extended
+    bill: {miss: free}
     platform: account
     method: DELETE
     path: /subscription/{subscription_id}
@@ -424,12 +482,13 @@ endpoints:
     untestable: "requires a real subscription_id; destructive, would delete a live subscription"
     docs_url: https://docs.peopledatalabs.com/docs/reference-subscriptions-api
 
-  - id: pdl.x.person-subjectrequest
+  - id: pdl.person-subjectrequest
+    people_data: false
     status: retired
     status_note: "Hidden from treg's PDL catalog; definition retained for later review."
     added: '2026-07-28'
     kind: utility
-    tier: extended
+    bill: {miss: free}
     platform: people
     method: GET
     path: /person/subjectrequest

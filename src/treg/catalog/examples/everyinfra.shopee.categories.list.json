@@ -1,0 +1,13 @@
+{
+  "platform": "shopee",
+  "action": "categories",
+  "count": 388,
+  "results": [
+    {
+      "id": "123456",
+      "name": "Example name",
+      "level": 1,
+      "platform": "shopee"
+    }
+  ]
+}

@@ -14,7 +14,7 @@ from treg.models import CallRecord
 
 from test_routing import _balance, _relay_by_provider
 
-SCRAPE = "branddev.web.scrape"
+SCRAPE = "contextdev.web.scrape"
 
 
 @pytest.fixture
@@ -46,8 +46,9 @@ async def test_a_call_stores_what_its_v2_row_judged(clients: AsyncClient, brandd
         (500, {"message": "upstream exploded"}),
     ]}, []))
     for page in ("a", "b", "c", "d"):
-        r = await clients.post(f"/call/{SCRAPE}", json={"url": f"https://x.test/{page}",
-                                                        "formats": {"markdown": True}})
+        tool = SCRAPE if page in ("a", "c") else "branddev.web.scrape"
+        r = await clients.post(f"/call/{tool}", json={"url": f"https://x.test/{page}",
+                                                      "formats": {"markdown": True}})
         assert r.status_code in (200, 500), r.text
     await audit.drain()
     async with session_maker() as db:
@@ -91,7 +92,8 @@ async def test_a_wall_page_context_dev_billed_is_charged_when_the_route_answers(
         "firecrawl": [(200, {"success": True, "data": {"markdown": page, "metadata": {"statusCode": 200}}})],
     }, seen))
     before = await _balance(clients)
-    r = await clients.post("/call/treg.web.extract", json={"url": "https://x.test/walled"})
+    r = await clients.post("/call/treg.web.extract", json={"url": "https://x.test/walled"},
+                         headers={"X-Treg-Route-Prefer": "branddev"})
     assert r.status_code == 200, r.text
     assert [s[0] for s in seen] == ["context.dev", "firecrawl"]
     tried = {t["endpoint_id"]: t for t in r.json()["_treg"]["tried"]}

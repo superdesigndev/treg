@@ -7,6 +7,7 @@
 # `treg update`, so it must work that way too.
 #
 #   --token <t>    sign in non-interactively (also TREG_TOKEN) and register the MCP server
+#   --code <c>     sign in with a one-time setup code and register the MCP server
 #   --skills <s>   passed to `treg skill bootstrap`
 #   --channel <c>  stable or beta (default {CHANNEL})
 #   --ref <code>   an affiliate partner's code for the team created next (also TREG_REF)
@@ -16,12 +17,15 @@ BASE="{BASE}"
 AD_LINK="{AD_LINK}"
 CHANNEL="${TREG_CHANNEL:-{CHANNEL}}"
 TOKEN="${TREG_TOKEN:-}"
+CODE=""
 SKILLS=""
 REF="${TREG_REF:-}"
 while [ $# -gt 0 ]; do
   case "$1" in
     --token) TOKEN="${2:-}"; shift 2 ;;
     --token=*) TOKEN="${1#*=}"; shift ;;
+    --code) CODE="${2:-}"; [ $# -gt 1 ] && shift; shift ;;
+    --code=*) CODE="${1#*=}"; shift ;;
     --skills) SKILLS="${2:-}"; shift 2 ;;
     --skills=*) SKILLS="${1#*=}"; shift ;;
     --channel) CHANNEL="${2:-}"; shift 2 ;;
@@ -38,12 +42,11 @@ fail() { printf 'treg install: %s\n' "$*" >&2; report failed "$REASON"; exit 1; 
 # How a path reads to a person: ~/... under the home directory.
 shown() { case "$1" in "$HOME"/*) printf '~/%s' "${1#"$HOME"/}" ;; *) printf '%s' "$1" ;; esac; }
 
-# Anonymous install telemetry under the CLI's rules (docs/context/interface/cli.md), sent to this
-# registry, which forwards it without the address: TREG_TELEMETRY=0|false|off or DO_NOT_TRACK=1
-# turn it off, and a failed send never changes the install.
-TELEMETRY=1
-case "$(printf '%s' "${TREG_TELEMETRY:-}" | tr '[:upper:]' '[:lower:]')" in 0|false|off) TELEMETRY="" ;; esac
-[ "${DO_NOT_TRACK:-}" = "1" ] && TELEMETRY=""
+# Install telemetry under the CLI's rules (docs/context/interface/cli.md), sent to this registry, which
+# forwards it without the address: only when the user already agreed (TREG_TELEMETRY=1|true|on, or
+# `treg config --telemetry on` before a reinstall). TREG_TELEMETRY=0|false|off or DO_NOT_TRACK=1 win,
+# and a failed send never changes the install.
+TELEMETRY=""
 clean() { printf '%s' "$1" | tr -cd 'A-Za-z0-9._+-' | cut -c1-40; }
 new_uuid() {
   if [ -r /proc/sys/kernel/random/uuid ]; then
@@ -63,6 +66,9 @@ config_dir() {
     *) dirname "$TREG_CONFIG" ;;
   esac
 }
+case "$(printf '%s' "${TREG_TELEMETRY:-}" | tr '[:upper:]' '[:lower:]')" in 1|true|on) TELEMETRY=1 ;; 0|false|off) ;;
+  *) grep -qE '"telemetry": *true' "$(config_dir)/$(basename "${TREG_CONFIG:-config.json}")" 2>/dev/null && TELEMETRY=1 ;; esac
+[ "${DO_NOT_TRACK:-}" = "1" ] && TELEMETRY=""
 install_id() {
   dir=$(config_dir)
   file="$dir/analytics-id"
@@ -119,6 +125,19 @@ EXE=treg
 DIR="${TREG_INSTALL_DIR:-$HOME/.local/bin}"
 BIN="$DIR/$EXE"
 
+SIGNED_IN=""
+sign_in() {  # sign_in <treg>: a failure leaves the install as it is
+  if [ -n "$CODE" ]; then
+    "$1" login --code "$CODE" || return 0
+  elif [ -n "$TOKEN" ]; then
+    TREG_TOKEN="" "$1" login --token "$TOKEN" || return 0
+  else
+    return 0
+  fi
+  SIGNED_IN=1
+  "$1" mcp install || true
+}
+
 # A Homebrew install on PATH is upgraded by Homebrew: installing a second copy would leave PATH
 # order to decide which one runs.
 current=$(command -v treg 2>/dev/null || true)
@@ -126,6 +145,14 @@ case "$current" in
   */Cellar/*|/opt/homebrew/*|/home/linuxbrew/*|*/.linuxbrew/*)
     if [ "$CHANNEL" = stable ]; then
       say "treg is installed with Homebrew ($current). Upgrade it with: brew upgrade treg"
+      if [ -n "$CODE" ]; then
+        if "$current" login --help 2>/dev/null | grep -q -e '--code'; then
+          "$current" config --base-url "$BASE" >/dev/null && sign_in "$current"
+          [ -n "$SIGNED_IN" ] || "$current" whoami >/dev/null 2>&1 || say "Next: treg login"
+        else
+          say "This version cannot use a setup code, so the code was not used. Upgrade, then run this command again."
+        fi
+      fi
       report installed
       exit 0
     fi ;;
@@ -164,15 +191,16 @@ kind() {
 }
 # fetch <archive url> [checksums url]: the archive in $TMP, matching the sum the registry named or,
 # without one, the release's SHA256SUMS. A transfer that stalls is given up so the mirror gets its
-# turn. On failure REASON says which step and DETAIL why: curl's exit code, or what the
-# mismatching file holds.
+# turn. curl writes to a relative path: a Windows curl.exe under Git Bash cannot open /tmp/... when
+# MSYS_NO_PATHCONV is set. On failure REASON says which step and DETAIL why: curl's exit code, or
+# what the mismatching file holds.
 fetch() {
   rm -f "$TMP/$ARCHIVE" "$TMP/SHA256SUMS"
-  curl -fsSL --connect-timeout 15 --speed-limit 10240 --speed-time 30 -o "$TMP/$ARCHIVE" "$1" || {
+  (cd "$TMP" && curl -fsSL --connect-timeout 15 --speed-limit 10240 --speed-time 30 -o "$ARCHIVE" "$1") || {
     rc=$?; REASON=download; DETAIL="curl_$rc"; return 1; }
   want=$SHA256
   if [ -z "$want" ]; then
-    curl -fsSL --connect-timeout 15 --max-time 60 -o "$TMP/SHA256SUMS" "$2" || {
+    (cd "$TMP" && curl -fsSL --connect-timeout 15 --max-time 60 -o SHA256SUMS "$2") || {
       rc=$?; REASON=download; DETAIL="curl_$rc"; return 1; }
     want=$(awk -v f="$ARCHIVE" '$2 == f || $2 == "*"f {print $1}' "$TMP/SHA256SUMS")
     [ -n "$want" ] || { REASON=checksum; DETAIL=sums_missing; return 1; }
@@ -208,21 +236,34 @@ else
 fi
 
 mkdir -p "$TMP/x"
+# Not every Git Bash has unzip, and its own tar reads no zip; Windows' tar.exe does. -o: as root,
+# tar would give the file the build machine's owner, which some sandboxes refuse.
 case "$ARCHIVE" in
-  *.zip) (cd "$TMP/x" && { unzip -q "../$ARCHIVE" 2>/dev/null || tar -xf "../$ARCHIVE"; }) ;;
-  *) tar -xzf "$TMP/$ARCHIVE" -C "$TMP/x" ;;
+  *.zip) (cd "$TMP/x" && { unzip -q "../$ARCHIVE" 2>/dev/null ||
+    "${SYSTEMROOT:-C:/Windows}/System32/tar.exe" -xf "../$ARCHIVE"; }) ;;
+  *) tar -xozf "$TMP/$ARCHIVE" -C "$TMP/x" ;;
 esac || { REASON=archive; fail "cannot unpack $ARCHIVE"; }
 [ -f "$TMP/x/$EXE" ] || { REASON=archive; fail "the archive holds no $EXE"; }
 mkdir -p "$DIR" || { REASON=install_dir; fail "cannot create $DIR"; }
 # Same-directory copy, then rename: an interrupted install never leaves a half-written treg, and
 # a running treg keeps its old file.
-cp "$TMP/x/$EXE" "$DIR/.$EXE.new" && chmod 755 "$DIR/.$EXE.new" && mv -f "$DIR/.$EXE.new" "$BIN" || {
-  REASON=install_command; fail "cannot write $BIN"; }
+cannot_write() { rm -f "$DIR/.$EXE.new"; REASON=install_command; fail "cannot write $BIN"; }
+cp "$TMP/x/$EXE" "$DIR/.$EXE.new" && chmod 755 "$DIR/.$EXE.new" || cannot_write
+RUN=$BIN
+if ! mv -f "$DIR/.$EXE.new" "$BIN" 2>/dev/null; then
+  [ "$OS" = windows ] && [ -e "$BIN" ] || cannot_write
+  # Windows can neither replace nor rename a running treg.exe, such as the Python CLI's during
+  # its `treg update`: setup runs the staged copy, and a detached waiter started at the end moves
+  # it in once the old one exits.
+  RUN="$DIR/.$EXE.new"
+  DETAIL=${DETAIL:-deferred}
+fi
 
-if [ "$(command -v treg 2>/dev/null || true)" = "$BIN" ]; then
+if [ "$RUN" != "$BIN" ] || [ "$(command -v treg 2>/dev/null || true)" = "$BIN" ]; then
   ON_PATH=true
 fi
-"$BIN" config --base-url "$BASE" --channel "$CHANNEL" >/dev/null || {
+export TREG_NO_AUTO_UPDATE=1
+"$RUN" config --base-url "$BASE" --channel "$CHANNEL" >/dev/null || {
   REASON=run; fail "the installed $(shown "$BIN") does not run"; }
 if [ -n "$AD_LINK" ]; then
   dir=$(config_dir)
@@ -234,19 +275,21 @@ if printf '%s' "$REF" | grep -qE '^[a-z0-9][a-z0-9-]{2,31}$'; then
   mkdir -p "$dir" && printf '%s\n' "$REF" > "$dir/ref" || true
 fi
 if [ -n "$SKILLS" ]; then
-  "$BIN" skill bootstrap --skills "$SKILLS" || say "(skill bootstrap failed; run: treg skill bootstrap)"
+  "$RUN" skill bootstrap --skills "$SKILLS" || true
 else
-  "$BIN" skill bootstrap || say "(skill bootstrap failed; run: treg skill bootstrap)"
+  "$RUN" skill bootstrap || true
 fi
-if [ -n "$TOKEN" ]; then
-  TREG_TOKEN="" "$BIN" login --token "$TOKEN" && "$BIN" mcp install || true
-fi
+sign_in "$RUN"
 report installed
 
 say ""
-say "Installed treg $VERSION to $(shown "$BIN")"
+if [ "$RUN" = "$BIN" ]; then
+  say "Installed treg $VERSION to $(shown "$BIN")"
+else
+  say "Installed treg $VERSION; it replaces $(shown "$BIN") as soon as the running treg exits"
+fi
 if [ "$ON_PATH" = true ]; then
-  [ -n "$TOKEN" ] || say "Next: treg login"
+  [ -n "$SIGNED_IN" ] || "$RUN" whoami >/dev/null 2>&1 || say "Next: treg login"
 else
   case "${SHELL:-}" in
     */zsh) rc="$HOME/.zshrc" ;;
@@ -270,5 +313,10 @@ else
   else
     say "  echo 'export PATH=\"$entry:\$PATH\"' >> $(shown "$rc") && . $(shown "$rc")"
   fi
-  say "Then: treg login"
+  [ -n "$SIGNED_IN" ] || say "Then: treg login"
+fi
+if [ "$RUN" != "$BIN" ]; then
+  # shellcheck disable=SC2016 # expanded by the waiter's own sh
+  nohup sh -c 'i=0; while [ "$i" -lt 600 ]; do mv -f "$1" "$2" 2>/dev/null && exit 0; i=$((i+1)); sleep 1; done; rm -f "$1"' \
+    treg-swap "$RUN" "$BIN" >/dev/null 2>&1 &
 fi

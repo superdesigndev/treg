@@ -1,0 +1,183 @@
+{
+  "userName": "OpenAI",
+  "userId": "4398626122",
+  "tweet_count": 19,
+  "has_more": true,
+  "next_cursor": "DAAHCgABHZHCvhZ__-8LAAIAAAATMjEyNTMzNDM5MjgxNDA1MTcyNAgAAwAAAAIAAA",
+  "tweets": [
+    {
+      "type": "tweet",
+      "id": "2130429982266843333",
+      "url": "https://x.com/OpenAI/status/2130429982266843333",
+      "twitterUrl": "https://twitter.com/OpenAI/status/2130429982266843333",
+      "text": "Microsoft just patched a serious vulnerability in .NET Framework on Windows that @SLCyberSec discovered using Codex and our Daybreak models, with OpenAI coordinating the response.\n\nSearchlight brought the finding to us to help determine how far it reached. One of the hardest parts of investigating a flaw in widely used software is figuring out what the same bug lets an attacker do in different products. Together, we used Codex to trace the flaw through Microsoft Exchange and SharePoint, verified… [812 chars total]",
+      "source": null,
+      "retweetCount": 269,
+      "replyCount": 409,
+      "likeCount": 2754,
+      "quoteCount": 180,
+      "viewCount": 439100,
+      "createdAt": "Tue Dec 08 22:31:03 +0000 2026",
+      "lang": "en",
+      "bookmarkCount": 436,
+      "isReply": false,
+      "inReplyToId": null,
+      "conversationId": "2130429982266843333",
+      "media": [],
+      "entities": {
+        "hashtags": [],
+        "symbols": [],
+        "timestamps": [],
+        "urls": [
+          {
+            "display_url": "openai.com/index/vulnerab…",
+            "expanded_url": "https://openai.com/index/vulnerability-response-with-ai/",
+            "indices": [
+              756,
+              812
+            ],
+            "url": "https://t.co/nGJMMvlNWM"
+          }
+        ],
+        "user_mentions": [
+          {
+            "id_str": "1265567215916593153",
+            "indices": [
+              81,
+              92
+            ],
+            "name": "Searchlight Cyber",
+            "screen_name": "SLCyberSec"
+          }
+        ],
+        "media": []
+      },
+      "card": {
+        "name": "summary_large_image",
+        "url": "https://t.co/nGJMMvlNWM",
+        "title": "Scaling a coordinated response to critical vulnerabilities",
+        "description": "Learn how OpenAI uses Codex to coordinate vulnerability response, assess risks across software products, and test defenses before patches are available.",
+        "domain": "openai.com",
+        "image": "https://pbs.twimg.com/card_img/2130398924414267392/LffWv2gy?format=jpg&name=800x419"
+      },
+      "poll": null,
+      "author": {
+        "type": "user",
+        "userName": "OpenAI",
+        "url": "https://x.com/OpenAI",
+        "id": "4398626122",
+        "name": "OpenAI",
+        "isVerified": false,
+        "isBlueVerified": true,
+        "profilePicture": "https://pbs.twimg.com/profile_images/1885410181409820672/ztsaR0JW_normal.jpg",
+        "coverPicture": "https://pbs.twimg.com/profile_banners/4398626122/1777662919",
+        "description": "OpenAI’s mission is to ensure that artificial general intelligence benefits all of humanity. We’re hiring: http://openai.com/jobs",
+        "location": "",
+        "followers": 5608302,
+        "following": 4,
+        "tweets": 2295,
+        "listed": 34426,
+        "createdAt": "Sun Dec 06 22:51:08 +0000 2015",
+        "canDm": false,
+        "website": "https://openai.com",
+        "protected": false,
+        "favouritesCount": 2649
+      },
+      "quoted_tweet": null,
+      "retweeted_tweet": null,
+      "display_text_range": [
+        0,
+        812
+      ],
+      "inReplyToUserId": null,
+      "inReplyToUsername": null
+    },
+    {
+      "type": "tweet",
+      "id": "2129265016436334731",
+      "url": "https://x.com/OpenAI/status/2129265016436334731",
+      "twitterUrl": "https://twitter.com/OpenAI/status/2129265016436334731",
+      "text": "Joint statement from OpenAI and Anthropic on recent advances in cryptography\n\nhttps://openai.com/index/joint-statement-recent-advances-cryptography/",
+      "source": null,
+      "retweetCount": 2356,
+      "replyCount": 1243,
+      "likeCount": 12925,
+      "quoteCount": 1432,
+      "viewCount": 5437485,
+      "createdAt": "Sat Dec 05 17:21:54 +0000 2026",
+      "lang": "en",
+      "bookmarkCount": 3886,
+      "isReply": false,
+      "inReplyToId": null,
+      "conversationId": "2129265016436334731",
+      "media": [],
+      "entities": {
+        "hashtags": [],
+        "symbols": [],
+        "timestamps": [],
+        "urls": [
+          {
+            "display_url": "openai.com/index/joint-st…",
+            "expanded_url": "https://openai.com/index/joint-statement-recent-advances-cryptography/",
+            "indices": [
+              78,
+              148
+            ],
+            "url": "https://t.co/yq9pJFAEkc"
+          },
+          {
+            "display_url": "openai.com/index/joint-st…",
+            "expanded_url": "https://openai.com/index/joint-statement-recent-advances-cryptography/",
+            "indices": [
+              78,
+              148
+            ],
+            "url": "https://t.co/YggM0X3ctu"
+          }
+        ],
+        "user_mentions": [],
+        "media": []
+      },
+      "card": {
+        "name": "summary_large_image",
+        "url": "https://openai.com/index/joint-statement-recent-advances-cryptography/",
+        "title": "Joint statement from OpenAI and Anthropic on recent advances in cryptography",
+        "description": "OpenAI and Anthropic report weaknesses in some cryptography used online and support faster adoption of NIST’s post-quantum standards, which are unaffected.",
+        "domain": "openai.com",
+        "image": "https://pbs.twimg.com/card_img/2129264770020941824/vx-I2da-?format=jpg&name=800x419"
+      },
+      "poll": null,
+      "author": {
+        "type": "user",
+        "userName": "OpenAI",
+        "url": "https://x.com/OpenAI",
+        "id": "4398626122",
+        "name": "OpenAI",
+        "isVerified": false,
+        "isBlueVerified": true,
+        "profilePicture": "https://pbs.twimg.com/profile_images/1885410181409820672/ztsaR0JW_normal.jpg",
+        "coverPicture": "https://pbs.twimg.com/profile_banners/4398626122/1777662919",
+        "description": "OpenAI’s mission is to ensure that artificial general intelligence benefits all of humanity. We’re hiring: http://openai.com/jobs",
+        "location": "",
+        "followers": 5608302,
+        "following": 4,
+        "tweets": 2295,
+        "listed": 34426,
+        "createdAt": "Sun Dec 06 22:51:08 +0000 2015",
+        "canDm": false,
+        "website": "https://openai.com",
+        "protected": false,
+        "favouritesCount": 2649
+      },
+      "quoted_tweet": null,
+      "retweeted_tweet": null,
+      "display_text_range": [
+        0,
+        148
+      ],
+      "inReplyToUserId": null,
+      "inReplyToUsername": null
+    },
+    "… 17 more item(s) truncated"
+  ]
+}

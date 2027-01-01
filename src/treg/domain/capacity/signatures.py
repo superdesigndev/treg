@@ -55,6 +55,9 @@ class Signature:
 _TABLE: list[Signature] = [
     Signature("enrow", 402, r"insufficient credits", "balance", tripwire=True),
     Signature("filtrat", 402, r"INSUFFICIENT_CREDITS", "balance", tripwire=True),
+    # A key whose contract is out answers 402 insufficient_credits with no credits left or
+    # is_expired; the same error with credits left means one request asked for more than remain.
+    Signature("datalegion", 402, r'"credits_(?:remaining|available)"\s*:\s*0\b|"is_expired"\s*:\s*true', "balance"),
     Signature("filtrat-finder", 402, r"INSUFFICIENT_CREDITS", "balance", tripwire=True),
     Signature("corpoapi", 402, r"free_tier_exhausted", "balance", tripwire=True),
     Signature("corpoapi", 402, r"spend_cap_reached", "balance", tripwire=True),
@@ -63,7 +66,13 @@ _TABLE: list[Signature] = [
     # MillionPhones documents its out-of-credits answer as a 402 carrying billing_url; no other
     # answer carries that field.
     Signature("millionphones", 402, r"billing_url", "balance", tripwire=True),
+    # Upcell: a key it no longer serves is a 429 {"code": 8, "message": "insufficient credits for
+    # data enrichment"}; a found number is billed afterwards, so creditBalance can read 0 while it serves.
+    Signature("upcell", 429, r"insufficient credits for data enrichment", "balance"),
     Signature("leadsforge", 402, r"insufficient_credits", "balance"),
+    # Leewou: past the account's credit limit a billable call is a 402 {"error": {"code":
+    # "insufficient_credits", ...}}, refused before any work.
+    Signature("leewou", 402, r"insufficient_credits", "balance", tripwire=True),
     # MapsData (dashboard API error codes): a scrape submitted with no Scraping Credits left is a 402
     # {"error": {"code": "lead_limit_reached", ...}}; an unpaid renewal pauses submissions with a
     # 402 org_past_due until it is paid.
@@ -88,6 +97,8 @@ _TABLE: list[Signature] = [
     Signature("jobspipe", 402, r"monthly request quota exceeded", "balance", tripwire=True),
     Signature("jobspipe", 402, r"need the \w+ package or above", "unknown"),
     Signature("jobspipe", 429, r"rate limit exceeded", "burst"),
+    # Bloomberry throttles with HTTP 420 and no error message.
+    Signature("bloomberry", 420, "", "burst"),
     # Forager: its per-key throttle is a 429 {"detail": "Request was throttled. Expected available in 1
     # second."} with Retry-After.
     Signature("forager", 429, r"request was throttled", "burst"),
@@ -150,6 +161,9 @@ _TABLE: list[Signature] = [
     # driven past its cap answers {"error": "trial_cap_reached"}. The funded-wallet body is documented as
     # "insufficient wallet balance" (openapi.json, 402) and not yet observed.
     Signature("anyapi", 402, r"trial_cap_reached|insufficient|spend cap|balance", "balance"),
+    # Unlimited Scrapers: an empty wallet is a 402 {"error": {"code": "insufficient_credits", ...}}
+    # (unlimitedscrapers.com/docs.md, Billing and responses; documented, not yet observed).
+    Signature("unlimitedscrapers", 402, r"insufficient_credits", "balance"),
     Signature("trykitt", 418, r"temporarily throttled", "burst"),
     # A fair-use block is the whole account, lifted only through a support ticket: "Our system thinks
     # your activity may be violating our fair use policy. (CASE 001) Please open a support ticket".
@@ -216,6 +230,11 @@ _TABLE: list[Signature] = [
     Signature("fishaudio", 429, r"concurrency limit", "burst"),
     # Icypeas: its per-minute limit is a 429 "exceeded the max number of requests per minute", no Retry-After.
     Signature("icypeas", 429, r"max number of requests per minute", "burst"),
+    # AgentLine: an empty wallet is a 402 {"detail": {"error": "insufficient_balance", ...}}, a UK
+    # number it cannot pay for a 402 uk_wallet_insufficient. Every team sub-account spends the main
+    # account's wallet, so either one is the whole account.
+    Signature("agentline", 402, r"insufficient_balance", "balance", tripwire=True),
+    Signature("agentline", 402, r"uk_wallet_insufficient", "balance", tripwire=True),
     Signature("*", 402, r"", "balance"),
 ]
 
@@ -239,6 +258,7 @@ class Signal:
     resets_at: datetime | None   # when the account serves again, if the provider told us
     retry_after_s: int | None    # for burst: how long the provider asked us to wait
     detail: str = ""
+    signature: bool = False      # a row of the table matched, not a generic fallback
 
 
 def _header(headers, name: str) -> str | None:
@@ -339,7 +359,8 @@ def classify(provider: str, status: int, headers=None, body: bytes | str = b"",
         if sig.body_regex and not re.search(sig.body_regex, text, re.IGNORECASE):
             continue
         return Signal(sig.kind, _quota_reset(sig, headers, now),
-                      _retry_after(headers, now) if sig.kind == "burst" else None, detail=text[:120])
+                      _retry_after(headers, now) if sig.kind == "burst" else None, detail=text[:120],
+                      signature=True)
     if status == 429:
         wait = _retry_after(headers, now)
         if wait is not None and wait <= BURST_MAX_RETRY_AFTER_S:

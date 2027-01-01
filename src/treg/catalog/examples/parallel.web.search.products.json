@@ -1,0 +1,39 @@
+{
+  "search_id": "search_50e7a449023e52107fe43d0ab1c738ad",
+  "session_id": "session_50e7a449023e52107fe43d0ab1c738ad",
+  "results": [
+    {
+      "url": "https://electronics.sony.com/audio/headphones/headband/p/wh1000xm5-b",
+      "title": "WH1000XM5/B",
+      "description": "WH-1000XM5 Premium Wireless Noise Cancelling Headphones | Black",
+      "merchant": "electronics.sony.com",
+      "brand": "Sony",
+      "price": 198.0,
+      "currency": "USD",
+      "rating": 4.4,
+      "review_count": 6646,
+      "image_url": "https://d1ncau8tqf99kp.cloudfront.net/converted/103364_original_local_504x441_v3_converted.webp",
+      "offers": []
+    },
+    {
+      "url": "https://www.macys.com/shop/product/sony-wh-1000xm5-wireless-over-ear-noise-canceling-headphones?ID=16296294",
+      "title": "WH-1000XM5 Wireless Noise-Cancelling Headphones",
+      "description": "Experience industry-leading noise cancellation that intelligently adjusts to your surroundings with these wireless over-ear headphones from Sony.",
+      "merchant": "macys.com",
+      "brand": "Sony",
+      "price": 359.99,
+      "currency": "USD",
+      "rating": 4.5,
+      "review_count": 2319,
+      "image_url": "https://slimages.macysassets.com/is/image/MCY/products/3/optimized/24398383_fpx.tif",
+      "availability": "in_stock",
+      "offers": []
+    }
+  ],
+  "usage": [
+    {
+      "name": "sku_search",
+      "count": 1
+    }
+  ]
+}

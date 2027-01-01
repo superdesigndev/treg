@@ -10,6 +10,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- **`required_fields` on `treg.people.enrich`.** An optional body key: the output fields the caller
+  cannot do without. An answer missing one asks at most two more providers, each billed at its own
+  price, and `_treg.missing_fields` names what is still missing. Without it nothing changes.
+
+- **Old call records can be dropped (off by default).** With `TREG_CALLRECORD_RETENTION_DAYS=N` on
+  PostgreSQL, `treg-worker usage rollup` drops each week of `callrecord` whose calls are all older than N
+  days. Where old calls are kept in ClickHouse, a week stays until each of its days was compared equal
+  there; without ClickHouse, `TREG_CALLRECORD_RETENTION_WITHOUT_COPY` must allow the loss.
+
 - **Agent payments (off by default).** With `TREG_AGENT_PAYMENTS_ENABLED`, an agent with no treg
   account can pay for a catalog call from a crypto wallet, with MPP on Tempo or x402 on Base. treg
   charges only the real price after the call; the rest stays as that wallet's credit on that
@@ -17,6 +26,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   zero-amount proof, x402's sign-in-with-x), and polls of its own async tasks are free.
   `GET /agentpay/credit` shows a wallet its credit and recent payments. Revision `0106` is a
   rollback floor (see the deploy guide).
+
+- **`X-Treg-Route-Verify: strict` on the email and phone finds.** An opt-in value: a hit the check
+  calls `invalid` (a phone: `dead`) is not returned. The next providers are asked, for at most two
+  more such hits, and the call is a miss when none passes. Each find and each check is billed at its
+  own price inside `X-Treg-Route-Max-Cost`. Without it nothing changes.
+
+- **`X-Treg-Route-Verify: name` on the phone find.** An opt-in value: a +1 number on
+  record under another name is not returned, and the next providers are asked as under
+  `strict`. Each find and each check (TrestleIQ, and a name lookup when you sent no `full_name`) is
+  billed at its own price inside `X-Treg-Route-Max-Cost`. Without it nothing changes.
 
 - **`X-Treg-Route-Confirm` on `treg.people.email.find`.** An opt-in header: a hit counts only once
   a second provider returns the same address, so one provider's wrong guess no longer comes back
@@ -83,3 +102,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   one that may have the hub switched on, so it ships the knowledge and lets the agent find out at
   run time. The section tells an agent to read a `404` as "this registry does not offer the hub"
   rather than retrying.
+
+- **The call record table is partitioned by week and its ids are 64-bit** (PostgreSQL; SQLite is
+  unchanged). `python -m treg upgrade` replaces `callrecord` by rename and keeps the old table as
+  `callrecord_legacy`. A small table is copied during the upgrade. A large one must be copied
+  first: the upgrade stops with the command to run (`treg-worker admin callrecord-backfill
+  --days N`), then continues when run again. PostgreSQL 14 or newer is required. Leave
+  `TREG_CALLRECORD_RETENTION_DAYS` at 0, its default, until that is done.

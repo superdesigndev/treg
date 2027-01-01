@@ -4,10 +4,12 @@ from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, replace
+from typing import NamedTuple
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ...infra.db import session_maker
+from ...domain.governance import access as access_policy
 from ...domain.governance import budgets as budget_policy
 from ...domain.identity.access import Caller
 from ...caller_metadata import _META_KEY_RE
@@ -21,7 +23,8 @@ from .idempotency import (
     resolve_archived_replay,
     _scoped_idempotency_key,
 )
-from .types import IdempotentReplay, IntakeFailed
+from .authorize import check_saved_access
+from .types import CallInput, IdempotentReplay, IntakeFailed
 
 
 # A builder reselling treg through one token stamps their OWN ids on each call —
@@ -33,6 +36,13 @@ META_HEADER = "x-treg-meta"
 _META_MAX_HEADER = 512
 
 
+class TagLimits(NamedTuple):
+    """What the pre-flight pass found on a call's tags: any limit, and a limit that counts calls."""
+
+    limited: bool
+    counted: bool
+
+
 @dataclass(frozen=True)
 class CallMeta:
     """The parsed tag bag for one call. Built ONCE per request (see call_tool) and read by everyone —
@@ -42,8 +52,15 @@ class CallMeta:
     tags: dict[str, str]
     primary_dim: str = budget_policy.DEFAULT_PRIMARY_DIM
     # A tag budget may limit this call. False only once the pre-flight pass found none for any of
-    # its tags (`reserve._enforce_tag_budgets`): only then may a tagged call take from the allowance.
+    # its tags (`reserve._enforce_tag_budgets`).
     tag_limited: bool = True
+    # One of those limits counts calls (`calls_per_day`). False only once the pre-flight pass found
+    # none: only then may a tagged call take from the allowance.
+    tag_counted: bool = True
+    # The end user the call names (`EndUser.id`), for the audit row.
+    end_user_id: int | None = None
+    # What that end user may spend on treg's keys per UTC day. None = no limit.
+    end_user_cap_micro: int | None = None
 
     @property
     def primary_val(self) -> str:
@@ -52,9 +69,18 @@ class CallMeta:
 
 _NO_META = CallMeta(tags={})
 
+# The tag that counts an end user's spend in the ledger, by `EndUser.id`. No caller can send it: a
+# tag key has no hyphen.
+END_USER_TAG = "end-user"
+
+
+def for_end_user(meta: CallMeta, end_user_id: int, cap_micro: int | None) -> CallMeta:
+    return replace(meta, end_user_id=end_user_id, end_user_cap_micro=cap_micro,
+                   tags={**meta.tags, END_USER_TAG: str(end_user_id)})
+
 
 def _tag_telemetry(meta: CallMeta) -> dict:
-    """The tag columns of an audit row, built the one way — the refusal path and the success path
+    """The tag and end-user columns of an audit row, built the one way — the refusal path and the success path
     both write them and had drifted apart once already.
 
     `budget_dim` stays blank unless the PRIMARY dimension actually carries a value: a call tagged
@@ -63,7 +89,8 @@ def _tag_telemetry(meta: CallMeta) -> dict:
     """
     return {"budget_dim": meta.primary_dim if meta.primary_val else "",
             "budget_val": meta.primary_val,
-            "tags": dict(meta.tags) or None}
+            "tags": {k: v for k, v in meta.tags.items() if k != END_USER_TAG} or None,
+            "end_user_id": meta.end_user_id}
 
 
 def _parse_call_meta(raw_header: str | None, caller: Caller | None = None) -> CallMeta:
@@ -83,7 +110,7 @@ def _parse_call_meta(raw_header: str | None, caller: Caller | None = None) -> Ca
     if not raw:
         # An unpinned caller with no header is untagged; a pinned one still attributes to its pin, so
         # a builder can hand out a scoped token and never touch the header at all.
-        return CallMeta(tags=dict(pinned), primary_dim=budget_policy._primary_dim_of(caller)) if pinned else _NO_META
+        return CallMeta(tags=dict(pinned), primary_dim=budget_policy.primary_dim_of(caller)) if pinned else _NO_META
     if len(raw.encode()) > _META_MAX_HEADER:
         raise IntakeFailed(
             "metadata_invalid", status_code=422,
@@ -99,7 +126,7 @@ def _parse_call_meta(raw_header: str | None, caller: Caller | None = None) -> Ca
                 detail=(f"X-Treg-Meta must be `key=value` pairs; keys are 1-32 chars of [a-z0-9_] "
                         f"(got {segment.strip()!r})"))
         try:
-            key, value = budget_policy._validate_tag_pair(
+            key, value = budget_policy.validate_tag_pair(
                 raw_key, raw_value, where="X-Treg-Meta")
         except budget_policy.BudgetPolicyError as exc:
             raise IntakeFailed(
@@ -110,10 +137,10 @@ def _parse_call_meta(raw_header: str | None, caller: Caller | None = None) -> Ca
                 "metadata_invalid", status_code=422,
                 detail=f"X-Treg-Meta names {key!r} twice")
         tags[key] = value
-    if len(tags) > budget_policy._META_MAX_KEYS:
+    if len(tags) > budget_policy.META_MAX_KEYS:
         raise IntakeFailed(
             "metadata_invalid", status_code=422,
-            detail=(f"X-Treg-Meta is limited to {budget_policy._META_MAX_KEYS} keys "
+            detail=(f"X-Treg-Meta is limited to {budget_policy.META_MAX_KEYS} keys "
                     f"(got {len(tags)})"))
     for dim, pinned_val in pinned.items():
         if tags.get(dim, pinned_val) != pinned_val:
@@ -122,7 +149,7 @@ def _parse_call_meta(raw_header: str | None, caller: Caller | None = None) -> Ca
                 detail=(f"this token is pinned to {dim}={pinned_val!r} "
                         f"and cannot bill {tags[dim]!r}"))
         tags[dim] = pinned_val
-    return CallMeta(tags=tags, primary_dim=budget_policy._primary_dim_of(caller))
+    return CallMeta(tags=tags, primary_dim=budget_policy.primary_dim_of(caller))
 
 
 @dataclass(frozen=True)
@@ -143,34 +170,37 @@ async def prepare_call_intake(
     raw_query: str,
     read_body: Callable[[], Awaitable[bytes]],
     caller: Caller,
-    enforce_tag_budgets: Callable[[Caller, CallMeta, AsyncSession], Awaitable[bool]],
+    enforce_tag_budgets: Callable[[Caller, CallMeta, AsyncSession], Awaitable[TagLimits]],
     call_ref: str,
     surface: str | None = None,
+    end_user: str = "",
+    variant: str | None = None,
+    call_input: CallInput | None = None,
 ) -> IntakeResult:
     """Run the pre-resolve gates in their frozen order using bounded transactions."""
     # Blocked status and the per-tag call count, BEFORE the replay below: a blocked user must neither
     # take an idempotency lock nor be handed an answer this team cached before they were blocked.
     async with session_maker() as db:
-        limited = await enforce_tag_budgets(caller, meta, db)
+        limits = await enforce_tag_budgets(caller, meta, db)
         await db.commit()
     # This pass decides, never an earlier one a child inherited with its parent's meta.
-    limited = limited is not False
-    if meta.tags and meta.tag_limited != limited:
-        meta = replace(meta, tag_limited=limited)
+    if meta.tags and (meta.tag_limited, meta.tag_counted) != tuple(limits):
+        meta = replace(meta, tag_limited=limits.limited, tag_counted=limits.counted)
 
     # A retry the caller has labelled: answer it from what we already returned, before resolving
     # anything or reaching a provider. Nothing happens without the header.
     # Scoped by the primary tag: two of a builder's users WILL both send `retry-1`, and without
     # this the second would be served the first's stored response.
     key = _scoped_idempotency_key(
-        _idempotency_key(idempotency_header), meta, pinned_tags=caller.membership.pinned_tags)
+        _idempotency_key(idempotency_header), meta, pinned_tags=caller.membership.pinned_tags,
+        end_user=end_user)
     if not key:
         return IntakeResult("", "", None, None, meta)
 
     body = await read_body()
-    fingerprint = _request_fingerprint(method, rest, body, raw_query)
+    fingerprint = _request_fingerprint(method, rest, body, raw_query, variant)
     async with session_maker() as db:
-        raw_fingerprint = _raw_request_fingerprint(method, rest, body, raw_query)
+        raw_fingerprint = _raw_request_fingerprint(method, rest, body, raw_query, variant)
         replay = await _replay_idempotent(
             key, fingerprint, caller, db, raw_fingerprint=raw_fingerprint, surface=surface)
         if replay is None:
@@ -184,5 +214,17 @@ async def prepare_call_intake(
                                         surface=surface)
     if replay is not None:
         # Outside the session on purpose: a trimmed row's bytes may come from object storage.
-        return IntakeResult(key, fingerprint, await resolve_archived_replay(replay, key), None, meta)
+        replay = await resolve_archived_replay(replay, key)
+        if access_policy.restricted(caller):
+            # Only the restored routed answer identifies which providers contributed.
+            async with session_maker() as db:
+                await check_saved_access(
+                    caller, db, rest, catalog_only=bool(call_input and call_input.catalog_only), method=method,
+                    query=call_input.query_items if call_input else (), end_user=bool(end_user),
+                    authorization_method=call_input.options.authorization_method if call_input else "",
+                    replay=replay.body, request_body=body,
+                    request_headers=({k.decode("latin-1").lower(): v.decode("latin-1")
+                                      for k, v in call_input.raw_headers} if call_input else {}),
+                    replay_metered=bool(replay.charged_micro > 0 or replay.body or replay.answer_copy))
+        return IntakeResult(key, fingerprint, replay, None, meta)
     return IntakeResult(key, fingerprint, None, (caller.membership.id, key, call_ref), meta)

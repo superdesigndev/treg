@@ -1,0 +1,68 @@
+{
+  "code": 0,
+  "data": {
+    "complete": true,
+    "site": "TW",
+    "market": "Taiwan",
+    "product": {
+      "shop_id": 12165767,
+      "item_id": 47716932389,
+      "name": "360°定點支架磁吸手機保護殼 iPhone 17 全包手機殼 透明手機殼",
+      "image_id": "tw-11134207-820le-mvx02mllu70i95",
+      "image_url": "https://down-tw.img.susercontent.com/file/tw-11134207-820le-mvx02mllu70i95",
+      "variation_options": [
+        {
+          "name": "顏色",
+          "options": [
+            {
+              "name": "半透白",
+              "image": "tw-11134207-820l4-mvx042oe10qp98"
+            }
+          ]
+        },
+        {
+          "name": "型號",
+          "options": [
+            {
+              "name": "iPhone 17"
+            }
+          ]
+        }
+      ],
+      "variation_review_counts": [
+        {
+          "name": "0+#",
+          "count": 0
+        },
+        {
+          "name": "0+0",
+          "count": 0
+        },
+        "… 1 more item(s) truncated"
+      ]
+    },
+    "price": {
+      "currency": "TWD",
+      "scale": 100000,
+      "raw_values": [
+        59000000
+      ],
+      "values": [
+        590.0
+      ],
+      "min": 590.0,
+      "max": 590.0,
+      "observation_count": 48,
+      "source": "installment_plan",
+      "fallback_used": false
+    },
+    "review_filters": {
+      "tag_filters": [],
+      "insight_filters": [],
+      "size_filter_count": 0
+    },
+    "warnings": []
+  },
+  "message": null,
+  "recordTime": "2026-12-28T23:19:59.028436472"
+}

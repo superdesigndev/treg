@@ -1,5 +1,10 @@
 import { afterEach, expect, test, vi } from 'vitest'
+import { readFileSync } from 'node:fs'
+import { compileTemplate, parse } from '@vue/compiler-sfc'
+import * as Vue from 'vue'
+import { renderToString } from 'vue/server-renderer'
 import billing, { TOPUP_POLLS } from '../src/state/billing.js'
+import billingComputed from '../src/state/billingComputed.js'
 
 const glance = (micro: number) => billing.moneyGlance.call({ money: billing.money }, micro)
 
@@ -79,4 +84,87 @@ test('a cancelled payment says nothing was charged and reads nothing', async () 
   await ctx.followStripeReturn('topup-cancelled')
   expect(ctx.billingNote).toBe('Payment cancelled. Nothing was charged.')
   expect(reads()).toBe(0)
+})
+
+test('the withheld-credit line shows only while the active team has nothing to spend', async () => {
+  const { default: computed } = await import('../src/state/billingComputed.js')
+  const held = (state: any) => computed.signupCreditHeld.call({ signupCredit: 'withheld', activeOrgId: 1, ...state })
+  expect(held({ billing: { org_id: 1, balance_micro: 0 } })).toBe(true)
+  expect(held({ billing: { org_id: 1, balance_micro: 5_000_000 } })).toBe(false)
+  expect(held({ billing: { org_id: 2, balance_micro: 0 } })).toBe(false)
+  expect(held({ billing: null })).toBe(false)
+  expect(held({ signupCredit: 'granted', billing: { org_id: 1, balance_micro: 0 } })).toBe(false)
+})
+
+const amountErr = (autoAmount: unknown, min_usd = 10) =>
+  billingComputed.autoAmountErr.call({ billing: { topup: { min_usd } }, autoAmount })
+
+test('the refill field takes its minimum from the server', () => {
+  expect(amountErr(9)).toBe('The smallest refill is $10.')
+  expect(amountErr('')).toBe('The smallest refill is $10.')
+  expect(amountErr(10)).toBe('')
+  expect(amountErr(20, 25)).toBe('The smallest refill is $25.')
+})
+
+function autoForm(over: object, api: () => Promise<unknown>) {
+  let asked = 0
+  const ctx: any = {
+    ...billing, billing: { topup: { min_usd: 10 }, autotopup: {} }, err: '', autoErr: '', autoAmountErr: '',
+    autoAmount: 20, autoThreshold: 5, autoPerHour: 5, autoMonthlyCap: '', billingBusy: false,
+    api: async () => { asked++; return api() }, ...over,
+  }
+  return { ctx, asked: () => asked }
+}
+
+test('a refused auto top-up setting is said in the form, not at the top of the page', async () => {
+  const refused = async () => { throw { detail: 'the minimum top-up is $10 (card fees eat a smaller one)' } }
+  const { ctx } = autoForm({}, refused)
+  await ctx.setAuto(true)
+  expect(ctx.autoErr).toBe('Auto top-up change failed: the minimum top-up is $10 (card fees eat a smaller one)')
+  expect(ctx.err).toBe('')
+  expect(ctx.billingBusy).toBe(false)
+
+  const off = autoForm({}, refused)
+  await off.ctx.setAuto(false)
+  expect(off.ctx.err).toContain('Auto top-up change failed')
+  expect(off.ctx.autoErr).toBe('')
+})
+
+test('an amount under the minimum is not sent', async () => {
+  const { ctx, asked } = autoForm({ autoAmount: 5, autoAmountErr: 'The smallest refill is $10.' }, async () => ({}))
+  await ctx.setAuto(true)
+  expect(asked()).toBe(0)
+})
+
+// Render the real Billing tab against a stand-in dashboard: every other name answers something harmless.
+function billingTab(autotopup: object, portal = true, credits: object[] = []) {
+  const { descriptor } = parse(readFileSync(new URL('../src/pages/TeamPage.vue', import.meta.url), 'utf8'))
+  const { code } = compileTemplate({ source: descriptor.template!.content, filename: 'TeamPage.vue', id: 'tp',
+    compilerOptions: { mode: 'function' } })
+  const render = new Function('Vue', code)(Vue)
+  const state: Record<string, any> = { view: 'org', canAdmin: true, orgTab: 'billing', money: billing.money, bhist: { ok: true, items: [], credits },
+    billing: { configured: true, portal, balance_micro: 0, topup: { min_usd: 10, bonus_tiers: {} },
+      autotopup: { enabled: false, ...autotopup } } }
+  const ctx = new Proxy(state, { has: () => true,
+    get: (t, k) => (k in t ? t[k as string] : typeof k === 'symbol' ? undefined : () => '') })
+  return renderToString(Vue.createSSRApp({ render: () => render.call(ctx, ctx, [], {}, ctx, {}, ctx) }))
+}
+
+test('auto top-up switched off after declines says so in words and offers the card', async () => {
+  const off = { disabled_reason: 'max_attempts:card_declined', disabled_message: 'Your card was declined. Update your card.' }
+  const html = await billingTab(off)
+  expect(html).toContain('Your card was declined. Update your card.')
+  expect(html).toContain('Update card</button>')
+  expect(html).not.toContain('max_attempts')
+  expect(await billingTab(off, false)).not.toContain('Update card</button>')
+  const unnamed = await billingTab({ disabled_reason: 'some_new_code' })
+  expect(unnamed).toContain('switched off after a payment problem')
+  expect(unnamed).not.toContain('some_new_code')
+})
+
+// The rows themselves are checked in a browser: e2e/layout.spec.ts.
+test('the credits section shows only when the team has one', async () => {
+  const credit = { id: 1, amount_micro: 220_000, created_at: '', note: 'Charged by mistake.' }
+  expect(await billingTab({}, true, [credit])).toContain('Credits from treg')
+  expect(await billingTab({})).not.toContain('Credits from treg')
 })

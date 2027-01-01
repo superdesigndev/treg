@@ -50,6 +50,8 @@ require a frontend build, so CLI and background-worker development remains indep
    Add `TREG_TEST_POOLER_URL`, a transaction-pooling PgBouncer in front of the same server, to run
    the background pool through it, as CI's `test-postgres` does (it runs the whole suite on
    Postgres, split by `TREG_TEST_SHARD=k/n`).
+   The tests that read old calls from a real ClickHouse skip unless `TREG_TEST_CLICKHOUSE_URL` names
+   one, as `http://user:password@host:port` of a login that may create databases and users.
    Tests must pass in any order. To check, shuffle with a few seeds (pytest-randomly is not a
    project dependency, so CI order stays fixed):
    `uv run --with pytest-xdist --with pytest-randomly pytest -n auto -q -p randomly --randomly-seed=<n>`.
