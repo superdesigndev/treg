@@ -525,8 +525,8 @@ endpoints:
           times: body.duration
       fallback: {value: '8.0372250', note: Longest output at the highest rate.}
       currency: USD
-      note: "The hold estimates output tokens from frame size at 24 fps. Video references can add input tokens. The final usage.cost settles."
-    provenance: {source: rate_card_api, source_url: 'https://openrouter.ai/api/v1/videos/models', checked: '2027-01-01', confidence: inferred}
+      note: "The hold estimates output at 24 fps. OpenRouter charges $4.70 per million video tokens at 720p and $4.20 at 1080p. With video input the rates are $2.80 and $2.50 respectively. Reference footage and extra frames can change the total. You pay the final usage.cost."
+    provenance: {source: rate_card_api, source_url: 'https://openrouter.ai/api/v1/videos/models', checked: '2027-01-01', confidence: verified}
     verified: 2027-01-01
     example_response: examples/openrouter.video-gen.seedance-2-6-flash.json
     docs_url: https://openrouter.ai/bytedance/seedance-2.6-flash
