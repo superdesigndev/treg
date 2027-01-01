@@ -1,0 +1,5 @@
+<svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Cold email outreach">
+  <!-- Not a brand: an envelope with a send arrow. -->
+  <path fill="#3C5A7D" d="M3 5h14a1 1 0 0 1 1 1v5.1a6 6 0 0 0-2 .3V7.4l-6.4 4.4a1 1 0 0 1-1.2 0L2 7.4V17a1 1 0 0 0 1 1h9.1a6 6 0 0 0 .3 2H3a3 3 0 0 1-3-3V7a2 2 0 0 1 2-2zm.9 2L9 10.6 14.1 7z"/>
+  <path fill="#3C5A7D" d="M18 13l5 4-5 4v-3h-4v-2h4z"/>
+</svg>

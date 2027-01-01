@@ -123,6 +123,8 @@ platforms:
   # --- Communication: phone numbers, calls and text messages ----------------------------------
   telephony: {label: "Phone calls & SMS", category: "Communication", featured: 1, summary: "Give an AI agent its own phone number, then have it place and answer calls and send texts."}
 
+  # --- Communication: cold email outreach from your own workspace -----------------------------
+  outreach: {label: "Cold email outreach", category: "Communication", summary: "Run cold email from your own outreach tool: leads, sequences, mailboxes, replies and campaign analytics."}
   # --- Advertising: own-account ad platforms ---------------------------------------------------
   microsoft-ads: {label: "Microsoft Advertising (Bing Ads)", category: "Advertising", summary: "Your Microsoft Advertising campaigns, spend and performance on the Bing network."}
   tiktok-ads: {label: "TikTok Ads", category: "Advertising", summary: "Your TikTok Ads campaigns and reporting, plus TikTok's public ad library."}

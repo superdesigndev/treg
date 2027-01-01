@@ -1,0 +1,5317 @@
+# SalesBlink public API (cold email: mailboxes, lists, leads, sequences, inbox, analytics).
+# Every row but email verification acts on the caller's own workspace. Writes carry no
+# test_request: verification only reads.
+provider: salesblink
+source:
+  docs: https://developer.salesblink.io
+  openapi: https://developer.salesblink.io/openapi.json
+  curated: '2026-12-28'
+limits: 30 read requests a minute per key; email verification 20 an hour per IP address
+pricing_url: https://salesblink.io/pricing
+proposed_capabilities:
+  outreach.account.verify: Verify Account
+  outreach.account_usage.detail: Get Plan, Limits and Usage
+  outreach.all_blocklist.delete: Delete All Blocklist Entries
+  outreach.analytics_daily.detail: Get Daily Analytics
+  outreach.analytics_lead_stats.detail: Get Lead-level Analytics
+  outreach.analytics_mailbox_stats.detail: Get Mailbox Analytics
+  outreach.analytics_overall.detail: Get Overall Analytics
+  outreach.blocklist.check: Check Blocklist
+  outreach.blocklist.detail: Get Blocklist
+  outreach.blocklist_entry.delete: Delete Blocklist Entry by ID
+  outreach.bulk_senders.create: Add Mailboxes in Bulk
+  outreach.clicks_activity.detail: Get Clicks Activity
+  outreach.contact.archive: Archive or Unarchive a Lead
+  outreach.contact.delete: Remove a Lead from a List
+  outreach.contacts.create: Add Leads to a List
+  outreach.contacts_bulk.archive: Archive or Unarchive Many Leads
+  outreach.custom_domains.detail: Get Custom Domains
+  outreach.delete_blocklist_entry.preview: Preview Delete Blocklist Entry
+  outreach.dfy_orders.detail: Get DFY Orders
+  outreach.domains.search: Search Domains
+  outreach.failed_webhook_deliveries.resend: Resend Failed Deliveries
+  outreach.folder.create: Create a Folder
+  outreach.folder.delete: Delete a Folder
+  outreach.folder.update: Rename a Folder
+  outreach.folders.list: Get All Folders
+  outreach.from_blocklist.delete: Remove from Blocklist
+  outreach.inbox_message.forward: Forward Inbox Message
+  outreach.inbox_placement_test.create: Create Inbox Placement Test
+  outreach.inbox_placement_test.delete: Delete Inbox Placement Test
+  outreach.inbox_placement_test.pause: Stop Inbox Placement Test
+  outreach.inbox_placement_tests.detail: Get Inbox Placement Tests
+  outreach.inbox_threads.detail: Get Inbox Threads
+  outreach.invite.cancel: Cancel an Invite
+  outreach.invites.detail: List Pending Invites
+  outreach.lead.detail: Get a Lead
+  outreach.lead.move: Move Lead to Another List
+  outreach.lead.update: Update a Lead
+  outreach.lead_activity_by_email.detail: Get Lead Activity by Email
+  outreach.lead_activity_by_id.detail: Get Lead Activity by ID
+  outreach.lead_from_sequence.unsubscribe: Remove Lead from Sequence
+  outreach.lead_globally.unsubscribe: Unsubscribe Lead Globally
+  outreach.lead_messages.detail: Get Lead Message History
+  outreach.leads.detail: Get Leads in a List
+  outreach.leads.search: Find Leads by Email
+  outreach.list.archive: Archive or Unarchive a List
+  outreach.list.create: Create a List
+  outreach.list.detail: Get a Specific List
+  outreach.list.update: Update a List
+  outreach.lists.list: Get All Lists
+  outreach.mail_send.preview: Preview a Reply or Forward
+  outreach.mail_state.update: Update Mail State
+  outreach.multiple_sender_messages.fetch: Fetch Messages of Several Mailboxes
+  outreach.opens_activity.detail: Get Opens Activity
+  outreach.remove_from_blocklist.preview: Preview Remove from Blocklist
+  outreach.replies_activity.detail: Get Replies Activity
+  outreach.reply.send: Send a Reply
+  outreach.reply_tag.create: Create Reply Tag
+  outreach.reply_tag.delete: Delete Reply Tag
+  outreach.reply_tag.update: Update Reply Tag
+  outreach.reply_tags.list: List Reply Tags
+  outreach.reports.detail: Get Reports
+  outreach.scheduled_reply.cancel: Cancel a Scheduled Reply
+  outreach.sender.create: Add SMTP Mailbox
+  outreach.sender.delete: Delete a Mailbox
+  outreach.sender.detail: Get a Mailbox
+  outreach.sender.reconnect: Reconnect Mailbox
+  outreach.sender.update: Update Mailbox
+  outreach.sender_domain_health.detail: Get Mailbox Domain Health
+  outreach.sender_health.detail: Get Mailbox Health
+  outreach.sender_messages.fetch: Fetch Mailbox Messages
+  outreach.sender_usage.detail: Get Mailbox Usage
+  outreach.sender_warmup_stats.detail: Get Mailbox Warmup Stats
+  outreach.senders.list: Get All Mailboxes
+  outreach.sent_activity.detail: Get Sent Activity
+  outreach.sequence.archive: Archive or Unarchive a Sequence
+  outreach.sequence.clone: Clone a Sequence
+  outreach.sequence.create: Create a Sequence
+  outreach.sequence.detail: Get a Specific Sequence
+  outreach.sequence.update: Update Sequence
+  outreach.sequence_leads.detail: Get Sequence Leads
+  outreach.sequence_leads.export: Export Sequence Leads
+  outreach.sequence_scheduling.retry: Retry Sequence Scheduling
+  outreach.sequence_sender_conflicts.detail: Get Sequence Mailbox Conflicts
+  outreach.sequence_stats.detail: Get Sequence Stats
+  outreach.sequence_status.update: Update Sequence Status
+  outreach.sequence_step_stats.detail: Get Sequence Step Statistics
+  outreach.sequences.list: Get All Sequences
+  outreach.signature.create: Create a Signature
+  outreach.signature.delete: Delete a Signature
+  outreach.signature.update: Update a Signature
+  outreach.signatures.detail: Get Email Signatures
+  outreach.task.complete: Complete a Task
+  outreach.tasks.approve: Approve Outbox Emails
+  outreach.tasks.detail: List Tasks
+  outreach.template.archive: Archive or Unarchive a Template
+  outreach.template.create: Create a Template
+  outreach.template.detail: Get a Specific Template
+  outreach.template.update: Update a Template
+  outreach.template_test.send: Send a Test Email of a Template
+  outreach.templates.list: Get All Templates
+  outreach.thread_messages.detail: Get Thread Messages
+  outreach.to_blocklist.create: Add to Blocklist
+  outreach.user.create: Add a User
+  outreach.user.delete: Remove a User
+  outreach.user.update: Update a user
+  outreach.users.list: Get All Users
+  outreach.warmup_links.detail: Get Warmup Links
+  outreach.webhook.create: Create Webhook
+  outreach.webhook.delete: Delete Webhook
+  outreach.webhook.detail: Get Webhook
+  outreach.webhook.test: Send Test Event
+  outreach.webhook.update: Update Webhook
+  outreach.webhook_deliveries.list: List Webhook Deliveries
+  outreach.webhook_deliveries.replay: Replay Webhook Deliveries
+  outreach.webhook_delivery.resend: Resend Delivery
+  outreach.webhook_events.list: List Webhook Events
+  outreach.webhook_history.detail: Get Webhook Change History
+  outreach.webhook_secret.rotate: Rotate Webhook Secret
+  outreach.webhook_stats.detail: Get Webhook Stats
+  outreach.webhooks.list: List Webhooks
+  outreach.workspace.create: Create Workspace
+  outreach.workspace.update: Update Workspace
+  outreach.workspaces.list: Get All Workspaces
+defaults:
+  provenance:
+    source: docs
+    source_url: https://salesblink.io/pricing
+    checked: '2026-12-28'
+    confidence: documented
+endpoints:
+- id: salesblink.outreach.lists.list
+  added: '2026-12-28'
+  capability: outreach.lists.list
+  scope: own_account
+  method: GET
+  path: /lists
+  name: Get All Lists
+  summary: Retrieve all lead lists in your workspace. Owner and admin keys see every member's lists; keys with any
+    other role see only their own. Archived lists are left out unless you pass `archived`. Supports a search parameter
+    to filter by name.
+  input:
+    queryParams:
+      limit:
+        type: integer
+        required: false
+        default: 100
+        max: 100
+        note: Maximum number of lists to return (max 100 for v1.0.0)
+      skip:
+        type: integer
+        required: false
+        default: 0
+        note: 'Page number, starting at 0. It is not a row offset: the API skips `skip` x `limit` lists, so `skip=1`
+          with `limit=100` starts at the 101st list.'
+      search:
+        type: string
+        required: false
+        note: Search query to filter lists by name (case-insensitive)
+      folder:
+        type: string
+        required: false
+        note: Filter by folder ID
+      integration:
+        type: string
+        required: false
+        note: Not a filter. Send any value to also include your workspace's connected integrations as extra entries
+          in `data` (`id` is the integration type, `name` ends in "(Integration)").
+      sortBy:
+        type: string
+        required: false
+        note: 'Sort field: `name`, `last_modified` or `contacts_count`. Without one of these, lists come back by
+          `last_modified`, newest first.'
+      sortType:
+        type: string
+        required: false
+        enum:
+        - ASC
+        - DESC
+        note: Sort direction, used with `sortBy`. Send `DESC` in capitals for descending. Any other value, including
+          lower-case `desc`, sorts ascending.
+      starred:
+        type: boolean
+        required: false
+        note: Return only starred lists. Any non-empty value, including `false`, turns this on.
+      archived:
+        type: boolean
+        required: false
+        note: Return only archived lists. Any non-empty value, including `false`, turns this on. Without it, archived
+          lists are left out.
+      owned_by:
+        type: string
+        required: false
+        note: Filter by owner user ID (admin/owner only)
+  test_request:
+    queryParams:
+      limit: 1
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: 'no per-call charge: API access comes with every SalesBlink plan'
+  docs_url: https://developer.salesblink.io
+- id: salesblink.outreach.list.create
+  added: '2026-12-28'
+  capability: outreach.list.create
+  scope: own_account
+  method: POST
+  path: /lists
+  name: Create a List
+  summary: 'Create a new lead list to organize leads. The list starts empty: add leads with `POST /contacts`. Verification
+    can improve deliverability.'
+  input:
+    body:
+      name:
+        type: string
+        required: true
+        minLength: 1
+        note: Name of the list (required)
+        example: My New List
+      folder:
+        type: string
+        required: false
+        note: Optional general folder ID to organize the list. Must be a folder created without a type (not an `email-sender`
+          folder, which holds mailboxes).
+        example: optional_folder_id
+      starred:
+        type: boolean
+        required: false
+        note: Whether to star the list
+        example: false
+      verification:
+        type: boolean
+        required: false
+        note: Enable email verification for leads in this list (can only be enabled, not disabled later)
+        example: false
+      archive_invalid:
+        type: boolean
+        required: false
+        note: Archive leads with invalid emails after verification
+        example: false
+      archive_risky:
+        type: boolean
+        required: false
+        note: Archive leads with risky emails after verification
+        example: false
+      verify_at_send:
+        type: boolean
+        required: false
+        note: 'Verify each lead right before its first email is sent instead of at import. Requires `verification:
+          true`. Set only when the list is created; it cannot be changed later. Leads that never get an email are
+          never verified and use no credits.'
+        example: false
+      source:
+        type: string
+        required: false
+        enum:
+        - csv_upload
+        - crm_import
+        - lead_database
+        - form_signup
+        - existing_customer
+        - event_attendee
+        note: Optional. Where the leads for this list come from. Stored only when sent together with a valid `source_reference`.
+      source_reference:
+        type: string
+        required: false
+        maxLength: 500
+        note: Optional. Names the file, CRM, lead database export, form or event the leads come from.
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: 'no per-call charge: API access comes with every SalesBlink plan'
+  docs_url: https://developer.salesblink.io
+- id: salesblink.outreach.list.detail
+  added: '2026-12-28'
+  capability: outreach.list.detail
+  scope: own_account
+  method: GET
+  path: /lists/{id}
+  name: Get a Specific List
+  summary: Retrieve detailed information about a specific lead list. The API returns a single list object under
+    `data`, including `verification_status`.
+  input:
+    pathParams:
+      id:
+        type: string
+        required: true
+        note: The unique identifier of the list
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: 'no per-call charge: API access comes with every SalesBlink plan'
+  docs_url: https://developer.salesblink.io
+- id: salesblink.outreach.list.update
+  added: '2026-12-28'
+  capability: outreach.list.update
+  scope: own_account
+  method: PATCH
+  path: /lists/{id}
+  name: Update a List
+  summary: Update list properties. Verification settings can only be enabled; they cannot be disabled once enabled
+    (answered 400 `<field> cannot be turned off once enabled`). Turning `verification` on also queues every lead
+    already in the list for verification.
+  input:
+    pathParams:
+      id:
+        type: string
+        required: true
+        note: The unique identifier of the list
+    body:
+      name:
+        type: string
+        required: false
+        note: New name for the list
+      folder:
+        type: string
+        required: false
+        note: General folder ID to move the list into. Must be a folder created without a type (not an `email-sender`
+          folder, which holds mailboxes).
+      starred:
+        type: boolean
+        required: false
+        note: Star or unstar the list
+      duplicate_removal:
+        type: boolean
+        required: false
+        note: Remove duplicate leads from this list
+      duplicate_removal_other_list:
+        type: boolean
+        required: false
+        note: Remove leads that exist in other lists
+      duplicate_removal_team_list:
+        type: boolean
+        required: false
+        note: Remove leads that exist in team members' lists
+      verification:
+        type: boolean
+        required: false
+        note: Enable email verification (can only be turned ON, not OFF)
+      archive_invalid:
+        type: boolean
+        required: false
+        note: Archive leads with invalid emails (can only be turned ON, not OFF)
+      archive_risky:
+        type: boolean
+        required: false
+        note: Archive leads with risky emails (can only be turned ON, not OFF)
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: 'no per-call charge: API access comes with every SalesBlink plan'
+  docs_url: https://developer.salesblink.io
+- id: salesblink.outreach.list.archive
+  added: '2026-12-28'
+  capability: outreach.list.archive
+  scope: own_account
+  method: PUT
+  path: /lists/{id}/archive
+  name: Archive or Unarchive a List
+  summary: Archive or unarchive a list. Archiving removes the list from active views but preserves all data. If
+    a sequence uses the list, archiving it is answered 409 `IN_USE` unless you send `force`.
+  input:
+    pathParams:
+      id:
+        type: string
+        required: true
+        note: The unique identifier of the list
+    body:
+      archived:
+        type: boolean
+        required: false
+        default: true
+        note: true to archive, false to unarchive
+      force:
+        type: boolean
+        required: false
+        default: false
+        note: Archive even if sequences use it (otherwise such a request is answered 409 IN_USE)
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: 'no per-call charge: API access comes with every SalesBlink plan'
+  docs_url: https://developer.salesblink.io
+- id: salesblink.outreach.leads.detail
+  added: '2026-12-28'
+  capability: outreach.leads.detail
+  scope: own_account
+  method: GET
+  path: /lists/{id}/leads
+  name: Get Leads in a List
+  summary: Retrieve the leads (contacts) in a specific list with pagination. Owner, admin, master, developer and
+    client keys can read the leads of any list in the workspace; keys with any other role only the lists they created.
+  input:
+    pathParams:
+      id:
+        type: string
+        required: true
+        note: The unique identifier of the list
+    queryParams:
+      limit:
+        type: integer
+        required: false
+        default: 100
+        max: 100
+        note: Maximum number of leads to return (max 100)
+      skip:
+        type: integer
+        required: false
+        default: 0
+        note: 'Row offset: number of leads to skip. Must be a multiple of `limit`, otherwise the API answers 400
+          (`page: page must be a whole number`).'
+      search:
+        type: string
+        required: false
+        note: Return leads whose email contains this text (case-insensitive). Names are not searched.
+      archived:
+        type: string
+        required: false
+        enum:
+        - 'true'
+        - 'false'
+        - all
+        note: '`true` returns only archived leads and `all` returns archived and active leads. `false`, or leaving
+          it out, returns only active leads.'
+      starred:
+        type: boolean
+        required: false
+        note: Set to `true` to return only starred leads
+      sort:
+        type: string
+        required: false
+        enum:
+        - asc
+        - desc
+        note: 'Accepted but has no effect: leads come back oldest first either way'
+      sequence:
+        type: string
+        required: false
+        note: Filter by sequence ID
+      status:
+        type: string
+        required: false
+        enum:
+        - not_contacted
+        - contacted
+        - opened
+        - clicked
+        - replied
+        - bounced
+        - unsubscribed
+        note: Filter by lead status. Works with or without `sequence`; without it, the status matches across all
+          sequences (e.g. replied = replied in any sequence). `not_contacted` matches leads with no activity in
+          any sequence.
+      updated_since:
+        type: string
+        required: false
+        note: 'Only leads changed at or after this time: ISO 8601 or epoch milliseconds. Deletions are not reported:
+          a lead that was removed does not appear.'
+      created_since:
+        type: string
+        required: false
+        note: 'Only leads created at or after this time: ISO 8601 or epoch milliseconds'
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: 'no per-call charge: API access comes with every SalesBlink plan'
+  people_data: true
+  docs_url: https://developer.salesblink.io
+- id: salesblink.outreach.templates.list
+  added: '2026-12-28'
+  capability: outreach.templates.list
+  scope: own_account
+  method: GET
+  path: /templates
+  name: Get All Templates
+  summary: Retrieve email templates in your workspace, newest first. Archived templates are left out unless you
+    pass `archived`. Owners and admins see every user's templates. Other roles see only their own.
+  input:
+    queryParams:
+      limit:
+        type: integer
+        required: false
+        default: 100
+        max: 100
+        note: Maximum number of templates to return
+      skip:
+        type: integer
+        required: false
+        default: 0
+        note: A page number starting at 0, not an offset. The API skips `skip` × `limit` templates.
+      search:
+        type: string
+        required: false
+        note: Search query to filter templates by name
+      folder:
+        type: string
+        required: false
+        note: Filter by folder ID
+      type:
+        type: string
+        required: false
+        note: Filter by template type
+      taskType:
+        type: string
+        required: false
+        note: Filter by task type
+      sortBy:
+        type: string
+        required: false
+        enum:
+        - name
+        - date_created
+        - last_updated
+        - opens
+        - clicks
+        - replies
+        - completed
+        note: Sort field. Without a valid value, templates are sorted by `date_created`, newest first.
+      sortType:
+        type: string
+        required: false
+        enum:
+        - ASC
+        - DESC
+        note: Sort direction, used with `sortBy`. Only `DESC` in uppercase sorts descending. Any other value, including
+          `desc`, sorts ascending.
+      starred:
+        type: boolean
+        required: false
+        note: 'Set to `true` to return only starred templates. Leave it out for no filter: any non-empty value,
+          including `false`, turns the filter on.'
+      archived:
+        type: boolean
+        required: false
+        note: 'Set to `true` to return only archived templates. Leave it out to get only active templates: any non-empty
+          value, including `false`, returns the archived ones.'
+      owned_by:
+        type: string
+        required: false
+        note: Filter by owner ID (admin/owner only)
+  test_request:
+    queryParams:
+      limit: 1
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: 'no per-call charge: API access comes with every SalesBlink plan'
+  docs_url: https://developer.salesblink.io
+- id: salesblink.outreach.template.create
+  added: '2026-12-28'
+  capability: outreach.template.create
+  scope: own_account
+  method: POST
+  path: /templates
+  name: Create a Template
+  summary: Create a new email template for use in sequences. Templates are scored automatically and support personalization
+    variables such as {{first_name}} and {{company}}.
+  input:
+    body:
+      name:
+        type: string
+        required: true
+        note: Name of the template
+        example: Cold Outreach 1
+      subject_line:
+        type: string
+        required: true
+        note: Email subject line
+        example: Quick Question
+      content:
+        type: string
+        required: true
+        note: HTML content of the email. Use {{variable}} syntax for personalization
+        example: <p>Hi {{first_name}}...</p>
+      folder:
+        type: string
+        required: false
+        note: Optional general folder ID to organize the template. Must be a folder created without a type (not
+          an `email-sender` folder, which holds mailboxes).
+        example: optional_folder_id
+      starred:
+        type: boolean
+        required: false
+        note: Whether to star the template
+        example: false
+      attachment:
+        type: array
+        required: false
+        items:
+          type: string
+        note: 'Files to attach (max 3 total, 10 MB each). Allowed types: PDF, Word, Excel, PowerPoint, OpenDocument,
+          RTF, TXT, CSV, ICS, PNG, JPG, GIF, WEBP, ZIP, 7Z, RAR and GZ. Executables, HTML and SVG files are refused.'
+    bodyType: form
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: 'no per-call charge: API access comes with every SalesBlink plan'
+  docs_url: https://developer.salesblink.io
+- id: salesblink.outreach.template.detail
+  added: '2026-12-28'
+  capability: outreach.template.detail
+  scope: own_account
+  method: GET
+  path: /templates/{id}
+  name: Get a Specific Template
+  summary: Retrieve complete details of a specific email template including cold email score. Set `includeTests=true`
+    to include the inbox placement tests run on the template, newest first, as `inbox_placement_tests`.
+  input:
+    pathParams:
+      id:
+        type: string
+        required: true
+        note: The unique identifier of the template
+    queryParams:
+      includeTests:
+        type: boolean
+        required: false
+        note: Include template tests when true
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: 'no per-call charge: API access comes with every SalesBlink plan'
+  docs_url: https://developer.salesblink.io
+- id: salesblink.outreach.template.update
+  added: '2026-12-28'
+  capability: outreach.template.update
+  scope: own_account
+  method: PATCH
+  path: /templates/{id}
+  name: Update a Template
+  summary: Update an existing email template. Existing attachments cannot be removed via the `attachment` field;
+    use the `remove_attachments` array. Only owners, admins and the template's own user can update it.
+  input:
+    pathParams:
+      id:
+        type: string
+        required: true
+        note: The unique identifier of the template
+    body:
+      name:
+        type: string
+        required: false
+        note: New name for the template
+      subject_line:
+        type: string
+        required: false
+        note: New subject line
+      content:
+        type: string
+        required: false
+        note: New HTML content
+      folder:
+        type: string
+        required: false
+        note: General folder ID to move the template into. Pass an empty string to remove the template from its
+          folder. Must be a folder created without a type (not an `email-sender` folder, which holds mailboxes).
+        example: optional_folder_id
+      starred:
+        type: boolean
+        required: false
+        note: Star or unstar the template
+      attachment:
+        type: array
+        required: false
+        items:
+          type: string
+        note: 'New files to append (max 3 total, including existing, 10 MB each). Allowed types: PDF, Word, Excel,
+          PowerPoint, OpenDocument, RTF, TXT, CSV, ICS, PNG, JPG, GIF, WEBP, ZIP, 7Z, RAR and GZ. Use field name
+          `attachment` for each file.'
+      remove_attachments:
+        type: string
+        required: false
+        note: JSON-encoded array of existing attachment names to remove (the `name` values in the template's `attachments`),
+          e.g. '["attachment1.jpg","attachment2.pdf"]'
+    bodyType: form
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: 'no per-call charge: API access comes with every SalesBlink plan'
+  docs_url: https://developer.salesblink.io
+- id: salesblink.outreach.template.archive
+  added: '2026-12-28'
+  capability: outreach.template.archive
+  scope: own_account
+  method: PUT
+  path: /templates/{id}/archive
+  name: Archive or Unarchive a Template
+  summary: Archive or unarchive an email template. Archiving a template that a sequence uses is refused with `409
+    IN_USE` unless you send `force`.
+  input:
+    pathParams:
+      id:
+        type: string
+        required: true
+        note: The unique identifier of the template
+    body:
+      archived:
+        type: boolean
+        required: false
+        default: true
+        note: true to archive, false to unarchive
+      force:
+        type: boolean
+        required: false
+        default: false
+        note: Archive even if sequences use it (otherwise such a request is answered 409 IN_USE)
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: 'no per-call charge: API access comes with every SalesBlink plan'
+  docs_url: https://developer.salesblink.io
+- id: salesblink.outreach.reply_tags.list
+  added: '2026-12-28'
+  capability: outreach.reply_tags.list
+  scope: own_account
+  method: GET
+  path: /reply-tags
+  name: List Reply Tags
+  summary: 'List the tags you can give a conversation with `PATCH /inbox/{messageId}` or filter by with `GET /inbox?outcome=`:
+    the built-in tags and the workspace''s active custom tags.'
+  test_request:
+    queryParams: {}
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: 'no per-call charge: API access comes with every SalesBlink plan'
+  people_data: false
+  docs_url: https://developer.salesblink.io
+- id: salesblink.outreach.reply_tag.create
+  added: '2026-12-28'
+  capability: outreach.reply_tag.create
+  scope: own_account
+  method: POST
+  path: /reply-tags
+  name: Create Reply Tag
+  summary: Create a custom reply tag. A workspace has up to 20. Creating a tag with the name of a deleted one brings
+    it back with its old id. Only workspace owners and admins can manage reply tags; any other role gets 403 `FORBIDDEN`.
+  input:
+    body:
+      name:
+        type: string
+        required: true
+        maxLength: 30
+        example: Pricing question
+      color:
+        type: string
+        required: true
+        enum:
+        - gray
+        - green
+        - orange
+        - red
+        - blue
+        - yellow
+        example: blue
+      description:
+        type: string
+        required: true
+        minLength: 10
+        maxLength: 200
+        note: When to use the tag (10 to 200 characters). The AI uses it to tag replies.
+        example: Asks what it costs
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: 'no per-call charge: API access comes with every SalesBlink plan'
+  people_data: false
+  docs_url: https://developer.salesblink.io
+- id: salesblink.outreach.reply_tag.update
+  added: '2026-12-28'
+  capability: outreach.reply_tag.update
+  scope: own_account
+  method: PATCH
+  path: /reply-tags/{id}
+  name: Update Reply Tag
+  summary: Change a custom reply tag's name, color or description. Send only the fields to change. The id stays
+    the same, so replies and sequences that use the tag follow the new name.
+  input:
+    pathParams:
+      id:
+        type: string
+        required: true
+        note: Custom tag id, for example `c-pricing-question`. Built-in tags can't be changed.
+    body:
+      name:
+        type: string
+        required: false
+        maxLength: 30
+        example: Pricing question
+      color:
+        type: string
+        required: false
+        enum:
+        - gray
+        - green
+        - orange
+        - red
+        - blue
+        - yellow
+        example: blue
+      description:
+        type: string
+        required: false
+        minLength: 10
+        maxLength: 200
+        note: When to use the tag (10 to 200 characters). The AI uses it to tag replies.
+        example: Asks what it costs
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: 'no per-call charge: API access comes with every SalesBlink plan'
+  people_data: false
+  docs_url: https://developer.salesblink.io
+- id: salesblink.outreach.reply_tag.delete
+  added: '2026-12-28'
+  capability: outreach.reply_tag.delete
+  scope: own_account
+  method: DELETE
+  path: /reply-tags/{id}
+  name: Delete Reply Tag
+  summary: Delete a custom reply tag. If a sequence uses it, the call returns 409 `IN_USE` with the `sequences`
+    (up to 50 `{ id, name }`); repeat with `force=true` (in the query or the JSON body) to delete it anyway. Replies
+    already tagged keep the tag's id.
+  input:
+    pathParams:
+      id:
+        type: string
+        required: true
+        note: Custom tag id, for example `c-pricing-question`. Built-in tags can't be changed.
+    queryParams:
+      force:
+        type: boolean
+        required: false
+        note: 'Delete even if a sequence uses the tag. Can also be sent as `force: true` in the JSON body.'
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: 'no per-call charge: API access comes with every SalesBlink plan'
+  people_data: false
+  docs_url: https://developer.salesblink.io
+- id: salesblink.outreach.inbox_threads.detail
+  added: '2026-12-28'
+  capability: outreach.inbox_threads.detail
+  scope: own_account
+  method: GET
+  path: /inbox
+  name: Get Inbox Threads
+  summary: Retrieve email threads from your unified inbox, newest first. Each thread is one conversation, and a
+    sequence's follow-ups are part of it.
+  input:
+    queryParams:
+      type:
+        type: string
+        required: false
+        enum:
+        - draft
+        - scheduled
+        - sent
+        - archived
+        note: Type of threads to retrieve. Omit for replies (the default). Any other value also returns replies.
+      sequence:
+        type: string
+        required: false
+        note: Filter by sequence id
+      outcome:
+        type: string
+        required: false
+        note: 'Only threads whose current outcome is this tag: a built-in tag or a custom tag id from `GET /reply-tags`.
+          A thread''s outcome is its newest tag, set with `PATCH /inbox/{messageId}`.'
+      search:
+        type: string
+        required: false
+        note: Search query for thread content (subject, body, or email address). At most 200 characters
+      unread:
+        type: boolean
+        required: false
+        note: Set to `true` or `1` to list only unread threads. Any other value is ignored, so `false` does not
+          list read threads.
+      date:
+        type: string
+        required: false
+        note: Date range as `startTimestamp-endTimestamp` (Unix ms)
+      sender:
+        type: string
+        required: false
+        note: Filter by mailbox ID
+      limit:
+        type: integer
+        required: false
+        default: 100
+        max: 100
+        note: Maximum number of threads to return (default 100, max 100)
+      skip:
+        type: integer
+        required: false
+        default: 0
+        note: Number of threads to skip (a row offset, not a page number)
+  test_request:
+    queryParams:
+      limit: 1
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: 'no per-call charge: API access comes with every SalesBlink plan'
+  people_data: true
+  docs_url: https://developer.salesblink.io
+- id: salesblink.outreach.thread_messages.detail
+  added: '2026-12-28'
+  capability: outreach.thread_messages.detail
+  scope: own_account
+  method: GET
+  path: /inbox/{messageId}/thread
+  name: Get Thread Messages
+  summary: 'Retrieve all messages in a conversation, oldest first: the sequence''s sent steps (follow-ups included),
+    the lead''s replies, and the replies and forwards you sent. Archived conversations are included.'
+  input:
+    pathParams:
+      messageId:
+        type: string
+        required: true
+        note: The `messageId` of the conversation, as returned by `GET /inbox`. A follow-up's own message ID also
+          works and resolves to its conversation.
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: 'no per-call charge: API access comes with every SalesBlink plan'
+  people_data: true
+  docs_url: https://developer.salesblink.io
+- id: salesblink.outreach.reply.send
+  added: '2026-12-28'
+  capability: outreach.reply.send
+  scope: own_account
+  method: POST
+  path: /inbox/{messageId}/reply
+  name: Send a Reply
+  summary: Send a reply to a lead's email. The reply will be sent from the same mailbox that originally contacted
+    the lead. Conversation continuity is maintained automatically. Optional `scheduled_time`, `tzMode` and `selectedTimezone`
+    can be used to schedule the reply.
+  input:
+    pathParams:
+      messageId:
+        type: string
+        required: true
+        note: The `messageId` of the conversation, as returned by `GET /inbox`. A follow-up's own message ID also
+          works and resolves to its conversation.
+    body:
+      content:
+        type: string
+        required: true
+        note: HTML content of the reply
+        example: <p>Thanks for getting back to me!</p>
+      cc:
+        type: string
+        required: false
+        note: Optional CC email address. Separate several addresses with commas
+        example: optional@cc.com
+      bcc:
+        type: string
+        required: false
+        note: Optional BCC email address. Separate several addresses with commas
+        example: ''
+      scheduled_time:
+        type: integer
+        required: false
+        note: Unix timestamp in ms to schedule the reply. If omitted or in the past, the reply is sent after a short
+          delay.
+        example: 1751983200000
+      tzMode:
+        type: string
+        required: false
+        enum:
+        - sequence
+        - custom
+        note: Timezone mode. 'sequence' uses the sequence timezone, 'custom' uses selectedTimezone.
+        example: sequence
+      selectedTimezone:
+        type: string
+        required: false
+        note: IANA timezone to use when tzMode is 'custom'.
+        example: America/New_York
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: 'no per-call charge: API access comes with every SalesBlink plan'
+  people_data: true
+  docs_url: https://developer.salesblink.io
+- id: salesblink.outreach.mail_state.update
+  added: '2026-12-28'
+  capability: outreach.mail_state.update
+  scope: own_account
+  method: PATCH
+  path: /inbox/{messageId}
+  name: Update Mail State
+  summary: Update the state of a conversation. The `unread` field marks it read or unread, the `outcome` field tags
+    the reply, and the `approved` field sets its approval.
+  input:
+    pathParams:
+      messageId:
+        type: string
+        required: true
+        note: The email's `messageId` from `GET /inbox` (its RFC 5322 Message-ID, such as `<abc123@mail.example.com>`),
+          URL-encoded. Not the item's `id`. A follow-up's own message ID also works and resolves to its conversation.
+    body:
+      unread:
+        type: boolean
+        required: false
+        note: Mark as read (false) or unread (true)
+        example: false
+      outcome:
+        type: string
+        required: false
+        note: Set the conversation outcome.
+        example: interested
+      approved:
+        type: boolean
+        required: false
+        note: Approval of the conversation's replies. Set it to `true` to approve an AI reply that is waiting for
+          approval. Only roles that can approve emails in the Outbox can do this.
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: 'no per-call charge: API access comes with every SalesBlink plan'
+  people_data: true
+  docs_url: https://developer.salesblink.io
+- id: salesblink.outreach.inbox_message.forward
+  added: '2026-12-28'
+  capability: outreach.inbox_message.forward
+  scope: own_account
+  method: POST
+  path: /inbox/{messageId}/forward
+  name: Forward Inbox Message
+  summary: Forward an email to another recipient. The forward is sent from the mailbox that sent the original. If
+    `email` is omitted, the original recipient is used.
+  input:
+    pathParams:
+      messageId:
+        type: string
+        required: true
+        note: The `messageId` of the conversation, as returned by `GET /inbox`. A follow-up's own message ID also
+          works and resolves to its conversation.
+    body:
+      email:
+        type: string
+        required: false
+        note: Recipient email address (defaults to the original contact if omitted)
+      content:
+        type: string
+        required: false
+        note: HTML body of the forwarded email. Replaces the original body when given. Defaults to the original
+          email body.
+      cc:
+        type: string
+        required: false
+        note: Optional CC email address. Separate several addresses with commas
+      bcc:
+        type: string
+        required: false
+        note: Optional BCC email address. Separate several addresses with commas
+      scheduled_time:
+        type: integer
+        required: false
+        note: Unix timestamp in ms to schedule the forward. If omitted or in the past, the forward is sent after
+          a short delay.
+      tzMode:
+        type: string
+        required: false
+        enum:
+        - sequence
+        - custom
+        note: Timezone mode. 'sequence' uses the sequence timezone, 'custom' uses selectedTimezone.
+      selectedTimezone:
+        type: string
+        required: false
+        note: IANA timezone to use when tzMode is 'custom'.
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: 'no per-call charge: API access comes with every SalesBlink plan'
+  people_data: true
+  docs_url: https://developer.salesblink.io
+- id: salesblink.outreach.sequences.list
+  added: '2026-12-28'
+  capability: outreach.sequences.list
+  scope: own_account
+  method: GET
+  path: /sequences
+  name: Get All Sequences
+  summary: Retrieve all email sequences in your workspace. The status filter accepts running, paused (launched,
+    then paused), draft (never launched), completed, or needs-attention.
+  input:
+    queryParams:
+      limit:
+        type: integer
+        required: false
+        default: 100
+        max: 100
+        note: Maximum number of sequences to return (max 100)
+      skip:
+        type: integer
+        required: false
+        default: 0
+        note: 'Page number, starting at 0. This is not an offset: the API skips skip * limit sequences.'
+      search:
+        type: string
+        required: false
+        note: Search query to filter sequences by name
+      status:
+        type: string
+        required: false
+        enum:
+        - running
+        - paused
+        - draft
+        - completed
+        - needs-attention
+        note: Filter sequences by status. paused means launched, then paused; draft means never launched. needs-attention
+          means not paused and using a mailbox whose sending is turned off.
+      folder:
+        type: string
+        required: false
+        note: Filter by folder ID
+      sendAll:
+        type: boolean
+        required: false
+        note: Include both archived and active sequences. Any value, including false, turns it on.
+      sortBy:
+        type: string
+        required: false
+        enum:
+        - name
+        - last_modified
+        - created_date
+        - scheduledAt
+        - sent
+        - opens
+        - clicks
+        - replies
+        note: Sort field. Without it, or with any other value, sequences are sorted by last_modified, newest first.
+      sortType:
+        type: string
+        required: false
+        enum:
+        - ASC
+        - DESC
+        note: Sort direction. Only DESC (upper case) sorts descending; any other value sorts ascending.
+      starred:
+        type: boolean
+        required: false
+        note: Return only starred sequences. Any value, including false, turns this filter on.
+      archived:
+        type: boolean
+        required: false
+        note: Return only archived sequences. Any value, including false, turns this filter on.
+      owned_by:
+        type: string
+        required: false
+        note: Owner's user ID. Owner and admin keys only; other keys always get only their own sequences.
+  test_request:
+    queryParams:
+      limit: 1
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: 'no per-call charge: API access comes with every SalesBlink plan'
+  docs_url: https://developer.salesblink.io
+- id: salesblink.outreach.sequence.create
+  added: '2026-12-28'
+  capability: outreach.sequence.create
+  scope: own_account
+  method: POST
+  path: /sequences
+  name: Create a Sequence
+  summary: Create a new automated email sequence. - The steps array defines the sequence flow with email and delay
+    nodes.
+  input:
+    body:
+      name:
+        type: string
+        required: true
+        note: Name of the sequence (required)
+        example: Outbound Campaign V1
+      senders:
+        type: string
+        required: true
+        note: Comma-separated mailbox and mailbox-folder UUIDs. Can include both mailbox IDs and folder IDs. Folder
+          IDs here must be `email-sender` folders.
+        example: uuid1,uuid2,folder_uuid1
+      lists:
+        type: array
+        required: true
+        items:
+          type: string
+        note: Array of list UUIDs to include (required)
+        example:
+        - list_uuid1
+      steps:
+        type: array
+        required: true
+        items:
+          type: object
+        note: Ordered array of sequence steps (required). Mix of email and delay steps
+      folder:
+        type: string
+        required: false
+        note: Optional general folder ID to organize the sequence. Must be a folder created without a type (not
+          an `email-sender` folder, which holds mailboxes).
+        example: optional_folder_id
+      starred:
+        type: boolean
+        required: false
+        note: Ignored when creating. Star the sequence afterwards with PATCH /sequences/{id}.
+        example: false
+      launchTimingMode:
+        type: string
+        required: false
+        enum:
+        - now
+        - schedule
+        note: 'When to launch once paused is false: ''now'' (default, starts in 5 minutes) or ''schedule'' (requires
+          scheduledAt)'
+        example: now
+      scheduledAt:
+        type: integer
+        required: false
+        note: Launch time as a future UTC timestamp in milliseconds. Required if launchTimingMode=schedule. ISO
+          8601 strings are not accepted.
+        example: 1699999999999
+      timezone:
+        type: string
+        required: false
+        default: UTC
+        note: IANA time zone that emailSendingHours are read in (e.g. 'Asia/Calcutta', 'America/New_York'). Defaults
+          to UTC.
+        example: Asia/Calcutta
+      paused:
+        type: boolean
+        required: false
+        default: true
+        note: 'Default true: the sequence is saved as a draft and sends nothing. Send false to launch it now or
+          at scheduledAt.'
+        example: true
+      delayEnabled:
+        type: boolean
+        required: false
+        default: true
+        note: Enable random delay between emails
+        example: true
+      delayFrom:
+        type: integer
+        required: false
+        default: 10
+        note: Minimum delay in minutes. Must not be more than delayTo when delayEnabled is true.
+        example: 10
+      delayTo:
+        type: integer
+        required: false
+        default: 20
+        note: Maximum delay in minutes
+        example: 20
+      stopWhenReplyRecieved:
+        type: boolean
+        required: false
+        default: true
+        note: Stop sequence when recipient replies
+        example: true
+      evergreen:
+        type: boolean
+        required: false
+        default: false
+        note: Enable evergreen sequence (continuously running)
+        example: false
+      bounceThreshold:
+        type: integer
+        required: false
+        default: 2
+        note: Bounce rate, in percent, at which autoPause pauses the sequence once 10 emails have been sent
+        example: 2
+      bouncePause:
+        type: boolean
+        required: false
+        default: false
+        note: Set to true by SalesBlink when autoPause paused the sequence because of bounces
+        example: false
+      autoPause:
+        type: boolean
+        required: false
+        default: true
+        note: Enable auto-pause on high bounce rate once 10 emails have been sent
+        example: true
+      autoTagReplies:
+        type: boolean
+        required: false
+        note: Tag each reply's outcome with AI. Defaults to true when your plan includes AI reply tagging. Works
+          only when checkEmailReply is on. On a plan without it, the setting is saved as false.
+        example: true
+      stopOnOutOfOffice:
+        type: boolean
+        required: false
+        default: false
+        note: Stop the sequence for a lead when they send an out-of-office or other automatic reply. When false,
+          the lead's next emails wait until the day after the return date in the reply.
+        example: false
+      outOfOfficeWaitDays:
+        type: integer
+        required: false
+        default: 7
+        min: 1
+        max: 90
+        note: If an out-of-office or automatic reply has no return date, the number of days after the reply to wait
+          before the lead's next email. Ignored when stopOnOutOfOffice is true.
+        example: 7
+      emailSendingHours:
+        type: array
+        required: false
+        items:
+          type: object
+        note: Configure sending hours for each day of the week. Must contain one entry for every day (Monday-Sunday).
+          Each entry needs enabled, name, fromTime and toTime. At least one day must be enabled.
+      sendToOnlyVerifiedEmail:
+        type: boolean
+        required: false
+        default: false
+        note: Only send to verified emails
+        example: false
+      validEmail:
+        type: boolean
+        required: false
+        default: true
+        note: Send to contacts with valid email status. Applies only when sendToOnlyVerifiedEmail is true.
+        example: true
+      riskyEmail:
+        type: boolean
+        required: false
+        default: true
+        note: Send to contacts with risky email status. Applies only when sendToOnlyVerifiedEmail is true.
+        example: true
+      invalidEmail:
+        type: boolean
+        required: false
+        default: true
+        note: Send to contacts with invalid email status. Applies only when sendToOnlyVerifiedEmail is true.
+        example: true
+      checkEmailOpen:
+        type: boolean
+        required: false
+        default: false
+        note: Track opens with a tracking pixel
+        example: false
+      checkEmailClick:
+        type: boolean
+        required: false
+        default: false
+        note: Track link clicks
+        example: false
+      checkEmailReply:
+        type: boolean
+        required: false
+        default: true
+        note: Track replies. AI reply tagging (autoTagReplies) needs it.
+        example: true
+      checkEmailBeforeSending:
+        type: boolean
+        required: false
+        default: true
+        note: Hold each email in the Outbox until it is approved. Defaults to true when you create a sequence through
+          the API.
+        example: true
+      plainText:
+        type: boolean
+        required: false
+        default: true
+        note: Send as plain text email
+        example: true
+      auto_reply:
+        type: boolean
+        required: false
+        default: true
+        note: Answer replies with AI when the reply's tag is one picked in the workspace's AI reply settings. Needs
+          auto-reply turned on there and stopWhenReplyRecieved set to false.
+        example: true
+      matchProvider:
+        type: boolean
+        required: false
+        default: true
+        note: Send from a mailbox on the same email provider as the lead
+        example: true
+      skip_esg:
+        type: boolean
+        required: false
+        default: true
+        note: Skip leads whose email security gateway is one selected in the workspace's ESG settings
+        example: true
+      stopWhenReplyRecievedWhen:
+        type: string
+        required: false
+        default: contact
+        enum:
+        - contact
+        - contact-with-same-domain
+        note: When to stop sequence on reply
+        example: contact
+      bcc:
+        type: string
+        required: false
+        note: BCC email address for all outgoing emails
+        example: ''
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: 'no per-call charge: API access comes with every SalesBlink plan'
+  people_data: false
+  docs_url: https://developer.salesblink.io
+- id: salesblink.outreach.sequence.detail
+  added: '2026-12-28'
+  capability: outreach.sequence.detail
+  scope: own_account
+  method: GET
+  path: /sequences/{id}
+  name: Get a Specific Sequence
+  summary: Retrieve detailed information about a specific sequence including steps and settings.
+  input:
+    pathParams:
+      id:
+        type: string
+        required: true
+        note: The unique identifier of the sequence
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: 'no per-call charge: API access comes with every SalesBlink plan'
+  docs_url: https://developer.salesblink.io
+- id: salesblink.outreach.sequence.update
+  added: '2026-12-28'
+  capability: outreach.sequence.update
+  scope: own_account
+  method: PATCH
+  path: /sequences/{id}
+  name: Update Sequence
+  summary: Controls pausing/resuming, starring, and updating sequence settings. Providing a steps array completely
+    rewrites the sequence flow as a plain chain of email and delay steps.
+  input:
+    pathParams:
+      id:
+        type: string
+        required: true
+        note: The unique identifier of the sequence
+    body:
+      name:
+        type: string
+        required: false
+        note: Sequence name
+        example: Updated Campaign Name
+      paused:
+        type: boolean
+        required: false
+        note: Pause (true) or resume (false) the sequence. Resuming a draft launches it.
+        example: true
+      starred:
+        type: boolean
+        required: false
+        note: Star the sequence
+        example: false
+      folder:
+        type: string
+        required: false
+        note: General folder ID to move the sequence into. Must be a folder created without a type (not an `email-sender`
+          folder, which holds mailboxes).
+      senders:
+        type: string
+        required: false
+        note: Comma-separated mailbox and mailbox-folder UUIDs. Folder IDs here must be `email-sender` folders.
+        example: uuid1,uuid2
+      lists:
+        type: array
+        required: false
+        items:
+          type: string
+        note: List UUIDs to send to. They take effect only together with steps, which are rebuilt with these lists
+          as the source. Without steps, the sequence keeps sending to the lists already in its flow.
+        example:
+        - list_uuid1
+      launchTimingMode:
+        type: string
+        required: false
+        enum:
+        - now
+        - schedule
+        note: Launch timing mode
+        example: now
+      scheduledAt:
+        type: integer
+        required: false
+        note: Launch time as a UTC timestamp in milliseconds. ISO 8601 strings are not accepted. In schedule mode
+          a new value must be in the future (400 otherwise); null clears it.
+        example: 1699999999999
+      timezone:
+        type: string
+        required: false
+        note: IANA timezone for sending emails (e.g. 'Asia/Calcutta', 'America/New_York')
+        example: Asia/Calcutta
+      stopWhenReplyRecieved:
+        type: boolean
+        required: false
+        note: Stop sequence when recipient replies
+        example: true
+      evergreen:
+        type: boolean
+        required: false
+        note: Enable evergreen sequence
+        example: false
+      bounceThreshold:
+        type: integer
+        required: false
+        note: Bounce rate, in percent, at which autoPause pauses the sequence once 10 emails have been sent
+      bouncePause:
+        type: boolean
+        required: false
+        note: Set to true by SalesBlink when autoPause paused the sequence because of bounces
+      autoPause:
+        type: boolean
+        required: false
+        note: Enable auto-pause on high bounce rate once 10 emails have been sent
+      autoTagReplies:
+        type: boolean
+        required: false
+        note: Tag each reply's outcome with AI. Saved as false on a plan without AI reply tagging. Works only when
+          checkEmailReply is on.
+      stopOnOutOfOffice:
+        type: boolean
+        required: false
+        note: Stop the sequence for a lead when they send an out-of-office or other automatic reply. When false,
+          the lead's next emails wait until the day after the return date in the reply.
+        example: false
+      outOfOfficeWaitDays:
+        type: integer
+        required: false
+        min: 1
+        max: 90
+        note: If an out-of-office or automatic reply has no return date, the number of days after the reply to wait
+          before the lead's next email. Ignored when stopOnOutOfOffice is true.
+        example: 7
+      delayEnabled:
+        type: boolean
+        required: false
+        note: Enable sending delay
+        example: true
+      delayFrom:
+        type: integer
+        required: false
+        note: Minimum delay in minutes
+        example: 10
+      delayTo:
+        type: integer
+        required: false
+        note: Maximum delay in minutes
+        example: 20
+      emailSendingHours:
+        type: array
+        required: false
+        items:
+          type: object
+        note: Configure sending hours for each day of the week. Must contain one entry for every day (Monday-Sunday).
+          Each entry needs enabled, name, fromTime and toTime. At least one day must be enabled.
+      steps:
+        type: array
+        required: false
+        items:
+          type: object
+        note: Ordered array of steps - replaces all existing steps. Email steps support an optional send_as ('new'
+          | 'followup'); 'followup' replies in the lead's existing thread and is ignored on the first email step.
+      sendToOnlyVerifiedEmail:
+        type: boolean
+        required: false
+        note: Only send to verified emails
+      validEmail:
+        type: boolean
+        required: false
+        note: Send to contacts with valid email status. Applies only when sendToOnlyVerifiedEmail is true.
+      riskyEmail:
+        type: boolean
+        required: false
+        note: Send to contacts with risky email status. Applies only when sendToOnlyVerifiedEmail is true.
+      invalidEmail:
+        type: boolean
+        required: false
+        note: Send to contacts with invalid email status. Applies only when sendToOnlyVerifiedEmail is true.
+      checkEmailOpen:
+        type: boolean
+        required: false
+        note: Track opens with a tracking pixel
+      checkEmailClick:
+        type: boolean
+        required: false
+        note: Track link clicks
+      checkEmailReply:
+        type: boolean
+        required: false
+        note: Track replies. AI reply tagging (autoTagReplies) needs it.
+      checkEmailBeforeSending:
+        type: boolean
+        required: false
+        note: Hold each email in the Outbox until it is approved
+      plainText:
+        type: boolean
+        required: false
+        note: Send as plain text email
+      auto_reply:
+        type: boolean
+        required: false
+        note: Answer replies with AI when the reply's tag is one picked in the workspace's AI reply settings. Needs
+          auto-reply turned on there and stopWhenReplyRecieved set to false.
+      matchProvider:
+        type: boolean
+        required: false
+        note: Match email provider when sending
+      skip_esg:
+        type: boolean
+        required: false
+        note: Skip leads whose email security gateway is one selected in the workspace's ESG settings
+      stopWhenReplyRecievedWhen:
+        type: string
+        required: false
+        enum:
+        - contact
+        - contact-with-same-domain
+        note: When to stop sequence on reply
+      bcc:
+        type: string
+        required: false
+        note: BCC email address for all outgoing emails
+      revision:
+        type: integer
+        required: false
+        note: The `revision` from `GET /sequences/{id}`. Required with `flowchart`; a stale value gets 409 `SEQUENCE_CHANGED`.
+      flowchart:
+        type: object
+        required: false
+        note: 'The full flowchart: `{ nodes, edges }` in the sequence builder''s format. Needs `revision`; cannot
+          be combined with `steps` or `lists`. Reply router, Wait-until, If/else and A/B split steps are nodes in
+          it.'
+      force:
+        type: boolean
+        required: false
+        note: 'With `steps`: replace a sequence that has branches or other non-linear steps. Without it, that is
+          refused with 409 `FLOWCHART_BRANCHED`.'
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: 'no per-call charge: API access comes with every SalesBlink plan'
+  people_data: false
+  docs_url: https://developer.salesblink.io
+- id: salesblink.outreach.sequence_stats.detail
+  added: '2026-12-28'
+  capability: outreach.sequence_stats.detail
+  scope: own_account
+  method: GET
+  path: /sequences/{id}/stats
+  name: Get Sequence Stats
+  summary: 'Retrieve aggregated performance totals for a sequence (across all its mailboxes): leads, sent, scheduled,
+    outbox, opens, link clicks, replies, bounces, unsubscribes, positive replies, and errors.'
+  input:
+    pathParams:
+      id:
+        type: string
+        required: true
+        note: The unique identifier of the sequence
+    queryParams:
+      from:
+        type: integer
+        required: false
+        note: 'Accepted for compatibility, but not applied: results are not filtered by date.'
+      to:
+        type: integer
+        required: false
+        note: 'Accepted for compatibility, but not applied: results are not filtered by date.'
+      sender:
+        type: string
+        required: false
+        note: 'Accepted for compatibility, but not applied: results are not filtered by mailbox.'
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: 'no per-call charge: API access comes with every SalesBlink plan'
+  docs_url: https://developer.salesblink.io
+- id: salesblink.outreach.sequence.clone
+  added: '2026-12-28'
+  capability: outreach.sequence.clone
+  scope: own_account
+  method: POST
+  path: /sequences/{id}/clone
+  name: Clone a Sequence
+  summary: Create a copy of an existing sequence, named "<name> (Clone)". The clone copies the steps, with the lists
+    they send to, and uses the same email templates as the original.
+  input:
+    pathParams:
+      id:
+        type: string
+        required: true
+        note: The unique identifier of the sequence to clone
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: 'no per-call charge: API access comes with every SalesBlink plan'
+  docs_url: https://developer.salesblink.io
+- id: salesblink.outreach.sequence.archive
+  added: '2026-12-28'
+  capability: outreach.sequence.archive
+  scope: own_account
+  method: PUT
+  path: /sequences/{id}/archive
+  name: Archive or Unarchive a Sequence
+  summary: Archive or unarchive a sequence. Archiving pauses the sequence and removes its pending emails and their
+    scheduled log entries. Unarchiving leaves it paused. The path id can be a comma-separated list of sequence IDs;
+    IDs the API key cannot access are skipped.
+  input:
+    pathParams:
+      id:
+        type: string
+        required: true
+        note: The unique identifier of the sequence
+    body:
+      archived:
+        type: boolean
+        required: false
+        default: true
+        note: true to archive, false to unarchive
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: 'no per-call charge: API access comes with every SalesBlink plan'
+  docs_url: https://developer.salesblink.io
+- id: salesblink.outreach.sequence_leads.export
+  added: '2026-12-28'
+  capability: outreach.sequence_leads.export
+  scope: own_account
+  method: GET
+  path: /sequences/{id}/export
+  name: Export Sequence Leads
+  summary: 'Export sequence leads as CSV. Columns: lead_id, email, first_name, last_name, company_name, phone, status,
+    sent, opened, clicked, replied, bounced, unsubscribed, created_date. Archived leads are left out.'
+  input:
+    pathParams:
+      id:
+        type: string
+        required: true
+        note: The sequence ID
+    queryParams:
+      limit:
+        type: integer
+        required: false
+        default: 10000
+        note: Maximum number of leads in this file (max 50000). Leads come back in the order they were added.
+      cursor:
+        type: string
+        required: false
+        note: Where this page starts. Leave it out for the first page. When the response has an X-Next-Cursor header,
+          send that value as cursor (with the same limit) to get the next page. Any other value gets 400.
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: 'no per-call charge: API access comes with every SalesBlink plan'
+  people_data: true
+  docs_url: https://developer.salesblink.io
+- id: salesblink.outreach.sequence_status.update
+  added: '2026-12-28'
+  capability: outreach.sequence_status.update
+  scope: own_account
+  method: POST
+  path: /sequences/{id}/status
+  name: Update Sequence Status
+  summary: 'Start, pause, stop, or archive a sequence. status is not case-sensitive. - ACTIVE: resumes the sequence
+    and unarchives it. On a draft it launches it, starting in 5 minutes unless a launch time was saved for it.'
+  input:
+    pathParams:
+      id:
+        type: string
+        required: true
+        note: The sequence ID
+    body:
+      status:
+        type: string
+        required: true
+        enum:
+        - ACTIVE
+        - PAUSED
+        - STOPPED
+        - ARCHIVED
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: 'no per-call charge: API access comes with every SalesBlink plan'
+  docs_url: https://developer.salesblink.io
+- id: salesblink.outreach.sequence_leads.detail
+  added: '2026-12-28'
+  capability: outreach.sequence_leads.detail
+  scope: own_account
+  method: GET
+  path: /sequences/{id}/leads
+  name: Get Sequence Leads
+  summary: 'List leads in a sequence. Supported filters: status. not_contacted/contacted are evaluated on the lead''s
+    first-outreach task (not_contacted = first email not yet sent, contacted = first email sent).'
+  input:
+    pathParams:
+      id:
+        type: string
+        required: true
+        note: The sequence ID
+    queryParams:
+      limit:
+        type: integer
+        required: false
+        default: 100
+        max: 500
+        note: Maximum number of leads (capped at 500)
+      skip:
+        type: integer
+        required: false
+        default: 0
+        min: 0
+        note: Number of rows to skip (an offset, not a page number). With an engagement status filter a lead can
+          match several rows, so a page can hold fewer than limit leads.
+      status:
+        type: string
+        required: false
+        enum:
+        - not_contacted
+        - contacted
+        - opened
+        - clicked
+        - replied
+        - bounced
+        - unsubscribed
+        note: 'Filter by lead status: not_contacted/contacted are evaluated on the lead''s first-outreach task (first
+          email not yet sent / sent); opened/clicked/replied/bounced/unsubscribed match engagement on any step of
+          the sequence.'
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: 'no per-call charge: API access comes with every SalesBlink plan'
+  people_data: true
+  docs_url: https://developer.salesblink.io
+- id: salesblink.outreach.lead_messages.detail
+  added: '2026-12-28'
+  capability: outreach.lead_messages.detail
+  scope: own_account
+  method: GET
+  path: /sequences/{id}/leads/{leadId}/messages
+  name: Get Lead Message History
+  summary: Message history for a lead in a sequence, newest first.
+  input:
+    pathParams:
+      id:
+        type: string
+        required: true
+        note: The sequence ID
+      leadId:
+        type: string
+        required: true
+        note: The lead ID
+    queryParams:
+      from:
+        type: integer
+        required: false
+        note: Start date timestamp (Unix ms)
+      to:
+        type: integer
+        required: false
+        note: End date timestamp (Unix ms)
+      limit:
+        type: integer
+        required: false
+        default: 100
+        max: 500
+        note: Maximum number of messages (capped at 500)
+      skip:
+        type: integer
+        required: false
+        default: 0
+        min: 0
+        note: Number of messages to skip
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: 'no per-call charge: API access comes with every SalesBlink plan'
+  people_data: true
+  docs_url: https://developer.salesblink.io
+- id: salesblink.outreach.lead_from_sequence.unsubscribe
+  added: '2026-12-28'
+  capability: outreach.lead_from_sequence.unsubscribe
+  scope: own_account
+  method: POST
+  path: /sequences/{id}/leads/{leadId}/unsubscribe
+  name: Remove Lead from Sequence
+  summary: Removes a lead from this specific sequence only (deletes their pending tasks and scheduled logs for this
+    sequence). This does NOT add the lead to the account's global unsubscribe list — use `/leads/{id}/unsubscribe`
+    for that.
+  input:
+    pathParams:
+      id:
+        type: string
+        required: true
+        note: The sequence ID
+      leadId:
+        type: string
+        required: true
+        note: The lead ID
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: 'no per-call charge: API access comes with every SalesBlink plan'
+  people_data: true
+  docs_url: https://developer.salesblink.io
+- id: salesblink.outreach.users.list
+  added: '2026-12-28'
+  capability: outreach.users.list
+  scope: own_account
+  method: GET
+  path: /users
+  name: Get All Users
+  summary: Lists every user in this workspace with their membership of this workspace only (the `account` array
+    never lists other workspaces). Every role gets the full list.
+  input:
+    queryParams:
+      limit:
+        type: integer
+        required: false
+        note: Accepted for compatibility, but currently not applied.
+      skip:
+        type: integer
+        required: false
+        note: Accepted for compatibility, but currently not applied.
+      search:
+        type: string
+        required: false
+        note: Accepted for compatibility, but currently not applied.
+      starred:
+        type: boolean
+        required: false
+        note: Accepted for compatibility, but currently not applied.
+      archived:
+        type: boolean
+        required: false
+        note: Accepted for compatibility, but currently not applied.
+  test_request:
+    queryParams:
+      limit: 1
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: 'no per-call charge: API access comes with every SalesBlink plan'
+  people_data: true
+  docs_url: https://developer.salesblink.io
+- id: salesblink.outreach.user.create
+  added: '2026-12-28'
+  capability: outreach.user.create
+  scope: own_account
+  method: POST
+  path: /users
+  name: Add a User
+  summary: Invites a user to this workspace by email and sends the invitation. Only owners and admins can invite.
+    `role` is one of client, user, admin or developer (user by default). The plan's user limit applies, and at most
+    10 invites can be pending at once.
+  input:
+    body:
+      email:
+        type: string
+        required: true
+        note: Email address to invite.
+      role:
+        type: string
+        required: false
+        default: user
+        enum:
+        - client
+        - user
+        - admin
+        - developer
+        note: Permission level to grant the invited user.
+      url:
+        type: string
+        required: false
+        note: Ignored. The invite always opens the web sign-up page, on your white label domain if one is verified.
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: 'no per-call charge: API access comes with every SalesBlink plan'
+  people_data: true
+  docs_url: https://developer.salesblink.io
+- id: salesblink.outreach.senders.list
+  added: '2026-12-28'
+  capability: outreach.senders.list
+  scope: own_account
+  method: GET
+  path: /senders
+  name: Get All Mailboxes
+  summary: Lists the mailboxes (called senders in the API) in your workspace as a flat list, not grouped by folder.
+    Every role except `user` sees every mailbox in the workspace; members with the `user` role see only their own.
+  input:
+    queryParams:
+      limit:
+        type: integer
+        required: false
+        default: 100
+        max: 100
+        note: Maximum number of mailboxes to return
+      skip:
+        type: integer
+        required: false
+        default: 0
+        note: Page number, starting at 0 (not a count of mailboxes). The response skips `skip × limit` mailboxes,
+          so `limit=100&skip=1` returns mailboxes 101 to 200.
+      search:
+        type: string
+        required: false
+        note: Part of the mailbox's email address or alias
+      folder:
+        type: string
+        required: false
+        note: 'Mailbox folder ID (a folder created with `type: email-sender`)'
+      filter:
+        type: string
+        required: false
+        enum:
+        - has-error
+        - connecting
+        - connected
+        - warmup-active
+        - warmup-paused
+        - ready-for-outreach
+        - no-custom-domain
+        note: 'Status filter: `has-error` (sending stopped by an error), `connecting` (connection check not finished),
+          `connected`, `warmup-active` (warmup on and the mailbox can send and receive), `warmup-paused` (warmup
+          on but sending or receiving is…'
+      owned_by:
+        type: string
+        required: false
+        note: Filter by owner user ID (admin/owner only)
+      fetchSentCount:
+        type: boolean
+        required: false
+        note: Include `emailsSent`, the number of emails each mailbox sent today (UTC). Any non-empty value turns
+          it on.
+  test_request:
+    queryParams:
+      limit: 1
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: 'no per-call charge: API access comes with every SalesBlink plan'
+  people_data: true
+  docs_url: https://developer.salesblink.io
+- id: salesblink.outreach.sender.create
+  added: '2026-12-28'
+  capability: outreach.sender.create
+  scope: own_account
+  method: POST
+  path: /senders/add-sender
+  name: Add SMTP Mailbox
+  summary: 'Connects an SMTP/IMAP mailbox. SalesBlink checks the connection in the background, so the new mailbox
+    starts with `sendingEnabled: false` ("Mailbox will be connected in a few minutes.").'
+  input:
+    body:
+      from_email:
+        type: string
+        required: true
+        note: Mailbox email address
+      password:
+        type: string
+        required: true
+        note: SMTP password. Also used for IMAP unless `imap_user_name` and `imap_password` are both sent.
+      smtp_host:
+        type: string
+        required: true
+        note: SMTP server hostname or IP address. Local and private addresses are refused.
+      smtp_port:
+        type: integer
+        required: true
+        min: 1
+        max: 65535
+        note: SMTP server port (e.g. 465, 587)
+      from_name:
+        type: string
+        required: false
+        default: Admin User
+        note: Display name in the From header
+      user_name:
+        type: string
+        required: false
+        note: SMTP username (defaults to from_email)
+      imap_host:
+        type: string
+        required: false
+        note: IMAP server hostname. Leave it out for an SMTP-only mailbox, which can't warm up or receive replies.
+      imap_port:
+        type: integer
+        required: false
+        min: 1
+        max: 65535
+        note: IMAP server port (e.g. 993). Required when `imap_host` is set.
+      imap_user_name:
+        type: string
+        required: false
+        note: IMAP username, if it differs from `from_email`. Used only together with `imap_password`.
+      imap_password:
+        type: string
+        required: false
+        note: IMAP password, if it differs from `password`. Used only together with `imap_user_name`.
+      warmup_enabled:
+        type: boolean
+        required: false
+        default: false
+        note: Enable email warmup (requires IMAP)
+      auto_ramp_up_enabled:
+        type: boolean
+        required: false
+        default: true
+        note: Enable automatic warmup ramp-up
+      total_warmup_per_day:
+        type: integer
+        required: false
+        default: 1
+        min: 1
+        max: 50
+        note: Initial warmup emails per day (1-50)
+      ramp_up_frequency:
+        type: integer
+        required: false
+        default: 1
+        min: 1
+        max: 50
+        note: Daily warmup ramp-up increment (1-50)
+      max_daily_frequency:
+        type: integer
+        required: false
+        default: 30
+        min: 1
+        max: 50
+        note: Maximum warmup emails per day (1-50). Depending on how warmup is configured, replies are counted inside
+          this limit or sent on top of it.
+      starting_warmup_frequency:
+        type: integer
+        required: false
+        default: 1
+        min: 1
+        max: 50
+        note: Starting warmup frequency (1-50, capped at max_daily_frequency)
+      warmup_tag:
+        type: string
+        required: false
+        note: Warmup filter tag. One is generated when left out.
+      inbox_enable:
+        type: boolean
+        required: false
+        note: 'Ignored: inbox monitoring is always on for a mailbox with IMAP and off for an SMTP-only one.'
+      inbox_path:
+        type: string
+        required: false
+        default: INBOX
+        note: IMAP inbox folder path
+      spam_path:
+        type: string
+        required: false
+        note: IMAP spam folder path
+      pause_cold_emails_when_health_low:
+        type: boolean
+        required: false
+        default: false
+        note: Pause cold emails when mailbox health drops below the threshold
+      pause_cold_emails_health_threshold:
+        type: number
+        required: false
+        default: 80
+        note: Health score threshold for pausing cold emails (0-100)
+      sequence_auto_ramp_up_enabled:
+        type: boolean
+        required: false
+        default: false
+        note: Ramp up the daily sequence sending limit. When off, the limit is `sequence_max_daily_frequency`.
+      sequence_initial_daily_frequency:
+        type: integer
+        required: false
+        default: 30
+        min: 1
+        max: 100000
+        note: Starting daily sequence sending limit (capped at the maximum)
+      sequence_ramp_up_frequency:
+        type: integer
+        required: false
+        default: 3
+        min: 1
+        max: 100000
+        note: Daily sequence ramp-up increment
+      sequence_max_daily_frequency:
+        type: integer
+        required: false
+        default: 30
+        min: 1
+        max: 100000
+        note: Maximum daily sequence sending limit. `max_emails_per_day` is accepted as another name.
+      signature_id:
+        type: string
+        required: false
+        note: ID or name of one of your signatures in this workspace. Ignored when none matches.
+      custom_tracking_url:
+        type: string
+        required: false
+        note: Custom tracking domain. A verified click-tracking domain of yours is used right away; any other domain
+          is added as a new click-tracking domain when the mailbox connects, and still needs its DNS record.
+      dkim_identifier:
+        type: string
+        required: false
+        note: DKIM identifier
+      reply_to_email:
+        type: string
+        required: false
+        note: Reply-to email address override
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: 'no per-call charge: API access comes with every SalesBlink plan'
+  people_data: true
+  docs_url: https://developer.salesblink.io
+- id: salesblink.outreach.bulk_senders.create
+  added: '2026-12-28'
+  capability: outreach.bulk_senders.create
+  scope: own_account
+  method: POST
+  path: /senders/add-bulk-senders
+  name: Add Mailboxes in Bulk
+  summary: Upload a CSV file of SMTP/IMAP mailboxes. Your plan must include bulk upload, and the plan's mailbox
+    limit applies to the new rows (a trial allows 10 mailboxes).
+  input:
+    body:
+      csvFile:
+        type: string
+        required: true
+        note: CSV file of mailboxes
+    bodyType: form
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: 'no per-call charge: API access comes with every SalesBlink plan'
+  people_data: true
+  docs_url: https://developer.salesblink.io
+- id: salesblink.outreach.sender.update
+  added: '2026-12-28'
+  capability: outreach.sender.update
+  scope: own_account
+  method: PATCH
+  path: /senders/{id}
+  name: Update Mailbox
+  summary: Updates a mailbox's warmup, inbox, signature, tracking domain and sending settings. Only the fields you
+    send change. Every role except `user` can update any mailbox in the workspace; members with the `user` role
+    only their own.
+  input:
+    pathParams:
+      id:
+        type: string
+        required: true
+        note: Mailbox ID
+    body:
+      warmup_enabled:
+        type: boolean
+        required: false
+        note: 'Enable/disable warmup. On a new DFY mailbox, turning warmup on cancels the automatic start 48 hours
+          after it first connects. Leaving it off does not: warmup still starts at the 48-hour mark.'
+      warmup_urls:
+        type: array
+        required: false
+        items:
+          type: string
+        note: Warmup link IDs (the `id` values from GET /warmup-links) to insert into warmup emails. An empty array
+          removes all links. Requires a plan with warmup links.
+      warmup_templates:
+        type: array
+        required: false
+        items:
+          type: string
+        note: IDs of this workspace's email templates to warm up. An empty array removes all. Requires a plan with
+          warmup templates.
+      auto_ramp_up_enabled:
+        type: boolean
+        required: false
+        note: Enable auto ramp-up. The daily limit starts at starting_warmup_frequency and grows by ramp_up_frequency
+          each day up to max_daily_frequency.
+      ramp_up_frequency:
+        type: integer
+        required: false
+        min: 1
+        max: 50
+        note: Daily increment when auto ramp-up is on
+      max_daily_frequency:
+        type: integer
+        required: false
+        min: 1
+        max: 50
+        note: Daily warmup limit (1-50, default 30). Depending on how warmup is configured, replies are counted
+          inside this limit or sent on top of it. With auto ramp-up off this is the daily limit; with it on, the
+          ceiling.
+      starting_warmup_frequency:
+        type: integer
+        required: false
+        min: 1
+        max: 50
+        note: Initial daily limit when auto ramp-up is on
+      warmup_taper_disabled:
+        type: boolean
+        required: false
+        note: '"Keep full warmup volume after ready". When the warmup taper is on, a mailbox that is ready for outreach
+          drops to about 10 warmup emails a day; true keeps it sending up to its daily warmup limit. `"true"` and
+          `"false"` are accepted too.'
+      open_rate:
+        type: integer
+        required: false
+        min: 1
+        max: 100
+        note: Open rate percentage
+      spam_protection:
+        type: integer
+        required: false
+        min: 1
+        max: 100
+        note: Spam protection percentage
+      read_emulation:
+        type: integer
+        required: false
+        min: 1
+        max: 100
+        note: Read emulation percentage
+      warmup_keyword:
+        type: string
+        required: false
+        note: Warmup filter tag, at most 100 characters (the app uses two words joined by a dash).
+        example: blue-river
+      warmup_schedule:
+        type: object
+        required: false
+        note: Days and time slots when warmup emails and replies are sent. Same shape as `warmupSchedule` in `GET
+          /senders`. Omitted timezone or days keep their stored values.
+      sequence_auto_ramp_up_enabled:
+        type: boolean
+        required: false
+        note: Enable sequence auto ramp-up
+      sequence_initial_daily_frequency:
+        type: integer
+        required: false
+        min: 1
+        max: 100000
+        note: Initial daily sequence sends
+      sequence_ramp_up_frequency:
+        type: integer
+        required: false
+        min: 1
+        max: 100000
+        note: Sequence ramp-up increment
+      sequence_max_daily_frequency:
+        type: integer
+        required: false
+        min: 1
+        max: 100000
+        note: Max daily sequence sends
+      pause_cold_emails_when_health_low:
+        type: boolean
+        required: false
+        note: Pause cold emails when health is low
+      pause_cold_emails_health_threshold:
+        type: integer
+        required: false
+        min: 0
+        max: 100
+        note: Health threshold to pause at
+      inbox_enabled:
+        type: boolean
+        required: false
+        note: Enable inbox monitoring
+      inbox_path:
+        type: string
+        required: false
+        note: Inbox folder path
+      spam_path:
+        type: string
+        required: false
+        note: Spam folder path
+      signature:
+        type: string
+        required: false
+        note: Signature ID (from `GET /signatures`). An empty string removes the signature.
+      reply_to:
+        type: string
+        required: false
+        note: Reply-to email address
+      dkim_identifier:
+        type: string
+        required: false
+        note: DKIM identifier
+      use_custom_tracking_domain:
+        type: boolean
+        required: false
+        note: Use custom tracking domain
+      tracking_domain:
+        type: string
+        required: false
+        note: 'Custom domain ID (from `GET /domains`). Send it together with `use_custom_tracking_domain: true`.'
+      folder:
+        type: string
+        required: false
+        note: 'Mailbox folder ID to move the mailbox into. Must be a folder created with `type: email-sender`. Pass
+          an empty string to remove the mailbox from its current folder.'
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: 'no per-call charge: API access comes with every SalesBlink plan'
+  people_data: true
+  docs_url: https://developer.salesblink.io
+- id: salesblink.outreach.sender.detail
+  added: '2026-12-28'
+  capability: outreach.sender.detail
+  scope: own_account
+  method: GET
+  path: /senders/{id}
+  name: Get a Mailbox
+  summary: Returns one mailbox, in the same shape as `GET /senders`. Members with the `user` role see only their
+    own mailboxes (404 for anyone else’s); every other role sees the whole workspace.
+  input:
+    pathParams:
+      id:
+        type: string
+        required: true
+        note: Mailbox ID
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: 'no per-call charge: API access comes with every SalesBlink plan'
+  people_data: true
+  docs_url: https://developer.salesblink.io
+- id: salesblink.outreach.sender.delete
+  added: '2026-12-28'
+  capability: outreach.sender.delete
+  scope: own_account
+  method: DELETE
+  path: /senders/{id}
+  name: Delete a Mailbox
+  summary: Deletes a mailbox. If a running or paused sequence sends through it, the call is refused with 409 `IN_USE`
+    and lists up to 50 of those sequences; repeat with `force=true` (query or body) after the user confirms.
+  input:
+    pathParams:
+      id:
+        type: string
+        required: true
+        note: Mailbox ID
+    queryParams:
+      force:
+        type: boolean
+        required: false
+        note: Delete even when sequences use the mailbox
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: 'no per-call charge: API access comes with every SalesBlink plan'
+  docs_url: https://developer.salesblink.io
+- id: salesblink.outreach.sender.reconnect
+  added: '2026-12-28'
+  capability: outreach.sender.reconnect
+  scope: own_account
+  method: POST
+  path: /senders/{id}/reconnect
+  name: Reconnect Mailbox
+  summary: Reconnects a mailbox that lost its connection. An SMTP/IMAP mailbox is queued for a new connection check
+    ("Mailbox will be reconnected in a few minutes.").
+  input:
+    pathParams:
+      id:
+        type: string
+        required: true
+        note: Mailbox ID
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: 'no per-call charge: API access comes with every SalesBlink plan'
+  docs_url: https://developer.salesblink.io
+- id: salesblink.outreach.sender_health.detail
+  added: '2026-12-28'
+  capability: outreach.sender_health.detail
+  scope: own_account
+  method: GET
+  path: /senders/{id}/health
+  name: Get Mailbox Health
+  summary: Returns a mailbox's health score with its connection state and its sending numbers for the last 7 days.
+  input:
+    pathParams:
+      id:
+        type: string
+        required: true
+        note: Mailbox ID
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: 'no per-call charge: API access comes with every SalesBlink plan'
+  docs_url: https://developer.salesblink.io
+- id: salesblink.outreach.sender_warmup_stats.detail
+  added: '2026-12-28'
+  capability: outreach.sender_warmup_stats.detail
+  scope: own_account
+  method: GET
+  path: /senders/{id}/warmup-stats
+  name: Get Mailbox Warmup Stats
+  summary: Daily warmup counts for a mailbox, oldest day first, plus a breakdown by receiving provider. Days without
+    warmup activity are left out.
+  input:
+    pathParams:
+      id:
+        type: string
+        required: true
+        note: Mailbox ID
+    queryParams:
+      days:
+        type: integer
+        required: false
+        default: 30
+        max: 90
+        note: Number of days to look back (30 by default, at most 90)
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: 'no per-call charge: API access comes with every SalesBlink plan'
+  docs_url: https://developer.salesblink.io
+- id: salesblink.outreach.sender_messages.fetch
+  added: '2026-12-28'
+  capability: outreach.sender_messages.fetch
+  scope: own_account
+  method: POST
+  path: /senders/{id}/fetch-messages
+  name: Fetch Mailbox Messages
+  summary: Returns a mailbox's sent emails and received replies, newest first, 50 per request. Drafts are left out.
+    Use `skip` to page.
+  input:
+    pathParams:
+      id:
+        type: string
+        required: true
+        note: Mailbox ID
+    queryParams:
+      skip:
+        type: integer
+        required: false
+        default: 0
+        note: Number of messages to skip for pagination
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: 'no per-call charge: API access comes with every SalesBlink plan'
+  docs_url: https://developer.salesblink.io
+- id: salesblink.outreach.multiple_sender_messages.fetch
+  added: '2026-12-28'
+  capability: outreach.multiple_sender_messages.fetch
+  scope: own_account
+  method: POST
+  path: /senders/multi/fetch-messages
+  name: Fetch Messages of Several Mailboxes
+  summary: Returns sent emails and received replies across several mailboxes, newest first, 50 per request. Drafts
+    are left out. Use `skip` to page.
+  input:
+    queryParams:
+      skip:
+        type: integer
+        required: false
+        default: 0
+        note: Number of messages to skip for pagination
+    body:
+      ids:
+        type: array
+        required: true
+        items:
+          type: string
+        note: Mailbox IDs. `sender_ids` is accepted as another name. Only the first 100 are used.
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: 'no per-call charge: API access comes with every SalesBlink plan'
+  docs_url: https://developer.salesblink.io
+- id: salesblink.outreach.folders.list
+  added: '2026-12-28'
+  capability: outreach.folders.list
+  scope: own_account
+  method: GET
+  path: /folders
+  name: Get All Folders
+  summary: 'Lists the folders the API key''s user created in this workspace (folders belong to the user who made
+    them, whatever their role). General folders organize lists, templates and sequences; mailbox folders (`type:
+    email-sender`) organize mailboxes only.'
+  input:
+    queryParams:
+      limit:
+        type: integer
+        required: false
+        default: 100
+        max: 100
+        note: Maximum number of folders to return
+      skip:
+        type: integer
+        required: false
+        default: 0
+        note: Number of folders to skip for pagination
+      search:
+        type: string
+        required: false
+        note: Part of the folder name (not case-sensitive)
+      type:
+        type: string
+        required: false
+        enum:
+        - all
+        - general
+        - email-sender
+        note: '`all` returns every folder (default), `general` returns folders that aren''t mailbox folders, `email-sender`
+          returns mailbox folders only.'
+  test_request:
+    queryParams:
+      limit: 1
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: 'no per-call charge: API access comes with every SalesBlink plan'
+  docs_url: https://developer.salesblink.io
+- id: salesblink.outreach.folder.create
+  added: '2026-12-28'
+  capability: outreach.folder.create
+  scope: own_account
+  method: POST
+  path: /folders
+  name: Create a Folder
+  summary: 'Creates a folder. Send `type: "email-sender"` for a mailbox folder, or leave `type` out for a general
+    folder. Folder names must be unique in the workspace. The response returns the new folder''s `id`, `name` and
+    `type`.'
+  input:
+    body:
+      name:
+        type: string
+        required: true
+        note: Name of the folder
+      type:
+        type: string
+        required: false
+        enum:
+        - email-sender
+        note: Only "email-sender" is supported, or omit the type to create a general folder.
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: 'no per-call charge: API access comes with every SalesBlink plan'
+  docs_url: https://developer.salesblink.io
+- id: salesblink.outreach.contacts.create
+  added: '2026-12-28'
+  capability: outreach.contacts.create
+  scope: own_account
+  method: POST
+  path: /contacts
+  name: Add Leads to a List
+  summary: 'Add multiple leads (contacts) to an existing list. Maximum 500 leads per request. A list holds one lead
+    per email: if an email is already in the list, the request updates that lead with the non-empty values you send
+    and does not add a copy.'
+  input:
+    body:
+      list_id:
+        type: string
+        required: true
+        note: The list ID to add leads to
+        example: list_uuid_here
+      contacts:
+        type: array
+        required: true
+        items:
+          type: object
+        note: Array of lead objects to add (max 500). All field names must be snake_case.
+      remove_duplicates:
+        type: boolean
+        required: false
+        note: Automatically remove duplicate emails from the list
+        example: false
+      source:
+        type: string
+        required: false
+        enum:
+        - csv_upload
+        - crm_import
+        - lead_database
+        - form_signup
+        - existing_customer
+        - event_attendee
+        note: Optional. Where these leads come from. Stored on each lead only when sent together with a valid `source_reference`.
+          `lead_database` is an export from a lead database you are licensed to use.
+      source_reference:
+        type: string
+        required: false
+        maxLength: 500
+        note: Optional. Names the file, CRM, lead database export, form or event the leads come from.
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: 'no per-call charge: API access comes with every SalesBlink plan'
+  people_data: true
+  docs_url: https://developer.salesblink.io
+- id: salesblink.outreach.contact.delete
+  added: '2026-12-28'
+  capability: outreach.contact.delete
+  scope: own_account
+  method: POST
+  path: /contacts/remove
+  name: Remove a Lead from a List
+  summary: Removes leads from a list by email address. Send `email` for one lead, or `emails` (1 to 500) for many
+    in one call. Each lead is deleted along with its pending tasks.
+  input:
+    body:
+      list_id:
+        type: string
+        required: true
+        note: The list ID
+        example: list_uuid_here
+      email:
+        type: string
+        required: false
+        note: The email address of one lead to remove. Send either `email` or `emails`.
+        example: john@example.com
+      emails:
+        type: array
+        required: false
+        items:
+          type: string
+        note: Email addresses of the leads to remove. Send either `email` or `emails`.
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: 'no per-call charge: API access comes with every SalesBlink plan'
+  people_data: true
+  docs_url: https://developer.salesblink.io
+- id: salesblink.outreach.lead.update
+  added: '2026-12-28'
+  capability: outreach.lead.update
+  scope: own_account
+  method: PATCH
+  path: /leads/{id}
+  name: Update a Lead
+  summary: Update lead properties. Custom fields can be updated.
+  input:
+    pathParams:
+      id:
+        type: string
+        required: true
+        note: The unique identifier of the lead (contact)
+    body:
+      first_name:
+        type: string
+        required: false
+      last_name:
+        type: string
+        required: false
+      email:
+        type: string
+        required: false
+        note: International addresses are accepted. Follows the email rule of `POST /contacts`.
+      phone:
+        type: string
+        required: false
+      company_name:
+        type: string
+        required: false
+      job_title:
+        type: string
+        required: false
+      starred:
+        type: boolean
+        required: false
+        note: Mark/unmark the lead as starred. This is a contact setting, not a data field/column.
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: 'no per-call charge: API access comes with every SalesBlink plan'
+  people_data: true
+  docs_url: https://developer.salesblink.io
+- id: salesblink.outreach.lead.detail
+  added: '2026-12-28'
+  capability: outreach.lead.detail
+  scope: own_account
+  method: GET
+  path: /leads/{id}
+  name: Get a Lead
+  summary: Returns one lead by `id` with its fields, its list and its status in each sequence it is in.
+  input:
+    pathParams:
+      id:
+        type: string
+        required: true
+        note: The lead id
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: 'no per-call charge: API access comes with every SalesBlink plan'
+  miss:
+    status:
+    - 404
+    means: no lead with that id in the workspace
+  people_data: true
+  docs_url: https://developer.salesblink.io
+- id: salesblink.outreach.lead.move
+  added: '2026-12-28'
+  capability: outreach.lead.move
+  scope: own_account
+  method: PUT
+  path: /leads/{id}/move
+  name: Move Lead to Another List
+  summary: Move a lead from one list to another. The lead keeps its data and is not copied. The move works like
+    a sequence step that moves a lead to a list.
+  input:
+    pathParams:
+      id:
+        type: string
+        required: true
+        note: The unique identifier of the lead to move
+    body:
+      list_id:
+        type: string
+        required: true
+        note: Destination list ID
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: 'no per-call charge: API access comes with every SalesBlink plan'
+  people_data: true
+  docs_url: https://developer.salesblink.io
+- id: salesblink.outreach.lead_globally.unsubscribe
+  added: '2026-12-28'
+  capability: outreach.lead_globally.unsubscribe
+  scope: own_account
+  method: POST
+  path: /leads/{id}/unsubscribe
+  name: Unsubscribe Lead Globally
+  summary: Unsubscribes a lead globally. Creates an unsubscribe record, deletes their incomplete tasks, marks remaining
+    tasks as unsubscribed, and logs an 'unsubscribed' activity entry.
+  input:
+    pathParams:
+      id:
+        type: string
+        required: true
+        note: The lead ID
+    body:
+      domain:
+        type: boolean
+        required: false
+        default: false
+        note: Set to `true` to block the lead's whole business domain in this workspace instead of the one address.
+          Free and disposable email domains cannot be blocked.
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: 'no per-call charge: API access comes with every SalesBlink plan'
+  people_data: true
+  docs_url: https://developer.salesblink.io
+- id: salesblink.outreach.contact.archive
+  added: '2026-12-28'
+  capability: outreach.contact.archive
+  scope: own_account
+  method: PUT
+  path: /contacts/{id}/archive
+  name: Archive or Unarchive a Lead
+  summary: Archive or unarchive a lead (contact). Archiving removes pending tasks for this lead and leaves it out
+    of `GET /lists/{id}/leads` unless you pass `archived`.
+  input:
+    pathParams:
+      id:
+        type: string
+        required: true
+        note: The lead's `id`, as returned by `GET /lists/{id}/leads`
+    body:
+      archived:
+        type: boolean
+        required: false
+        default: true
+        note: true to archive, false to unarchive
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: 'no per-call charge: API access comes with every SalesBlink plan'
+  people_data: true
+  docs_url: https://developer.salesblink.io
+- id: salesblink.outreach.lead_activity_by_email.detail
+  added: '2026-12-28'
+  capability: outreach.lead_activity_by_email.detail
+  scope: own_account
+  method: GET
+  path: /leads/activity
+  name: Get Lead Activity by Email
+  summary: Activity of a lead, found by email. Returns the lead's activity across all sequences, newest first, unless
+    you pass `sequence_id`. Activity is recorded per email address, so a lead that is in several lists shows the
+    same events.
+  input:
+    queryParams:
+      email:
+        type: string
+        required: true
+        note: The lead's email address. Matching ignores case and accepts international addresses.
+      sequence_id:
+        type: string
+        required: false
+        note: Filter by sequence ID
+      from:
+        type: integer
+        required: false
+        note: Start date timestamp (Unix ms), inclusive
+      to:
+        type: integer
+        required: false
+        note: End date timestamp (Unix ms), inclusive
+      limit:
+        type: integer
+        required: false
+        default: 100
+        max: 500
+        note: Maximum number of results (capped at 500)
+      skip:
+        type: integer
+        required: false
+        default: 0
+        min: 0
+        note: Number of results to skip (an offset)
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: 'no per-call charge: API access comes with every SalesBlink plan'
+  miss:
+    status:
+    - 404
+    means: no lead with that email in the workspace
+  people_data: true
+  docs_url: https://developer.salesblink.io
+- id: salesblink.outreach.lead_activity_by_id.detail
+  added: '2026-12-28'
+  capability: outreach.lead_activity_by_id.detail
+  scope: own_account
+  method: GET
+  path: /leads/{id}/activity
+  name: Get Lead Activity by ID
+  summary: Activity of a lead, found by lead ID. Returns the lead's activity across all sequences, newest first,
+    unless you pass `sequence_id`. Activity is recorded per email address, so a lead that is in several lists shows
+    the same events.
+  input:
+    pathParams:
+      id:
+        type: string
+        required: true
+        note: The lead ID (the `id` field of the lead)
+    queryParams:
+      sequence_id:
+        type: string
+        required: false
+        note: Filter by sequence ID
+      from:
+        type: integer
+        required: false
+        note: Start date timestamp (Unix ms), inclusive
+      to:
+        type: integer
+        required: false
+        note: End date timestamp (Unix ms), inclusive
+      limit:
+        type: integer
+        required: false
+        default: 100
+        max: 500
+        note: Maximum number of results (capped at 500)
+      skip:
+        type: integer
+        required: false
+        default: 0
+        min: 0
+        note: Number of results to skip (an offset)
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: 'no per-call charge: API access comes with every SalesBlink plan'
+  miss:
+    status:
+    - 404
+    means: no lead with that id in the workspace
+  people_data: true
+  docs_url: https://developer.salesblink.io
+- id: salesblink.outreach.sent_activity.detail
+  added: '2026-12-28'
+  capability: outreach.sent_activity.detail
+  scope: own_account
+  method: GET
+  path: /sent
+  name: Get Sent Activity
+  summary: Retrieve a log of all sent emails across your sequences, newest first. The `since` parameter filters
+    recent activity. Results are paginated. The response is a plain JSON array, not wrapped in `success` and `data`.
+  input:
+    queryParams:
+      per_page:
+        type: integer
+        required: false
+        default: 100
+        max: 100
+        note: Number of results per page (max 100)
+      page:
+        type: integer
+        required: false
+        default: 1
+        note: Page number
+      sequence_id:
+        type: string
+        required: false
+        note: Filter by sequence ID
+      recipient_email_address:
+        type: string
+        required: false
+        note: Filter by recipient email
+      since:
+        type: integer
+        required: false
+        note: Filter events since timestamp (Unix timestamp in milliseconds)
+        example: 1704067200000
+      from:
+        type: integer
+        required: false
+        note: Start date timestamp (Unix ms) for date range
+      to:
+        type: integer
+        required: false
+        note: End date timestamp (Unix ms) for date range
+  test_request:
+    queryParams:
+      per_page: 1
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: 'no per-call charge: API access comes with every SalesBlink plan'
+  people_data: true
+  docs_url: https://developer.salesblink.io
+- id: salesblink.outreach.opens_activity.detail
+  added: '2026-12-28'
+  capability: outreach.opens_activity.detail
+  scope: own_account
+  method: GET
+  path: /opens
+  name: Get Opens Activity
+  summary: Retrieve email open events to measure engagement, newest first. The response is a plain JSON array, not
+    wrapped in `success` and `data`. Owners and admins see the whole workspace's activity. Other roles see only
+    their own.
+  input:
+    queryParams:
+      per_page:
+        type: integer
+        required: false
+        default: 100
+        max: 100
+        note: Number of results per page (max 100)
+      page:
+        type: integer
+        required: false
+        default: 1
+        note: Page number
+      sequence_id:
+        type: string
+        required: false
+        note: Filter by sequence ID
+      recipient_email_address:
+        type: string
+        required: false
+        note: Filter by recipient email
+      since:
+        type: integer
+        required: false
+        note: Filter events since timestamp (Unix ms)
+      from:
+        type: integer
+        required: false
+        note: Start date timestamp (Unix ms)
+      to:
+        type: integer
+        required: false
+        note: End date timestamp (Unix ms)
+  test_request:
+    queryParams:
+      per_page: 1
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: 'no per-call charge: API access comes with every SalesBlink plan'
+  people_data: true
+  docs_url: https://developer.salesblink.io
+- id: salesblink.outreach.clicks_activity.detail
+  added: '2026-12-28'
+  capability: outreach.clicks_activity.detail
+  scope: own_account
+  method: GET
+  path: /clicks
+  name: Get Clicks Activity
+  summary: Retrieve link click events to measure engagement, newest first. The response is a plain JSON array, not
+    wrapped in `success` and `data`. Owners and admins see the whole workspace's activity. Other roles see only
+    their own.
+  input:
+    queryParams:
+      per_page:
+        type: integer
+        required: false
+        default: 100
+        max: 100
+        note: Number of results per page (max 100)
+      page:
+        type: integer
+        required: false
+        default: 1
+        note: Page number
+      sequence_id:
+        type: string
+        required: false
+        note: Filter by sequence ID
+      recipient_email_address:
+        type: string
+        required: false
+        note: Filter by recipient email
+      since:
+        type: integer
+        required: false
+        note: Filter events since timestamp (Unix ms)
+      from:
+        type: integer
+        required: false
+        note: Start date timestamp (Unix ms)
+      to:
+        type: integer
+        required: false
+        note: End date timestamp (Unix ms)
+  test_request:
+    queryParams:
+      per_page: 1
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: 'no per-call charge: API access comes with every SalesBlink plan'
+  people_data: true
+  docs_url: https://developer.salesblink.io
+- id: salesblink.outreach.replies_activity.detail
+  added: '2026-12-28'
+  capability: outreach.replies_activity.detail
+  scope: own_account
+  method: GET
+  path: /replies
+  name: Get Replies Activity
+  summary: Retrieve email reply events to track responses, newest first. The response is a plain JSON array, not
+    wrapped in `success` and `data`. Owners and admins see the whole workspace's activity. Other roles see only
+    their own.
+  input:
+    queryParams:
+      per_page:
+        type: integer
+        required: false
+        default: 100
+        max: 100
+        note: Number of results per page (max 100)
+      page:
+        type: integer
+        required: false
+        default: 1
+        note: Page number
+      sequence_id:
+        type: string
+        required: false
+        note: Filter by sequence ID
+      recipient_email_address:
+        type: string
+        required: false
+        note: Filter by recipient email
+      since:
+        type: integer
+        required: false
+        note: Filter events since timestamp (Unix ms)
+      from:
+        type: integer
+        required: false
+        note: Start date timestamp (Unix ms)
+      to:
+        type: integer
+        required: false
+        note: End date timestamp (Unix ms)
+  test_request:
+    queryParams:
+      per_page: 1
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: 'no per-call charge: API access comes with every SalesBlink plan'
+  people_data: true
+  docs_url: https://developer.salesblink.io
+- id: salesblink.outreach.workspaces.list
+  added: '2026-12-28'
+  capability: outreach.workspaces.list
+  scope: own_account
+  method: GET
+  path: /workspaces
+  name: Get All Workspaces
+  summary: Lists every workspace the API key's user belongs to, with the user's permission in each. Only workspace
+    owners can call it.
+  test_request:
+    queryParams: {}
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: 'no per-call charge: API access comes with every SalesBlink plan'
+  docs_url: https://developer.salesblink.io
+- id: salesblink.outreach.workspace.create
+  added: '2026-12-28'
+  capability: outreach.workspace.create
+  scope: own_account
+  method: POST
+  path: /workspaces
+  name: Create Workspace
+  summary: Creates a workspace owned by the API key's user, on the plan of their main account. Only workspace owners
+    can create workspaces. The name must be 4 to 100 characters.
+  input:
+    body:
+      name:
+        type: string
+        required: true
+        minLength: 4
+        maxLength: 100
+        note: Name of the workspace (4 to 100 characters)
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: 'no per-call charge: API access comes with every SalesBlink plan'
+  docs_url: https://developer.salesblink.io
+- id: salesblink.outreach.workspace.update
+  added: '2026-12-28'
+  capability: outreach.workspace.update
+  scope: own_account
+  method: PATCH
+  path: /workspaces/{id}
+  name: Update Workspace
+  summary: Renames a workspace. The API key's user must own the key's workspace and be an owner or admin of the
+    workspace being renamed. The name must be 4 to 100 characters.
+  input:
+    pathParams:
+      id:
+        type: string
+        required: true
+        note: The unique identifier of the workspace
+    body:
+      name:
+        type: string
+        required: true
+        minLength: 4
+        maxLength: 100
+        note: New name for the workspace (4 to 100 characters)
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: 'no per-call charge: API access comes with every SalesBlink plan'
+  docs_url: https://developer.salesblink.io
+- id: salesblink.outreach.inbox_placement_tests.detail
+  added: '2026-12-28'
+  capability: outreach.inbox_placement_tests.detail
+  scope: own_account
+  method: GET
+  path: /inbox-placement
+  name: Get Inbox Placement Tests
+  summary: Lists inbox placement tests in this workspace, newest first. Owners and admins see every test; other
+    roles see only their own.
+  input:
+    queryParams:
+      limit:
+        type: integer
+        required: false
+        default: 100
+        max: 100
+        note: Maximum number of tests to return
+      skip:
+        type: integer
+        required: false
+        default: 0
+        note: Number of tests to skip
+      owned_by:
+        type: string
+        required: false
+        note: Filter by owner (admin/owner only)
+      search:
+        type: string
+        required: false
+        note: Part of the test name
+      status:
+        type: string
+        required: false
+        enum:
+        - pending
+        - sending
+        - tracking
+        - completed
+        - failed
+        - stopped
+        note: Filter by status. `completed` leaves out recurring tests.
+      mode:
+        type: string
+        required: false
+        enum:
+        - one-time
+        - recurring
+        note: Filter by mode
+  test_request:
+    queryParams:
+      limit: 1
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: 'no per-call charge: API access comes with every SalesBlink plan'
+  docs_url: https://developer.salesblink.io
+- id: salesblink.outreach.inbox_placement_test.create
+  added: '2026-12-28'
+  capability: outreach.inbox_placement_test.create
+  scope: own_account
+  method: POST
+  path: /inbox-placement
+  name: Create Inbox Placement Test
+  summary: Creates an inbox placement test. A one-time test starts about 2 minutes after it is created. A recurring
+    test first runs on the next `schedule_day` at 09:00 UTC (5 minutes after creation when that day is today).
+  input:
+    body:
+      name:
+        type: string
+        required: true
+        minLength: 3
+        note: Name of the test (min 3 characters)
+      mode:
+        type: string
+        required: true
+        enum:
+        - one-time
+        - recurring
+        note: Test mode
+      source:
+        type: string
+        required: true
+        enum:
+        - from-salesblink
+        - from-outside
+        note: Source of test content
+      content_type:
+        type: string
+        required: false
+        enum:
+        - custom
+        - sequence
+        - template
+        note: Required for a recurring `from-outside` test. Defaults for `from-salesblink` as described above.
+      sender_id:
+        type: string
+        required: false
+        note: Older single-mailbox form. Can't be combined with `email_senders`.
+      email_senders:
+        type: array
+        required: false
+        items:
+          type: object
+        note: 'Mailboxes and mailbox folders to send from, as `{ key, value, label, serviceName }` objects (`serviceName:
+          "folder"` for a folder). A folder without mailboxes is refused.'
+      subject:
+        type: string
+        required: false
+        note: Subject line (required for custom content_type)
+      body:
+        type: string
+        required: false
+        note: Email body HTML (required for custom content_type)
+      sequence_id:
+        type: string
+        required: false
+        note: Sequence ID (required for sequence content_type)
+      template_id:
+        type: string
+        required: false
+        note: Template ID (required for template or sequence content_type)
+      schedule_day:
+        type: integer
+        required: false
+        min: 0
+        max: 6
+        note: Day of week for recurring tests (0=Sunday, 6=Saturday)
+      plainText:
+        type: boolean
+        required: false
+        note: Send as plain text instead of HTML
+      match_provider:
+        type: boolean
+        required: false
+        note: 'Provider-matched test (`from-salesblink` only): each mailbox sends only to the seed inboxes of its
+          own provider (Gmail, Outlook, or SMTP for all others).'
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: 'no per-call charge: API access comes with every SalesBlink plan'
+  people_data: false
+  docs_url: https://developer.salesblink.io
+- id: salesblink.outreach.inbox_placement_test.pause
+  added: '2026-12-28'
+  capability: outreach.inbox_placement_test.pause
+  scope: own_account
+  method: PUT
+  path: /inbox-placement/{id}/pause
+  name: Stop Inbox Placement Test
+  summary: 'Stops a recurring test: its status becomes `stopped` and no more runs are scheduled. A one-time test
+    can''t be stopped.'
+  input:
+    pathParams:
+      id:
+        type: string
+        required: true
+        note: The unique identifier of the test
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: 'no per-call charge: API access comes with every SalesBlink plan'
+  docs_url: https://developer.salesblink.io
+- id: salesblink.outreach.inbox_placement_test.delete
+  added: '2026-12-28'
+  capability: outreach.inbox_placement_test.delete
+  scope: own_account
+  method: DELETE
+  path: /inbox-placement/{id}
+  name: Delete Inbox Placement Test
+  summary: Deletes a test and its pending tracking tasks.
+  input:
+    pathParams:
+      id:
+        type: string
+        required: true
+        note: The unique identifier of the test
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: 'no per-call charge: API access comes with every SalesBlink plan'
+  docs_url: https://developer.salesblink.io
+- id: salesblink.outreach.reports.detail
+  added: '2026-12-28'
+  capability: outreach.reports.detail
+  scope: own_account
+  method: GET
+  path: /reports
+  name: Get Reports
+  summary: 'Retrieve activity reports with filtering, newest first by default. Note: this endpoint uses `skip` based
+    pagination, where `skip` is a 0-based page number. The server converts `skip × limit` into the database offset.'
+  input:
+    queryParams:
+      limit:
+        type: integer
+        required: false
+        default: 100
+        max: 100
+        note: Maximum number of reports per page
+      skip:
+        type: integer
+        required: false
+        default: 0
+        note: Page number (0-based), not a row offset. The server converts this to skip × limit as the database
+          offset.
+      from:
+        type: integer
+        required: false
+        note: Start date timestamp (Unix ms). The whole day is included
+      to:
+        type: integer
+        required: false
+        note: End date timestamp (Unix ms). The whole day is included
+      type:
+        type: string
+        required: false
+        note: Filter by log type, e.g. 'outreach'. Separate several types with commas, e.g. 'open,click,reply'.
+          Other types include 'bounce', 'unsubscribed' and 'error'. Without it, all types are returned
+      sequence:
+        type: string
+        required: false
+        note: Filter by sequence ID
+      node:
+        type: string
+        required: false
+        note: Filter by node/template ID
+      email:
+        type: string
+        required: false
+        note: Filter by recipient email
+      sender:
+        type: string
+        required: false
+        note: Filter by mailbox ID
+      message:
+        type: string
+        required: false
+        note: Filter by exact log message, e.g. 'Sent'
+      hideScheduled:
+        type: string
+        required: false
+        enum:
+        - '1'
+        note: Set to `1` to leave out 'Scheduled' logs. Each sent email also has one. Ignored when `message` is
+          set
+      timezone:
+        type: string
+        required: false
+        note: IANA timezone the `from` and `to` days are in, e.g. `Europe/Berlin`
+      owned_by:
+        type: string
+        required: false
+        note: Filter by owner user ID (admin/owner only)
+      sortBy:
+        type: string
+        required: false
+        enum:
+        - Date
+        note: Sort field. `Date` is the only value with an effect. Without it, the newest entries come first
+      sortType:
+        type: string
+        required: false
+        enum:
+        - ASC
+        - DESC
+        note: Sort direction, used with `sortBy=Date`. `DESC` puts the newest entries first. Any other value, including
+          lowercase `desc`, puts the oldest first
+  test_request:
+    queryParams:
+      limit: 1
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: 'no per-call charge: API access comes with every SalesBlink plan'
+  people_data: true
+  docs_url: https://developer.salesblink.io
+- id: salesblink.outreach.custom_domains.detail
+  added: '2026-12-28'
+  capability: outreach.custom_domains.detail
+  scope: own_account
+  method: GET
+  path: /domains
+  name: Get Custom Domains
+  summary: 'Lists the custom domains in this workspace: click-tracking, meeting-link and white-label domains. An
+    unverified domain includes the DNS record to add. Owners and admins see every domain; other roles see only their
+    own. The response is not paged.'
+  input:
+    queryParams:
+      owned_by:
+        type: string
+        required: false
+        note: Filter by owner (admin/owner only)
+  test_request:
+    queryParams: {}
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: 'no per-call charge: API access comes with every SalesBlink plan'
+  docs_url: https://developer.salesblink.io
+- id: salesblink.outreach.domains.search
+  added: '2026-12-28'
+  capability: outreach.domains.search
+  scope: own_account
+  method: GET
+  path: /domains/search
+  name: Search Domains
+  summary: Checks which `.com` domains are available to buy for DFY mailboxes. Returns up to 10 results; premium
+    and banned domains are left out.
+  input:
+    queryParams:
+      keyword:
+        type: string
+        required: true
+        note: Domain keyword to search (e.g. 'mybrand'). Only .com is supported.
+  test_request:
+    queryParams:
+      keyword: blinkoutreach
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: 'no per-call charge: API access comes with every SalesBlink plan'
+  miss:
+    when:
+      path: response.data
+      op: empty
+  docs_url: https://developer.salesblink.io
+- id: salesblink.outreach.signatures.detail
+  added: '2026-12-28'
+  capability: outreach.signatures.detail
+  scope: own_account
+  method: GET
+  path: /signatures
+  name: Get Email Signatures
+  summary: Lists saved email signatures. Owners and admins see every signature in the workspace; other roles see
+    only their own. The response is not paged. Each signature includes its HTML `content`.
+  input:
+    queryParams:
+      owned_by:
+        type: string
+        required: false
+        note: Filter by owner (admin/owner only)
+  test_request:
+    queryParams: {}
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: 'no per-call charge: API access comes with every SalesBlink plan'
+  docs_url: https://developer.salesblink.io
+- id: salesblink.outreach.signature.create
+  added: '2026-12-28'
+  capability: outreach.signature.create
+  scope: own_account
+  method: POST
+  path: /signatures
+  name: Create a Signature
+  summary: Creates an HTML signature owned by the key's user.
+  input:
+    body:
+      name:
+        type: string
+        required: true
+        note: Signature name (up to 200 characters)
+      content:
+        type: string
+        required: true
+        note: HTML of the signature (up to 100 KB). Scripts and unsafe markup are removed.
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: 'no per-call charge: API access comes with every SalesBlink plan'
+  docs_url: https://developer.salesblink.io
+- id: salesblink.outreach.dfy_orders.detail
+  added: '2026-12-28'
+  capability: outreach.dfy_orders.detail
+  scope: own_account
+  method: GET
+  path: /dfy/orders
+  name: Get DFY Orders
+  summary: Lists the workspace's Done-For-You orders with their domains and mailboxes.
+  test_request:
+    queryParams: {}
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: 'no per-call charge: API access comes with every SalesBlink plan'
+  docs_url: https://developer.salesblink.io
+- id: salesblink.outreach.warmup_links.detail
+  added: '2026-12-28'
+  capability: outreach.warmup_links.detail
+  scope: own_account
+  method: GET
+  path: /warmup-links
+  name: Get Warmup Links
+  summary: Lists saved warmup links. Owners and admins see every link in the workspace; other roles see only their
+    own. Send a link's `id` in `warmup_urls` of `PATCH /senders/{id}` to use it in a mailbox's warmup emails. The
+    response is not paged.
+  input:
+    queryParams:
+      owned_by:
+        type: string
+        required: false
+        note: Filter by owner (admin/owner only)
+  test_request:
+    queryParams: {}
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: 'no per-call charge: API access comes with every SalesBlink plan'
+  docs_url: https://developer.salesblink.io
+- id: salesblink.outreach.webhook_events.list
+  added: '2026-12-28'
+  capability: outreach.webhook_events.list
+  scope: own_account
+  method: GET
+  path: /webhooks/events
+  name: List Webhook Events
+  summary: The events a webhook can subscribe to, each with its group, label, description and a realistic sample
+    body, plus the presets. Requires the `webhooks.read` API key scope.
+  test_request:
+    queryParams: {}
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: 'no per-call charge: API access comes with every SalesBlink plan'
+  docs_url: https://developer.salesblink.io
+- id: salesblink.outreach.webhooks.list
+  added: '2026-12-28'
+  capability: outreach.webhooks.list
+  scope: own_account
+  method: GET
+  path: /webhooks
+  name: List Webhooks
+  summary: List the workspace's webhooks, newest first, 25 per page by default (`limit` up to 100; use `skip` for
+    the next page; `total` is the number of matching webhooks).
+  input:
+    queryParams:
+      scope:
+        type: string
+        required: false
+        enum:
+        - account
+        - user
+        - sequence
+        - agency
+      sequence_id:
+        type: string
+        required: false
+      user_id:
+        type: string
+        required: false
+      active:
+        type: string
+        required: false
+        enum:
+        - 'true'
+        - 'false'
+      limit:
+        type: integer
+        required: false
+        default: 25
+        min: 1
+        max: 100
+      skip:
+        type: integer
+        required: false
+        default: 0
+        min: 0
+  test_request:
+    queryParams:
+      limit: 1
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: 'no per-call charge: API access comes with every SalesBlink plan'
+  docs_url: https://developer.salesblink.io
+- id: salesblink.outreach.webhook.create
+  added: '2026-12-28'
+  capability: outreach.webhook.create
+  scope: own_account
+  method: POST
+  path: /webhooks
+  name: Create Webhook
+  summary: Create a webhook. The response includes the signing `secret` once; it is never returned again by the
+    API. A workspace can have at most 100 webhooks (10 of them created in the app); agency webhooks count on the
+    main account.
+  input:
+    body:
+      url:
+        type: string
+        required: true
+        note: HTTPS endpoint (up to 2000 characters). URLs with credentials or a private/loopback IP host are rejected.
+          A `#fragment` is dropped.
+      events:
+        type: array
+        required: true
+        items:
+          type: string
+        note: Event names from `GET /webhooks/events`, or `["*"]` for every event including future ones. An unknown
+          name is refused, even next to `*`.
+      name:
+        type: string
+        required: false
+        maxLength: 80
+      scope:
+        type: string
+        required: false
+        default: account
+        enum:
+        - account
+        - user
+        - sequence
+        - agency
+        note: '`agency` needs the owner, an admin or a master of a main account (one that is not itself a client
+          workspace), else 403 `AGENCY_NOT_ALLOWED`.'
+      user_id:
+        type: string
+        required: false
+        note: 'Required for `scope: user`; refused (400) for any other scope'
+      sequence_id:
+        type: string
+        required: false
+        note: 'One sequence (`scope: sequence`). Same as a one-item `sequence_ids`'
+      sequence_ids:
+        type: array
+        required: false
+        items:
+          type: string
+        note: 'Up to 50 sequences (`scope: sequence`). Each must be in the workspace (404), and a member''s own
+          (403).'
+      folder_id:
+        type: string
+        required: false
+        note: 'Every sequence in this folder, including ones added later (`scope: sequence`).'
+      active:
+        type: boolean
+        required: false
+        default: true
+      filters:
+        type: object
+        required: false
+        note: 'Narrows what the webhook receives. AND between filter types, OR inside one. A filter applies only
+          to events that carry that field: an outcome filter never blocks `sequence.completed`.'
+      headers:
+        type: array
+        required: false
+        items:
+          type: object
+        note: Up to 5 custom headers, each with a `value`
+      neutral_headers:
+        type: boolean
+        required: false
+        note: 'Default: true when the workspace is white-labelled (agency name set, and the plan allows white-label)'
+      payload_options:
+        type: object
+        required: false
+        note: Slim payload switches, applied when each delivery is sent (also to "Send test" and to resends of older
+          events).
+      rate_limit_per_min:
+        type: integer
+        required: false
+        min: 1
+        max: 600
+        note: 'Default: no limit'
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: 'no per-call charge: API access comes with every SalesBlink plan'
+  docs_url: https://developer.salesblink.io
+- id: salesblink.outreach.webhook.detail
+  added: '2026-12-28'
+  capability: outreach.webhook.detail
+  scope: own_account
+  method: GET
+  path: /webhooks/{id}
+  name: Get Webhook
+  summary: A webhook. Custom header values are never returned, only their names. Requires the `webhooks.read` API
+    key scope.
+  input:
+    pathParams:
+      id:
+        type: string
+        required: true
+        note: Webhook ID
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: 'no per-call charge: API access comes with every SalesBlink plan'
+  docs_url: https://developer.salesblink.io
+- id: salesblink.outreach.webhook.update
+  added: '2026-12-28'
+  capability: outreach.webhook.update
+  scope: own_account
+  method: PATCH
+  path: /webhooks/{id}
+  name: Update Webhook
+  summary: Change any of `url`, `events`, `name`, `active`, the target that matches the webhook's scope (`user_id`;
+    `sequence_id`, `sequence_ids`, `folder_id`), `filters`, `headers`, `neutral_headers`, `payload_options` and
+    `rate_limit_per_min`.
+  input:
+    pathParams:
+      id:
+        type: string
+        required: true
+        note: Webhook ID
+    body:
+      url:
+        type: string
+        required: false
+        note: HTTPS endpoint (up to 2000 characters). URLs with credentials or a private/loopback IP host are rejected.
+          A `#fragment` is dropped.
+      events:
+        type: array
+        required: false
+        items:
+          type: string
+        note: Event names from `GET /webhooks/events`, or `["*"]` for every event including future ones. An unknown
+          name is refused, even next to `*`.
+      name:
+        type: string
+        required: false
+        maxLength: 80
+      scope:
+        type: string
+        required: false
+        note: Accepted only if unchanged (`SCOPE_IMMUTABLE`). A webhook can't become or stop being an agency webhook.
+      user_id:
+        type: string
+        required: false
+        note: 'Only on a `scope: user` webhook'
+      sequence_id:
+        type: string
+        required: false
+        note: 'Only on a `scope: sequence` webhook. `null` clears it (at least one of `sequence_id`, `sequence_ids`
+          or `folder_id` must be left).'
+      sequence_ids:
+        type: array
+        required: false
+        items:
+          type: string
+        note: 'Up to 50 sequences (`scope: sequence`). Each must be in the workspace (404), and a member''s own
+          (403). `[]` clears it.'
+      folder_id:
+        type: string
+        required: false
+        note: 'Every sequence in this folder, including ones added later (`scope: sequence`). `null` clears it.'
+      active:
+        type: boolean
+        required: false
+        note: '`true` re-enables a paused or disabled webhook (needs the plan); `false` pauses it'
+      filters:
+        type: object
+        required: false
+        note: 'Narrows what the webhook receives. AND between filter types, OR inside one. A filter applies only
+          to events that carry that field: an outcome filter never blocks `sequence.completed`.'
+      headers:
+        type: array
+        required: false
+        items:
+          type: object
+        note: Replaces the whole list. An item with a `name` and no `value` keeps the stored value of that name
+          (400 if there is none). `[]` removes every header.
+      neutral_headers:
+        type: boolean
+        required: false
+        note: Switch between `X-Webhook-*` and `X-SalesBlink-*` header names
+      payload_options:
+        type: object
+        required: false
+        note: Slim payload switches, applied when each delivery is sent (also to "Send test" and to resends of older
+          events).
+      rate_limit_per_min:
+        type: integer
+        required: false
+        min: 1
+        max: 600
+        note: '`null` removes the limit'
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: 'no per-call charge: API access comes with every SalesBlink plan'
+  docs_url: https://developer.salesblink.io
+- id: salesblink.outreach.webhook.delete
+  added: '2026-12-28'
+  capability: outreach.webhook.delete
+  scope: own_account
+  method: DELETE
+  path: /webhooks/{id}
+  name: Delete Webhook
+  summary: Delete a webhook and its pending deliveries. Its change history stays readable for 7 days. On an agency
+    webhook, only the owner, an admin or a master of the main account can do this (403 `AGENCY_NOT_ALLOWED`). Requires
+    the `webhooks.write` API key scope.
+  input:
+    pathParams:
+      id:
+        type: string
+        required: true
+        note: Webhook ID
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: 'no per-call charge: API access comes with every SalesBlink plan'
+  docs_url: https://developer.salesblink.io
+- id: salesblink.outreach.webhook.test
+  added: '2026-12-28'
+  capability: outreach.webhook.test
+  scope: own_account
+  method: POST
+  path: /webhooks/{id}/test
+  name: Send Test Event
+  summary: Send the sample body of one event to the webhook now, signed like a real delivery (event id `evt_test_…`),
+    with the webhook's slim switches, custom headers and header names applied.
+  input:
+    pathParams:
+      id:
+        type: string
+        required: true
+        note: Webhook ID
+    body:
+      event:
+        type: string
+        required: true
+        note: An event a webhook can subscribe to. `*` (in `events`) subscribes to every event, including future
+          ones.
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: 'no per-call charge: API access comes with every SalesBlink plan'
+  docs_url: https://developer.salesblink.io
+- id: salesblink.outreach.webhook_secret.rotate
+  added: '2026-12-28'
+  capability: outreach.webhook_secret.rotate
+  scope: own_account
+  method: POST
+  path: /webhooks/{id}/rotate-secret
+  name: Rotate Webhook Secret
+  summary: 'Create a new signing secret. For 24 hours the previous secret stays valid: each request carries two
+    `v1` signatures, one per secret. A second rotation inside those 24 hours gets 409 `ROTATION_IN_PROGRESS`.'
+  input:
+    pathParams:
+      id:
+        type: string
+        required: true
+        note: Webhook ID
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: 'no per-call charge: API access comes with every SalesBlink plan'
+  docs_url: https://developer.salesblink.io
+- id: salesblink.outreach.webhook_deliveries.list
+  added: '2026-12-28'
+  capability: outreach.webhook_deliveries.list
+  scope: own_account
+  method: GET
+  path: /webhooks/{id}/deliveries
+  name: List Webhook Deliveries
+  summary: The delivery log of a webhook (last 7 days), newest first, with each event body. Search one lead with
+    `lead_email`. Requires the `webhooks.read` API key scope.
+  input:
+    pathParams:
+      id:
+        type: string
+        required: true
+        note: Webhook ID
+    queryParams:
+      status:
+        type: string
+        required: false
+        enum:
+        - pending
+        - processing
+        - delivered
+        - failed
+      event:
+        type: string
+        required: false
+        note: An event a webhook can subscribe to. `*` (in `events`) subscribes to every event, including future
+          ones.
+      lead_email:
+        type: string
+        required: false
+        maxLength: 254
+        note: 'Only this lead''s deliveries: an exact, case-insensitive match on the full address'
+      limit:
+        type: integer
+        required: false
+        default: 25
+        min: 1
+        max: 100
+      skip:
+        type: integer
+        required: false
+        default: 0
+        min: 0
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: 'no per-call charge: API access comes with every SalesBlink plan'
+  people_data: true
+  docs_url: https://developer.salesblink.io
+- id: salesblink.outreach.webhook_stats.detail
+  added: '2026-12-28'
+  capability: outreach.webhook_stats.detail
+  scope: own_account
+  method: GET
+  path: /webhooks/{id}/stats
+  name: Get Webhook Stats
+  summary: 'Delivery health of a webhook per UTC day: success rate, average response time and daily counts, for
+    today and the days before it (at most 7). Every attempt counts, retries included. Requires the `webhooks.read`
+    API key scope.'
+  input:
+    pathParams:
+      id:
+        type: string
+        required: true
+        note: Webhook ID
+    queryParams:
+      days:
+        type: integer
+        required: false
+        default: 7
+        min: 1
+        max: 7
+        note: How many days, today included
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: 'no per-call charge: API access comes with every SalesBlink plan'
+  docs_url: https://developer.salesblink.io
+- id: salesblink.outreach.webhook_history.detail
+  added: '2026-12-28'
+  capability: outreach.webhook_history.detail
+  scope: own_account
+  method: GET
+  path: /webhooks/{id}/history
+  name: Get Webhook Change History
+  summary: 'Who changed the webhook and how, newest first, for the last 7 days: created, updated, paused, resumed,
+    deleted, secret rotated or revealed, deliveries resent or replayed, and automatic disabling. Secrets and header
+    values are never recorded.'
+  input:
+    pathParams:
+      id:
+        type: string
+        required: true
+        note: Webhook ID
+    queryParams:
+      limit:
+        type: integer
+        required: false
+        default: 25
+        min: 1
+        max: 100
+      skip:
+        type: integer
+        required: false
+        default: 0
+        min: 0
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: 'no per-call charge: API access comes with every SalesBlink plan'
+  docs_url: https://developer.salesblink.io
+- id: salesblink.outreach.webhook_deliveries.replay
+  added: '2026-12-28'
+  capability: outreach.webhook_deliveries.replay
+  scope: own_account
+  method: POST
+  path: /webhooks/{id}/deliveries/replay
+  name: Replay Webhook Deliveries
+  summary: 'Send the deliveries of a time range again, with the same event bodies and ids: failed ones (default),
+    delivered ones, or both (`all`).'
+  input:
+    pathParams:
+      id:
+        type: string
+        required: true
+        note: Webhook ID
+    body:
+      from:
+        type: string
+        required: false
+        note: 'ISO date or Unix time in milliseconds; at most 7 days ago. Default: 7 days ago'
+      to:
+        type: string
+        required: false
+        note: 'ISO date or Unix time in milliseconds; after `from`. Default: now'
+      status:
+        type: string
+        required: false
+        default: failed
+        enum:
+        - failed
+        - delivered
+        - all
+      batch_id:
+        type: string
+        required: false
+        note: The `batch_id` of an earlier replay, to queue the rest of that batch
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: 'no per-call charge: API access comes with every SalesBlink plan'
+  docs_url: https://developer.salesblink.io
+- id: salesblink.outreach.failed_webhook_deliveries.resend
+  added: '2026-12-28'
+  capability: outreach.failed_webhook_deliveries.resend
+  scope: own_account
+  method: POST
+  path: /webhooks/{id}/deliveries/resend-failed
+  name: Resend Failed Deliveries
+  summary: 'Version 1 shortcut for replaying failed deliveries: queues failed deliveries again, newest first, optionally
+    only those created since `since` (at most 7 days back). One call queues up to 1000; call again to queue the
+    rest.'
+  input:
+    pathParams:
+      id:
+        type: string
+        required: true
+        note: Webhook ID
+    body:
+      since:
+        type: string
+        required: false
+        note: ISO date or Unix time in milliseconds
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: 'no per-call charge: API access comes with every SalesBlink plan'
+  docs_url: https://developer.salesblink.io
+- id: salesblink.outreach.webhook_delivery.resend
+  added: '2026-12-28'
+  capability: outreach.webhook_delivery.resend
+  scope: own_account
+  method: POST
+  path: /webhooks/{id}/deliveries/{deliveryId}/resend
+  name: Resend Delivery
+  summary: Queue a delivered or failed delivery again, with the same event body and `id`. The new delivery has `resend_of`
+    set; each delivery can be resent once (resend the newest one to try again).
+  input:
+    pathParams:
+      id:
+        type: string
+        required: true
+        note: Webhook ID
+      deliveryId:
+        type: string
+        required: true
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: 'no per-call charge: API access comes with every SalesBlink plan'
+  docs_url: https://developer.salesblink.io
+- id: salesblink.outreach.analytics_overall.detail
+  added: '2026-12-28'
+  capability: outreach.analytics_overall.detail
+  scope: own_account
+  method: GET
+  path: /analytics/overall
+  name: Get Overall Analytics
+  summary: Overall stats across all sequences in the workspace. Without `from` and `to` it covers the last 30 days.
+  input:
+    queryParams:
+      from:
+        type: integer
+        required: false
+        note: 'Start date timestamp (Unix ms). Default: 30 days before now'
+      to:
+        type: integer
+        required: false
+        note: 'End date timestamp (Unix ms). Default: now'
+  test_request:
+    queryParams: {}
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: 'no per-call charge: API access comes with every SalesBlink plan'
+  docs_url: https://developer.salesblink.io
+- id: salesblink.outreach.analytics_daily.detail
+  added: '2026-12-28'
+  capability: outreach.analytics_daily.detail
+  scope: own_account
+  method: GET
+  path: /analytics/daily
+  name: Get Daily Analytics
+  summary: Overall stats for each day in the range, oldest first. Days without activity are left out. The first
+    and last day count only events inside `from` and `to`. Without `from` and `to` it covers the last 30 days.
+  input:
+    queryParams:
+      from:
+        type: integer
+        required: false
+        note: 'Start date timestamp (Unix ms). Default: 30 days before now'
+      to:
+        type: integer
+        required: false
+        note: 'End date timestamp (Unix ms). Default: now'
+      timezone:
+        type: string
+        required: false
+        note: 'IANA timezone the days are cut in. Default: `UTC`. An unknown timezone falls back to `UTC`'
+  test_request:
+    queryParams: {}
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: 'no per-call charge: API access comes with every SalesBlink plan'
+  docs_url: https://developer.salesblink.io
+- id: salesblink.outreach.analytics_lead_stats.detail
+  added: '2026-12-28'
+  capability: outreach.analytics_lead_stats.detail
+  scope: own_account
+  method: GET
+  path: /analytics/lead-stats
+  name: Get Lead-level Analytics
+  summary: Stats per lead, one row per recipient email address, most sent first. Without `from` and `to` it covers
+    the last 30 days.
+  input:
+    queryParams:
+      from:
+        type: integer
+        required: false
+        note: 'Start date timestamp (Unix ms). Default: 30 days before now'
+      to:
+        type: integer
+        required: false
+        note: 'End date timestamp (Unix ms). Default: now'
+      limit:
+        type: integer
+        required: false
+        default: 100
+        min: 1
+        max: 500
+        note: Maximum number of results
+      skip:
+        type: integer
+        required: false
+        default: 0
+        min: 0
+        note: 'Row offset: number of results to skip (not a page number)'
+  test_request:
+    queryParams:
+      limit: 1
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: 'no per-call charge: API access comes with every SalesBlink plan'
+  people_data: true
+  docs_url: https://developer.salesblink.io
+- id: salesblink.outreach.analytics_mailbox_stats.detail
+  added: '2026-12-28'
+  capability: outreach.analytics_mailbox_stats.detail
+  scope: own_account
+  method: GET
+  path: /analytics/mailbox-stats
+  name: Get Mailbox Analytics
+  summary: Stats per mailbox, most sent first. Without `from` and `to` it covers the last 30 days. The `sender`
+    object holds the mailbox's details.
+  input:
+    queryParams:
+      from:
+        type: integer
+        required: false
+        note: 'Start date timestamp (Unix ms). Default: 30 days before now'
+      to:
+        type: integer
+        required: false
+        note: 'End date timestamp (Unix ms). Default: now'
+      limit:
+        type: integer
+        required: false
+        default: 100
+        min: 1
+        max: 500
+        note: Maximum number of results
+      skip:
+        type: integer
+        required: false
+        default: 0
+        min: 0
+        note: 'Row offset: number of results to skip (not a page number)'
+  test_request:
+    queryParams:
+      limit: 1
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: 'no per-call charge: API access comes with every SalesBlink plan'
+  docs_url: https://developer.salesblink.io
+- id: salesblink.outreach.blocklist.detail
+  added: '2026-12-28'
+  capability: outreach.blocklist.detail
+  scope: own_account
+  method: GET
+  path: /unsubscribe
+  name: Get Blocklist
+  summary: List blocked emails and domains. This is the blocklist of the API key's user in the key's workspace.
+    Entries that other users in the workspace added are not listed.
+  input:
+    queryParams:
+      limit:
+        type: integer
+        required: false
+        default: 50
+        max: 100
+        note: Maximum number of results (values above 100 are capped at 100)
+      skip:
+        type: integer
+        required: false
+        default: 0
+        note: 'Row offset: number of results to skip (not a page number). Must be a multiple of limit (e.g. with
+          limit=50, use skip=0, 50, 100, ...); non-multiples are rejected with a 400 error.'
+      search:
+        type: string
+        required: false
+        note: Search query. Matches anywhere in the email or domain, ignoring case
+      type:
+        type: string
+        required: false
+        enum:
+        - email
+        - domain
+        note: Filter by entry type — email or domain
+      updated_since:
+        type: string
+        required: false
+        note: 'Only entries changed at or after this time: ISO 8601 or epoch milliseconds. Removed entries are not
+          reported. With updated_since or created_since, entries come oldest change first, so you can page through
+          them.'
+      created_since:
+        type: string
+        required: false
+        note: 'Only entries created at or after this time: ISO 8601 or epoch milliseconds'
+  test_request:
+    queryParams:
+      limit: 1
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: 'no per-call charge: API access comes with every SalesBlink plan'
+  people_data: true
+  docs_url: https://developer.salesblink.io
+- id: salesblink.outreach.to_blocklist.create
+  added: '2026-12-28'
+  capability: outreach.to_blocklist.create
+  scope: own_account
+  method: POST
+  path: /unsubscribe
+  name: Add to Blocklist
+  summary: Add emails and/or domains to the blocklist of the API key's user in the key's workspace. Send up to 500
+    entries per request. Each entry is trimmed and lower-cased.
+  input:
+    body:
+      emails:
+        type: array
+        required: false
+        items:
+          type: string
+        note: Array of emails or domains to block (1 to 500). A single string also works
+      email:
+        type: string
+        required: false
+        note: A single email or domain. Used when `emails` is not sent
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: 'no per-call charge: API access comes with every SalesBlink plan'
+  people_data: true
+  docs_url: https://developer.salesblink.io
+- id: salesblink.outreach.all_blocklist.delete
+  added: '2026-12-28'
+  capability: outreach.all_blocklist.delete
+  scope: own_account
+  method: DELETE
+  path: /unsubscribe
+  name: Delete All Blocklist Entries
+  summary: Delete every blocklist entry of the API key's user in the key's workspace. Entries of other users are
+    not touched. This cannot be undone.
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: 'no per-call charge: API access comes with every SalesBlink plan'
+  people_data: true
+  docs_url: https://developer.salesblink.io
+- id: salesblink.outreach.from_blocklist.delete
+  added: '2026-12-28'
+  capability: outreach.from_blocklist.delete
+  scope: own_account
+  method: POST
+  path: /unsubscribe/remove
+  name: Remove from Blocklist
+  summary: Remove emails/domains from the blocklist of the API key's user in the key's workspace. Entries are read
+    the way `POST /unsubscribe` stores them, so case, `mailto:`, a leading `@`, Unicode and punycode forms all find
+    the same entry.
+  input:
+    body:
+      emails:
+        type: array
+        required: false
+        items:
+          type: string
+        note: Array of emails or domains to remove (1 to 500, each up to 320 characters). A single string also works
+      email:
+        type: string
+        required: false
+        note: A single email or domain. Used when `emails` is not sent
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: 'no per-call charge: API access comes with every SalesBlink plan'
+  people_data: true
+  docs_url: https://developer.salesblink.io
+- id: salesblink.outreach.remove_from_blocklist.preview
+  added: '2026-12-28'
+  capability: outreach.remove_from_blocklist.preview
+  scope: own_account
+  method: POST
+  path: /unsubscribe/remove/preview
+  name: Preview Remove from Blocklist
+  summary: 'Dry run of `POST /unsubscribe/remove`. It takes the same body and runs the same checks, but nothing
+    is deleted. Use it for a confirmation step: `data.entries` lists the entries a removal would delete right now,
+    and is empty when none match.'
+  input:
+    body:
+      emails:
+        type: array
+        required: false
+        items:
+          type: string
+        note: Array of emails or domains to look up (1 to 500, each up to 320 characters). A single string also
+          works
+      email:
+        type: string
+        required: false
+        note: A single email or domain. Used when `emails` is not sent
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: 'no per-call charge: API access comes with every SalesBlink plan'
+  people_data: true
+  docs_url: https://developer.salesblink.io
+- id: salesblink.outreach.blocklist.check
+  added: '2026-12-28'
+  capability: outreach.blocklist.check
+  scope: own_account
+  method: GET
+  path: /unsubscribe/check
+  name: Check Blocklist
+  summary: 'Check whether an address or domain has an entry on the blocklist. The lookup is exact. It finds an entry
+    for this address (or this domain, when you pass one) in any written form: case, Unicode or punycode, fullwidth
+    `＠`.'
+  input:
+    queryParams:
+      email:
+        type: string
+        required: true
+        note: Email address or domain to check
+  test_request:
+    queryParams:
+      email: support@salesblink.io
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: 'no per-call charge: API access comes with every SalesBlink plan'
+  people_data: true
+  docs_url: https://developer.salesblink.io
+- id: salesblink.people.email.verify
+  added: '2026-12-28'
+  capability: people.email.verify
+  scope: any_account
+  method: POST
+  path: /email-verify
+  name: Verify Email Address
+  summary: 'Check one email address: whether its domain is a disposable or free-provider domain, and whether the
+    mailbox exists on the receiving mail server. Each IP address can make 20 an hour.'
+  input:
+    body:
+      email:
+        type: string
+        required: true
+        maxLength: 320
+        note: The address to verify
+        example: jane@example.com
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: 'no per-call charge: API access comes with every SalesBlink plan'
+  docs_url: https://developer.salesblink.io
+  people_data: true
+  test_request:
+    body:
+      email: support@salesblink.io
+- id: salesblink.outreach.blocklist_entry.delete
+  added: '2026-12-28'
+  capability: outreach.blocklist_entry.delete
+  scope: own_account
+  method: DELETE
+  path: /unsubscribe/{id}
+  name: Delete Blocklist Entry by ID
+  summary: Remove a blocklist entry by its ID. Owners and admins can delete any entry in the workspace. Other roles
+    can delete only their own. An ID that is not a valid entry ID gets the same 404 as an unknown one.
+  input:
+    pathParams:
+      id:
+        type: string
+        required: true
+        note: The blocklist entry ID
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: 'no per-call charge: API access comes with every SalesBlink plan'
+  people_data: true
+  docs_url: https://developer.salesblink.io
+- id: salesblink.outreach.delete_blocklist_entry.preview
+  added: '2026-12-28'
+  capability: outreach.delete_blocklist_entry.preview
+  scope: own_account
+  method: GET
+  path: /unsubscribe/{id}/delete-preview
+  name: Preview Delete Blocklist Entry
+  summary: Dry run of `DELETE /unsubscribe/{id}`. It finds the entry the same way and returns it, but nothing is
+    deleted. Use it for a confirmation step. It counts against the GET rate limit (30 a minute).
+  input:
+    pathParams:
+      id:
+        type: string
+        required: true
+        note: The blocklist entry ID
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: 'no per-call charge: API access comes with every SalesBlink plan'
+  people_data: true
+  docs_url: https://developer.salesblink.io
+- id: salesblink.outreach.account.verify
+  added: '2026-12-28'
+  capability: outreach.account.verify
+  scope: own_account
+  method: GET
+  path: /account/verify
+  name: Verify Account
+  summary: 'Checks that the API key works and returns who it belongs to: the user, the workspace, the key''s name
+    and the user''s permission in the workspace.'
+  test_request:
+    queryParams: {}
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: 'no per-call charge: API access comes with every SalesBlink plan'
+  docs_url: https://developer.salesblink.io
+- id: salesblink.outreach.user.update
+  added: '2026-12-28'
+  capability: outreach.user.update
+  scope: own_account
+  method: PATCH
+  path: /users/{id}
+  name: Update a user
+  summary: Updates a workspace user's name or role. Owners and admins can update other members; any user can update
+    their own name. Nobody can change their own role or make someone an owner, admins can't downgrade another admin,
+    and only an owner can edit an owner.
+  input:
+    pathParams:
+      id:
+        type: string
+        required: true
+        note: User ID
+    body:
+      name:
+        type: string
+        required: false
+      role:
+        type: string
+        required: false
+        enum:
+        - client
+        - user
+        - admin
+        - developer
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: 'no per-call charge: API access comes with every SalesBlink plan'
+  people_data: true
+  docs_url: https://developer.salesblink.io
+- id: salesblink.outreach.user.delete
+  added: '2026-12-28'
+  capability: outreach.user.delete
+  scope: own_account
+  method: DELETE
+  path: /users/{id}
+  name: Remove a User
+  summary: Removes a member from the workspace. Owners and admins only; you cannot remove yourself.
+  input:
+    pathParams:
+      id:
+        type: string
+        required: true
+        note: User ID
+    queryParams:
+      force:
+        type: boolean
+        required: false
+        note: Remove the member even when sequences use their mailboxes
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: 'no per-call charge: API access comes with every SalesBlink plan'
+  people_data: true
+  docs_url: https://developer.salesblink.io
+- id: salesblink.outreach.leads.search
+  added: '2026-12-28'
+  capability: outreach.leads.search
+  scope: own_account
+  method: GET
+  path: /leads
+  name: Find Leads by Email
+  summary: Finds a lead by email address across the lists the key can see. Owner and admin keys search every list
+    in the workspace; keys with any other role (including master, developer and client) find only the leads they
+    own.
+  input:
+    queryParams:
+      email:
+        type: string
+        required: true
+        note: The email address to look up
+      limit:
+        type: integer
+        required: false
+        default: 100
+        min: 1
+        max: 100
+        note: Leads per page
+      skip:
+        type: integer
+        required: false
+        default: 0
+        min: 0
+        note: Leads to skip
+  test_request:
+    queryParams:
+      email: support@salesblink.io
+      limit: 1
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: 'no per-call charge: API access comes with every SalesBlink plan'
+  miss:
+    when:
+      path: response.data
+      op: empty
+  people_data: true
+  docs_url: https://developer.salesblink.io
+- id: salesblink.outreach.contacts_bulk.archive
+  added: '2026-12-28'
+  capability: outreach.contacts_bulk.archive
+  scope: own_account
+  method: PUT
+  path: /contacts/archive
+  name: Archive or Unarchive Many Leads
+  summary: Archives (or unarchives) up to 500 leads by `id` in one call. Archiving removes their pending tasks and
+    ends them in their sequences. Ids that are not found are listed in `not_found`.
+  input:
+    body:
+      ids:
+        type: array
+        required: true
+        items:
+          type: string
+        note: Lead ids
+      archived:
+        type: boolean
+        required: false
+        note: true to archive (default), false to unarchive
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: 'no per-call charge: API access comes with every SalesBlink plan'
+  people_data: true
+  docs_url: https://developer.salesblink.io
+- id: salesblink.outreach.sender_usage.detail
+  added: '2026-12-28'
+  capability: outreach.sender_usage.detail
+  scope: own_account
+  method: GET
+  path: /senders/{id}/usage
+  name: Get Mailbox Usage
+  summary: Shows which sequences send through a mailbox (directly or through one of its folders) and what is waiting
+    on it. Check it before deleting a mailbox. Members with the `user` role can look up only their own mailboxes
+    (404 for anyone else’s).
+  input:
+    pathParams:
+      id:
+        type: string
+        required: true
+        note: Mailbox ID
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: 'no per-call charge: API access comes with every SalesBlink plan'
+  docs_url: https://developer.salesblink.io
+- id: salesblink.outreach.sender_domain_health.detail
+  added: '2026-12-28'
+  capability: outreach.sender_domain_health.detail
+  scope: own_account
+  method: GET
+  path: /senders/{id}/domain-health
+  name: Get Mailbox Domain Health
+  summary: 'Runs a live check of the mailbox''s domain: SPF, DKIM, DMARC, MX, website and blacklists, plus the connection
+    state.'
+  input:
+    pathParams:
+      id:
+        type: string
+        required: true
+        note: Mailbox ID
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: 'no per-call charge: API access comes with every SalesBlink plan'
+  docs_url: https://developer.salesblink.io
+- id: salesblink.outreach.sequence_scheduling.retry
+  added: '2026-12-28'
+  capability: outreach.sequence_scheduling.retry
+  scope: own_account
+  method: POST
+  path: /sequences/{id}/retry-scheduling
+  name: Retry Sequence Scheduling
+  summary: Queues another scheduling attempt for a sequence whose scheduling failed (see `scheduling_error` on `GET
+    /sequences/{id}`).
+  input:
+    pathParams:
+      id:
+        type: string
+        required: true
+        note: Sequence ID
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: 'no per-call charge: API access comes with every SalesBlink plan'
+  docs_url: https://developer.salesblink.io
+- id: salesblink.outreach.sequence_sender_conflicts.detail
+  added: '2026-12-28'
+  capability: outreach.sequence_sender_conflicts.detail
+  scope: own_account
+  method: GET
+  path: /sequences/{id}/sender-conflicts
+  name: Get Sequence Mailbox Conflicts
+  summary: Lists the mailboxes of this sequence that other running sequences also use.
+  input:
+    pathParams:
+      id:
+        type: string
+        required: true
+        note: Sequence ID
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: 'no per-call charge: API access comes with every SalesBlink plan'
+  docs_url: https://developer.salesblink.io
+- id: salesblink.outreach.sequence_step_stats.detail
+  added: '2026-12-28'
+  capability: outreach.sequence_step_stats.detail
+  scope: own_account
+  method: GET
+  path: /sequences/{id}/steps/stats
+  name: Get Sequence Step Statistics
+  summary: 'Results per email step, and per template for a step that runs an A/B test. Steps are numbered from the
+    top of the sequence. A step that was deleted from the sequence but still has sent emails comes last with `step_number:
+    null`.'
+  input:
+    pathParams:
+      id:
+        type: string
+        required: true
+        note: Sequence ID
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: 'no per-call charge: API access comes with every SalesBlink plan'
+  docs_url: https://developer.salesblink.io
+- id: salesblink.outreach.signature.update
+  added: '2026-12-28'
+  capability: outreach.signature.update
+  scope: own_account
+  method: PATCH
+  path: /signatures/{id}
+  name: Update a Signature
+  summary: Changes the name, the HTML content or the default flag. Send at least one. Roles other than owner and
+    admin can change only their own signatures.
+  input:
+    pathParams:
+      id:
+        type: string
+        required: true
+        note: Signature ID
+    body:
+      name:
+        type: string
+        required: false
+        note: Signature name (up to 200 characters)
+      content:
+        type: string
+        required: false
+        note: HTML of the signature (up to 100 KB). Scripts and unsafe markup are removed.
+      default:
+        type: boolean
+        required: false
+        note: Make this the default signature
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: 'no per-call charge: API access comes with every SalesBlink plan'
+  docs_url: https://developer.salesblink.io
+- id: salesblink.outreach.signature.delete
+  added: '2026-12-28'
+  capability: outreach.signature.delete
+  scope: own_account
+  method: DELETE
+  path: /signatures/{id}
+  name: Delete a Signature
+  summary: 'Deletes a signature. An AI agent gets 403 `CONFIRMATION_REQUIRED`: the user does this in the SalesBlink
+    app.'
+  input:
+    pathParams:
+      id:
+        type: string
+        required: true
+        note: Signature ID
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: 'no per-call charge: API access comes with every SalesBlink plan'
+  docs_url: https://developer.salesblink.io
+- id: salesblink.outreach.folder.update
+  added: '2026-12-28'
+  capability: outreach.folder.update
+  scope: own_account
+  method: PATCH
+  path: /folders/{id}
+  name: Rename a Folder
+  summary: Renames a folder. The name must be unique in the workspace.
+  input:
+    pathParams:
+      id:
+        type: string
+        required: true
+        note: Folder ID
+    body:
+      name:
+        type: string
+        required: true
+        note: New name (up to 100 characters)
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: 'no per-call charge: API access comes with every SalesBlink plan'
+  docs_url: https://developer.salesblink.io
+- id: salesblink.outreach.folder.delete
+  added: '2026-12-28'
+  capability: outreach.folder.delete
+  scope: own_account
+  method: DELETE
+  path: /folders/{id}
+  name: Delete a Folder
+  summary: Deletes a folder. A mailbox folder that a sequence uses is refused with 409 `IN_USE` and lists up to
+    50 of those sequences; repeat with `force=true` (query or body) after the user confirms.
+  input:
+    pathParams:
+      id:
+        type: string
+        required: true
+        note: Folder ID
+    queryParams:
+      force:
+        type: boolean
+        required: false
+        note: Delete even when sequences use the folder
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: 'no per-call charge: API access comes with every SalesBlink plan'
+  docs_url: https://developer.salesblink.io
+- id: salesblink.outreach.tasks.detail
+  added: '2026-12-28'
+  capability: outreach.tasks.detail
+  scope: own_account
+  method: GET
+  path: /tasks
+  name: List Tasks
+  summary: Lists the manual tasks of your sequences (calls and other to-dos), or the emails waiting for approval.
+    Use `status=due` to act on `task.due` webhooks. Task ids delivered by a webhook can return 404 after the sequence
+    was edited.
+  input:
+    queryParams:
+      status:
+        type: string
+        required: false
+        default: due
+        enum:
+        - due
+        - upcoming
+        - completed
+        - review
+        note: Defaults to `due` when omitted. `due` is overdue and due now, `upcoming` is scheduled later, `completed`
+          is done. `review` lists emails waiting in the Outbox for approval.
+      sequence:
+        type: string
+        required: false
+        note: Only tasks of this sequence
+      limit:
+        type: integer
+        required: false
+        default: 20
+        min: 1
+        max: 100
+        note: Page size
+      skip:
+        type: integer
+        required: false
+        default: 0
+        min: 0
+        note: Rows to skip
+  test_request:
+    queryParams:
+      limit: 1
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: 'no per-call charge: API access comes with every SalesBlink plan'
+  people_data: true
+  docs_url: https://developer.salesblink.io
+- id: salesblink.outreach.task.complete
+  added: '2026-12-28'
+  capability: outreach.task.complete
+  scope: own_account
+  method: POST
+  path: /tasks/{id}/complete
+  name: Complete a Task
+  summary: 'Marks a manual task done. The lead moves on to the next step of the sequence. An AI agent gets 403 `CONFIRMATION_REQUIRED`:
+    the user does this in the SalesBlink app.'
+  input:
+    pathParams:
+      id:
+        type: string
+        required: true
+        note: Task id from `GET /tasks`
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: 'no per-call charge: API access comes with every SalesBlink plan'
+  people_data: true
+  docs_url: https://developer.salesblink.io
+- id: salesblink.outreach.tasks.approve
+  added: '2026-12-28'
+  capability: outreach.tasks.approve
+  scope: own_account
+  method: PUT
+  path: /tasks/approve
+  name: Approve Outbox Emails
+  summary: Approves emails waiting in the Outbox (a sequence with "check emails before sending" on). Get the ids
+    from `GET /tasks?status=review`. The result lists what was approved and what was skipped.
+  input:
+    body:
+      ids:
+        type: array
+        required: true
+        items:
+          type: string
+        note: 'Task ids: 1 to 200, each a 24-character hex id'
+      mode:
+        type: string
+        required: false
+        default: schedule
+        enum:
+        - schedule
+        - now
+        note: '`schedule` (default) sends at the scheduled time; `now` sends as soon as possible'
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: 'no per-call charge: API access comes with every SalesBlink plan'
+  people_data: true
+  docs_url: https://developer.salesblink.io
+- id: salesblink.outreach.account_usage.detail
+  added: '2026-12-28'
+  capability: outreach.account_usage.detail
+  scope: own_account
+  method: GET
+  path: /account/usage
+  name: Get Plan, Limits and Usage
+  summary: 'Returns the plan, the plan''s limits, how much is used and the remaining credits. Works on an expired
+    plan too (`expired: true`). `expired` is always false on the free plan. No billing or card data is returned.'
+  test_request:
+    queryParams: {}
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: 'no per-call charge: API access comes with every SalesBlink plan'
+  docs_url: https://developer.salesblink.io
+- id: salesblink.outreach.template_test.send
+  added: '2026-12-28'
+  capability: outreach.template_test.send
+  scope: own_account
+  method: POST
+  path: /templates/{id}/send-test
+  name: Send a Test Email of a Template
+  summary: Sends the template as a test email through one of your mailboxes. It always goes to the email address
+    of the key's user, never to another address.
+  input:
+    pathParams:
+      id:
+        type: string
+        required: true
+        note: Template ID
+    body:
+      sender_id:
+        type: string
+        required: true
+        note: ID of the mailbox to send from
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: 'no per-call charge: API access comes with every SalesBlink plan'
+  people_data: true
+  docs_url: https://developer.salesblink.io
+- id: salesblink.outreach.invites.detail
+  added: '2026-12-28'
+  capability: outreach.invites.detail
+  scope: own_account
+  method: GET
+  path: /invites
+  name: List Pending Invites
+  summary: Lists invites that were sent and not yet accepted. Owners and admins only (403 `FORBIDDEN` otherwise).
+  test_request:
+    queryParams: {}
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: 'no per-call charge: API access comes with every SalesBlink plan'
+  people_data: true
+  docs_url: https://developer.salesblink.io
+- id: salesblink.outreach.invite.cancel
+  added: '2026-12-28'
+  capability: outreach.invite.cancel
+  scope: own_account
+  method: DELETE
+  path: /invites/{id}
+  name: Cancel an Invite
+  summary: 'Cancels a pending invite. Owners and admins only. An AI agent gets 403 `CONFIRMATION_REQUIRED`: the
+    user does this in the SalesBlink app.'
+  input:
+    pathParams:
+      id:
+        type: string
+        required: true
+        note: Invite id from `GET /invites`
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: 'no per-call charge: API access comes with every SalesBlink plan'
+  people_data: true
+  docs_url: https://developer.salesblink.io
+- id: salesblink.outreach.scheduled_reply.cancel
+  added: '2026-12-28'
+  capability: outreach.scheduled_reply.cancel
+  scope: own_account
+  method: POST
+  path: /inbox/{messageId}/cancel
+  name: Cancel a Scheduled Reply
+  summary: Cancels a reply that is scheduled but not sent yet. The reply goes back to the thread's drafts. If the
+    thread has more than one scheduled reply, send the `id` of the one to cancel (409 `AMBIGUOUS` lists them).
+  input:
+    pathParams:
+      messageId:
+        type: string
+        required: true
+        note: Message id of the thread
+    body:
+      id:
+        type: string
+        required: false
+        note: The reply `id` returned by the reply call. Needed only when the thread has several scheduled replies.
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: 'no per-call charge: API access comes with every SalesBlink plan'
+  people_data: true
+  docs_url: https://developer.salesblink.io
+- id: salesblink.outreach.mail_send.preview
+  added: '2026-12-28'
+  capability: outreach.mail_send.preview
+  scope: own_account
+  method: POST
+  path: /inbox/{messageId}/send-preview
+  name: Preview a Reply or Forward
+  summary: Shows what a reply or forward would send (mailbox, recipients, subject) without sending anything. A recipient
+    on your blocklist (or one who has unsubscribed) is refused with 403, as the send would be, or with 503 when
+    the blocklist cannot be checked.
+  input:
+    pathParams:
+      messageId:
+        type: string
+        required: true
+        note: Message id of the thread
+    body:
+      mode:
+        type: string
+        required: true
+        enum:
+        - reply
+        - forward
+        note: '`reply` or `forward`'
+      email:
+        type: string
+        required: false
+        note: 'Forward only: the address to forward to'
+      cc:
+        type: string
+        required: false
+      bcc:
+        type: string
+        required: false
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: 'no per-call charge: API access comes with every SalesBlink plan'
+  people_data: true
+  docs_url: https://developer.salesblink.io
