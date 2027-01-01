@@ -321,9 +321,10 @@ whose `claude` records its arguments, and compares every file left in HOME, mode
   unreachable; a test keeps the two equal and prints the regeneration command. The cache is keyed
   by the registry actually used.
 - **Prompts.** The checkbox and the credential prompts run only on a terminal, as in the Python
-  CLI. Where the Python CLI read stdin regardless (`upload clis --add` without `--env` or
-  `--base-url`, the `--llm` confirmations), the binary does not read an idle pipe: `--add` refuses
-  and names the flags, and each LLM suggestion is declined as on end of input.
+  CLI. Where the Python CLI read stdin regardless (`upload clis` without `--all` or `--select`,
+  `upload clis --add` without `--env` or `--base-url`, the `--llm` confirmations), the binary does
+  not read an idle pipe: `upload clis` refuses without `--all` or `--select`, `--add` refuses and
+  names the flags, and each LLM suggestion is declined as on end of input.
 
 ## Releases and channels
 

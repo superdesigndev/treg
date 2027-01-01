@@ -242,7 +242,8 @@ def test_upload_clis(tmp_path, live, teams, go_bin):
     for m in (py_m, go_m):
         _clis(m)
         m.write("project/.env", "PSCALE_X=1\n")
-    for argv in (["upload", "clis"], ["upload", "clis"], ["upload", "clis", "--replace"], ["scan", "clis", "--status"]):
+    # The Go CLI requires --all in noninteractive mode (the Python CLI proceeded without it).
+    for argv in (["upload", "clis", "--all"], ["upload", "clis", "--all"], ["upload", "clis", "--all", "--replace"], ["scan", "clis", "--status"]):
         py, go = both(py_m, go_m, go_bin, argv, cwd=_project_cwd, env={"GH_TOKEN": "gh-from-env"})
         same_run(py, go, py_m, go_m)
         same_files(py_m, go_m)

@@ -34,6 +34,37 @@ func onPath(bin string) bool {
 	return err == nil
 }
 
+func (e *Env) selectCLIs(ready []scannedCLI, f uploadFlags) ([]scannedCLI, error) {
+	if f.selectNames != "" {
+		want := selected(f.selectNames)
+		var out []scannedCLI
+		for _, s := range ready {
+			name := strings.ReplaceAll(s.cli.String("bin"), "_", "-")
+			if want[name] || want[s.cli.String("bin")] {
+				out = append(out, s)
+			}
+		}
+		return out, nil
+	}
+	if f.all || f.dryRun {
+		return ready, nil
+	}
+	if !prompt.StdinIsTerminal() {
+		return nil, errNonInteractive
+	}
+	choices := make([]prompt.Choice, len(ready))
+	for i, s := range ready {
+		name := strings.ReplaceAll(s.cli.String("bin"), "_", "-")
+		choices[i] = prompt.Choice{Title: fmt.Sprintf("%-14s %s", name, s.decision.Tier), Checked: true}
+	}
+	picked, _ := prompt.Checkbox("Ready CLIs detected - register which as tools?", choices)
+	var out []scannedCLI
+	for _, i := range picked {
+		out = append(out, ready[i])
+	}
+	return out, nil
+}
+
 // uploadCLIs scans the machine for installed catalog CLIs and registers the ready ones: on the
 // server tier when treg can hold the key, locally when the credential lives in the CLI's own config.
 func (e *Env) uploadCLIs(f uploadFlags, envPath string) error {
@@ -78,16 +109,20 @@ func (e *Env) uploadCLIs(f uploadFlags, envPath string) error {
 			ready = append(ready, s)
 		}
 	}
+	chosen, err := e.selectCLIs(ready, f)
+	if err != nil {
+		return err
+	}
 	var registered []registeredCLI
-	if len(ready) > 0 && !reportOnly {
-		stop := prompt.Spin(fmt.Sprintf("registering %d ready CLI(s)", len(ready)))
+	if len(chosen) > 0 && !reportOnly {
+		stop := prompt.Spin(fmt.Sprintf("registering %d ready CLI(s)", len(chosen)))
 		c := e.Client()
 		existing, err := e.nameIDs(c, "/tools")
 		if err != nil {
 			stop()
 			return err
 		}
-		for _, s := range ready {
+		for _, s := range chosen {
 			name := strings.ReplaceAll(s.cli.String("bin"), "_", "-")
 			id, exists := existing[name]
 			if exists && !f.replace {
