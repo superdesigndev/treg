@@ -51,7 +51,7 @@ export default function data(){
       memberCapUsd:'', memberCapBusy:false, memberCapErr:'', memberCapOpen:false,
       archiveBusy:false, archiveErr:'', publicSkillsBusy:false, publicSkillsErr:'',
       renameName:'', renameSlug:'', renameBusy:false, renameErr:'',
-      budgets:[], budDims:[], budDim:'', budVal:'', budDaily:'', budBusy:false, budErr:'',
+      budgets:[], budgetsState:'idle', budDims:[], budSeen:[], budDim:'', budVal:'', budDaily:'', budBusy:false, budErr:'',
       bhist:{items:[],credits:[],loading:false,ok:true,invoicesOk:true,nextCursor:null,error:false},
       bhistFilter:'all', bhistPage:0, bhistCursors:[''], bhistOrgId:null,
       // Referral program. Seeded with the same SHAPE the API returns (terms/totals/cap present and

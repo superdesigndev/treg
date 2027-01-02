@@ -93,9 +93,11 @@ resetOrgCredentials(previous){
     },
 switchOrg(o){ this.orgMenu=false;
       if(!this.connected(o.slug)){ this.addOrg=true; return; }
-      // The previous team's balance and auto top-up settings must not be shown, or paid against,
+      // The previous team's balance, limits and auto top-up settings must not be shown, or acted on,
       // while the new team's load: they arrive with loadBilling.
       this.billing=null; this.freeCalls=null; this.billingNote=''; this.topupOpen=false;
+      this.capCfg=null; this.capOrgId=null; this.budgets=[]; this.budgetsState='idle';
+      this.budDims=[]; this.budSeen=[]; this.budDim=''; this.budVal=''; this.budDaily=''; this.budErr='';
       if(this.sessionMode){ this.activeSlug=o.slug; storageSet('treg-active',o.slug); }
       else { this.cfg.active=o.slug; this.save(); }
       this.resetEndUsers();

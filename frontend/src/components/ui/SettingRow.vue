@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import InfoTip from './InfoTip.vue'
 
-defineProps<{ title: string, inputId?: string, more?: string, error?: string, busy?: boolean }>()
+defineProps<{ title: string, inputId?: string, errorId?: string, more?: string, error?: string, busy?: boolean }>()
 </script>
 
 <template>
@@ -16,7 +16,7 @@ defineProps<{ title: string, inputId?: string, more?: string, error?: string, bu
       <p v-if="$slots.note" :id="inputId && inputId + '-note'"><slot name="note" /></p>
     </div>
     <div v-if="$slots.default" class="set-ctl"><slot /></div>
-    <p v-if="error" class="set-err" role="alert">{{error}}</p>
+    <p v-if="error" :id="errorId || (inputId && inputId + '-err')" class="set-err" role="alert">{{error}}</p>
   </div>
 </template>
 
