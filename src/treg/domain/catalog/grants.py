@@ -17,6 +17,15 @@ class UnknownGrant(ValueError):
 
 def canonical(cat: Catalog, entry: str) -> str:
     """Validate a new grant and store an alias under its current endpoint ID."""
+    if entry.startswith(EXCEPT_PREFIX):
+        target = entry.removeprefix(EXCEPT_PREFIX)
+        index = _index(cat)
+        if target in index.providers:
+            return entry
+        endpoint = _live_endpoint(cat, target)
+        if endpoint in index.readers:
+            raise UnknownGrant(f"{endpoint!r} only checks jobs other tools start. Exclude the tool that starts the job.")
+        return EXCEPT_PREFIX + endpoint
     if entry.startswith(PREFIX):
         slug = entry[len(PREFIX):]
         if entry == ALL or slug in _index(cat).providers:

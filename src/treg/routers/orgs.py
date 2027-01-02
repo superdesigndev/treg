@@ -145,6 +145,8 @@ def _normalize_tool_access(names: list[str] | None, known: set[str], stored: lis
     if len(names) > MAX_ACCESS_ENTRIES:
         raise HTTPException(status_code=422, detail=(
             f"at most {MAX_ACCESS_ENTRIES} entries. Use catalog:<provider> to grant a provider."))
+    if grants.ALL not in names and any(name.startswith(grants.EXCEPT_PREFIX) for name in names):
+        raise HTTPException(status_code=422, detail="catalog exclusions require catalog:all in tool_access")
     cat = catalog_store.load()
     kept = set()
     for name in names:
