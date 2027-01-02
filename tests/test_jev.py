@@ -56,6 +56,13 @@ async def test_judge_validates_the_link_before_spending(clients: AsyncClient, mo
     assert "status" in r.json()["detail"]
 
 
+async def test_judge_refuses_a_link_that_is_no_text(clients: AsyncClient, monkeypatch):
+    monkeypatch.setattr(jev_xboost, "configured", lambda: True)
+    for url in (123, ["https://x.com/treg_ai/status/1234567890123"], {"a": 1}, True, None):
+        r = await clients.post("/jev/xboost/judge", json={"url": url})
+        assert r.status_code == 400, (url, r.text)
+
+
 async def test_judge_is_rate_limited_per_ip(clients: AsyncClient, monkeypatch):
     monkeypatch.setattr(get_settings(), "jev_treg_token", "t", raising=False)
     monkeypatch.setattr(get_settings(), "ai_gateway_api_key", "k", raising=False)

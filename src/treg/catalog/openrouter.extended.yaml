@@ -37,6 +37,20 @@ endpoints:
         required: false
         default: 3
         max: 15
+        enum:
+        - 3
+        - 4
+        - 5
+        - 6
+        - 7
+        - 8
+        - 9
+        - 10
+        - 11
+        - 12
+        - 13
+        - 14
+        - 15
       resolution:
         type: string
         required: false
@@ -64,6 +78,12 @@ endpoints:
         type: boolean
         required: false
         default: true
+      frame_images:
+        type: array
+        items:
+          type: object
+        required: false
+        note: 'Send {type: image_url, image_url: {url}, frame_type} at most once per frame. Set frame_type to first_frame.'
     bodyType: json
   docs_url: https://openrouter.ai/alibaba/happyhorse-1.0
   price:
@@ -124,6 +144,20 @@ endpoints:
         required: false
         default: 3
         max: 15
+        enum:
+        - 3
+        - 4
+        - 5
+        - 6
+        - 7
+        - 8
+        - 9
+        - 10
+        - 11
+        - 12
+        - 13
+        - 14
+        - 15
       resolution:
         type: string
         required: false
@@ -151,6 +185,12 @@ endpoints:
         type: boolean
         required: false
         default: true
+      frame_images:
+        type: array
+        items:
+          type: object
+        required: false
+        note: 'Send {type: image_url, image_url: {url}, frame_type} at most once per frame. Set frame_type to first_frame.'
     bodyType: json
   docs_url: https://openrouter.ai/alibaba/happyhorse-1.1
   price:
@@ -175,304 +215,6 @@ endpoints:
       times: body.duration
     fallback:
       value: '1.917000001'
-      note: A request no row prices reserves the model's longest clip at its highest rate.
-    currency: USD
-    note: Rows quote the provider's rate card; where several of its prices share one request shape, the row holds the highest. The matched row is reserved and the terminal usage.cost settles, including any minimum or fee the rate card leaves out.
-  provenance:
-    source: rate_card_api
-    source_url: https://openrouter.ai/api/v1/videos/models
-    checked: '2026-12-21'
-    confidence: documented
-  platform_request:
-    headers.x-api-key: null
-    body.previous_job_id: null
-- id: openrouter.alibaba-happywan
-  added: '2026-12-21'
-  platform: video-gen
-  domain: models
-  method: POST
-  path: /videos
-  name: 'Alibaba: HappyWan'
-  summary: HappyWan is an all-in-one video generation model from Alibaba. It covers text-to-video, image-to-video from a first frame, a last frame, or both, and reference-to-video generation guided by up to 50...
-  input:
-    body:
-      model:
-        type: string
-        required: true
-        enum:
-        - alibaba/happywan
-        example: alibaba/happywan
-      prompt:
-        type: string
-        required: true
-        example: A paper boat crosses a quiet pond at sunrise.
-      duration:
-        type: integer
-        required: false
-        default: 2
-        max: 45
-      resolution:
-        type: string
-        required: false
-        default: 480p
-        enum:
-        - 480p
-        - 720p
-        - 1080p
-      aspect_ratio:
-        type: string
-        required: false
-        default: '16:9'
-        enum:
-        - '16:9'
-        - '4:3'
-        - '1:1'
-        - '3:4'
-        - '9:16'
-        - '21:9'
-      generate_audio:
-        type: boolean
-        required: false
-        default: true
-      previous_job_id:
-        type: string
-        required: false
-        note: Continues a completed job of the same account; refused on treg's key, where the account is shared.
-    bodyType: json
-  docs_url: https://openrouter.ai/alibaba/happywan
-  price:
-    table:
-    - when:
-      - path: body.model
-        op: equals
-        value: alibaba/happywan
-      - path: body.resolution
-        op: equals
-        value: 1080p
-      value: '0.2'
-      times: body.duration
-    - when:
-      - path: body.model
-        op: equals
-        value: alibaba/happywan
-      - path: body.resolution
-        op: equals
-        value: 480p
-      value: '0.05'
-      times: body.duration
-    - when:
-      - path: body.model
-        op: equals
-        value: alibaba/happywan
-      - path: body.resolution
-        op: equals
-        value: 720p
-      value: '0.1'
-      times: body.duration
-    fallback:
-      value: '9.000000001'
-      note: A request no row prices reserves the model's longest clip at its highest rate.
-    currency: USD
-    note: Rows quote the provider's rate card; where several of its prices share one request shape, the row holds the highest. The matched row is reserved and the terminal usage.cost settles, including any minimum or fee the rate card leaves out.
-  provenance:
-    source: rate_card_api
-    source_url: https://openrouter.ai/api/v1/videos/models
-    checked: '2026-12-21'
-    confidence: documented
-  platform_request:
-    headers.x-api-key: null
-    body.previous_job_id: null
-- id: openrouter.alibaba-happywan-prime
-  added: '2026-12-21'
-  platform: video-gen
-  domain: models
-  method: POST
-  path: /videos
-  name: 'Alibaba: HappyWan Prime'
-  summary: HappyWan Prime is the fast version of [HappyWan](https://openrouter.ai/alibaba/happywan) from Alibaba. It has the same capabilities and finishes generation tasks faster.
-  input:
-    body:
-      model:
-        type: string
-        required: true
-        enum:
-        - alibaba/happywan-prime
-        example: alibaba/happywan-prime
-      prompt:
-        type: string
-        required: true
-        example: A paper boat crosses a quiet pond at sunrise.
-      duration:
-        type: integer
-        required: false
-        default: 2
-        max: 45
-      resolution:
-        type: string
-        required: false
-        default: 480p
-        enum:
-        - 480p
-        - 720p
-        - 1080p
-        - 4K
-      aspect_ratio:
-        type: string
-        required: false
-        default: '16:9'
-        enum:
-        - '16:9'
-        - '4:3'
-        - '1:1'
-        - '3:4'
-        - '9:16'
-        - '21:9'
-      generate_audio:
-        type: boolean
-        required: false
-        default: true
-      previous_job_id:
-        type: string
-        required: false
-        note: Continues a completed job of the same account; refused on treg's key, where the account is shared.
-    bodyType: json
-  docs_url: https://openrouter.ai/alibaba/happywan-prime
-  price:
-    table:
-    - when:
-      - path: body.model
-        op: equals
-        value: alibaba/happywan-prime
-      - path: body.resolution
-        op: equals
-        value: 1080p
-      value: '0.28'
-      times: body.duration
-    - when:
-      - path: body.model
-        op: equals
-        value: alibaba/happywan-prime
-      - path: body.resolution
-        op: equals
-        value: 480p
-      value: '0.068'
-      times: body.duration
-    - when:
-      - path: body.model
-        op: equals
-        value: alibaba/happywan-prime
-      - path: body.resolution
-        op: equals
-        value: 4K
-      value: '0.59'
-      times: body.duration
-    - when:
-      - path: body.model
-        op: equals
-        value: alibaba/happywan-prime
-      - path: body.resolution
-        op: equals
-        value: 720p
-      value: '0.14'
-      times: body.duration
-    fallback:
-      value: '26.550000001'
-      note: A request no row prices reserves the model's longest clip at its highest rate.
-    currency: USD
-    note: Rows quote the provider's rate card; where several of its prices share one request shape, the row holds the highest. The matched row is reserved and the terminal usage.cost settles, including any minimum or fee the rate card leaves out.
-  provenance:
-    source: rate_card_api
-    source_url: https://openrouter.ai/api/v1/videos/models
-    checked: '2026-12-21'
-    confidence: documented
-  platform_request:
-    headers.x-api-key: null
-    body.previous_job_id: null
-- id: openrouter.alibaba-wan-3-0-prime
-  added: '2026-09-04'
-  platform: video-gen
-  domain: models
-  method: POST
-  path: /videos
-  name: 'Alibaba: Wan 3.0 Prime'
-  summary: Wan 3.0 Prime is a fast-mode variant of [Wan 3.0](https://openrouter.ai/alibaba/wan-3.0) from Alibaba. It supports text-to-video and first-frame image-to-video generation.
-  input:
-    body:
-      model:
-        type: string
-        required: true
-        enum:
-        - alibaba/wan-3.0-prime
-        example: alibaba/wan-3.0-prime
-      prompt:
-        type: string
-        required: true
-        example: A paper boat crosses a quiet pond at sunrise.
-      duration:
-        type: integer
-        required: false
-        default: 2
-        max: 30
-      resolution:
-        type: string
-        required: false
-        default: 480p
-        enum:
-        - 480p
-        - 720p
-        - 1080p
-      aspect_ratio:
-        type: string
-        required: false
-        default: '16:9'
-        enum:
-        - '16:9'
-        - '4:3'
-        - '1:1'
-        - '3:4'
-        - '9:16'
-        - '21:9'
-      generate_audio:
-        type: boolean
-        required: false
-        default: true
-      previous_job_id:
-        type: string
-        required: false
-        note: Continues a completed job of the same account; refused on treg's key, where the account is shared.
-    bodyType: json
-  docs_url: https://openrouter.ai/alibaba/wan-3.0-prime
-  price:
-    table:
-    - when:
-      - path: body.model
-        op: equals
-        value: alibaba/wan-3.0-prime
-      - path: body.resolution
-        op: equals
-        value: 1080p
-      value: '0.28'
-      times: body.duration
-    - when:
-      - path: body.model
-        op: equals
-        value: alibaba/wan-3.0-prime
-      - path: body.resolution
-        op: equals
-        value: 480p
-      value: '0.068'
-      times: body.duration
-    - when:
-      - path: body.model
-        op: equals
-        value: alibaba/wan-3.0-prime
-      - path: body.resolution
-        op: equals
-        value: 720p
-      value: '0.14'
-      times: body.duration
-    fallback:
-      value: '8.400000001'
       note: A request no row prices reserves the model's longest clip at its highest rate.
     currency: USD
     note: Rows quote the provider's rate card; where several of its prices share one request shape, the row holds the highest. The matched row is reserved and the terminal usage.cost settles, including any minimum or fee the rate card leaves out.
@@ -509,6 +251,23 @@ endpoints:
         required: false
         default: 5
         max: 20
+        enum:
+        - 5
+        - 6
+        - 7
+        - 8
+        - 9
+        - 10
+        - 11
+        - 12
+        - 13
+        - 14
+        - 15
+        - 16
+        - 17
+        - 18
+        - 19
+        - 20
       resolution:
         type: string
         required: false
@@ -539,6 +298,18 @@ endpoints:
         type: string
         required: false
         note: Continues a completed job of the same account; refused on treg's key, where the account is shared.
+      frame_images:
+        type: array
+        items:
+          type: object
+        required: false
+        note: 'Send {type: image_url, image_url: {url}, frame_type} at most once per frame. Set frame_type to first_frame.'
+      input_references:
+        type: array
+        items:
+          type: object
+        required: false
+        note: 'Use {type: audio_url, audio_url: {url}} or {type: image_url, image_url: {url}} or {type: video_url, video_url: {url}}.'
     bodyType: json
   docs_url: https://openrouter.ai/black-forest-labs/flux-3-1-video
   price:
@@ -617,6 +388,23 @@ endpoints:
         required: false
         default: 5
         max: 20
+        enum:
+        - 5
+        - 6
+        - 7
+        - 8
+        - 9
+        - 10
+        - 11
+        - 12
+        - 13
+        - 14
+        - 15
+        - 16
+        - 17
+        - 18
+        - 19
+        - 20
       resolution:
         type: string
         required: false
@@ -647,6 +435,18 @@ endpoints:
         type: string
         required: false
         note: Continues a completed job of the same account; refused on treg's key, where the account is shared.
+      frame_images:
+        type: array
+        items:
+          type: object
+        required: false
+        note: 'Send {type: image_url, image_url: {url}, frame_type} at most once per frame. Set frame_type to first_frame or last_frame.'
+      input_references:
+        type: array
+        items:
+          type: object
+        required: false
+        note: 'Use {type: image_url, image_url: {url}} or {type: video_url, video_url: {url}}.'
     bodyType: json
   docs_url: https://openrouter.ai/black-forest-labs/flux-3-video
   price:
@@ -739,6 +539,16 @@ endpoints:
         type: string
         required: false
         note: Continues a completed job of the same account; refused on treg's key, where the account is shared.
+      input_references:
+        type: array
+        items:
+          type: object
+        required: true
+        note: 'Use {type: video_url, video_url: {url}}.'
+        example:
+        - type: video_url
+          video_url:
+            url: <video URL>
     bodyType: json
   docs_url: https://openrouter.ai/black-forest-labs/flux-video-edit
   price:
@@ -780,7 +590,7 @@ endpoints:
         example: black-forest-labs/flux-video-upscale
       prompt:
         type: string
-        required: true
+        required: false
         example: A paper boat crosses a quiet pond at sunrise.
       duration:
         type: integer
@@ -795,6 +605,16 @@ endpoints:
         type: string
         required: false
         note: Continues a completed job of the same account; refused on treg's key, where the account is shared.
+      input_references:
+        type: array
+        items:
+          type: object
+        required: true
+        note: 'Use {type: video_url, video_url: {url}}.'
+        example:
+        - type: video_url
+          video_url:
+            url: <video URL>
     bodyType: json
   docs_url: https://openrouter.ai/black-forest-labs/flux-video-upscale
   price:
@@ -834,6 +654,19 @@ endpoints:
         required: false
         default: 4
         max: 15
+        enum:
+        - 4
+        - 5
+        - 6
+        - 7
+        - 8
+        - 9
+        - 10
+        - 11
+        - 12
+        - 13
+        - 14
+        - 15
       resolution:
         type: string
         required: false
@@ -863,6 +696,18 @@ endpoints:
         type: string
         required: false
         note: Continues a completed job of the same account; refused on treg's key, where the account is shared.
+      frame_images:
+        type: array
+        items:
+          type: object
+        required: false
+        note: 'Send {type: image_url, image_url: {url}, frame_type} at most once per frame. Set frame_type to first_frame or last_frame.'
+      input_references:
+        type: array
+        items:
+          type: object
+        required: false
+        note: 'Use {type: audio_url, audio_url: {url}} or {type: image_url, image_url: {url}} or {type: video_url, video_url: {url}}.'
     bodyType: json
   docs_url: https://openrouter.ai/bytedance/seedance-2.0
   price:
@@ -902,6 +747,19 @@ endpoints:
         required: false
         default: 4
         max: 15
+        enum:
+        - 4
+        - 5
+        - 6
+        - 7
+        - 8
+        - 9
+        - 10
+        - 11
+        - 12
+        - 13
+        - 14
+        - 15
       resolution:
         type: string
         required: false
@@ -929,6 +787,18 @@ endpoints:
         type: string
         required: false
         note: Continues a completed job of the same account; refused on treg's key, where the account is shared.
+      frame_images:
+        type: array
+        items:
+          type: object
+        required: false
+        note: 'Send {type: image_url, image_url: {url}, frame_type} at most once per frame. Set frame_type to first_frame or last_frame.'
+      input_references:
+        type: array
+        items:
+          type: object
+        required: false
+        note: 'Use {type: audio_url, audio_url: {url}} or {type: image_url, image_url: {url}} or {type: video_url, video_url: {url}}.'
     bodyType: json
   docs_url: https://openrouter.ai/bytedance/seedance-2.0-fast
   price:
@@ -968,6 +838,19 @@ endpoints:
         required: false
         default: 4
         max: 15
+        enum:
+        - 4
+        - 5
+        - 6
+        - 7
+        - 8
+        - 9
+        - 10
+        - 11
+        - 12
+        - 13
+        - 14
+        - 15
       resolution:
         type: string
         required: false
@@ -995,6 +878,18 @@ endpoints:
         type: string
         required: false
         note: Continues a completed job of the same account; refused on treg's key, where the account is shared.
+      frame_images:
+        type: array
+        items:
+          type: object
+        required: false
+        note: 'Send {type: image_url, image_url: {url}, frame_type} at most once per frame. Set frame_type to first_frame or last_frame.'
+      input_references:
+        type: array
+        items:
+          type: object
+        required: false
+        note: 'Use {type: audio_url, audio_url: {url}} or {type: image_url, image_url: {url}} or {type: video_url, video_url: {url}}.'
     bodyType: json
   docs_url: https://openrouter.ai/bytedance/seedance-2.0-mini
   price:
@@ -1034,6 +929,35 @@ endpoints:
         required: false
         default: -1
         max: 30
+        enum:
+        - -1
+        - 4
+        - 5
+        - 6
+        - 7
+        - 8
+        - 9
+        - 10
+        - 11
+        - 12
+        - 13
+        - 14
+        - 15
+        - 16
+        - 17
+        - 18
+        - 19
+        - 20
+        - 21
+        - 22
+        - 23
+        - 24
+        - 25
+        - 26
+        - 27
+        - 28
+        - 29
+        - 30
       resolution:
         type: string
         required: false
@@ -1060,6 +984,18 @@ endpoints:
         type: string
         required: false
         note: Continues a completed job of the same account; refused on treg's key, where the account is shared.
+      frame_images:
+        type: array
+        items:
+          type: object
+        required: false
+        note: 'Send {type: image_url, image_url: {url}, frame_type} at most once per frame. Set frame_type to first_frame or last_frame.'
+      input_references:
+        type: array
+        items:
+          type: object
+        required: false
+        note: 'Use {type: audio_url, audio_url: {url}} or {type: image_url, image_url: {url}} or {type: video_url, video_url: {url}}.'
     bodyType: json
   docs_url: https://openrouter.ai/bytedance/seedance-2.5-flash
   price:
@@ -1321,6 +1257,10 @@ endpoints:
         required: false
         default: 4
         max: 8
+        enum:
+        - 4
+        - 6
+        - 8
       resolution:
         type: string
         required: false
@@ -1344,6 +1284,12 @@ endpoints:
         type: string
         required: false
         note: Continues a completed job of the same account; refused on treg's key, where the account is shared.
+      frame_images:
+        type: array
+        items:
+          type: object
+        required: false
+        note: 'Send {type: image_url, image_url: {url}, frame_type} at most once per frame. Set frame_type to first_frame or last_frame.'
     bodyType: json
   docs_url: https://openrouter.ai/google/veo-3.1
   price:
@@ -1428,6 +1374,10 @@ endpoints:
         required: false
         default: 4
         max: 8
+        enum:
+        - 4
+        - 6
+        - 8
       resolution:
         type: string
         required: false
@@ -1451,6 +1401,12 @@ endpoints:
         type: string
         required: false
         note: Continues a completed job of the same account; refused on treg's key, where the account is shared.
+      frame_images:
+        type: array
+        items:
+          type: object
+        required: false
+        note: 'Send {type: image_url, image_url: {url}, frame_type} at most once per frame. Set frame_type to first_frame or last_frame.'
     bodyType: json
   docs_url: https://openrouter.ai/google/veo-3.1-fast
   price:
@@ -1559,6 +1515,10 @@ endpoints:
         required: false
         default: 4
         max: 8
+        enum:
+        - 8
+        - 4
+        - 6
       resolution:
         type: string
         required: false
@@ -1581,6 +1541,12 @@ endpoints:
         type: string
         required: false
         note: Continues a completed job of the same account; refused on treg's key, where the account is shared.
+      frame_images:
+        type: array
+        items:
+          type: object
+        required: false
+        note: 'Send {type: image_url, image_url: {url}, frame_type} at most once per frame. Set frame_type to first_frame or last_frame.'
     bodyType: json
   docs_url: https://openrouter.ai/google/veo-3.1-lite
   price:
@@ -1795,7 +1761,7 @@ endpoints:
         example: heygen/heygen-avatar-6
       prompt:
         type: string
-        required: true
+        required: false
         example: A paper boat crosses a quiet pond at sunrise.
       duration:
         type: integer
@@ -1817,6 +1783,19 @@ endpoints:
         type: string
         required: false
         note: Continues a completed job of the same account; refused on treg's key, where the account is shared.
+      input_references:
+        type: array
+        items:
+          type: object
+        required: true
+        note: 'Use {type: audio_url, audio_url: {url}} or {type: image_url, image_url: {url}} or {type: video_url, video_url: {url}}. Include an audio track and at least one photo or video of the speaker.'
+        example:
+        - type: image_url
+          image_url:
+            url: <image URL>
+        - type: audio_url
+          audio_url:
+            url: <audio URL>
     bodyType: json
   docs_url: https://openrouter.ai/heygen/heygen-avatar-6
   price:
@@ -1870,7 +1849,7 @@ endpoints:
         example: heygen/heygen-avatar-6-turbo
       prompt:
         type: string
-        required: true
+        required: false
         example: A paper boat crosses a quiet pond at sunrise.
       duration:
         type: integer
@@ -1892,6 +1871,19 @@ endpoints:
         type: string
         required: false
         note: Continues a completed job of the same account; refused on treg's key, where the account is shared.
+      input_references:
+        type: array
+        items:
+          type: object
+        required: true
+        note: 'Use {type: audio_url, audio_url: {url}} or {type: image_url, image_url: {url}} or {type: video_url, video_url: {url}}. Include an audio track and at least one photo or video of the speaker.'
+        example:
+        - type: image_url
+          image_url:
+            url: <image URL>
+        - type: audio_url
+          audio_url:
+            url: <audio URL>
     bodyType: json
   docs_url: https://openrouter.ai/heygen/heygen-avatar-6-turbo
   price:
@@ -1952,6 +1944,33 @@ endpoints:
         required: false
         default: 5
         max: 30
+        enum:
+        - 5
+        - 6
+        - 7
+        - 8
+        - 9
+        - 10
+        - 11
+        - 12
+        - 13
+        - 14
+        - 15
+        - 16
+        - 17
+        - 18
+        - 19
+        - 20
+        - 21
+        - 22
+        - 23
+        - 24
+        - 25
+        - 26
+        - 27
+        - 28
+        - 29
+        - 30
       resolution:
         type: string
         required: false
@@ -1980,6 +1999,18 @@ endpoints:
         type: string
         required: false
         note: Continues a completed job of the same account; refused on treg's key, where the account is shared.
+      frame_images:
+        type: array
+        items:
+          type: object
+        required: false
+        note: 'Send {type: image_url, image_url: {url}, frame_type} at most once per frame. Set frame_type to first_frame.'
+      input_references:
+        type: array
+        items:
+          type: object
+        required: false
+        note: 'Use {type: audio_url, audio_url: {url}} or {type: image_url, image_url: {url}} or {type: video_url, video_url: {url}}.'
     bodyType: json
   docs_url: https://openrouter.ai/heygen/heygen-video-1
   price:
@@ -2064,6 +2095,9 @@ endpoints:
         required: false
         default: 6
         max: 10
+        enum:
+        - 6
+        - 10
       resolution:
         type: string
         required: false
@@ -2084,6 +2118,12 @@ endpoints:
         type: string
         required: false
         note: Continues a completed job of the same account; refused on treg's key, where the account is shared.
+      frame_images:
+        type: array
+        items:
+          type: object
+        required: false
+        note: 'Send {type: image_url, image_url: {url}, frame_type} at most once per frame. Set frame_type to first_frame.'
     bodyType: json
   docs_url: https://openrouter.ai/minimax/hailuo-2.3
   price:
@@ -2132,6 +2172,18 @@ endpoints:
         required: false
         default: 5
         max: 15
+        enum:
+        - 5
+        - 6
+        - 7
+        - 8
+        - 9
+        - 10
+        - 11
+        - 12
+        - 13
+        - 14
+        - 15
       resolution:
         type: string
         required: false
@@ -2157,6 +2209,18 @@ endpoints:
         type: string
         required: false
         note: Continues a completed job of the same account; refused on treg's key, where the account is shared.
+      frame_images:
+        type: array
+        items:
+          type: object
+        required: false
+        note: 'Send {type: image_url, image_url: {url}, frame_type} at most once per frame. Set frame_type to first_frame or last_frame.'
+      input_references:
+        type: array
+        items:
+          type: object
+        required: false
+        note: 'Use {type: audio_url, audio_url: {url}} or {type: image_url, image_url: {url}} or {type: video_url, video_url: {url}}.'
     bodyType: json
   docs_url: https://openrouter.ai/minimax/hailuo-3
   price:
@@ -2196,6 +2260,18 @@ endpoints:
         required: false
         default: 5
         max: 15
+        enum:
+        - 5
+        - 6
+        - 7
+        - 8
+        - 9
+        - 10
+        - 11
+        - 12
+        - 13
+        - 14
+        - 15
       resolution:
         type: string
         required: false
@@ -2222,6 +2298,12 @@ endpoints:
         type: string
         required: false
         note: Continues a completed job of the same account; refused on treg's key, where the account is shared.
+      frame_images:
+        type: array
+        items:
+          type: object
+        required: false
+        note: 'Send {type: image_url, image_url: {url}, frame_type} at most once per frame. Set frame_type to first_frame or last_frame.'
     bodyType: json
   docs_url: https://openrouter.ai/minimax/hailuo-3-max
   price:
@@ -2309,6 +2391,22 @@ endpoints:
         type: string
         required: false
         note: Continues a completed job of the same account; refused on treg's key, where the account is shared.
+      frame_images:
+        type: array
+        items:
+          type: object
+        required: false
+        note: 'Send {type: image_url, image_url: {url}, frame_type} at most once per frame. Set frame_type to first_frame or last_frame.'
+      input_references:
+        type: array
+        items:
+          type: object
+        required: true
+        note: 'Use {type: image_url, image_url: {url}} or {type: video_url, video_url: {url}}. Include video.'
+        example:
+        - type: video_url
+          video_url:
+            url: <video URL>
     bodyType: json
   docs_url: https://openrouter.ai/runway/aleph-2
   price:
@@ -2350,13 +2448,23 @@ endpoints:
         example: runway/gen-4.5
       prompt:
         type: string
-        required: true
+        required: false
         example: A paper boat crosses a quiet pond at sunrise.
       duration:
         type: integer
         required: false
         default: 2
         max: 10
+        enum:
+        - 2
+        - 3
+        - 4
+        - 5
+        - 6
+        - 7
+        - 8
+        - 9
+        - 10
       resolution:
         type: string
         required: false
@@ -2378,6 +2486,12 @@ endpoints:
         type: string
         required: false
         note: Continues a completed job of the same account; refused on treg's key, where the account is shared.
+      frame_images:
+        type: array
+        items:
+          type: object
+        required: false
+        note: 'Send {type: image_url, image_url: {url}, frame_type} at most once per frame. Set frame_type to first_frame.'
     bodyType: json
   docs_url: https://openrouter.ai/runway/gen-4.5
   price:
@@ -2426,6 +2540,9 @@ endpoints:
         required: false
         default: 3
         max: 5
+        enum:
+        - 3
+        - 5
       resolution:
         type: string
         required: false
@@ -2447,6 +2564,17 @@ endpoints:
         type: string
         required: false
         note: Continues a completed job of the same account; refused on treg's key, where the account is shared.
+      frame_images:
+        type: array
+        items:
+          type: object
+        required: true
+        note: 'Send {type: image_url, image_url: {url}, frame_type} at most once per frame. Set frame_type to first_frame.'
+        example:
+        - type: image_url
+          image_url:
+            url: <image URL>
+          frame_type: first_frame
     bodyType: json
   docs_url: https://openrouter.ai/tbc/mischief-1
   price:
@@ -2500,13 +2628,29 @@ endpoints:
         example: x-ai/grok-imagine-video
       prompt:
         type: string
-        required: true
+        required: false
         example: A paper boat crosses a quiet pond at sunrise.
       duration:
         type: integer
         required: false
         default: 1
         max: 15
+        enum:
+        - 1
+        - 2
+        - 3
+        - 4
+        - 5
+        - 6
+        - 7
+        - 8
+        - 9
+        - 10
+        - 11
+        - 12
+        - 13
+        - 14
+        - 15
       resolution:
         type: string
         required: false
@@ -2536,6 +2680,18 @@ endpoints:
         type: boolean
         required: false
         default: true
+      frame_images:
+        type: array
+        items:
+          type: object
+        required: false
+        note: 'Send {type: image_url, image_url: {url}, frame_type} at most once per frame. Set frame_type to first_frame.'
+      input_references:
+        type: array
+        items:
+          type: object
+        required: false
+        note: 'Use {type: image_url, image_url: {url}} or {type: video_url, video_url: {url}}.'
     bodyType: json
   docs_url: https://openrouter.ai/x-ai/grok-imagine-video
   price:
@@ -2568,13 +2724,29 @@ endpoints:
         example: x-ai/grok-imagine-video-1.5
       prompt:
         type: string
-        required: true
+        required: false
         example: A paper boat crosses a quiet pond at sunrise.
       duration:
         type: integer
         required: false
         default: 1
         max: 15
+        enum:
+        - 1
+        - 2
+        - 3
+        - 4
+        - 5
+        - 6
+        - 7
+        - 8
+        - 9
+        - 10
+        - 11
+        - 12
+        - 13
+        - 14
+        - 15
       resolution:
         type: string
         required: false
@@ -2605,6 +2777,12 @@ endpoints:
         type: boolean
         required: false
         default: true
+      frame_images:
+        type: array
+        items:
+          type: object
+        required: false
+        note: 'Send {type: image_url, image_url: {url}, frame_type} at most once per frame. Set frame_type to first_frame or last_frame.'
     bodyType: json
   docs_url: https://openrouter.ai/x-ai/grok-imagine-video-1.5
   price:
@@ -2637,13 +2815,29 @@ endpoints:
         example: x-ai/grok-imagine-video-1.5-lite
       prompt:
         type: string
-        required: true
+        required: false
         example: A paper boat crosses a quiet pond at sunrise.
       duration:
         type: integer
         required: false
         default: 1
         max: 15
+        enum:
+        - 1
+        - 2
+        - 3
+        - 4
+        - 5
+        - 6
+        - 7
+        - 8
+        - 9
+        - 10
+        - 11
+        - 12
+        - 13
+        - 14
+        - 15
       resolution:
         type: string
         required: false
@@ -2674,6 +2868,12 @@ endpoints:
         type: string
         required: false
         note: Continues a completed job of the same account; refused on treg's key, where the account is shared.
+      frame_images:
+        type: array
+        items:
+          type: object
+        required: false
+        note: 'Send {type: image_url, image_url: {url}, frame_type} at most once per frame. Set frame_type to first_frame.'
     bodyType: json
   docs_url: https://openrouter.ai/x-ai/grok-imagine-video-1.5-lite
   price:

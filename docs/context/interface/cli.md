@@ -232,7 +232,7 @@ scope. `org budget-set` writes only the limits named, so `--block` never wipes a
 advisory (concurrent calls can overshoot); the prepaid balance is the hard limit
 ([money](../architecture/money.md)).
 
-## Anonymous CLI analytics
+## CLI usage data
 
 `main` calls `cli_analytics.track_command` after dispatch (failures and interrupts included), sending
 `cli_command_completed` with the command name (`catalog` records its form), exit code, success,
@@ -249,8 +249,10 @@ agent is nearest before its own variable is read: `CLAUDE_CODE_SESSION_ID`, `COD
 tmux ancestor would join unrelated commands. Machine-derived ids are sent hashed, never raw.
 
 The hosted registry's public ingestion token is the default only for that registry; self-hosted URLs
-send nothing unless `TREG_CLI_POSTHOG_KEY` is set. `TREG_TELEMETRY=0|false|off` or `DO_NOT_TRACK=1`
-disables analytics, id creation, the process walk and both session headers. Capture runs in a daemon
+send nothing unless `TREG_CLI_POSTHOG_KEY` is set. Analytics is off
+until the user agrees: `"telemetry": true` in the config (`treg config --telemetry on`, binary CLI) or
+`TREG_TELEMETRY=1|true|on`. `TREG_TELEMETRY=0|false|off` or `DO_NOT_TRACK=1` win over both. Off means
+no analytics, id creation, process walk or session headers. Capture runs in a daemon
 thread with a short timeout and wait budget; telemetry failures are silent and never change output or
 exit status.
 

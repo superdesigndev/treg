@@ -1,0 +1,24 @@
+{
+  "case": {
+    "caseId": "<redacted>",
+    "caseName": "<redacted>",
+    "court": {
+      "courtId": "<redacted>"
+    },
+    "citations": [
+      "<redacted>"
+    ],
+    "sourceUrl": null,
+    "leadOpinionId": "<redacted>",
+    "status": {
+      "status": "yellow"
+    },
+    "opinions": [
+      {
+        "opinionId": "<redacted>",
+        "kind": "combined"
+      }
+    ]
+  },
+  "creditsConsumed": 1
+}

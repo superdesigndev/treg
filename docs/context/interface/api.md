@@ -195,6 +195,16 @@ and returns credentials only after commit; a pending or unknown poll never write
 at-most-once, not guaranteed delivery: a lost response means a new login. Store failures return a
 generic non-cacheable 503 with no local fallback. All workers need the same database and secrets.
 
+`POST /auth/setup-code` mints a one-time code for the setup text a person pastes to an agent, and
+`POST /auth/setup-code/exchange` trades it for that team's Default key. Only a same-origin browser
+session mints; the exchange needs no credential, so the code alone must resist guessing across every
+live code (100 random bits), and limits per address only bound abuse. The code travels in the body and
+must never appear in a URL, because link previews and prefetching send GET. The row stores the
+code's hash and what it was minted for; the exchange takes it with `DELETE RETURNING` and rechecks
+the user, team, membership, SSO proof and key generation in the same transaction, so any refusal
+or failure rolls back and leaves the code usable. `signed_in_as` lets the CLI refuse a code for an
+account other than the one it holds. As above, a lost response needs a new code.
+
 ## Managed API keys
 
 A human membership has one signed, team-specific Default key. Only its assigned person can
@@ -402,7 +412,7 @@ the provider.
 | `X-Treg-Cost-Micro` | The metered charge; on an async submission the reservation; explicit `0` for a reserved call that failed before a provider answer (the balance can lag it if the release fails, [money](../architecture/money.md)) and for owned free polls. Absent on own-key and own-tool calls. |
 | `X-Treg-Reserved-Micro` | The deferred hold amount in micro-USD on a metered pending async submission (direct deferred `when: terminal` calls and routed `202` pending calls). Stripped from upstream responses when not pending. |
 | `X-Treg-Error: 1` | treg's own refusal on `/call/` and `/table/`, so a caller can tell treg's 404 from the vendor's. Status and body untouched. |
-| `X-Treg-Error-Code` | The refusal's kind in one word: a `CallFailure` kind, a token refusal (`revoked_key`) or an `/end-users/*` error. The body is unchanged. |
+| `X-Treg-Error-Code` | The refusal's kind in one word: a `CallFailure` kind, a token refusal (`revoked_key`), an `/end-users/*` error, or a CLI pairing or setup-code refusal. The body is unchanged. |
 | `X-Treg-Async` | The effective async descriptor as compact JSON, attached before streaming; the router reads no provider bytes. |
 | `X-Treg-Served-Via` | `overflow:<aggregator>` when served through an overflow relay ([proxy-model](../architecture/proxy-model.md), Overflow); `own-key-fallback` when treg's key served a catalog call the team's own key failed ([proxy-model](../architecture/proxy-model.md), Own-key fallback), with `X-Treg-Own-Key-Status` naming what the own key answered and `X-Treg-Fallback-Call-Id` the child's call id. MCP results carry `served_via`. |
 | `X-Treg-Result-State: empty` | A metered direct response classified as no match, including a declared 4xx miss. The status, body, and charge still report the original result. |
@@ -663,7 +673,7 @@ runs (a rejected token) or by an exception handler is rendered too. Routes with 
   advertises itself. `/.well-known/skills/index.json` reads its `description` from the skill's
   frontmatter at request time, never a second copy ([skill](skill.md)).
 - `/install.sh?channel=beta` and `/install.ps1` install the binary CLI; `/cli/latest` names its
-  release per channel and platform, `/cli/latest/<os>-<arch>` redirects to that archive, and `/cli/events` relays its anonymous usage events
+  release per channel and platform, `/cli/latest/<os>-<arch>` redirects to that archive, and `/cli/events` relays its usage events
   ([cli-binary](cli-binary.md)).
 - `/privacy` is the URL given to OAuth providers at app verification; never rename it.
 - `/use-cases/{slug}`: an unknown slug is a 404, not the SPA, so a typo in a live ad is visible,
@@ -718,10 +728,7 @@ is audited and advances the version. The event principal is `env-admin`, the sha
 which cannot prove which individual approved an operation; the reason is context, not
 authenticated identity.
 
-**`user_notice` is a line for the person, not the agent** (user notices and `audience: "user"` hints,
-[feedback](../architecture/feedback.md)). Team `/mcp/` returns it only on a `call` answer. Agents relay
-it because of one sentence, `user_notice.RULE`, in the team server's instructions, the `call`
-description and the skill: a line inside a tool result alone is not relayed. A team MCP 402 drops
+A team MCP 402 drops
 `topup_url` and every line carrying a URL (`mcp._without_purchase_pointers`), the ChatGPT listing's
 "no link out to buy a digital good" answer.
 
@@ -737,6 +744,11 @@ on read because a cookie is attacker-supplied and reaches a query; an affiliate'
 parked in `treg_dub` the same way, on any HTML page a partner's link opens, not only the landing,
 and through `GET /visit` for a page another project serves
 ([affiliates](../architecture/affiliates.md)).
+While a team made through the link could still earn the reward (`referrals.paying_referrer`), a
+signed-out visitor sees a bar naming the reward and its minimum top-up, also on a plain `/` while the
+cookie is parked, and the link's signed-in owner sees one that copies it. A promo offer takes the
+bar's place, and a visit carrying a partner's click or code gets none, because that team is not
+redeemed as a referral. A signed-out owner cannot be told from a friend.
 A promo campaign code is parked in `treg_promo` the same way; while the campaign has a spot, a
 signed-out visitor sees a bar offering its amount to new accounts (also on a plain `/` while the
 cookie is parked), and every team-creation door drops the cookie once it has read it; a team the

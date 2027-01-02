@@ -114,7 +114,8 @@ def test_dispatch_result_preserved(monkeypatch, tmp_path, error, expected):
 
 
 @pytest.mark.parametrize('env, base', [({'TREG_TELEMETRY': '0'}, 'https://treg.to'),
-    ({'DO_NOT_TRACK': '1'}, 'https://treg.to'), ({}, 'https://self.example')])
+    ({'DO_NOT_TRACK': '1'}, 'https://treg.to'), ({}, 'https://treg.to'),
+    ({'TREG_TELEMETRY': '1'}, 'https://self.example')])
 def test_disabled_has_no_side_effects(monkeypatch, tmp_path, env, base):
     for key in ('TREG_TELEMETRY', 'DO_NOT_TRACK', 'TREG_CLI_POSTHOG_KEY'):
         monkeypatch.delenv(key, raising=False)
@@ -149,3 +150,14 @@ def test_sdk_failure_is_silent(monkeypatch, tmp_path, capsys):
     monkeypatch.setattr(posthog, "Posthog", fail)
     cli_analytics._send("phc_test", "http://127.0.0.1:1", tmp_path / "config.json", {})
     assert capsys.readouterr() == ("", "")
+
+
+def test_the_saved_answer_turns_it_on(monkeypatch, tmp_path):
+    config = tmp_path / "config.json"
+    monkeypatch.delenv("DO_NOT_TRACK", raising=False)
+    monkeypatch.setenv("TREG_TELEMETRY", "")
+    for text, on in (("{}", False), ('{"telemetry": false}', False), ("[", False), ('{"telemetry": true}', True)):
+        config.write_text(text)
+        assert cli_analytics.enabled(config) is on
+    monkeypatch.setenv("TREG_TELEMETRY", "0")
+    assert not cli_analytics.enabled(config)

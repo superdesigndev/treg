@@ -5,19 +5,19 @@ from dataclasses import replace
 import json
 
 import pytest
-from sqlalchemy import select, update
+from sqlalchemy import delete, select, update
 
 from test_bounceban_async import EMAIL, VERIFY, VERIFYING, Upstream, _finished, fast_polls  # noqa: F401
 from test_call_controls import EP, NAME, ROUTED, _arena, _own_key, _publish_hub_tool, env, gate  # noqa: F401
 from test_route_verify import TOMBA_HIT, _bb, _relay
-from treg import archive
+from treg import archive, crypto
 from treg.application import callers
 from treg.application.call import route, service
 from treg.application.call.types import UpstreamResponse
 from treg.config import get_settings
 from treg.domain.catalog import grants, store as catalog_store
 from treg.infra.db import session_maker
-from treg.models import AsyncTaskRecord, IdempotentCall, Membership, Org, ProviderResource
+from treg.models import AsyncTaskRecord, DenyRule, IdempotentCall, Membership, Org, ProviderResource, Secret, Tool
 from treg.timeutil import utcnow_naive
 
 OTHER = "tomba.people.email.find"
@@ -102,6 +102,39 @@ async def test_catalog_grants_cannot_spend_a_withheld_key(env, registered, acces
         assert routed.json()["_treg"]["served_by"] == OTHER
         assert preview["tier"] == "routed" and not preview["own_key"]
         assert all(c["endpoint_id"] != EP for c in preview["plan"])
+
+
+@pytest.mark.parametrize("cache", [True, False], ids=["snapshot", "tables"])
+async def test_a_limited_member_follows_the_teams_setup_from_the_next_call(env, monkeypatch, cache):
+    """The team snapshot (`TREG_TEAM_CONFIG_CACHE`) answers for the same own keys, tools and rules the
+    access checks read from the tables. Each change is a commit no route here made."""
+    monkeypatch.setattr(get_settings(), "team_config_cache", cache)
+
+    async def commit(*rows, drop=None):
+        async with session_maker() as db:
+            db.add_all(rows)
+            if drop is not None:
+                await db.execute(delete(drop).where(drop.org_id == env.org_id))
+            await db.commit()
+
+    await _set(env, [EP])
+    assert await _direct(env) == 200 and (await _routed(env))[0] == 200
+    sealed = crypto.encrypt("TEAM")
+    await commit(Secret(org_id=env.org_id, name="hunter", kind="env", value=sealed))
+    assert await _direct(env) == 403, "the catalog grant does not open the team's own key"
+    assert (await _routed(env))[::2] == (403, "tool_access_denied")
+    await commit(drop=Secret)
+    assert await _direct(env) == 200 and (await _routed(env))[0] == 200
+
+    await commit(Tool(org_id=env.org_id, name="hunter", base_url="https://api.hunter.io/v2",
+                      host="api.hunter.io", bindings=[]))
+    assert await _direct(env) == 403, "nor the team's own tool"
+    await _set(env, ["hunter"])
+    assert await _direct(env) == 200
+    await commit(DenyRule(org_id=env.org_id, host="api.hunter.io"))
+    assert await _direct(env) == 403
+    await commit(drop=DenyRule)
+    assert await _direct(env) == 200
 
 
 async def test_own_tool_requires_name_and_project_and_fallback_needs_catalog_access(env):

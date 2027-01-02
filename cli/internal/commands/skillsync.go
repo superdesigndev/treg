@@ -91,12 +91,33 @@ func (e *Env) syncSkills(o syncOptions) *skillSync {
 	s := e.newSkillSync(o)
 	bases, _ := agents.Targets("", "", !o.project, o.allAgents)
 	inUse := s.tregInUse()
+	text := skills.Main().Text(s.base)
+	if !o.project { // a project's copy is shared with people who have their own limit
+		text = skills.WithLimit(text, e.Cfg.AskAboveUSD())
+	}
 	for _, b := range bases {
-		s.treg(b, skills.Main().Text(s.base), inUse)
+		s.treg(b, text, inUse)
 	}
 	s.optional(bases)
 	saveSkillLedger(s.ledger)
 	s.record(e.Cfg.Channel)
+	return s
+}
+
+// syncLimit writes the user's spending threshold into every treg skill this CLI installed. It adds no
+// copy and leaves one from elsewhere alone: a store's edition has its own setup and reporting rules.
+func (e *Env) syncLimit() *skillSync {
+	s := e.newSkillSync(syncOptions{trigger: triggerUpdate})
+	bases, _ := agents.Targets("", "", true, false)
+	for _, b := range bases {
+		path := filepath.Join(b, "treg", "SKILL.md")
+		if _, recorded := s.ledger[agents.Resolve(path)]; !recorded && agents.Exists(path) {
+			s.copies = append(s.copies, skillCopy{skill: "treg", path: path, readers: readers(b), state: copyKept})
+			continue
+		}
+		s.put("treg", b, skills.WithLimit(skills.Main().Text(s.base), e.Cfg.AskAboveUSD()), false, true)
+	}
+	saveSkillLedger(s.ledger)
 	return s
 }
 

@@ -36,6 +36,7 @@ provider account and bypass this platform ownership table.
   Storage failures refuse the operation; there is no process-local fallback. Workers must share
   the database, encryption key and session-signing secret. A lost response after consumption requires
   starting a new login; credentials are never republished to make a retry succeed.
+  A setup code follows the same rule: stored as a hash, valid for minutes, traded once.
   Expired CLI rows are cleaned in bounded batches outside the pairing transaction. On rollout,
   an in-flight login from an old worker may need to restart once because its local state cannot
   be read by the new workers.

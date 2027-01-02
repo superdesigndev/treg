@@ -25,7 +25,9 @@ export default async function boot(){
     // the fixed-position dropdown must follow its trigger when anything scrolls or resizes
     listen(window, 'scroll', ()=>{ if(this.orgMenu) this.placeOrgMenu(); if(this.keyMenu)this.keyMenu=null; }, true);
     listen(window, 'resize', ()=>{ if(this.orgMenu) this.placeOrgMenu(); if(this.keyMenu)this.keyMenu=null; });
+    listen(window, 'pagehide', ()=>{ if(this.epTry) this.closeEpTry(); });
     listen(window, 'popstate', e=>{  // browser Back moves between views
+      if(this.epTry) this.closeEpTry();
       const mk=(e.state&&e.state.mk)||this.mkFromPath(location.pathname);
       if(mk){ this.openProvider(mk, true); return; }
       const pf=(e.state&&e.state.platform)||this.platformFromHash();
@@ -106,7 +108,7 @@ export default async function boot(){
         route=this.routeFromPath(stashed); mkRoute=this.mkFromPath(stashed);
         if(route || mkRoute || recoveryTarget(stashed)) history.replaceState(null,'',stashed);
       }
-      this.sessionMode=true; this.me=me.email; this.signupCredit=me.signup_credit||''; this.onboarded=!!me.onboarded; this.icHash=me.intercom_user_hash||''; this.meAvatar=me.avatar_url||null; this.uploadsOn=!!me.uploads; await this.loadAll(); this.followStripeReturn(stripeReturn); this.analyticsIdentify(); this.initIntercom();
+      this.sessionMode=true; this.me=me.email; this.signupCredit=me.signup_credit||''; this.onboarded=!!me.onboarded; this.icHash=me.intercom_user_hash||''; this.meAvatar=me.avatar_url||null; this.reviewOffers=me.review_offers!==false; this.uploadsOn=!!me.uploads; await this.loadAll(); this.followStripeReturn(stripeReturn); this.analyticsIdentify(); this.initIntercom();
       if(welcomeReplay && (this.onboarded || !this.inviteFirstRun)){ this.welcome.replay=true; this.welcome.on=true; }
       // Share-born arrival (/app/skills/x?invite_org=N from the invite email): accept silently and
       // enter that team — the emailed "Sign in & accept" click was the consent. Otherwise the normal

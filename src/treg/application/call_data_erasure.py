@@ -29,16 +29,19 @@ from urllib.parse import quote, quote_plus
 from sqlalchemy import column, func, or_, select, table, text
 
 from .. import archive, archive_bodies, audit
+from ..config import get_settings
 from ..domain.feedback import comparisons, marks, reviews
+from ..domain.governance import call_object_jobs, call_removals
 from ..domain.governance.teams import (
-    ErasedArchive, finish_archive_erasure,
+    CALL_RECORD_COPIES, ErasedArchive, finish_archive_erasure,
     archive_bodies_only_under, archive_keys_of_questions, archive_snapshots_under,
-    erase_archive_keys, erase_org_archive_marks_on, still_unshared,
+    call_record_copies, erase_archive_keys, erase_org_archive_marks_on, still_unshared,
 )
+from ..infra import object_store, team_guard
 from ..infra.db import session_maker
 from ..models import ArchiveKey, ArchiveSnapshot, AsyncTaskRecord, CallComparison, CallRecord, IdempotentCall, Org
 from ..timeutil import utcnow_naive
-from . import asynctasks, call_record_partitions, evidence_retention, media, old_calls
+from . import asynctasks, call_objects, call_record_partitions, evidence_retention, media, old_calls
 from .call import idempotency
 
 _log = logging.getLogger("treg.call_data_erasure")
@@ -49,15 +52,19 @@ _FIND_PAGE = 2000
 _FIND_PAUSE_S = 0.2
 FIND_MAX_DAYS = 400
 _FIND_OLD_PAGE = 10_000
+_FIND_OBJECTS_AT_ONCE = 4
 # Many reads meet a busy moment sooner or later, and starting over would cost more than waiting.
 _OLD_TRIES = 3
 OLD_CALLS_UNREADABLE = ("the older call records in ClickHouse could not be read, so this would miss calls; "
                         "nothing was erased, run it again")
+OBJECTS_UNREADABLE = ("object storage could not be read, so this would miss calls; nothing was erased, run it again")
 OLD_CALLS_NOT_SEARCHED = (
     "callrecord_legacy holds older calls than callrecord does, and no ClickHouse is configured here, so this would "
     "miss calls; nothing was erased, run it with the web service's TREG_OLD_CALLS_URL, TREG_OLD_CALLS_USER, "
     "TREG_OLD_CALLS_PASSWORD and TREG_OLD_CALLS_AFTER_DAYS; where there is no ClickHouse, drop callrecord_legacy "
     "once it is no longer needed")
+WEEK_HALF_DROPPED = ("a week of callrecord is being dropped, so this would miss calls; nothing was erased, run it again "
+                     "in some minutes. `treg-worker usage rollup` finishes the drop, and logs why when it cannot")
 
 
 @dataclass
@@ -86,6 +93,10 @@ class Plan:
     archive_snapshots: int = 0
     archive_marks: list[str] = field(default_factory=list)
     archive_objects: list[str] = field(default_factory=list)
+    # The calls that are, or may be, kept as one object each.
+    call_objects: list[str] = field(default_factory=list)
+    # When each named call was made, by whatever knows it. Not in the output.
+    made_at: dict[str, datetime] = field(default_factory=dict)
     fingerprint: str = ""
     errors: list[str] = field(default_factory=list)
     # Of the calls that lose what is stored of them, those ClickHouse has. None without one.
@@ -93,6 +104,7 @@ class Plan:
 
     def to_json(self) -> dict:
         out = asdict(self)
+        del out["made_at"]
         if self.old_call_refs is None:
             del out["old_call_refs"]
         out["calls_found"] = len(self.call_refs)
@@ -120,6 +132,8 @@ class ExecuteResult:
     archive_keys_shared_kept: int = 0
     archive_marks_deleted: int = 0
     archive_objects_deleted: int = 0
+    # Asked for, not done: `treg-worker archive call-objects` deletes them and says what is still open.
+    call_object_deletes_open: int = 0
     errors: list[str] = field(default_factory=list)
     # Listed in `callrecordremoval` for ClickHouse; the counts above are this database's rows.
     old_calls_listed: int | None = None
@@ -133,8 +147,9 @@ class ExecuteResult:
 
 def _fingerprint(plan: Plan) -> str:
     """Everything the execute would touch, so a changed target needs a new dry run. Not which side
-    has a call: that changes by itself at midnight."""
-    data = {k: v for k, v in plan.to_json().items() if k not in ("fingerprint", "errors", "old_call_refs")}
+    has a call: that changes by itself at midnight, and what is known of its object with it."""
+    data = {k: v for k, v in plan.to_json().items()
+            if k not in ("fingerprint", "errors", "old_call_refs", "call_objects")}
     data["archive_marks"] = plan.archive_marks
     return hashlib.sha256(json.dumps(data, sort_keys=True).encode()).hexdigest()[:16]
 
@@ -146,9 +161,15 @@ async def _bounded(db) -> None:
         await db.execute(text(f"SET LOCAL statement_timeout = {_STATEMENT_TIMEOUT_MS}"))
 
 
+async def _half_dropped(db) -> list[str]:
+    """The error to answer with while a week is neither in `callrecord` nor gone. Ask after reading: a week that
+    is gone by then had nothing left to erase."""
+    return [WEEK_HALF_DROPPED] if set(await call_record_copies(db)) - set(CALL_RECORD_COPIES) else []
+
+
 async def _replaced_table(db):
     """The table that `callrecord` replaced, while there is one (`call_record_partitions.LEGACY`)."""
-    if call_record_partitions.LEGACY not in await call_record_partitions.copies(db):
+    if call_record_partitions.LEGACY not in await call_record_copies(db):
         return None
     return table(call_record_partitions.LEGACY, *(column(c) for c in (
         "id", "org_id", "call_ref", "created_at", "error_request", "error_response")))
@@ -167,7 +188,40 @@ async def _misses_old_calls(db) -> bool:
     return before is not None and (first is None or before < first)
 
 
-async def _old_calls_around(org_id: int, call_ids: list[str], session_factory) -> list[CallRecord] | None:
+async def _without_a_row(org_id: int, call_ids: list[str], old: Sequence[CallRecord],
+                         session_factory) -> dict[str, datetime]:
+    """Those of the named calls that have no row and no task but a call object, and when each began. `old`
+    is what ClickHouse has: storage is asked about a call only when nothing else knows it. No
+    connection may be held meanwhile. Raises `call_objects.Unreachable`."""
+    refs = {ref for ref in call_ids if not re.fullmatch(r"\d+", ref) and _can_name_an_object(ref)}
+    refs -= {call.call_ref for call in old}
+    async with session_factory() as db:
+        await _bounded(db)
+        for name in (CallRecord.call_ref, AsyncTaskRecord.call_id):
+            refs -= set((await db.execute(select(name).where(name.in_(refs)))).scalars())
+    found = {ref: await call_objects.began(org_id, ref, session_factory=session_factory) for ref in sorted(refs)}
+    return {ref: at for ref, at in found.items() if at is not None}
+
+
+def _can_name_an_object(call_ref: str) -> bool:
+    try:
+        return bool(object_store.call_name(1, call_ref))
+    except ValueError:
+        return False
+
+
+async def _kept_as_objects(db, org_id: int, refs: set[str], rows_there: set[str], in_objects: set[str]) -> list[str]:
+    """Which of these calls to delete an object of: those whose row says so, those in the queue, and,
+    where there is a bucket, those whose row does not say (it was shed, or read without its
+    `request_text`)."""
+    wanted = refs & in_objects | await call_object_jobs.with_work(db, org_id, refs)
+    if call_objects.store() is not None:
+        wanted |= refs - rows_there
+    return sorted(ref for ref in wanted if _can_name_an_object(ref))
+
+
+async def _old_calls_around(org_id: int, call_ids: list[str], shed: dict[str, datetime],
+                            session_factory) -> list[CallRecord] | None:
     """What ClickHouse has of the named calls, the calls they were made for and the children of
     both; None when none is configured. Raises `OldCallsUnavailable` once a read failed each time.
 
@@ -189,11 +243,11 @@ async def _old_calls_around(org_id: int, call_ids: list[str], session_factory) -
     scope = old_calls.Scope(org_id, team_since, None, None)
     found: dict[int, CallRecord] = {}
     for call_id in ids:
-        if call_id not in named and (call := await _patiently(partial(old_calls.by_id, scope, line, call_id))):
+        if call_id not in named and (call := await patiently(partial(old_calls.by_id, scope, line, call_id, request_text=True))):
             found[call.id], named[call.id] = call, call.call_ref
     refs |= {ref for ref in named.values() if ref}
-    calls, at = await _old_family(scope, line, sorted(refs), session_factory)
-    for call in calls + (await _old_family(scope, line, sorted(_ancestors(refs)), session_factory, at))[0]:
+    calls, at = await _old_family(scope, line, sorted(refs), session_factory, made_at=shed)
+    for call in calls + (await _old_family(scope, line, sorted(call_removals.ancestors(refs)), session_factory, at))[0]:
         found[call.id] = call
     return list(found.values())
 
@@ -206,9 +260,10 @@ def _near_children(refs: Iterable[str], at: dict[str, datetime]) -> dict[str, da
 
 async def _old_family(scope: old_calls.Scope, line, refs: list[str], session_factory,
                       children_at: dict[str, datetime] | None = None,
-                      ) -> tuple[list[CallRecord], dict[str, datetime]]:
+                      made_at: dict[str, datetime] | None = None) -> tuple[list[CallRecord], dict[str, datetime]]:
     """The old rows of these calls and of their children, which can be old when the call is not; and
-    when each of the calls was made. `children_at` says it of calls made on behalf of these."""
+    when each of the calls was made. `made_at` says it of some that have no row, `children_at` of
+    calls made on behalf of these."""
     if not refs:
         return [], {}
     async with session_factory() as db:
@@ -216,18 +271,18 @@ async def _old_family(scope: old_calls.Scope, line, refs: list[str], session_fac
         at = dict((await db.execute(select(CallRecord.call_ref, func.max(CallRecord.created_at)).where(
             CallRecord.org_id == scope.org_id, CallRecord.call_ref.in_(refs))
             .group_by(CallRecord.call_ref))).all())
-        guess = _near_children(refs, children_at or {}) | await _submitted_at(db, scope.org_id, refs)
+        guess = _near_children(refs, children_at or {}) | (made_at or {}) | await _submitted_at(db, scope.org_id, refs)
     # All of a run that ended this long after the line is in this database.
     refs = [ref for ref in refs if ref not in at or at[ref] < line + audit.CHILD_ROWS_MAX]
-    found = await _patiently(partial(old_calls.by_refs, scope, line, refs))
+    found = await patiently(partial(old_calls.by_refs, scope, line, refs, request_text=True))
     for call in found:
         at[call.call_ref] = max(at.get(call.call_ref, call.created_at), call.created_at)
     at = guess | at
     for ref in refs:
         if ref in at:
-            found += await _patiently(partial(
+            found += await patiently(partial(
                 old_calls.children, scope, line, CallRecord(call_ref=ref, created_at=at[ref]),
-                at[ref] - audit.CHILD_ROWS_MAX, audit.CHILD_ROWS_MAX))
+                at[ref] - audit.CHILD_ROWS_MAX, audit.CHILD_ROWS_MAX, request_text=True))
     return found, at
 
 
@@ -237,11 +292,24 @@ async def _submitted_at(db, org_id: int, refs: Iterable[str]) -> dict[str, datet
         AsyncTaskRecord.org_id == org_id, AsyncTaskRecord.call_id.in_(sorted(refs))))).all())
 
 
-async def _resolve(db, org_id: int, call_ids: list[str],
-                   old: Sequence[CallRecord]) -> tuple[list[str], list[str]]:
+async def _say_how_kept(db, old: Sequence[CallRecord]) -> None:
+    """A copy read without `request_text` cannot say that its call is kept as an object, and its hashes would
+    then lead to another call's answer. The row here can, while there is one."""
+    ids = [call.id for call in old if call.request_text is None]
+    if ids:
+        in_objects = set((await db.execute(select(CallRecord.id).where(
+            CallRecord.id.in_(ids), CallRecord.request_text.is_not(None)))).scalars())
+        for call in old:
+            if call.id in in_objects:
+                call.request_text = ""
+
+
+async def _resolve(db, org_id: int, call_ids: list[str], old: Sequence[CallRecord],
+                   shed: dict[str, datetime]) -> tuple[list[str], list[str]]:
     """Call identifiers (hex `call_ref`, with or without a `:r1` suffix, or a numeric
     `callrecord.id`) -> (call refs of this team, errors). Another team's call is an error. An
-    async call whose audit row was shed is found by its durable task. `old`, here and below, is
+    async call whose audit row was shed is found by its durable task, and any by its call object
+    (`shed`, what `_without_a_row` found). `old`, here and below, is
     what `_old_calls_around` read."""
     refs: list[str] = []
     errors: list[str] = []
@@ -257,6 +325,8 @@ async def _resolve(db, org_id: int, call_ids: list[str],
         if not rows and not numeric:
             rows = (await db.execute(select(AsyncTaskRecord.call_id, AsyncTaskRecord.org_id)
                                      .where(AsyncTaskRecord.call_id == call_id))).all()
+        if not rows and call_id in shed:
+            rows = [(call_id, org_id)]
         if not rows:
             errors.append(f"call {call_id}: not found")
         elif any(org != org_id for _, org in rows):
@@ -270,14 +340,10 @@ async def _resolve(db, org_id: int, call_ids: list[str],
     return refs, errors
 
 
-def _ancestors(refs: Iterable[str]) -> set[str]:
-    return {":".join(ref.split(":")[:n]) for ref in refs for n in range(1, ref.count(":") + 1)}
-
-
 async def _parents(db, org_id: int, refs: list[str], old: Sequence[CallRecord]) -> list[str]:
     """The calls `refs` were made on behalf of (`a` and `a:r0` for `a:r0:p1`): a routed parent
     keeps its own replay of the child's answer."""
-    wanted = sorted(_ancestors(refs) - set(refs))
+    wanted = sorted(call_removals.ancestors(refs) - set(refs))
     if not wanted:
         return []
     audited = (await db.execute(select(CallRecord.call_ref).where(
@@ -346,14 +412,19 @@ async def _other_users_of_keys(db, org_id: int, key_hashes: set[str], rows_kept:
         return []
     on_rows = (await db.execute(select(CallRecord.call_ref, CallRecord.archive_key_hash).where(
         CallRecord.org_id == org_id, CallRecord.call_ref.in_(rows_kept),
+        CallRecord.request_text.is_(None),      # else its answer is not under that key
         CallRecord.archive_key_hash.in_(sorted(key_hashes))))).all()
     on_replays = (await db.execute(select(IdempotentCall.call_ref, IdempotentCall.archive_key_hash).where(
         IdempotentCall.org_id == org_id, IdempotentCall.call_ref.in_(replays_kept),
         IdempotentCall.status == "done",
         IdempotentCall.archive_key_hash.in_(sorted(key_hashes))))).all() if replays_kept else []
     on_old_rows = [(c.call_ref, c.archive_key_hash) for c in old
-                   if c.call_ref in rows_kept and c.archive_key_hash in key_hashes]
+                   if c.call_ref in rows_kept and c.request_text is None and c.archive_key_hash in key_hashes]
     return sorted({(ref, h) for ref, h in [*on_rows, *on_old_rows, *on_replays]})
+
+
+def _recorded_meanwhile(ref: str) -> str:
+    return f"call {ref}: was recorded after the dry run; run the dry run again and erase it too"
 
 
 def _name_too(ref: str) -> str:
@@ -396,9 +467,14 @@ async def _plan(org_id: int, call_ids: list[str], review_ids: list[int], mark_id
     plan = Plan(org_id=org_id, call_ids=list(call_ids), review_ids=sorted(set(review_ids)),
                 mark_ids=sorted(set(mark_ids)))
     try:
-        around = await _old_calls_around(org_id, call_ids, session_factory)
+        around = await _old_calls_around(org_id, call_ids, {}, session_factory)
+        if (shed := await _without_a_row(org_id, call_ids, around or [], session_factory)) and around is not None:
+            around = await _old_calls_around(org_id, call_ids, shed, session_factory)
     except old_calls.OldCallsUnavailable:
         plan.errors = [OLD_CALLS_UNREADABLE]
+        return plan
+    except call_objects.Unreachable:
+        plan.errors = [OBJECTS_UNREADABLE]
         return plan
     old = around or []
     async with session_factory() as db:
@@ -406,15 +482,18 @@ async def _plan(org_id: int, call_ids: list[str], review_ids: list[int], mark_id
         if await _misses_old_calls(db):
             plan.errors = [OLD_CALLS_NOT_SEARCHED]
             return plan
-        refs, plan.errors = await _resolve(db, org_id, call_ids, old)
+        await _say_how_kept(db, old)
+        refs, plan.errors = await _resolve(db, org_id, call_ids, old, shed)
         plan.errors += await _owned(db, org_id, "review", plan.review_ids, reviews.org_of)
         plan.errors += await _owned(db, org_id, "mark", plan.mark_ids, marks.org_of)
         if plan.errors:
+            plan.errors = await _half_dropped(db) or plan.errors
             return plan
         plan.call_refs = sorted(refs)
         # Only the named calls bring their descendants: a parent's other children are other
         # questions, with their own answers.
-        at = await _made_at(db, org_id, refs, old)
+        at = {ref: made for ref, made in shed.items() if ref in refs} | await _made_at(db, org_id, refs, old)
+        plan.made_at = at
         plan.child_call_refs = await _children(db, org_id, at, old)
         full = sorted(set(refs) | set(plan.child_call_refs))
         plan.parent_call_refs = [r for r in await _parents(db, org_id, refs, old) if r not in full]
@@ -425,16 +504,21 @@ async def _plan(org_id: int, call_ids: list[str], review_ids: list[int], mark_id
             plan.old_call_refs = sorted({c.call_ref for c in old} & answered)
         touched = sorted(set(full) | set(plan.parent_call_refs))
         # Of a parent whose row was shed too: what its other children point at has to stay.
-        above = sorted(_ancestors(refs) - set(full))
+        above = sorted(call_removals.ancestors(refs) - set(full))
         siblings = [r for r in await _children(
             db, org_id, _near_children(above, at) | await _made_at(db, org_id, above, old), old) if r not in touched]
         if full:
             rows = (await db.execute(select(
                 CallRecord.call_ref, CallRecord.endpoint_id, CallRecord.error_request,
-                CallRecord.error_response, CallRecord.archive_key_hash,
+                CallRecord.error_response, CallRecord.archive_key_hash, CallRecord.request_text.is_not(None),
             ).where(CallRecord.org_id == org_id, CallRecord.call_ref.in_(touched)))).all()
-            rows += [(c.call_ref, c.endpoint_id, None, None, c.archive_key_hash)
+            known = {ref for ref, *_ in rows}
+            rows += [(c.call_ref, c.endpoint_id, None, None, c.archive_key_hash, c.request_text is not None)
                      for c in old if c.call_ref in touched]
+            if get_settings().old_calls_request_text:
+                known |= {c.call_ref for c in old}
+            plan.call_objects = await _kept_as_objects(
+                db, org_id, answered, known, {ref for ref, *_, in_object in rows if in_object})
             plan.calls_with_error_evidence = await _with_error_evidence(db, org_id, touched)
             tasks = (await db.execute(select(AsyncTaskRecord.call_id, AsyncTaskRecord.endpoint_id).where(
                 AsyncTaskRecord.org_id == org_id, AsyncTaskRecord.call_id.in_(sorted(answered))))).all()
@@ -445,7 +529,8 @@ async def _plan(org_id: int, call_ids: list[str], review_ids: list[int], mark_id
             replays = (await db.execute(select(IdempotentCall.call_ref, IdempotentCall.archive_key_hash).where(
                 IdempotentCall.org_id == org_id, IdempotentCall.call_ref.in_(touched)))).all()
             plan.replays = len(replays)
-            key_hashes = ({h for ref, *_, h in rows if h and ref in answered}
+            # The hash of a call kept as an object leads to other calls' copies of its question only.
+            key_hashes = ({h for ref, *_, h, in_object in rows if h and ref in answered and not in_object}
                           | {h for ref, h in replays if h and ref in answered} | terminal)
             # A question that a call left in place also points at stays, with that call's answer.
             users = await _other_users_of_keys(
@@ -473,6 +558,9 @@ async def _plan(org_id: int, call_ids: list[str], review_ids: list[int], mark_id
                             for ref in running]
         plan.reviews = sorted(set(plan.review_ids) | set(await reviews.ids_for_calls(db, org_id, full)))
         plan.marks = sorted(set(plan.mark_ids) | set(await marks.ids_for_calls(db, org_id, full)))
+        if hidden := await _half_dropped(db):
+            plan.errors = hidden
+            return plan
     plan.fingerprint = _fingerprint(plan)
     return plan
 
@@ -526,6 +614,11 @@ async def execute(org_id: int, call_ids: list[str], fingerprint: str, *,
     answered = sorted(set(full) | set(plan.parent_answer_refs))
     async with session_factory() as db:
         await _bounded(db)
+        # Before any row is locked: a deletion of the team locks the same rows in another order.
+        await team_guard.share(db, org_id, guard=team_guard.AUDIT_GUARD)
+        # Every audit batch in flight ends first, and a later one sees this erasure: a call that was
+        # recorded since the plan is known below. Another erasure of the team waits here, with no row locked.
+        await team_guard.exclusive(db, org_id, guard=team_guard.ERASURE_GUARD)
         # Another team may have paid for a question since the plan: its key then stays. Its body
         # may already be gone, which reads back as "bytes not on file" (archive.md).
         key_ids = await still_unshared(db, org_id, plan.archive_key_ids)
@@ -548,12 +641,23 @@ async def execute(org_id: int, call_ids: list[str], fingerprint: str, *,
             return ExecuteResult(org_id=org_id, archive_objects_deleted=result.archive_objects_deleted,
                                  errors=[_name_too(ref) for ref in late])
         result.replays_lost = late
+        made_at = plan.made_at | await _made_at(db, org_id, plan.call_refs, [])
+        newer = sorted(set(await _children(db, org_id, made_at, []))
+                       - set(full))
+        if newer and not names_deleted:
+            await db.rollback()
+            return ExecuteResult(org_id=org_id, archive_objects_deleted=result.archive_objects_deleted,
+                                 errors=[_recorded_meanwhile(ref) for ref in newer])
+        result.errors = [_recorded_meanwhile(ref) for ref in newer]
         # A parent's replay and error answer wrap or quote the named call's answer; its archive
         # link goes only when its answer is a named call's answer.
         result.replays_erased, replay_objects = await idempotency.erase_replays(db, org_id, touched)
         (result.calls_scrubbed, result.calls_unlinked,
          result.calls_trimmed) = await evidence_retention.erase_for_calls(
             db, org_id, evidence=touched, unlink=answered, trim=full)
+        await call_object_jobs.queue_deletes(db, org_id=org_id, call_refs=plan.call_objects,
+                                             again_at=utcnow_naive() + call_object_jobs.DELETE_AGAIN_AFTER)
+        result.call_object_deletes_open = len(plan.call_objects)
         if plan.old_call_refs is not None:
             result.old_calls_listed = len(plan.old_call_refs)
         result.async_requests_erased = await asynctasks.erase_requests(db, org_id, full)
@@ -605,7 +709,7 @@ def _json_escaped(value: str) -> set[str]:
     return {out, out.replace("/", "\\/")}
 
 
-async def _patiently[T](read: Callable[[], Awaitable[T]]) -> T:
+async def patiently[T](read: Callable[[], Awaitable[T]]) -> T:
     """The answer of a read of old calls, which is asked again when it fails."""
     for _ in range(_OLD_TRIES - 1):
         try:
@@ -628,16 +732,18 @@ async def _old_pages(org_id: int, since: datetime, session_factory) -> AsyncIter
     if team_since is None:
         return
     scope, after = old_calls.Scope(org_id, team_since, None, None), None
+    # A page that brings the requests too is far larger.
+    size = min(_FIND_PAGE, _FIND_OLD_PAGE) if get_settings().old_calls_request_text else _FIND_OLD_PAGE
 
     async def timed_page() -> tuple[list[CallRecord], float]:
         began = time.monotonic()
-        page = await old_calls.oldest_by_time(scope, line, limit=_FIND_OLD_PAGE, since=since, after=after)
+        page = await old_calls.oldest_by_time(scope, line, limit=size, since=since, after=after, request_text=True)
         return page, time.monotonic() - began
 
     while True:
-        page, took = await _patiently(timed_page)
+        page, took = await patiently(timed_page)
         yield page
-        if len(page) < _FIND_OLD_PAGE:
+        if len(page) < size:
             return
         after = (page[-1].created_at, page[-1].id)
         await asyncio.sleep(max(_FIND_PAUSE_S, took))
@@ -690,8 +796,9 @@ async def find_calls(org_id: int, values: list[str], *, days: int = 30,
 
     For locating what an erasure request covers. Read-only, and the values never appear in the
     output: only call refs and where each matched. Pages of the team's calls, one capped
-    statement each. Calls that ClickHouse has are searched there too; when it cannot be read whole,
-    or old calls are known to be out of reach, the answer is an `error` and no list."""
+    statement each. Calls that ClickHouse has are searched there too; when it or object storage cannot be
+    read, old calls are known to be out of reach or a week is being dropped, the answer is an `error` and
+    no list. `searched_in_part` names the calls whose request was cut and is nowhere whole."""
     days = max(1, min(int(days), FIND_MAX_DAYS))
     needles = _needles(values)
     if not needles:
@@ -716,10 +823,35 @@ async def find_calls(org_id: int, values: list[str], *, days: int = 30,
         decoded = _json_unescaped(blob).lower()
         return any(n in decoded for n in needles)
 
-    old_scanned = 0
+    in_part: set[str] = set()
+
+    async def search_texts(calls: Sequence) -> None:
+        """The requests that the rows of calls kept as objects hold, and the object of each that was cut."""
+        cut = []
+        for c in calls:
+            if c.call_ref and c.request_text is not None:
+                if hit(c.request_text):
+                    matched.setdefault(c.call_ref, set()).add("archive_request")
+                elif c.request_text.endswith(call_objects.CUT):
+                    cut.append(c)
+        for start in range(0, len(cut), _FIND_OBJECTS_AT_ONCE):
+            group = cut[start:start + _FIND_OBJECTS_AT_ONCE]
+            frames = await asyncio.gather(*(call_objects.read(c, session_factory=session_factory) for c in group),
+                                          return_exceptions=True)
+            for c, frame in zip(group, frames, strict=True):
+                if isinstance(frame, BaseException):
+                    raise frame
+                if frame is None or frame.request.data is None:
+                    in_part.add(c.call_ref)
+                elif hit(frame.facts["url"], frame.request.data):
+                    matched.setdefault(c.call_ref, set()).add("archive_request")
+
+    old_scanned, texts_there = 0, get_settings().old_calls_request_text
     try:
         async for page in _old_pages(org_id, since, session_factory):
             old_scanned += len(page)
+            if texts_there:
+                await search_texts(page)
             requests = await _archived_requests(
                 sorted({c.archive_key_hash for c in page if c.call_ref and c.archive_key_hash}), session_factory)
             for c in page:
@@ -731,13 +863,16 @@ async def find_calls(org_id: int, values: list[str], *, days: int = 30,
                     matched.setdefault(c.call_ref, set()).add("archive_request")
     except old_calls.OldCallsUnavailable:
         return {"org_id": org_id, "days": days, "error": OLD_CALLS_UNREADABLE}
+    except call_objects.Unreachable:
+        return {"org_id": org_id, "days": days, "error": OBJECTS_UNREADABLE}
 
     while True:
         async with session_factory() as db:
             await _bounded(db)
             rows = (await db.execute(
                 select(CallRecord.id, CallRecord.created_at, CallRecord.call_ref, CallRecord.path, CallRecord.error_request,
-                       CallRecord.error_response, ArchiveKey.req_url, ArchiveKey.req_body)
+                       CallRecord.error_response, CallRecord.org_id, CallRecord.endpoint_id, CallRecord.archive_key_hash,
+                       CallRecord.archive_content_hash, CallRecord.request_text, ArchiveKey.req_url, ArchiveKey.req_body)
                 .outerjoin(ArchiveKey, ArchiveKey.key_hash == CallRecord.archive_key_hash)
                 .where(CallRecord.org_id == org_id, *_after(CallRecord, after))
                 .order_by(CallRecord.created_at, CallRecord.id).limit(_FIND_PAGE))).all()
@@ -745,6 +880,10 @@ async def find_calls(org_id: int, values: list[str], *, days: int = 30,
             break
         after = (rows[-1].created_at, rows[-1].id)
         scanned += len(rows)
+        try:
+            await search_texts(rows)
+        except call_objects.Unreachable:
+            return {"org_id": org_id, "days": days, "error": OBJECTS_UNREADABLE}
         for row in rows:
             if not row.call_ref:
                 continue
@@ -766,6 +905,8 @@ async def find_calls(org_id: int, values: list[str], *, days: int = 30,
 
     async with session_factory() as db:
         await _bounded(db)
+        if hidden := await _half_dropped(db):
+            return {"org_id": org_id, "days": days, "error": hidden[0]}
         rows = (await db.execute(
             select(CallComparison.call_ref, CallComparison.input)
             .where(CallComparison.org_id == org_id, CallComparison.created_at >= since,
@@ -785,6 +926,8 @@ async def find_calls(org_id: int, values: list[str], *, days: int = 30,
 
     refs = sorted(matched)
     return {"org_id": org_id, "days": days, "calls_scanned": scanned,
-            **({"old_calls_scanned": old_scanned} if old_calls.line() is not None else {}),
+            **({"old_calls_scanned": old_scanned, "old_request_texts_searched": texts_there}
+               if old_calls.line() is not None else {}),
+            **({"searched_in_part": sorted(in_part)} if in_part else {}),
             "calls_matched": len(refs),
             "call_refs": refs, "matched_in": {r: sorted(matched[r]) for r in refs}}

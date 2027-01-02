@@ -130,8 +130,8 @@ ingesters emit no capability guesses and set `domain: models`;
 names/kinds without resurrecting inferred capability tags. Both ingesters are deterministic.
 The OpenRouter ingester writes every price, provenance and settle fresh from the live rate card
 over the carried ones (a hand-reviewed price belongs in core `openrouter.yaml`), takes the card's
-input enums and new fields into the carried input, and keeps a model the card no longer lists as a
-`status: retired` row, so a direct call gets the 410 instead of an unknown-tool error.
+duration choices, media requirements and new fields into the carried input, and keeps delisted
+models as `status: retired` rows so a direct call gets the 410 instead of an unknown-tool error.
 
 Generation models are not interchangeable, so core AIGC rows carry PER-MODEL capabilities
 (`video-gen.hailuo.from_text`) and the job-level `video-gen.from_text` family is deliberately
@@ -222,7 +222,7 @@ conflict on. It is not `verified` and not `source.curated`.
   date.
 - `carry_verification` carries `added` by id from every catalog file BEFORE its method/path check,
   so a moved route keeps its date and only a never-seen id gets today. For a route that still
-  matches it also carries `expect`, `untestable`, `status`, a reviewer's
+  matches it also carries `expect`, `untestable`, `status`, `status_note`, `superseded_by`, a reviewer's
   row `note` (no ingest writes one), the row's `people_data` decision, `false` included, and its
   `reserve`, `settle`, `bill`, `error`, `miss` and `not_found`, a
   priced row's `price` (a freshly generated `price.note` replaces the carried one only for an
@@ -281,7 +281,7 @@ iterates each row once, so search and browse show ids only.
   overflow routes do. Nothing is rewritten, so a rename can be undone.
 - **Ids held outside the database are resolved where they are read**: a page cursor a caller keeps, a
   saved Arena attempt, the quality file, an endpoint quota rule.
-- **A deployment setting that lists ids must name both before the rename** (`TREG_ARCHIVE_SERVE_ENDPOINTS`,
+- **A deployment setting that lists ids must name both before the rename** (`TREG_ARCHIVE_SERVE_ENDPOINTS`, `TREG_CALL_STORE_ENDPOINTS`,
   `TREG_ARCHIVE_SERVE_MAX_AGE_S`, an extension's sponsor pools): they match the tool's id as text. The
   startup check accepts an alias alone for a direct listing, and the tool then is not free.
   A routed pool may list a child's alias only alongside the current ID of that same child.
@@ -369,7 +369,10 @@ list for a parameter declared with another type goes out as repeated keys, which
 documents instead. `catalog_store.query_values()` is shared by MCP request assembly and
 `call_template()`, so the schema and the paste-ready command cannot disagree. Nested JSON bodies
 use dotted keys (`params.domain`); `call_template()` unflattens them, while query names that
-literally contain a dot (`user.fields`) stay as written.
+literally contain a dot (`user.fields`) stay as written. A required object without an example
+expands recursively to its required properties for the selected authorization method. If none
+apply, the template keeps `<object>`. A generated video template with only a model also includes
+the prompt example when available.
 
 ## Cost - the file keeps the billing unit, the server computes USD
 
@@ -472,8 +475,9 @@ price:
   by the pricer the hold uses (`call.cost.table_price`, wired in through
   `store.configure_table_price`) into `cost.table_default`, served as `usd_default`.
   `usd_per_call` in search and get, the sibling ranking's price and search's equal-score tie-break
-  (`store.rerank`) read it (`Catalog.advertised_usd`) unless the price declares a `display`; a
-  default request no row prices quotes the fallback, as before. Hold, settle and eligibility never
+  (`store.rerank`) read it through `Catalog.advertised_usd`. A `display` overrides the quote except
+  when a duration table displays a per-second rate and the quote covers the whole default clip.
+  A default request no row prices quotes the fallback. Hold, settle and eligibility never
   read it, and a call's frozen basis never carries it. A size or tier field the provider documents
   as optional declares the provider's default, so the quote is the provider's own default call.
 
@@ -645,9 +649,10 @@ is distinct from `cache: forbidden`. The latter prevents archive storage and rep
 suppresses response bodies in call events, failure evidence, idempotency bodies, routed parent
 output and Web Arena records. Idempotency keeps a body-free 410 receipt so the same key cannot call
 the provider again. `/call/` still returns the body to the active caller.
-A call with no catalog row (a plain address on a connection's own tool) follows its bound
-credentials' providers: when every row of one of them forbids retention
-(`Catalog.retention_forbidden`), the call keeps no failure evidence and no idempotency body either.
+A call with no catalog row keeps no failure evidence or idempotency body when every row of a
+bound credential's provider forbids retention (`Catalog.retention_forbidden`). The same rule applies
+when the upstream hostname matches such a provider's registered API base, since an imported tool's
+secret can lack a provider label.
 A deployment sets both for every endpoint of the providers named in `TREG_NO_CACHE_PROVIDERS`
 (read at catalog load), whatever their rows declare ([archive](archive.md)).
 
@@ -1084,7 +1089,8 @@ agent-facing contract is `src/treg/web/skill.md`, and each header's exact behavi
   transforms and never a provider-specific rewrite. An upstream that takes filters together declares
   the combined variant first, or a request with all of them goes out with the first one alone.
   `max` drops a child for a request larger than it serves, rather than let it answer less than
-  asked. `route: false` is a judge-only adapter (stats, cache admission), never a candidate.
+  asked. `skip_if_true` excludes a provider even as a fallback when the named boolean filter is true.
+  `route: false` is a judge-only adapter (stats, cache admission), never a candidate.
 - **Verified at load, or absent**: `in` must reproduce the endpoint's own `test_request` and `out`
   must fill every required core field from its example. A failing adapter is not a candidate; the
   endpoint stays callable via `/call/`.
@@ -1230,6 +1236,7 @@ Decisive, Domain-Match, Ad-Hashes), or a walk past the first answer sent with
 | `X-Treg-Route-Min-Results: N` / `-Merge` | keep asking until N rows / merge rows across providers |
 | `X-Treg-Route-Strict-Filters: 1` | drop children that cannot apply a sent filter; judge rows against the filters |
 | `X-Treg-Route-Complete` | an answer missing the contract's `complete` fields is thin |
+| `required_fields` (a body key, not a header; only where the contract lists `required_fields`) | drop children that cannot map a named field; an answer missing one is thin, and at most `MAX_WEAK_FALLBACKS` more are asked, misses and errors included, `skipped` attempts (treg's account there is out) not; `_treg.missing_fields`, also on a miss; refused with `X-Treg-Route-Upgrade`, which joins two answers |
 | `X-Treg-Route-Confirm` | two different providers (never two endpoints of one) agree on the named field |
 | `X-Treg-Route-Decisive` / `-Quality` | ask past non-deciding verdicts / order by measured answer quality |
 | `X-Treg-Route-Verify` (`true`, `strict`, `name`) | run the contract's check after a hit; `strict` makes rejected verdicts misses; `name` checks the person's name on a phone number |

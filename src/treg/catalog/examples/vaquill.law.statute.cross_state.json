@@ -1,0 +1,29 @@
+{
+  "section": {
+    "actId": "<redacted>",
+    "citation": "<redacted>",
+    "title": "<redacted>",
+    "corpusType": "STATE",
+    "body": null,
+    "titleNumber": "1.81.5",
+    "actStatus": "in_force",
+    "sourceUrl": "<redacted>"
+  },
+  "neighbors": [
+    {
+      "section": {
+        "actId": "<redacted>",
+        "citation": "<redacted>",
+        "title": "<redacted>",
+        "corpusType": "STATE",
+        "body": null,
+        "titleNumber": "6",
+        "actStatus": "in_force",
+        "sourceUrl": "<redacted>"
+      },
+      "matchQuality": "<redacted>"
+    }
+  ],
+  "rankingDegraded": false,
+  "creditsConsumed": 2.0
+}

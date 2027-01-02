@@ -4,9 +4,8 @@ Two passes over the last `verdicts.WINDOW_DAYS`, newest first, each on its own: 
 or an unreadable answer leaves that review unjudged for the next run and never blocks the other
 pass.
 
-- Privacy: every reason that could be quoted (`verdicts.quotable`) gets `person_p`, the
-  probability it names or identifies a person. The catalog quotes only reasons judged below
-  `verdicts.PERSON_P_MAX`; an unjudged reason is never quoted.
+- Privacy: every reason long enough and free of contact data (`verdicts.quotable`) gets
+  `person_p`, the probability it names or identifies a person. No reason is published.
 - Attribution: every `partly` or `not_useful` review gets the codebook's `primary_code` and
   optional `secondary_code` under `CODEBOOK_VERSION` from its reason (`code_basis`), and a direct
   call's review is then upgraded with the call's answer in view when it can be read

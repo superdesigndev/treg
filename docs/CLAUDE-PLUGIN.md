@@ -63,7 +63,8 @@ clawhub scan --slug treg --version <version> --update    # completes publication
   `legacyReason` moves from `pending.publication` to `scanner.llm.review`.
 - **Publish the marketplace build**, `plugins/clawhub/skills/treg/`, not the bare `skills/treg/`.
   ClawHub scans the skill and rates an installer piped to a shell, a token in a command and paid
-  calls without a budget as high risk; the marketplace build carries none of them
+  calls without a budget as high risk. The marketplace build has no installer or token. Its money rule is
+  every edition's: calls of $0.01 or less go ahead, so check that rating after publishing
   ([skill.md fragment](context/interface/skill.md)).
 - **Pass an absolute path.** Paths resolve against `--workdir` + `--dir` (default `skills`), so a
   relative path is looked up under `skills/`.
