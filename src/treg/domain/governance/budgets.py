@@ -272,3 +272,12 @@ async def upsert_tag_budget(
         setattr(row, field, value)
     row.updated_at = datetime.now(timezone.utc).replace(tzinfo=None)
     return row
+
+
+async def delete_tag_budget(db: AsyncSession, org_id: int, dim: str, val: str) -> bool:
+    """Delete one tag budget row if it exists without committing."""
+    result = await tag_budget(db, org_id, dim, val)
+    if result.row is None:
+        return False
+    await db.delete(result.row)
+    return True

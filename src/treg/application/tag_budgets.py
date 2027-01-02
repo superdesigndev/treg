@@ -38,9 +38,7 @@ async def set_tag_budget(
 
 async def delete_tag_budget(db: AsyncSession, org_id: int, dim: str, val: str) -> bool:
     """Delete one tag budget if it exists and commit."""
-    result = await budgets.tag_budget(db, org_id, dim, val)
-    if result.row is None:
+    if not await budgets.delete_tag_budget(db, org_id, dim, val):
         return False
-    await db.delete(result.row)
     await db.commit()
     return True
