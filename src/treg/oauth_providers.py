@@ -5289,6 +5289,31 @@ TASTELABS = OAuthProvider(
     probe_path="/v2/account",  # free; an invalid key gets 401 UNAUTHORIZED
 )
 
+INCOMECHECKER = OAuthProvider(
+    service="incomechecker",
+    display_name="Income Checker",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="ic_...",
+    token_header="X-Api-Key",
+    token_format="{secret}",
+    setup_url="https://incomechecker.com/developers",
+    setup_action_label="Get your Income Checker key",
+    setup_steps=(
+        "Sign in to Income Checker and return to Developers.",
+        "Create a documents-only key or a Bank + documents key, copy it, and prepay for API credits.",
+    ),
+    setup_note="Document checks use one credit. Bank requests require a bank-enabled key and use 50 credits.",
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Other",
+    summary="Check pay stubs and bank statements or request a consent-based bank report.",
+    base_url="https://incomechecker.com/api/v1",
+    docs_url="https://incomechecker.com/developers",
+    probe_path="/account",
+)
+
 REGISTRY: dict[str, OAuthProvider] = {
     p.service: p
     for p in (
@@ -5323,7 +5348,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         SPYFU, APIFY, META_AD_LIBRARY, SERPAPI, DANSUGC, UPSPRING,
         MICROSOFT_ADS, SNAPCHAT_ADS, TIKTOK_ADS, PINTEREST_ADS,
         # Phone numbers, calls and text messages for agents
-        AGENTLINE, COMPUTESDK,
+        AGENTLINE, COMPUTESDK, INCOMECHECKER,
     )
 }
 
