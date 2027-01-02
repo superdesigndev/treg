@@ -1,0 +1,169 @@
+provider: embedscan
+source:
+  docs: https://embedscan.com/docs/api-mcp
+  openapi: https://embedscan.com/openapi.json
+  curated: 2027-01-01
+limits: "Per key and minute: 120 searches, 120 website checks and 60 counts. Per hour: 4,200 website visits, at most 3,500 of them for lists that need more than 20 visits. Each key can also make 300 example lookups a minute. A 429 or 5xx is free. Each repeat of a paid call that succeeded is a new charge."
+pricing_url: https://embedscan.com/pricing
+# When treg sends this code, one team can use at most 1,750 of the hour's visits (relay rewrite 6).
+client_header: x-embedscan-client
+defaults:
+  provenance: {source: rate_card_api, source_url: 'https://embedscan.com/v1/prices', checked: '2027-01-01', confidence: documented}
+  docs_url: https://embedscan.com/docs/api-mcp
+proposed_capabilities:
+  companies.tech_stack.batch: "Get the technologies used by each company on a list"
+  companies.tech_stack.check: "Check a technology lookup that is still running"
+proposed_people_data:
+  companies.tech_stack.batch: false
+  companies.tech_stack.check: false
+endpoints:
+  - id: embedscan.companies.tech_stack.users
+    added: '2026-12-31'
+    capability: companies.tech_stack.users
+    domain: companies
+    scope: any_account
+    method: GET
+    path: /websites
+    name: "Websites that use a given tool"
+    summary: "List websites that use a tool such as Jobber, Calendly or Gorgias, with the page it was seen on, the date and the business location"
+    note: "Newest checks come first, at most 1,000 in a call and without further pages: a repeat call can bill the same websites, so set `limit` to the number wanted and split big searches by `location`. Covers websites EmbedScan has visited, not the whole web. A match shows the tool on the page in `evidence_url` on the date in `checked_at`, which can be any age, and not a paid plan. `account: agency` or `shared` means the tool may not be on the website's own account. An unknown `tool` answers 422, free: look it up in embedscan.companies.tech_stack.taxonomy."
+    input:
+      queryParams:
+        tool: {type: string, required: true, note: "a tool's usual name or its product_id from embedscan.companies.tech_stack.taxonomy; a company with several tools needs the product_id, such as hubspot.forms or hubspot.cms", example: "Jobber"}
+        without: {type: string, required: false, note: "leave out websites that also use this tool; ones that cannot be ruled out are left out too", example: "Calendly"}
+        location: {type: string, required: false, note: "a US state, a city with its state, or a country, by the address on the website; websites with no known address are left out", example: "Texas"}
+        limit: {type: integer, required: false, default: 25, min: 1, max: 1000, note: "the most websites to return, and to pay for", example: 10}
+    test_request:
+      queryParams: {tool: "Jobber", limit: 1}
+    price: {value: '0.03', currency: USD, per: 1, unit: result, note: "per website returned; an empty list is free"}
+    reserve: {rows: {param: query.limit, default: {value: 25, source: docs}, max: 1000}}
+    provenance: {source: observed, source_url: 'https://embedscan.com/v1/prices', checked: '2027-01-01', confidence: verified}
+    settle: {reported: {path: response.price_usd, unit: usd}}
+    miss: {when: {path: response.websites, op: empty}}
+
+  - id: embedscan.companies.tech_stack.users.count
+    added: '2026-12-31'
+    capability: companies.tech_stack.users
+    domain: companies
+    kind: utility
+    scope: any_account
+    method: GET
+    path: /websites/count
+    name: "Count websites that use a given tool"
+    summary: "Count the websites that match a tool search, with the price of all of them, before paying for any"
+    note: "`count_basis` says how sure the number is: exact, about or at_least. One search returns at most the newest 1,000 of them."
+    input:
+      queryParams:
+        tool: {type: string, required: true, note: "a tool's usual name or its product_id", example: "Jobber"}
+        without: {type: string, required: false, note: "leave out websites that also use this tool", example: "Calendly"}
+        location: {type: string, required: false, note: "a US state, a city with its state, or a country", example: "Texas"}
+    test_request:
+      queryParams: {tool: "Jobber"}
+    price: {value: '0', currency: USD, unit: call}
+
+  - id: embedscan.companies.tech_stack.users.preview
+    added: '2026-12-31'
+    capability: companies.tech_stack.users
+    domain: companies
+    scope: any_account
+    method: GET
+    path: /preview
+    name: "Example websites that use a given tool"
+    summary: "Show up to 10 example websites that use a tool, with the page and date, and how many were found in all"
+    note: "The same examples come back each time. `count_is_estimate` marks a rounded number. Counts cover websites EmbedScan has visited, not the whole web."
+    input:
+      queryParams:
+        tool: {type: string, required: true, note: "a tool's usual name or its product_id", example: "Jobber"}
+    test_request:
+      queryParams: {tool: "Jobber"}
+    price: {value: '0', currency: USD, unit: call}
+    miss: {when: {path: response.examples, op: empty}}
+
+  - id: embedscan.companies.tech_stack
+    added: '2026-12-31'
+    capability: companies.tech_stack
+    domain: companies
+    scope: any_account
+    method: GET
+    path: /check
+    name: "Tools found on one website"
+    summary: "List the booking, chat, form, review, ecommerce and marketing tools found on a website, each with the page it was seen on"
+    note: "Answers from a saved visit of any age (`checked_at`), or visits the website now when there is none: the call then waits up to 25 seconds, and hands back a `check_id` when the visit needs longer. Name `tool` when its absence matters: a website is visited again if the saved visit can't settle it. A website it can't read is free. Tools in `not_confirmed` are unknown, not absent. Only the tools in the taxonomy are checked, on a few public pages."
+    input:
+      queryParams:
+        website: {type: string, required: true, note: "a website's domain", example: "scenthound.com"}
+        tool: {type: string, required: false, note: "ask about one tool, by its usual name or product_id; leave out for every tool found", example: "Jobber"}
+    test_request:
+      queryParams: {website: "scenthound.com"}
+    price: {value: '0.03', currency: USD, per: 1, unit: call, display: {unit: call, variable: true}, note: "$0.005 from a saved visit, $0.03 when the website is visited for this call; a website that can't be read is free. The hold is $0.03 and the finished answer's `price_usd` settles it."}
+    provenance: {source: docs, source_url: 'https://embedscan.com/v1/prices', checked: '2027-01-01', confidence: documented}
+    settle: {usage: {path: response.price_usd, unit: usd}, worst_case: '0.03'}
+    async: &check
+      id_from: check_id
+      poll:
+        endpoint: embedscan.companies.tech_stack.check
+        param: {in: pathParams, name: id}
+      status: {path: status, progress: [running], success: [done], failure: []}
+      result: {path: websites}
+      interval: 5
+      max_age: 86400
+      terminal_on_submission: true
+
+  - id: embedscan.companies.tech_stack.batch
+    added: '2027-01-01'
+    capability: companies.tech_stack.batch
+    domain: companies
+    scope: any_account
+    method: POST
+    path: /check
+    name: "Tools found on a list of websites"
+    summary: "Check up to 1,000 websites for the tools they use, and visit every website there is no saved answer for"
+    note: "Every website gets a row, in the order sent, with a `status`: checked, unreadable, unclear, unavailable, not_a_website or not_visited. Only checked ones are billed. About 50 new websites a minute. Name `tools` to ask only about those: `not_found` lists the ones that weren't there, and `not_confirmed` the ones it couldn't tell."
+    input:
+      body:
+        websites: {type: array, items: {type: string}, required: true, minItems: 1, maxItems: 1000, note: "website domains or addresses; repeats and rows that aren't a website are free", example: ["scenthound.com", "thelightpark.com"]}
+        tools: {type: array, items: {type: string}, required: false, minItems: 1, maxItems: 20, note: "only these tools, by usual name or product_id", example: ["Jobber"]}
+    test_request:
+      body: {websites: ["scenthound.com", "thelightpark.com"]}
+    price: {value: '0.03', currency: USD, per: 1, unit: result, display: {unit: result, variable: true}, note: "per website: $0.005 from a saved visit, $0.03 when it is visited for this call; unreadable websites and repeats are free. The hold is $0.03 for each website sent and the finished answer's `price_usd` settles it."}
+    reserve: {entities: {from: body.websites, max: 1000}}
+    provenance: {source: docs, source_url: 'https://embedscan.com/v1/prices', checked: '2027-01-01', confidence: documented}
+    settle: {usage: {path: response.price_usd, unit: usd}}
+    async: *check
+
+  - id: embedscan.companies.tech_stack.check
+    added: '2027-01-01'
+    capability: companies.tech_stack.check
+    domain: companies
+    kind: utility
+    scope: any_account
+    method: GET
+    path: /checks/{id}
+    name: "Read a website check"
+    summary: "Read the progress and answers of a website check started earlier"
+    note: "Free to read for 7 days or longer after it is done. An unknown ID answers 404."
+    input:
+      pathParams:
+        id: {type: string, required: true, note: "the check_id a website check answered", example: "op_0f8fad5b-d9cb-469f-a165-70867728950e"}
+    test_request:
+      pathParams: {id: "op_0f8fad5b-d9cb-469f-a165-70867728950e"}
+    price: {value: '0', currency: USD, unit: call}
+
+  - id: embedscan.companies.tech_stack.taxonomy
+    added: '2026-12-31'
+    capability: companies.tech_stack.taxonomy
+    domain: companies
+    scope: any_account
+    method: GET
+    path: /providers
+    name: "Look up which tools can be searched"
+    summary: "Find a tool's exact product_id and category by name, and whether it can be searched"
+    note: "Search only tools with status `supported`: `testing` and `proposed` ones can't be searched. Each tool means the feature named, such as Toast Online Ordering or Cloudflare Web Analytics, not every use of the company."
+    input:
+      queryParams:
+        name: {type: string, required: false, note: "part of a tool or vendor name", example: "jobber"}
+        category: {type: string, required: false, note: "part of a category name", example: "scheduling"}
+        status: {type: string, required: false, enum: [supported, testing, proposed], example: "supported"}
+    test_request:
+      queryParams: {name: "jobber", status: "supported"}
+    price: {value: '0', currency: USD, unit: call}
