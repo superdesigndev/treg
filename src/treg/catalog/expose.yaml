@@ -5,10 +5,6 @@ source:
   curated: '2027-01-02'
 limits: "500 requests a day per key. A search with no credits left answers 402."
 pricing_url: https://expose.team/pricing
-proposed_capabilities:
-  companies.school.enrich: "Enrich a school from its domain or a public profile URL"
-proposed_people_data:
-  companies.school.enrich: false
 defaults:
   provenance: {source: docs, source_url: 'https://expose.team/pricing', checked: '2027-01-02', confidence: documented}
   bill: {miss: charged, error: charged}
@@ -46,8 +42,8 @@ endpoints:
     method: GET
     path: /api/search
     name: "Company lookup"
-    summary: "Look up a company from its domain or a public profile URL"
-    note: "Send type=company and exactly one of domain or profile_url. One credit is spent before the lookup, including when no company matches."
+    summary: "Look up a company or a school from its domain or a public profile URL"
+    note: "Send type=company and exactly one of domain or profile_url. A domain with no company is looked up as a school on the same call. When neither matches, data is empty. One credit either way. A school record has is_school true."
     input:
       queryParams:
         type: {type: string, required: true, enum: [company], example: company}
@@ -56,27 +52,5 @@ endpoints:
     test_request:
       queryParams: {type: company, domain: stripe.com}
     price: {value: '1', currency: credit, per: 1, unit: call, note: "One credit per request, including a miss and a failed search."}
-    miss: {when: {path: response.data.message, op: equals, value: "No company was found"}}
-    docs_url: https://expose.team/integrations/api
-
-  - id: expose.companies.school.enrich
-    added: '2027-01-02'
-    domain: companies
-    capability: companies.school.enrich
-    people_data: false
-    scope: any_account
-    method: GET
-    path: /api/search
-    name: "School lookup"
-    summary: "Look up a school from its domain or a public profile URL"
-    note: "Send type=school and exactly one of domain or profile_url. One credit is spent before the lookup, including when no school matches."
-    input:
-      queryParams:
-        type: {type: string, required: true, enum: [school], example: school}
-        domain: {type: string, required: false, note: "school domain, without a scheme", example: mit.edu}
-        profile_url: {type: string, required: false, linkedin: true, note: "public school profile URL, including the host", example: "https://www.linkedin.com/school/mit"}
-    test_request:
-      queryParams: {type: school, domain: mit.edu}
-    price: {value: '1', currency: credit, per: 1, unit: call, note: "One credit per request, including a miss and a failed search."}
-    miss: {when: {path: response.data.message, op: equals, value: "No school was found"}}
+    miss: {when: {path: response.data, op: empty}}
     docs_url: https://expose.team/integrations/api
