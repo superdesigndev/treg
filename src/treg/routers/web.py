@@ -4134,6 +4134,30 @@ async def ai_ugc_video_skill_md():
     return _serve_md("skills/ai-ugc-video/SKILL.md")
 
 
+@app.get("/skills/aeo-audit/SKILL.md", include_in_schema=False)
+async def aeo_audit_skill_md():
+    """The aeo-audit skill, by cloro: a brand in; the buyer prompts it loses in AI answers, its page beside the pages those
+    answers cite, and the fixes in order, out. Opt-in like
+    jev-memory: kept out of the well-known index."""
+    return _serve_md("skills/aeo-audit/SKILL.md")
+
+
+@app.get("/skills/get-listed-in-ai-answers/SKILL.md", include_in_schema=False)
+async def get_listed_in_ai_answers_skill_md():
+    """The get-listed-in-ai-answers skill, by cloro: a brand and its rivals in; the pages AI answers cite that name the
+    rivals and not the brand, who runs each, and a draft email, out. Opt-in like
+    jev-memory: kept out of the well-known index."""
+    return _serve_md("skills/get-listed-in-ai-answers/SKILL.md")
+
+
+@app.get("/skills/find-competitor-affiliates/SKILL.md", include_in_schema=False)
+async def find_competitor_affiliates_skill_md():
+    """The find-competitor-affiliates skill, by cloro: rivals in; the sites with a live affiliate link to them, the owner
+    of each, and a draft invitation, out. Opt-in like
+    jev-memory: kept out of the well-known index."""
+    return _serve_md("skills/find-competitor-affiliates/SKILL.md")
+
+
 @app.get("/feedback.md", include_in_schema=False)
 async def feedback_md():
     return _serve_md("feedback.md")

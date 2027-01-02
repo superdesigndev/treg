@@ -25,9 +25,12 @@ treg's own marketplace also offers ready workflow skills as separate plugins. Af
 `copilot plugin marketplace add superdesigndev/treg`, the human adds one with
 `copilot plugin install <name>@treg`:
 
+- `aeo-audit`
 - `ai-ugc-video`
 - `doomscroll`
+- `find-competitor-affiliates`
 - `follower-analysis`
+- `get-listed-in-ai-answers`
 - `jev-memory`
 - `lead-signals`
 - `make-ugc`
