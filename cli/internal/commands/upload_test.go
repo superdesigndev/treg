@@ -154,6 +154,83 @@ func TestUploadPartialFailuresAndConflicts(t *testing.T) {
 	}
 }
 
+func TestUploadSelectsCLIs(t *testing.T) {
+	const custom = `{"version":1000000,"providers":[
+		{"provider":"Other","tokens":["OTHER"],"base_url":"https://other.example","auth":{"shape":"bearer"},
+		 "cli":{"bin":"My_Tool","inject":[{"via":"env","name":"MY_TOOL_KEY"}]}}]}`
+	for _, tc := range []struct {
+		name, catalog string
+		args          []string
+		posts         string
+		want, absent  []string
+	}{
+		{"scan", "", []string{"scan", "clis", "--select", "gh"}, "", []string{"  gh\n"}, []string{"glab"}},
+		{"status", "", []string{"scan", "clis", "--status", "--select", "gh"}, "", []string{"  gh\n"}, []string{"glab", "stripe"}},
+		{"upload", "", []string{"upload", "clis", "--select", "glab"}, "glab-key glab", []string{"/app/tools/glab"}, []string{"/app/tools/gh\n"}},
+		{"several", "", []string{"upload", "clis", "--select", " GH , glab"}, "gh-key gh glab-key glab", nil, nil},
+		{"all", "", []string{"upload", "clis", "--all"}, "gh-key gh glab-key glab", nil, nil},
+		{"no match", "", []string{"upload", "clis", "--select", "nothing-like-it"}, "",
+			[]string{"no catalog CLI matched --select nothing-like-it"}, []string{"Registered"}},
+		{"binary name", custom, []string{"upload", "clis", "--select", "my_tool"}, "My-Tool-key My-Tool", nil, nil},
+		{"tool name", custom, []string{"upload", "clis", "--select", "my-tool"}, "My-Tool-key My-Tool", nil, nil},
+		{"bare, only a CLI", "", []string{"upload", "--select", "gh"}, "gh-key gh", nil, nil},
+		{"bare, only a key", "", []string{"upload", "--select", "resend"}, "RESEND_API_KEY resend", nil, nil},
+		{"bare, provider of a CLI", "", []string{"upload", "--select", "github"}, "", nil, nil},
+		{"bare, one of each", "", []string{"upload", "--select", "resend,glab,notes"}, "RESEND_API_KEY resend glab-key glab notes", nil, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var posts []string
+			e := loginEnv(t, func(w http.ResponseWriter, r *http.Request) {
+				switch {
+				case r.URL.Path == "/providers.json" && tc.catalog != "":
+					io.WriteString(w, tc.catalog)
+				case r.URL.Path == "/providers.json":
+					w.WriteHeader(404)
+				case r.Method == "GET":
+					io.WriteString(w, "[]")
+				default:
+					var body struct {
+						Name string `json:"name"`
+					}
+					if err := json.UnmarshalRead(r.Body, &body); err != nil {
+						t.Error(err)
+					}
+					posts = append(posts, body.Name)
+					io.WriteString(w, `{"id":1}`)
+				}
+			}, false)
+			dir := uploadFixture(t)
+			for _, bin := range []string{"glab", "My_Tool"} {
+				if runtime.GOOS == "windows" {
+					bin += ".exe"
+				}
+				if err := os.WriteFile(filepath.Join(dir, bin), []byte("fixture"), 0o700); err != nil {
+					t.Fatal(err)
+				}
+			}
+			t.Setenv("GITLAB_TOKEN", "fixture")
+			t.Setenv("MY_TOOL_KEY", "fixture")
+			out, err := runCommand(t, e, append(tc.args, "--dir", dir)...)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := strings.Join(posts, " "); got != tc.posts {
+				t.Errorf("registered %q, want %q", got, tc.posts)
+			}
+			for _, s := range tc.want {
+				if !strings.Contains(out, s) {
+					t.Errorf("no %q in %s", s, out)
+				}
+			}
+			for _, s := range tc.absent {
+				if strings.Contains(out, s) {
+					t.Errorf("%q in %s", s, out)
+				}
+			}
+		})
+	}
+}
+
 func TestOAuthPollRefusalsAndRetries(t *testing.T) {
 	interval := oauthPollInterval
 	oauthPollInterval = 0

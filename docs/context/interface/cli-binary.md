@@ -153,6 +153,9 @@ again, on the channel its config names, and never falls back to the Python CLI.
   Failed uploads exit 1 and are excluded from the registered items. Existing items skipped
   on conflict are not failures. Both OAuth connection paths stop polling on a 4xx except
   429, and retry pending responses and transient server errors.
+  `--select` also filters the `clis` scan, by binary or tool name and never by provider name: a
+  bare `upload --select github` picks the `.env` key and must not send `gh`'s token as well. The
+  frozen Python CLI ignores `--select` there and registers every ready CLI.
 - **Affiliate partner code (binary only).** `treg login --ref`, `treg org create --ref`, `TREG_REF`
   and the `ref` file beside the config (left by `install.sh --ref` or `install-bin.sh --ref`) exist
   only in the binary; the frozen Python CLI has none of them. `commands/ref.go` validates the code,
