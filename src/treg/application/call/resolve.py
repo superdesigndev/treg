@@ -2223,7 +2223,7 @@ async def catalog_own_target(
         if grant is not None:
             return grant
     else:
-        provider = _catalog_provider_profile(endpoint, provider)
+        provider = catalog_profile(endpoint, provider)
         probe = provider.base_url.rstrip("/") + "/" + (endpoint["path"] or "/").lstrip("/")
         if query is not None:
             try:
@@ -2302,7 +2302,7 @@ def _credential_expired(secret: Secret) -> bool:
     return expiry_state(secret.expires_at, False) == "expired" and not oauth.secret_is_refreshable(secret)
 
 
-def _catalog_provider_profile(ep: dict, provider):
+def catalog_profile(ep: dict, provider):
     endpoint_host = str(ep.get("host") or "").strip().lower()
     if endpoint_host and provider.catalog_targets:
         try:
@@ -2492,7 +2492,7 @@ async def _resolve_catalog_tier(
         _preflight_authorization(ep, chosen_secret, chosen_method, authorization)
         provider = provider.profile_for_authorization(chosen_method)
 
-    provider = _catalog_provider_profile(ep, provider)
+    provider = catalog_profile(ep, provider)
 
     written, consumed = _marketplace_upstream(ep, provider, query, chosen_method)
     upstream = pathsegment.without_dot_segments(written)

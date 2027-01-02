@@ -46,6 +46,7 @@ FAILURE_KINDS: dict[str, tuple[Blame, str]] = {
     "provider_resource_state_failed": ("treg", "treg_error"),
     "capability_pinned": ("caller", "treg_policy"),
     "policy_denied": ("caller", "caller_policy"),
+    "team_on_gateway": ("caller", "caller_policy"),
     # An installed policy extension refused treg's money for this call (`call_admission`).
     "admission_denied": ("caller", "treg_policy"),
     "daily_cap_reached": ("caller", "caller_balance_or_cap"),
@@ -314,6 +315,7 @@ class OrgSnapshot:
     autotopup_failures: int = 0
     autotopup_last_attempt_at: Any = None
     first_free_call_at: Any = None
+    on_gateway: bool = False
 
 
 @dataclass(frozen=True)
@@ -376,6 +378,7 @@ class CallerSnapshot:
                 autotopup_max_per_hour=int(getattr(org, 'autotopup_max_per_hour', 0) or 0),
                 archive_opt_out_at=getattr(org, 'archive_opt_out_at', None),
                 first_call_at=org.first_call_at,
+                on_gateway=bool(getattr(org, "on_gateway", False)),
                 created_at=getattr(org, "created_at", None),
                 member_daily_spend_cap_micro=org.member_daily_spend_cap_micro,
                 own_key_fallback_disabled=bool(getattr(org, "own_key_fallback_disabled", False)),

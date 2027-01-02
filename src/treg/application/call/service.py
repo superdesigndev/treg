@@ -244,6 +244,15 @@ async def execute_call(context: CallContext, upstream_client: httpx.AsyncClient)
             await sponsored_call.finish(context, response)
 
 
+def refuse_on_gateway(org) -> None:
+    """A gateway spends this team's balance and may run a call at this moment: one run here too would be paid
+    for twice, or by nobody."""
+    if org.on_gateway:
+        raise AuthorizationFailed("team_on_gateway", status_code=409, detail={
+            "error": "team_on_gateway",
+            "message": "this team's calls run on its own gateway: send the call to the gateway's address"})
+
+
 def _log_unaudited_child(request: _ApplicationRequest, status: int, *,
                          failure: CallFailure | None = None, kind: str | None = None) -> None:
     """A root's unaudited failure is recorded by `run.run_call`'s exit; a child (a routed
@@ -1436,6 +1445,7 @@ async def _offer_answer_copy(context: CallContext, mk: MarketplaceCall, response
 
 async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.AsyncClient) -> UpstreamResponse:
     caller = request.caller
+    refuse_on_gateway(caller.org)
     rest = request.raw_rest
     meta = request.context.meta
     call_ref = request.context.call_ref

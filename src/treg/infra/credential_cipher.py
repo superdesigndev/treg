@@ -38,6 +38,10 @@ class CredentialCipherError(RuntimeError):
     pass
 
 
+class MalformedCredential(CredentialCipherError):
+    pass
+
+
 def is_kms_sealed(value: str) -> bool:
     return value.startswith(PREFIX)
 
@@ -88,7 +92,7 @@ def _unseal_kms(value: str, org_id: int | None) -> str:
         wrapped, sealed = value[len(PREFIX):].split(".", 1)
         wrapped_key, raw = base64.urlsafe_b64decode(wrapped), base64.urlsafe_b64decode(sealed)
     except ValueError as exc:
-        raise CredentialCipherError("malformed KMS-sealed credential") from exc
+        raise MalformedCredential("malformed KMS-sealed credential") from exc
     data_key = _client(key_id).decrypt(
         CiphertextBlob=wrapped_key, KeyId=key_id, EncryptionContext=context)["Plaintext"]
     nonce, body = raw[:_NONCE_BYTES], raw[_NONCE_BYTES:]
@@ -109,6 +113,23 @@ async def unseal(value: str, *, org_id: int | None) -> str:
     if not is_kms_sealed(value):
         return crypto.decrypt(value)
     return await asyncio.to_thread(_unseal_kms, value, org_id)
+
+
+async def unseal_or_none(value: str, *, org_id: int | None) -> str | None:
+    """`unseal`, with None for a value that will never open. A key service that does not answer is a CredentialCipherError."""
+    from botocore.exceptions import BotoCoreError, ClientError
+    from cryptography.exceptions import InvalidTag
+    from cryptography.fernet import InvalidToken
+
+    try:
+        return await unseal(value, org_id=org_id)
+    except (MalformedCredential, InvalidTag, InvalidToken):
+        return None
+    except (BotoCoreError, ClientError) as exc:
+        code = exc.response["Error"]["Code"] if isinstance(exc, ClientError) else type(exc).__name__
+        if code == "InvalidCiphertextException":
+            return None
+        raise CredentialCipherError(f"the key service did not open a credential: {code}") from exc
 
 
 # The credentials one call has opened, keyed by (secret id, stored value) so a value refreshed

@@ -179,6 +179,7 @@ Single writers (AGENTS.md lists the money, audit and showcase ones):
 | `OverflowRoute` | `treg-worker overflow sync`; read-only to the call path |
 | `OverflowSpend` | `application/call/overflow_budget.py`, the claim and the correction of an overflow attempt; not a balance |
 | `ProviderResource` | `domain/provider_resources.py`, driven by the call runtime; BYOK objects are never written here |
+| `GatewayTeam`, `GatewayExport` | `domain/gateway.py` ([call gateway](gateway.md)) |
 | `TeamAccount`, `TeamAccountEvent` | `domain/team_accounts.py`, driven by `application/team_accounts.py`, `application/team_account_events.py` and `application/team_account_sweep.py`; rows outlive their team ([team accounts](team-accounts.md)) |
 | `ArenaInsightState` | nobody: the last published Arena statistics, read by `application.arena_insights` |
 | `ArenaVerificationSnapshot` | `application.arena_verification_insights.publish_snapshot` |

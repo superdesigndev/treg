@@ -42,6 +42,17 @@ def _client():
                                 socket_connect_timeout=_META_TIMEOUT_S, socket_timeout=_TABLE_TIMEOUT_S)
 
 
+async def _body(client, kind: str, sha: str) -> bytes:
+    async with asyncio.timeout(_TABLE_TIMEOUT_S):
+        text = await client.get(TABLE_KEY.format(kind, sha))
+    if text is None or len(text) > get_settings().segment_lookup_max_bytes * 4 // 3 + 4:
+        raise ValueError("table missing or too large")
+    body = base64.b64decode(text, validate=True)
+    if hashlib.sha256(body).hexdigest() != sha:
+        raise ValueError("table is not the one named")
+    return body
+
+
 class Reader:
     def __init__(self, kind: str) -> None:
         self.kind = kind
@@ -69,13 +80,7 @@ class Reader:
                 raise ValueError("invalid meta")
             if sha == self.sha:
                 return
-            async with asyncio.timeout(_TABLE_TIMEOUT_S):
-                text = await client.get(TABLE_KEY.format(self.kind, sha))
-            if text is None or len(text) > get_settings().segment_lookup_max_bytes * 4 // 3 + 4:
-                raise ValueError("table missing or too large")
-            body = base64.b64decode(text, validate=True)
-            if hashlib.sha256(body).hexdigest() != sha:
-                raise ValueError("table is not the one named")
+            body = await _body(client, self.kind, sha)
             table = await asyncio.to_thread(T.decode, body)
             if table.kind != self.kind:
                 raise ValueError("table of another key kind")
@@ -109,6 +114,36 @@ def lookup(kind: str, keyed_hex: str) -> dict[str, str] | None:
     """The fields of `kind`'s table for a call-event key; None when off or not loaded yet."""
     table = _readers[kind].table if enabled() else None
     return table.lookup(keyed_hex) if table is not None else None
+
+
+async def published(kind: str) -> str | None:
+    """The digest of the table that is published now, "" when none is; None when the store cannot be read."""
+    if not enabled():
+        return ""
+    client = _client()
+    try:
+        async with asyncio.timeout(_META_TIMEOUT_S):
+            raw = await client.get(META_KEY.format(kind))
+        sha = json.loads(raw)["sha256"] if raw else ""
+        return sha if not sha or _SHA.fullmatch(sha) else None
+    except Exception as exc:  # noqa: BLE001 - whoever asks goes on with what it has
+        log.warning("segment lookup %s pointer not read: %s", kind, type(exc).__name__)
+        return None
+    finally:
+        await client.aclose()
+
+
+async def published_body(kind: str, sha: str) -> bytes | None:
+    """The bytes of a published table, or None when the store has no such table."""
+    if not enabled() or not _SHA.fullmatch(sha):
+        return None
+    client = _client()
+    try:
+        return await _body(client, kind, sha)
+    except ValueError:
+        return None
+    finally:
+        await client.aclose()
 
 
 async def _refresh_all() -> None:

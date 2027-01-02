@@ -47,6 +47,11 @@ def is_agent_email(email: str) -> bool:
     return norm_email(email).endswith(f"@{AGENT_DOMAIN}")
 
 
+def is_closed_visitor_email(email: str) -> bool:
+    """A visitor of a sandbox or demo that is gone, whose tokens every resolver refuses."""
+    return norm_email(email).endswith((f"@{SANDBOX_DOMAIN}", f"@{PUBLIC_DEMO_DOMAIN}"))
+
+
 def is_machine_email(email: str) -> bool:
     """An identity minted by an admin for a machine — never a person who can sign in."""
     return is_agent_email(email) or norm_email(email).endswith(
