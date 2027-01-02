@@ -498,6 +498,19 @@ def test_every_edition_states_the_same_spending_rule():
         assert "before the first paid call" not in text and "before paid calls" not in text, readme
 
 
+def test_copilot_and_mcp_distinguish_unmetered_own_key_retries():
+    """Unmetered own-key/team-tool calls store no replay record (`test_an_unmetered_call_is_not_stored`)."""
+    from treg.mcp import mcp
+
+    m365 = " ".join((ROOT / "plugins/m365-copilot/appPackage/instructions.txt").read_text(encoding="utf-8").split())
+    call_desc = " ".join((mcp._tool_manager.get_tool("call").description or "").split())
+    for name, text in (("m365", m365), ("mcp.call", call_desc)):
+        lower = text.lower()
+        assert "own key" in lower and ("keeps no" in lower or "no stored" in lower), name
+        assert "reach the provider again" in lower, name
+        assert "check whether" in lower, name
+
+
 def test_hermes_reporting_is_opt_in_only_in_the_portable_package():
     skill = COPILOT_SKILL.read_text()
     hermes, copilot = skill.split("### Hermes\n", 1)[1].split("### GitHub Copilot only\n", 1)
