@@ -41,7 +41,7 @@ endpoints:
         id: {type: integer, required: true, example: 1}
         method: {type: string, required: true, enum: [tools/call], example: "tools/call"}
         params: {type: object, required: true, note: "always {name: get_identity, arguments: {}}", example: {name: get_identity, arguments: {}}}
-      note: "a JSON-RPC call to Invited's get_identity tool. Call it first to learn who the member is"
+      note: "a JSON-RPC call to Invited's get_identity tool. Use it to set up or review the connection, or to answer what Invited knows about the member. For an everyday request, read only the types it needs with profile.types"
     test_request:
       body: {jsonrpc: "2.0", id: 1, method: tools/call, params: {name: get_identity, arguments: {}}}
     docs_url: https://invited.you/mcp-and-cli
@@ -76,16 +76,16 @@ endpoints:
     method: POST
     path: /mcp
     name: "Get facts of given types from your Invited AI profile"
-    summary: "Get the fragments of the given types, such as skill, language or dietaryPreferences, from your Invited AI profile, each with its type, label, section and answer"
+    summary: "Get the fragments of the given types, such as sizes or diet, from your Invited AI profile, each with its type, label, section and answer"
     input:
       body:
         jsonrpc: {type: string, required: true, enum: ["2.0"], example: "2.0"}
         id: {type: integer, required: true, example: 1}
         method: {type: string, required: true, enum: [tools/call], example: "tools/call"}
-        params: {type: object, required: true, note: "{name: get_fragments, arguments: {types: [<fragment type keys>]}}; profile.read and profile.search show each fragment's type", example: {name: get_fragments, arguments: {types: [skill, language]}}}
+        params: {type: object, required: true, note: "{name: get_fragments, arguments: {types: [<fragment type keys>]}}; profile.read and profile.search show each fragment's type", example: {name: get_fragments, arguments: {types: [sizes, diet]}}}
       note: "a JSON-RPC call to Invited's get_fragments tool"
     test_request:
-      body: {jsonrpc: "2.0", id: 1, method: tools/call, params: {name: get_fragments, arguments: {types: [skill]}}}
+      body: {jsonrpc: "2.0", id: 1, method: tools/call, params: {name: get_fragments, arguments: {types: [sizes]}}}
     miss:
       when: {path: response.result.structuredContent.fragments, op: empty}
     docs_url: https://invited.you/mcp-and-cli
