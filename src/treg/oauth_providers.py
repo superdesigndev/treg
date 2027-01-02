@@ -4881,6 +4881,35 @@ FINANCIALDATASETS = OAuthProvider(
 )
 
 
+QUANTISNOW = OAuthProvider(
+    service="quantisnow",
+    display_name="Quantisnow",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="qs_...",
+    token_header="Authorization",
+    token_format="Bearer {secret}",
+    setup_url="https://www.quantisnow.com/developers/keys",
+    setup_action_label="Get your Quantisnow API key",
+    setup_steps=(
+        "Sign in to Quantisnow and open Developers, then API keys.",
+        "Create a key and copy it.",
+    ),
+    setup_note="Each request counts as one call on your plan; the usage check is free.",
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Market data",
+    summary=(
+        "Everything about a US stock joined by company: news, SEC filings, prices, insider trades, "
+        "fund holdings, analyst ratings, earnings, events, a screener and stock picks."
+    ),
+    base_url="https://www.quantisnow.com/api/v1",
+    docs_url="https://www.quantisnow.com/developers",
+    probe_path="/usage",  # free; an invalid key gets a 401 here
+)
+
+
 # Alpha Vantage is DELIBERATELY absent. Its API serves real quote data to a garbage key (bogus
 # key -> HTTP 200 with the IBM quote; even premium endpoints answer 200 with an upsell note), so a
 # pasted key can never be validated at connect - the ScrapeCreators rule:
@@ -5319,6 +5348,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         # Market data API-key providers
         COINGECKO, POLYGON, FINNHUB, TWELVEDATA, FMP, EODHD, MARKETSTACK, TIINGO,
         FINANCIALDATASETS,
+        QUANTISNOW,
         # Advertising: API-key ad intelligence + unconfigured OAuth ad platforms
         SPYFU, APIFY, META_AD_LIBRARY, SERPAPI, DANSUGC, UPSPRING,
         MICROSOFT_ADS, SNAPCHAT_ADS, TIKTOK_ADS, PINTEREST_ADS,

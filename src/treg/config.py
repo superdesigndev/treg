@@ -788,6 +788,7 @@ class Settings(BaseSettings):
     platform_key_datagma: str = ""  # apiId query param; prepaid purchased credits, replenished manually
     platform_key_dropcontact: str = ""  # X-Access-Token; Growth monthly credits with carry-over
     platform_key_leadmagic: str = ""
+    platform_key_quantisnow: str = ""  # Bearer qs_ key; flat price per call, free usage on /v1/usage
     platform_key_lusha: str = ""
     platform_key_pdl: str = ""
     platform_key_diffbot: str = ""
