@@ -1,0 +1,79 @@
+{
+  "tier": "free",
+  "filters": {},
+  "summary": {
+    "total": 1325,
+    "by_status": {
+      "pending_delete": 98,
+      "available": 581,
+      "redemption": 646
+    },
+    "median_quality": 14,
+    "scored": 1325,
+    "cheapest_usd": 4.99
+  },
+  "total": 1325,
+  "count": 1,
+  "next_cursor": "bzox",
+  "items": [
+    {
+      "domain": "asialaw.com",
+      "tld": "com",
+      "length": 7,
+      "status": "redemption",
+      "drops_at": "2028-02-07T05:00:00.000Z",
+      "drops_at_estimated": false,
+      "brand_score": 64,
+      "quality": 31,
+      "quality_reasons": [
+        "Real website in 0% of sampled snapshots, ~0y of real content",
+        "Archived since 1998: 228 months captured, last 2026-08",
+        "… 2 more item(s) truncated"
+      ],
+      "value_usd": 925,
+      "value_low_usd": 510,
+      "value_high_usd": 1620,
+      "dictionary": true,
+      "parked": false,
+      "spam": false,
+      "signals_checked": "2026-12-22T01:30:58.617Z",
+      "score_legacy": 67,
+      "archived_since": "1998-05-14",
+      "wayback_months": 228,
+      "page_rank": null,
+      "price_usd": null,
+      "buyable": false,
+      "first_seen": "2026-12-21T12:36:51.695Z",
+      "buy_url": null,
+      "wayback_url": "https://web.archive.org/web/2*/asialaw.com",
+      "watch_url": "https://stabledomains.net/api/v1/watch",
+      "watch_body": {
+        "domain": "asialaw.com",
+        "webhook_url": "https://your.app/hook"
+      },
+      "page": "https://stabledomains.net/expiring/asialaw.com"
+    }
+  ],
+  "next": {
+    "full_feed": {
+      "url": "https://stabledomains.net/api/v1/drops/full",
+      "price_usd": "0.01",
+      "payment": "x402 (USDC on Base)",
+      "includes": "up to 500 rows with all metrics"
+    },
+    "alert": {
+      "method": "POST",
+      "url": "https://stabledomains.net/api/v1/radar/alerts",
+      "body": {
+        "filters": {},
+        "webhook_url": "https://your.app/hook"
+      }
+    },
+    "feeds": {
+      "rss": "https://stabledomains.net/radar/rss.xml",
+      "json": "https://stabledomains.net/radar/feed.json"
+    }
+  },
+  "updated": "2027-01-01T00:10:48.623Z",
+  "attribution": "Data: StableDomains Drop Radar (https://stabledomains.net/radar). Backlink counts from the Majestic Million (CC BY 3.0); archive history from the Internet Archive Wayback Machine."
+}

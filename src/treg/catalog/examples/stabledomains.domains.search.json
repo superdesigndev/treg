@@ -1,0 +1,90 @@
+{
+  "query": "example.com",
+  "results": [
+    {
+      "domain": "example.com",
+      "tld": "com",
+      "categories": [
+        "popular"
+      ],
+      "availability": "taken",
+      "price_usd": "16.99",
+      "total_usd": "16.99",
+      "year1_usd": "16.99",
+      "renewal_usd": "16.99",
+      "years": 1,
+      "first_year_usd": "16.99",
+      "per_year_usd": "16.99",
+      "renewal_price": "16.99",
+      "renews_at_usd": "16.99",
+      "whois_privacy": "included_free",
+      "price": {
+        "currency": "USD",
+        "year1_usd": "16.99",
+        "renewal_usd": "16.99",
+        "total_usd": "16.99",
+        "years": 1,
+        "whois_privacy_included": true,
+        "confirmed": true
+      },
+      "min_years": 1,
+      "price_label": "$16.99 for year 1 · Renews at $16.99/yr",
+      "premium": false,
+      "requested": true,
+      "checking": false,
+      "price_confirmed": true
+    },
+    {
+      "domain": "example.ai",
+      "tld": "ai",
+      "categories": [
+        "popular",
+        "tech",
+        "… 1 more item(s) truncated"
+      ],
+      "availability": "taken",
+      "price_usd": "339.98",
+      "total_usd": "339.98",
+      "year1_usd": "169.99",
+      "renewal_usd": "169.99",
+      "years": 2,
+      "first_year_usd": "169.99",
+      "per_year_usd": "169.99",
+      "renewal_price": "169.99",
+      "renews_at_usd": "169.99",
+      "whois_privacy": "included_free",
+      "price": {
+        "currency": "USD",
+        "year1_usd": "169.99",
+        "renewal_usd": "169.99",
+        "total_usd": "339.98",
+        "years": 2,
+        "whois_privacy_included": true,
+        "confirmed": true
+      },
+      "min_years": 2,
+      "price_label": "2-year minimum · $169.99/yr · $339.98 total today · Renews at $169.99/yr",
+      "premium": false,
+      "requested": false,
+      "checking": false,
+      "price_confirmed": true
+    },
+    "… 46 more item(s) truncated"
+  ],
+  "suggestions": [],
+  "source": "icann-accredited-partner",
+  "registrar_test_mode": false,
+  "took_ms": 2541,
+  "page": 0,
+  "pages": 11,
+  "page_size": 48,
+  "offset": 0,
+  "next_offset": 48,
+  "total_tlds": 502,
+  "checking": [
+    "example.xyz",
+    "example.dev",
+    "… 31 more item(s) truncated"
+  ],
+  "retry_after_ms": 2500
+}

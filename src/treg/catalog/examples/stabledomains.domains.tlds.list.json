@@ -1,0 +1,32 @@
+{
+  "count": 9,
+  "tlds": [
+    {
+      "tld": "ai",
+      "min_years": 2,
+      "register_usd": "169.99",
+      "renew_usd": "169.99",
+      "whois_privacy": "free",
+      "first_term_usd": "339.98",
+      "categories": [
+        "popular",
+        "tech",
+        "… 1 more item(s) truncated"
+      ]
+    },
+    {
+      "tld": "app",
+      "min_years": 1,
+      "register_usd": "18.49",
+      "renew_usd": "18.49",
+      "whois_privacy": "free",
+      "first_term_usd": "18.49",
+      "categories": [
+        "popular",
+        "tech",
+        "… 1 more item(s) truncated"
+      ]
+    },
+    "… 7 more item(s) truncated"
+  ]
+}
