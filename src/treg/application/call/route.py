@@ -162,7 +162,7 @@ from .. import asynctasks as async_task_app
 from ...domain.governance import access as access_policy
 from ...domain.connections import authorization as connection_authorization
 from . import admission, async_bridge, keyslots
-from .authorize import catalog_denial
+from .authorize import catalog_denial, catalog_exclusion
 from . import sponsored as sponsored_call
 from . import allowance as allowance_runtime
 from . import idempotency
@@ -1919,6 +1919,8 @@ async def run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_heade
     A child may take from the team's allowance instead of holding (`_allow_children`); its take is
     closed with the holds, the same way. Every charge keeps the keyed root's mark, a nested routed
     call's too; only the root releases its own hold on the mark."""
+    if detail := catalog_exclusion(parent.input.caller, ep):
+        raise AuthorizationFailed("tool_access_denied", status_code=403, detail=detail)
     if parent.routed_root is None and parent.input.options.routed_async_wait_budget_s is not None:
         elapsed = max(0, elapsed_ms()) if elapsed_ms is not None else 0
         parent.routed_async_wait_started = time.monotonic() - elapsed / 1000.0

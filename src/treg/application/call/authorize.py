@@ -4,6 +4,7 @@ import json
 import logging
 from collections.abc import Iterable
 from datetime import date
+from typing import NamedTuple
 from urllib.parse import urlsplit
 
 from sqlmodel import select
@@ -90,6 +91,12 @@ def _check_path(upstream_url: str) -> None:
                    "does not relay: the upstream would resolve it to another path than the one asked for")
 
 
+def catalog_exclusion(caller: Caller, endpoint: dict) -> str | None:
+    if access_policy.restricted(caller) and grants.excluded(catalog_store.load(), endpoint, caller.membership.tool_access):
+        return f"your team has excluded {endpoint['id']!r} from your catalog access."
+    return None
+
+
 def catalog_denial(caller: Caller, endpoint: dict, tier: str, route: str | None = None) -> str | None:
     """The reason a virtual catalog tool is denied. Own tools use their name and project instead."""
     if not access_policy.restricted(caller):
@@ -97,6 +104,8 @@ def catalog_denial(caller: Caller, endpoint: dict, tier: str, route: str | None 
     endpoint_id = endpoint["id"]
     if tier == "credential":
         return access_policy.credential_denial(endpoint_id)
+    if detail := catalog_exclusion(caller, endpoint):
+        return detail
     cat = catalog_store.load()
     access = caller.membership.tool_access
     if grants.names_of(cat, endpoint_id).isdisjoint(access) and grants.openers_of(cat, endpoint, route).isdisjoint(access):
@@ -185,8 +194,15 @@ def _routed_contributors(meta: dict) -> list[str]:
     return seen
 
 
-async def _hub_executed_steps(db, hub_row, caller: Caller, doc: dict) -> list[tuple[str, bool, tuple[tuple[str, str], ...]]] | None:
-    """Executed `(call, metered, path_params)` tuples from a saved hub run, or None to fall back."""
+class _HubStep(NamedTuple):
+    call: str
+    metered: bool
+    params: tuple[tuple[str, str], ...] = ()
+    catalog_children: tuple[str, ...] | None = None
+
+
+async def _hub_executed_steps(db, hub_row, caller: Caller, doc: dict) -> list[_HubStep] | None:
+    """Executed steps from a saved hub run, or None to fall back to the manifest."""
     detail = doc.get("detail") if isinstance(doc.get("detail"), dict) else {}
     run_id = doc.get("run_id") or detail.get("run_id")
 
@@ -203,7 +219,7 @@ async def _hub_executed_steps(db, hub_row, caller: Caller, doc: dict) -> list[tu
             )
         )).scalar_one_or_none()
         if isinstance(run_trace, list):
-            seen: list[tuple[str, bool, tuple[tuple[str, str], ...]]] = []
+            seen: list[_HubStep] = []
             for entry in run_trace:
                 if (not isinstance(entry, dict)
                         or entry.get("outcome") in ("skipped", "charged")
@@ -212,7 +228,9 @@ async def _hub_executed_steps(db, hub_row, caller: Caller, doc: dict) -> list[tu
                 raw_params = entry.get("path_params")
                 params = (tuple(sorted((str(k), str(v)) for k, v in raw_params.items()))
                           if isinstance(raw_params, dict) else ())
-                item = (entry["call"], _entry_metered(entry), params)
+                children = entry.get("catalog_children")
+                item = _HubStep(entry["call"], _entry_metered(entry), params,
+                                tuple(children) if isinstance(children, list) else None)
                 if item not in seen:
                     seen.append(item)
             return seen
@@ -223,14 +241,14 @@ async def _hub_executed_steps(db, hub_row, caller: Caller, doc: dict) -> list[tu
             s["name"]: s["call"] for s in steps
             if isinstance(s, dict) and isinstance(s.get("name"), str) and isinstance(s.get("call"), str)
         }
-        executed: list[tuple[str, bool, tuple[tuple[str, str], ...]]] = []
+        executed: list[_HubStep] = []
         for entry in public_trace:
             if not isinstance(entry, dict) or entry.get("outcome") in ("skipped", "charged"):
                 continue
             call = by_name.get(entry.get("name"))
             if not call:
                 return None
-            item = (call, _entry_metered(entry), ())
+            item = _HubStep(call, _entry_metered(entry))
             if item not in executed:
                 executed.append(item)
         return executed
@@ -266,16 +284,14 @@ async def _check_hub_saved_access(caller: Caller, db, rest: str, *, end_user: bo
     uses = list((hub_row.manifest or {}).get("uses") or ())
     own_tools = {u for u in uses if "." not in u}
     executed = await _hub_executed_steps(db, hub_row, caller, doc) if doc is not None else None
-    steps_to_check = [(u, replay_metered, False, ()) for u in uses] if executed is None else [
-        (call, metered, metered, params) for call, metered, params in executed
-    ]
-    for step_call, step_metered, step_platform, step_query in steps_to_check:
-        step_target = step_call.split("/", 1)[0]
-        if step_target in own_tools and hub_row.org_id != caller.org_id:
+    steps = [_HubStep(u, replay_metered) for u in uses] if executed is None else executed
+    for step in steps:
+        if step.call.split("/", 1)[0] in own_tools and hub_row.org_id != caller.org_id:
             continue
         await check_saved_access(
-            caller, db, step_call, catalog_only=False, query=step_query, end_user=end_user,
-            replay_metered=step_metered, served_on_platform=step_platform, _allow_hub=False)
+            caller, db, step.call, catalog_only=False, query=step.params, end_user=end_user,
+            replay_metered=step.metered, served_on_platform=executed is not None and step.metered,
+            hub_step=step)
     return True
 
 
@@ -284,7 +300,7 @@ async def check_saved_access(caller: Caller, db, rest: str, *, catalog_only: boo
                              end_user: bool = False, replay: bytes = b"", request_body: bytes = b"",
                              request_headers: dict[str, str] | None = None,
                              replay_metered: bool = False, served_on_platform: bool = False,
-                             _allow_hub: bool = True) -> None:
+                             hub_step: _HubStep | None = None) -> None:
     """Recheck a saved answer or task against current permissions without executing a call."""
     denied = AuthorizationFailed("tool_access_denied", status_code=403,
                                  detail="You no longer have access to this tool. Ask a team admin for access.")
@@ -308,7 +324,7 @@ async def check_saved_access(caller: Caller, db, rest: str, *, catalog_only: boo
                 ep, path_params = found
                 query = query + path_params
         if ep is None:
-            if (not catalog_only and _allow_hub
+            if (not catalog_only and hub_step is None
                     and await _check_hub_saved_access(
                         caller, db, rest, end_user=end_user, replay=replay, replay_metered=replay_metered)):
                 return
@@ -320,6 +336,8 @@ async def check_saved_access(caller: Caller, db, rest: str, *, catalog_only: boo
         endpoints = [ep]
         routed_queries: dict[str, QueryValues] = {}
         if ep.get("kind") == "routed":
+            if catalog_exclusion(caller, ep):
+                raise denied
             route = ep["id"]
             envelope = json.loads(replay) if replay else {}
             detail = envelope.get("detail")
@@ -339,6 +357,17 @@ async def check_saved_access(caller: Caller, db, rest: str, *, catalog_only: boo
             if not served:
                 if catalog_denial(caller, ep, "platform"):
                     raise denied
+                if (
+                    hub_step is not None
+                    and access_policy.restricted(caller)
+                    and any(s.startswith(grants.EXCEPT_PREFIX) for s in caller.membership.tool_access)
+                ):
+                    children = hub_step.catalog_children
+                    if children is None:
+                        children = ep.get("routed_children") or ()
+                    cat = catalog_store.load()
+                    if any(not (child := cat.by_id.get(name)) or catalog_exclusion(caller, child) for name in children):
+                        raise denied
                 return
             cat = catalog_store.load()
             endpoints = [cat.by_id.get(name) for name in served]

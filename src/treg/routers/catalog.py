@@ -34,6 +34,7 @@ from ..client_identity import _norm_client
 from ..config import get_settings
 from ..infra.db import get_session
 from ..domain.capacity.routes_view import view as overflow_routes_view
+from ..domain.catalog import grants
 from ..domain.catalog import pricing
 from ..domain.catalog import store as catalog_store
 from ..domain.catalog import stats as endpoint_stats
@@ -760,7 +761,11 @@ def _mark_routes(rows: list[dict], cat) -> None:
     notes: dict[str, dict] = {}
     for row in rows:
         ep = None if row.get("kind") == "hub" else cat.by_id.get(row["id"])
-        if ep is None or ep.get("kind") != "routed" or not (cap := ep.get("capability")):
+        if ep is None:
+            continue
+        if grants.is_reader(cat, ep["id"]):
+            row["job_reader"] = True
+        if ep.get("kind") != "routed" or not (cap := ep.get("capability")):
             continue
         if cap not in notes:
             notes[cap] = route_rules_app.search_notes(cap)

@@ -138,6 +138,9 @@ Rules that look removable and are not:
 - Publish and the scheduled check hold no database connection during the run.
 - A caller's trace, error and idempotent replay never carry an upstream error body; server
   tracebacks never reach the maker's log.
+- A routed step keeps the catalog children it tried in the stored trace, hidden from run responses.
+  An idempotent replay checks current exclusions against those IDs. For older traces without them,
+  a matching exclusion on any possible child blocks the replay.
 - A team tool's `base_url` may not be treg itself (`points_at_treg`), refused at `/tools` and again
   in the runner for older tools, since it would let a hub tool call other hub tools.
 

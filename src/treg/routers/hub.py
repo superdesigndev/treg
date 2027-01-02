@@ -237,7 +237,10 @@ async def hub_run(
     if is_maker:
         out["trace"] = row.trace
         out["log"] = row.log
-        out["error"] = row.error
+        out["error"] = dict(row.error) if row.error else row.error
+    for data in (out, out.get("error")):
+        if data and data.get("trace"):
+            data["trace"] = [{k: v for k, v in step.items() if k != "catalog_children"} for step in data["trace"]]
     return out
 
 

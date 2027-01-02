@@ -38,7 +38,7 @@ from .resolve import (
     own_key_fallback_offered,
     provider_paused,
 )
-from .authorize import catalog_denial
+from .authorize import catalog_denial, catalog_exclusion
 from .route import RouteOptions, build_plan
 from .types import CallFailure, ResolutionFailed
 
@@ -221,6 +221,8 @@ async def _routed_access(
     endpoint: dict, caller: Caller, catalog, db: AsyncSession, credentials: CatalogCredentials | None,
     *, route: str | None = None,
 ) -> dict:
+    if detail := catalog_exclusion(caller, endpoint):
+        return {"tier": "restricted", "detail": detail}
     route = route or endpoint["id"]
     options = RouteOptions.from_headers(lambda key: None)
     if credentials is None and access_policy.restricted(caller):
