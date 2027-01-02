@@ -1,0 +1,214 @@
+provider: quorravideo
+source:
+  docs: https://video.quorra.cc/docs
+  openapi: https://video.quorra.cc/openapi.json
+  curated: 2026-12-26
+pricing_url: https://video.quorra.cc/pricing
+limits: 240 API requests and 40 submissions per minute per account. Poll every 20
+  seconds. Signed downloads last up to 15 minutes and can be refreshed for 24 hours.
+defaults:
+  provenance:
+    source: docs
+    source_url: https://video.quorra.cc/pricing
+    checked: '2027-01-02'
+    confidence: documented
+endpoints:
+- id: quorravideo.video-gen.task.status
+  added: '2027-01-02'
+  kind: utility
+  capability: video-gen.task.status
+  people_data: false
+  scope: any_account
+  method: GET
+  path: /v1/jobs/{id}
+  name: Check a vertical video
+  summary: Get the video order and temporary MP4 and JPEG links.
+  resource_ownership:
+    requires:
+      kind: poll:quorravideo.video-gen.task.status
+      param: id
+  input:
+    pathParams:
+      id:
+        type: string
+        required: true
+        example: job_91e2ac4c33994ad3aa8e0c4d70f42a16
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+  docs_url: https://video.quorra.cc/docs
+- id: quorravideo.video-gen.from_image
+  added: '2027-01-02'
+  capability: video-gen.from_image
+  people_data: false
+  domain: models
+  scope: any_account
+  method: POST
+  path: /v1/videos
+  name: 'Quorra H3: Image to video'
+  summary: Create a 768p vertical MP4 and poster from a first frame, motion prompt
+    and optional final frame.
+  note: Use a fresh request UUID per purchase and reuse it on retries. For platform
+    funding, also send a stable Idempotency-Key to Treg. Only successful deliveries
+    incur a charge.
+  input:
+    body:
+      request_id:
+        type: string
+        required: true
+        example: 15a139e2-de8b-4952-ab75-03b8e7a3f5ca
+        note: A unique UUID for this purchase.
+      image_url:
+        type: string
+        required: true
+        maxLength: 2048
+        example: https://video.quorra.cc/static/lantern.jpg
+        note: Licensed first frame. Use a staged upload or permitted HTTPS URL.
+      seconds:
+        type: integer
+        required: true
+        enum:
+        - 4
+        - 5
+        - 6
+        - 7
+        - 8
+        - 9
+        - 10
+        - 11
+        - 12
+        - 13
+        - 14
+        - 15
+        min: 4
+        max: 15
+        example: 4
+      max_price_usd_cents:
+        type: integer
+        required: true
+        min: 1
+        max: 1000000
+        example: 24
+        note: Use the approved total cap in US cents. Public rate is 6 cents per whole
+          second.
+      model:
+        type: string
+        required: true
+        enum:
+        - quorra-h3
+        example: quorra-h3
+      prompt:
+        type: string
+        required: true
+        minLength: 1
+        maxLength: 1500
+        example: Slow camera push towards the lamp, preserve all product details.
+      last_frame_url:
+        type: string
+        required: false
+        maxLength: 2048
+        note: Optional authorized final frame from this buyer. Omit for a single first
+          frame.
+  test_request:
+    body:
+      request_id: 15a139e2-de8b-4952-ab75-03b8e7a3f5ca
+      image_url: https://video.quorra.cc/static/lantern.jpg
+      seconds: 4
+      max_price_usd_cents: 24
+      model: quorra-h3
+      prompt: Slow camera push towards the lamp, preserve all product details.
+  price:
+    table:
+    - when:
+      - path: body.seconds
+        op: equals
+        value: 4
+      value: '0.24'
+    - when:
+      - path: body.seconds
+        op: equals
+        value: 5
+      value: '0.30'
+    - when:
+      - path: body.seconds
+        op: equals
+        value: 6
+      value: '0.36'
+    - when:
+      - path: body.seconds
+        op: equals
+        value: 7
+      value: '0.42'
+    - when:
+      - path: body.seconds
+        op: equals
+        value: 8
+      value: '0.48'
+    - when:
+      - path: body.seconds
+        op: equals
+        value: 9
+      value: '0.54'
+    - when:
+      - path: body.seconds
+        op: equals
+        value: 10
+      value: '0.60'
+    - when:
+      - path: body.seconds
+        op: equals
+        value: 11
+      value: '0.66'
+    - when:
+      - path: body.seconds
+        op: equals
+        value: 12
+      value: '0.72'
+    - when:
+      - path: body.seconds
+        op: equals
+        value: 13
+      value: '0.78'
+    - when:
+      - path: body.seconds
+        op: equals
+        value: 14
+      value: '0.84'
+    - when:
+      - path: body.seconds
+        op: equals
+        value: 15
+      value: '0.90'
+    fallback:
+      value: '0.90'
+      note: Reserve the maximum for an unrecognized duration. Invalid orders are rejected
+        without a charge.
+    currency: USD
+    unit: call
+    display:
+      unit: second
+      value: '0.06'
+    note: A successful delivery costs $0.06 per second, from 4 to 15 whole seconds.
+      Failed orders are free.
+  async:
+    id_from: id
+    poll:
+      endpoint: quorravideo.video-gen.task.status
+      param:
+        in: pathParams
+        name: id
+    status:
+      path: status
+      success:
+      - completed
+      failure:
+      - failed
+      progress:
+      - queued
+      - processing
+    result:
+      path: output.video_url
+    interval: 20
+  docs_url: https://video.quorra.cc/docs
+client_header: x-quorra-client
