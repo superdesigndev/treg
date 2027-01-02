@@ -246,10 +246,13 @@ async def upsert_tag_budget(
     status = updates.get("status")
     if status is not None and status not in ("active", "blocked"):
         raise BudgetPolicyError(422, "status must be 'active' or 'blocked'")
-    for cap_field in ("daily_cap_micro", "monthly_cap_micro", "calls_per_day"):
+    for cap_field in ("daily_cap_micro", "monthly_cap_micro"):
         value = updates.get(cap_field)
         if value is not None and value < 0:
             raise BudgetPolicyError(422, f"{cap_field} must be >= 0")
+    calls_per_day = updates.get("calls_per_day")
+    if calls_per_day is not None and calls_per_day < -1:
+        raise BudgetPolicyError(422, "calls_per_day must be -1 (unlimited) or >= 0")
     declared = budget_dims_of(org)
     if dim not in declared:
         if len(declared) >= _MAX_BUDGET_DIMS:

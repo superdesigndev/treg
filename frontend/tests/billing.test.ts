@@ -257,4 +257,10 @@ test('saveBudget takes a custom tag key, rejects blank or negative amounts, and 
 
   expect(billing.fmtCap.call({ money: billing.money }, { daily_cap_micro: null, monthly_cap_micro: 50_000_000, calls_per_day: 20 }))
     .toBe('$50.00/mo · 20 calls/day')
+  expect(billing.fmtCap.call({ money: billing.money }, { daily_cap_micro: 5_000_000, monthly_cap_micro: null, calls_per_day: -1 }))
+    .toBe('$5.00/day')
+  expect(billing.fmtCap.call({ money: billing.money }, { daily_cap_micro: null, monthly_cap_micro: null, calls_per_day: -1 }))
+    .toBe('no limit')
+  expect(billing.fmtCap.call({ money: billing.money }, { daily_cap_micro: null, monthly_cap_micro: null, calls_per_day: 0 }))
+    .toBe('0 calls/day')
 })

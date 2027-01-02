@@ -95,7 +95,7 @@ fmtCap(b){
       const parts=[];
       if(b.daily_cap_micro!=null) parts.push(this.money(b.daily_cap_micro)+'/day');
       if(b.monthly_cap_micro!=null) parts.push(this.money(b.monthly_cap_micro)+'/mo');
-      if(b.calls_per_day!=null) parts.push(b.calls_per_day.toLocaleString('en-US')+(b.calls_per_day===1?' call/day':' calls/day'));
+      if(b.calls_per_day!=null && b.calls_per_day>=0) parts.push(b.calls_per_day.toLocaleString('en-US')+(b.calls_per_day===1?' call/day':' calls/day'));
       return parts.length ? parts.join(' · ') : 'no limit'; },
 // The server's own words when it has any. Every budget refusal is one a builder must be able to
     // act on — "above_platform_ceiling" carries the ceiling, "too_many_budget_dimensions" names the
