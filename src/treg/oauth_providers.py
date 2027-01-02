@@ -2334,6 +2334,26 @@ GOOGLE_AI = OAuthProvider(
     probe_path="/models?pageSize=1",
 )
 
+QUORRAVIDEO = OAuthProvider(
+    service="quorravideo",
+    display_name="Quorra Video",
+    auth_kind="key",
+    token_label="Gateway API key",
+    token_placeholder="Your gateway-issued key",
+    token_header="Authorization",
+    token_format="Bearer {secret}",
+    setup_url="https://video.quorra.cc/keys",
+    setup_action_label="Get a gateway key",
+    setup_steps=("Open Trial keys at video.quorra.cc/keys.", "Request a one-hour sample key and copy it once."),
+    setup_note="Sample keys run the free four-second lantern demo. Live verification requires separate authorization. Only delivered videos are charged.",
+    auth_uri="", token_uri="", scopes={}, client_id_setting="", client_secret_setting="",
+    category="AI generation",
+    summary="Generate vertical videos from an authorized first frame and text prompt.",
+    base_url="https://video.quorra.cc",
+    docs_url="https://video.quorra.cc/docs",
+    probe_path="/v1/account",
+)
+
 PIAPI = OAuthProvider(
     service="piapi",
     display_name="PiAPI",
@@ -5302,7 +5322,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         OPENROUTER, NAREV,
         TYPESAFE,
         REPLICATE,
-        REAPI, PIAPI, GOOGLE_AI, TINYFISH,
+        REAPI, PIAPI, QUORRAVIDEO, GOOGLE_AI, TINYFISH,
         TIKHUB, GETXAPI, BRIGHTDATA, SEMRUSH, JUSTONEAPI, EVERYINFRA,
         SCRAPECREATORS, VIRLOAI, UNLIMITEDSCRAPERS,
         # SEO API-key providers
