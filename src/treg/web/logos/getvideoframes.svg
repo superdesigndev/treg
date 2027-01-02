@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-labelledby="app-icon-title">
+  <title id="app-icon-title">GetVideoFrames app icon</title>
+  <rect width="64" height="64" rx="14" fill="#151A17" />
+  <g stroke="#F3F1E8" stroke-width="3" stroke-linejoin="round">
+    <rect x="8" y="34" width="24" height="16" rx="3" fill="#151A17" />
+    <rect x="32" y="14" width="24" height="16" rx="3" fill="#151A17" />
+    <rect x="20" y="24" width="24" height="16" rx="3" fill="#B7E04A" />
+  </g>
+</svg>
