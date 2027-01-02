@@ -2,7 +2,7 @@
 
 import re
 import sys
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, timedelta
 from urllib.parse import urlsplit
 
 from fastapi import APIRouter, Cookie, Depends, Header, HTTPException, Query, Request, Response
@@ -22,8 +22,9 @@ from ..application import images, public_skills
 from ..application.onboard import demo as demo_seed
 from ..application import archive_erasure
 from ..application import signup as signup_use_cases
+from ..application import tag_budgets as tag_budgets_app
 from ..application.signup import AgentIn
-from ..caller_metadata import TAG_DEFAULT, _MAX_BUDGET_DIMS, _META_KEY_RE, _client_of
+from ..caller_metadata import TAG_DEFAULT, _META_KEY_RE, _client_of
 from ..config import get_settings
 from ..domain import money as ledger
 from ..domain.catalog import grants, store as catalog_store
@@ -702,23 +703,6 @@ async def my_invites(
             "created_at": inv.created_at.isoformat() if inv.created_at else None,
         })
     return out
-
-
-def _validate_tag_pair(key: str, value: str, *, where: str = "tag") -> tuple[str, str]:
-    try:
-        return budget_policy.validate_tag_pair(key, value, where=where)
-    except budget_policy.BudgetPolicyError as exc:
-        raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
-
-
-async def _tag_budget(
-    db: AsyncSession, org_id: int, dim: str, val: str, create: bool = False,
-) -> TagBudget | None:
-    try:
-        result = await budget_policy.tag_budget(db, org_id, dim, val, create=create)
-    except budget_policy.BudgetPolicyError as exc:
-        raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
-    return result.row
 
 
 app = APIRouter()
@@ -1527,6 +1511,17 @@ async def set_org_settings(
     _require_admin_of(org_id, caller)
     org = caller.org
     sent = body.model_fields_set
+    dims_sent = "budget_dims" in sent and body.budget_dims is not None
+    primary_sent = "primary_dim" in sent and bool(body.primary_dim)
+    if dims_sent or primary_sent:
+        try:
+            org = await tag_budgets_app.apply_org_tag_settings(
+                db, org_id,
+                budget_dims=body.budget_dims, dims_sent=dims_sent,
+                primary_dim=body.primary_dim, primary_sent=primary_sent,
+            )
+        except budget_policy.BudgetPolicyError as exc:
+            raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
     if "daily_cap_micro" in sent and body.daily_cap_micro is not None:
         if body.daily_cap_micro < 0:
             raise HTTPException(status_code=422, detail="daily_cap_micro must be 0 or more")
@@ -1547,45 +1542,6 @@ async def set_org_settings(
             org.archive_opt_out_at = _utcnow_naive()   # the moment of objection is the record
         elif body.archive:
             org.archive_opt_out_at = None
-    dims_sent = "budget_dims" in sent and body.budget_dims is not None
-    primary_sent = "primary_dim" in sent and bool(body.primary_dim)
-    if dims_sent or primary_sent:
-        # Lock and refresh the org row so concurrent tag-limit PUTs cannot interleave with dimension changes.
-        org = (await db.execute(
-            select(Org).where(Org.id == org_id).with_for_update().execution_options(populate_existing=True)
-        )).scalar_one()
-    next_dims = org.budget_dims
-    next_primary = org.primary_dim
-    if dims_sent:
-        dims = list(dict.fromkeys(d.strip().lower() for d in body.budget_dims if d and d.strip()))
-        if len(dims) > _MAX_BUDGET_DIMS:
-            raise HTTPException(status_code=422, detail=(
-                f"at most {_MAX_BUDGET_DIMS} budget dimensions — each one is an indexed lookup on "
-                f"every call and a row per distinct value"))
-        for d in dims:
-            if not _META_KEY_RE.match(d):
-                raise HTTPException(status_code=422, detail=f"{d!r} is not a valid tag key")
-        next_dims = dims or None
-    if primary_sent:
-        if not _META_KEY_RE.match(body.primary_dim):
-            raise HTTPException(status_code=422, detail=f"{body.primary_dim!r} is not a valid tag key")
-        next_primary = body.primary_dim
-    if dims_sent or primary_sent:
-        effective_next = set(next_dims) if next_dims else {next_primary or budget_policy.DEFAULT_PRIMARY_DIM}
-        removed = [d for d in budget_dims_of(org) if d not in effective_next]
-        if removed:
-            in_use = (await db.execute(
-                select(TagBudget.dim)
-                .where(TagBudget.org_id == org_id, TagBudget.auto.is_(False), TagBudget.dim.in_(removed))
-                .distinct()
-            )).scalars().all()
-            if in_use:
-                raise HTTPException(status_code=422, detail=(
-                    f"clear limits on {', '.join(sorted(in_use))} before removing the tag"))
-        if dims_sent:
-            org.budget_dims = next_dims
-        if primary_sent:
-            org.primary_dim = next_primary
     if "connect_return_hosts" in sent:
         try:
             hosts = end_user_rules.valid_return_hosts(body.connect_return_hosts or [])
@@ -1657,46 +1613,11 @@ async def set_tag_budget(
     a PUT that only flips `status` must not silently wipe the caps someone set last week.
     """
     _require_admin_of(org_id, caller)
-    if not _META_KEY_RE.match(dim):
-        raise HTTPException(status_code=422, detail=f"{dim!r} is not a valid tag key")
-    if val != TAG_DEFAULT:
-        _validate_tag_pair(dim, val)  # same rule as the call path — this value becomes a storage key
-    sent = body.model_fields_set
-    if not sent:
-        raise HTTPException(status_code=422, detail="send at least one limit, status or note")
-    if body.status is not None and body.status not in ("active", "blocked"):
-        raise HTTPException(status_code=422, detail="status must be 'active' or 'blocked'")
-    for field in ("daily_cap_micro", "monthly_cap_micro", "calls_per_day"):
-        value = getattr(body, field)
-        if value is not None and value < 0:
-            raise HTTPException(status_code=422, detail=f"{field} must be >= 0")
-    org = (await db.execute(
-        select(Org).where(Org.id == org_id).with_for_update().execution_options(populate_existing=True)
-    )).scalar_one()
-    declared = budget_dims_of(org)
-    if dim not in declared:
-        # Setting a limit IS the declaration: the tag shows up in usage reports, so a person
-        # reasonably expects to be able to cap it without configuring something else first.
-        #
-        # The BOUND still holds, because it is what keeps the call path cheap — each declared
-        # dimension is another indexed lookup on every proxied call and another row per value. Past
-        # the limit, refuse and say which ones are in use, since only the team knows which to drop.
-        if len(declared) >= _MAX_BUDGET_DIMS:
-            raise HTTPException(status_code=422, detail={
-                "error": "too_many_budget_dimensions", "dim": dim, "declared": declared,
-                "limit": _MAX_BUDGET_DIMS,
-                "message": (f"budgets are already set up on {', '.join(declared)} — {_MAX_BUDGET_DIMS} "
-                            f"is the limit, because each one is checked on every call. Remove one "
-                            f"first if you want to budget on {dim!r} instead."),
-            })
-        org.budget_dims = [*declared, dim]
-    row = await _tag_budget(db, org_id, dim, val, create=True)
-    row.auto = False  # a human set this: it is policy now, not registry bookkeeping
-    for field in ("daily_cap_micro", "monthly_cap_micro", "calls_per_day", "status", "note"):
-        if field in sent:
-            setattr(row, field, getattr(body, field))
-    row.updated_at = datetime.now(timezone.utc).replace(tzinfo=None)
-    await db.commit()
+    fields = {field: getattr(body, field) for field in body.model_fields_set}
+    try:
+        row = await tag_budgets_app.set_tag_budget(db, org_id, dim, val, fields)
+    except budget_policy.BudgetPolicyError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
     return _tag_budget_view(row)
 
 
@@ -1707,11 +1628,12 @@ async def delete_tag_budget(
 ) -> dict:
     """Drop a limit. The tag keeps being recorded and invoiced — only the ceiling goes away."""
     _require_admin_of(org_id, caller)
-    row = await _tag_budget(db, org_id, dim, val)
-    if row is None:
+    try:
+        deleted = await tag_budgets_app.delete_tag_budget(db, org_id, dim, val)
+    except budget_policy.BudgetPolicyError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+    if not deleted:
         raise HTTPException(status_code=404, detail="no budget for that tag")
-    await db.delete(row)
-    await db.commit()
     return {"deleted": {"dim": dim, "val": val}}
 
 

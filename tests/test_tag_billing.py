@@ -859,3 +859,15 @@ async def test_tag_dims_lists_each_sent_key_once_and_only_the_teams_own(clients:
         assert await ledger.tag_dims(db, org_id) == ["customer", "feature", "workspace"]
         assert await ledger.tag_dims(db, other.id) == ["secret"]
         assert await ledger.tag_dims(db, other.id + 1) == []
+
+
+async def test_settings_patch_persists_tag_dims_and_other_fields_together(clients: AsyncClient):
+    org_id = await _org_id(clients)
+    r = await clients.patch(
+        f"/orgs/{org_id}/settings",
+        json={"daily_cap_micro": 12_345_000, "budget_dims": ["customer", "workspace"]},
+    )
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["daily_cap_micro"] == 12_345_000
+    assert body["budget_dims"] == ["customer", "workspace"]
