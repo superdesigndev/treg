@@ -47,9 +47,14 @@ async loadFreeCalls(){ if(!this.dailyFree || !this.activeOrgId) return;
       const live=this.ticket('freeCalls');
       const answer=await this.api('/catalog/daily-free').catch(()=>null);
       if(live()) this.freeCalls=answer && answer.left!=null && answer.limit ? answer : null; },
-async loadBilling(){ if(!this.canAdmin || !this.activeOrgId){ this.billing=null; return; }
+_clearOrgLimits(){
+      this.capCfg=null; this.capOrgId=null; this.budgets=[]; this.budgetsState='idle';
+      this.budDims=[]; this.budSeen=[]; this.budDim=''; this.budVal=''; this.budDaily=''; this.budErr=''; },
+async loadBilling(){ if(!this.canAdmin || !this.activeOrgId){ this.billing=null; this._clearOrgLimits(); return; }
       this.autoOpen=false; this.autoConsent=false; this.autoErr='';
       const live=this.ticket('billing'), org=this.activeOrgId;
+      const switched=this.capOrgId!==org;
+      if(switched){ this._clearOrgLimits(); this.budgetsState='loading'; }
       const billing=await this.api('/billing').catch(()=>null);
       if(!live()) return;
       this.billing=billing;
@@ -65,7 +70,7 @@ async loadBilling(){ if(!this.canAdmin || !this.activeOrgId){ this.billing=null;
       const capCfg=await this.api(`/orgs/${org}/settings`).catch(()=>null);
       if(!live()) return;
       // An answer that lands while someone types a limit must not clear it: Save would then store no limit.
-      const before=this.capOrgId===org ? this.capCfg : null;
+      const before=switched ? null : this.capCfg;
       const typedCap=before && this.capUsd!==this.usdField(before.daily_cap_micro||null);
       const typedMemberCap=before && this.memberCapUsd!==this.usdField(before.member_daily_spend_cap_micro);
       this.capCfg=capCfg; this.capOrgId=org;
@@ -73,45 +78,93 @@ async loadBilling(){ if(!this.canAdmin || !this.activeOrgId){ this.billing=null;
         if(!typedMemberCap) this.memberCapUsd=this.usdField(this.capCfg.member_daily_spend_cap_micro);
         const k=await this.api(`/orgs/${org}/tag-keys`).catch(()=>null);
         if(!live()) return;
-        this.budDims=[...new Set([...((k&&k.seen)||[]), ...(this.capCfg.budget_dims||[])])];
+        const seen=(k&&k.seen)||[];
+        const declared=this.capCfg.budget_dims||[];
+        this.budSeen=seen;
+        this.budDims=[...new Set([...declared, ...seen])];
         if(!this.budDims.length) this.budDims=['customer'];
-        this.budDim=this.budDim||this.budDims[0];
-        const budgets=await this.api(`/orgs/${org}/budgets`).catch(()=>[]);
-        if(live()) this.budgets=budgets; } },
+        if(!this.budDims.includes(this.budDim)) this.budDim=this.budDims[0];
+        let budgetsOk=true;
+        const budgets=await this.api(`/orgs/${org}/budgets`).catch(()=>{ budgetsOk=false; return null; });
+        if(!live()) return;
+        if(budgetsOk){ this.budgets=budgets; this.budgetsState='ok'; }
+        else { this.budgetsState='error'; } } },
 defaultFor(dim){ return (this.budgets||[]).find(b=>b.dim===dim && b.is_default) || null; },
 overridesFor(dim){ return (this.budgets||[]).filter(b=>b.dim===dim && !b.is_default); },
-fmtCap(b){ return b.daily_cap_micro==null ? 'no limit' : this.money(b.daily_cap_micro)+'/day'; },
+fmtCap(b){
+      const parts=[];
+      if(b.daily_cap_micro!=null) parts.push(this.money(b.daily_cap_micro)+'/day');
+      if(b.monthly_cap_micro!=null) parts.push(this.money(b.monthly_cap_micro)+'/mo');
+      if(b.calls_per_day!=null && b.calls_per_day>=0) parts.push(b.calls_per_day.toLocaleString('en-US')+(b.calls_per_day===1?' call/day':' calls/day'));
+      return parts.length ? parts.join(' · ') : 'no limit'; },
 // The server's own words when it has any. Every budget refusal is one a builder must be able to
     // act on — "above_platform_ceiling" carries the ceiling, "too_many_budget_dimensions" names the
     // dimensions in use — so the generic fallback is the last resort, never the first.
     _errMsg(e, fallback){ return (e&&e.detail&&e.detail.message) || (e&&typeof e.detail==='string'&&e.detail)
       || (e&&e.message) || fallback; },
 // Blank `val` addresses the DIMENSION'S DEFAULT — `PUT /budgets/{dim}`, the route with no value.
-    _budgetUrl(dim, val){ const base=`/orgs/${this.activeOrgId}/budgets/${encodeURIComponent(dim)}`;
+    _budgetUrl(dim, val, org=this.activeOrgId){ const base=`/orgs/${org}/budgets/${encodeURIComponent(dim)}`;
       return val ? `${base}/${encodeURIComponent(val)}` : base; },
-async _putBudget(dim, val, body){
-      return this.api(this._budgetUrl(dim, val),
+async _putBudget(dim, val, body, org=this.activeOrgId){
+      return this.api(this._budgetUrl(dim, val, org),
         {method:'PUT', headers:{'content-type':'application/json'}, body:JSON.stringify(body)});
     },
-async _reloadBudgets(){ this.budgets=await this.api(`/orgs/${this.activeOrgId}/budgets`).catch(()=>this.budgets); },
-async saveBudget(){ this.budBusy=true; this.budErr='';
+async _reloadBudgets(org=this.activeOrgId){
+      if(!org || this.activeOrgId!==org) return;
+      let ok=true;
+      const rows=await this.api(`/orgs/${org}/budgets`).catch(()=>{ ok=false; return null; });
+      if(this.activeOrgId!==org) return;
+      if(ok){ this.budgets=rows; this.budgetsState='ok'; }
+      else { this.budgetsState='error'; } },
+async saveBudget(dim){
+      const org=this.activeOrgId;
+      if(!this.canAdmin || !org || this.capOrgId!==org) return false;
+      const target=(dim ?? this.budDim ?? '').trim().toLowerCase();
+      const val=this.budVal.trim();
+      const daily=this.usdValue(this.budDaily);
+      if(!target || daily==null || Number.isNaN(daily)){
+        this.budErr='Enter a non-negative dollar amount.';
+        return false;
+      }
+      this.budBusy=true; this.budErr='';
       try{
-        const body={};
-        if(this.budDaily!=='') body.daily_cap_micro=Math.round(parseFloat(this.budDaily)*1e6);
-        await this._putBudget(this.budDim, this.budVal.trim(), body);
-        this.budVal=''; this.budDaily='';
-        await this.loadBilling();   // re-reads settings: a first limit DECLARES the dimension
-        await this._reloadBudgets();
-      }catch(e){ this.budErr=this._errMsg(e, 'could not save that limit'); }
+        await this._putBudget(target, val, {daily_cap_micro: daily}, org);
+        if(this.activeOrgId!==org) return false;
+        this.budDim=target; this.budVal=''; this.budDaily='';
+        await this.loadBilling();   // re-reads settings (a first limit declares the dimension) and budgets
+        return true;
+      }catch(e){ if(this.activeOrgId===org) this.budErr=this._errMsg(e, 'could not save that limit'); return false; }
       finally{ this.budBusy=false; } },
-async toggleBlock(b){ this.budErr='';
+async removeBudgetDim(dim){
+      const org=this.activeOrgId;
+      if(!this.canAdmin || !this.capCfg || this.capOrgId!==org || this.budgetsState!=='ok') return;
+      this.budBusy=true; this.budErr='';
+      try{
+        const next=(this.capCfg.budget_dims||[]).filter(d=>d!==dim);
+        const updated=await this.api(`/orgs/${org}/settings`,
+          {method:'PATCH', headers:{'content-type':'application/json'}, body:JSON.stringify({budget_dims:next})});
+        if(this.activeOrgId!==org) return;
+        this.capCfg=updated;
+        const declared=this.capCfg.budget_dims||[];
+        this.budDims=[...new Set([...declared, ...(this.budSeen||[])])];
+        if(!this.budDims.length) this.budDims=['customer'];
+        if(!this.budDims.includes(this.budDim)) this.budDim=this.budDims[0];
+      }catch(e){ if(this.activeOrgId===org) this.budErr=this._errMsg(e, 'could not remove that tag'); }
+      finally{ this.budBusy=false; } },
+async toggleBlock(b){
+      const org=this.activeOrgId;
+      if(!this.canAdmin || !org || this.capOrgId!==org) return;
+      this.budErr='';
       // A PARTIAL put: only `status` travels, so caps set earlier survive being blocked/unblocked.
-      try{ await this._putBudget(b.dim, b.val, {status: b.status==='blocked'?'active':'blocked'});
-        await this._reloadBudgets();
-      }catch(e){ this.budErr=this._errMsg(e, 'could not change that'); } },
-async removeBudget(b){ this.budErr='';
-      try{ await this.api(this._budgetUrl(b.dim, b.val), {method:'DELETE'}); await this._reloadBudgets();
-      }catch(e){ this.budErr=this._errMsg(e, 'could not remove that'); } },
+      try{ await this._putBudget(b.dim, b.val, {status: b.status==='blocked'?'active':'blocked'}, org);
+        await this._reloadBudgets(org);
+      }catch(e){ if(this.activeOrgId===org) this.budErr=this._errMsg(e, 'could not change that'); } },
+async removeBudget(b){
+      const org=this.activeOrgId;
+      if(!this.canAdmin || !org || this.capOrgId!==org) return;
+      this.budErr='';
+      try{ await this.api(this._budgetUrl(b.dim, b.val, org), {method:'DELETE'}); await this._reloadBudgets(org);
+      }catch(e){ if(this.activeOrgId===org) this.budErr=this._errMsg(e, 'could not remove that'); } },
 // The archive opt-out (archive.md, "Opting out"). `capCfg` is the whole settings document, so the
 // reply replaces it.
 async setArchive(on){ this.archiveBusy=true; this.archiveErr='';

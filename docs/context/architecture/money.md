@@ -2312,7 +2312,7 @@ Limits live in `domain.governance.budgets`.
 **Any tag can be reported; declared tags can be enforced.** Reporting groups by any key over a
 bounded window. Enforcement runs on every call and needs an indexed aggregate, so a key is budgetable
 only once the team **declares** it (`Org.budget_dims`, capped): each declared dimension is another
-row written per call. **Budgets stack**: every declared dimension is evaluated and the first breach
+row written per call. Removing a declared dimension is refused while explicit limits exist on it. **Budgets stack**: every declared dimension is evaluated and the first breach
 in declaration order refuses, naming the dimension. `domain.governance.budgets` owns validation and
 dimension selection; `application.call.reserve` owns the call-side caps; a newly observed tag returns
 `created` without committing, and the caller commits.
