@@ -249,8 +249,8 @@ again, on the channel its config names, and never falls back to the Python CLI.
   (under `--json`, `_treg.hint_text`) and uses built-in review and feedback lines otherwise.
   The frozen Python CLI sends no declaration and prints its own review and feedback lines.
 - **`treg --skill` (binary only)** prints the registry's current `/skill.md` and writes nothing, for an
-  agent with no copy or an old one: an installed copy changes only through the installer, `treg update`
-  or `skill bootstrap`. It sends the key and team, so the page has the sections that team sees, and under `--json` prints
+  agent with no copy or an old one: an installed copy changes only through the installer, `treg update`,
+  `skill bootstrap` or the background update. It sends the key and team, so the page has the sections that team sees, and under `--json` prints
   `{"skill": <text>}`. The binary itself prints the lines that name it, never the registry, whose text
   also reaches CLIs without the flag: bare `treg`, `--help`, every usage error, and a call treg refused
   as a 400, 404 or 422. Other refusals say what to do in their body, and a provider's error is not
