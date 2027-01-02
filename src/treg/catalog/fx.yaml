@@ -27,6 +27,7 @@
 # NOTE: this block must stay ABOVE `rates_to_usd:` -- catalog_fx_update.py rewrites the file
 # from the text before that key, so anything below it is discarded on the next FX refresh.
 credit_rates_usd:
+  expose: {usd: 0.10, basis: "Beginner monthly: $8 / 80 search credits = $0.10 per credit. One search is one credit, including a miss", source: "https://expose.team/pricing", checked: "2027-01-02"}
   queryingai: {usd: 0.00118, basis: "Pro covers all listed engines. $200 for 170,000 credits, rounded to $1.18 per 1,000 credits.", source: "https://querying.ai/en/pricing", checked: "2027-01-01"}
   bloomberry: {usd: 0.030, basis: "Starter monthly: $199 / 6,633 API credits = $0.030 per credit", source: "https://bloomberry.com/pricing.html", checked: "2026-12-29"}
   theswarm: {usd: 0.10, basis: "Premium 50 overage rate: $0.10 per API credit; the plan itself is $99 / 1,000 credits", source: "https://help.theswarm.com/en/articles/14121950-plans-billing-connector-limits-api-credits", checked: "2026-12-15"}
