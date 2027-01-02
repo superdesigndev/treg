@@ -1,0 +1,70 @@
+provider: incomechecker
+source:
+  docs: https://incomechecker.com/developers
+  curated: '2027-01-02'
+pricing_url: https://incomechecker.com/developers#pricing
+limits: "10 document attempts per minute per account. One file up to 3 MiB before encoding, at most 5 PDF pages."
+cache: forbidden
+proposed_capabilities:
+  ai-judge.document.check: "Check a pay stub or bank statement for inconsistencies that warrant human review"
+  people.bank_report.create: "Create an invitation or self-service link for a bank-connected income, proof of funds or prop firm report"
+  people.bank_report.status: "Check a bank report request for completion and retrieve its private report link"
+proposed_people_data:
+  people.bank_report.create: true
+  people.bank_report.status: true
+  ai-judge.document.check: true
+defaults:
+  provenance: {source: docs, source_url: 'https://incomechecker.com/developers#pricing', checked: '2027-01-02', confidence: documented}
+endpoints:
+  - id: incomechecker.ai-judge.document.check
+    added: '2027-01-02'
+    capability: ai-judge.document.check
+    scope: any_account
+    method: POST
+    path: /check
+    name: "Pay stub and bank statement checker"
+    summary: "Flag inconsistent dates, arithmetic, missing fields and PDF metadata in a pay stub or bank statement for human review. Results cannot establish fraud or verify income."
+    input:
+      body:
+        type: {type: string, required: true, enum: [pay-stub, bank-statement], example: pay-stub, note: "Expected document type"}
+        document: {type: string, required: true, example: sample, note: "Standard padded base64 of an authorized JPEG, PNG or PDF without a data URL prefix. The literal sample runs a billable synthetic pay stub."}
+    test_request:
+      body: {type: pay-stub, document: sample}
+    price: {value: '0.10', currency: USD, per: 1, unit: call}
+    docs_url: https://incomechecker.com/developers
+  - id: incomechecker.people.bank_report.create
+    added: '2027-01-02'
+    capability: people.bank_report.create
+    scope: own_account
+    method: POST
+    path: /verifications
+    name: "Create a bank report request"
+    summary: "Create a private income, proof of funds or prop firm P&L link for yourself or an applicant. Costs $5 at creation. No email is sent. The account holder must connect their bank."
+    note: "Requires a Bank + documents key. Confirm the recipient and charge first. Share applicant_url only with the intended account holder. Retry with identical inputs and request_id to avoid a second charge."
+    input:
+      body:
+        request_id: {type: string, required: true, example: 'b4591050-8a89-49cc-9e57-32a9489ebf11', note: "Generate a new UUID per request and retain it for status checks"}
+        name: {type: string, required: true, example: "Sample Applicant", note: "Name of the person connecting the bank"}
+        email: {type: string, required: true, example: 'clarence@incomechecker.com', note: "Account holder email, use your signed-in email for self checks"}
+        mode: {type: string, required: false, enum: [invite, self], example: invite, note: "Defaults to invite"}
+        report_type: {type: string, required: false, enum: [income, proof_of_funds, prop_firm], example: income, note: "Defaults to income"}
+    test_request:
+      body: {request_id: 'b4591050-8a89-49cc-9e57-32a9489ebf11', name: 'Sample Applicant', email: 'clarence@incomechecker.com', mode: invite, report_type: income}
+    price: {value: '5', currency: USD, per: 1, unit: call}
+    docs_url: https://incomechecker.com/developers
+  - id: incomechecker.people.bank_report.status
+    added: '2027-01-02'
+    capability: people.bank_report.status
+    scope: own_account
+    kind: utility
+    method: GET
+    path: /verifications
+    name: "Bank report status"
+    summary: "Check an existing bank request with a bank-enabled key. Returns a private applicant link while pending or a private report link when complete."
+    input:
+      queryParams:
+        request_id: {type: string, required: true, example: 'b4591050-8a89-49cc-9e57-32a9489ebf11', note: "The UUID used to create the request on this account"}
+    test_request:
+      queryParams: {request_id: 'b4591050-8a89-49cc-9e57-32a9489ebf11'}
+    price: {value: '0', currency: USD, unit: call}
+    docs_url: https://incomechecker.com/developers
