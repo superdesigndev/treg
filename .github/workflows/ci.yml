@@ -6,12 +6,11 @@ on:
   pull_request:
   merge_group:
 
-# A new push supersedes the running build of the same branch or PR: the outdated run is cancelled
-# instead of holding a runner and queueing the new one behind it (two overlapped runs were live
-# the day this landed).
+# A new push supersedes the running build of the same PR without cancelling main or merge queue
+# runs mid-flight.
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # Least-privilege: CI only reads the repo (checkout + tests + secret scan).
 permissions:
@@ -32,6 +31,7 @@ jobs:
         if: steps.docs.outputs.only != 'true'
         with:
           python-version: "3.13"
+          cache-suffix: project
       - uses: actions/setup-node@v4
         if: steps.docs.outputs.only != 'true'
         with:
@@ -238,6 +238,7 @@ jobs:
         if: runner.os == 'Linux'
         with:
           python-version: "3.13"
+          cache-suffix: project
       - uses: actions/setup-node@v4
         if: runner.os == 'Linux'
         with:
@@ -285,6 +286,7 @@ jobs:
       - uses: astral-sh/setup-uv@v7
         with:
           python-version: "3.13"
+          cache-suffix: project
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -337,6 +339,10 @@ jobs:
       - uses: astral-sh/setup-uv@v7
         with:
           python-version: "3.13"
+          # Keep the SDK job's tiny cache separate from the full-project ubuntu-latest cache so it
+          # does not shadow the built wheels (e.g. quickjs) needed by checks, frontend, and cli-go.
+          cache-suffix: sdks
+          cache-dependency-glob: packages/sdk-python/pyproject.toml
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
