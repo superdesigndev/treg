@@ -2587,6 +2587,33 @@ EVERYINFRA = OAuthProvider(
     probe_path="/api/v1/account",  # free; an invalid key gets a 401 here
 )
 
+SIGNALQUB = OAuthProvider(
+    service="signalqub",
+    display_name="SignalQub",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="your SignalQub API key",
+    token_header="x-api-key",
+    token_format="{secret}",
+    setup_url="https://signalqub.com/dashboard",
+    setup_action_label="Get your SignalQub API key",
+    setup_steps=(
+        "Sign in to SignalQub and open API Keys in the dashboard.",
+        "Copy your API key.",
+    ),
+    setup_note="Data calls use prepaid credits. Checking the key is free.",
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Social media",
+    summary="Read public YouTube, Instagram, Facebook and LinkedIn profiles, posts and videos.",
+    base_url="https://api.signalqub.com",
+    docs_url="https://signalqub.com/docs",
+    # Without a channel identifier, a valid key returns 400 and an invalid key returns 403.
+    probe_path="/v1/youtube/channel",
+    probe_reject_statuses=(401, 403),
+)
+
 SCRAPECREATORS = OAuthProvider(
     service="scrapecreators",
     display_name="ScrapeCreators",
@@ -5304,7 +5331,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         REPLICATE,
         REAPI, PIAPI, GOOGLE_AI, TINYFISH,
         TIKHUB, GETXAPI, BRIGHTDATA, SEMRUSH, JUSTONEAPI, EVERYINFRA,
-        SCRAPECREATORS, VIRLOAI, UNLIMITEDSCRAPERS,
+        SCRAPECREATORS, SIGNALQUB, VIRLOAI, UNLIMITEDSCRAPERS,
         # SEO API-key providers
         DATAFORSEO, SERANKING, MOZ, MAJESTIC, SERPSTAT, EXA, SEARCH1API, TAVILY, OCTEN, LINKUP, PARALLEL, YOU, VALYU, KEENABLE, OLOSTEP, FIRECRAWL, CRAWL4AI, SPIDERCLOUD, PERPLEXITY,
         SCRAPEGRAPHAI, SERPER, SEARCHAPI, BRAVESEARCH, TASTELABS, LITESCRAPE, CLORO, QUERYINGAI, LOCALFALCON,

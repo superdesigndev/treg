@@ -1,0 +1,259 @@
+provider: signalqub
+source:
+  docs: https://signalqub.com/docs
+  openapi: https://signalqub.com/openapi.json
+  curated: 2026-12-31
+pricing_url: https://signalqub.com/pricing
+defaults:
+  provenance: {source: docs, source_url: 'https://signalqub.com/pricing', checked: '2026-12-31', confidence: documented}
+  error: {when: {path: response.success, op: equals, value: false}}
+endpoints:
+  - id: signalqub.youtube.channel.profile
+    added: '2026-12-31'
+    capability: youtube.channel.profile
+    people_data: true
+    scope: any_account
+    method: GET
+    path: /v1/youtube/channel
+    name: "Get a YouTube channel"
+    summary: "Look up a YouTube channel by handle for its description, subscriber count and lifetime views"
+    input:
+      queryParams:
+        handle: {type: string, required: true, example: "NASA"}
+        cache_max_age: {type: string, required: false, example: "1d", note: "Maximum cache age (1d, 3d, 7d, 14d or 30d)"}
+    test_request:
+      queryParams: {handle: "NASA"}
+    price: {value: '1', currency: credit, per: 1, unit: call}
+    miss: {status: [404], means: "The requested YouTube account or content is unavailable"}
+    docs_url: https://signalqub.com/docs
+
+  - id: signalqub.youtube.channel.videos
+    added: '2026-12-31'
+    capability: youtube.channel.videos
+    people_data: false
+    scope: any_account
+    method: GET
+    path: /v1/youtube/channel/videos
+    name: "List YouTube videos"
+    summary: "Browse videos from a YouTube channel by recency or popularity"
+    input:
+      queryParams:
+        handle: {type: string, required: true, example: "NASA"}
+        sort: {type: string, required: false, example: "latest"}
+        continuationToken: {type: string, required: false, example: "next_page_token", note: "Use the continuationToken from the previous page"}
+        is_paid_promotions: {type: boolean, required: false, example: true, note: "Only return videos marked as paid promotions"}
+        includeExtras: {type: boolean, required: false, example: false, note: "Include extra video metadata"}
+    test_request:
+      queryParams: {handle: "NASA"}
+    price: {value: '1', currency: credit, per: 1, unit: call}
+    miss: {status: [404], means: "The requested YouTube account or content is unavailable"}
+    docs_url: https://signalqub.com/docs
+
+  - id: signalqub.youtube.channel.shorts
+    added: '2026-12-31'
+    capability: youtube.channel.shorts
+    people_data: false
+    scope: any_account
+    method: GET
+    path: /v1/youtube/channel/shorts
+    name: "List YouTube Shorts"
+    summary: "Browse short videos from a YouTube channel by recency or popularity"
+    input:
+      queryParams:
+        handle: {type: string, required: true, example: "nasa"}
+        sort: {type: string, required: false, example: "newest"}
+        continuationToken: {type: string, required: false, example: "next_page_token", note: "Use the continuationToken from the previous page"}
+    test_request:
+      queryParams: {handle: "nasa"}
+    price: {value: '1', currency: credit, per: 1, unit: call}
+    miss: {status: [404], means: "The requested YouTube account or content is unavailable"}
+    docs_url: https://signalqub.com/docs
+
+  - id: signalqub.youtube.channel.posts
+    added: '2026-12-31'
+    capability: youtube.channel.posts
+    people_data: false
+    scope: any_account
+    method: GET
+    path: /v1/youtube/channel/community-posts
+    name: "List YouTube community posts"
+    summary: "Read public community updates from a YouTube channel"
+    input:
+      queryParams:
+        handle: {type: string, required: true, example: "nasa"}
+        continuationToken: {type: string, required: false, example: "next_page_token", note: "Use the continuationToken from the previous page"}
+    test_request:
+      queryParams: {handle: "nasa"}
+    price: {value: '1', currency: credit, per: 1, unit: call}
+    miss: {status: [404], means: "The requested YouTube account or content is unavailable"}
+    docs_url: https://signalqub.com/docs
+
+  - id: signalqub.instagram.user.profile
+    added: '2026-12-31'
+    capability: instagram.user.profile
+    people_data: true
+    scope: any_account
+    method: GET
+    path: /v1/instagram/profile
+    name: "Get an Instagram profile"
+    summary: "Look up a public Instagram account by username for its bio and audience statistics"
+    input:
+      queryParams:
+        username: {type: string, required: true, example: "nasa"}
+        cache_max_age: {type: string, required: false, example: "1d", note: "Maximum cache age (1d, 3d, 7d, 14d or 30d)"}
+    test_request:
+      queryParams: {username: "nasa"}
+    price: {value: '1', currency: credit, per: 1, unit: call}
+    miss: {status: [404], means: "The requested Instagram account or content is unavailable"}
+    docs_url: https://signalqub.com/docs
+
+  - id: signalqub.instagram.user.basic-profile
+    added: '2026-12-31'
+    capability: instagram.user.profile
+    people_data: true
+    scope: any_account
+    method: GET
+    path: /v1/instagram/basic-profile
+    name: "Get an Instagram profile by ID"
+    summary: "Look up basic public Instagram profile details using a numeric user ID"
+    input:
+      queryParams:
+        userId: {type: string, required: true, example: "25025320"}
+        cache_max_age: {type: string, required: false, example: "1d", note: "Maximum cache age (1d, 3d, 7d, 14d or 30d)"}
+    test_request:
+      queryParams: {userId: "25025320"}
+    price: {value: '1', currency: credit, per: 1, unit: call}
+    miss: {status: [404], means: "The requested Instagram account or content is unavailable"}
+    docs_url: https://signalqub.com/docs
+
+  - id: signalqub.instagram.user.posts
+    added: '2026-12-31'
+    capability: instagram.user.posts
+    people_data: false
+    scope: any_account
+    method: GET
+    path: /v1/instagram/user/posts
+    name: "List Instagram posts"
+    summary: "Read recent posts and engagement counts for a public Instagram account"
+    input:
+      queryParams:
+        handle: {type: string, required: true, example: "nasa"}
+        cursor: {type: string, required: false, example: "next_page_token", note: "Use the cursor returned by the previous page"}
+        trim: {type: boolean, required: false, example: true, note: "Omit heavy metadata"}
+    test_request:
+      queryParams: {handle: "nasa"}
+    price: {value: '1', currency: credit, per: 1, unit: call}
+    miss: {status: [404], means: "The requested Instagram account or content is unavailable"}
+    docs_url: https://signalqub.com/docs
+
+  - id: signalqub.facebook.user.profile
+    added: '2026-12-31'
+    capability: facebook.user.profile
+    people_data: true
+    scope: any_account
+    method: GET
+    path: /v1/facebook/profile
+    name: "Get a Facebook profile"
+    summary: "Look up public Facebook profile or page details by handle"
+    input:
+      queryParams:
+        handle: {type: string, required: true, example: "nasa"}
+    test_request:
+      queryParams: {handle: "nasa"}
+    price: {value: '1', currency: credit, per: 1, unit: call}
+    miss: {status: [404], means: "The requested Facebook account or content is unavailable"}
+    docs_url: https://signalqub.com/docs
+
+  - id: signalqub.facebook.user.posts
+    added: '2026-12-31'
+    capability: facebook.user.posts
+    people_data: false
+    scope: any_account
+    method: GET
+    path: /v1/facebook/profile/posts
+    name: "List Facebook posts"
+    summary: "Read public posts from a Facebook profile or page by handle"
+    input:
+      queryParams:
+        handle: {type: string, required: true, example: "nasa"}
+        cursor: {type: string, required: false, example: "next_page_token", note: "Use the cursor returned by the previous page"}
+    test_request:
+      queryParams: {handle: "nasa"}
+    price: {value: '1', currency: credit, per: 1, unit: call}
+    miss: {status: [404], means: "The requested Facebook account or content is unavailable"}
+    docs_url: https://signalqub.com/docs
+
+  - id: signalqub.facebook.page.reels
+    added: '2026-12-31'
+    capability: facebook.page.reels
+    people_data: false
+    scope: any_account
+    method: GET
+    path: /v1/facebook/profile/reels
+    name: "List Facebook Reels"
+    summary: "Browse public Reels from a Facebook page by handle"
+    input:
+      queryParams:
+        handle: {type: string, required: true, example: "natgeo"}
+        cursor: {type: string, required: false, example: "next_page_token", note: "Use the cursor returned by the previous page"}
+        next_page_id: {type: string, required: false, example: "next_page_id", note: "Secondary pagination token from the previous page"}
+    test_request:
+      queryParams: {handle: "natgeo"}
+    price: {value: '1', currency: credit, per: 1, unit: call}
+    miss: {status: [404], means: "The requested Facebook account or content is unavailable"}
+    docs_url: https://signalqub.com/docs
+
+  - id: signalqub.linkedin.company.profile
+    added: '2026-12-31'
+    capability: linkedin.company.profile
+    people_data: false
+    scope: any_account
+    method: GET
+    path: /v1/linkedin/company
+    name: "Get a LinkedIn company profile"
+    summary: "Read a company overview and specialties by LinkedIn company handle"
+    input:
+      queryParams:
+        handle: {type: string, required: true, example: "microsoft"}
+    test_request:
+      queryParams: {handle: "microsoft"}
+    price: {value: '1', currency: credit, per: 1, unit: call}
+    miss: {status: [404], means: "The requested LinkedIn account or content is unavailable"}
+    docs_url: https://signalqub.com/docs
+
+  - id: signalqub.linkedin.company.posts
+    added: '2026-12-31'
+    capability: linkedin.company.posts
+    people_data: false
+    scope: any_account
+    method: GET
+    path: /v1/linkedin/company/posts
+    name: "List LinkedIn company posts"
+    summary: "Read recent public updates from a LinkedIn company page"
+    input:
+      queryParams:
+        handle: {type: string, required: true, example: "microsoft"}
+        page: {type: integer, required: false, example: 1, note: "Page number from 1 to 7"}
+    test_request:
+      queryParams: {handle: "microsoft"}
+    price: {value: '1', currency: credit, per: 1, unit: call}
+    miss: {status: [404], means: "The requested LinkedIn account or content is unavailable"}
+    docs_url: https://signalqub.com/docs
+
+  - id: signalqub.linkedin.user.profile
+    added: '2026-12-31'
+    capability: linkedin.user.profile
+    people_data: true
+    scope: any_account
+    method: GET
+    path: /v1/linkedin/profile
+    name: "Get a LinkedIn member profile"
+    summary: "Look up public work history and education by LinkedIn profile handle"
+    input:
+      queryParams:
+        handle: {type: string, required: true, example: "satyanadella"}
+    test_request:
+      queryParams: {handle: "satyanadella"}
+    price: {value: '1', currency: credit, per: 1, unit: call}
+    miss: {status: [404], means: "The requested LinkedIn account or content is unavailable"}
+    docs_url: https://signalqub.com/docs
