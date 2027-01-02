@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+from collections.abc import Collection
+
 from .store import Catalog
 
 PREFIX = "catalog:"
 ALL = PREFIX + "all"
+EXCEPT_PREFIX = "catalog:except:"
 
 
 class UnknownGrant(ValueError):
@@ -22,6 +25,10 @@ def canonical(cat: Catalog, entry: str) -> str:
         if target in cat.by_id:
             raise UnknownGrant(f"use the endpoint ID {target!r} without the {PREFIX!r} prefix")
         raise UnknownGrant(f"unknown catalog provider {slug!r}")
+    return _live_endpoint(cat, entry)
+
+
+def _live_endpoint(cat: Catalog, entry: str) -> str:
     ep = cat.by_id.get(cat.id_of(entry))
     if ep is None:
         if entry in _index(cat).providers:
@@ -31,6 +38,20 @@ def canonical(cat: Catalog, entry: str) -> str:
         successor = ep.get("superseded_by")
         raise UnknownGrant(f"{ep['id']!r} is {status}" + (f". Use {successor!r} instead" if successor else ""))
     return ep["id"]
+
+
+def is_reader(cat: Catalog, endpoint_id: str) -> bool:
+    """Whether `endpoint_id` is a poll or result reader referenced by an async starter."""
+    return cat.id_of(endpoint_id) in _index(cat).readers
+
+
+def excluded(cat: Catalog, ep: dict, access: Collection[str]) -> bool:
+    """Match only the tool's own IDs and providers, never starters or parent routes."""
+    current = cat.id_of(ep["id"])
+    if EXCEPT_PREFIX + current in access or EXCEPT_PREFIX + ep["provider"] in access:
+        return True
+    former = _index(cat).former_exclusions.get(current)
+    return former is not None and not former.isdisjoint(access)
 
 
 def names_of(cat: Catalog, endpoint_id: str) -> frozenset[str]:
@@ -65,6 +86,17 @@ class _Index:
                     starters.setdefault(cat.id_of(reader), set()).add(ep["id"])
             for child in ep.get("routed_children") or ():
                 routes.setdefault(cat.id_of(child), set()).add(ep["id"])
+        self.readers = set(starters)
+        self.former_exclusions: dict[str, set[str]] = {}
+        successors = {ep["id"]: cat.id_of(ep["superseded_by"]) for ep in cat.by_id.values()
+                      if ep.get("superseded_by")}
+        for old, current in (cat.id_aliases | successors).items():
+            provider = cat.by_id[old]["provider"] if old in successors else old.partition(".")[0]
+            seen = {old}
+            while current and current not in seen:
+                seen.add(current)
+                self.former_exclusions.setdefault(current, set()).update((EXCEPT_PREFIX + old, EXCEPT_PREFIX + provider))
+                current = successors.get(current)
         self.named = {key: frozenset(cat.recorded_as({key} | starters.get(key, set())))
                       for key in starters.keys() | set(cat.id_aliases.values())}
         self.job_routes = {reader: frozenset(cat.recorded_as(r for s in ids for r in routes.get(s, ())))
