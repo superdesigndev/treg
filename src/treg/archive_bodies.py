@@ -87,6 +87,7 @@ class StorageReport:
                                      "observe"))
         self.failure_phase = None
         self.dropped = False
+        self.raw_bytes = self.stored_bytes = None   # set by an upload this recording made
 
     @contextmanager
     def measure(self, phase):
@@ -125,6 +126,7 @@ class StorageReport:
                 "upload_attempts": self.props["archive_body_upload_attempts"],
                 "upload_retry_reason": self.props["archive_body_upload_retry_reason"],
                 "upload_retry_recovered": self.props["archive_body_upload_retry_recovered"],
+                "raw_bytes": self.raw_bytes, "stored_bytes": self.stored_bytes,
                 "dropped": storage is None, "drop_reason": reason or "none"}
         data.update({phase + "_ms": round(ms, 3) if ms is not None else None
                      for phase, ms in self.timings.items()})
@@ -230,6 +232,8 @@ async def prepare(body: bytes, content_hash: str, *, mode: str, observation: Sto
                             info = await _store.put(body, content_hash=content_hash)
                             if info != ObjectInfo(content_hash, len(body)):
                                 raise ObjectStoreError("hash_mismatch")
+                        observation.raw_bytes = info.size
+                        observation.stored_bytes = info.stored_size
                         reason = None
                     except Exception as exc:  # noqa: BLE001 - every upload failure is classified into the report
                         reason, error_type = failure_reason(exc), exception_name(exc)

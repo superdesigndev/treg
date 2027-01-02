@@ -1150,6 +1150,10 @@ class Settings(BaseSettings):
     # fresh hits from the store).
     archive_mode: str = "off"
     archive_body_write: Literal["db", "both", "r2"] = "db"
+    # Upload answers to object storage as gzip when that is smaller. Reading both forms needs no
+    # setting. Turn it on only once every process, workers and scheduled jobs included, runs a build
+    # that reads them (docs/context/architecture/archive.md, "Compressed objects").
+    archive_body_compress: bool = False
     archive_change_observation_enabled: bool = True
     archive_change_observation_percent: float = Field(default=10.0, ge=0, le=100)
     archive_body_event_sample_percent: float = Field(default=1.0, ge=0, le=100)

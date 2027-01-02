@@ -1695,3 +1695,163 @@ async def test_observation_uses_background_fallback_and_lookup_switch(clients, r
     assert await archive_bodies.read(pointer, 'observation') is None
     assert calls == (['r2', 'background'] if read_mode == 'r2-first' else ['background'])
     assert archive_bodies._r2_first('observation') == (read_mode == 'r2-first')
+
+
+# Compressed objects (archive.md, "Compressed objects"): one name, two stored forms.
+BIG = b'{"rows":[' + b','.join(b'{"n":%d,"t":"row"}' % i for i in range(3000)) + b']}'
+
+
+class SharedBucket:
+    """An SDK stand-in with many objects, shared by stores that write differently."""
+    def __init__(self):
+        self.objects, self.attributes = {}, {}
+
+    async def put_async(self, path, body, *, attributes, use_multipart):
+        self.objects[path], self.attributes[path] = body, attributes
+
+    async def get_async(self, path):
+        from tests.fake_object_store import MemoryObstoreSDK
+        if path not in self.objects:
+            raise FileNotFoundError(path)
+        return MemoryObstoreSDK.Result(self.objects[path])
+
+    async def head_async(self, path):
+        if path not in self.objects:
+            raise FileNotFoundError(path)
+        return {'size': len(self.objects[path])}
+
+    async def delete_async(self, path):
+        del self.objects[path]
+
+
+def _stores(limit=2_000_000):
+    from treg.infra.object_store import R2ObjectStore
+    bucket = SharedBucket()
+    return bucket, R2ObjectStore(bucket, limit), R2ObjectStore(bucket, limit, compress=True)
+
+
+@pytest.mark.parametrize('body', [BIG, b'{"rows":[]}' + b' ' * 300], ids=['off the loop', 'inline'])
+async def test_plain_and_compressed_copies_share_one_name_and_read_alike(body):
+    from treg.infra.object_store import ObjectInfo
+    bucket, plain, compressing = _stores()
+    digest = hashlib.sha256(body).hexdigest()
+    assert await compressing.put(body, content_hash=digest) == ObjectInfo(digest, len(body))
+    assert list(bucket.objects) == [digest] and len(bucket.objects[digest]) < len(body)
+    # Not Content-Encoding: a client that honours it would hand readers other bytes than stored.
+    assert bucket.attributes[digest] == {'Content-Type': 'application/gzip'}
+    assert await plain.get(digest) == await compressing.get(digest) == body
+    assert (await plain.put(body)).stored_size == len(body)      # the setting turned off again
+    assert bucket.objects == {digest: body}
+    assert await plain.get(digest) == await compressing.get(digest) == body
+    await plain.put(body)
+    await compressing.put(body)
+    await plain.delete(digest)
+    assert not bucket.objects and await compressing.get(digest) is None
+
+
+async def test_an_answer_that_is_gzip_data_is_never_unpacked():
+    import gzip
+    bucket, plain, compressing = _stores()
+    # Real gzip, one that shrinks again, and bytes that only start like gzip.
+    for body in (gzip.compress(BIG), gzip.compress(b'a' * 1_500_000, 1), b'\x1f\x8b\x08' + b'z' * 40_000):
+        digest = hashlib.sha256(body).hexdigest()
+        for writer in (plain, compressing):
+            await writer.put(body)
+            assert await plain.get(digest) == body
+
+
+async def test_answers_that_do_not_shrink_stay_plain():
+    import random
+    bucket, _, compressing = _stores()
+    for body in (b'', b'{"ok":true}', random.Random(1).randbytes(300), random.Random(1).randbytes(50_000)):
+        assert (await compressing.put(body)).stored_size == len(body)
+        digest = hashlib.sha256(body).hexdigest()
+        assert bucket.objects[digest] == body
+        assert bucket.attributes[digest] == {'Content-Type': 'application/octet-stream'}
+        assert await compressing.get(digest) == body
+
+
+async def test_unpacking_is_bounded_and_damage_is_never_an_answer():
+    import gzip
+    import tracemalloc
+    from treg.infra.object_store import ObjectStoreError
+    bucket, plain, _ = _stores(limit=100_000)
+    huge = b'\0' * 50_000_000
+    digest = hashlib.sha256(huge).hexdigest()
+    bucket.objects[digest] = gzip.compress(huge)
+    del huge
+    tracemalloc.start()
+    try:
+        with pytest.raises(ObjectStoreError, match='too_large'):
+            await plain.get(digest)
+        assert tracemalloc.get_traced_memory()[1] < 1_000_000
+    finally:
+        tracemalloc.stop()
+    packed = gzip.compress(BIG)
+    digest = hashlib.sha256(BIG).hexdigest()
+    for damaged in (packed[:-20], packed[:200] + b'\0' + packed[201:], gzip.compress(BIG + b' '), b'\x1f\x8b\x08'):
+        bucket.objects[digest] = damaged
+        with pytest.raises(ObjectStoreError, match='hash_mismatch'):
+            await plain.get(digest)
+
+
+async def test_named_objects_are_never_compressed():
+    bucket, _, compressing = _stores()
+    name = 'find-vectors/model/' + '0' * 64
+    await compressing.put_named(name, BIG)
+    assert bucket.objects[name] == BIG and await compressing.get_named(name) == BIG
+
+
+async def test_only_the_setting_turns_compression_on(monkeypatch):
+    import obstore.store
+    from treg.config import Settings
+    from treg.infra.object_store import open_r2
+    bucket = SharedBucket()
+    monkeypatch.setattr(obstore.store, 'S3Store', lambda *a, **kw: bucket)
+    digest = hashlib.sha256(BIG).hexdigest()
+    async with open_r2(Settings(_env_file=None)) as store:
+        await store.put(BIG)
+        assert bucket.objects[digest] == BIG
+    async with open_r2(Settings(_env_file=None, archive_body_compress=True)) as store:
+        await store.put(BIG)
+        assert len(bucket.objects[digest]) < len(BIG)
+
+
+async def test_every_reader_gives_the_same_answer_from_a_compressed_object(clients, r2, monkeypatch):
+    """A served repeat (body and headers), /result, the terminal, admin and comparison reads, over
+    a bucket that holds the plain form, then the same answer recorded again as the compressed one."""
+    from treg import analytics
+    events = []
+    monkeypatch.setattr(analytics, 'capture', lambda who, name, props, **kw: events.append((name, props)))
+    monkeypatch.setattr(get_settings(), 'archive_body_event_sample_percent', 100.0)
+    monkeypatch.setattr(get_settings(), 'archive_body_write', 'r2')
+    for path in ('lookup', 'result', 'terminal'):
+        monkeypatch.setattr(get_settings(), 'archive_body_read_' + path, 'r2-first')
+    body = RAW + b' ' * 5000
+    monkeypatch.setattr(service, 'relay', _fake_relay(200, body))
+    digest = hashlib.sha256(body).hexdigest()
+    seen = {}
+    bucket, plain, compressing = _stores()
+    for form, writer in (('plain', plain), ('compressed', compressing)):
+        bootstrap.configure_archive_object_store(writer)
+        await clients.get(URL, headers={'Cache-Control': 'no-cache'})
+        await archive.drain()
+        assert (bucket.objects[digest] == body) is (form == 'plain')
+        hit = await clients.get(URL)
+        await archive.drain()
+        await audit.drain()
+        assert hit.headers['x-treg-cache'].startswith('hit')
+        call = (await clients.get('/calls')).json()[0]
+        result = (await clients.get(f"/calls/{call['id']}/result")).json()['response']['body_text']
+        volatile = {'x-treg-call-id', 'x-treg-cache-age', 'x-request-id', 'date', 'server-timing', 'x-treg-review',
+                    'x-treg-fetched-at', 'x-treg-age'}
+        seen[form] = (hit.content, result,
+                      {k: v for k, v in hit.headers.items() if k not in volatile})
+    assert seen['plain'] == seen['compressed'] and seen['plain'][0] == body
+    row = (await snapshots())[-1]
+    for path in ('lookup', 'result', 'terminal', 'admin', 'arena', 'observation', 'initialization'):
+        assert await archive_bodies.read(archive_bodies.BodyPointer(digest, 'r2', None, None, row.id), path) == body
+    assert row.size_bytes == len(body)
+    stored = [p for name, p in events if name == 'archive_body_stored' and p['upload_status'] == 'uploaded']
+    assert [(p['raw_bytes'], p['stored_bytes']) for p in stored] == [
+        (len(body), len(body)), (len(body), len(bucket.objects[digest]))]

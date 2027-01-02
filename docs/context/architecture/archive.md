@@ -702,7 +702,7 @@ answers by size and time could show a team another team's answer, or undo an era
 `archive_bodies` owns body preparation, object reads, the upload queue and storage observations;
 `archive.py` owns keys, snapshots, transactions, learning and pruning.
 `infra.object_store.ObjectStore` exposes put, get, head and delete. An archive body's name is the raw
-body's SHA-256 with no prefix; PUT sends a SHA256 checksum and GET verifies size and the full hash
+body's SHA-256 with no prefix, whichever form is stored ("Compressed objects" below); PUT sends a SHA256 checksum and GET verifies size and the full hash
 before returning bytes. The bucket also holds named objects, such as hosted media and call objects
 (below), whose name is not the hash of their bytes, so a read cannot verify them by name.
 `ArchiveSnapshot.body_storage` is `db`, `both` or `r2`; NULL is the legacy DB path and does not
@@ -712,6 +712,7 @@ promise bytes were retained. R2-only snapshots have no `body_of`.
 |---|---|---|
 | `ARCHIVE_BODY_WRITE` | `db`, `both`, `r2` | `db` |
 | `ARCHIVE_BODY_READ_LOOKUP` / `_RESULT` / `_TERMINAL` | `db`, `r2-first` | `db` |
+| `ARCHIVE_BODY_COMPRESS` | `true`, `false` | `false` |
 
 Server startup refuses `r2` writes unless all three reads are `r2-first`, and refuses any R2 switch
 without the four `ARCHIVE_OBJECT_STORE_*` settings, before opening DB connections.
@@ -751,6 +752,39 @@ from its configured source, each in one attempt) is sent at `TREG_ARCHIVE_BODY_E
 (default 1); a timeout, failure, drop, retry or fallback is always sent. A record timeout is
 expected shedding and logs a warning, not an error: its `archive_body_stored` event is the record.
 Per-process counters reset on restart and are not fleet totals.
+
+### Compressed objects
+
+With `TREG_ARCHIVE_BODY_COMPRESS` on, an answer is uploaded as one gzip when that is smaller;
+answers under 256 bytes and those that do not shrink stay plain. Only hash-named objects are
+compressed, never named ones (card vectors, `treg host` files, answer copies, call objects).
+
+- **One name for both forms**: the SHA-256 of the answer itself. So equal answers still share one
+  object, either form may overwrite the other, and erasure and row retention delete by the same name.
+- **The name decides the form, not a mark.** `get` hashes what it read: equal to the name, it is the
+  answer, returned as stored, even when the answer is itself gzip data. Only otherwise, and only when
+  it starts like gzip, is it unpacked, once, and the result must hash to the name. Anything else is
+  `hash_mismatch`. The `application/gzip` content type is for people; no reader may rely on it. Never
+  set `Content-Encoding`: HTTP clients undo it on their own.
+- **Bounded**: unpacking stops one byte past `archive_max_body_bytes` (`too_large`). Bodies over
+  16 KiB are packed on one thread of their own, so uploads use at most one core and never fill the
+  pool that opens credentials.
+- `size_bytes` stays the answer's size. `head` gives the stored size. `archive_body_stored` carries
+  `raw_bytes` and `stored_bytes` for each upload.
+
+**Order of the switch.** A build that cannot read the compressed form sees `hash_mismatch`: never
+wrong bytes, but an R2-only answer is then unavailable to it.
+
+1. Deploy a build that reads both forms to every process that opens the bucket: web, workers, every
+   scheduled job, and any other service on the same bucket. Leave the setting off. Suspended jobs
+   count: update them before they are resumed.
+2. Move or stop every reader outside this repository that fetches hash-named objects itself. It must
+   apply the same rule: hash first, then a bounded unpack, then hash again.
+3. Turn the setting on, and compare `raw_bytes` with `stored_bytes`; `hash_mismatch` reads must stay
+   at their usual level.
+
+To go back, turn the setting off: new uploads are plain and stored gzips stay readable. **After step
+3, never roll back to a build from before step 1.** Objects already stored are not rewritten.
 
 ## Call objects
 
