@@ -1,0 +1,51 @@
+{
+  "success": true,
+  "task": {
+    "id": "8f2c1e40-0000-0000-0000-000000000000",
+    "taskType": "GOOGLE_PLACES",
+    "status": "COMPLETED"
+  },
+  "credits": {
+    "creditsToCharge": 1,
+    "creditsCharged": 1
+  },
+  "response": {
+    "city": "Seattle, Washington, United States",
+    "pages": 1,
+    "places": [
+      {
+        "url": "http://broadcastcoffee.com/",
+        "name": "Broadcast Coffee",
+        "page": 1,
+        "price": "$1–10",
+        "reviews": [
+          {
+            "count": 678,
+            "rating": 4.6,
+            "providerName": "Google"
+          }
+        ],
+        "snippet": "The coffee is delicious and the baristas are so quick!",
+        "category": "Coffee shop",
+        "position": 1
+      },
+      {
+        "url": "http://howdyyallcoffee.com/",
+        "name": "Howdy Y'all Coffee",
+        "page": 1,
+        "price": "$1–10",
+        "reviews": [
+          {
+            "count": 139,
+            "rating": 4.9,
+            "providerName": "Google"
+          }
+        ],
+        "snippet": "Good coffee, welcoming atmosphere and very friendly Baristas!!",
+        "category": "Coffee shop",
+        "position": 2
+      },
+      "… 18 more item(s) truncated"
+    ]
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "platform": "shopee",
+  "action": "search",
+  "count": 20,
+  "pagination": {
+    "page": 1,
+    "has_more": false,
+    "stop_reason": "depth_limit"
+  },
+  "results": [
+    {
+      "shop_id": 123456,
+      "item_id": 123456,
+      "name": "Example name",
+      "url": "https://example.com/item/123456",
+      "price": 100000,
+      "currency": "IDR",
+      "location": "Example location",
+      "platform": "shopee"
+    }
+  ]
+}

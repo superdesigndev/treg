@@ -168,3 +168,99 @@ test('the credits section shows only when the team has one', async () => {
   expect(await billingTab({}, true, [credit])).toContain('Credits from treg')
   expect(await billingTab({})).not.toContain('Credits from treg')
 })
+
+test('switching teams resets the selected tag key and puts declared dimensions first', async () => {
+  const state: any = {
+    ...billing,
+    canAdmin: true, activeOrgId: 1, capOrgId: 1, budgetsState: 'ok',
+    capCfg: { daily_cap_micro: 0, member_daily_spend_cap_micro: null, budget_dims: ['customer', 'feature'] },
+    budDims: ['customer', 'feature'], budSeen: ['feature'], budDim: 'feature',
+    budVal: 'x', budDaily: '5', budErr: 'old', budgets: [{ dim: 'feature', val: '*' }],
+    bhistOrgId: 1, topupAmount: 10, autoAmount: 10, autoThreshold: 5, autoPerHour: 5, autoMonthlyCap: '',
+    capUsd: '', memberCapUsd: '',
+    ticket: () => () => true,
+    loadBillingHistory: vi.fn(),
+    api: vi.fn(async (url: string) => {
+      if (url === '/billing') return null
+      if (url === '/orgs/2/settings') return { daily_cap_micro: 0, member_daily_spend_cap_micro: null, budget_dims: ['customer'] }
+      if (url === '/orgs/2/tag-keys') return { seen: ['run'], budgetable: ['customer'], primary: 'customer' }
+      if (url === '/orgs/2/budgets') return []
+      return null
+    }),
+  }
+  state.activeOrgId = 2
+  await state.loadBilling()
+  expect(state.budDims).toEqual(['customer', 'run'])
+  expect(state.budSeen).toEqual(['run'])
+  expect(state.budDim).toBe('customer')
+  expect(state.budgetsState).toBe('ok')
+  expect(state.budVal).toBe('')
+  expect(state.budDaily).toBe('')
+  expect(state.budErr).toBe('')
+
+  // Switching to a team where the user is not an admin clears previous limits immediately.
+  state.canAdmin = false
+  await state.loadBilling()
+  expect(state.capCfg).toBeNull()
+  expect(state.capOrgId).toBeNull()
+  expect(state.budgets).toEqual([])
+  expect(state.budDims).toEqual([])
+})
+
+test('saveBudget takes a custom tag key, rejects blank or negative amounts, and removeBudgetDim requires loaded budgets', async () => {
+  const calls: { url: string, init?: any }[] = []
+  let declared = ['customer']
+  const state: any = {
+    ...billing,
+    canAdmin: true, activeOrgId: 7, capOrgId: 7, budgetsState: 'ok',
+    capCfg: { daily_cap_micro: 0, member_daily_spend_cap_micro: null, budget_dims: declared },
+    budDims: ['customer'], budSeen: [], budDim: 'customer', budVal: 'ws_9', budDaily: '', budBusy: false, budErr: '',
+    budgets: [], bhistOrgId: 7, capUsd: '', memberCapUsd: '',
+    ticket: () => () => true,
+    loadBillingHistory: vi.fn(),
+    api: vi.fn(async (url: string, init?: any) => {
+      calls.push({ url, init })
+      if (url === '/orgs/7/budgets/workspace' && init?.method === 'PUT') {
+        declared = ['customer', 'workspace']
+        return { dim: 'workspace', val: '*', is_default: true, daily_cap_micro: 10_000_000 }
+      }
+      if (url === '/orgs/7/settings' && init?.method === 'PATCH') {
+        declared = JSON.parse(init.body).budget_dims
+        return { daily_cap_micro: 0, member_daily_spend_cap_micro: null, budget_dims: declared }
+      }
+      if (url === '/orgs/7/settings') return { daily_cap_micro: 0, member_daily_spend_cap_micro: null, budget_dims: declared }
+      if (url === '/orgs/7/tag-keys') return { seen: [], budgetable: declared, primary: 'customer' }
+      if (url === '/orgs/7/budgets') return []
+      return null
+    }),
+  }
+  expect(await state.saveBudget('workspace')).toBe(false)
+  state.budDaily = '-5'
+  expect(await state.saveBudget('workspace')).toBe(false)
+  expect(calls).toEqual([])
+
+  state.budVal = ''
+  state.budDaily = '10'
+  expect(await state.saveBudget('Workspace')).toBe(true)
+  expect(calls[0]).toMatchObject({ url: '/orgs/7/budgets/workspace', init: { method: 'PUT' } })
+  expect(state.budDim).toBe('workspace')
+  expect(state.budDims).toEqual(['customer', 'workspace'])
+
+  state.budgetsState = 'error'
+  await state.removeBudgetDim('workspace')
+  expect(state.capCfg.budget_dims).toEqual(['customer', 'workspace'])
+
+  state.budgetsState = 'ok'
+  await state.removeBudgetDim('workspace')
+  expect(state.capCfg.budget_dims).toEqual(['customer'])
+  expect(state.budDim).toBe('customer')
+
+  expect(billing.fmtCap.call({ money: billing.money }, { daily_cap_micro: null, monthly_cap_micro: 50_000_000, calls_per_day: 20 }))
+    .toBe('$50.00/mo · 20 calls/day')
+  expect(billing.fmtCap.call({ money: billing.money }, { daily_cap_micro: 5_000_000, monthly_cap_micro: null, calls_per_day: -1 }))
+    .toBe('$5.00/day')
+  expect(billing.fmtCap.call({ money: billing.money }, { daily_cap_micro: null, monthly_cap_micro: null, calls_per_day: -1 }))
+    .toBe('no limit')
+  expect(billing.fmtCap.call({ money: billing.money }, { daily_cap_micro: null, monthly_cap_micro: null, calls_per_day: 0 }))
+    .toBe('0 calls/day')
+})

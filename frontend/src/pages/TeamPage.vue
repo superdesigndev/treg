@@ -6,7 +6,7 @@ import Money from '../components/ui/Money.vue'
 import Avatar from '../components/ui/Avatar.vue'
 import TeamShowcase from './team/TeamShowcase.vue'
 import ManagedAuth from './team/ManagedAuth.vue'
-import TeamAvatar from './team/TeamAvatar.vue'
+import TeamSettings from './team/TeamSettings.vue'
 import EnterpriseSSO from '../components/EnterpriseSSO.vue'
 import AccessDialogs from './team/AccessDialogs.vue'
 import { DataTable } from '../components/ui/table'
@@ -28,7 +28,7 @@ const CREDIT_COLUMNS = [
   { key: 'note', header: 'Reason', wrap: true, width: '100%', mobile: 'wide' },
 ]
 export default {
-  components: { DataTable, InfoTip, Money, Avatar, TeamShowcase, ManagedAuth, TeamAvatar, EnterpriseSSO, AccessDialogs },
+  components: { DataTable, InfoTip, Money, Avatar, TeamShowcase, ManagedAuth, TeamSettings, EnterpriseSSO, AccessDialogs },
   data: () => ({ NO_KEY, TIPS, CREDIT_COLUMNS, stripeSlate, stripeWhite, memberSsoReady: false, capDraft: {}, spendCustom: {}, spendDraft: {}, spendToast: null, memberMenu: null, memberConfirm: null }),
   computed: {
     resetNote: () => resetNote(),
@@ -785,149 +785,8 @@ export default {
             <!-- MANAGED AUTH: the end users' own accounts, and the team's rules for them -->
             <ManagedAuth v-if="orgTab==='auth'" />
 
-            <!-- TEAM SETTINGS: just the danger zone (new/join/switch team live in the sidebar
-                 picker). Visible to every role — leaving a team is self-service, not admin. -->
-            <template v-if="orgTab==='danger'">
-            <!-- DAILY SPEND CAP. A team-level setting, so it lives here rather than under Billing.
-                 It was invisible entirely before this, which meant a team first met it as an
-                 unexplained 429; and it matters MOST when auto top-up is on, because a balance that
-                 refills itself is no longer a ceiling and this becomes the only thing bounding a
-                 runaway agent. `capCfg` is loaded by loadBilling(), which runs on every Team-page
-                 load — NOT per tab — so it is populated by the time this renders.
-                 NB the name: `orgSettings` is already a METHOD on this component (the ⚙ in the team
-                 picker), and data and methods share one namespace. -->
-            <div v-if="capCfg" style="margin-top:18px;border-top:1px solid var(--line);padding-top:14px">
-                  <span class="lbl" style="margin:0">Daily spend limit</span>
-                  <p class="sub" style="margin:4px 0 8px;font-size:12px">
-                    The most this team can spend per day on treg's keys, everyone together. {{resetNote}}
-                    None by default. Worth setting if agents run unattended with auto top-up on, since a
-                    balance that refills itself can't stop a runaway one. Limits per person are on the
-                    <a href="#" @click.prevent="orgTab='members'">Members</a> tab.
-                  </p>
-                  <div class="field" style="max-width:560px">
-                    <input v-model="capUsd" type="number" min="0" step="0.5" placeholder="no limit" style="max-width:140px" aria-label="Team daily spend limit in USD"/>
-                    <button class="btn primary" :disabled="capBusy" @click="saveCap">{{capBusy?'…':'Save'}}</button>
-                    <span class="sub" style="margin:0">
-                      USD/day · now {{capCfg.daily_cap_micro ? money(capCfg.daily_cap_micro) : 'no limit'}}<template v-if="!capCfg.daily_cap_set_by_team"> (our default)</template>
-                    </span>
-                  </div>
-                  <p v-if="capErr" class="banner" style="margin:10px 0 0">{{capErr}}</p>
-                  <p class="muted" style="font-size:12px;margin-top:8px">
-                    Any amount, up or down. Leave it empty (or 0) for no daily limit — your balance is then the only bound.
-                  </p>
-                </div>
-
-                <!-- THE ARCHIVE. A team-level privacy setting (docs/context/architecture/archive.md,
-                     "Opting out"): off means no call is answered from or recorded into treg's archive.
-                     Erasing what was stored is a separate act (team deletion, or on request). -->
-                <div v-if="capCfg" style="margin-top:22px;border-top:1px solid var(--line);padding-top:14px">
-                  <span class="lbl" style="margin:0">Archive</span>
-                  <p class="sub" style="margin:4px 0 8px;font-size:12px">
-                    treg keeps answers to the exact questions your agents ask so a repeat can be served
-                    from storage: free on your own keys, at a reduced price on treg's. Turn it off and
-                    new calls skip that storage both ways: none is answered from it (so no repeat
-                    discount on treg's keys; your own keys stay free as always) and none is stored.
-                    Answers already stored are erased when the team is deleted, or on request through
-                    support. Call records and async-task completion evidence are kept as before.
-                  </p>
-                  <div class="field" style="max-width:560px;align-items:center">
-                    <label class="tgl" :title="!canAdmin?'only a team admin can change this':(capCfg.archive?'archive on — click to opt out':'archive off — click to opt back in')">
-                      <input type="checkbox" :checked="capCfg.archive" :disabled="archiveBusy || !canAdmin" @change="setArchive($event.target.checked)"/>
-                      <span>{{capCfg.archive?'on':'off'}}</span>
-                    </label>
-                    <span v-if="!canAdmin" class="sub" style="margin:0">admins change this</span>
-                  </div>
-                  <p v-if="archiveErr" class="banner" style="margin:10px 0 0">{{archiveErr}}</p>
-                </div>
-
-                <!-- PER-TAG BUDGETS. What a team reselling treg sets on its end users. Only
-                     DECLARED dimensions are enforced on the call path, so the key is a picker over
-                     those rather than a free-text box — the API refuses a limit on anything else
-                     precisely because a stored-but-unenforced budget looks like protection and isn't. -->
-                <div v-if="capCfg" style="margin-top:22px;border-top:1px solid var(--line);padding-top:14px">
-                  <span class="lbl" style="margin:0">Limits by tag</span>
-                  <p class="sub" style="margin:4px 0 8px;font-size:12px">
-                    Cap or block one of your end users by the tags your calls carry
-                    (<code>X-Treg-Meta</code>). Limits <b>stack</b> — a workspace ceiling and a
-                    ceiling for one person both apply, and a refusal names which one hit. They are
-                    <b>advisory</b>: concurrent calls can overshoot slightly, and your balance is the
-                    hard limit.
-                  </p>
-                  <div class="field" style="max-width:680px;flex-wrap:wrap">
-                    <!-- Every tag the team SENDS, not only the ones already budgeted. Setting a
-                         limit declares the dimension, so offering only the declared list made the
-                         common path a hidden two-step: you can see `feature` in Usage, so you expect
-                         to be able to cap it. -->
-                    <select class="msel" v-model="budDim" style="max-width:160px">
-                      <option v-for="k in budDims" :key="k" :value="k">{{k}}</option>
-                    </select>
-                    <input v-model="budVal" placeholder="cust_8123 — blank = default for all" style="max-width:230px"/>
-                    <input v-model="budDaily" type="number" min="0" step="0.5" placeholder="USD/day" style="max-width:120px"/>
-                    <button class="btn primary" :disabled="budBusy" @click="saveBudget()">{{budBusy?'…':(budVal?'Set limit':'Set default')}}</button>
-                  </div>
-                  <p v-if="budErr" class="banner" style="margin:10px 0 0">{{budErr}}</p>
-                  <template v-for="dim in (capCfg.budget_dims||[])" :key="dim">
-                    <table style="margin-top:10px">
-                      <tr><th>{{dim}}</th><th style="text-align:right">Daily limit</th><th>Status</th><th></th></tr>
-                      <!-- The default first: everything under it is an exception to it. Rendered even
-                           when unset, so "no limit" is something you can SEE rather than infer from
-                           an empty table. -->
-                      <tr>
-                        <td><b>every {{dim}}</b> <span class="muted">(default)</span></td>
-                        <td style="text-align:right">{{defaultFor(dim)?fmtCap(defaultFor(dim)):'no limit'}}</td>
-                        <td><span class="muted">—</span></td>
-                        <td style="text-align:right"><button v-if="defaultFor(dim)" class="btn sm" @click="removeBudget(defaultFor(dim))">Clear</button></td>
-                      </tr>
-                      <tr v-for="b in overridesFor(dim)" :key="b.val">
-                        <td style="padding-left:22px"><span class="chip">{{b.val}}</span></td>
-                        <!-- EFFECTIVE, never a dash: an override with no cap really is unlimited, and
-                             showing "—" would hide that it is exempt from the default. -->
-                        <td style="text-align:right">{{fmtCap(b)}}</td>
-                        <td><span class="badge" :class="b.status==='blocked'?'invalid':'ok'">{{b.status}}</span></td>
-                        <td style="text-align:right;white-space:nowrap">
-                          <button class="btn sm" @click="toggleBlock(b)">{{b.status==='blocked'?'Unblock':'Block'}}</button>
-                          <button class="btn sm" @click="removeBudget(b)">Remove</button>
-                        </td>
-                      </tr>
-                      <tr v-if="!overridesFor(dim).length"><td colspan="4" class="muted" style="font-size:12px">no exceptions — every {{dim}} follows the default</td></tr>
-                    </table>
-                  </template>
-                </div>
-
-
-            <TeamAvatar v-if="canAdmin" />
-
-            <!-- TEAM NAME + SLUG. Admin+. The old slug stays an alias server-side, so copied keys,
-                 ~/.treg and MCP pins keep working; the CLI just needs `treg org use <new-slug>`. -->
-            <div v-if="canAdmin && !isPersonal(activeOrg)" style="margin-top:18px;border-top:1px solid var(--line);padding-top:14px">
-              <span class="lbl" style="margin:0">Team name and slug</span>
-              <p class="sub" style="margin:4px 0 8px;font-size:12px">
-                The slug is the team's id in <code>X-Treg-Org</code>, <code>treg org use</code> and MCP. Changing it
-                keeps existing keys working; run <code>treg org use {{renameSlug.trim()||activeSlugNow}}</code> to re-pin the CLI.
-              </p>
-              <div class="field" style="max-width:560px">
-                <input v-model="renameName" placeholder="team name" maxlength="80" style="max-width:220px"/>
-                <input v-model="renameSlug" placeholder="slug" maxlength="40" style="max-width:180px"/>
-                <button class="btn primary" :disabled="renameBusy || !renameDirty" @click="renameOrg">{{renameBusy?'…':'Save'}}</button>
-              </div>
-              <p v-if="renameErr" class="sub" style="color:var(--red);margin:4px 0 0;font-size:12px">{{renameErr}}</p>
-            </div>
-
-            <template v-if="!isPersonal(activeOrg)">
-            <div class="lbl" style="margin-top:14px;color:var(--red)">Danger zone</div>
-            <div style="display:flex;gap:22px;flex-wrap:wrap;align-items:flex-start">
-              <div>
-                <button class="btn sm" :class="{danger:confirmLeave}" @click="leaveOrg">{{confirmLeave?'Confirm leave':'Leave org'}}</button>
-                <a v-if="confirmLeave" href="#" @click.prevent="confirmLeave=false" class="sub" style="margin-left:8px;font-size:12px">cancel</a>
-              </div>
-              <div v-if="isOwner" class="field" style="margin:0">
-                <input v-model="confirmDel" :placeholder="'type '+activeSlugNow+' to delete'" style="min-width:230px"/>
-                <button class="btn sm danger" :disabled="confirmDel!==activeSlugNow" @click="deleteOrg">Delete org</button>
-              </div>
-            </div>
-            </template>
-            <p v-else class="sub" style="margin-top:14px;font-size:12px">A personal team cannot be left or deleted. Create or join other teams from the picker at the top of the page.</p>
-            </template>
+            <!-- Visible to every role: leaving a team is self-service. -->
+            <TeamSettings v-if="orgTab==='danger'" />
           </div>
 
 </template>

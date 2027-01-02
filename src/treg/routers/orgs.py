@@ -2,7 +2,7 @@
 
 import re
 import sys
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, timedelta
 from urllib.parse import urlsplit
 
 from fastapi import APIRouter, Cookie, Depends, Header, HTTPException, Query, Request, Response
@@ -18,12 +18,13 @@ from .. import providers as _providers
 from ..application import call_record_partitions, call_usage, key_spend
 from ..application import enterprise_sso
 from ..application import home as home_app
-from ..application import images
+from ..application import images, public_skills
 from ..application.onboard import demo as demo_seed
 from ..application import archive_erasure
 from ..application import signup as signup_use_cases
+from ..application import tag_budgets as tag_budgets_app
 from ..application.signup import AgentIn
-from ..caller_metadata import TAG_DEFAULT, _MAX_BUDGET_DIMS, _META_KEY_RE, _client_of
+from ..caller_metadata import TAG_DEFAULT, _META_KEY_RE, _client_of
 from ..config import get_settings
 from ..domain import money as ledger
 from ..domain.catalog import grants, store as catalog_store
@@ -144,6 +145,8 @@ def _normalize_tool_access(names: list[str] | None, known: set[str], stored: lis
     if len(names) > MAX_ACCESS_ENTRIES:
         raise HTTPException(status_code=422, detail=(
             f"at most {MAX_ACCESS_ENTRIES} entries. Use catalog:<provider> to grant a provider."))
+    if grants.ALL not in names and any(name.startswith(grants.EXCEPT_PREFIX) for name in names):
+        raise HTTPException(status_code=422, detail="catalog exclusions require catalog:all in tool_access")
     cat = catalog_store.load()
     kept = set()
     for name in names:
@@ -351,6 +354,7 @@ class OrgSettingsIn(BaseModel):
     platform_overflow: bool | None = None  # False = opt out of the overflow relay
     archive: bool | None = None  # False = opt out of the archive (archive.md, "Opting out")
     own_key_fallback: bool | None = None  # False = never send a failed own-key call on treg's key
+    public_skills: bool | None = None  # False = no search names a public skill and none can be read
     budget_dims: list[str] | None = None
     primary_dim: str | None = None
     # Hosts an end user's connect link may send them back to (exact host names, https only).
@@ -701,25 +705,6 @@ async def my_invites(
             "created_at": inv.created_at.isoformat() if inv.created_at else None,
         })
     return out
-
-
-def _validate_tag_pair(key: str, value: str, *, where: str = "tag") -> tuple[str, str]:
-    try:
-        return budget_policy.validate_tag_pair(key, value, where=where)
-    except budget_policy.BudgetPolicyError as exc:
-        raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
-
-
-async def _tag_budget(
-    db: AsyncSession, org_id: int, dim: str, val: str, create: bool = False,
-) -> TagBudget | None:
-    try:
-        result = await budget_policy.tag_budget(db, org_id, dim, val, create=create)
-    except budget_policy.BudgetPolicyError as exc:
-        raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
-    if result.created:
-        await db.commit()
-    return result.row
 
 
 app = APIRouter()
@@ -1502,6 +1487,7 @@ async def get_org_settings(
             "member_daily_spend_cap_micro": org.member_daily_spend_cap_micro,  # None = none
             "platform_overflow": not org.platform_overflow_disabled,
             "own_key_fallback": not org.own_key_fallback_disabled,
+            "public_skills": not org.public_skills_disabled if public_skills.enabled() else None,  # None = there are none
             # The archive opt-out (archive.md, "Opting out"): the moment the team objected, or None.
             "archive": org.archive_opt_out_at is None,
             "archive_opt_out_at": org.archive_opt_out_at.isoformat() if org.archive_opt_out_at else None,
@@ -1527,6 +1513,17 @@ async def set_org_settings(
     _require_admin_of(org_id, caller)
     org = caller.org
     sent = body.model_fields_set
+    dims_sent = "budget_dims" in sent and body.budget_dims is not None
+    primary_sent = "primary_dim" in sent and bool(body.primary_dim)
+    if dims_sent or primary_sent:
+        try:
+            org = await tag_budgets_app.apply_org_tag_settings(
+                db, org_id,
+                budget_dims=body.budget_dims, dims_sent=dims_sent,
+                primary_dim=body.primary_dim, primary_sent=primary_sent,
+            )
+        except budget_policy.BudgetPolicyError as exc:
+            raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
     if "daily_cap_micro" in sent and body.daily_cap_micro is not None:
         if body.daily_cap_micro < 0:
             raise HTTPException(status_code=422, detail="daily_cap_micro must be 0 or more")
@@ -1540,25 +1537,13 @@ async def set_org_settings(
         org.platform_overflow_disabled = not body.platform_overflow
     if "own_key_fallback" in sent and body.own_key_fallback is not None:
         org.own_key_fallback_disabled = not body.own_key_fallback
+    if "public_skills" in sent and body.public_skills is not None:
+        org.public_skills_disabled = not body.public_skills
     if "archive" in sent and body.archive is not None:
         if not body.archive and org.archive_opt_out_at is None:
             org.archive_opt_out_at = _utcnow_naive()   # the moment of objection is the record
         elif body.archive:
             org.archive_opt_out_at = None
-    if "budget_dims" in sent and body.budget_dims is not None:
-        dims = [d.strip().lower() for d in body.budget_dims if d and d.strip()]
-        if len(dims) > _MAX_BUDGET_DIMS:
-            raise HTTPException(status_code=422, detail=(
-                f"at most {_MAX_BUDGET_DIMS} budget dimensions — each one is an indexed lookup on "
-                f"every call and a row per distinct value"))
-        for d in dims:
-            if not _META_KEY_RE.match(d):
-                raise HTTPException(status_code=422, detail=f"{d!r} is not a valid tag key")
-        org.budget_dims = dims or None
-    if "primary_dim" in sent and body.primary_dim:
-        if not _META_KEY_RE.match(body.primary_dim):
-            raise HTTPException(status_code=422, detail=f"{body.primary_dim!r} is not a valid tag key")
-        org.primary_dim = body.primary_dim
     if "connect_return_hosts" in sent:
         try:
             hosts = end_user_rules.valid_return_hosts(body.connect_return_hosts or [])
@@ -1630,38 +1615,11 @@ async def set_tag_budget(
     a PUT that only flips `status` must not silently wipe the caps someone set last week.
     """
     _require_admin_of(org_id, caller)
-    if not _META_KEY_RE.match(dim):
-        raise HTTPException(status_code=422, detail=f"{dim!r} is not a valid tag key")
-    if val != TAG_DEFAULT:
-        _validate_tag_pair(dim, val)  # same rule as the call path — this value becomes a storage key
-    declared = budget_dims_of(caller.org)
-    if dim not in declared:
-        # Setting a limit IS the declaration: the tag shows up in usage reports, so a person
-        # reasonably expects to be able to cap it without configuring something else first.
-        #
-        # The BOUND still holds, because it is what keeps the call path cheap — each declared
-        # dimension is another indexed lookup on every proxied call and another row per value. Past
-        # the limit, refuse and say which ones are in use, since only the team knows which to drop.
-        if len(declared) >= _MAX_BUDGET_DIMS:
-            raise HTTPException(status_code=422, detail={
-                "error": "too_many_budget_dimensions", "dim": dim, "declared": declared,
-                "limit": _MAX_BUDGET_DIMS,
-                "message": (f"budgets are already set up on {', '.join(declared)} — {_MAX_BUDGET_DIMS} "
-                            f"is the limit, because each one is checked on every call. Remove one "
-                            f"first if you want to budget on {dim!r} instead."),
-            })
-        caller.org.budget_dims = [*declared, dim]
-        declared = caller.org.budget_dims
-    if body.status is not None and body.status not in ("active", "blocked"):
-        raise HTTPException(status_code=422, detail="status must be 'active' or 'blocked'")
-    row = await _tag_budget(db, org_id, dim, val, create=True)
-    row.auto = False  # a human set this: it is policy now, not registry bookkeeping
-    sent = body.model_fields_set
-    for field in ("daily_cap_micro", "monthly_cap_micro", "calls_per_day", "status", "note"):
-        if field in sent:
-            setattr(row, field, getattr(body, field))
-    row.updated_at = datetime.now(timezone.utc).replace(tzinfo=None)
-    await db.commit()
+    fields = {field: getattr(body, field) for field in body.model_fields_set}
+    try:
+        row = await tag_budgets_app.set_tag_budget(db, org_id, dim, val, fields)
+    except budget_policy.BudgetPolicyError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
     return _tag_budget_view(row)
 
 
@@ -1672,11 +1630,12 @@ async def delete_tag_budget(
 ) -> dict:
     """Drop a limit. The tag keeps being recorded and invoiced — only the ceiling goes away."""
     _require_admin_of(org_id, caller)
-    row = await _tag_budget(db, org_id, dim, val)
-    if row is None:
+    try:
+        deleted = await tag_budgets_app.delete_tag_budget(db, org_id, dim, val)
+    except budget_policy.BudgetPolicyError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+    if not deleted:
         raise HTTPException(status_code=404, detail="no budget for that tag")
-    await db.delete(row)
-    await db.commit()
     return {"deleted": {"dim": dim, "val": val}}
 
 

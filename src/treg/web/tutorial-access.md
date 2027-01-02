@@ -21,10 +21,9 @@ We use the registry at `https://treg.to`.
   proxy `treg call` and the local run `treg run`. `treg run --server` always returns HTTP 503.
 - **The owner is never restricted.** An owner always has every tool and local runs — they are the team's
   authority. **Admins and members** can both be restricted (the dial is per person, not per role).
-- **It is an explicit allow-list.** A member on "all tools" automatically gains access to any *new* tool you
-  register later. A member with a **customized** list does **not** — an admin adds the new tool to them by
-  hand. (The dashboard shows a reminder when you register a tool and someone is customized.) Tip: if you
-  tick *every* tool in the picker, it collapses back to "all", so that member keeps auto-getting new tools.
+- **New tools.** “All tools” includes future team tools. With “Choose tools”, an admin must add
+  each new team tool, even when every current tool is checked. Whole providers and the whole
+  catalog include future catalog tools within their scope.
 - **Set at invite time, change any time.** You choose a new member's access in the invite; you can widen or
   narrow it later. Nothing is permanent.
 
@@ -285,8 +284,9 @@ are rejected with a clear `422` so you never grant a typo.
 Everything above is also point-and-click at `https://treg.to/` → **Team**.
 
 - **The members table** gains two cells per person:
-  - **Tools** — shows `All`, `None`, or the allowed own/catalog counts. Click it to choose between
-    `All tools` and `Choose tools` (your own tools plus catalog tools, whole providers, or the whole catalog).
+  - **Tools** shows each member’s access. Pick **All tools** or **Choose tools**. With **Choose tools**,
+    select your own tools separately. For the catalog, pick **Whole catalog**, **Only selected**,
+    or **All except selected**. Search for providers or individual tools to allow or exclude.
   - **Local run** — an on/off toggle. Turning it off is the same as `--local-run off`.
   The **owner's** row shows `All` and its controls are disabled (an owner is never restricted).
 - **Add member** offers **All tools** / **Choose tools** and a **Local runs allowed** switch. "Choose tools"
@@ -304,11 +304,14 @@ The CLI and dashboard both drive two endpoints — handy if an agent manages the
 - **Set a member's access:**
   ```
   PATCH /orgs/{org_id}/members/{user_id}/access
-  { "tool_access": ["gh","stripe"] | null, "local_run_enabled": true }
+  { "tool_access": ["gh", "catalog:all", "catalog:except:exa", "catalog:except:treg.companies.search"], "local_run_enabled": true }
   ```
-  `null` = all tools (including catalog and future tools); a list = the allow-list (own tools, catalog endpoint
-  IDs, `catalog:<provider>`, or `catalog:all`; unknown names → `422`). Admin/owner only; an owner cannot be
-  restricted.
+  This grants `gh` and the whole catalog except Exa and the routed tool `treg.companies.search`.
+  Exclusions require `catalog:all` and override catalog grants. Routes skip excluded catalog tools.
+  Exclude a job starter instead of its shared poll or result reader.
+  To allow only selected entries, list team tool names, catalog IDs or `catalog:<provider>`.
+  Use `[]` for no tools and `null` for all tools. Unknown new names get `422`. Only admins and
+  owners can edit access, and the owner always has all tools.
 - **Read it:** `GET /orgs/{org_id}/members` returns `tool_access` + `local_run_enabled` on every member.
 - **Seed it at invite:** `POST /orgs/{org_id}/invites` accepts `tool_access` + `local_run_enabled`; they are
   copied onto the membership when the invite is accepted (either door).

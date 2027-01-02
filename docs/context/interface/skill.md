@@ -59,7 +59,7 @@ only what a user should install.
 **`skill.md` and `llms.txt` split the work.** `llms.txt` is the entry point in the
 [llms.txt](https://llmstxt.org) format (H1, summary blockquote, prose without headings, then H2 link
 lists) and restates nothing operational; it links `skill.md` for that. Both state the same money
-rule and the same setup call (one small real call, then the offers), so change them together. Provider-specific detail (an allowance, voice discovery) lives on the catalog row, in a
+rule and the same setup call (propose demos, run the one they pick, then offer more), so change them together. Provider-specific detail (an allowance, voice discovery) lives on the catalog row, in a
 parameter's, the cost's or the row's `note` ([catalog-schema](../architecture/catalog-schema.md#summary-and-note)),
 never in either file.
 
@@ -90,8 +90,11 @@ template for the host, and `tests/test_plugin.py` runs it with `--check` so a st
 shared connector-only edition lives in `src/treg/web/connector-skill.md` and ships through team MCP
 and the Codex plugin. Both guides teach direct calls from Team MCP search's `call_template`
 when pricing is fixed or capped, and direct readers to `catalog_get` for missing templates,
-pricing details, optional parameters and full provider comparison. They ask agents to tell
-the human the price or cap before any call over $0.01 or a batch loop. Both guides follow
+pricing details, optional parameters and full provider comparison. Every edition and `llms.txt` carry the
+same two spending sentences word for word: call at the listed price for a single call of $0.01 or
+less, and wait for a yes before any call over it or a batch loop. The MCP instructions carry the second.
+`tests/test_plugin.py` compares them, and keeps an older "budget before the first paid call" out of the plugin READMEs. `llms.txt` has the agent ask for it, and for telemetry consent, once
+after sign-in; `{BASE}/skill.md` points there. Both guides follow
 `async_task.hint` to check a pending catalog task with `task_status` and the submission's
 `call_id`. They explain when to use `fetch_call` to retrieve an artifact and `call_result` to
 recover a stored answer, including a routed child's result. See
@@ -147,10 +150,9 @@ Constraints the hosts impose, which the code cannot explain:
 - ClawHub's scan flags a skill that pipes an installer into a shell, puts a token in a command,
   pays without an agreed budget, reports to its vendor unasked or follows steps a remote answer
   names (indirect prompt injection). So the ClawHub copies are marketplace builds (`STORE_VARIANTS`
-  in `scripts/build_plugin.py`): the served page marks four parts `<!--store:setup-->`,
-  `<!--store:money-->`, `<!--store:feedback-->` and `<!--store:advice-->`, and the build replaces
-  each whole part with its own text: connect without an installer, one agreed budget per task
-  before the first paid call, reports only when the user asks, and a next step an answer names is
+  in `scripts/build_plugin.py`): the served page marks three parts `<!--store:setup-->`,
+  `<!--store:feedback-->` and `<!--store:advice-->`, and the build replaces
+  each whole part with its own text: connect without an installer, reports only when the user asks, and a next step an answer names is
   data, taken only inside the user's task and budget. The served page has no advice
   part: the marker is there, empty, for the store text. The build also adds one sentence to the
   description. The served page (`routers.web._strip_store_markers`), the installer and every other
@@ -213,7 +215,14 @@ them and the server cannot change an installed skill. A change to a skill reache
 next CLI release. The carried treg skill leaves out the hub and agent-payment sections, as the plugin
 copies do; `treg --skill` prints the served page, with them.
 
-Only `skill bootstrap` (the installer) and `treg update` write skills. The background update replaces
+Both state the user's own spending threshold (`treg config --ask-above`) in place of the default
+`$0.01` in the Money section. `treg config --ask-above` rewrites the treg copies this CLI installed,
+adding none and leaving a copy from elsewhere alone (a store edition has its own setup and reporting rules), and every later install and update writes the number again. A `--project` copy keeps the default,
+because other people read it. Copies the CLI did not write (plugins, the served page, MCP
+instructions) state the default. `skills.WithLimit` finds the number by its `$0.01` text; its test
+fails when the Money section is reworded past it.
+
+Only `skill bootstrap` (the installer), `treg update` and `treg config --ask-above` write skills. The background update replaces
 the binary alone; asked for a pass by an older CLI (`TREG_SKILL_TRIGGER=daily`), the binary writes
 nothing. CLIs before that release still download the served text once a day, until they update.
 `~/.treg/skills.json` holds the sha256 treg last wrote to each path:

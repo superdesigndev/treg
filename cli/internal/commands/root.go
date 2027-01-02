@@ -70,6 +70,7 @@ func Root(env *Env) *cobra.Command {
 		feedbackCmd(env),
 		skillCmd(env),
 		mcpCmd(env),
+		mcpHeadersCmd(env),
 		hostCmd(env),
 		usageCmd(env),
 		topupCmd(env),
@@ -92,7 +93,7 @@ func (e *Env) useOrgOnce(cmd *cobra.Command) error {
 	c := api.New(e.Registry(), token, "", e.JSON)
 	var receipt bool
 	switch cmd.CommandPath() {
-	case "treg feedback", "treg feedback submit", "treg feedback get", "treg review", "treg mark":
+	case "treg feedback", "treg feedback submit", "treg feedback get", "treg review", "treg review offers", "treg mark":
 		receipt = true
 	}
 	savedIdentity := os.Getenv("TREG_TOKEN") == "" && e.Cfg.Identity

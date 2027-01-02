@@ -1,0 +1,65 @@
+{
+  "success": true,
+  "task": {
+    "id": "8f2c1e40-0000-0000-0000-000000000000",
+    "taskType": "GOOGLE_SERP",
+    "status": "COMPLETED"
+  },
+  "credits": {
+    "creditsToCharge": 0.4,
+    "creditsCharged": 0.4
+  },
+  "response": {
+    "page": 1,
+    "pages": 1,
+    "videos": [
+      {
+        "title": "Stock Splits Explained",
+        "views": "43K+ views",
+        "channel": "Charles Schwab",
+        "snippet": "What is a stock split? What happens to a stock's value when it splits? Watch to learn about conventional and reverse stock splits, ...",
+        "duration": "3:15",
+        "platform": "YouTube",
+        "position": 1
+      }
+    ],
+    "resultState": "results",
+    "peopleAlsoAsk": [
+      {
+        "question": "Is a stock split good for a stock?"
+      },
+      {
+        "question": "Should I buy before or after split?"
+      },
+      "… 2 more item(s) truncated"
+    ],
+    "organicResults": [
+      {
+        "link": "https://www.finra.org/investors/investing/investment-products/stocks/stock-splits",
+        "page": 1,
+        "title": "Stock Splits",
+        "snippet": "A stock split is a decision by a company's board to increase the number of outstanding shares in the company by issuing new shares to existing shareholders in a ...Read more",
+        "position": 1,
+        "displayedLink": "https://www.finra.org › investment-products › stocks › st..."
+      },
+      {
+        "link": "https://www.investopedia.com/terms/s/stocksplit.asp",
+        "page": 1,
+        "title": "What a Stock Split Is, Why Companies Do It, and How ...",
+        "snippet": "A stock split happens when a company divides its stock into multiple shares, effectively lowering the price of each share without changing the company's market ...Read more",
+        "position": 2,
+        "displayedLink": "https://www.investopedia.com › terms › stocksplit"
+      },
+      "… 6 more item(s) truncated"
+    ],
+    "relatedSearches": [
+      {
+        "query": "1:10 stock split"
+      },
+      {
+        "query": "What is a stock split today"
+      },
+      "… 6 more item(s) truncated"
+    ]
+  }
+}

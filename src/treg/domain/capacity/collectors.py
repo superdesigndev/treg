@@ -1172,6 +1172,17 @@ async def _crustdata(c, key):
     return {"value": acct.get("credits"), "unit": "credits", "note": note}
 
 
+async def _bloomberry(c, key):
+    # The free trend response carries the balance in a header.
+    r = await c.get("https://api.revealera.com/vendors/trend.json", params={"vendor_name": "Salesforce CRM"},
+                    headers={"Authorization": f"Bearer {key}"})
+    r.raise_for_status()
+    remaining = r.headers.get("X-Credits-Month-Remaining", "")
+    if not remaining.isascii() or not remaining.isdecimal():
+        raise ValueError("Bloomberry returned no valid API credit balance")
+    return {"value": int(remaining), "unit": "API credits", "note": "Remaining monthly credits"}
+
+
 async def _theirstack(c, key):
     d = await _get(c, "https://api.theirstack.com/v0/billing/credit-balance",
                    headers={"Authorization": f"Bearer {key}"})
@@ -1258,6 +1269,36 @@ async def _anyapi(c, key):
     return {"value": _balance(d.get("usd"), "AnyAPI"), "unit": "USD", "note": "prepaid wallet"}
 
 
+async def _unlimitedscrapers(c, key):
+    # GET /v1/usage is free and works at a zero balance; data.balance_usd is the prepaid wallet.
+    d = await _get(c, "https://api.unlimitedscrapers.com/v1/usage", params={"days": 1},
+                   headers={"x-api-key": key})
+    body = d.get("data") if isinstance(d, dict) and isinstance(d.get("data"), dict) else {}
+    return {"value": _balance(body.get("balance_usd"), "Unlimited Scrapers"), "unit": "USD",
+            "note": "prepaid wallet"}
+
+
+async def _vaquill(c, key):
+    d = await _get(c, "https://api.vaquill.ai/api/v1/credits/balance", headers={"Authorization": f"Bearer {key}"})
+    return {"value": _balance(d.get("creditsRemaining"), "Vaquill"), "unit": "credits",
+            "note": "Available credits"}
+
+
+async def _queryingai(c, key):
+    d = await _get(c, "https://api.querying.ai/v1/credits", headers={"Authorization": f"Bearer {key}"})
+    if d.get("success") is not True or "postpaid" not in d:
+        raise ValueError("Querying.ai returned no credit terms")
+    plan = d["postpaid"]
+    if plan is not None:
+        if not isinstance(plan, dict) or "monthlyLimit" not in plan:
+            raise ValueError("Querying.ai returned no monthly limit")
+        if plan["monthlyLimit"] is None:
+            return {"value": None, "unit": "credits", "informational": True,
+                    "note": "Uncapped monthly usage"}
+    return {"value": _balance(d.get("remaining"), "Querying.ai"), "unit": "credits",
+            "note": "Remaining monthly allowance" if plan is not None else "Available credits"}
+
+
 async def _cloro(c, key):
     # GET /v1/credits charges 0 credits (cloro.com/docs/api-reference/endpoint/get-credits).
     d = await _get(c, "https://api.cloro.dev/v1/credits", headers={"Authorization": f"Bearer {key}"})
@@ -1293,11 +1334,15 @@ BALANCE_ROUTES = {
     "orbisearch": _orbisearch,
     "airscale": _airscale,
     "dropcontact": _dropcontact,
+    "bloomberry": _bloomberry,
     "theirstack": _theirstack,
     "jobspipe": _jobspipe,
     "mapsdata": _mapsdata,
     "anyapi": _anyapi,
+    "unlimitedscrapers": _unlimitedscrapers,
     "cloro": _cloro,
+    "vaquill": _vaquill,
+    "queryingai": _queryingai,
     "openrouter": _openrouter,
     "crawl4ai": _crawl4ai,
     "piapi": _piapi,

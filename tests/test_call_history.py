@@ -12,6 +12,8 @@ from treg.application import call_history
     ("not stored yet: the async task is still pending", "pending"),
     ("not stored yet: the async task is still pending. Call task_status(call_id='ref') to check it.", "pending"),
     (call_history._pending_note("ref"), "pending"),
+    (call_history._MAY_STILL_COME, "pending"),
+    (call_history._UNREACHABLE, "unreachable"),
     ("not stored: the routed call was a miss and returned no linked provider answer", "routed_miss"),
     ("No provider answer was linked to this routed call. Read an individual child with GET /calls/<child call_ref>/result.",
      "not_linked"),

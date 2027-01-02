@@ -183,8 +183,8 @@ def lane(p: dict) -> str:
     return "paid" if p.get("distribution") == "paid_promotion" else "organic"
 
 
-def parse_post_url(url: str) -> tuple[str, str]:
-    m = _POST_URL.match((url or "").strip())
+def parse_post_url(url: object) -> tuple[str, str]:
+    m = _POST_URL.match(url.strip()) if isinstance(url, str) else None
     if not m:
         raise XboostError("paste a post link like https://x.com/handle/status/1234567890")
     return m.group(1), m.group(2)

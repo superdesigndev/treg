@@ -70,6 +70,7 @@ export default {
           <div class="rd-account-panel">
             <p class="rd-email">{{me}}</p>
             <button @click="avatarDialog=true; elements.accountMenu.open=false">Your avatar</button>
+            <button title="Whether your agents may offer to post a review of a tool for you" @click="toggleReviewOffers">Review offers: {{reviewOffers?'on':'off'}}</button>
             <button @click="toggleTheme">{{theme==='dark'?'Light appearance':'Dark appearance'}}</button>
             <button v-if="billing" @click="orgTab='billing'; go('orgs'); elements.accountMenu.open=false">Billing</button>
             <a href="https://docs.treg.to">Docs</a>

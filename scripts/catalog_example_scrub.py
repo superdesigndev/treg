@@ -33,9 +33,21 @@ RULES: dict[str, tuple[str, ...]] = {
     "influencersclub": ("credits_left", "trial_searches_left"),
     "jobspipe": ("balance", "metadata.credits_remaining", "metadata.credits_allowance"),
     "quickenrich": ("meta.remaining_credits",),
+    "queryingai": (
+        "task.priority", "task.createdAt", "task.latencyMs", "requestId", "results.[].id", "statuses.[].id",
+        "response.conversation", "response.citationPills.[].citationPillId",
+        "response.aioverview.citationPills.[].citationPillId", "response.sources.[].thumbnail",
+        "response.serp", "response.results.[].text", "response.results.[].snippet",
+        "response.organicResults.[].redirectLink", "response.relatedSearches.[].link", "response.videos.[].link",
+        "response.newsResults.[].link", "response.newsResults.[].snippet", "response.newsResults.[].thumbnail",
+        "response.newsResults.[].redirectLink", "response.places.[].mapsUrl", "response.places.[].placeId",
+        "response.places.[].phoneNumber", "response.places.[].location",
+    ),
+    "queryingai.ai-search.chatgpt.scrape": ("response.sources.[].url",),
     "scrapecreators": ("credits_remaining",),
     "scrubby": ("remaining_credits",),
     "sumble": ("credits_remaining",),
+    "unlimitedscrapers": ("request_id",),
     "thecompaniesapi": ("meta.credits",),
     "trykitt": ("credits.remainingCredits",),
 }
@@ -50,6 +62,8 @@ def _auto(*paths: str) -> dict[str, object]:
 
 
 VIRLO_AUTHOR = ("author.handle", "author.display_name", "author.avatar_url", "author.id")
+US_AUTHOR = ("user_id", "username", "nickname", "sec_uid", "avatar")
+US_ACCOUNT = (*US_AUTHOR, "bio", "url")
 
 PLACEHOLDERS: dict[str, dict[str, object]] = {
     "leadsforge": {"clientRequestID": "my-request-123", "jobs.[].clientRequestID": "my-request-123"},
@@ -104,6 +118,8 @@ PLACEHOLDERS: dict[str, dict[str, object]] = {
     "orbisearch.account.usage": {**_auto("credits"), "user_id": "user_example"},
     "predictleads.account.subscription": _auto(
         "data.[].id", "data.[].attributes.monthly_credits_quota", "data.[].attributes.monthly_credits_used"),
+    "queryingai": {"task.id": "8f2c1e40-0000-0000-0000-000000000000"},
+    "queryingai.account.usage": _auto("*"),
     "scrapecreators.account.usage": {**_auto("creditCount"), "message": "You have 100 credits remaining."},
     "scrapecreators.v1-account-get-api-usage": {
         **_auto("[].id", "[].endpoint", "[].duration_ms", "[].duration_secs", "[].response_time",
@@ -167,6 +183,19 @@ PLACEHOLDERS: dict[str, dict[str, object]] = {
         "shortform.creator.sounds",
     )},
     "virloai.shortform.sound.detail": _auto("data.owner_handle", "data.owner_nickname"),
+    # Unlimited Scrapers: the people in a list who are not the call's own target (followers, followed
+    # accounts, accounts a search found, commenters, the authors of search, hashtag and sound results).
+    **{f"unlimitedscrapers.{ep}": _auto(*(f"data.[].{f}" for f in US_ACCOUNT)) for ep in (
+        "tiktok.user.followers", "tiktok.user.following", "tiktok.search.users",
+    )},
+    **{f"unlimitedscrapers.{ep}": _auto(*(f"data.[].author.{f}" for f in US_AUTHOR), "data.[].text") for ep in (
+        "tiktok.video.comments", "tiktok.comment.replies",
+    )},
+    **{f"unlimitedscrapers.{ep}": _auto(*(f"data.[].author.{f}" for f in US_AUTHOR), "data.[].desc", "data.[].url",
+                                        "data.[].id", "data.[].cover", "data.[].music.author",
+                                        "data.[].music.title", "data.[].music.id") for ep in (
+        "tiktok.search.videos", "tiktok.hashtag.videos", "tiktok.music.videos",
+    )},
 }
 
 _DATE = re.compile(r"\d{4}-\d{2}-\d{2}(T[\d:.]+(Z|[+-]\d{2}:?\d{2})?)?")

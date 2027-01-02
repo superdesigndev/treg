@@ -28,7 +28,10 @@ export default {
       return {
         ownNames: this.accessNames, search: this.searchCatalogTools, providerName: this.provName,
         providerCounts: this.plats.providerCounts, totalEndpoints: this.plats.totalEndpoints,
+        providersLoading: this.plats.loading,
+        providersError: this.plats.settled && !Object.keys(this.plats.providerCounts).length,
         withheldTeamKeys: withheldTeamKeys(this.teamKeys, draft),
+        ownToolProviders: this.teamKeys.filter(key => key.tools.some(name => draft.own[name])).map(key => key.provider),
       }
     },
     projectItems(picked) { return this.projects.map(p => ({ key: p.id, label: p.name, on: !!picked[p.id] })) },

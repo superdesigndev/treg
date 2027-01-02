@@ -1,0 +1,116 @@
+{
+  "success": true,
+  "task": {
+    "id": "8f2c1e40-0000-0000-0000-000000000000",
+    "taskType": "GOOGLE_AIO",
+    "status": "COMPLETED"
+  },
+  "credits": {
+    "creditsToCharge": 1.25,
+    "creditsCharged": 1.25
+  },
+  "response": {
+    "text": "A stock split is a corporate move where a company changes its share count and adjusts the price per share by the same ratio, leaving the company's total market value (and your total stake) unchanged. Think of cutting a pizza into more slices: you get more pieces, not more pizza.\nTypes of Stock Splits\nForward split: Multiplies your share count and lowers the per-share price. In a 2-for-1 split, 1 share at $100 becomes 2 shares at $50 (still $100 total). Common examples include Nvidia's 10-for-1 s… [1992 chars total]",
+    "videos": [
+      {
+        "title": "Stock Splits Explained",
+        "views": "43K+ views",
+        "channel": "Charles Schwab",
+        "snippet": "What is a stock split? What happens to a stock's value when it splits? Watch to learn about conventional and reverse stock splits, how they ...",
+        "duration": "3:15",
+        "platform": "YouTube",
+        "position": 1
+      }
+    ],
+    "sources": [
+      {
+        "url": "https://www.finra.org/investors/investing/investment-products/stocks/stock-splits",
+        "label": "FINRA",
+        "position": 1
+      },
+      {
+        "url": "https://www.investopedia.com/terms/s/stocksplit.asp",
+        "label": "Investopedia",
+        "position": 2
+      },
+      "… 6 more item(s) truncated"
+    ],
+    "aioverview": {
+      "text": "A stock split is a corporate move where a company changes its share count and adjusts the price per share by the same ratio, leaving the company's total market value (and your total stake) unchanged. Think of cutting a pizza into more slices: you get more pieces, not more pizza.\nTypes of Stock Splits\nForward split: Multiplies your share count and lowers the per-share price. In a 2-for-1 split, 1 share at $100 becomes 2 shares at $50 (still $100 total). Common examples include Nvidia's 10-for-1 s… [1992 chars total]",
+      "sources": [
+        {
+          "url": "https://www.finra.org/investors/investing/investment-products/stocks/stock-splits",
+          "label": "FINRA",
+          "position": 1
+        },
+        {
+          "url": "https://www.investopedia.com/terms/s/stocksplit.asp",
+          "label": "Investopedia",
+          "position": 2
+        },
+        "… 6 more item(s) truncated"
+      ],
+      "markdown": "A **stock split** is a corporate move where a company changes its share count and adjusts the price per share by the same ratio, leaving the company's total market value (and your total stake) unchanged. Think of cutting a pizza into more slices: you get more pieces, not more pizza.\n\n### Types of Stock Splits\n\n- **Forward split:** Multiplies your share count and lowers the per-share price. In a 2-for-1 split, 1 share at $100 becomes 2 shares at $50 (still $100 total). Common examples include Nvi… [2216 chars total]",
+      "citationPills": [
+        {
+          "url": "https://www.finra.org/investors/investing/investment-products/stocks/stock-splits",
+          "site": "FINRA",
+          "label": "Stock Splits | FINRA.org",
+          "domain": "finra.org",
+          "pillMore": 2,
+          "pillSite": "FINRA",
+          "position": 1,
+          "description": "Stock Splits: Board decision increasing outstanding shares via new shares in set proportions (2-for-1, 3-for-2, 3-for-1); total va...",
+          "markdownOffset": 283
+        },
+        {
+          "url": "https://www.investopedia.com/terms/s/stocksplit.asp",
+          "site": "Investopedia",
+          "label": "What a Stock Split Is, Why Companies Do It, and How It Works, With an Example",
+          "domain": "investopedia.com",
+          "pillMore": 2,
+          "pillSite": "FINRA",
+          "position": 2,
+          "description": "### Key Takeaways * What Is a Stock Split? * Exploring Forward Stock Splits * Mechanism of Stock Splits * Reasons Companies Split ...",
+          "markdownOffset": 283
+        },
+        "… 24 more item(s) truncated"
+      ]
+    },
+    "peopleAlsoAsk": [
+      {
+        "question": "Is a stock split good for a stock?"
+      },
+      {
+        "question": "Should I buy before or after split?"
+      },
+      "… 2 more item(s) truncated"
+    ],
+    "organicResults": [
+      {
+        "link": "https://www.finra.org/investors/investing/investment-products/stocks/stock-splits",
+        "title": "Stock Splits",
+        "snippet": "A stock split is a decision by a company's board to increase the number of outstanding shares in the company by issuing new shares to existing shareholders in ...",
+        "position": 1,
+        "displayedLink": "https://www.finra.org › investment-products › stocks › st..."
+      },
+      {
+        "link": "https://www.investopedia.com/terms/s/stocksplit.asp",
+        "title": "What a Stock Split Is, Why Companies Do It, and How ...",
+        "snippet": "A stock split happens when a company divides its stock into multiple shares, effectively lowering the price of each share without changing the company's market ...Read more",
+        "position": 2,
+        "displayedLink": "https://www.investopedia.com › terms › stocksplit"
+      },
+      "… 6 more item(s) truncated"
+    ],
+    "relatedSearches": [
+      {
+        "query": "1:10 stock split"
+      },
+      {
+        "query": "What is a stock split today"
+      },
+      "… 6 more item(s) truncated"
+    ]
+  }
+}

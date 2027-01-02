@@ -12,13 +12,13 @@ from urllib.parse import parse_qsl, unquote_plus, urlencode, urlsplit
 from cryptography.fernet import InvalidToken
 from fastapi import APIRouter, Cookie, Depends, Form, Header, HTTPException, Query, Request, Response
 from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from .. import client_ip, crypto
 from ..application import auth as auth_use_cases
 from ..application import signup
-from ..application import images
+from ..application import images, review_offers
 from ..application.auth import (
     CLI_APPROVE_MAX_TRIES as CLI_APPROVE_MAX_TRIES,
     MAX_OTP_ATTEMPTS as MAX_OTP_ATTEMPTS,
@@ -658,12 +658,16 @@ _CLI_HTTP_ERRORS = {
         "then pick the team again, or pick another one.",
     ),
     "unavailable": (503, "login storage unavailable — please try again"),
+    "rate_limited": (429, "too many setup code requests - wait a few minutes"),
+    "invalid_setup_code": (400, "This setup code is invalid, expired or already used. Copy a new one from the dashboard."),
+    "other_account": (409, "This setup code belongs to a different account from the one signed in here."),
 }
 
 
 def _cli_http_error(exc: auth_use_cases.CliPairingError) -> HTTPException:
     status_code, detail = _CLI_HTTP_ERRORS[exc.kind]
-    return HTTPException(status_code=status_code, detail=detail, headers={"Cache-Control": "no-store"})
+    return HTTPException(status_code=status_code, detail=detail, headers={
+        "Cache-Control": "no-store", "X-Treg-Error-Code": exc.kind})
 
 
 @app.post("/auth/cli/approve")
@@ -687,6 +691,40 @@ async def auth_cli_approve(
         return await auth_use_cases.approve_cli_login(
             treg_session, body.login_id, body.code, body.org,
         )
+    except auth_use_cases.CliPairingError as exc:
+        raise _cli_http_error(exc) from exc
+
+
+class SetupCodeIn(BaseModel):
+    org: str
+
+
+class SetupCodeExchangeIn(BaseModel):
+    code: str
+    signed_in_as: str | None = None
+
+
+@app.post("/auth/setup-code")
+async def auth_setup_code(
+    request: Request, body: SetupCodeIn, treg_session: str = Cookie(default=""),
+) -> dict:
+    """Mint a one-time code for the setup text a signed-in person pastes to their agent. Only a
+    browser session can: a key cannot mint its own successor."""
+    if not _same_origin(request):
+        raise HTTPException(status_code=403, detail="cross-origin request rejected")
+    try:
+        return await auth_use_cases.issue_setup_code(treg_session, body.org)
+    except auth_use_cases.CliPairingError as exc:
+        raise _cli_http_error(exc) from exc
+
+
+@app.post("/auth/setup-code/exchange")
+async def auth_setup_code_exchange(request: Request, body: SetupCodeExchangeIn) -> dict:
+    """The CLI trades a setup code for the team's Default key, once. The code travels only in this
+    body, never in a URL. `signed_in_as` is the account the CLI already holds: a code for another
+    one is refused and stays usable. A lost answer needs a new code."""
+    try:
+        return await auth_use_cases.exchange_setup_code(body.code, _client_ip(request), body.signed_in_as or "")
     except auth_use_cases.CliPairingError as exc:
         raise _cli_http_error(exc) from exc
 
@@ -946,23 +984,44 @@ def _intercom_user_hash(email: str) -> str:
     return hmac.new(secret.encode(), email.encode(), hashlib.sha256).hexdigest()
 
 
-@app.get("/auth/me")
-async def auth_me(
+async def _current_identity(
     x_treg_token: str = Header(default=""),
     treg_session: str = Cookie(default=""),
-) -> dict:
-    """Who is the caller? Drives the dashboard's identity display in BOTH session mode (cookie) and
-    token mode (X-Treg-Token) — the token door otherwise had no way to learn its own email, which
-    broke `isPersonal` and join-by-code."""
+) -> auth_use_cases.CurrentIdentity:
     try:
-        identity = await auth_use_cases.current_identity(x_treg_token, treg_session)
+        return await auth_use_cases.current_identity(x_treg_token, treg_session)
     except auth_use_cases.TeamSSORequired as exc:
         raise HTTPException(403, str(exc), headers={"Cache-Control": "no-store"}) from exc
     except auth_use_cases.IdentityLookupError as exc:
         raise HTTPException(status_code=401, detail="no session") from exc
+
+
+class ReviewOffersIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    enabled: bool
+
+
+@app.put("/me/review-offers")
+async def set_review_offers(
+    body: ReviewOffersIn, request: Request,
+    identity: auth_use_cases.CurrentIdentity = Depends(_current_identity),
+) -> dict:
+    """Whether agents may offer to post a review on your behalf. Yours, in every team."""
+    if not _same_origin(request):
+        raise HTTPException(status_code=403, detail="cross-origin request rejected")
+    await review_offers.set_enabled(identity.user_id, body.enabled)
+    return {"review_offers": body.enabled}
+
+
+@app.get("/auth/me")
+async def auth_me(identity: auth_use_cases.CurrentIdentity = Depends(_current_identity)) -> dict:
+    """Who is the caller? Drives the dashboard's identity display in BOTH session mode (cookie) and
+    token mode (X-Treg-Token) — the token door otherwise had no way to learn its own email, which
+    broke `isPersonal` and join-by-code."""
     out = {"email": identity.email, "onboarded": identity.onboarded,
            "github": identity.github, "avatar_url": images.public_url(identity.avatar_key),
-           "uploads": images.enabled()}
+           "uploads": images.enabled(), "review_offers": identity.review_offers}
     if identity.is_person and (ich := _intercom_user_hash(identity.email)):
         out["intercom_user_hash"] = ich
     if (signup_credit := await auth_use_cases.signup_credit_of(identity.user_id)):

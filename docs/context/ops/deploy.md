@@ -63,6 +63,10 @@ ARN, startup also reads that secret, a JSON object keyed by the same `TREG_*` na
 win over the environment; a secret that cannot be read stops startup. The region is the ARN's, and
 boto3 takes credentials from the standard `AWS_*` variables.
 
+`TREG_ACCESS_LOG=false` stops the web server's line per request, which for calls duplicates the
+app's own `request` line and can crowd out other lines on a host with a log limit. What then has no
+line is in [organization traffic logs](../architecture/org-traffic.md#the-servers-own-lines).
+
 Stored credentials move to KMS in three deploys ([auth & secrets](../architecture/auth-secrets.md),
 Encryption): `TREG_KMS_KEY_ID` on every process that reads credentials, then `TREG_KMS_ENCRYPT_NEW`
 on all of them, then `treg-worker admin reencrypt-credentials` (`--dry-run` first) until it reports
@@ -156,6 +160,10 @@ cannot split them while both use one role.
   instance that has those downgrades; rolling forward resumes at the revision that failed. A
   revision that only drops a constraint the old code never relied on can stay applied: revert the
   code with a forward commit that keeps the revision file, never by deleting it.
+- **Numbers only go up.** A new revision's number must be higher than every one already shipped, a
+  gap in the numbers included: renumber a waiting revision, not only its `down_revision`. A build
+  takes a stamp it does not know, and that is lower than its own head, for a wrong stamp, not for a
+  newer schema, and refuses to start.
 - **Revision-only schema.** An autogenerate drift guard requires Alembic head and
   `SQLModel.metadata` to match exactly. `reset_db()` uses `create_all` only to build a missing test
   schema and stamps it at head.
@@ -187,6 +195,19 @@ within `TREG_MIGRATION_LOCK_RETRY_BUDGET_S` (600 s),
 pausing a random time between half and all of `TREG_MIGRATION_LOCK_RETRY_PAUSE_S` (2 s) so short
 transactions drain, and `env.py` commits each revision on its own (`transaction_per_migration`) so a
 retry resumes at the revision that timed out. Any other error fails the deploy at once.
+
+**An `ALTER` of the partitioned `callrecord`** locks the table and then every week, and `lock_timeout`
+limits each wait, not their sum: behind busy weeks it would hold up call records several times as long.
+Take two locks first, as `0179` does. The advisory lock of `call_record_partitions._attach` keeps a
+week from being made meanwhile, which would deadlock. `SHARE UPDATE EXCLUSIVE` on the table waits for
+the autovacuums, which give way, while records are written and read. The `ALTER` then waits for the
+open statements on the table, up to `lock_timeout`, and up to that again for each week that a session
+reads by its own name, as the drop of old weeks does. Records wait meanwhile.
+
+**A release that adds a column to `callrecord`** (`0179` adds `request_text`) comes after whatever copies
+that table elsewhere, such as the job behind [old calls](../architecture/old-calls.md): give the copy
+the column and make the job accept it first. A job that meets a column it does not know can stop, or
+leave it out unseen, and `TREG_CALLRECORD_RETENTION_DAYS` drops no week whose copy is not equal.
 
 **Dropping a constraint ahead of the deploy.** A revision that drops a constraint and reads
 `pg_constraint` first (0140) takes no lock when the constraint is already gone, so an operator may
@@ -250,6 +271,41 @@ before it times out.
   window. On a busy database, an index removal can be done out of band with
   `DROP INDEX CONCURRENTLY IF EXISTS` first, so the deploy only records the revision.
 
+## The team snapshot
+
+`TREG_TEAM_CONFIG_CACHE` trusts every process to move a team's version in the commit that changes its
+setup ([multi-tenancy](../architecture/multi-tenancy.md#the-team-snapshot)). A build before alembic
+`0176` does not, and its changes would reach calls only when a snapshot is read again
+(`team_config.KEEP_S`). So the release and the switch are two steps.
+
+**Turning it on:**
+
+1. Release with the setting off, then redeploy every other process that opens the database: the
+   sponsored service, each worker and each scheduled job ("Release order with scheduled workers").
+   They move the version from now on; no call reads it yet.
+2. Confirm that nothing runs an older build. Every web process and every `treg-worker` command writes
+   one line to stderr when it starts (`infra.db.announce_process`), which an older build does not:
+   `event=process_started role=<role> build=<commit> schema=<this build's head> team_config_cache=off`.
+   Search the log of each service, and of the last run of each scheduled job, for it: `schema` must be
+   `0176` or later in all of them, and no process that started before the release may still run (an
+   old web process draining, a long worker run).
+   Do not skip this step. While an older process still changes setups, a call can for up to 60 seconds
+   go through that a new deny rule should stop, or be charged on the platform's key although the
+   team has just added its own.
+3. Confirm that nobody changes `tool`, `secret`, `capabilitypin` or `denyrule` with SQL sent outside
+   a treg `Session`. An operator's own repair tool must refuse them, or run
+   `team_config_version.MOVE_EVERY_TEAM` in the same transaction.
+4. Set `TREG_TEAM_CONFIG_CACHE=true` on the services that answer calls and on the workers. While they
+   restart, processes with it on and off run side by side: both move the version. Their
+   `event=process_started` line then says `team_config_cache=on`.
+
+**Turning it off** is setting it to false: calls read the tables as before, and nothing has to be
+cleaned up.
+
+**Rolling the release back:** turn it off first and wait until no process has it on, then run the older build.
+The revision's `downgrade` keeps the table, because processes of the newer build write it in every
+setup and token-refresh commit until they exit.
+
 ## Database pools
 
 `POOL_SPECS` in `infra/db.py` defines three PostgreSQL pools: `api` (request handlers), `admin`
@@ -288,6 +344,25 @@ never pass through because SQLAlchemy treats some as unlimited. `bootstrap.pool_
 per-pool peak, capacity and headroom: resize from measurements, one pool at a time. A larger pool
 does not repair a slow scan, lock queue or missing index.
 
+A direct pool tests a connection on checkout (a pre-ping, three round trips with asyncpg) unless it
+was used within `TREG_DB_TEST_IDLE_S` (0.5 by default; 0 tests on every checkout)
+(`_test_unless_just_used`). Used means opened, or returned after statements that all succeeded; a
+failed statement, a cancelled one, an invalidation or a checkout without a statement does not count.
+Before a test is skipped, the connection's socket is looked at without waiting
+(`_nothing_from_the_server`): the end of a session (a terminate, a server restart) is readable
+there, so the connection is tested, found dead and replaced, and the caller sees nothing. Where the
+look is not possible (Windows has no `select.poll`), every checkout is tested. A session whose end
+is still on its way when the connection is handed out gives its caller the plain server error of any
+lost connection, as it does right after a test that passed. The first such error retires every
+connection the pool opened before it, so at most the connections idle at that moment can each fail
+one request; and any connection lost to an error has each other one tested once before the skip
+applies to it again. A money step cut off this way is not sent again: a reserve leaves no hold, a
+settle leaves the hold to `reap_stale_holds`. Keep the time short: a network path that dropped the
+connection may answer with a reset only once something is sent, which no look at the socket can see,
+so a longer time lets more idle connections fail a request each, while a busy process skips nearly
+every test at half a second already. `tests/test_db_recent_connection.py` pins this against a real
+server.
+
 A connection the pool closes or terminates has its socket aborted afterwards if it is still open
 (`_abort_socket_after_close`). asyncpg marks a connection closing before its graceful close waits
 on anything, and its abort does nothing once that mark is set, so a close interrupted by a
@@ -314,8 +389,9 @@ connection is free, for up to its `query_wait_timeout`, and then closes the clie
 which asyncpg reports like any dropped connection. So a pool behind it does not pre-ping: each
 checkout makes one round trip bounded like `pool_timeout`
 (`_wait_for_a_server_on_checkout`), which raises the pool's own `TimeoutError`, hence the same 503,
-when no server is free in time, and replaces a dropped connection as a pre-ping would. On a timeout
-the connection is terminated, not closed: asyncpg's close waits for the cancel of the queued
+when no server is free in time, and replaces a dropped connection as a pre-ping would.
+`TREG_DB_TEST_IDLE_S` does not skip it: a recent use does not say that a server is free now. On a
+timeout the connection is terminated, not closed: asyncpg's close waits for the cancel of the queued
 statement, which PgBouncer answers only once a server is free. A statement after the checkout can
 still wait for a server; only `query_wait_timeout` bounds it.
 
@@ -438,6 +514,9 @@ meaning is not obvious from the field:
   day while no sign-in used the last one. It is sent with `otp_retry_resend_api_key` (empty uses
   `resend_api_key`). When the provider refuses that send, the code goes from `email_from`; a later
   bounce is not retried. The code email carries no link or image, which could get it refused.
+- `otp_retry_first_domains` lists recipient domains whose first code already goes from
+  `otp_retry_from`, for mail hosts that refuse `email_from`. Subdomains are listed separately. Keep it
+  short: the second sender stays useful only while it carries little mail.
 - `TREG_PLATFORM_PROVIDERS` is the shared-serving allow-list; most providers also need a platform
   key, but a `platform_auth: anonymous` endpoint needs only the allow-list.
 - `TREG_PLATFORM_DAILY_CAP_USD` is the default per-UTC-day shared-provider limit for a team without
@@ -458,6 +537,8 @@ meaning is not obvious from the field:
 - `TREG_TIME_ORDERED_IDS` (off by default) makes new ledger entry, credit block and call ids
   time-ordered (UUID version 7) instead of random; old rows keep their ids, and turning it off
   returns new ids to random ([data model](../architecture/data-model.md#callrecord-and-ledgerentry-indexes-are-throughput)).
+- `TREG_TEAM_CONFIG_CACHE` (off by default) keeps each team's setup in memory, checked against its
+  version on every call. Turn it on and off only in the order of ["The team snapshot"](#the-team-snapshot).
 
 Credentials stay in the deployment secret store.
 
@@ -982,8 +1063,7 @@ day a step is done on; when the swap moves, S moves, and so do steps 5 and 6. Wh
     `error_request` and `error_response` of the team's rows there by hand for each value that is asked about,
     and add the `call_ref` of each hit to the erasure.
 
-Retention stays off after the last step too: a dropped week does not note yet from when on the table is
-whole, so the partition upkeep refuses it.
+Retention can go on after the last step: "Dropping old call records", below.
 
 **Going back**
 
@@ -1002,6 +1082,32 @@ whole, so the partition upkeep refuses it.
 
   The build of step 1 itself is no such build. Never run the downgrade on a large table: it copies every
   row back under a lock that blocks every audit insert, and fails once an id has passed the 32-bit range.
+
+## Dropping old call records
+
+`TREG_CALLRECORD_RETENTION_DAYS=N` on the worker that runs `usage rollup` drops a week of the partitioned
+`callrecord` once its last day is more than `N` days old, so between `N` and `N + 6` days remain. 0, the
+default, drops nothing. There is no way back from a drop.
+
+- **With ClickHouse** the worker needs the same `TREG_OLD_CALLS_*` as the servers, a login that may read
+  `day_check` ([old calls](../architecture/old-calls.md#before-the-rows-are-dropped-here)), and `N` at least
+  `TREG_OLD_CALLS_AFTER_DAYS` and one more than the days your comparison looks back. Error evidence is not in
+  ClickHouse: with `N` below 14 it is gone before its window ends.
+- **Without ClickHouse** calls older than that are lost: Activity and `/calls` begin later. Allow it with
+  `TREG_CALLRECORD_RETENTION_WITHOUT_COPY=true`; until then every week stays.
+- Every process runs a build that finds a week which is half dropped, before retention goes on: an older one
+  would miss it in an erasure or a team deletion. Where the servers run as another role than the maintenance, that
+  role needs `SELECT`, `UPDATE` and `DELETE` on each week's own table too, also on the coming ones (`ALTER DEFAULT
+  PRIVILEGES`): on `callrecord` alone they reach no week that is detached.
+- Before you mark a day to be compared again by hand, set `N` to 0 and let a running `usage rollup` end: a drop
+  that has begun does not see the mark. The first day that is left can no longer be compared.
+
+A run drops one week at most, in a minute or so, and the fold waits for it. "is past the retention and stays"
+in the log, as an error with the reason, and exit code 1 mean that a week may not go: a day of it, or the Monday
+after it, is not `equal`, ClickHouse did not answer, or a count has not read it or waits for a repair of it. Repair that; nothing is lost meanwhile, and the
+next run looks again. "the next run goes on", a warning, means that a lock was not free in time; look for a
+transaction that stays open if it comes back for an hour. A drop that has begun is
+finished also with `N` = 0. Until then `find-call-data` and `erase-call-data` refuse and say so.
 
 ## Audit, archive and spool back-pressure
 
@@ -1039,6 +1145,14 @@ Unlike active commands, `treg-worker compare collect` remains a compatibility no
   If `usage rollup` stops, reports read the tail after its cursor live and slow down as it grows;
   deleting `callusagecursor` returns reports to the live aggregate, but suspend the schedule first,
   because the next run clears the old rollup and backfills again.
+- **`archive call-objects`** uploads and deletes the call objects still to do ([archive](../architecture/archive.md),
+  "Call objects"). Run it every few minutes with the settings of the bucket: until it has run, an erasure
+  has hidden a call but not deleted its object. `open` in its output is what is left, `parked` what needs a
+  person. It fails when a step failed, or when there is work and no bucket. Schedule it before
+  `TREG_CALL_STORE_ENDPOINTS` names an endpoint: calls whose upload failed wait in the database for it,
+  up to `TREG_CALL_STORE_QUEUE_MAX_BYTES` (5 GiB by default, at least 1); more than that is not kept.
+  Taking an endpoint out of that setting sends its next calls the old way; the calls already kept stay readable, so
+  the bucket, `TREG_OLD_CALLS_REQUEST_TEXT` and this command stay. A build from before call objects cannot read them.
 - **`tagspend rollup`** rolls closed UTC days of settled tag spend into `TagSpendDay`, which the
   monthly tag spend cap reads instead of the month's tag rows. Run it hourly. Its first run starts at
   the first day of the current month; `--max-days` caps one run. A run rolls nothing while a client
@@ -1177,8 +1291,8 @@ Unlike active commands, `treg-worker compare collect` remains a compatibility no
   "callrecord partition upkeep failed" as an error and exits 1, so alert on either. The upkeep
   also runs `ANALYZE` on the partitioned table when its row estimate falls below 90 % of its
   partitions' (autovacuum never analyzes a partitioned parent).
-  `admin callrecord-partitions` does only that step. `TREG_CALLRECORD_RETENTION_DAYS`
-  must stay 0 for now: on the partitioned table the same step refuses it. The upgrade that partitions a large table is a procedure of
+  `admin callrecord-partitions` does only that step. With `TREG_CALLRECORD_RETENTION_DAYS` it also drops
+  old weeks: "Dropping old call records", below. The upgrade that partitions a large table is a procedure of
   its own: "Swapping the call record table", below.
 - **`hub check`** runs each live [hub](../architecture/hub.md) tool's `check.json` as its maker
   (spending the maker's balance); health is derived from the last three runs.

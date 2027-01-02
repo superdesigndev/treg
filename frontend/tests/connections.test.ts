@@ -95,3 +95,12 @@ test('display names never become handles or determine which accounts match', asy
     ['', ['copy']], ['', ['first']], ['', []],
   ])
 })
+
+test('X renewals preserve the selected level even when the token omits media access', async () => {
+  const write = ['tweet.read', 'tweet.write', 'bookmark.read', 'bookmark.write']
+  const provider = levels({ read: ['tweet.read'], write: [...write, 'media.write'], messages: [...write, 'media.write', 'dm.read', 'dm.write'] })
+  expect(await reconnectAsksFor(provider, { scopes: write })).toBe('write')
+  expect(await reconnectAsksFor(provider, { scopes: [...write, 'dm.read', 'dm.write'] })).toBe('messages')
+  const conn = { scopes: ['tweet.read', 'dm.read'], missing_capabilities: ['messages', 'write'] }
+  expect(connections.capOptions({ provider, conn })).toEqual(['messages'])
+})

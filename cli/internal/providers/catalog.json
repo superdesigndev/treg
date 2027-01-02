@@ -1,5 +1,5 @@
 {
- "version": 31,
+ "version": 34,
  "providers": [
   {
    "provider": "Google Ads",
@@ -689,6 +689,18 @@
    "probe": "account/balance"
   },
   {
+   "provider": "Unlimited Scrapers",
+   "tokens": [
+    "UNLIMITEDSCRAPERS"
+   ],
+   "base_url": "https://api.unlimitedscrapers.com/v1",
+   "auth": {
+    "shape": "api_key_header",
+    "header": "x-api-key"
+   },
+   "probe": "usage?days=1"
+  },
+  {
    "provider": "Taste Labs",
    "tokens": [
     "TASTELABS",
@@ -831,6 +843,17 @@
    "required_headers": {
     "x-api-version": "2025-11-01"
    }
+  },
+  {
+   "provider": "Bloomberry",
+   "tokens": [
+    "BLOOMBERRY"
+   ],
+   "base_url": "https://api.revealera.com",
+   "auth": {
+    "shape": "bearer"
+   },
+   "probe": "vendors/trend.json?vendor_name=Salesforce%20CRM"
   },
   {
    "provider": "TheirStack",
@@ -1242,6 +1265,30 @@
     "CLORO"
    ],
    "base_url": "https://api.cloro.dev",
+   "auth": {
+    "shape": "bearer"
+   },
+   "probe": "v1/credits"
+  },
+  {
+   "provider": "vaquill",
+   "tokens": [
+    "VAQUILL"
+   ],
+   "base_url": "https://api.vaquill.ai/api/v1",
+   "auth": {
+    "shape": "api_key_header",
+    "header": "X-API-Key"
+   },
+   "probe": "credits/balance"
+  },
+  {
+   "provider": "queryingai",
+   "tokens": [
+    "QUERYING",
+    "QUERYINGAI"
+   ],
+   "base_url": "https://api.querying.ai",
    "auth": {
     "shape": "bearer"
    },

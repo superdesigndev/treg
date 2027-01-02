@@ -1,0 +1,136 @@
+{
+  "success": true,
+  "task": {
+    "id": "8f2c1e40-0000-0000-0000-000000000000",
+    "taskType": "CHATGPT",
+    "status": "COMPLETED"
+  },
+  "credits": {
+    "creditsToCharge": 1,
+    "creditsCharged": 1
+  },
+  "response": {
+    "ads": [],
+    "text": "A stock split is when a company divides its existing shares into more shares, making the price of each individual share lower.\n\nThe important thing to understand is that you get more shares, but you don't automatically make more money.\n\nExample: A 2-for-1 stock split\n\nImagine you own 10 shares of Apple, and each share is worth $200.\n\nBefore the split:\n\n- You own: 10 shares\n- Price per share: $200\n- Total investment: $2,000\n\nThe company announces a 2-for-1 stock split.\n\nAfter the split:\n\n- You ow… [1955 chars total]",
+    "model": "gpt-6",
+    "layout": {
+      "nodes": [
+        {
+          "type": "markdown",
+          "markdown": "A **stock split** is when a company divides its existing shares into more shares, making the price of each individual share lower.\n\nThe important thing to understand is that **you get more shares, but you don't automatically make more money.**\n\n## Example: A 2-for-1 stock split\n\nImagine you own 10 shares of Apple, and each share is worth $200.\n\nBefore the split:\n\n- You own: 10 shares\n- Price per share: $200\n- Total investment: $2,000\n\nThe company announces a 2-for-1 stock split.\n\nAfter the split… [574 chars total]"
+        },
+        {
+          "gap": 3,
+          "type": "box",
+          "border": true,
+          "radius": "lg",
+          "padding": 3,
+          "children": [
+            {
+              "type": "markdown",
+              "markdown": "**Before vs. after**"
+            },
+            {
+              "gap": 2,
+              "type": "box",
+              "children": [
+                {
+                  "type": "box",
+                  "children": [
+                    {
+                      "size": "sm",
+                      "type": "text",
+                      "color": "secondary",
+                      "weight": "medium",
+                      "markdown": "BEFORE SPLIT"
+                    },
+                    {
+                      "size": "2xl",
+                      "type": "title",
+                      "color": "default",
+                      "markdown": "10"
+                    },
+                    "… 3 more item(s) truncated"
+                  ]
+                },
+                {
+                  "type": "box",
+                  "children": [
+                    {
+                      "size": "sm",
+                      "type": "text",
+                      "color": "success",
+                      "weight": "medium",
+                      "markdown": "AFTER SPLIT"
+                    },
+                    {
+                      "size": "2xl",
+                      "type": "title",
+                      "color": "success",
+                      "markdown": "20"
+                    },
+                    "… 3 more item(s) truncated"
+                  ]
+                }
+              ]
+            },
+            "… 4 more item(s) truncated"
+          ]
+        },
+        "… 1 more item(s) truncated"
+      ],
+      "version": 1
+    },
+    "sources": [
+      {
+        "cited": false,
+        "label": "Stock Splits: What Investors Should Know | Charles Schwab",
+        "footnote": false,
+        "position": 1,
+        "attribution": "schwab.com",
+        "description": "WHAT INVESTORS SHOULD KNOW ABOUT STOCK SPLITS  Learn how stock splits work, why companies use them, how they affect investors, and why markets sometimes react strongly to these mostly cosmetic corpor...",
+        "resultTypes": [
+          "web"
+        ],
+        "datePublished": "June 8, 2026",
+        "searchQueries": [
+          "what is a stock split explanation investor education"
+        ]
+      },
+      {
+        "cited": false,
+        "label": "Stock Splits: What Investors Should Know | Charles Schwab",
+        "footnote": false,
+        "position": 2,
+        "attribution": "schwab.com",
+        "description": "WHAT INVESTORS SHOULD KNOW ABOUT STOCK SPLITS  Learn how stock splits work, why companies use them, how they affect investors, and why markets sometimes react strongly to these mostly cosmetic corpor...",
+        "resultTypes": [
+          "web"
+        ],
+        "datePublished": "June 8, 2026",
+        "searchQueries": [
+          "what is a stock split explanation investor education"
+        ]
+      },
+      "… 26 more item(s) truncated"
+    ],
+    "markdown": "A **stock split** is when a company divides its existing shares into more shares, making the price of each individual share lower.\n\nThe important thing to understand is that **you get more shares, but you don't automatically make more money.**\n\n## Example: A 2-for-1 stock split\n\nImagine you own 10 shares of Apple, and each share is worth $200.\n\nBefore the split:\n\n- You own: 10 shares\n- Price per share: $200\n- Total investment: $2,000\n\nThe company announces a 2-for-1 stock split.\n\nAfter the split… [2130 chars total]",
+    "durationMs": 6806,
+    "citationPills": [
+      {
+        "url": "https://www.investor.gov/introduction-investing/investing-basics/glossary/stock-split",
+        "type": "searchResult",
+        "label": "official stock split explanation",
+        "domain": "investor.gov",
+        "position": 4,
+        "description": "STOCK SPLIT  An increase in the number of shares of a corporation's stock without a change in the shareholders' equity. Companies often split shares of their stock to make them more affordable to inv..."
+      }
+    ],
+    "searchQueries": [
+      "what is a stock split explanation investor education"
+    ],
+    "shoppingCards": [],
+    "inlineProducts": [],
+    "mapSearchQueries": []
+  }
+}

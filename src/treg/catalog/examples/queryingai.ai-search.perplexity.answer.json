@@ -1,0 +1,48 @@
+{
+  "success": true,
+  "task": {
+    "id": "8f2c1e40-0000-0000-0000-000000000000",
+    "taskType": "PERPLEXITY",
+    "status": "COMPLETED"
+  },
+  "credits": {
+    "creditsToCharge": 1,
+    "creditsCharged": 1
+  },
+  "response": {
+    "text": "A stock split is a corporate action in which a company divides its existing shares into a larger number of shares, lowering the price of each share while keeping the company's total market value the same.[1][2]\n\nHow it works\n\nThe company's board of directors decides to increase the number of outstanding shares and issues new shares to existing shareholders in a set ratio, most commonly 2-for-1, 3-for-2, or 3-for-1. Because the total value doesn't change, the share price adjusts by the same propo… [1490 chars total]",
+    "sources": [
+      {
+        "url": "https://www.investopedia.com/terms/s/stocksplit.asp",
+        "label": "What a Stock Split Is, Why Companies Do It, and How It Works, With an Example",
+        "position": 1,
+        "description": "A stock split happens when a company increases the number of its outstanding shares of stock to boost the stock’s liquidity."
+      },
+      {
+        "url": "https://www.britannica.com/money/what-is-a-stock-split",
+        "label": "What Is a Stock Split? Why Companies Split Stock | Britannica Money",
+        "position": 2,
+        "description": "What Is a Stock Split? ... A stock split is a company-driven decision to create more shares by dividing existing shares into multiple new shares. The value of the total shares—the company’s market capitalization—remains the same; there are just more of them."
+      },
+      "… 7 more item(s) truncated"
+    ],
+    "markdown": "A stock split is a corporate action in which a company divides its existing shares into a larger number of shares, lowering the price of each share while keeping the company's total market value the same.[1][2]\n\n## How it works\n\nThe company's board of directors decides to increase the number of outstanding shares and issues new shares to existing shareholders in a set ratio, most commonly 2-for-1, 3-for-2, or 3-for-1. Because the total value doesn't change, the share price adjusts by the same pr… [1507 chars total]",
+    "citationPills": [
+      {
+        "url": "https://www.investopedia.com/terms/s/stocksplit.asp",
+        "label": "What a Stock Split Is, Why Companies Do It, and How It Works, With an Example",
+        "domain": "investopedia.com",
+        "position": 1,
+        "description": "A stock split happens when a company increases the number of its outstanding shares of stock to boost the stock’s liquidity."
+      },
+      {
+        "url": "https://www.britannica.com/money/what-is-a-stock-split",
+        "label": "What Is a Stock Split? Why Companies Split Stock | Britannica Money",
+        "domain": "britannica.com",
+        "position": 2,
+        "description": "What Is a Stock Split? ... A stock split is a company-driven decision to create more shares by dividing existing shares into multiple new shares. The value of the total shares—the company’s market capitalization—remains the same; there are just more of them."
+      },
+      "… 11 more item(s) truncated"
+    ]
+  }
+}

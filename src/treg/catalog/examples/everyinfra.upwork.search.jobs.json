@@ -1,0 +1,25 @@
+{
+  "platform": "upwork",
+  "action": "search",
+  "count": 20,
+  "pagination": {
+    "page": 1,
+    "has_more": true,
+    "stop_reason": null
+  },
+  "next_page_token": "example-page-token",
+  "results": [
+    {
+      "id": "123456",
+      "url": "https://example.com/item/123456",
+      "title": "Example title",
+      "text": "Example text",
+      "budget": 300,
+      "budget_currency": "USD",
+      "job_type": "fixed",
+      "experience_level": "expert",
+      "posted_at": "2026-12-14T21:41:47+00:00",
+      "platform": "upwork"
+    }
+  ]
+}

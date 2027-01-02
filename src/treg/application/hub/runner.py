@@ -249,7 +249,7 @@ async def run_hub_tool(
                 except CallFailure as exc:
                     ms = int((time.monotonic() - t0) * 1000)
                     entry = _entry(step, "failed", exc.status_code, ms, 0, key=None,
-                                   error=_short(exc.detail), path_params=path_params)
+                                   error=_short(exc.detail), path_params=path_params, child=child)
                     if exc.kind in _STEPS_STOP:
                         entry["global"] = exc.kind
                     return step, entry, exc
@@ -264,7 +264,7 @@ async def run_hub_tool(
                 if truncated:
                     answer = {"error": "answer_too_large", "message": f"the step's answer passed {MAX_BODY_BYTES} bytes"}
                 entry = _entry(step, "ok" if ok else "failed", response.status, ms, charged, key=key,
-                               error=None if ok else _short(answer), path_params=path_params)
+                               error=None if ok else _short(answer), path_params=path_params, child=child)
                 return step, entry, answer if ok else _StepFailed(response.status, answer)
 
         def estimate(spec: dict[str, Any]) -> int:
@@ -544,7 +544,7 @@ def _public_trace(trace: list[dict[str, Any]]) -> list[dict[str, Any]]:
             continue
         call = str(e.get("call", ""))
         kind = "a catalog tool" if "." in call.split("/", 1)[0] else "the maker's own tool"
-        out.append({k: v for k, v in e.items() if k not in ("call", "error", "path_params")} | {"call": kind})
+        out.append({k: v for k, v in e.items() if k not in ("call", "error", "path_params", "catalog_children")} | {"call": kind})
     return out
 
 
@@ -569,7 +569,8 @@ def _step_path_params(ep: dict | None, *sources: dict[str, Any] | None) -> dict[
 
 
 def _entry(step: _Step, outcome: str, status: int | None, ms: int, cost: int, *, key: str | None,
-           error: Any = None, path_params: dict[str, str] | None = None) -> dict[str, Any]:
+           error: Any = None, path_params: dict[str, str] | None = None,
+           child: CallContext | None = None) -> dict[str, Any]:
     e: dict[str, Any] = {"wave": step.wave, "name": step.name, "call": step.spec["call"],
                          "outcome": outcome, "status": status, "ms": ms, "cost_micro": cost, "key": key}
     if step.item is not None:
@@ -578,6 +579,9 @@ def _entry(step: _Step, outcome: str, status: int | None, ms: int, cost: int, *,
         e["error"] = error
     if path_params:
         e["path_params"] = path_params
+    if child and child.route_attempts:
+        e["catalog_children"] = sorted({attempt.input.raw_rest for attempt, tier in child.route_attempts
+                                        if (tier or attempt.credential_tier) != "tool"})
     return e
 
 
@@ -833,7 +837,7 @@ async def _run_script_road(parent, tool, inputs, ceiling, maker, catalog, own_to
             doc = None
         trace.append(_entry(step, "ok" if ok else "failed", response.status, ms, charged, key=key,
                             error=None if ok else _short(doc if doc is not None else raw[:300].decode("utf-8", "replace")),
-                            path_params=path_params))
+                            path_params=path_params, child=child))
         headers = {k.decode("latin-1"): v.decode("latin-1") for k, v in response.raw_headers
                    if not k.lower().startswith(b"x-treg-")}
         # `cost_usd` is what this call charged the caller, so a script can keep its own budget: the

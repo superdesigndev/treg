@@ -181,6 +181,7 @@ class OAuthProvider:
     client_id_param: str = "client_id"  # TikTok: "client_key"
     scope_separator: str = " "  # TikTok: ","
     consent_only_scopes: tuple[str, ...] = ()
+    unreported_scopes: tuple[str, ...] = ()
     # Meta hands back a ~1-2 HOUR user token from the authorization-code exchange and never issues
     # a refresh_token. Left alone, every Meta connection would be dead before the user finished
     # reading the success page. A second call — grant_type=fb_exchange_token — swaps it for a
@@ -498,7 +499,7 @@ class OAuthProvider:
         Providers do not backfill scopes onto an issued grant, so adding a capability later means
         re-consenting. Comparing what was granted against what each capability needs is how we know
         to prompt for that instead of letting the call fail with an opaque 403."""
-        have = set(granted)
+        have = set(granted).union(self.unreported_scopes)
         return [cap for cap, needed in sorted(self.scopes.items()) if set(needed) <= have]
 
     def scopes_for(self, capability: str) -> list[str]:
@@ -910,6 +911,8 @@ X = OAuthProvider(
     display_name="X (Twitter)",
     auth_uri="https://x.com/i/oauth2/authorize",
     token_uri="https://api.x.com/2/oauth2/token",
+    # X can omit media.write from the token response even when media uploads succeed.
+    unreported_scopes=("media.write",),
     # offline.access is what makes the credential auto-refreshable; without it every connection
     # becomes a manual-reconnect chore in ~2 hours.
     default_capability_name="write",
@@ -2643,6 +2646,35 @@ VIRLOAI = OAuthProvider(
 )
 
 
+UNLIMITEDSCRAPERS = OAuthProvider(
+    service="unlimitedscrapers",
+    display_name="Unlimited Scrapers",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="usk_...",
+    token_header="x-api-key",
+    token_format="{secret}",
+    setup_url="https://unlimitedscrapers.com/login?next=/dashboard/keys",
+    setup_action_label="Get your Unlimited Scrapers API key",
+    setup_steps=(
+        "Sign in to unlimitedscrapers.com by email and open Dashboard, then Keys.",
+        "Create a key and copy it.",
+    ),
+    setup_note=("Calls are paid from a prepaid USD wallet; the key check is free. A missing, private "
+                "or empty target is charged like any other answer."),
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Social media",
+    summary=("Read public TikTok data: profiles, videos, followers, comments and replies, sounds, "
+             "hashtags, and video, user, hashtag and keyword search."),
+    base_url="https://api.unlimitedscrapers.com/v1",
+    docs_url="https://unlimitedscrapers.com/docs",
+    # Free, even at a zero balance: 200 with the wallet balance for a good key; 401 invalid_api_key otherwise.
+    probe_path="/usage?days=1",
+)
+
+
 DATAFORSEO = OAuthProvider(
     service="dataforseo",
     display_name="DataForSEO",
@@ -3608,6 +3640,39 @@ CLORO = OAuthProvider(
     probe_path="/v1/credits",
 )
 
+QUERYINGAI = OAuthProvider(
+    service="queryingai",
+    display_name="Querying.ai",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="vt_…",
+    token_header="Authorization",
+    token_format="Bearer {secret}",
+    setup_url="https://querying.ai/dashboard/keys",
+    setup_action_label="Get your Querying.ai API key",
+    setup_steps=(
+        "Sign in to Querying.ai and open API Keys in the dashboard.",
+        "Create an API key and copy it — the full key is shown only once.",
+    ),
+    setup_note=(
+        "Connecting is free. Web search costs 0.5 credits for standard or 2 credits for pro. "
+        "Extraction costs 0.3 credits per successful or timed-out URL. Other searches vary by "
+        "tool and options. Perplexity and Microsoft Copilot require the Pro plan or higher."
+    ),
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="SEO",
+    summary=(
+        "Ask ChatGPT, Perplexity, Gemini, Google AI Overviews, Google AI Mode, Bing AI Mode "
+        "and Microsoft Copilot questions from supported countries. Search the web, Google, "
+        "Google News and Google Maps, or extract content from web pages."
+    ),
+    base_url="https://api.querying.ai",
+    docs_url="https://docs.querying.ai",
+    probe_path="/v1/credits",
+)
+
 
 COMPANYENRICH = OAuthProvider(
     service="companyenrich",
@@ -3962,6 +4027,43 @@ PREDICTLEADS = OAuthProvider(
     # {"error":{"type":"unauthorized","message":"Authentication failed."}} — no body-field
     # trickery needed.
     probe_path="/api_subscription",
+)
+
+
+BLOOMBERRY = OAuthProvider(
+    service="bloomberry",
+    display_name="Bloomberry",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="your Bloomberry API key",
+    # Documented: `Authorization: Bearer <key>` or an `api_key` query parameter. The header
+    # keeps the key out of URLs.
+    token_header="Authorization",
+    token_format="Bearer {secret}",
+    setup_url="https://app.bloomberry.com",
+    setup_action_label="Get your Bloomberry API key",
+    setup_steps=(
+        "Sign up or sign in at bloomberry.com, then open the API section of the dashboard.",
+        "Copy your API key.",
+    ),
+    setup_note=(
+        "Data calls spend API credits: 1 per company tech stack, 2 per customer returned, "
+        "10 per tech stack change returned, 0.2 per job posting returned. Counts (limit=0), "
+        "vendor trends and the vendor list are free."
+    ),
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Enrichment",
+    summary=(
+        "Technographics: which companies use a software vendor, who just adopted or dropped one, "
+        "a company's tech stack, and job postings that mention a technology."
+    ),
+    base_url="https://api.revealera.com",
+    docs_url="https://docs.bloomberry.com",
+    # FREE - spends no credits. An invalid key gets a clean 401
+    # {"error":"You are not authorized!"}; a valid key gets 200 with monthly counts.
+    probe_path="/vendors/trend.json?vendor_name=Salesforce%20CRM",
 )
 
 
@@ -4426,6 +4528,32 @@ VILLAGE = OAuthProvider(
     base_url="https://api.village.ai",
     docs_url="https://docs.village.ai/api-reference/introduction",
     probe_path="/v2/user/me",  # free; a bad token gets HTTP 401 (verified live 2026-10-07)
+)
+
+VAQUILL = OAuthProvider(
+    service="vaquill",
+    display_name="Vaquill AI",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="your Vaquill API key (vq_key_...)",
+    # Vaquill also accepts `Authorization: Bearer <key>`.
+    token_header="X-API-Key",
+    token_format="{secret}",
+    setup_url="https://app.vaquill.ai/developer",
+    setup_action_label="Get your Vaquill API key",
+    setup_steps=(
+        "Sign up or sign in to Vaquill and open the Developer page.",
+        "Create an API key and copy it.",
+    ),
+    setup_note="Vaquill charges by usage. Checking your balance is free.",
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Research & public data",
+    summary="Search US statutes, regulations, court opinions and bills, resolve legal citations, and read the full text.",
+    base_url="https://api.vaquill.ai/api/v1",
+    docs_url="https://www.vaquill.ai/docs/api-guide/quickstart",
+    probe_path="/credits/balance",  # free; an invalid key gets a 401 here
 )
 
 ATLY = OAuthProvider(
@@ -5176,16 +5304,18 @@ REGISTRY: dict[str, OAuthProvider] = {
         REPLICATE,
         REAPI, PIAPI, GOOGLE_AI, TINYFISH,
         TIKHUB, GETXAPI, BRIGHTDATA, SEMRUSH, JUSTONEAPI, EVERYINFRA,
-        SCRAPECREATORS, VIRLOAI,
+        SCRAPECREATORS, VIRLOAI, UNLIMITEDSCRAPERS,
         # SEO API-key providers
         DATAFORSEO, SERANKING, MOZ, MAJESTIC, SERPSTAT, EXA, SEARCH1API, TAVILY, OCTEN, LINKUP, PARALLEL, YOU, VALYU, KEENABLE, OLOSTEP, FIRECRAWL, CRAWL4AI, SPIDERCLOUD, PERPLEXITY,
-        SCRAPEGRAPHAI, SERPER, SEARCHAPI, BRAVESEARCH, TASTELABS, LITESCRAPE, CLORO, LOCALFALCON,
+        SCRAPEGRAPHAI, SERPER, SEARCHAPI, BRAVESEARCH, TASTELABS, LITESCRAPE, CLORO, QUERYINGAI, LOCALFALCON,
         # more Enrichment API-key providers
         LUSHA, CORESIGNAL, DIFFBOT, THECOMPANIESAPI, LEADMAGIC, ENRICHLAYER, FIBER_AI, CRUSTDATA, THEIRSTACK, JOBSPIPE, AVIATO,
-        COMPANYENRICH, FUNDABLE, CORPOAPI, OCEANIO, ADYNTEL, TOMBA, TRESTLEIQ, HLRLOOKUP, FORAGER, PREDICTLEADS, FINDYMAIL, MILLIONPHONES, DESCOVO, DATALEGION, UPCELL, SURFE, ANYMAILFINDER, ENROW, FILTRAT, FILTRAT_FINDER, DROPCONTACT, BRANDDEV, ICYPEAS, LEADSFORGE, MAPSDATA, FIRMABLE,
+        COMPANYENRICH, FUNDABLE, CORPOAPI, OCEANIO, ADYNTEL, TOMBA, TRESTLEIQ, HLRLOOKUP, FORAGER, PREDICTLEADS, BLOOMBERRY, FINDYMAIL, MILLIONPHONES, DESCOVO, DATALEGION, UPCELL, SURFE, ANYMAILFINDER, ENROW, FILTRAT, FILTRAT_FINDER, DROPCONTACT, BRANDDEV, ICYPEAS, LEADSFORGE, MAPSDATA, FIRMABLE,
         INFLUENCERSCLUB, LEEWOU, VILLAGE,
         # Places: intent-scored local search
         ATLY,
+        # US law
+        VAQUILL,
         # Market data API-key providers
         COINGECKO, POLYGON, FINNHUB, TWELVEDATA, FMP, EODHD, MARKETSTACK, TIINGO,
         FINANCIALDATASETS,

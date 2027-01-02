@@ -1,3 +1,10 @@
+function coveringLevels(provider, connection, levels) {
+  const scopes = level => (provider.scope_detail?.[level] || []).map(s => s.scope)
+  const known = new Set(levels.flatMap(scopes))
+  const held = (connection.scopes || []).filter(scope => known.has(scope))
+  if (!held.length) return []
+  return levels.filter(level => held.every(scope => scopes(level).includes(scope)))
+}
 
 export default {
     async loadConnections(){
@@ -88,9 +95,7 @@ reconnectCapability(p, c, method){
       // keeps every permission the connection holds, even one whose level has since gained scopes.
       const scopes=cap=>((p.scope_detail||{})[cap]||[]).map(s=>s.scope);
       const options=[...((method ? method.capabilities : p.capabilities)||[])].sort((a,b)=>scopes(a).length-scopes(b).length);
-      const known=new Set(options.flatMap(scopes));
-      const held=(c.scopes||[]).filter(scope=>known.has(scope));
-      const covering=held.length && options.find(cap=>held.every(scope=>scopes(cap).includes(scope)));
+      const [covering]=coveringLevels(p, c, options);
       return covering || options.filter(cap=>(c.capabilities||[]).includes(cap)).slice(-1)[0] || this.methodCapability(p,method);
     },
 capOptions(ask){
@@ -98,6 +103,10 @@ capOptions(ask){
       // containment. Present the choice broadest → narrowest, matching every existing provider.
       if(ask && ask.method) return [...(ask.method.capabilities||[])].reverse();
       if(!ask || !ask.conn) return (ask&&ask.provider.capabilities)||[];
+      if(ask.provider.service==='x' && ask.conn.missing_capabilities?.length){
+        const upgrades=coveringLevels(ask.provider, ask.conn, ask.conn.missing_capabilities);
+        return upgrades.length ? upgrades : ask.conn.missing_capabilities;
+      }
       const method=(ask.provider.authorization_methods||[]).find(m=>m.name===ask.conn.authorization_method);
       return method ? method.capabilities : (ask.provider.capabilities||[]);
     },
@@ -117,7 +126,13 @@ capMethod(ask, cap){
       return (ask&&ask.provider.authorization_methods||[]).find(m=>(m.capabilities||[]).includes(cap));
     },
 capLabel(cap, ask){ const m=this.capMethod(ask,cap), custom=m&&m.capability_labels&&m.capability_labels[cap]; return custom || {read:'Read only', draft:'Read and draft', post:'Read and publish', write:'Read and write', messages:'Read, write and message', manage:'Full access'}[cap] || cap; },
-capHelp(cap, ask){ const m=this.capMethod(ask,cap), custom=m&&m.capability_help&&m.capability_help[cap]; return custom || {
+capHelp(cap, ask){
+      if(ask?.provider?.service==='x'){
+        if(cap==='write') return 'Read and publish posts and manage bookmarks. No DM access.'
+        if(cap==='messages') return 'Read and publish posts, manage bookmarks, and read and send DMs.'
+        if(cap==='read') return 'Read posts and profiles. No bookmark or DM access.'
+      }
+      const m=this.capMethod(ask,cap), custom=m&&m.capability_help&&m.capability_help[cap]; return custom || {
       read:'Your agent can view data. It can never change anything.',
       // TikTok's `draft` is a genuinely weaker grant, not a softer word for post: video.upload can
       // only drop a video into the creator's inbox for them to finish by hand, and TikTok bins it

@@ -56,6 +56,27 @@ func Executable() (string, error) {
 	return exe, nil
 }
 
+// InstalledPath is the path that keeps starting treg after an upgrade, for a config file to name:
+// the `treg` on PATH when it is this binary, because a package manager's real path carries a
+// version, else the binary itself. Windows installers can run a staged `.treg.exe.new` that takes
+// treg.exe's place once the old one exits.
+func InstalledPath() (string, error) {
+	exe, err := Executable()
+	if err != nil {
+		return "", err
+	}
+	if found, err := exec.LookPath("treg"); err == nil && filepath.IsAbs(found) {
+		if real, err := filepath.EvalSymlinks(found); err == nil && real == exe {
+			return found, nil
+		}
+	}
+	dir, file := filepath.Split(exe)
+	if final, staged := strings.CutSuffix(file, ".new"); staged {
+		return dir + strings.TrimPrefix(final, "."), nil
+	}
+	return exe, nil
+}
+
 type state struct {
 	CheckedAt int64  `json:"checked_at"`
 	Result    string `json:"result,omitempty"`

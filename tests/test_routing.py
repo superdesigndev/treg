@@ -9,7 +9,7 @@ from copy import deepcopy
 import json
 import logging
 import re
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from unittest import mock
 
@@ -259,6 +259,28 @@ def test_a_route_false_adapter_is_never_routed():
     row = synthetic.routed_endpoint(contract, endpoints, adapters, lambda cost, provider: None)
     assert row["routed_children"] == ["a.find", "b.find"]
     assert C.parse_adapters({"adapters": {"c.find": {"route": False}}})["c.find"].route is False
+
+
+def test_skip_if_true_excludes_only_requests_requiring_the_flag():
+    from dataclasses import replace
+
+    from treg.domain.catalog.routing import contracts as C, plan
+
+    contract = C.parse_contracts({"contracts": {"x.find": {
+        "identity": [{"q": "string"}], "filters": {"remote": {"type": "boolean"}},
+        "output": {"rows": {"type": "array", "required": True}}, "miss": "rows == []"}}})["x.find"]
+    adapter = C.parse_adapters({"adapters": {"a.find": {
+        "accepts": [["q"]], "in": {"q": "body.q"}, "skip_if_true": "remote",
+        "out": {"rows": "rows"}, "miss": "rows == []"}}})["a.find"]
+    ep = {"id": "a.find", "test_request": {"body": {"q": "jobs"}}}
+    assert C.verify(adapter, contract, ep, {"rows": [1]})[0]
+    assert not C.verify(replace(adapter, skip_if_true="typo"), contract, ep, {"rows": [1]})[0]
+    adapters = {"a.find": replace(adapter, verified=True)}
+    for request in ({"q": "jobs"}, {"q": "jobs", "remote": False}):
+        assert plan.candidates_for(contract, [ep], adapters, request)[0]
+    candidates, dropped = plan.candidates_for(contract, [ep], adapters, {"q": "jobs", "remote": True})
+    assert not candidates
+    assert "remote" in dropped[0]["why"]
 
 
 def test_a_row_map_puts_every_provider_row_in_the_contract_shape():
@@ -1086,6 +1108,18 @@ def test_every_shipped_adapter_round_trips_its_fixture():
     assert b == {"firstName": "Patrick", "lastName": "Collison", "companyDomain": "stripe.com"} and q == {}
     assert ad.from_upstream({"email": "p@stripe.com", "status": "succeeded"}) == {"email": "p@stripe.com"}
     assert ad.is_miss({"email": None}) and not ad.is_miss({"email": "x"})
+
+
+def test_a_us_state_and_a_first_day_for_a_provider_that_takes_no_place_or_age():
+    assert [P.us_state(x) for x in ("Texas", " new  jersey ", "Austin, TX", "TX", "New York", "Georgia", None)] == [
+        "Texas", "new  jersey", None, None, None, None, None]
+    assert [P.place_pattern(x) for x in ("Austin, TX", "St. Louis", "Georgia", "France", "Scotland", "Lebanon, PA", "(Austin", " ", None)] == [
+        "Austin", r"St\.\ Louis", "Georgia", None, "Scotland", "Lebanon", r"\(Austin", None, None]
+    assert [P.place_country(x) for x in ("Paris, France", "Istanbul, Turkey", "London, UK", "Lebanon, PA", "Atlanta, Georgia", "Austin", None)] == [
+        "FR", "TR", "GB", None, None, None, None]
+    today = datetime.now(UTC).date()
+    assert P.days_ago(7) in {(today - timedelta(days=n)).isoformat() for n in (6, 7)}  # midnight may pass in between
+    assert [P.days_ago(x) for x in (None, True, "7", -1)] == [None] * 4
 
 
 def test_every_adapter_const_passes_its_child_body_allowlist():
@@ -6173,7 +6207,7 @@ def test_a_filter_nested_in_a_larger_value_is_unmappable_when_its_call_yields_no
     planner must see it as not sent (disclosed, strict-dropped), while a nameable code is sent, a
     field literal named like the key does not count, and a key also sent as given is mappable."""
     from treg.domain.catalog.routing import contracts as C
-    from treg.domain.catalog.routing.plan import _unmappable
+    from treg.domain.catalog.routing.plan import _unmappable, used_keys
 
     def adapter(expr):
         return C.parse_adapters({"adapters": {"p.jobs": {
@@ -6188,6 +6222,12 @@ def test_a_filter_nested_in_a_larger_value_is_unmappable_when_its_call_yields_no
     multi = adapter("list(obj('city', city, 'country', country_name(country)))")
     assert _unmappable(multi, "country", {"title": "x", "city": "London", "country": "UK"})
     assert not _unmappable(multi, "country", {"title": "x", "city": "London", "country": "GB"})
+    # a provider's field name is not the caller's key
+    assert "city" not in used_keys(adapter("obj('field', 'city.name', 'value', country)"))
+    # the first of several choices: another key's value in its place does not carry it
+    either = adapter("coalesce(one_place(city), country_name(country))")
+    assert _unmappable(either, "city", {"title": "x", "city": "Austin, TX", "country": "US"})
+    assert not _unmappable(either, "city", {"title": "x", "city": "Austin", "country": "US"})
 
 
 async def test_a_routed_read_stops_at_eight_mib():

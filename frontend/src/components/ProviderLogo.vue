@@ -8,5 +8,5 @@ watch(() => props.service, () => { failed.value = false })
 </script>
 
 <template>
-<span class="pl-logo" :class="{ lg: large }"><span v-if="failed && initial" class="pl-letter" aria-hidden="true">{{service[0]?.toUpperCase()}}</span><img v-else :src="'/logos/' + service + '.svg'" alt="" aria-hidden="true" :style="failed ? {visibility:'hidden'} : undefined" @error="failed=true"></span>
+<span class="pl-logo" :class="{ lg: large }"><span v-if="failed && initial" class="pl-letter" aria-hidden="true">{{service[0]?.toUpperCase()}}</span><img v-else loading="lazy" :src="'/logos/' + service + '.svg'" alt="" aria-hidden="true" :style="failed ? {visibility:'hidden'} : undefined" @error="failed=true"></span>
 </template>

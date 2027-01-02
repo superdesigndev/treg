@@ -2,13 +2,14 @@
 
 import re
 from dataclasses import dataclass
+from datetime import datetime, timezone
 
 from sqlalchemy import func, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import select
 
-from ...caller_metadata import _MAX_BUDGET_DIMS, _META_KEY_RE
+from ...caller_metadata import TAG_DEFAULT, _MAX_BUDGET_DIMS, _META_KEY_RE
 from ...config import get_settings
 from ...models import Membership, Org, TagBudget
 from ..identity.access import Caller
@@ -171,3 +172,112 @@ async def tag_budget(db: AsyncSession, org_id: int, dim: str, val: str,
             TagBudget.val == val))).scalar_one()
         return TagBudgetResult(row=row, created=False)
     return TagBudgetResult(row=row, created=True)
+
+
+async def lock_org(db: AsyncSession, org_id: int) -> Org:
+    """Lock and refresh the org row so concurrent tag-dimension and budget writes serialize."""
+    return (await db.execute(
+        select(Org).where(Org.id == org_id).with_for_update().execution_options(populate_existing=True)
+    )).scalar_one()
+
+
+async def apply_tag_settings(
+    db: AsyncSession,
+    org: Org,
+    *,
+    budget_dims: list[str] | None,
+    dims_sent: bool,
+    primary_dim: str | None,
+    primary_sent: bool,
+) -> None:
+    """Validate and apply tag-dimension settings on a locked org row without committing."""
+    apply_dims = dims_sent and budget_dims is not None
+    apply_primary = primary_sent and bool(primary_dim)
+    if not (apply_dims or apply_primary):
+        return
+    next_dims = org.budget_dims
+    next_primary = org.primary_dim
+    if apply_dims:
+        dims = list(dict.fromkeys(d.strip().lower() for d in budget_dims if d and d.strip()))
+        if len(dims) > _MAX_BUDGET_DIMS:
+            raise BudgetPolicyError(422, (
+                f"at most {_MAX_BUDGET_DIMS} budget dimensions — each one is an indexed lookup on "
+                f"every call and a row per distinct value"))
+        for d in dims:
+            if not _META_KEY_RE.match(d):
+                raise BudgetPolicyError(422, f"{d!r} is not a valid tag key")
+        next_dims = dims or None
+    if apply_primary:
+        assert primary_dim is not None
+        if not _META_KEY_RE.match(primary_dim):
+            raise BudgetPolicyError(422, f"{primary_dim!r} is not a valid tag key")
+        next_primary = primary_dim
+    effective_next = set(next_dims) if next_dims else {next_primary or DEFAULT_PRIMARY_DIM}
+    removed = [d for d in budget_dims_of(org) if d not in effective_next]
+    if removed:
+        in_use = (await db.execute(
+            select(TagBudget.dim)
+            .where(TagBudget.org_id == org.id, TagBudget.auto.is_(False), TagBudget.dim.in_(removed))
+            .distinct()
+        )).scalars().all()
+        if in_use:
+            raise BudgetPolicyError(422, (
+                f"clear limits on {', '.join(sorted(in_use))} before removing the tag"))
+    if apply_dims:
+        org.budget_dims = next_dims
+    if apply_primary:
+        org.primary_dim = next_primary
+
+
+_MUTABLE_BUDGET_FIELDS = ("daily_cap_micro", "monthly_cap_micro", "calls_per_day", "status", "note")
+
+
+async def upsert_tag_budget(
+    db: AsyncSession, org: Org, dim: str, val: str, *, fields: dict,
+) -> TagBudget:
+    """Validate, auto-declare the dimension if needed, and upsert one tag budget without committing."""
+    if not _META_KEY_RE.match(dim):
+        raise BudgetPolicyError(422, f"{dim!r} is not a valid tag key")
+    if val != TAG_DEFAULT:
+        validate_tag_pair(dim, val)
+    updates = {k: v for k, v in fields.items() if k in _MUTABLE_BUDGET_FIELDS}
+    if not updates:
+        raise BudgetPolicyError(422, "send at least one limit, status or note")
+    status = updates.get("status")
+    if status is not None and status not in ("active", "blocked"):
+        raise BudgetPolicyError(422, "status must be 'active' or 'blocked'")
+    for cap_field in ("daily_cap_micro", "monthly_cap_micro"):
+        value = updates.get(cap_field)
+        if value is not None and value < 0:
+            raise BudgetPolicyError(422, f"{cap_field} must be >= 0")
+    calls_per_day = updates.get("calls_per_day")
+    if calls_per_day is not None and calls_per_day < -1:
+        raise BudgetPolicyError(422, "calls_per_day must be -1 (unlimited) or >= 0")
+    declared = budget_dims_of(org)
+    if dim not in declared:
+        if len(declared) >= _MAX_BUDGET_DIMS:
+            raise BudgetPolicyError(422, {
+                "error": "too_many_budget_dimensions", "dim": dim, "declared": declared,
+                "limit": _MAX_BUDGET_DIMS,
+                "message": (f"budgets are already set up on {', '.join(declared)} — {_MAX_BUDGET_DIMS} "
+                            f"is the limit, because each one is checked on every call. Remove one "
+                            f"first if you want to budget on {dim!r} instead."),
+            })
+        org.budget_dims = [*declared, dim]
+    result = await tag_budget(db, org.id, dim, val, create=True)
+    row = result.row
+    assert row is not None
+    row.auto = False
+    for field, value in updates.items():
+        setattr(row, field, value)
+    row.updated_at = datetime.now(timezone.utc).replace(tzinfo=None)
+    return row
+
+
+async def delete_tag_budget(db: AsyncSession, org_id: int, dim: str, val: str) -> bool:
+    """Delete one tag budget row if it exists without committing."""
+    result = await tag_budget(db, org_id, dim, val)
+    if result.row is None:
+        return False
+    await db.delete(result.row)
+    return True

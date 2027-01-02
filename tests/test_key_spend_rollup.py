@@ -4,7 +4,8 @@
 What these pin: that the rollup equals the ledger (per key plus the not-attributed line is the
 ledger's settle total, and no other team's money is in it); that a re-run, an overlapping run or a
 capped backfill never counts an entry twice; that an entry inside the lag waits; and that the
-daily recount replaces what the fold got wrong instead of adding to it.
+daily recount replaces what the fold got wrong instead of adding to it, and leaves alone a team it
+could not change.
 """
 
 from __future__ import annotations
@@ -14,7 +15,7 @@ import logging
 from datetime import datetime, timedelta
 
 import pytest
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, select, text
 
 from treg import crypto
 from treg.application import key_spend_rollup as rollup
@@ -291,6 +292,84 @@ async def test_a_capped_recount_resumes_where_the_last_run_stopped(clients, monk
         assert sum(v[0] for v in (await _rows(org_id)).values()) == 105
 
 
+async def _attributed_teams(clients) -> list[int]:
+    """Three teams whose one charge of the 8th is folded under its key: nothing to repair."""
+    orgs = await _three_teams(clients)
+    async with session_maker() as db:
+        for table in (LedgerEntry, ApiKeySpendDay, ApiKeySpendCursor):
+            await db.execute(delete(table))
+        await db.commit()
+    day = datetime(2026, 10, 8, 10)
+    await _add(*[row for o in orgs for row in (_record(o, f"{o}-k", 1, day), _entry(o, f"{o}-k", -100, day))])
+    await rollup.refresh(session_maker, now=day + timedelta(hours=1))
+    return orgs
+
+
+def _count_recounts(monkeypatch) -> list[int]:
+    calls: list[int] = []
+    real = rollup._recount_team
+
+    async def counted(session_factory, org_id, *args, **kw):
+        calls.append(org_id)
+        return await real(session_factory, org_id, *args, **kw)
+    monkeypatch.setattr(rollup, "_recount_team", counted)
+    return calls
+
+
+@pytest.mark.parametrize("page", [1, 2, 200])
+async def test_only_a_team_a_recount_can_change_is_recounted(clients, monkeypatch, page):
+    """A team whose folded totals are the ledger's and whose charges all have a key is left alone; a
+    late settle or a charge without a key makes a team recounted, whatever page it falls in. A zero
+    settle is no charge and no difference."""
+    monkeypatch.setattr(rollup, "RECOUNT_PAGE", page)
+    first, second, third = await _attributed_teams(clients)
+    day = datetime(2026, 10, 8, 10)
+    await _add(_entry(first, "zero", 0, day), _entry(second, "late", -5, day - timedelta(hours=1)),
+               _entry(third, "keyless", -7, day + timedelta(hours=2)))
+    await rollup.refresh(session_maker, now=day + timedelta(hours=3))     # folds the keyless charge
+    await _add(_record(third, "keyless", 4, day))                          # its audit row comes late
+    calls = _count_recounts(monkeypatch)
+
+    result = await rollup.refresh(session_maker, now=datetime(2026, 10, 9, 1))
+
+    assert calls == [second, third] and result["recounted"] == 1
+    assert await _rows(first) == {("2026-10-08", 1, "exa.search"): (100, 1)}
+    assert sum(v[0] for v in (await _rows(second)).values()) == 105
+    assert await _rows(third) == {("2026-10-08", 1, "exa.search"): (100, 1),
+                                  ("2026-10-08", 4, "exa.search"): (7, 1)}
+    async with session_maker() as db:
+        assert (await db.get(ApiKeySpendCursor, rollup.CURSOR_ID)).recounted_on == "2026-10-09"
+
+
+async def test_the_check_is_planned_with_its_own_teams_on_postgres(clients):
+    """No mocks: the setting is accepted, holds for the check's query, and ends with its transaction."""
+    orgs = await _attributed_teams(clients)
+    show = text("SELECT current_setting('plan_cache_mode')")
+    async with session_maker() as db:
+        if db.get_bind().dialect.name != "postgresql":
+            pytest.skip("requires PostgreSQL (TREG_TEST_DB_URL)")
+        page = await rollup._folded_page(db, ["2026-10-07", "2026-10-08"], 0)
+        assert [team[0] for team in page] == orgs
+        assert await rollup._to_recount(db, page, datetime(2026, 10, 7), datetime(2026, 10, 9)) == []
+        assert (await db.execute(show)).scalar() == "force_custom_plan"
+        await db.commit()
+        assert (await db.execute(show)).scalar() == "auto"
+
+
+async def test_a_run_with_no_time_left_still_moves_past_teams_found_right(clients, monkeypatch):
+    """Teams found right are recorded as done, a group at a time, so the next run starts after them."""
+    orgs = await _attributed_teams(clients)
+    monkeypatch.setattr(rollup, "RECOUNT_CHECK_CHARGES", 1)               # each team is its own group
+    calls = _count_recounts(monkeypatch)
+    for minute, org_id in enumerate(orgs):
+        await rollup.refresh(session_maker, now=datetime(2026, 10, 9, 1, minute), max_recount_seconds=0)
+        async with session_maker() as db:
+            cursor = await db.get(ApiKeySpendCursor, rollup.CURSOR_ID)
+        assert cursor.recount_after_org == org_id and cursor.recount_owner is None
+        assert (cursor.recounted_on == "2026-10-09") is (org_id == orgs[-1])
+    assert calls == []
+
+
 async def test_a_dead_runs_recount_lease_expires(clients):
     orgs = await _three_teams(clients)
     next_day = datetime(2026, 10, 9, 1)
@@ -363,6 +442,36 @@ async def test_a_replica_short_of_the_batch_stops_the_fold_and_resumes_once_repl
     resumed = await rollup.refresh(session_maker, now=NOW, read_session_factory=replica)
     assert not resumed["replica_behind"] and resumed["caught_up"]
     assert await _rows(org_id) == {("2026-10-05", 1, "exa.search"): (1_000, 1)}
+
+
+async def test_a_recount_waits_for_one_wal_position_per_run(clients, monkeypatch):
+    """The recount's days are over: a replica that holds what the primary had when the run began it
+    is enough for every team, however far the primary has moved since."""
+    from contextlib import asynccontextmanager
+
+    orgs = await _three_teams(clients)
+    position, asked = 100, []
+
+    async def primary_lsn(db):
+        nonlocal position
+        position += 1
+        return position
+
+    async def replica_replayed(db, lsn):
+        asked.append(lsn)
+        return lsn <= 102      # the fold's one batch, then the recount's position
+
+    @asynccontextmanager
+    async def replica():
+        async with session_maker() as db:
+            yield db
+    monkeypatch.setattr(rollup, "_primary_lsn", primary_lsn)
+    monkeypatch.setattr(rollup, "_replayed", replica_replayed)
+    monkeypatch.setattr(rollup, "MAX_REPLAY_WAIT", 0.0)
+    result = await rollup.refresh(session_maker, now=datetime(2026, 10, 9, 1), read_session_factory=replica)
+    assert result["recounted"] == 3 and set(asked) == {102}   # the fold's batch was empty: no lookup
+    for org_id in orgs:
+        assert sum(v[0] for v in (await _rows(org_id)).values()) == 105
 
 
 async def test_a_batch_reads_its_entries_then_the_wal_position_then_locks(clients, monkeypatch):

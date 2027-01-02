@@ -169,6 +169,20 @@ async def test_a_child_priced_at_zero_is_asked_while_calls_are_left_or_not_known
     assert len(seen) == 2
 
 
+@pytest.mark.parametrize(("balances", "status"), [(_left(0), 429), (_left(1), 200), ({}, 200)])
+async def test_team_limit_keeps_the_balance_check_for_a_later_zero_price_child(
+        free, people_on, pools, monkeypatch, balances, status):
+    state = pools(policy.SponsorPool(id="routes", routes={PEOPLE: [COUNTED]}), balances=balances)
+    state["answer"] = policy.SponsorRefusal(429, "Try later.", scope="team")
+    seen = []
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider({"*": [(200, {})]}, seen))
+    r = await free.post(f"/call/{PEOPLE}", json={"title": "CTO"}, headers={"X-Treg-Route-Prefer": "leadocean"})
+    assert r.status_code == status, r.text
+    assert len(seen) == (1 if status == 200 else 0)
+    if status == 200:
+        assert [t["endpoint_id"] for t in r.json()["_treg"]["tried"]] == [COUNTED, ZERO_PRICE]
+
+
 async def _offer(clients, endpoint_id: str, headers: dict | None = None) -> dict | None:
     r = await clients.get(f"/catalog/endpoints/{endpoint_id}", headers={**VIEW, **(headers or {})})
     assert r.status_code == 200, r.text

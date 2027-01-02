@@ -148,7 +148,7 @@ func TestJSONOAuthDropsTheHeader(t *testing.T) {
 func TestCodexCutsTheOldTableAndItsTwin(t *testing.T) {
 	path := writeCase(t, "model = \"o3\"\n\n[mcp_servers.treg]\nurl = \"https://old/mcp/\"\nbearer_token_env_var = \"TREG_TOKEN\"\n\n"+
 		"[mcp_servers.twin]\nurl = \"https://treg.to/mcp/\"\n\n[profiles.x]\na = 1\n")
-	status, detail := writeCodex(path, "treg", "https://treg.to/mcp/", "tok-1", false)
+	status, detail := writeCodex(path, "treg", "https://treg.to/mcp/", "tok-1")
 	want := "model = \"o3\"\n\n[profiles.x]\na = 1\n\n[mcp_servers.treg]\nurl = \"https://treg.to/mcp/\"\n" +
 		"http_headers = { \"Authorization\" = \"Bearer tok-1\" }\n"
 	if status != OK || read(t, path) != want {
@@ -158,7 +158,7 @@ func TestCodexCutsTheOldTableAndItsTwin(t *testing.T) {
 
 func TestCodexReadsCRLFAsPythonDoes(t *testing.T) {
 	path := writeCase(t, "model = \"o3\"\r\n\r\n[mcp_servers.treg]\r\nurl = \"https://old/mcp/\"\r\n\r\n[x]\r\nb = 2\r\n")
-	writeCodex(path, "treg", "https://treg.to/mcp/", "tok-1", true)
+	writeCodex(path, "treg", "https://treg.to/mcp/", "")
 	if got := read(t, path); got != "model = \"o3\"\n\n[x]\nb = 2\n\n[mcp_servers.treg]\nurl = \"https://treg.to/mcp/\"\n" {
 		t.Fatalf("got:\n%q", got)
 	}
@@ -167,7 +167,7 @@ func TestCodexReadsCRLFAsPythonDoes(t *testing.T) {
 func TestCodexRefusesASurvivingSubTable(t *testing.T) {
 	old := "[mcp_servers.treg]\nurl = \"a\"\n\n[mcp_servers.treg.env]\nK = \"v\"\n"
 	path := writeCase(t, old)
-	status, detail := writeCodex(path, "treg", "https://treg.to/mcp/", "tok-1", false)
+	status, detail := writeCodex(path, "treg", "https://treg.to/mcp/", "tok-1")
 	if status != Failed || !strings.Contains(detail, "a sub-table of [mcp_servers.treg] survived") || read(t, path) != old {
 		t.Fatalf("%s %s", status, detail)
 	}
@@ -175,7 +175,7 @@ func TestCodexRefusesASurvivingSubTable(t *testing.T) {
 
 func TestCodexRefusesInvalidTOML(t *testing.T) {
 	path := writeCase(t, "this is = = not toml")
-	if status, _ := writeCodex(path, "treg", "u", "t", false); status != Failed {
+	if status, _ := writeCodex(path, "treg", "u", "t"); status != Failed {
 		t.Fatal("invalid TOML was edited")
 	}
 }
@@ -230,7 +230,7 @@ func TestCopilotGetsAnHTTPEntryBesideItsOtherServers(t *testing.T) {
 	if err := os.WriteFile(cfg, []byte(`{"mcpServers": {"gh": {"type": "local", "command": "x", "tools": ["*"]}}}`), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	out := InstallMCP("https://treg.to", "tok", "treg", false)
+	out := InstallMCP("https://treg.to", "treg", Auth{Token: "tok"})
 	if r := copilotResult(t, out); r.Status != OK || r.Detail != cfg {
 		t.Fatalf("result %+v", r)
 	}
@@ -251,7 +251,7 @@ func TestCopilotOAuthEntryCarriesTheURLOnly(t *testing.T) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	InstallMCP("https://treg.to/", "", "treg", true)
+	InstallMCP("https://treg.to/", "treg", Auth{OAuth: true})
 	got := read(t, filepath.Join(dir, "mcp-config.json"))
 	if strings.Contains(got, "headers") || !strings.Contains(got, `"url": "https://treg.to/mcp/"`) {
 		t.Fatalf("got:\n%s", got)
@@ -265,7 +265,7 @@ func TestCopilotHomeReplacesTheDefaultDirectory(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("COPILOT_HOME", custom)
-	out := InstallMCP("https://treg.to", "tok", "treg", false)
+	out := InstallMCP("https://treg.to", "treg", Auth{Token: "tok"})
 	if r := copilotResult(t, out); r.Status != OK || r.Detail != filepath.Join(custom, "mcp-config.json") {
 		t.Fatalf("result %+v", r)
 	}
@@ -276,7 +276,7 @@ func TestCopilotHomeReplacesTheDefaultDirectory(t *testing.T) {
 
 func TestCopilotIsLeftAloneWhenNotInstalled(t *testing.T) {
 	_, dir := copilotHomes(t)
-	for _, r := range InstallMCP("https://treg.to", "tok", "treg", false).Results {
+	for _, r := range InstallMCP("https://treg.to", "treg", Auth{Token: "tok"}).Results {
 		if r.Display == CopilotDisplay {
 			t.Fatalf("unexpected result %+v", r)
 		}
@@ -300,5 +300,22 @@ func TestJSONMergeFindsAnEscapedKey(t *testing.T) {
 	writeJSONAgent(path, "mcpServers", "treg", ojson.Ordered("url", "u"), false)
 	if got := read(t, path); got != `{"mcpServers": {"treg": {"url": "u"}, "b": 1}}` {
 		t.Fatalf("got:\n%s", got)
+	}
+}
+
+func TestURLOnlyKeepsAnEnvironmentHeaderAndDropsALiteralToken(t *testing.T) {
+	for old, want := range map[string]string{
+		`{"Authorization": "Bearer {env:TREG_TOKEN}"}`:            `{"mcp": {"treg": {"url": "u", "headers": {"Authorization": "Bearer {env:TREG_TOKEN}"}}}}`,
+		`{"Authorization": "Bearer tok-old", "X-Org": "{env:O}"}`: `{"mcp": {"treg": {"url": "u", "headers": {"X-Org": "{env:O}"}}}}`,
+		`{"Authorization": "Bearer tok-old"}`:                     `{"mcp": {"treg": {"url": "u"}}}`,
+	} {
+		path := writeCase(t, `{"mcp": {"treg": {"url": "old", "headers": `+old+`}}}`)
+		r := jsonResult(path, "mcp", "treg", ojson.Ordered("url", "u", "headers", bearer("")), Auth{}, "sign in")
+		if got := read(t, path); got != want {
+			t.Errorf("got:\n%s\nwant:\n%s", got, want)
+		}
+		if signedIn := strings.Contains(want, "Authorization"); signedIn != (r.SignIn == "") {
+			t.Errorf("%s: sign-in step %q", old, r.SignIn)
+		}
 	}
 }

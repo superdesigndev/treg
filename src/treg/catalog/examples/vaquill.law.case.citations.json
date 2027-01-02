@@ -1,0 +1,23 @@
+{
+  "caseId": "<redacted>",
+  "results": [
+    {
+      "case": {
+        "caseId": "<redacted>",
+        "caseName": "<redacted>",
+        "court": {
+          "courtId": "<redacted>"
+        },
+        "citations": [
+          "<redacted>"
+        ],
+        "sourceUrl": null,
+        "leadOpinionId": "<redacted>",
+        "status": null
+      }
+    }
+  ],
+  "count": 1,
+  "hasMore": true,
+  "creditsConsumed": 1
+}

@@ -18,8 +18,9 @@ from sqlalchemy import Integer, String, column, select, text, values
 
 from .. import archive, archive_bodies
 from ..infra.db import session_maker
-from ..models import ArchiveKey, ArchiveSnapshot, ArenaInsightState
+from ..models import ArchiveKey, ArchiveSnapshot, ArenaInsightState, CallRecord
 from ..timeutil import utcnow_naive as now
+from . import call_objects
 
 WINDOW_DAYS = 30
 MAX_BODY_BYTES = 2_000_000
@@ -76,7 +77,8 @@ async def _evidence(records, session_factory=session_maker):
     # Metadata and exact-version selection use a short session: no connection survives across
     # object reads, including DB fallback.
     async with _bounded(session_factory) as db:
-        keymap, pointers, _ = await _evidence_pointers(db, records)
+        old_way, in_objects = await _by_place(db, records)
+        keymap, pointers, _ = await _evidence_pointers(db, old_way)
     semaphore = asyncio.Semaphore(8)
     async def load(pair, pointer):
         async with semaphore:
@@ -87,21 +89,51 @@ async def _evidence(records, session_factory=session_maker):
                 # One corrupt body must not stop the whole batch.
                 raw = None
             return pair, _decode(raw, None)
+    async def load_object(r):
+        async with semaphore:
+            try:
+                frame = await call_objects.read(r, session_factory=partial(_bounded, session_factory))
+            except call_objects.Unreachable:
+                frame = None
+            if frame is None or frame.request.data is None:
+                return r.id, None
+            # Decoded here: a frame is far larger than what is kept of it until the batch ends.
+            return r.id, (_query(frame.facts["url"]), _decode(frame.request.data or None, None) or {},
+                          _decode(frame.answer.data, None))
     async with asyncio.TaskGroup() as group:
         tasks = [group.create_task(load(pair, pointer)) for pair, pointer in pointers.items()]
+        objects = [group.create_task(load_object(r)) for r in in_objects]
     bodies = dict(task.result() for task in tasks)
-    result = {}
-    for r in records:
+    result = {call_id: found for call_id, found in (task.result() for task in objects) if found is not None}
+    for r in old_way:
         k = keymap.get(r.archive_key_hash)
         if k is None or k.endpoint_id != r.endpoint_id:
             continue
-        query = {name: values[-1] for name, values in parse_qs(urlsplit(k.req_url).query, keep_blank_values=True).items()}
+        query = _query(k.req_url)
         request_body, omitted = archive.stored_request_body(k.req_body)
         if omitted is not None:
             continue
         body = _decode(request_body, None) if request_body else {}
         result[r.id] = (query, body or {}, bodies.get((k.id, r.archive_content_hash)))
     return result
+
+
+def _query(url: str) -> dict[str, str]:
+    return {name: values[-1] for name, values in parse_qs(urlsplit(url).query, keep_blank_values=True).items()}
+
+
+async def _by_place(db, records) -> tuple[list, list]:
+    """The records as their rows are now -> (those in the archive's tables, those in an object of their
+    own). The hashes they were read with are not used: after an erasure those could still lead to
+    another call's copy of the same question."""
+    if not records:
+        return [], []
+    made = [r.created_at for r in records]
+    rows = (await db.execute(select(
+        CallRecord.id, CallRecord.org_id, CallRecord.call_ref, CallRecord.endpoint_id, CallRecord.archive_key_hash,
+        CallRecord.archive_content_hash, CallRecord.request_text.is_not(None).label("in_object")).where(
+        CallRecord.id.in_([r.id for r in records]), CallRecord.created_at.between(min(made), max(made))))).all()
+    return [r for r in rows if not r.in_object], [r for r in rows if r.in_object]
 
 
 async def _evidence_pointers(db, records, path="arena"):

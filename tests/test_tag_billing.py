@@ -480,6 +480,49 @@ async def test_declaring_more_than_three_budget_dimensions_is_refused(clients: A
     assert r.status_code == 422
 
 
+async def test_removing_a_budget_dimension_with_active_limits_is_refused(clients: AsyncClient):
+    org_id = await _org_id(clients)
+    assert (await clients.put(f"/orgs/{org_id}/budgets/workspace/ws_1",
+                              json={"status": "blocked"})).status_code == 200
+    refused = await clients.patch(f"/orgs/{org_id}/settings", json={"budget_dims": ["customer"]})
+    assert refused.status_code == 422
+    assert "workspace" in refused.json()["detail"]
+
+    assert (await clients.delete(f"/orgs/{org_id}/budgets/workspace/ws_1")).status_code == 200
+    ok = await clients.patch(f"/orgs/{org_id}/settings", json={"budget_dims": ["customer"]})
+    assert ok.status_code == 200
+    assert ok.json()["budget_dims"] == ["customer"]
+
+    # Changing primary_dim while budget_dims is unset cannot silently drop a customer limit either.
+    assert (await clients.patch(f"/orgs/{org_id}/settings", json={"budget_dims": []})).status_code == 200
+    assert (await clients.put(f"/orgs/{org_id}/budgets/customer/c_1",
+                              json={"daily_cap_micro": 5_000})).status_code == 200
+    swap = await clients.patch(f"/orgs/{org_id}/settings", json={"primary_dim": "workspace"})
+    assert swap.status_code == 422
+    assert "customer" in swap.json()["detail"]
+
+
+async def test_tag_budget_rejects_empty_body_and_negative_limits(clients: AsyncClient):
+    org_id = await _org_id(clients)
+    assert (await clients.put(f"/orgs/{org_id}/budgets/workspace/ws_1", json={})).status_code == 422
+    for bad in ({"daily_cap_micro": -1}, {"monthly_cap_micro": -1}, {"calls_per_day": -2}):
+        assert (await clients.put(f"/orgs/{org_id}/budgets/workspace/ws_1", json=bad)).status_code == 422
+
+    # calls_per_day=-1 is the unlimited sentinel and clears a call cap without dropping spend caps.
+    created = await clients.put(
+        f"/orgs/{org_id}/budgets/workspace/ws_1",
+        json={"daily_cap_micro": 5_000, "calls_per_day": 10},
+    )
+    assert created.status_code == 200
+    cleared = await clients.put(
+        f"/orgs/{org_id}/budgets/workspace/ws_1",
+        json={"calls_per_day": -1},
+    )
+    assert cleared.status_code == 200, cleared.text
+    assert cleared.json()["daily_cap_micro"] == 5_000
+    assert cleared.json()["calls_per_day"] == -1
+
+
 async def test_usage_by_tag_reconciles_and_reports_the_unattributed(clients: AsyncClient, platform_on):
     """What a builder invoices from. Money comes from the ledger, and the spend they cannot attribute
     is reported rather than dropped — otherwise their books and ours quietly stop agreeing."""
@@ -830,3 +873,15 @@ async def test_tag_dims_lists_each_sent_key_once_and_only_the_teams_own(clients:
         assert await ledger.tag_dims(db, org_id) == ["customer", "feature", "workspace"]
         assert await ledger.tag_dims(db, other.id) == ["secret"]
         assert await ledger.tag_dims(db, other.id + 1) == []
+
+
+async def test_settings_patch_persists_tag_dims_and_other_fields_together(clients: AsyncClient):
+    org_id = await _org_id(clients)
+    r = await clients.patch(
+        f"/orgs/{org_id}/settings",
+        json={"daily_cap_micro": 12_345_000, "budget_dims": ["customer", "workspace"]},
+    )
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["daily_cap_micro"] == 12_345_000
+    assert body["budget_dims"] == ["customer", "workspace"]
