@@ -2192,6 +2192,33 @@ COMPUTESDK = OAuthProvider(
     probe_path="/api/v1/billing/balance",
 )
 
+OFFENSE = OAuthProvider(
+    service="offense",
+    display_name="Offense",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="your Offense API key",
+    token_header="Authorization",
+    token_format="Bearer {secret}",
+    setup_url="https://offense.sh/install",
+    setup_action_label="Get your Offense API key",
+    setup_steps=(
+        "Sign in to Offense at offense.sh/install and create an API key.",
+        "Copy the bearer token.",
+    ),
+    setup_note="All nine launch security check endpoints and the /v1/auth-check probe are free "
+               "under launch pricing; scan payloads are never cached across callers.",
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Other",
+    summary="Scan agent skills, MCP tool schemas, prompts, secrets, Terraform HCL, GitHub Actions "
+            "workflows and ML models; redact PII and strip image metadata.",
+    base_url="https://offense-scan-prod-gateway-mmxubmxgza-uc.a.run.app",
+    docs_url="https://offense.sh/docs",
+    probe_path="/v1/auth-check",  # free; valid key -> 200 {"status":"ok",...}, invalid -> 401
+)
+
 OPENROUTER = OAuthProvider(
     service="openrouter",
     display_name="OpenRouter",
@@ -5322,8 +5349,8 @@ REGISTRY: dict[str, OAuthProvider] = {
         # Advertising: API-key ad intelligence + unconfigured OAuth ad platforms
         SPYFU, APIFY, META_AD_LIBRARY, SERPAPI, DANSUGC, UPSPRING,
         MICROSOFT_ADS, SNAPCHAT_ADS, TIKTOK_ADS, PINTEREST_ADS,
-        # Phone numbers, calls and text messages for agents
-        AGENTLINE, COMPUTESDK,
+        # Phone numbers, calls and text messages for agents; sandboxes and security checks
+        AGENTLINE, COMPUTESDK, OFFENSE,
     )
 }
 

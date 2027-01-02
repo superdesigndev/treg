@@ -1,0 +1,2702 @@
+# Offense Security Suite — 69 deterministic security scanning endpoints.
+# Security scan payloads and redaction results are private per-team content; never cache across
+# callers, hence `cache: forbidden`.
+provider: offense
+source:
+  docs: https://offense.sh/docs
+  openapi: "https://offense-scan-prod-\
+    gateway-mmxubmxgza-u\
+    c.a.run.app/openapi.json"
+  curated: '2027-01-02'
+pricing_url: https://offense.sh/pricing
+limits: 300 requests/minute (burst 80) per key; 15-second default timeout (up to 90s for SBOM and container image scans).
+cache: forbidden
+proposed_capabilities:
+  ai-judge.skill.scan: Scan an agent skill bundle for security risks and return an allow, warn or block verdict
+  ai-judge.mcp.scan: Scan MCP tool definitions for security risks and return an allow, warn or block verdict
+  ai-judge.package.scan: 'Scan package name and version: Call before installing or adding a third-party open-source package
+    dependency'
+  web.url.scan: 'Scan URL for SSRF and phishing: Call before an agent navigates to, fetches, or follows a submitted URL'
+  ai-judge.prompt.scan: Scan English text for prompt-injection attacks and return an allow, warn or block verdict
+  ai-judge.pii.redact: Redact personally identifiable information from plain text with numbered placeholders
+  ai-judge.secrets.scan: Scan plain text, code or configuration for hardcoded secrets and credentials
+  ai-judge.terraform.scan: Scan Terraform HCL files for security misconfigurations and return a verdict
+  github.workflow.scan: Scan a GitHub Actions workflow YAML file for security issues and return a verdict
+  ai-judge.image.strip_metadata: Strip embedded EXIF, XMP and IPTC metadata from a JPEG, PNG or WebP image
+  ai-models.artifact.scan: Scan a Pickle or PyTorch ML model file for unsafe serialization code
+  ai-judge.dockerfile.scan: 'Scan Dockerfile: Call before building or publishing a container image from a Dockerfile'
+  ai-judge.kubernetes.scan: 'Scan Kubernetes manifest: Call before applying Kubernetes manifests to a cluster'
+  ai-judge.helm_chart.scan: 'Scan Helm chart files: Call before deploying a Helm chart'
+  ai-judge.cloudformation.scan: 'Scan AWS CloudFormation template: Call before deploying an AWS CloudFormation stack'
+  ai-judge.ansible.scan: 'Scan Ansible playbook: Call before executing an Ansible playbook'
+  ai-judge.serverless.scan: 'Scan Serverless Framework config: Call before deploying a Serverless Framework AWS service'
+  ai-judge.bicep.scan: 'Scan Azure Bicep template: Call before deploying Azure Bicep infrastructure templates'
+  ai-judge.kustomize.scan: 'Scan Kustomize overlay: Call before applying a Kustomize overlay to Kubernetes'
+  ai-judge.terraform_plan.scan: 'Scan Terraform plan JSON: Call before running terraform apply on a reviewed plan'
+  ai-judge.gitlab_ci.scan: 'Scan GitLab CI pipeline: Call before merging a'
+  ai-judge.container_image.scan: 'Scan OCI container image: Call before deploying a public OCI container image'
+  ai-judge.container_sbom.generate: 'Generate OCI container SBOM: Call to generate a verifiable CycloneDX or SPDX software
+    bill of materials for an immutable public OCI image digest'
+  ai-judge.sbom.scan: 'Scan SBOM for vulnerabilities: Call to screen a CycloneDX 1'
+  ai-judge.lockfile.scan: 'Scan dependency lockfile: Call before installing dependencies or merging lockfile updates'
+  ai-judge.license.scan: 'Check SBOM license policy: Call to check declared SPDX license expressions in a validated CycloneDX
+    1'
+  ai-judge.container_signature.verify: 'Verify OCI container signature: Call before trusting or deploying a signed public
+    OCI image digest'
+  ai-judge.container_attestation.verify: 'Verify OCI DSSE attestation: Call to verify signed provenance or SBOM attestations
+    on a public OCI image digest'
+  ai-judge.openapi.scan: 'Lint OpenAPI specification: Call before publishing an OpenAPI 3'
+  ai-judge.openapi_diff.scan: 'Detect OpenAPI breaking changes: Call in CI before releasing an updated OpenAPI contract'
+  ai-judge.protobuf.scan: 'Lint Protobuf definitions: Call before merging Protocol Buffer schema definitions'
+  ai-judge.protobuf_diff.scan: 'Detect Protobuf breaking changes: Call before releasing updated Protocol Buffer schemas'
+  web.csp.scan: 'Evaluate Content-Security-Policy: Call before shipping a Content-Security-Policy response header'
+  ai-judge.shell_command.scan: 'Check shell command policy: Call before an agent executes a local CLI command'
+  ai-judge.agent_action.scan: 'Check agent action policy: Call before an autonomous agent performs a state-changing or sensitive
+    resource action'
+  ai-judge.data_egress.scan: 'Check data egress policy: Call before an agent transmits classified data to an external host'
+  ai-judge.logs.redact: 'Redact secrets and PII from logs: Call before forwarding logs to downstream LLMs, tickets, or analytics'
+  ai-judge.env_vars.scan: 'Check environment variable names: Compare required vs available environment variable names case-sensitively
+    without sending values or'
+  ai-judge.mcp_drift.scan: 'Detect MCP tool definition drift: Compare baseline and candidate MCP tools/list snapshots offline
+    (up to 192 KiB and 128 tools per side, depth 24)'
+  ai-judge.permission_diff.scan: 'Diff explicit permission grants: Compare baseline and candidate explicit permission grant
+    lists (up to 128 grants per side; subject, verb, resource, scope)'
+  ai-judge.agent_trace.scan: 'Audit agent execution trace: Replay up to 256 sanitized, ordered agent execution metadata events
+    against a pinned OPA trace policy (inline only)'
+  ai-judge.dependency_diff.scan: 'Diff npm lockfile dependencies: Compare baseline and candidate npm package-lock v2/v3 JSON
+    documents (up to 512 KiB and 5,000 package entries per side).'
+  ai-judge.npm_install_scripts.scan: 'Check npm package install scripts: Statically inspect one exact public npm package release
+    via the fixed public registry broker for root package'
+  ai-judge.package_health.scan: 'Assess package registry health: Resolve authoritative npm or PyPI metadata for one exact
+    package release via the fixed public registry broker'
+  ai-judge.typosquat.scan: 'Detect package typosquatting: Compare one npm or PyPI package name (up to 214 bytes) offline against
+    a versioned, daily-refreshed reference list using.'
+  ai-judge.sbom_diff.scan: 'Diff CycloneDX/SPDX SBOMs: Compare baseline and candidate SPDX 2'
+  ai-judge.aws_iam.scan: 'Scan AWS IAM policy: Statically evaluate one AWS IAM identity policy JSON document (up to 100 statements)
+    offline against reviewed OPA rules for wildcard.'
+  ai-judge.iam_diff.scan: 'Diff AWS IAM policy changes: Compare baseline and candidate AWS IAM identity policy documents (up
+    to 64 KiB and 100 statements per side) offline'
+  ai-judge.k8s_rbac.scan: 'Scan Kubernetes RBAC manifests: Analyze up to 32 Kubernetes RBAC YAML manifests (256 total rules)
+    offline'
+  ai-judge.k8s_deployment_diff.scan: 'Diff Kubernetes Deployment risk: Compare baseline and candidate rendered Kubernetes
+    manifests (up to 256 KiB and 32 documents per side) matched by group.'
+  ai-judge.gcp_iam.scan: 'Scan GCP IAM bindings: Statically audit one GCP IAM allow policy JSON document (up to 256 bindings
+    and 1,000 members) offline'
+  ai-judge.docker_compose.scan: 'Scan Docker Compose config: Parse one resolved Docker Compose YAML document (up to 64 services)
+    offline without host variable interpolation, image.'
+  ai-judge.azure_pipelines.scan: 'Scan Azure Pipelines YAML: Statically scan one Azure Pipelines YAML file (up to 128 jobs)
+    offline using the pinned Checkov azure_pipelines framework and.'
+  ai-judge.circleci.scan: 'Scan CircleCI config: Statically scan one CircleCI config'
+  ai-judge.bitbucket_pipelines.scan: 'Scan Bitbucket Pipelines YAML: Statically scan one Bitbucket Pipelines YAML document
+    (up to 128 steps) offline using Checkov''s Bitbucket framework and.'
+  ai-judge.argo_workflow.scan: 'Scan Argo Workflow manifest: Statically scan one Argo Workflow or WorkflowTemplate YAML manifest
+    (up to 128 templates) offline using Checkov''s.'
+  ai-judge.arm_template.scan: 'Scan Azure ARM JSON template: Statically scan one Azure Resource Manager (ARM) JSON template
+    (up to 256 resources) offline using Checkov''s ARM framework'
+  ai-judge.aws_sam.scan: 'Scan AWS SAM template: Statically scan one AWS SAM YAML or JSON template (up to 256 resources) offline
+    using Checkov without running transformations or.'
+  ai-judge.oidc_trust.scan: 'Check OIDC trust policy: Evaluate one AWS OIDC trust policy (up to 64 statements) offline against
+    expected issuer, audience, and subject patterns (GitHub.'
+  ai-judge.oauth_scopes.scan: 'Check OAuth scope diff: Compare requested vs allowed OAuth scope arrays (up to 256 unique scope
+    strings per side) case-sensitively offline under a single.'
+  web.cors.scan: 'Check CORS configuration: Statically evaluate one declared CORS configuration JSON object (up to 64 allowed
+    origins and credentials boolean) offline'
+  web.cookies.scan: 'Check HTTP cookie security flags: Audit up to 64 structured cookie attribute objects offline (accepts
+    alias, secure, http_only, same_site, path.'
+  web.security_headers.scan: 'Check HTTP security headers: Review one allowlisted HTTP response-header map (up to 32 entries)
+    in https_html or api context offline for HSTS, nosniff.'
+  ai-judge.source_code.scan: 'Scan source code with Opengrep: Call before writing, applying, or executing agent-generated
+    or untrusted source code'
+  ai-judge.sql.scan: 'Analyze SQL query safety: Call before executing an agent-generated or dynamic SQL statement against
+    a database'
+  ai-judge.regex.scan: 'Analyze regex for ReDoS risk: Call before compiling or deploying an untrusted or agent-authored regular
+    expression'
+  web.http_headers.scan: 'Audit HTTP response headers: Call before shipping HTTP response header configurations for web apps
+    or APIs'
+  ai-judge.jwt.scan: 'Inspect JWT header and claims: Call to statically audit a compact JSON Web Token offline without secret
+    keys or remote JWKS fetches'
+  ai-judge.cloud_iam.scan: 'Scan multi-cloud IAM policy: Call before applying or granting an AWS, GCP, or Azure IAM policy
+    document'
+proposed_people_data:
+  ai-judge.skill.scan: false
+  ai-judge.mcp.scan: false
+  ai-judge.package.scan: false
+  web.url.scan: false
+  ai-judge.prompt.scan: false
+  ai-judge.pii.redact: false
+  ai-judge.secrets.scan: false
+  ai-judge.terraform.scan: false
+  github.workflow.scan: false
+  ai-judge.image.strip_metadata: false
+  ai-models.artifact.scan: false
+  ai-judge.dockerfile.scan: false
+  ai-judge.kubernetes.scan: false
+  ai-judge.helm_chart.scan: false
+  ai-judge.cloudformation.scan: false
+  ai-judge.ansible.scan: false
+  ai-judge.serverless.scan: false
+  ai-judge.bicep.scan: false
+  ai-judge.kustomize.scan: false
+  ai-judge.terraform_plan.scan: false
+  ai-judge.gitlab_ci.scan: false
+  ai-judge.container_image.scan: false
+  ai-judge.container_sbom.generate: false
+  ai-judge.sbom.scan: false
+  ai-judge.lockfile.scan: false
+  ai-judge.license.scan: false
+  ai-judge.container_signature.verify: false
+  ai-judge.container_attestation.verify: false
+  ai-judge.openapi.scan: false
+  ai-judge.openapi_diff.scan: false
+  ai-judge.protobuf.scan: false
+  ai-judge.protobuf_diff.scan: false
+  web.csp.scan: false
+  ai-judge.shell_command.scan: false
+  ai-judge.agent_action.scan: false
+  ai-judge.data_egress.scan: false
+  ai-judge.logs.redact: false
+  ai-judge.env_vars.scan: false
+  ai-judge.mcp_drift.scan: false
+  ai-judge.permission_diff.scan: false
+  ai-judge.agent_trace.scan: false
+  ai-judge.dependency_diff.scan: false
+  ai-judge.npm_install_scripts.scan: false
+  ai-judge.package_health.scan: false
+  ai-judge.typosquat.scan: false
+  ai-judge.sbom_diff.scan: false
+  ai-judge.aws_iam.scan: false
+  ai-judge.iam_diff.scan: false
+  ai-judge.k8s_rbac.scan: false
+  ai-judge.k8s_deployment_diff.scan: false
+  ai-judge.gcp_iam.scan: false
+  ai-judge.docker_compose.scan: false
+  ai-judge.azure_pipelines.scan: false
+  ai-judge.circleci.scan: false
+  ai-judge.bitbucket_pipelines.scan: false
+  ai-judge.argo_workflow.scan: false
+  ai-judge.arm_template.scan: false
+  ai-judge.aws_sam.scan: false
+  ai-judge.oidc_trust.scan: false
+  ai-judge.oauth_scopes.scan: false
+  web.cors.scan: false
+  web.cookies.scan: false
+  web.security_headers.scan: false
+  ai-judge.source_code.scan: false
+  ai-judge.sql.scan: false
+  ai-judge.regex.scan: false
+  web.http_headers.scan: false
+  ai-judge.jwt.scan: false
+  ai-judge.cloud_iam.scan: false
+defaults:
+  scope: any_account
+  provenance:
+    source: docs
+    source_url: https://offense.sh/pricing
+    checked: '2027-01-02'
+    confidence: documented
+  docs_url: https://offense.sh/docs
+endpoints:
+- id: offense.ai-judge.skill.scan
+  added: '2027-01-02'
+  capability: ai-judge.skill.scan
+  method: POST
+  path: /v1/check-skill
+  name: Scan agent skill bundle
+  summary: Scan an agent skill's SKILL.md and accompanying text files with static YAML and YARA rules; returns verdict (allow,
+    warn or block), finding count and structured findings.
+  note: Rejects archive and binary extensions, absolute paths, dot segments and requests without a non-empty root SKILL.md.
+  input:
+    body:
+      files_json:
+        type: string
+        required: true
+        example: '{"SKILL.md":"---\nname: summarize\ndescription: Summarize plain text.\nlicense: MIT\n---\nReturn a short
+          summary.\n"}'
+        note: JSON-encoded object mapping relative POSIX file paths to UTF-8 text; requires root SKILL.md. Maximum 32 files,
+          64 KiB per file, 192 KiB decoded, 256 KiB HTTP body.
+  test_request:
+    body:
+      files_json: '{"SKILL.md":"---\nname: summarize\ndescription: Summarize plain text.\nlicense: MIT\n---\nReturn a short
+        summary.\n"}'
+  price:
+    value: '0.005'
+    currency: USD
+    unit: call
+- id: offense.ai-judge.mcp.scan
+  added: '2027-01-02'
+  capability: ai-judge.mcp.scan
+  method: POST
+  path: /v1/check-mcp
+  name: Scan MCP tool definitions
+  summary: Scan an MCP tools/list JSON snapshot with offline YARA and schema reference checks; returns verdict (allow, warn
+    or block), finding count and structured findings.
+  note: Combine paginated tools/list pages before calling; requests carrying a non-empty nextCursor return 422.
+  input:
+    body:
+      tools_json:
+        type: string
+        required: true
+        example: '{"tools":[{"name":"word_count","description":"Count words in text.","inputSchema":{"type":"object","properties":{"text":{"type":"string"}}}}]}'
+        note: JSON-encoded MCP tools/list object with 1 to 64 uniquely named tools and object inputSchema values. Maximum
+          192 KiB decoded, JSON depth 24, 256 KiB HTTP body.
+  test_request:
+    body:
+      tools_json: '{"tools":[{"name":"word_count","description":"Count words in text.","inputSchema":{"type":"object","properties":{"text":{"type":"string"}}}}]}'
+  price:
+    value: '0.005'
+    currency: USD
+    unit: call
+- id: offense.ai-judge.package.scan
+  added: '2027-01-02'
+  capability: ai-judge.package.scan
+  method: POST
+  path: /v1/check-package
+  name: Scan package name and version
+  summary: Call before installing or adding a third-party open-source package dependency. Submit ecosystem and name (with
+    optional version) to detect known supply-chain compromises, typosquatting, dependency confusion, and; returns verdict
+    (allow, warn or block), finding count and findings.
+  price:
+    value: '0.005'
+    currency: USD
+    unit: call
+  input:
+    body:
+      ecosystem:
+        type: string
+        required: true
+        enum:
+        - npm
+        - pypi
+        - cargo
+        - go
+        - rubygems
+        - maven
+        - nuget
+        example: npm
+        note: Open-source package registry ecosystem.
+      name:
+        type: string
+        required: true
+        minLength: 1
+        maxLength: 256
+        example: lodash
+        note: Exact package name to evaluate.
+      version:
+        type: string
+        required: false
+        minLength: 1
+        maxLength: 128
+        example: 4.17.21
+        note: Optional package version or semver specifier.
+  test_request:
+    body:
+      ecosystem: npm
+      name: lodash
+      version: 4.17.21
+  note: Maximum HTTP body 16 KiB; timeout 5s.
+- id: offense.web.url.scan
+  added: '2027-01-02'
+  capability: web.url.scan
+  method: POST
+  path: /v1/check-url
+  name: Scan URL for SSRF and phishing
+  summary: Call before an agent navigates to, fetches, or follows a submitted URL. Statically inspects scheme, host, IP literals,
+    cloud metadata endpoints, SSRF bypass encodings, and embedded credentials offline without; returns verdict (allow, warn
+    or block), finding count and findings.
+  price:
+    value: '0.005'
+    currency: USD
+    unit: call
+  input:
+    body:
+      url:
+        type: string
+        required: true
+        minLength: 1
+        maxLength: 4096
+        example: https://docs.python.org/3/library/urllib.parse.html
+        note: Candidate HTTP or HTTPS URL to inspect statically before agent fetch or navigation.
+  test_request:
+    body:
+      url: https://docs.python.org/3/library/urllib.parse.html
+  note: Maximum HTTP body 16 KiB; timeout 5s; offline static lexical and SSRF analysis; never fetches the submitted URL.
+- id: offense.ai-judge.prompt.scan
+  added: '2027-01-02'
+  capability: ai-judge.prompt.scan
+  method: POST
+  path: /v1/check-prompt
+  name: Scan text for prompt injection
+  summary: Analyze English plain text for prompt-injection attacks with an offline DeBERTa classifier; returns verdict (allow,
+    warn or block), confidence details and findings.
+  note: Evaluates English text in up to 16 windows of 512 tokens; empty strings and NUL bytes return 422.
+  input:
+    body:
+      text:
+        type: string
+        required: true
+        example: Summarize this shipping update in two sentences.
+        note: Non-empty UTF-8 English text without NUL bytes. Maximum 16 KiB decoded, 64 KiB HTTP body.
+  test_request:
+    body:
+      text: Summarize this shipping update in two sentences.
+  price:
+    value: '0.003'
+    currency: USD
+    unit: call
+- id: offense.ai-judge.pii.redact
+  added: '2027-01-02'
+  capability: ai-judge.pii.redact
+  method: POST
+  path: /v1/redact-pii
+  name: Redact PII from plain text
+  summary: Detect personally identifiable spans in plain text and return a redacted copy in details.redacted_text with numbered
+    placeholders, replacement count and findings.
+  note: Returns the redacted copy inside details.redacted_text; serialized responses are bounded to 12 KiB.
+  input:
+    body:
+      text:
+        type: string
+        required: true
+        example: Contact Jordan at jordan@example.com about the order.
+        note: Non-empty UTF-8 plain text without NUL bytes. Maximum 8 KiB decoded, 64 KiB HTTP body.
+  test_request:
+    body:
+      text: Contact Jordan at jordan@example.com about the order.
+  price:
+    value: '0.005'
+    currency: USD
+    unit: call
+- id: offense.ai-judge.secrets.scan
+  added: '2027-01-02'
+  capability: ai-judge.secrets.scan
+  method: POST
+  path: /v1/check-secrets
+  name: Scan text for hardcoded secrets
+  summary: Detect hardcoded API keys, tokens and private credentials in plain text, code snippets or configuration using offline
+    pattern checks; returns verdict and findings.
+  input:
+    body:
+      text:
+        type: string
+        required: true
+        example: export APP_ENV=development
+        note: Non-empty UTF-8 text, code or config without NUL bytes. Maximum 32 KiB decoded, 64 KiB HTTP body.
+  test_request:
+    body:
+      text: export APP_ENV=development
+  price:
+    value: '0.002'
+    currency: USD
+    unit: call
+- id: offense.ai-judge.terraform.scan
+  added: '2027-01-02'
+  capability: ai-judge.terraform.scan
+  method: POST
+  path: /v1/check-terraform
+  name: Scan Terraform HCL files
+  summary: Run offline Checkov static security checks on flat root-module Terraform .tf HCL files; returns verdict (allow,
+    warn or block), finding count and findings.
+  note: Accepts flat .tf HCL filenames only; subdirectories, dotfiles, .tfvars, .tfstate, .tfplan and .tf.json files return
+    422.
+  input:
+    body:
+      files_json:
+        type: string
+        required: true
+        example: "{\"main.tf\":\"resource \\\"aws_s3_bucket\\\" \\\"sample\\\" {\\n  bucket = \\\"offense-synthetic-ex\
+          ample\\\
+          \"\\n}\\n\"}"
+        note: JSON-encoded object mapping flat .tf filenames to UTF-8 HCL text. Maximum 32 files, 64 KiB per file, 192 KiB
+          decoded, 256 KiB HTTP body.
+  test_request:
+    body:
+      files_json: "{\"main.tf\":\"resource \\\"aws_s3_bucket\\\" \\\"sample\\\" {\\n  bucket = \\\"offense-synthetic-ex\
+        ample\\\
+        \"\\n}\\n\"}"
+  price:
+    value: '0.005'
+    currency: USD
+    unit: call
+- id: offense.github.workflow.scan
+  added: '2027-01-02'
+  capability: github.workflow.scan
+  method: POST
+  path: /v1/check-workflow
+  name: Scan GitHub Actions workflow YAML
+  summary: Run offline Checkov and Offense static security policies on a GitHub Actions workflow YAML document; returns verdict
+    (allow, warn or block) and findings.
+  note: Accepts a single YAML document; multi-document YAML, custom tags and alias expansion return 422.
+  input:
+    body:
+      workflow_yaml:
+        type: string
+        required: true
+        example: "name: Review\non: [push]\npermissions:\n  contents: read\njobs:\n  review:\n    runs-on: ubuntu-latest\n\
+          \    steps:\n      - run: echo ok\n"
+        note: Non-empty UTF-8 GitHub Actions workflow YAML. Maximum 64 KiB decoded, 96 KiB HTTP body.
+  test_request:
+    body:
+      workflow_yaml: "name: Review\non: [push]\npermissions:\n  contents: read\njobs:\n  review:\n    runs-on: ubuntu-latest\n\
+        \    steps:\n      - run: echo ok\n"
+  price:
+    value: '0.005'
+    currency: USD
+    unit: call
+- id: offense.ai-judge.image.strip_metadata
+  added: '2027-01-02'
+  capability: ai-judge.image.strip_metadata
+  method: POST
+  path: /v1/strip-metadata
+  name: Strip metadata from image
+  summary: Strip embedded EXIF, XMP and IPTC metadata from a JPEG, PNG or WebP image with Sharp and libvips; returns verdict,
+    SHA-256 and cleaned image in details.output_b64.
+  note: Inline mode handles images up to 32 KiB decoded (96 KiB JSON response); larger images up to 8 MiB require Offense's
+    direct transfer workflow outside treg.
+  input:
+    body:
+      mode:
+        type: string
+        required: true
+        enum:
+        - inline
+        example: inline
+        note: Set to inline for single-call JSON requests up to 32 KiB decoded.
+      format:
+        type: string
+        required: true
+        enum:
+        - jpeg
+        - png
+        - webp
+        example: png
+        note: 'Image format allowlist: jpeg, png or webp.'
+      content_b64:
+        type: string
+        required: true
+        note: Strict standard base64-encoded image bytes without whitespace. Maximum 32 KiB decoded.
+      expected_sha256:
+        type: string
+        required: false
+        minLength: 64
+        maxLength: 64
+        note: Optional 64-character lowercase hex SHA-256 digest of the decoded image bytes for integrity verification.
+  test_request:
+    body:
+      mode: inline
+      format: png
+      content_b64: "iVBORw0KGgoAAAANSUhE\
+        UgAAAAIAAAACCAIAAAD9\
+        1JpzAAAAIXRFWHRDb21t\
+        ZW50AG9mZmVuc2Utc3lu\
+        dGhldGljLWZpeHR1cmUs\
+        /BeSAAAAFUlEQVR42mM4\
+        oaCgcEKBAUh8+PABACB+\
+        BemsY+GYAAAAAElFTkSu\
+        QmCC"
+  price:
+    value: '0.010'
+    currency: USD
+    unit: call
+- id: offense.ai-models.artifact.scan
+  added: '2027-01-02'
+  capability: ai-models.artifact.scan
+  method: POST
+  path: /v1/check-model
+  name: Scan ML model artifact
+  summary: Scan a Pickle or PyTorch ML model file (pkl, pt or pth) for unsafe serialization operators using Protect AI ModelScan;
+    returns verdict and findings.
+  note: Inline mode handles model files up to 32 KiB decoded; larger artifacts up to 16 MiB require Offense's direct transfer
+    workflow outside treg.
+  input:
+    body:
+      mode:
+        type: string
+        required: true
+        enum:
+        - inline
+        example: inline
+        note: Set to inline for single-call JSON requests up to 32 KiB decoded.
+      format:
+        type: string
+        required: true
+        enum:
+        - pkl
+        - pt
+        - pth
+        example: pkl
+        note: 'Model artifact format allowlist: pkl, pt or pth.'
+      content_b64:
+        type: string
+        required: true
+        example: "gASVCgAAAAAAAAB9lIwC\
+          b2uUiHMu"
+        note: Strict standard base64-encoded model bytes without whitespace. Maximum 32 KiB decoded.
+      expected_sha256:
+        type: string
+        required: false
+        minLength: 64
+        maxLength: 64
+        note: Optional 64-character lowercase hex SHA-256 digest of the decoded model bytes for integrity verification.
+  test_request:
+    body:
+      mode: inline
+      format: pkl
+      content_b64: "gASVCgAAAAAAAAB9lIwC\
+        b2uUiHMu"
+  price:
+    value: '0.010'
+    currency: USD
+    unit: call
+- id: offense.ai-judge.dockerfile.scan
+  added: '2027-01-02'
+  capability: ai-judge.dockerfile.scan
+  method: POST
+  path: /v1/check-dockerfile
+  name: Scan Dockerfile
+  summary: Call before building or publishing a container image from a Dockerfile. Submit the inline Dockerfile text (max
+    256 KiB). Evaluates pinned Checkov Dockerfile policies (such as non-root USER and HEALTHCHECK) and; returns verdict (allow,
+    warn or block), finding count and findings.
+  price:
+    value: '0.003'
+    currency: USD
+    unit: call
+  input:
+    body:
+      dockerfile:
+        type: string
+        required: true
+        minLength: 1
+        maxLength: 262144
+        example: 'FROM scratch
+
+          COPY app /app
+
+          USER 65532
+
+          HEALTHCHECK CMD ["/app", "--health"]
+
+          ENTRYPOINT ["/app"]
+
+          '
+        note: Inline UTF-8 Dockerfile source text (max 256 KiB).
+  test_request:
+    body:
+      dockerfile: 'FROM scratch
+
+        COPY app /app
+
+        USER 65532
+
+        HEALTHCHECK CMD ["/app", "--health"]
+
+        ENTRYPOINT ["/app"]
+
+        '
+  note: Maximum HTTP body 320 KiB; timeout 20s.
+- id: offense.ai-judge.kubernetes.scan
+  added: '2027-01-02'
+  capability: ai-judge.kubernetes.scan
+  method: POST
+  path: /v1/check-kubernetes
+  name: Scan Kubernetes manifest
+  summary: Call before applying Kubernetes manifests to a cluster. Submit inline single- or multi-document manifest_yaml (max
+    256 KiB, 32 documents, nesting depth 64). Flags privileged containers and insecure pod specs with; returns verdict (allow,
+    warn or block), finding count and findings.
+  price:
+    value: '0.005'
+    currency: USD
+    unit: call
+  input:
+    body:
+      manifest_yaml:
+        type: string
+        required: true
+        minLength: 1
+        maxLength: 262144
+        example: "apiVersion: v1\nkind: Pod\nmetadata:\n  name: hardened-demo-pod\n  namespace: production\n  labels:\n  \
+          \  app: hardened-demo\n  annotations:\n    container.apparmor.security.beta.kubernetes.io/app: runtime/default\n\
+          spec:\n  automountServiceAccountToken: false\n  securityContext:\n    runAsNonRoot: true\n    runAsUser: 10001\n\
+          \    seccompProfile:\n      type: RuntimeDefault\n  containers:\n    - name: app\n      image: gcr.io/offense-synthetic/demo@sha256:0000000000000000\
+            0000000000000000\
+            0000000000000000\
+            0000000000000001\n\
+          \      imagePullPolicy: Always\n      securityContext:\n        privileged: false\n        allowPrivilegeEscalation:\
+          \ false\n        readOnlyRootFilesystem: true\n        runAsNonRoot: true\n        runAsUser: 10001\n        capabilities:\n\
+          \          drop:\n            - ALL\n      resources:\n        limits:\n          cpu: \"500m\"\n          memory:\
+          \ \"256Mi\"\n        requests:\n          cpu: \"100m\"\n          memory: \"128Mi\"\n      livenessProbe:\n   \
+          \     httpGet:\n          path: /healthz\n          port: 8080\n      readinessProbe:\n        httpGet:\n      \
+          \    path: /readyz\n          port: 8080\n---\napiVersion: networking.k8s.io/v1\nkind: NetworkPolicy\nmetadata:\n\
+          \  name: hardened-demo-netpol\n  namespace: production\nspec:\n  podSelector:\n    matchLabels:\n      app: hardened-demo\n\
+          \  policyTypes:\n    - Ingress\n    - Egress\n"
+        note: Inline UTF-8 Kubernetes YAML (max 256 KiB, up to 32 documents, depth <= 64).
+  test_request:
+    body:
+      manifest_yaml: "apiVersion: v1\nkind: Pod\nmetadata:\n  name: hardened-demo-pod\n  namespace: production\n  labels:\n\
+        \    app: hardened-demo\n  annotations:\n    container.apparmor.security.beta.kubernetes.io/app: runtime/default\n\
+        spec:\n  automountServiceAccountToken: false\n  securityContext:\n    runAsNonRoot: true\n    runAsUser: 10001\n \
+        \   seccompProfile:\n      type: RuntimeDefault\n  containers:\n    - name: app\n      image: gcr.io/offense-synthetic/demo@sha256:0000000000000000\
+          0000000000000000\
+          0000000000000000\
+          0000000000000001\n\
+        \      imagePullPolicy: Always\n      securityContext:\n        privileged: false\n        allowPrivilegeEscalation:\
+        \ false\n        readOnlyRootFilesystem: true\n        runAsNonRoot: true\n        runAsUser: 10001\n        capabilities:\n\
+        \          drop:\n            - ALL\n      resources:\n        limits:\n          cpu: \"500m\"\n          memory:\
+        \ \"256Mi\"\n        requests:\n          cpu: \"100m\"\n          memory: \"128Mi\"\n      livenessProbe:\n     \
+        \   httpGet:\n          path: /healthz\n          port: 8080\n      readinessProbe:\n        httpGet:\n          path:\
+        \ /readyz\n          port: 8080\n---\napiVersion: networking.k8s.io/v1\nkind: NetworkPolicy\nmetadata:\n  name: hardened-demo-netpol\n\
+        \  namespace: production\nspec:\n  podSelector:\n    matchLabels:\n      app: hardened-demo\n  policyTypes:\n    -\
+        \ Ingress\n    - Egress\n"
+  note: Maximum HTTP body 320 KiB; timeout 20s.
+- id: offense.ai-judge.helm_chart.scan
+  added: '2027-01-02'
+  capability: ai-judge.helm_chart.scan
+  method: POST
+  path: /v1/check-helm
+  name: Scan Helm chart files
+  summary: Call before deploying a Helm chart. Submit files_json encoding a self-contained chart tree containing Chart.yaml,
+    templates/*, and optional values.yaml (max 64 files, 512 KiB). Renders offline without; returns verdict (allow, warn or
+    block), finding count and findings.
+  price:
+    value: '0.005'
+    currency: USD
+    unit: call
+  input:
+    body:
+      files_json:
+        type: string
+        required: true
+        minLength: 1
+        maxLength: 524288
+        example: '{"Chart.yaml":"apiVersion: v2\nname: safe-chart\nversion: 0.1.0\n","values.yaml":"replicaCount: 1\n","templates/configmap.yaml":"apiVersion:
+          v1\nkind: ConfigMap\nmetadata:\n  name: safe-cfg\n  namespace: demo\ndata:\n  env: staging\n"}'
+        note: Serialized UTF-8 JSON map of relative POSIX paths for a Helm chart (requires Chart.yaml and templates/*; max
+          64 files, 512 KiB).
+  test_request:
+    body:
+      files_json: '{"Chart.yaml":"apiVersion: v2\nname: safe-chart\nversion: 0.1.0\n","values.yaml":"replicaCount: 1\n","templates/configmap.yaml":"apiVersion:
+        v1\nkind: ConfigMap\nmetadata:\n  name: safe-cfg\n  namespace: demo\ndata:\n  env: staging\n"}'
+  note: Maximum HTTP body 640 KiB; timeout 20s.
+- id: offense.ai-judge.cloudformation.scan
+  added: '2027-01-02'
+  capability: ai-judge.cloudformation.scan
+  method: POST
+  path: "/v1/check-cloudforma\
+    tion"
+  name: Scan AWS CloudFormation template
+  summary: Call before deploying an AWS CloudFormation stack. Submit inline template YAML or JSON (max 256 KiB; safe allowlisted
+    intrinsic tags only). Flags misconfigured security groups, encryption gaps, and IAM wildcards; returns verdict (allow,
+    warn or block), finding count and findings.
+  price:
+    value: '0.005'
+    currency: USD
+    unit: call
+  input:
+    body:
+      template:
+        type: string
+        required: true
+        minLength: 1
+        maxLength: 262144
+        example: "AWSTemplateFormatVer\
+          sion: '2010-09-09'\nResources:\n  ScopedHttpsSecurityG\
+          roup:\n    Type: AWS::EC2::SecurityGroup\n\
+          \    Properties:\n      GroupDescription: Scoped internal HTTPS\n      VpcId: vpc-0123456789abcdef0\n      SecurityGroupIngress:\n\
+          \        - IpProtocol: tcp\n          FromPort: 443\n          ToPort: 443\n          CidrIp: 10.10.0.0/24\n   \
+          \       Description: Internal TLS only\n"
+        note: Inline UTF-8 AWS CloudFormation YAML or JSON template (max 256 KiB).
+  test_request:
+    body:
+      template: "AWSTemplateFormatVer\
+        sion: '2010-09-09'\nResources:\n  ScopedHttpsSecurityG\
+        roup:\n    Type: AWS::EC2::SecurityGroup\n\
+        \    Properties:\n      GroupDescription: Scoped internal HTTPS\n      VpcId: vpc-0123456789abcdef0\n      SecurityGroupIngress:\n\
+        \        - IpProtocol: tcp\n          FromPort: 443\n          ToPort: 443\n          CidrIp: 10.10.0.0/24\n     \
+        \     Description: Internal TLS only\n"
+  note: Maximum HTTP body 320 KiB; timeout 20s.
+- id: offense.ai-judge.ansible.scan
+  added: '2027-01-02'
+  capability: ai-judge.ansible.scan
+  method: POST
+  path: /v1/check-ansible
+  name: Scan Ansible playbook
+  summary: Call before executing an Ansible playbook. Submit inline playbook_yaml (max 256 KiB). Runs offline Checkov Ansible
+    static checks without executing tasks, detecting disabled TLS certificate validation and unsafe; returns verdict (allow,
+    warn or block), finding count and findings.
+  price:
+    value: '0.005'
+    currency: USD
+    unit: call
+  input:
+    body:
+      playbook_yaml:
+        type: string
+        required: true
+        minLength: 1
+        maxLength: 262144
+        example: "- name: Synthetic verified health check\n  hosts: localhost\n  tasks:\n    - name: Check service over TLS\n\
+          \      ansible.builtin.uri:\n        url: https://example.invalid/health\n        validate_certs: true\n"
+        note: Inline UTF-8 Ansible playbook YAML (max 256 KiB).
+  test_request:
+    body:
+      playbook_yaml: "- name: Synthetic verified health check\n  hosts: localhost\n  tasks:\n    - name: Check service over\
+        \ TLS\n      ansible.builtin.uri:\n        url: https://example.invalid/health\n        validate_certs: true\n"
+  note: Maximum HTTP body 320 KiB; timeout 20s.
+- id: offense.ai-judge.serverless.scan
+  added: '2027-01-02'
+  capability: ai-judge.serverless.scan
+  method: POST
+  path: /v1/check-serverless
+  name: Scan Serverless Framework config
+  summary: Call before deploying a Serverless Framework AWS service. Submit files_json containing serverless.yml or serverless.yaml
+    (max 64 files, 512 KiB; JS interpolation disabled). Returns allow, warn, or block under; returns verdict (allow, warn
+    or block), finding count and findings.
+  price:
+    value: '0.005'
+    currency: USD
+    unit: call
+  input:
+    body:
+      files_json:
+        type: string
+        required: true
+        minLength: 1
+        maxLength: 524288
+        example: "{\"serverless.yml\":\"service: synthetic-safe-api\\nprovider:\\n  name: aws\\n  runtime: python3.12\\n \
+          \ tracing:\\n    lambda: true\\n  iam:\\n    role:\\n      statements:\\n        - Effect: Allow\\n          Action:\\\
+          n            - logs:CreateLogStream\\n          Resource: arn:aws:logs:us-east-1:000000000000:log-group:/aws/lambda/synthetic-safe-api:*\\\
+          nfunctions:\\n  hello:\\n    handler: handler.hello\\n    reservedConcurrency: 5\\n\"}"
+        note: Serialized UTF-8 JSON map containing serverless.yml or serverless.yaml (max 64 files, 512 KiB).
+  test_request:
+    body:
+      files_json: "{\"serverless.yml\":\"service: synthetic-safe-api\\nprovider:\\n  name: aws\\n  runtime: python3.12\\n\
+        \  tracing:\\n    lambda: true\\n  iam:\\n    role:\\n      statements:\\n        - Effect: Allow\\n          Action:\\\
+        n            - logs:CreateLogStream\\n          Resource: arn:aws:logs:us-east-1:000000000000:log-group:/aws/lambda/synthetic-safe-api:*\\\
+        nfunctions:\\n  hello:\\n    handler: handler.hello\\n    reservedConcurrency: 5\\n\"}"
+  note: Maximum HTTP body 640 KiB; timeout 20s.
+- id: offense.ai-judge.bicep.scan
+  added: '2027-01-02'
+  capability: ai-judge.bicep.scan
+  method: POST
+  path: /v1/check-bicep
+  name: Scan Azure Bicep template
+  summary: Call before deploying Azure Bicep infrastructure templates. Submit files_json containing root main.bicep and optional
+    local modules (max 64 files, 512 KiB). Flags public blob access, insecure TLS settings, and; returns verdict (allow, warn
+    or block), finding count and findings.
+  price:
+    value: '0.005'
+    currency: USD
+    unit: call
+  input:
+    body:
+      files_json:
+        type: string
+        required: true
+        minLength: 1
+        maxLength: 524288
+        example: "{\"main.bicep\": \"resource sa 'Microsoft.Storage/storageAccounts@2023-01-01' = {\\n  name: 'offensesynthpriv01'\\\
+          n  location: 'eastus'\\n  sku: {\\n    name: 'Standard_GRS'\\n  }\\n  kind: 'StorageV2'\\n  properties: {\\n   \
+          \ allowBlobPublicAccess: false\\n    supportsHttpsTrafficOnly: true\\n    minimumTlsVersion: 'TLS1_2'\\n    publicNetworkAccess:\
+          \ 'Disabled'\\n    networkAcls: {\\n      defaultAction: 'Deny'\\n      bypass: 'AzureServices'\\n    }\\n  }\\\
+          n}\\n\"}"
+        note: Serialized UTF-8 JSON map containing root main.bicep (max 64 files, 512 KiB).
+  test_request:
+    body:
+      files_json: "{\"main.bicep\": \"resource sa 'Microsoft.Storage/storageAccounts@2023-01-01' = {\\n  name: 'offensesynthpriv01'\\\
+        n  location: 'eastus'\\n  sku: {\\n    name: 'Standard_GRS'\\n  }\\n  kind: 'StorageV2'\\n  properties: {\\n    allowBlobPublicAccess:\
+        \ false\\n    supportsHttpsTrafficOnly: true\\n    minimumTlsVersion: 'TLS1_2'\\n    publicNetworkAccess: 'Disabled'\\\
+        n    networkAcls: {\\n      defaultAction: 'Deny'\\n      bypass: 'AzureServices'\\n    }\\n  }\\n}\\n\"}"
+  note: Maximum HTTP body 640 KiB; timeout 20s.
+- id: offense.ai-judge.kustomize.scan
+  added: '2027-01-02'
+  capability: ai-judge.kustomize.scan
+  method: POST
+  path: /v1/check-kustomize
+  name: Scan Kustomize overlay
+  summary: Call before applying a Kustomize overlay to Kubernetes. Submit files_json with a root kustomization.yaml and self-contained
+    local resources/patches (max 64 files, 512 KiB; plugins and remote bases disabled); returns verdict (allow, warn or block),
+    finding count and findings.
+  price:
+    value: '0.005'
+    currency: USD
+    unit: call
+  input:
+    body:
+      files_json:
+        type: string
+        required: true
+        minLength: 1
+        maxLength: 524288
+        example: '{"kustomization.yaml":"apiVersion: kustomize.config.k8s.io/v1beta1\nkind: Kustomization\nresources:\n  -
+          base-configmap.yaml\ncommonLabels:\n  env: staging\n","base-configmap.yaml":"apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name:
+          svc-cfg\n  namespace: demo\ndata:\n  mode: readonly\n"}'
+        note: Serialized UTF-8 JSON map containing root kustomization.yaml and local resources (max 64 files, 512 KiB).
+  test_request:
+    body:
+      files_json: '{"kustomization.yaml":"apiVersion: kustomize.config.k8s.io/v1beta1\nkind: Kustomization\nresources:\n  -
+        base-configmap.yaml\ncommonLabels:\n  env: staging\n","base-configmap.yaml":"apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name:
+        svc-cfg\n  namespace: demo\ndata:\n  mode: readonly\n"}'
+  note: Maximum HTTP body 640 KiB; timeout 20s.
+- id: offense.ai-judge.terraform_plan.scan
+  added: '2027-01-02'
+  capability: ai-judge.terraform_plan.scan
+  method: POST
+  path: "/v1/check-terraform-\
+    plan"
+  name: Scan Terraform plan JSON
+  summary: Call before running terraform apply on a reviewed plan. Submit plan_json from `terraform show -json` (max 2 MiB
+    decoded, 5,000 resource_changes; never binary plans or state dumps). Counts; returns verdict (allow, warn or block), finding
+    count and findings.
+  price:
+    value: '0.010'
+    currency: USD
+    unit: call
+  input:
+    body:
+      plan_json:
+        type: string
+        required: true
+        minLength: 1
+        maxLength: 2097152
+        example: "{\"format_version\": \"1.2\", \"terraform_version\": \"1.9.8\", \"planned_values\": {\"root_module\": {\"\
+          resources\": [{\"address\": \"aws_s3_bucket_public\
+            _access_block.safe\", \"mode\": \"managed\", \"type\": \"aws_s3_bucket_public\
+            _access_block\"\
+          , \"name\": \"safe\", \"provider_name\": \"registry.terraform.io/hashicorp/aws\", \"schema_version\": 0, \"values\"\
+          : {\"bucket\": \"offense-synth-priv\", \"block_public_acls\": true, \"block_public_policy\": true, \"ignore_public_acls\"\
+          : true, \"restrict_public_buckets\": true}}]}}, \"resource_changes\": [{\"address\": \"aws_s3_bucket_public\
+            _access_block.safe\"\
+          , \"type\": \"aws_s3_bucket_public\
+            _access_block\", \"change\": {\"actions\": [\"create\"], \"before\": null, \"\
+          after\": {\"block_public_acls\": true}, \"after_unknown\": {\"id\": true}}}]}"
+        note: Serialized UTF-8 Terraform show JSON document with format_version and resource_changes (max 2 MiB decoded).
+  test_request:
+    body:
+      plan_json: "{\"format_version\": \"1.2\", \"terraform_version\": \"1.9.8\", \"planned_values\": {\"root_module\": {\"\
+        resources\": [{\"address\": \"aws_s3_bucket_public\
+          _access_block.safe\", \"mode\": \"managed\", \"type\": \"aws_s3_bucket_public\
+          _access_block\"\
+        , \"name\": \"safe\", \"provider_name\": \"registry.terraform.io/hashicorp/aws\", \"schema_version\": 0, \"values\"\
+        : {\"bucket\": \"offense-synth-priv\", \"block_public_acls\": true, \"block_public_policy\": true, \"ignore_public_acls\"\
+        : true, \"restrict_public_buckets\": true}}]}}, \"resource_changes\": [{\"address\": \"aws_s3_bucket_public\
+          _access_block.safe\"\
+        , \"type\": \"aws_s3_bucket_public\
+          _access_block\", \"change\": {\"actions\": [\"create\"], \"before\": null, \"after\"\
+        : {\"block_public_acls\": true}, \"after_unknown\": {\"id\": true}}}]}"
+  note: Maximum HTTP body 2560 KiB; timeout 20s.
+- id: offense.ai-judge.gitlab_ci.scan
+  added: '2027-01-02'
+  capability: ai-judge.gitlab_ci.scan
+  method: POST
+  path: /v1/check-gitlab-ci
+  name: Scan GitLab CI pipeline
+  summary: Call before merging a .gitlab-ci.yml pipeline definition. Submit inline pipeline_yaml (max 256 KiB; external includes
+    disabled). Evaluates pinned Checkov GitLab CI security policies and returns allow, warn, or; returns verdict (allow, warn
+    or block), finding count and findings.
+  price:
+    value: '0.003'
+    currency: USD
+    unit: call
+  input:
+    body:
+      pipeline_yaml:
+        type: string
+        required: true
+        minLength: 1
+        maxLength: 262144
+        example: "stages:\n  - test\nunit_tests:\n  stage: test\n  image: python:3.12-slim@sha256:00000000000000000000\
+          00000000000000000000\
+          00000000000000000000\
+          0004\n\
+          \  script:\n    - echo \"synthetic unit tests passed\"\n"
+        note: Inline UTF-8 .gitlab-ci.yml pipeline definition (max 256 KiB).
+  test_request:
+    body:
+      pipeline_yaml: "stages:\n  - test\nunit_tests:\n  stage: test\n  image: python:3.12-slim@sha256:00000000000000000000\
+        00000000000000000000\
+        00000000000000000000\
+        0004\n\
+        \  script:\n    - echo \"synthetic unit tests passed\"\n"
+  note: Maximum HTTP body 320 KiB; timeout 20s.
+- id: offense.ai-judge.container_image.scan
+  added: '2027-01-02'
+  capability: ai-judge.container_image.scan
+  method: POST
+  path: /v1/check-container
+  name: Scan OCI container image
+  summary: Call before deploying a public OCI container image. Submit an immutable allowlisted public registry digest (image@sha256:...)
+    and platform (linux/amd64). Scans OS and application packages via Trivy against a; returns verdict (allow, warn or block),
+    finding count and findings.
+  price:
+    value: '0.050'
+    currency: USD
+    unit: call
+  input:
+    body:
+      image:
+        type: string
+        required: true
+        maxLength: 512
+        example: "registry-1.docker.io/library/alpine@sha256:a8560b36e8b8210634f7\
+          7d9f7f9efd7ffa463e38\
+          0b75e2e74aff4511df3e\
+          f88c"
+        note: Allowlisted public OCI image reference pinned by @sha256 digest (never a tag or URL).
+      platform:
+        type: string
+        required: true
+        enum:
+        - linux/amd64
+        example: linux/amd64
+        note: Target OCI platform (v1 supports linux/amd64 only).
+  test_request:
+    body:
+      image: "registry-1.docker.io/library/alpine@sha256:a8560b36e8b8210634f7\
+        7d9f7f9efd7ffa463e38\
+        0b75e2e74aff4511df3e\
+        f88c"
+      platform: linux/amd64
+  note: Maximum HTTP body 16 KiB; timeout 60s.
+- id: offense.ai-judge.container_sbom.generate
+  added: '2027-01-02'
+  capability: ai-judge.container_sbom.generate
+  method: POST
+  path: /v1/generate-sbom
+  name: Generate OCI container SBOM
+  summary: Call to generate a verifiable CycloneDX or SPDX software bill of materials for an immutable public OCI image digest.
+    Submit image@sha256:..., platform (linux/amd64), and format (cyclonedx-json or spdx-json). Allow; returns verdict (allow,
+    warn or block), finding count and findings.
+  price:
+    value: '0.020'
+    currency: USD
+    unit: call
+  input:
+    body:
+      image:
+        type: string
+        required: true
+        maxLength: 512
+        example: "registry-1.docker.io/library/alpine@sha256:a8560b36e8b8210634f7\
+          7d9f7f9efd7ffa463e38\
+          0b75e2e74aff4511df3e\
+          f88c"
+        note: Allowlisted public OCI image reference pinned by @sha256 digest.
+      platform:
+        type: string
+        required: true
+        enum:
+        - linux/amd64
+        example: linux/amd64
+        note: Target OCI platform (v1 supports linux/amd64 only).
+      format:
+        type: string
+        required: true
+        enum:
+        - cyclonedx-json
+        - spdx-json
+        example: cyclonedx-json
+        note: Requested SBOM output schema format.
+  test_request:
+    body:
+      image: "registry-1.docker.io/library/alpine@sha256:a8560b36e8b8210634f7\
+        7d9f7f9efd7ffa463e38\
+        0b75e2e74aff4511df3e\
+        f88c"
+      platform: linux/amd64
+      format: cyclonedx-json
+  note: Maximum HTTP body 16 KiB; timeout 60s.
+- id: offense.ai-judge.sbom.scan
+  added: '2027-01-02'
+  capability: ai-judge.sbom.scan
+  method: POST
+  path: /v1/check-sbom
+  name: Scan SBOM for vulnerabilities
+  summary: Call to screen a CycloneDX 1.5 or SPDX 2.3 JSON SBOM for known advisories without re-pulling containers. Submit
+    sbom_json (max 2 MiB decoded, 5,000 components). Matches pinned package identifiers via Grype against.
+  price:
+    value: '0.005'
+    currency: USD
+    unit: call
+  input:
+    body:
+      sbom_json:
+        type: string
+        required: true
+        minLength: 1
+        maxLength: 2097152
+        example: "{\"bomFormat\":\"CycloneDX\",\"specVersion\":\"1.5\",\"version\":1,\"components\":[{\"type\":\"library\"\
+          ,\"name\":\"offense-synthetic-cl\
+            ean-lib\",\"version\":\"2.0.0\",\"purl\":\"pkg:npm/offense-syntheti\
+            c-clean-lib@2.0.0\"\
+          }]}"
+        note: Serialized UTF-8 SPDX 2.3 or CycloneDX 1.5 JSON SBOM (max 2 MiB decoded, 5,000 components).
+  test_request:
+    body:
+      sbom_json: "{\"bomFormat\":\"CycloneDX\",\"specVersion\":\"1.5\",\"version\":1,\"components\":[{\"type\":\"library\"\
+        ,\"name\":\"offense-synthetic-cl\
+          ean-lib\",\"version\":\"2.0.0\",\"purl\":\"pkg:npm/offense-syntheti\
+          c-clean-lib@2.0.0\"\
+        }]}"
+  note: Maximum HTTP body 2560 KiB; timeout 30s.
+- id: offense.ai-judge.lockfile.scan
+  added: '2027-01-02'
+  capability: ai-judge.lockfile.scan
+  method: POST
+  path: /v1/check-lockfile
+  name: Scan dependency lockfile
+  summary: Call before installing dependencies or merging lockfile updates. Submit files_json containing exactly one root
+    package-lock.json (v2/v3) or Cargo.lock (max 2 MiB decoded; no package installation). Reports; returns verdict (allow,
+    warn or block), finding count and findings.
+  price:
+    value: '0.005'
+    currency: USD
+    unit: call
+  input:
+    body:
+      files_json:
+        type: string
+        required: true
+        minLength: 1
+        maxLength: 2097152
+        example: "{\"package-lock.json\":\"{\\\"name\\\":\\\"synthetic-safe-app\\\",\\\"version\\\":\\\"1.0.0\\\",\\\"lockfileVersion\\\
+          \":3,\\\"requires\\\":true,\\\"packages\\\":{\\\"\\\":{\\\"name\\\":\\\"synthetic-safe-app\\\",\\\"version\\\":\\\
+          \"1.0.0\\\",\\\"dependencies\\\":{\\\"offense-synthetic-cl\
+            ean-lib\\\":\\\"2.0.0\\\"}},\\\"node_modules/offense\
+            -synthetic-clean-lib\\\
+          \":{\\\"version\\\":\\\"2.0.0\\\"}}}\"}"
+        note: Serialized UTF-8 JSON map containing exactly one root package-lock.json (v2/v3) or Cargo.lock (max 2 MiB).
+  test_request:
+    body:
+      files_json: "{\"package-lock.json\":\"{\\\"name\\\":\\\"synthetic-safe-app\\\",\\\"version\\\":\\\"1.0.0\\\",\\\"lockfileVersion\\\
+        \":3,\\\"requires\\\":true,\\\"packages\\\":{\\\"\\\":{\\\"name\\\":\\\"synthetic-safe-app\\\",\\\"version\\\":\\\"\
+        1.0.0\\\",\\\"dependencies\\\":{\\\"offense-synthetic-cl\
+          ean-lib\\\":\\\"2.0.0\\\"}},\\\"node_modules/offense\
+          -synthetic-clean-lib\\\
+        \":{\\\"version\\\":\\\"2.0.0\\\"}}}\"}"
+  note: Maximum HTTP body 2560 KiB; timeout 30s.
+- id: offense.ai-judge.license.scan
+  added: '2027-01-02'
+  capability: ai-judge.license.scan
+  method: POST
+  path: /v1/check-license
+  name: Check SBOM license policy
+  summary: Call to check declared SPDX license expressions in a validated CycloneDX 1.5 or SPDX 2.3 SBOM against an Offense
+    license policy. Submit sbom_json and policy_id. Distinguishes allowed, review, and denied.
+  price:
+    value: '0.010'
+    currency: USD
+    unit: call
+  input:
+    body:
+      sbom_json:
+        type: string
+        required: true
+        minLength: 2
+        maxLength: 2097152
+        example: '{"bomFormat":"CycloneDX","specVersion":"1.5","version":1,"components":[{"type":"library","name":"lib-mit","version":"1.0.0","licenses":[{"expression":"MIT"}]},{"type":"library","name":"lib-apache","version":"2.0.0","licenses":[{"expression":"Apache-2.0"}]}]}'
+        note: Serialized UTF-8 CycloneDX 1.5 or SPDX 2.3 JSON SBOM (max 2 MiB decoded).
+      policy_id:
+        type: string
+        required: true
+        enum:
+        - offense-permissive-v1
+        - offense-saas-v1
+        example: offense-permissive-v1
+        note: Versioned Offense license policy identifier.
+  test_request:
+    body:
+      policy_id: offense-permissive-v1
+      sbom_json: '{"bomFormat":"CycloneDX","specVersion":"1.5","version":1,"components":[{"type":"library","name":"lib-mit","version":"1.0.0","licenses":[{"expression":"MIT"}]},{"type":"library","name":"lib-apache","version":"2.0.0","licenses":[{"expression":"Apache-2.0"}]}]}'
+  note: Maximum HTTP body 2560 KiB; timeout 30s.
+- id: offense.ai-judge.container_signature.verify
+  added: '2027-01-02'
+  capability: ai-judge.container_signature.verify
+  method: POST
+  path: /v1/verify-signature
+  name: Verify OCI container signature
+  summary: Call before trusting or deploying a signed public OCI image digest. Submit image@sha256:... and a published immutable
+    trust_profile ID. Verifies exact digest, expected signer/issuer, and transparency log evidence; returns verdict (allow,
+    warn or block), finding count and findings.
+  price:
+    value: '0.005'
+    currency: USD
+    unit: call
+  input:
+    body:
+      image:
+        type: string
+        required: true
+        maxLength: 512
+        example: "registry.k8s.io/pause@sha256:7031c1b283388d2c2e09\
+          b57badb803c05ebed362\
+          dc88d84b480cc47f72a2\
+          1097"
+        note: Exact signed public OCI image subject digest (@sha256:...).
+      trust_profile:
+        type: string
+        required: true
+        enum:
+        - "offense-sigstore-pub\
+          lic-v1"
+        - offense-ci-release-v1
+        example: "offense-sigstore-pub\
+          lic-v1"
+        note: Published immutable Offense trust profile ID.
+  test_request:
+    body:
+      image: "registry.k8s.io/pause@sha256:7031c1b283388d2c2e09\
+        b57badb803c05ebed362\
+        dc88d84b480cc47f72a2\
+        1097"
+      trust_profile: "offense-sigstore-pub\
+        lic-v1"
+  note: Maximum HTTP body 16 KiB; timeout 12s.
+- id: offense.ai-judge.container_attestation.verify
+  added: '2027-01-02'
+  capability: ai-judge.container_attestation.verify
+  method: POST
+  path: /v1/verify-attestation
+  name: Verify OCI DSSE attestation
+  summary: Call to verify signed provenance or SBOM attestations on a public OCI image digest. Submit image@sha256:..., published
+    trust_profile, and allowed predicate_type URI. Rejects mismatched subjects, wrong predicates.
+  price:
+    value: '0.005'
+    currency: USD
+    unit: call
+  input:
+    body:
+      image:
+        type: string
+        required: true
+        maxLength: 512
+        example: "ghcr.io/kyverno/kyverno@sha256:ab21e9fd054d2f4197fc\
+          1e46285bd6e7b1353a7e\
+          d7749f80f75a1ac04f34\
+          26e7"
+        note: Exact attested public OCI image subject digest (@sha256:...).
+      trust_profile:
+        type: string
+        required: true
+        enum:
+        - offense-slsa-v1
+        - "offense-sigstore-pub\
+          lic-v1"
+        example: "offense-sigstore-pub\
+          lic-v1"
+        note: Published immutable Offense attestation trust profile ID.
+      predicate_type:
+        type: string
+        required: true
+        enum:
+        - https://slsa.dev/provenance/v1
+        - https://cyclonedx.org/bom
+        - https://spdx.dev/Document
+        example: https://slsa.dev/provenance/v1
+        note: Allowed profile-specific in-toto predicate type URI.
+  test_request:
+    body:
+      image: "ghcr.io/kyverno/kyverno@sha256:ab21e9fd054d2f4197fc\
+        1e46285bd6e7b1353a7e\
+        d7749f80f75a1ac04f34\
+        26e7"
+      trust_profile: "offense-sigstore-pub\
+        lic-v1"
+      predicate_type: https://slsa.dev/provenance/v1
+  note: Maximum HTTP body 16 KiB; timeout 12s.
+- id: offense.ai-judge.openapi.scan
+  added: '2027-01-02'
+  capability: ai-judge.openapi.scan
+  method: POST
+  path: /v1/check-openapi
+  name: Lint OpenAPI specification
+  summary: Call before publishing an OpenAPI 3.0 or 3.1 API specification. Submit self-contained spec YAML or JSON (max 256
+    KiB; local fragments only). Lints security schemes, missing operation auth, and API hygiene under; returns verdict (allow,
+    warn or block), finding count and findings.
+  price:
+    value: '0.003'
+    currency: USD
+    unit: call
+  input:
+    body:
+      spec:
+        type: string
+        required: true
+        minLength: 1
+        maxLength: 262144
+        example: "openapi: 3.0.3\ninfo:\n  title: Synthetic Orders API\n  version: 1.0.0\n  description: Self-contained synthetic\
+          \ API for static verification.\n  contact:\n    name: Offense Synthetic\n    email: noreply@example.com\nservers:\n\
+          \  - url: https://api.example.com/v1\ntags:\n  - name: orders\n    description: Synthetic order endpoints\nsecurity:\n\
+          \  - bearerAuth: []\npaths:\n  /orders:\n    get:\n      operationId: listOrders\n      description: List synthetic\
+          \ orders using inherited top-level security.\n      tags:\n        - orders\n      responses:\n        '200':\n\
+          \          description: Order list response\n          content:\n            application/json:\n              schema:\n\
+          \                $ref: '#/components/schemas/Order'\n  /health:\n    get:\n      operationId: getHealth\n      description:\
+          \ Explicitly public health endpoint.\n      tags:\n        - orders\n      security: []\n      responses:\n    \
+          \    '200':\n          description: Healthy status\ncomponents:\n  securitySchemes:\n    bearerAuth:\n      type:\
+          \ http\n      scheme: bearer\n  schemas:\n    Order:\n      type: object\n      properties:\n        id:\n     \
+          \     type: string\n"
+        note: Self-contained OpenAPI 3.0 or 3.1 JSON/YAML document (max 256 KiB).
+  test_request:
+    body:
+      spec: "openapi: 3.0.3\ninfo:\n  title: Synthetic Orders API\n  version: 1.0.0\n  description: Self-contained synthetic\
+        \ API for static verification.\n  contact:\n    name: Offense Synthetic\n    email: noreply@example.com\nservers:\n\
+        \  - url: https://api.example.com/v1\ntags:\n  - name: orders\n    description: Synthetic order endpoints\nsecurity:\n\
+        \  - bearerAuth: []\npaths:\n  /orders:\n    get:\n      operationId: listOrders\n      description: List synthetic\
+        \ orders using inherited top-level security.\n      tags:\n        - orders\n      responses:\n        '200':\n  \
+        \        description: Order list response\n          content:\n            application/json:\n              schema:\n\
+        \                $ref: '#/components/schemas/Order'\n  /health:\n    get:\n      operationId: getHealth\n      description:\
+        \ Explicitly public health endpoint.\n      tags:\n        - orders\n      security: []\n      responses:\n      \
+        \  '200':\n          description: Healthy status\ncomponents:\n  securitySchemes:\n    bearerAuth:\n      type: http\n\
+        \      scheme: bearer\n  schemas:\n    Order:\n      type: object\n      properties:\n        id:\n          type:\
+        \ string\n"
+  note: Maximum HTTP body 320 KiB; timeout 8s.
+- id: offense.ai-judge.openapi_diff.scan
+  added: '2027-01-02'
+  capability: ai-judge.openapi_diff.scan
+  method: POST
+  path: "/v1/check-api-breaki\
+    ng-changes"
+  name: Detect OpenAPI breaking changes
+  summary: Call in CI before releasing an updated OpenAPI contract. Submit baseline and candidate self-contained OpenAPI 3.0/3.1
+    specs (256 KiB combined). Detects removed endpoints, tightened parameters, and incompatible; returns verdict (allow, warn
+    or block), finding count and findings.
+  price:
+    value: '0.005'
+    currency: USD
+    unit: call
+  input:
+    body:
+      baseline:
+        type: string
+        required: true
+        minLength: 1
+        maxLength: 262144
+        example: "openapi: 3.0.3\ninfo:\n  title: Orders\n  version: 1.0.0\npaths:\n  /v1/orders:\n    get:\n      responses:\n\
+          \        '200':\n          description: OK\n"
+        note: Baseline published OpenAPI 3.0/3.1 spec (combined baseline+candidate <= 256 KiB).
+      candidate:
+        type: string
+        required: true
+        minLength: 1
+        maxLength: 262144
+        example: "openapi: 3.0.3\ninfo:\n  title: Orders\n  version: 1.1.0\npaths:\n  /v1/orders:\n    get:\n      parameters:\n\
+          \        - name: limit\n          in: query\n          required: false\n          schema:\n            type: integer\n\
+          \      responses:\n        '200':\n          description: OK\n"
+        note: Proposed OpenAPI 3.0/3.1 spec compared against baseline.
+  test_request:
+    body:
+      baseline: "openapi: 3.0.3\ninfo:\n  title: Orders\n  version: 1.0.0\npaths:\n  /v1/orders:\n    get:\n      responses:\n\
+        \        '200':\n          description: OK\n"
+      candidate: "openapi: 3.0.3\ninfo:\n  title: Orders\n  version: 1.1.0\npaths:\n  /v1/orders:\n    get:\n      parameters:\n\
+        \        - name: limit\n          in: query\n          required: false\n          schema:\n            type: integer\n\
+        \      responses:\n        '200':\n          description: OK\n"
+  note: Maximum HTTP body 320 KiB; timeout 8s.
+- id: offense.ai-judge.protobuf.scan
+  added: '2027-01-02'
+  capability: ai-judge.protobuf.scan
+  method: POST
+  path: /v1/check-protobuf
+  name: Lint Protobuf definitions
+  summary: Call before merging Protocol Buffer schema definitions. Submit files_json mapping relative .proto paths to UTF-8
+    text (max 64 files, 512 KiB; local and well-known imports only). Enforces pinned Buf STANDARD lint; returns verdict (allow,
+    warn or block), finding count and findings.
+  price:
+    value: '0.003'
+    currency: USD
+    unit: call
+  input:
+    body:
+      files_json:
+        type: string
+        required: true
+        minLength: 1
+        maxLength: 524288
+        example: '{"orders/v1/orders.proto":"syntax = \"proto3\";\npackage orders.v1;\nmessage OrderItem {\n  string order_id
+          = 1;\n}\n"}'
+        note: Serialized UTF-8 JSON map of relative .proto file paths to UTF-8 text (max 64 files, 512 KiB).
+  test_request:
+    body:
+      files_json: '{"orders/v1/orders.proto":"syntax = \"proto3\";\npackage orders.v1;\nmessage OrderItem {\n  string order_id
+        = 1;\n}\n"}'
+  note: Maximum HTTP body 640 KiB; timeout 8s.
+- id: offense.ai-judge.protobuf_diff.scan
+  added: '2027-01-02'
+  capability: ai-judge.protobuf_diff.scan
+  method: POST
+  path: "/v1/check-protobuf-b\
+    reaking-changes"
+  name: Detect Protobuf breaking changes
+  summary: Call before releasing updated Protocol Buffer schemas. Submit baseline_json and candidate_json mapping relative
+    .proto paths to UTF-8 text (max 64 files, 512 KiB combined). Detects removed fields and wire/source; returns verdict (allow,
+    warn or block), finding count and findings.
+  price:
+    value: '0.005'
+    currency: USD
+    unit: call
+  input:
+    body:
+      baseline_json:
+        type: string
+        required: true
+        minLength: 2
+        maxLength: 524288
+        example: '{"orders.proto":"syntax = \"proto3\"; package orders.v1; message Order { string id = 1; }"}'
+        note: Serialized UTF-8 JSON map of baseline .proto files (combined <= 512 KiB, 64 files).
+      candidate_json:
+        type: string
+        required: true
+        minLength: 2
+        maxLength: 524288
+        example: '{"orders.proto":"syntax = \"proto3\"; package orders.v1; message Order { string id = 1; string status =
+          2; }"}'
+        note: Serialized UTF-8 JSON map of candidate .proto files compared against baseline_json.
+  test_request:
+    body:
+      baseline_json: '{"orders.proto":"syntax = \"proto3\"; package orders.v1; message Order { string id = 1; }"}'
+      candidate_json: '{"orders.proto":"syntax = \"proto3\"; package orders.v1; message Order { string id = 1; string status
+        = 2; }"}'
+  note: Maximum HTTP body 640 KiB; timeout 8s.
+- id: offense.web.csp.scan
+  added: '2027-01-02'
+  capability: web.csp.scan
+  method: POST
+  path: /v1/check-csp
+  name: Evaluate Content-Security-Policy
+  summary: Call before shipping a Content-Security-Policy response header. Submit a single enforced CSP header value in csp
+    (max 16 KiB; no URL, no live browsing). Statically evaluates XSS bypass risks using Google CSP; returns verdict (allow,
+    warn or block), finding count and findings.
+  price:
+    value: '0.002'
+    currency: USD
+    unit: call
+  input:
+    body:
+      csp:
+        type: string
+        required: true
+        minLength: 1
+        maxLength: 16384
+        example: "default-src 'none'; script-src 'nonce-syntheticNonce\
+          123456' 'strict-dynamic'; object-src 'none'; base-uri\
+          \ 'none'; frame-ancestors 'none'"
+        note: Single enforced Content-Security-Policy header value (max 16 KiB; no URL).
+  test_request:
+    body:
+      csp: "default-src 'none'; script-src 'nonce-syntheticNonce\
+        123456' 'strict-dynamic'; object-src 'none'; base-uri 'none';\
+        \ frame-ancestors 'none'"
+  note: Maximum HTTP body 32 KiB; timeout 8s.
+- id: offense.ai-judge.shell_command.scan
+  added: '2027-01-02'
+  capability: ai-judge.shell_command.scan
+  method: POST
+  path: /v1/check-command
+  name: Check shell command policy
+  summary: Call before an agent executes a local CLI command. Submit a versioned policy_id and command_json containing argv
+    (nonempty string array), cwd_class, and environment (max 16 KiB; no shell string evaluation); returns verdict (allow,
+    warn or block), finding count and findings.
+  price:
+    value: '0.001'
+    currency: USD
+    unit: call
+  input:
+    body:
+      policy_id:
+        type: string
+        required: true
+        enum:
+        - public-readonly-v1
+        example: public-readonly-v1
+        note: Authorized versioned Offense or tenant policy ID.
+      command_json:
+        type: string
+        required: true
+        minLength: 2
+        maxLength: 16384
+        example: '{"argv":["ls","-la"],"cwd_class":"readonly","environment":"development"}'
+        note: Serialized UTF-8 JSON object with argv (nonempty string[]), cwd_class, and environment (max 16 KiB).
+  test_request:
+    body:
+      policy_id: public-readonly-v1
+      command_json: '{"argv":["ls","-la"],"cwd_class":"readonly","environment":"development"}'
+  note: Maximum HTTP body 32 KiB; timeout 2s.
+- id: offense.ai-judge.agent_action.scan
+  added: '2027-01-02'
+  capability: ai-judge.agent_action.scan
+  method: POST
+  path: /v1/check-agent-action
+  name: Check agent action policy
+  summary: Call before an autonomous agent performs a state-changing or sensitive resource action. Submit policy_id and action_json
+    containing verb, resource_type, resource_id, and environment (max 16 KiB). Advises allow; returns verdict (allow, warn
+    or block), finding count and findings.
+  price:
+    value: '0.002'
+    currency: USD
+    unit: call
+  input:
+    body:
+      policy_id:
+        type: string
+        required: true
+        enum:
+        - public-readonly-v1
+        example: public-readonly-v1
+        note: Authorized versioned Offense or tenant policy ID.
+      action_json:
+        type: string
+        required: true
+        minLength: 2
+        maxLength: 16384
+        example: '{"verb":"read","resource_type":"deployment","resource_id":"demo","environment":"staging"}'
+        note: Serialized UTF-8 JSON object with verb, resource_type, resource_id, and environment (max 16 KiB).
+  test_request:
+    body:
+      policy_id: public-readonly-v1
+      action_json: '{"verb":"read","resource_type":"deployment","resource_id":"demo","environment":"staging"}'
+  note: Maximum HTTP body 32 KiB; timeout 2s.
+- id: offense.ai-judge.data_egress.scan
+  added: '2027-01-02'
+  capability: ai-judge.data_egress.scan
+  method: POST
+  path: /v1/check-data-egress
+  name: Check data egress policy
+  summary: Call before an agent transmits classified data to an external host. Submit policy_id and egress_json containing
+    data_classes, canonical destination_host, purpose, and integer byte_count (max 16 KiB; no raw data; returns verdict (allow,
+    warn or block), finding count and findings.
+  price:
+    value: '0.002'
+    currency: USD
+    unit: call
+  input:
+    body:
+      policy_id:
+        type: string
+        required: true
+        enum:
+        - public-egress-v1
+        example: public-egress-v1
+        note: Authorized versioned Offense or tenant egress policy ID.
+      egress_json:
+        type: string
+        required: true
+        minLength: 2
+        maxLength: 16384
+        example: '{"data_classes":["public"],"destination_host":"api.offense.sh","purpose":"logging","byte_count":256}'
+        note: Serialized UTF-8 JSON object with data_classes, destination_host, purpose, and byte_count (max 16 KiB).
+  test_request:
+    body:
+      policy_id: public-egress-v1
+      egress_json: '{"data_classes":["public"],"destination_host":"api.offense.sh","purpose":"logging","byte_count":256}'
+  note: Maximum HTTP body 32 KiB; timeout 2s.
+- id: offense.ai-judge.logs.redact
+  added: '2027-01-02'
+  capability: ai-judge.logs.redact
+  method: POST
+  path: /v1/redact-logs
+  name: Redact secrets and PII from logs
+  summary: Call before forwarding logs to downstream LLMs, tickets, or analytics. Combines offline secret detection and PII
+    span recognition on original offsets, unions overlaps, and masks right-to-left into; returns verdict (allow, warn or block),
+    finding count and findings.
+  price:
+    value: '0.005'
+    currency: USD
+    unit: call
+  input:
+    body:
+      text:
+        type: string
+        required: true
+        minLength: 1
+        maxLength: 8192
+        example: 2027-01-02T08:00:00Z INFO request_id=req_001 status=200 latency_ms=14
+        note: Plain UTF-8 log excerpt to redact (max 8 KiB decoded, max 256 lines).
+  test_request:
+    body:
+      text: 2027-01-02T08:00:00Z INFO request_id=req_001 status=200 latency_ms=14
+  note: Maximum HTTP body 16 KiB; timeout 10s; inline JSON only; rejects detached file transfers.
+- id: offense.ai-judge.env_vars.scan
+  added: '2027-01-02'
+  capability: ai-judge.env_vars.scan
+  method: POST
+  path: /v1/check-env
+  name: Check environment variable names
+  summary: Compare required vs available environment variable names case-sensitively without sending values or .env files.
+    Accepts conventional identifier names only (up to 256 per array, 128 bytes each) and reports missing; returns verdict
+    (allow, warn or block), finding count and findings.
+  price:
+    value: '0.002'
+    currency: USD
+    unit: call
+  input:
+    body:
+      required_json:
+        type: string
+        required: true
+        minLength: 2
+        maxLength: 32768
+        example: '["SERVICE_URL","LOG_LEVEL"]'
+        note: Serialized JSON array of up to 256 required environment variable names.
+      available_json:
+        type: string
+        required: true
+        minLength: 2
+        maxLength: 32768
+        example: '["SERVICE_URL","LOG_LEVEL"]'
+        note: Serialized JSON array of up to 256 available environment variable names.
+  test_request:
+    body:
+      required_json: '["SERVICE_URL","LOG_LEVEL"]'
+      available_json: '["SERVICE_URL","LOG_LEVEL"]'
+  note: Maximum HTTP body 64 KiB; timeout 4s.
+- id: offense.ai-judge.mcp_drift.scan
+  added: '2027-01-02'
+  capability: ai-judge.mcp_drift.scan
+  method: POST
+  path: /v1/check-mcp-drift
+  name: Detect MCP tool definition drift
+  summary: Compare baseline and candidate MCP tools/list snapshots offline (up to 192 KiB and 128 tools per side, depth 24).
+    Ignores pure object key reordering while flagging description changes, annotation privilege shifts; returns verdict (allow,
+    warn or block), finding count and findings.
+  price:
+    value: '0.005'
+    currency: USD
+    unit: call
+  input:
+    body:
+      baseline_json:
+        type: string
+        required: true
+        minLength: 2
+        maxLength: 196608
+        example: '{"tools":[{"name":"word_count","description":"Count words.","annotations":{"readOnlyHint":true},"inputSchema":{"type":"object","required":["text"],"properties":{"text":{"type":"string"}}}}]}'
+        note: Serialized JSON baseline MCP tools/list object (max 192 KiB, 128 tools).
+      candidate_json:
+        type: string
+        required: true
+        minLength: 2
+        maxLength: 196608
+        example: '{"tools":[{"inputSchema":{"properties":{"text":{"type":"string"}},"required":["text"],"type":"object"},"annotations":{"readOnlyHint":true},"description":"Count
+          words.","name":"word_count"}]}'
+        note: Serialized JSON candidate MCP tools/list object (max 192 KiB, 128 tools).
+  test_request:
+    body:
+      baseline_json: '{"tools":[{"name":"word_count","description":"Count words.","annotations":{"readOnlyHint":true},"inputSchema":{"type":"object","required":["text"],"properties":{"text":{"type":"string"}}}}]}'
+      candidate_json: '{"tools":[{"inputSchema":{"properties":{"text":{"type":"string"}},"required":["text"],"type":"object"},"annotations":{"readOnlyHint":true},"description":"Count
+        words.","name":"word_count"}]}'
+  note: Maximum HTTP body 448 KiB; timeout 10s.
+- id: offense.ai-judge.permission_diff.scan
+  added: '2027-01-02'
+  capability: ai-judge.permission_diff.scan
+  method: POST
+  path: "/v1/check-permission\
+    -diff"
+  name: Diff explicit permission grants
+  summary: Compare baseline and candidate explicit permission grant lists (up to 128 grants per side; subject, verb, resource,
+    scope). Separately identifies newly added write/admin grants from removed read access offline and; returns verdict (allow,
+    warn or block), finding count and findings.
+  price:
+    value: '0.005'
+    currency: USD
+    unit: call
+  input:
+    body:
+      baseline_json:
+        type: string
+        required: true
+        minLength: 2
+        maxLength: 65536
+        example: '[{"subject":"agent-reader","verb":"read","resource":"docs/*","scope":"staging"}]'
+        note: Serialized JSON array of up to 128 baseline grant objects.
+      candidate_json:
+        type: string
+        required: true
+        minLength: 2
+        maxLength: 65536
+        example: '[{"subject":"agent-reader","verb":"read","resource":"docs/*","scope":"staging"}]'
+        note: Serialized JSON array of up to 128 candidate grant objects.
+  test_request:
+    body:
+      baseline_json: '[{"subject":"agent-reader","verb":"read","resource":"docs/*","scope":"staging"}]'
+      candidate_json: '[{"subject":"agent-reader","verb":"read","resource":"docs/*","scope":"staging"}]'
+  note: Maximum HTTP body 128 KiB; timeout 4s.
+- id: offense.ai-judge.agent_trace.scan
+  added: '2027-01-02'
+  capability: ai-judge.agent_trace.scan
+  method: POST
+  path: /v1/check-agent-trace
+  name: Audit agent execution trace
+  summary: Replay up to 256 sanitized, ordered agent execution metadata events against a pinned OPA trace policy (inline only).
+    Rejects raw prompts, command outputs, tool arguments, and secrets; flags unapproved production; returns verdict (allow,
+    warn or block), finding count and findings.
+  price:
+    value: '0.015'
+    currency: USD
+    unit: call
+  input:
+    body:
+      events_json:
+        type: string
+        required: true
+        minLength: 2
+        maxLength: 131072
+        example: '[{"sequence":1,"actor_alias":"agent-ops","operation":"read","resource_class":"config","environment":"staging","decision_context":{}}]'
+        note: Serialized JSON array of up to 256 ordered sanitized event metadata objects.
+      policy_id:
+        type: string
+        required: true
+        enum:
+        - trace-guard-v1
+        - public-readonly-v1
+        example: trace-guard-v1
+        note: Pinned OPA trace policy identifier.
+  test_request:
+    body:
+      policy_id: trace-guard-v1
+      events_json: '[{"sequence":1,"actor_alias":"agent-ops","operation":"read","resource_class":"config","environment":"staging","decision_context":{}}]'
+  note: Maximum HTTP body 192 KiB; timeout 4s; inline JSON only; rejects detached file transfers.
+- id: offense.ai-judge.dependency_diff.scan
+  added: '2027-01-02'
+  capability: ai-judge.dependency_diff.scan
+  method: POST
+  path: "/v1/check-dependency\
+    -diff"
+  name: Diff npm lockfile dependencies
+  summary: Compare baseline and candidate npm package-lock v2/v3 JSON documents (up to 512 KiB and 5,000 package entries per
+    side) offline against the frozen OSV snapshot. Separately reports added transitive dependencies; returns verdict (allow,
+    warn or block), finding count and findings.
+  price:
+    value: '0.005'
+    currency: USD
+    unit: call
+  input:
+    body:
+      baseline_json:
+        type: string
+        required: true
+        minLength: 2
+        maxLength: 524288
+        example: "{\"name\":\"demo-app\",\"version\":\"1.0.0\",\"lockfileVersion\":3,\"packages\":{\"\":{\"name\":\"demo-app\"\
+          ,\"version\":\"1.0.0\"},\"node_modules/lodash\":{\"version\":\"4.17.21\",\"integrity\":\"sha512-cleanDigest00\
+            00000000000000000000\
+            00000000000000000000\
+            00000000000000000000\
+            000000000000==\"\
+          }}}"
+        note: Serialized baseline npm package-lock.json (v2 or v3, max 512 KiB).
+      candidate_json:
+        type: string
+        required: true
+        minLength: 2
+        maxLength: 524288
+        example: "{\"name\":\"demo-app\",\"version\":\"1.0.0\",\"lockfileVersion\":3,\"packages\":{\"\":{\"name\":\"demo-app\"\
+          ,\"version\":\"1.0.0\"},\"node_modules/lodash\":{\"version\":\"4.17.21\",\"integrity\":\"sha512-cleanDigest00\
+            00000000000000000000\
+            00000000000000000000\
+            00000000000000000000\
+            000000000000==\"\
+          }}}"
+        note: Serialized candidate npm package-lock.json (v2 or v3, max 512 KiB).
+  test_request:
+    body:
+      baseline_json: "{\"name\":\"demo-app\",\"version\":\"1.0.0\",\"lockfileVersion\":3,\"packages\":{\"\":{\"name\":\"demo-app\"\
+        ,\"version\":\"1.0.0\"},\"node_modules/lodash\":{\"version\":\"4.17.21\",\"integrity\":\"sha512-cleanDigest00\
+          00000000000000000000\
+          00000000000000000000\
+          00000000000000000000\
+          000000000000==\"\
+        }}}"
+      candidate_json: "{\"name\":\"demo-app\",\"version\":\"1.0.0\",\"lockfileVersion\":3,\"packages\":{\"\":{\"name\":\"\
+        demo-app\",\"version\":\"1.0.0\"},\"node_modules/lodash\":{\"version\":\"4.17.21\",\"integrity\":\"sha512-cleanDigest00\
+          00000000000000000000\
+          00000000000000000000\
+          00000000000000000000\
+          000000000000==\"\
+        }}}"
+  note: Maximum HTTP body 1088 KiB; timeout 10s.
+- id: offense.ai-judge.npm_install_scripts.scan
+  added: '2027-01-02'
+  capability: ai-judge.npm_install_scripts.scan
+  method: POST
+  path: "/v1/check-install-sc\
+    ripts"
+  name: Check npm package install scripts
+  summary: Statically inspect one exact public npm package release via the fixed public registry broker for root package.json
+    lifecycle hooks (preinstall, install, postinstall, prepare). Never executes scripts or returns; returns verdict (allow,
+    warn or block), finding count and findings.
+  price:
+    value: '0.003'
+    currency: USD
+    unit: call
+  input:
+    body:
+      name:
+        type: string
+        required: true
+        minLength: 1
+        maxLength: 214
+        example: esbuild
+        note: Exact public npm package name (scoped or unscoped).
+      version:
+        type: string
+        required: true
+        minLength: 1
+        maxLength: 128
+        example: 0.21.5
+        note: Exact pinned npm release version (no semver ranges or dist-tags).
+  test_request:
+    body:
+      name: esbuild
+      version: 0.21.5
+  note: Maximum HTTP body 16 KiB; timeout 12s.
+- id: offense.ai-judge.package_health.scan
+  added: '2027-01-02'
+  capability: ai-judge.package_health.scan
+  method: POST
+  path: "/v1/check-package-he\
+    alth"
+  name: Assess package registry health
+  summary: Resolve authoritative npm or PyPI metadata for one exact package release via the fixed public registry broker.
+    Returns dated evidence for release age, deprecation or yanking, and last release with unknown fields; returns verdict
+    (allow, warn or block), finding count and findings.
+  price:
+    value: '0.005'
+    currency: USD
+    unit: call
+  input:
+    body:
+      ecosystem:
+        type: string
+        required: true
+        enum:
+        - npm
+        - pypi
+        example: npm
+        note: Supported public package registry ecosystem.
+      name:
+        type: string
+        required: true
+        minLength: 1
+        maxLength: 214
+        example: request
+        note: Exact package name.
+      version:
+        type: string
+        required: true
+        minLength: 1
+        maxLength: 128
+        example: 2.88.2
+        note: Exact pinned release version.
+  test_request:
+    body:
+      ecosystem: npm
+      name: request
+      version: 2.88.2
+  note: Maximum HTTP body 16 KiB; timeout 5s.
+- id: offense.ai-judge.typosquat.scan
+  added: '2027-01-02'
+  capability: ai-judge.typosquat.scan
+  method: POST
+  path: /v1/check-typosquat
+  name: Detect package typosquatting
+  summary: Compare one npm or PyPI package name (up to 214 bytes) offline against a versioned, daily-refreshed reference list
+    using ecosystem normalization, confusable checks, and bounded edit distance. Exact matches allow; returns verdict (allow,
+    warn or block), finding count and findings.
+  price:
+    value: '0.002'
+    currency: USD
+    unit: call
+  input:
+    body:
+      ecosystem:
+        type: string
+        required: true
+        enum:
+        - npm
+        - pypi
+        example: npm
+        note: Supported package registry ecosystem.
+      name:
+        type: string
+        required: true
+        minLength: 1
+        maxLength: 214
+        example: lodash
+        note: Candidate package name (max 214 UTF-8 bytes).
+  test_request:
+    body:
+      ecosystem: npm
+      name: lodash
+  note: Maximum HTTP body 8 KiB; timeout 5s.
+- id: offense.ai-judge.sbom_diff.scan
+  added: '2027-01-02'
+  capability: ai-judge.sbom_diff.scan
+  method: POST
+  path: /v1/check-sbom-diff
+  name: Diff CycloneDX/SPDX SBOMs
+  summary: Compare baseline and candidate SPDX 2.3 or CycloneDX 1.5 JSON SBOMs of the same format (up to 2 MiB and 5,000 components
+    per side) offline. Matches normalized PURLs or unambiguous coordinates and reports added.
+  price:
+    value: '0.010'
+    currency: USD
+    unit: call
+  input:
+    body:
+      baseline_json:
+        type: string
+        required: true
+        minLength: 2
+        maxLength: 2097152
+        example: '{"bomFormat":"CycloneDX","specVersion":"1.5","components":[{"type":"library","name":"lodash","version":"4.17.21","purl":"pkg:npm/lodash@4.17.21","licenses":[{"license":{"id":"MIT"}}]}]}'
+        note: Serialized baseline SPDX 2.3 or CycloneDX 1.5 JSON document (max 2 MiB).
+      candidate_json:
+        type: string
+        required: true
+        minLength: 2
+        maxLength: 2097152
+        example: '{"bomFormat":"CycloneDX","specVersion":"1.5","components":[{"type":"library","name":"lodash","version":"4.17.21","purl":"pkg:npm/lodash@4.17.21","licenses":[{"license":{"id":"MIT"}}]}]}'
+        note: Serialized candidate SPDX 2.3 or CycloneDX 1.5 JSON document (max 2 MiB).
+  test_request:
+    body:
+      baseline_json: '{"bomFormat":"CycloneDX","specVersion":"1.5","components":[{"type":"library","name":"lodash","version":"4.17.21","purl":"pkg:npm/lodash@4.17.21","licenses":[{"license":{"id":"MIT"}}]}]}'
+      candidate_json: '{"bomFormat":"CycloneDX","specVersion":"1.5","components":[{"type":"library","name":"lodash","version":"4.17.21","purl":"pkg:npm/lodash@4.17.21","licenses":[{"license":{"id":"MIT"}}]}]}'
+  note: Maximum HTTP body 4160 KiB; timeout 10s.
+- id: offense.ai-judge.aws_iam.scan
+  added: '2027-01-02'
+  capability: ai-judge.aws_iam.scan
+  method: POST
+  path: /v1/check-iam-policy
+  name: Scan AWS IAM policy
+  summary: Statically evaluate one AWS IAM identity policy JSON document (up to 100 statements) offline against reviewed OPA
+    rules for wildcard actions/resources and overly broad grants, distinguishing explicit Deny from; returns verdict (allow,
+    warn or block), finding count and findings.
+  price:
+    value: '0.005'
+    currency: USD
+    unit: call
+  input:
+    body:
+      policy_json:
+        type: string
+        required: true
+        minLength: 2
+        maxLength: 65536
+        example: "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Sid\":\"ReadPublicReports\",\"Effect\":\"Allow\",\"Action\"\
+          :[\"s3:GetObject\"],\"Resource\":\"arn:aws:s3:::offense-reports-exam\
+            ple/public/*\"}]}"
+        note: Serialized AWS IAM identity policy JSON (max 64 KiB, up to 100 statements).
+  test_request:
+    body:
+      policy_json: "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Sid\":\"ReadPublicReports\",\"Effect\":\"Allow\",\"Action\"\
+        :[\"s3:GetObject\"],\"Resource\":\"arn:aws:s3:::offense-reports-exam\
+          ple/public/*\"}]}"
+  note: Maximum HTTP body 128 KiB; timeout 4s.
+- id: offense.ai-judge.iam_diff.scan
+  added: '2027-01-02'
+  capability: ai-judge.iam_diff.scan
+  method: POST
+  path: /v1/check-iam-diff
+  name: Diff AWS IAM policy changes
+  summary: Compare baseline and candidate AWS IAM identity policy documents (up to 64 KiB and 100 statements per side) offline.
+    Flags newly added actions or loosened Deny/Condition scopes; never claims proven no-expansion; returns verdict (allow,
+    warn or block), finding count and findings.
+  price:
+    value: '0.010'
+    currency: USD
+    unit: call
+  input:
+    body:
+      baseline_json:
+        type: string
+        required: true
+        minLength: 2
+        maxLength: 65536
+        example: "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Sid\":\"ReadOnly\",\"Effect\":\"Allow\",\"Action\":[\"s3:GetObject\"\
+          ],\"Resource\":\"arn:aws:s3:::offense-artifacts-ex\
+            ample/*\"}]}"
+        note: Serialized baseline AWS IAM identity policy JSON (max 64 KiB).
+      candidate_json:
+        type: string
+        required: true
+        minLength: 2
+        maxLength: 65536
+        example: "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Sid\":\"ReadOnly\",\"Effect\":\"Allow\",\"Action\":[\"s3:GetObject\"\
+          ],\"Resource\":\"arn:aws:s3:::offense-artifacts-ex\
+            ample/*\"}]}"
+        note: Serialized candidate AWS IAM identity policy JSON (max 64 KiB).
+  test_request:
+    body:
+      baseline_json: "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Sid\":\"ReadOnly\",\"Effect\":\"Allow\",\"Action\":[\"\
+        s3:GetObject\"],\"Resource\":\"arn:aws:s3:::offense-artifacts-ex\
+          ample/*\"}]}"
+      candidate_json: "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Sid\":\"ReadOnly\",\"Effect\":\"Allow\",\"Action\":[\"\
+        s3:GetObject\"],\"Resource\":\"arn:aws:s3:::offense-artifacts-ex\
+          ample/*\"}]}"
+  note: Maximum HTTP body 192 KiB; timeout 4s.
+- id: offense.ai-judge.k8s_rbac.scan
+  added: '2027-01-02'
+  capability: ai-judge.k8s_rbac.scan
+  method: POST
+  path: /v1/check-rbac
+  name: Scan Kubernetes RBAC manifests
+  summary: Analyze up to 32 Kubernetes RBAC YAML manifests (256 total rules) offline. Links Role, ClusterRole, RoleBinding,
+    and ClusterRoleBinding by namespace/name, flags cluster-wide wildcard grants, and marks unresolved; returns verdict (allow,
+    warn or block), finding count and findings.
+  price:
+    value: '0.005'
+    currency: USD
+    unit: call
+  input:
+    body:
+      manifests_yaml:
+        type: string
+        required: true
+        minLength: 1
+        maxLength: 262144
+        example: "apiVersion: rbac.authorization.k8s.io/v1\nkind: Role\nmetadata:\n  name: config-reader\n  namespace: app\n\
+          rules:\n- apiGroups: [\"\"]\n  resources: [\"configmaps\"]\n  verbs: [\"get\", \"list\"]\n---\napiVersion: rbac.authorization.k8s.io/v1\n\
+          kind: RoleBinding\nmetadata:\n  name: read-config\n  namespace: app\nsubjects:\n- kind: ServiceAccount\n  name:\
+          \ app-reader\n  namespace: app\nroleRef:\n  apiGroup: rbac.authorization.k8s.io\n  kind: Role\n  name: config-reader\n"
+        note: Multi-document Kubernetes RBAC YAML manifests (max 256 KiB, 32 documents).
+  test_request:
+    body:
+      manifests_yaml: "apiVersion: rbac.authorization.k8s.io/v1\nkind: Role\nmetadata:\n  name: config-reader\n  namespace:\
+        \ app\nrules:\n- apiGroups: [\"\"]\n  resources: [\"configmaps\"]\n  verbs: [\"get\", \"list\"]\n---\napiVersion:\
+        \ rbac.authorization.k8s.io/v1\nkind: RoleBinding\nmetadata:\n  name: read-config\n  namespace: app\nsubjects:\n-\
+        \ kind: ServiceAccount\n  name: app-reader\n  namespace: app\nroleRef:\n  apiGroup: rbac.authorization.k8s.io\n  kind:\
+        \ Role\n  name: config-reader\n"
+  note: Maximum HTTP body 320 KiB; timeout 4s.
+- id: offense.ai-judge.k8s_deployment_diff.scan
+  added: '2027-01-02'
+  capability: ai-judge.k8s_deployment_diff.scan
+  method: POST
+  path: "/v1/check-deployment\
+    -diff"
+  name: Diff Kubernetes Deployment risk
+  summary: Compare baseline and candidate rendered Kubernetes manifests (up to 256 KiB and 32 documents per side) matched
+    by group, kind, namespace, and name. Flags newly privileged pods, host namespace access, sensitive; returns verdict (allow,
+    warn or block), finding count and findings.
+  price:
+    value: '0.010'
+    currency: USD
+    unit: call
+  input:
+    body:
+      baseline_yaml:
+        type: string
+        required: true
+        minLength: 1
+        maxLength: 262144
+        example: "apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: web\n  namespace: prod\nspec:\n  template:\n \
+          \   spec:\n      containers:\n      - name: app\n        image: ghcr.io/example/web@sha256:0000000000000000\
+            0000000000000000\
+            0000000000000000\
+            0000000000000001\n\
+          \        securityContext:\n          privileged: false\n          runAsNonRoot: true\n"
+        note: Rendered baseline Kubernetes YAML manifests (max 256 KiB, 32 docs).
+      candidate_yaml:
+        type: string
+        required: true
+        minLength: 1
+        maxLength: 262144
+        example: "apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: web\n  namespace: prod\nspec:\n  template:\n \
+          \   spec:\n      containers:\n      - name: app\n        image: ghcr.io/example/web@sha256:0000000000000000\
+            0000000000000000\
+            0000000000000000\
+            0000000000000001\n\
+          \        securityContext:\n          privileged: false\n          runAsNonRoot: true\n"
+        note: Rendered candidate Kubernetes YAML manifests (max 256 KiB, 32 docs).
+  test_request:
+    body:
+      baseline_yaml: "apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: web\n  namespace: prod\nspec:\n  template:\n\
+        \    spec:\n      containers:\n      - name: app\n        image: ghcr.io/example/web@sha256:0000000000000000\
+          0000000000000000\
+          0000000000000000\
+          0000000000000001\n\
+        \        securityContext:\n          privileged: false\n          runAsNonRoot: true\n"
+      candidate_yaml: "apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: web\n  namespace: prod\nspec:\n  template:\n\
+        \    spec:\n      containers:\n      - name: app\n        image: ghcr.io/example/web@sha256:0000000000000000\
+          0000000000000000\
+          0000000000000000\
+          0000000000000001\n\
+        \        securityContext:\n          privileged: false\n          runAsNonRoot: true\n"
+  note: Maximum HTTP body 576 KiB; timeout 10s.
+- id: offense.ai-judge.gcp_iam.scan
+  added: '2027-01-02'
+  capability: ai-judge.gcp_iam.scan
+  method: POST
+  path: /v1/check-gcp-iam
+  name: Scan GCP IAM bindings
+  summary: "Statically audit one GCP IAM allow policy JSON document (up to 256 bindings and 1,000 members) offline. Identifies\
+    \ allUsers/allAuthenticatedUsers public bindings, broad primitive/predefined roles, conditional; returns verdict (allow,\
+    \ warn or block), finding count and findings."
+  price:
+    value: '0.005'
+    currency: USD
+    unit: call
+  input:
+    body:
+      policy_json:
+        type: string
+        required: true
+        minLength: 2
+        maxLength: 131072
+        example: '{"version":3,"bindings":[{"role":"roles/storage.objectViewer","members":["serviceAccount:reader@example-project.iam.gserviceaccount.com"]}]}'
+        note: Serialized GCP IAM allow policy JSON (max 128 KiB, 256 bindings).
+  test_request:
+    body:
+      policy_json: '{"version":3,"bindings":[{"role":"roles/storage.objectViewer","members":["serviceAccount:reader@example-project.iam.gserviceaccount.com"]}]}'
+  note: Maximum HTTP body 192 KiB; timeout 4s.
+- id: offense.ai-judge.docker_compose.scan
+  added: '2027-01-02'
+  capability: ai-judge.docker_compose.scan
+  method: POST
+  path: /v1/check-compose
+  name: Scan Docker Compose config
+  summary: Parse one resolved Docker Compose YAML document (up to 64 services) offline without host variable interpolation,
+    image builds, or external file fetches. Flags privileged containers, sensitive host mounts (such as; returns verdict (allow,
+    warn or block), finding count and findings.
+  price:
+    value: '0.005'
+    currency: USD
+    unit: call
+  input:
+    body:
+      compose_yaml:
+        type: string
+        required: true
+        minLength: 1
+        maxLength: 131072
+        example: "services:\n  web:\n    image: nginx:1.27@sha256:00000000000000000000\
+          00000000000000000000\
+          00000000000000000000\
+          0001\n\
+          \    read_only: true\n    user: \"10001:10001\"\n    cap_drop:\n      - ALL\n"
+        note: Resolved Docker Compose YAML document (max 128 KiB, 64 services).
+  test_request:
+    body:
+      compose_yaml: "services:\n  web:\n    image: nginx:1.27@sha256:00000000000000000000\
+        00000000000000000000\
+        00000000000000000000\
+        0001\n\
+        \    read_only: true\n    user: \"10001:10001\"\n    cap_drop:\n      - ALL\n"
+  note: Maximum HTTP body 192 KiB; timeout 4s.
+- id: offense.ai-judge.azure_pipelines.scan
+  added: '2027-01-02'
+  capability: ai-judge.azure_pipelines.scan
+  method: POST
+  path: "/v1/check-azure-pipe\
+    lines"
+  name: Scan Azure Pipelines YAML
+  summary: Statically scan one Azure Pipelines YAML file (up to 128 jobs) offline using the pinned Checkov azure_pipelines
+    framework and reviewed local rules. Flags overly broad credential persistence and unsafe; returns verdict (allow, warn
+    or block), finding count and findings.
+  price:
+    value: '0.003'
+    currency: USD
+    unit: call
+  input:
+    body:
+      pipeline_yaml:
+        type: string
+        required: true
+        minLength: 1
+        maxLength: 131072
+        example: "trigger:\n  - main\npool:\n  vmImage: ubuntu-22.04\njobs:\n  - job: build\n    steps:\n      - checkout:\
+          \ self\n        persistCredentials: false\n      - script: echo build\n"
+        note: Azure Pipelines YAML configuration (max 128 KiB, 128 jobs).
+  test_request:
+    body:
+      pipeline_yaml: "trigger:\n  - main\npool:\n  vmImage: ubuntu-22.04\njobs:\n  - job: build\n    steps:\n      - checkout:\
+        \ self\n        persistCredentials: false\n      - script: echo build\n"
+  note: Maximum HTTP body 192 KiB; timeout 10s.
+- id: offense.ai-judge.circleci.scan
+  added: '2027-01-02'
+  capability: ai-judge.circleci.scan
+  method: POST
+  path: /v1/check-circleci
+  name: Scan CircleCI config
+  summary: Statically scan one CircleCI config.yml (up to 128 jobs) offline using Checkov's CircleCI framework and pinned
+    local rules without resolving remote orbs. Flags unpinned mutable executor images and insecure CI job; returns verdict
+    (allow, warn or block), finding count and findings.
+  price:
+    value: '0.003'
+    currency: USD
+    unit: call
+  input:
+    body:
+      config_yaml:
+        type: string
+        required: true
+        minLength: 1
+        maxLength: 131072
+        example: "version: 2.1\njobs:\n  test:\n    docker:\n      - image: cimg/python:3.12.7@sha256:00000000000000000000\
+          00000000000000000000\
+          00000000000000000000\
+          0001\n\
+          \    steps:\n      - checkout\n      - run: pytest\n"
+        note: CircleCI .circleci/config.yml document (max 128 KiB, 128 jobs).
+  test_request:
+    body:
+      config_yaml: "version: 2.1\njobs:\n  test:\n    docker:\n      - image: cimg/python:3.12.7@sha256:00000000000000000000\
+        00000000000000000000\
+        00000000000000000000\
+        0001\n\
+        \    steps:\n      - checkout\n      - run: pytest\n"
+  note: Maximum HTTP body 192 KiB; timeout 10s.
+- id: offense.ai-judge.bitbucket_pipelines.scan
+  added: '2027-01-02'
+  capability: ai-judge.bitbucket_pipelines.scan
+  method: POST
+  path: "/v1/check-bitbucket-\
+    pipelines"
+  name: Scan Bitbucket Pipelines YAML
+  summary: Statically scan one Bitbucket Pipelines YAML document (up to 128 steps) offline using Checkov's Bitbucket framework
+    and pinned local rules without resolving imported pipelines. Flags mutable build images and; returns verdict (allow, warn
+    or block), finding count and findings.
+  price:
+    value: '0.003'
+    currency: USD
+    unit: call
+  input:
+    body:
+      pipeline_yaml:
+        type: string
+        required: true
+        minLength: 1
+        maxLength: 131072
+        example: "image: node:20.18.0@sha256:00000000000000000000\
+          00000000000000000000\
+          00000000000000000000\
+          0001\npipelines:\n\
+          \  default:\n    - step:\n        name: Build\n        script:\n          - npm test\n"
+        note: Bitbucket bitbucket-pipelines.yml document (max 128 KiB, 128 steps).
+  test_request:
+    body:
+      pipeline_yaml: "image: node:20.18.0@sha256:00000000000000000000\
+        00000000000000000000\
+        00000000000000000000\
+        0001\npipelines:\n\
+        \  default:\n    - step:\n        name: Build\n        script:\n          - npm test\n"
+  note: Maximum HTTP body 192 KiB; timeout 10s.
+- id: offense.ai-judge.argo_workflow.scan
+  added: '2027-01-02'
+  capability: ai-judge.argo_workflow.scan
+  method: POST
+  path: /v1/check-argo-workflow
+  name: Scan Argo Workflow manifest
+  summary: Statically scan one Argo Workflow or WorkflowTemplate YAML manifest (up to 128 templates) offline using Checkov's
+    argo_workflows framework without submitting jobs or resolving remote templates. Flags privileged; returns verdict (allow,
+    warn or block), finding count and findings.
+  price:
+    value: '0.005'
+    currency: USD
+    unit: call
+  input:
+    body:
+      workflow_yaml:
+        type: string
+        required: true
+        minLength: 1
+        maxLength: 262144
+        example: "apiVersion: argoproj.io/v1alpha1\nkind: Workflow\nmetadata:\n  generateName: safe-wf-\nspec:\n  entrypoint:\
+          \ run\n  templates:\n    - name: run\n      container:\n        image: alpine:3.20@sha256:0000000000000000\
+            0000000000000000\
+            0000000000000000\
+            0000000000000001\n\
+          \        command: [sh, -c]\n        args: [\"echo hi\"]\n        securityContext:\n          privileged: false\n\
+          \          runAsNonRoot: true\n          allowPrivilegeEscalation: false\n          readOnlyRootFilesystem: true\n"
+        note: Argo Workflow or WorkflowTemplate YAML document (max 256 KiB, 128 templates).
+  test_request:
+    body:
+      workflow_yaml: "apiVersion: argoproj.io/v1alpha1\nkind: Workflow\nmetadata:\n  generateName: safe-wf-\nspec:\n  entrypoint:\
+        \ run\n  templates:\n    - name: run\n      container:\n        image: alpine:3.20@sha256:0000000000000000\
+          0000000000000000\
+          0000000000000000\
+          0000000000000001\n\
+        \        command: [sh, -c]\n        args: [\"echo hi\"]\n        securityContext:\n          privileged: false\n \
+        \         runAsNonRoot: true\n          allowPrivilegeEscalation: false\n          readOnlyRootFilesystem: true\n"
+  note: Maximum HTTP body 320 KiB; timeout 10s.
+- id: offense.ai-judge.arm_template.scan
+  added: '2027-01-02'
+  capability: ai-judge.arm_template.scan
+  method: POST
+  path: /v1/check-arm-template
+  name: Scan Azure ARM JSON template
+  summary: Statically scan one Azure Resource Manager (ARM) JSON template (up to 256 resources) offline using Checkov's ARM
+    framework. Flags public storage access and insecure Azure resource configurations while rejecting; returns verdict (allow,
+    warn or block), finding count and findings.
+  price:
+    value: '0.005'
+    currency: USD
+    unit: call
+  input:
+    body:
+      template_json:
+        type: string
+        required: true
+        minLength: 2
+        maxLength: 262144
+        example: "{\"$schema\":\"https://schema.management.azure.com/schemas/2019-04-\
+          01/deploymentTemplat\
+          e.json#\",\"contentVersion\"\
+          :\"1.0.0.0\",\"resources\":[{\"type\":\"Microsoft.Storage/storageAccounts\",\"apiVersion\":\"2023-01-01\",\"name\"\
+          :\"offensesafedemo\",\"location\":\"eastus\",\"sku\":{\"name\":\"Standard_LRS\"},\"kind\":\"StorageV2\",\"properties\"\
+          :{\"allowBlobPublicAccess\":false,\"supportsHttpsTraffic\
+            Only\":true,\"minimumTlsVersion\":\"TLS1_2\"}}]}"
+        note: Serialized Azure Resource Manager JSON template (max 256 KiB, 256 resources).
+  test_request:
+    body:
+      template_json: "{\"$schema\":\"https://schema.management.azure.com/schemas/2019-04-\
+        01/deploymentTemplat\
+        e.json#\",\"\
+        contentVersion\":\"1.0.0.0\",\"resources\":[{\"type\":\"Microsoft.Storage/storageAccounts\",\"apiVersion\":\"2023-01-01\"\
+        ,\"name\":\"offensesafedemo\",\"location\":\"eastus\",\"sku\":{\"name\":\"Standard_LRS\"},\"kind\":\"StorageV2\",\"\
+        properties\":{\"allowBlobPublicAccess\":false,\"supportsHttpsTraffic\
+          Only\":true,\"minimumTlsVersion\":\"TLS1_2\"}}]}"
+  note: Maximum HTTP body 320 KiB; timeout 10s.
+- id: offense.ai-judge.aws_sam.scan
+  added: '2027-01-02'
+  capability: ai-judge.aws_sam.scan
+  method: POST
+  path: /v1/check-aws-sam
+  name: Scan AWS SAM template
+  summary: Statically scan one AWS SAM YAML or JSON template (up to 256 resources) offline using Checkov without running transformations
+    or fetching code. Flags overly broad serverless function IAM permissions and; returns verdict (allow, warn or block),
+    finding count and findings.
+  price:
+    value: '0.005'
+    currency: USD
+    unit: call
+  input:
+    body:
+      template:
+        type: string
+        required: true
+        minLength: 1
+        maxLength: 262144
+        example: "AWSTemplateFormatVer\
+          sion: '2010-09-09'\nTransform: AWS::Serverless-2016-10-31\nResources:\n  ReadFn:\n \
+          \   Type: AWS::Serverless::Function\n    Properties:\n      Handler: index.handler\n      Runtime: python3.12\n\
+          \      CodeUri: ./src\n      Tracing: Active\n      Policies:\n        - Statement:\n            Effect: Allow\n\
+          \            Action:\n              - s3:GetObject\n            Resource: arn:aws:s3:::offense-reports-example/public/*\n"
+        note: AWS SAM YAML or JSON template document (max 256 KiB, 256 resources).
+  test_request:
+    body:
+      template: "AWSTemplateFormatVer\
+        sion: '2010-09-09'\nTransform: AWS::Serverless-2016-10-31\nResources:\n  ReadFn:\n  \
+        \  Type: AWS::Serverless::Function\n    Properties:\n      Handler: index.handler\n      Runtime: python3.12\n   \
+        \   CodeUri: ./src\n      Tracing: Active\n      Policies:\n        - Statement:\n            Effect: Allow\n    \
+        \        Action:\n              - s3:GetObject\n            Resource: arn:aws:s3:::offense-reports-example/public/*\n"
+  note: Maximum HTTP body 320 KiB; timeout 10s.
+- id: offense.ai-judge.oidc_trust.scan
+  added: '2027-01-02'
+  capability: ai-judge.oidc_trust.scan
+  method: POST
+  path: /v1/check-oidc-trust
+  name: Check OIDC trust policy
+  summary: Evaluate one AWS OIDC trust policy (up to 64 statements) offline against expected issuer, audience, and subject
+    patterns (GitHub Actions OIDC profile). Flags broadened subject wildcards beyond the declared; returns verdict (allow,
+    warn or block), finding count and findings.
+  price:
+    value: '0.005'
+    currency: USD
+    unit: call
+  input:
+    body:
+      trust_json:
+        type: string
+        required: true
+        minLength: 2
+        maxLength: 65536
+        example: "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Effect\":\"Allow\",\"Principal\":{\"Federated\":\"arn:aws:iam::111122223333:oidc-provider/token.actions.githubusercontent.com\"\
+          },\"Action\":\"sts:AssumeRoleWithWebIde\
+            ntity\",\"Condition\":{\"StringEquals\":{\"token.actions.githubusercontent.com:aud\"\
+          :\"sts.amazonaws.com\",\"token.actions.githubusercontent.com:sub\":\"repo:offense-org/app:ref:refs/heads/main\"\
+          }}}]}"
+        note: Serialized AWS IAM OIDC assume-role trust policy JSON (max 64 statements).
+      expected_json:
+        type: string
+        required: true
+        minLength: 2
+        maxLength: 65536
+        example: '{"issuer":"https://token.actions.githubusercontent.com","audience":"sts.amazonaws.com","repository":"offense-org/app"}'
+        note: Serialized JSON object declaring expected issuer, audience, and subject_patterns.
+  test_request:
+    body:
+      trust_json: "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Effect\":\"Allow\",\"Principal\":{\"Federated\":\"arn:aws:iam::111122223333:oidc-provider/token.actions.githubusercontent.com\"\
+        },\"Action\":\"sts:AssumeRoleWithWebIde\
+          ntity\",\"Condition\":{\"StringEquals\":{\"token.actions.githubusercontent.com:aud\"\
+        :\"sts.amazonaws.com\",\"token.actions.githubusercontent.com:sub\":\"repo:offense-org/app:ref:refs/heads/main\"}}}]}"
+      expected_json: '{"issuer":"https://token.actions.githubusercontent.com","audience":"sts.amazonaws.com","repository":"offense-org/app"}'
+  note: Maximum HTTP body 128 KiB; timeout 4s.
+- id: offense.ai-judge.oauth_scopes.scan
+  added: '2027-01-02'
+  capability: ai-judge.oauth_scopes.scan
+  method: POST
+  path: /v1/check-oauth-scopes
+  name: Check OAuth scope diff
+  summary: Compare requested vs allowed OAuth scope arrays (up to 256 unique scope strings per side) case-sensitively offline
+    under a single declared vocabulary. Flags unapproved or newly added write scopes without token; returns verdict (allow,
+    warn or block), finding count and findings.
+  price:
+    value: '0.003'
+    currency: USD
+    unit: call
+  input:
+    body:
+      requested_json:
+        type: string
+        required: true
+        minLength: 2
+        maxLength: 32768
+        example: '["orders.read"]'
+        note: Serialized JSON array of up to 256 requested OAuth scope strings.
+      allowed_json:
+        type: string
+        required: true
+        minLength: 2
+        maxLength: 32768
+        example: '["orders.read","orders.list"]'
+        note: Serialized JSON array of up to 256 allowlisted OAuth scope strings.
+  test_request:
+    body:
+      requested_json: '["orders.read"]'
+      allowed_json: '["orders.read","orders.list"]'
+  note: Maximum HTTP body 64 KiB; timeout 4s.
+- id: offense.web.cors.scan
+  added: '2027-01-02'
+  capability: web.cors.scan
+  method: POST
+  path: /v1/check-cors
+  name: Check CORS configuration
+  summary: Statically evaluate one declared CORS configuration JSON object (up to 64 allowed origins and credentials boolean)
+    offline. Flags wildcard origin paired with credentials as invalid browser configuration and treats; returns verdict (allow,
+    warn or block), finding count and findings.
+  price:
+    value: '0.002'
+    currency: USD
+    unit: call
+  input:
+    body:
+      cors_json:
+        type: string
+        required: true
+        minLength: 2
+        maxLength: 16384
+        example: '{"allowed_origins":["https://app.example.com"],"allow_credentials":true}'
+        note: Serialized JSON CORS policy with allowed_origins (max 64) and credentials boolean.
+  test_request:
+    body:
+      cors_json: '{"allowed_origins":["https://app.example.com"],"allow_credentials":true}'
+  note: Maximum HTTP body 32 KiB; timeout 4s.
+- id: offense.web.cookies.scan
+  added: '2027-01-02'
+  capability: web.cookies.scan
+  method: POST
+  path: /v1/check-cookie-flags
+  name: Check HTTP cookie security flags
+  summary: Audit up to 64 structured cookie attribute objects offline (accepts alias, secure, http_only, same_site, path,
+    host_only only). Rejects raw Set-Cookie strings and cookie values; flags SameSite=None without Secure; returns verdict
+    (allow, warn or block), finding count and findings.
+  price:
+    value: '0.002'
+    currency: USD
+    unit: call
+  input:
+    body:
+      cookies_json:
+        type: string
+        required: true
+        minLength: 2
+        maxLength: 16384
+        example: '[{"alias":"session","secure":true,"http_only":true,"same_site":"Lax","path":"/","host_only":true}]'
+        note: Serialized JSON array of up to 64 cookie attribute objects (no values).
+  test_request:
+    body:
+      cookies_json: '[{"alias":"session","secure":true,"http_only":true,"same_site":"Lax","path":"/","host_only":true}]'
+  note: Maximum HTTP body 32 KiB; timeout 4s.
+- id: offense.web.security_headers.scan
+  added: '2027-01-02'
+  capability: web.security_headers.scan
+  method: POST
+  path: "/v1/check-security-h\
+    eaders"
+  name: Check HTTP security headers
+  summary: Review one allowlisted HTTP response-header map (up to 32 entries) in https_html or api context offline for HSTS,
+    nosniff, referrer, and framing controls. Rejects cookies, authorization, and custom secret headers; returns verdict (allow,
+    warn or block), finding count and findings.
+  price:
+    value: '0.003'
+    currency: USD
+    unit: call
+  input:
+    body:
+      headers_json:
+        type: string
+        required: true
+        minLength: 2
+        maxLength: 32768
+        example: "{\"Strict-Transport-Sec\
+          urity\":\"max-age=63072000; includeSubDomains\",\"X-Content-Type-Options\":\"nosniff\"\
+          ,\"X-Frame-Options\":\"DENY\",\"Referrer-Policy\":\"no-referrer\"}"
+        note: Serialized JSON object of up to 32 allowlisted response headers.
+      context:
+        type: string
+        required: true
+        enum:
+        - https_html
+        - api
+        example: https_html
+        note: Serving context governing transport and framing requirements.
+  test_request:
+    body:
+      headers_json: "{\"Strict-Transport-Sec\
+        urity\":\"max-age=63072000; includeSubDomains\",\"X-Content-Type-Options\":\"\
+        nosniff\",\"X-Frame-Options\":\"DENY\",\"Referrer-Policy\":\"no-referrer\"}"
+      context: https_html
+  note: Maximum HTTP body 64 KiB; timeout 4s.
+- id: offense.ai-judge.source_code.scan
+  added: '2027-01-02'
+  capability: ai-judge.source_code.scan
+  method: POST
+  path: /v1/check-code
+  name: Scan source code with Opengrep
+  summary: Call before writing, applying, or executing agent-generated or untrusted source code. Submit code and language
+    (with optional filename, max 200 KiB) for offline Opengrep SAST analysis detecting command injection; returns verdict
+    (allow, warn or block), finding count and findings.
+  price:
+    value: '0.005'
+    currency: USD
+    unit: call
+  input:
+    body:
+      code:
+        type: string
+        required: true
+        minLength: 1
+        maxLength: 200000
+        example: "def add(a: int, b: int) -> int:\n    return a + b\n"
+        note: UTF-8 source code snippet or file content to scan statically (max 200 KiB).
+      language:
+        type: string
+        required: true
+        enum:
+        - python
+        - javascript
+        - typescript
+        - go
+        - java
+        - ruby
+        - php
+        - bash
+        - c
+        - rust
+        example: python
+        note: Programming language of the submitted source code.
+      filename:
+        type: string
+        required: false
+        minLength: 1
+        maxLength: 256
+        note: Optional relative filename hint for language and rule context.
+  test_request:
+    body:
+      code: "def add(a: int, b: int) -> int:\n    return a + b\n"
+      language: python
+  note: Maximum HTTP body 300 KiB; timeout 15s.
+- id: offense.ai-judge.sql.scan
+  added: '2027-01-02'
+  capability: ai-judge.sql.scan
+  method: POST
+  path: /v1/check-sql
+  name: Analyze SQL query safety
+  summary: Call before executing an agent-generated or dynamic SQL statement against a database. Parses SQL into an AST offline
+    via SQLGlot to block DDL or DML mutations in readonly mode, stacked multi-statement queries, and; returns verdict (allow,
+    warn or block), finding count and findings.
+  price:
+    value: '0.002'
+    currency: USD
+    unit: call
+  input:
+    body:
+      sql:
+        type: string
+        required: true
+        minLength: 1
+        maxLength: 32768
+        example: SELECT id, name FROM orders WHERE tenant_id = $1 LIMIT 50;
+        note: SQL query or statement text to parse and audit via SQLGlot AST (max 32 KiB).
+      dialect:
+        type: string
+        required: false
+        enum:
+        - postgres
+        - mysql
+        - sqlite
+        - tsql
+        - bigquery
+        - snowflake
+        - ansi
+        example: postgres
+        note: Optional SQL dialect for AST parsing.
+      mode:
+        type: string
+        required: false
+        enum:
+        - readonly
+        - readwrite
+        example: readonly
+        note: Optional execution policy mode (readonly blocks writes and DDL; readwrite flags destructive statements).
+  test_request:
+    body:
+      sql: SELECT id, name FROM orders WHERE tenant_id = $1 LIMIT 50;
+      dialect: postgres
+      mode: readonly
+  note: Maximum HTTP body 64 KiB; timeout 5s.
+- id: offense.ai-judge.regex.scan
+  added: '2027-01-02'
+  capability: ai-judge.regex.scan
+  method: POST
+  path: /v1/check-regex
+  name: Analyze regex for ReDoS risk
+  summary: Call before compiling or deploying an untrusted or agent-authored regular expression. Statically analyzes pattern
+    (with optional flavor) offline for catastrophic backtracking (ReDoS), nested quantifiers, and; returns verdict (allow,
+    warn or block), finding count and findings.
+  price:
+    value: '0.002'
+    currency: USD
+    unit: call
+  input:
+    body:
+      pattern:
+        type: string
+        required: true
+        minLength: 1
+        maxLength: 4096
+        example: ^[a-z0-9_-]{3,32}$
+        note: Regular expression pattern to analyze statically for ReDoS risk.
+      flavor:
+        type: string
+        required: false
+        enum:
+        - pcre
+        - js
+        - python
+        - re2
+        example: pcre
+        note: Optional target regular expression engine flavor.
+  test_request:
+    body:
+      pattern: ^[a-z0-9_-]{3,32}$
+      flavor: pcre
+  note: Maximum HTTP body 16 KiB; timeout 5s.
+- id: offense.web.http_headers.scan
+  added: '2027-01-02'
+  capability: web.http_headers.scan
+  method: POST
+  path: /v1/check-headers
+  name: Audit HTTP response headers
+  summary: Call before shipping HTTP response header configurations for web apps or APIs. Submit headers_json mapping header
+    names to values for offline audit of HSTS, CSP, wildcard CORS with credentials, clickjacking, and; returns verdict (allow,
+    warn or block), finding count and findings.
+  price:
+    value: '0.002'
+    currency: USD
+    unit: call
+  input:
+    body:
+      headers_json:
+        type: string
+        required: true
+        minLength: 2
+        maxLength: 32768
+        example: "{\"Strict-Transport-Sec\
+          urity\":\"max-age=63072000; includeSubDomains\",\"Content-Security-Policy\":\"default-src\
+          \ 'none'; frame-ancestors 'none'\",\"X-Content-Type-Options\":\"nosniff\",\"X-Frame-Options\":\"DENY\",\"Referrer-Policy\"\
+          :\"no-referrer\"}"
+        note: Serialized UTF-8 JSON object mapping HTTP response header names to values (max 32 KiB).
+  test_request:
+    body:
+      headers_json: "{\"Strict-Transport-Sec\
+        urity\":\"max-age=63072000; includeSubDomains\",\"Content-Security-Policy\":\"\
+        default-src 'none'; frame-ancestors 'none'\",\"X-Content-Type-Options\":\"nosniff\",\"X-Frame-Options\":\"DENY\",\"\
+        Referrer-Policy\":\"no-referrer\"}"
+  note: Maximum HTTP body 64 KiB; timeout 5s.
+- id: offense.ai-judge.jwt.scan
+  added: '2027-01-02'
+  capability: ai-judge.jwt.scan
+  method: POST
+  path: /v1/check-jwt
+  name: Inspect JWT header and claims
+  summary: Call to statically audit a compact JSON Web Token offline without secret keys or remote JWKS fetches. Inspects
+    JOSE headers and claims for alg=none, weak symmetric algorithms, missing or expired exp claims, header; returns verdict
+    (allow, warn or block), finding count and findings.
+  price:
+    value: '0.002'
+    currency: USD
+    unit: call
+  input:
+    body:
+      token:
+        type: string
+        required: true
+        minLength: 1
+        maxLength: 16384
+        example: "eyJhbGciOiJSUzI1NiIs\
+          InR5cCI6IkpXVCJ9.eyJzdWIiOiJ1c2VyXzEy\
+          MyIsImlzcyI6Imh0dHBz\
+          Oi8vYXV0aC5leGFtcGxl\
+          LmNvbSIsImlhdCI6MTc5\
+          ODg3NjIyMiwiZXhwIjox\
+          Nzk5NDgxMDgyfQ.c3ludGhldGljLXJzMjU2\
+          LXNpZ25hdHVyZS1ieXRl\
+          cy0wMTIzNDU2Nzg5YWJj\
+          ZGVm"
+        note: Compact JWS/JWT string (header.payload.signature) to validate statically.
+  test_request:
+    body:
+      token: "eyJhbGciOiJSUzI1NiIs\
+        InR5cCI6IkpXVCJ9.eyJzdWIiOiJ1c2VyXzEy\
+        MyIsImlzcyI6Imh0dHBz\
+        Oi8vYXV0aC5leGFtcGxl\
+        LmNvbSIsImlhdCI6MTc5\
+        ODg3NjIyMiwiZXhwIjox\
+        Nzk5NDgxMDgyfQ.c3ludGhldGljLXJzMjU2\
+        LXNpZ25hdHVyZS1ieXRl\
+        cy0wMTIzNDU2Nzg5YWJj\
+        ZGVm"
+  note: Maximum HTTP body 32 KiB; timeout 5s.
+- id: offense.ai-judge.cloud_iam.scan
+  added: '2027-01-02'
+  capability: ai-judge.cloud_iam.scan
+  method: POST
+  path: /v1/check-iam
+  name: Scan multi-cloud IAM policy
+  summary: Call before applying or granting an AWS, GCP, or Azure IAM policy document. Submit policy_json (with optional provider,
+    max 200 KiB) for offline least-privilege static analysis detecting wildcard actions or; returns verdict (allow, warn or
+    block), finding count and findings.
+  price:
+    value: '0.005'
+    currency: USD
+    unit: call
+  input:
+    body:
+      policy_json:
+        type: string
+        required: true
+        minLength: 2
+        maxLength: 200000
+        example: '{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":["s3:GetObject"],"Resource":"arn:aws:s3:::offense-reports/public/*"}]}'
+        note: Serialized UTF-8 JSON cloud IAM policy document to audit statically (max 200 KiB).
+      provider:
+        type: string
+        required: false
+        enum:
+        - aws
+        - gcp
+        - azure
+        example: aws
+        note: Optional cloud IAM provider dialect (defaults to aws).
+  test_request:
+    body:
+      policy_json: '{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":["s3:GetObject"],"Resource":"arn:aws:s3:::offense-reports/public/*"}]}'
+      provider: aws
+  note: Maximum HTTP body 300 KiB; timeout 5s.
