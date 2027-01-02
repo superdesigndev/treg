@@ -1,0 +1,99 @@
+provider: bluebox
+source:
+  docs: https://blueboxphone.com/SKILL.md
+  openapi: null
+  curated: '2027-01-01'
+pricing_url: https://blueboxphone.com/prices
+
+proposed_capabilities:
+  voice-gen.speech.transcribe: "Transcribe a WAV speech recording to text"
+  account.balance: "Check remaining prepaid balance and plan status on the connected account"
+
+defaults:
+  provenance: {source: docs, source_url: 'https://blueboxphone.com/prices', checked: '2027-01-01', confidence: documented}
+  docs_url: https://blueboxphone.com/SKILL.md
+
+endpoints:
+  - id: bluebox.account.balance
+    added: '2027-01-02'
+    capability: account.balance
+    kind: account
+    scope: own_account
+    method: GET
+    path: /v1/left
+    name: "Check Bluebox balance and plan status"
+    summary: "Check the connected Bluebox account's remaining balance in USD micros, active monthly plan, renewal timestamp and free-call eligibility."
+    people_data: false
+    test_request: {queryParams: {}}
+    price: {value: '0', currency: USD, unit: call}
+
+  - id: bluebox.voices.list
+    added: '2027-01-02'
+    capability: voice-gen.voices.list
+    kind: utility
+    scope: any_account
+    method: GET
+    path: /v1/voices
+    name: "List Bluebox ready and cloned voices"
+    summary: "List all ready voices and any cloned personal voices available to the connected Bluebox key, with voice ids, names, kinds and languages."
+    people_data: false
+    test_request: {queryParams: {}}
+    price: {value: '0', currency: USD, unit: call}
+
+  - id: bluebox.voice.speak
+    added: '2027-01-02'
+    capability: voice-gen.from_text
+    scope: any_account
+    method: POST
+    path: /v1/audio/speech
+    raw_response: audio
+    name: "Synthesize speech (OpenAI-compatible audio)"
+    summary: "Generate spoken WAV or raw PCM audio from text using a Bluebox ready voice or the caller's cloned voice."
+    people_data: false
+    input:
+      bodyType: json
+      body:
+        input: {type: string, required: true, minLength: 1, example: "Hi, I am calling to check your opening hours."}
+        voice: {type: string, required: false, example: "ready_skylar", note: "Voice id from bluebox.voices.list (e.g. ready_skylar, ready_daniel, ready_jacqueline, ready_gemma, ready_archie, or a cloned voice); omit to use the default ready voice."}
+        response_format: {type: string, required: false, enum: [wav, pcm], default: wav, example: wav}
+    test_request:
+      body: {input: "Hello from Bluebox.", response_format: wav}
+    price: {value: '0.10', currency: USD, per: 1000, unit: character, note: "Metered at 100 USD micros ($0.0001) per spoken character; failed requests are not billed."}
+
+  - id: bluebox.voice.speak.bytes
+    added: '2027-01-02'
+    capability: voice-gen.from_text
+    scope: any_account
+    method: POST
+    path: /tts/bytes
+    raw_response: audio
+    name: "Synthesize speech bytes (Cartesia-compatible)"
+    summary: "Stream raw 24 kHz pcm_s16le or WAV audio bytes from text using a Bluebox voice id in the Cartesia /tts/bytes request shape."
+    people_data: false
+    input:
+      bodyType: json
+      body:
+        transcript: {type: string, required: true, minLength: 1, example: "Hello from Bluebox."}
+        voice: {type: object, required: true, example: {mode: id, id: "ready_skylar"}, note: "Object with voice id from bluebox.voices.list, e.g. {\"mode\": \"id\", \"id\": \"ready_skylar\"}."}
+        output_format: {type: object, required: true, example: {container: wav, encoding: pcm_s16le, sample_rate: 24000}, note: "Container wav or raw, encoding pcm_s16le, sample_rate 24000."}
+    test_request:
+      body: {transcript: "Hello from Bluebox.", voice: {mode: id, id: "ready_skylar"}, output_format: {container: wav, encoding: pcm_s16le, sample_rate: 24000}}
+    price: {value: '0.10', currency: USD, per: 1000, unit: character, note: "Metered at 100 USD micros ($0.0001) per spoken character; failed requests are not billed."}
+
+  - id: bluebox.voice.transcribe
+    added: '2027-01-02'
+    capability: voice-gen.speech.transcribe
+    scope: any_account
+    method: POST
+    path: /v1/audio/transcriptions
+    name: "Transcribe WAV speech to text"
+    summary: "Transcribe a 16-bit WAV audio file (8 kHz to 48 kHz, mono or stereo) into plain text or JSON."
+    people_data: false
+    input:
+      bodyType: multipart
+      body:
+        file: {type: string, required: true, note: "16-bit WAV audio file part (1 or 2 channels, 8,000 to 48,000 Hz)."}
+        language: {type: string, required: false, example: en, note: "Optional BCP-47 language hint such as en."}
+        response_format: {type: string, required: false, enum: [json, text], default: json, example: json}
+    untestable: "Requires a binary 16-bit WAV multipart upload; verified with a spoken WAV fixture."
+    price: {value: '0.00018', currency: USD, per: 1, unit: call, note: "Metered at 180 USD micros ($0.00018) per heard audio second ($0.0108/min); failed requests are not billed."}

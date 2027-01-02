@@ -2165,6 +2165,35 @@ AGENTLINE = OAuthProvider(
     team_accounts=True,
 )
 
+BLUEBOX = OAuthProvider(
+    service="bluebox",
+    display_name="Bluebox",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="bbx_key_…",
+    token_header="Authorization",
+    token_format="Bearer {secret}",
+    setup_url="https://app.blueboxphone.com/keys",
+    setup_action_label="Get your Bluebox API key",
+    setup_steps=(
+        "Sign in at app.blueboxphone.com (your first call is free, no card needed).",
+        "Open API Keys, create a key (starts with bbx_key_), and copy it.",
+    ),
+    setup_note="Voice synthesis and speech transcription draw from your Bluebox balance "
+               "(first call free, then $9.99/mo or $10/$25/$100 top-ups; unused balance never "
+               "expires). Listing voices and checking account balance are free.",
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="AI generation",
+    summary="Voice synthesis and speech transcription in ready or cloned voices (OpenAI and "
+            "Cartesia-compatible audio endpoints, powering Bluebox AI phone calls).",
+    base_url="https://app.blueboxphone.com",
+    docs_url="https://blueboxphone.com/SKILL.md",
+    # Free and read-only: returns 200 with left_micros/plan for a valid key, 401 for an invalid key.
+    probe_path="/v1/left",
+)
+
 COMPUTESDK = OAuthProvider(
     service="computesdk",
     display_name="ComputeSDK",
@@ -5323,7 +5352,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         SPYFU, APIFY, META_AD_LIBRARY, SERPAPI, DANSUGC, UPSPRING,
         MICROSOFT_ADS, SNAPCHAT_ADS, TIKTOK_ADS, PINTEREST_ADS,
         # Phone numbers, calls and text messages for agents
-        AGENTLINE, COMPUTESDK,
+        AGENTLINE, BLUEBOX, COMPUTESDK,
     )
 }
 

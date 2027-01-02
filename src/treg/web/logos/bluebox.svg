@@ -1,0 +1,21 @@
+<!-- Official Bluebox icon from https://blueboxphone.com/favicon.svg -->
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#1b5cff"/>
+      <stop offset="100%" stop-color="#0037ff"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="128" fill="url(#bg)"/>
+  <g fill="#f4ead5">
+    <circle cx="152" cy="152" r="36"/>
+    <circle cx="256" cy="152" r="36"/>
+    <circle cx="360" cy="152" r="36"/>
+    <circle cx="152" cy="256" r="36"/>
+    <circle cx="256" cy="256" r="36"/>
+    <circle cx="360" cy="256" r="36"/>
+    <circle cx="152" cy="360" r="36"/>
+    <circle cx="256" cy="360" r="36"/>
+    <circle cx="360" cy="360" r="36"/>
+  </g>
+</svg>
