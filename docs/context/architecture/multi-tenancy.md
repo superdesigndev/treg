@@ -5,6 +5,7 @@ sources:
   - src/treg/domain/governance/access.py
   - src/treg/domain/catalog/grants.py
   - src/treg/application/call/authorize.py
+  - src/treg/application/call/route.py
   - src/treg/application/call/access.py
   - tests/test_tool_access_catalog.py
   - src/treg/domain/tools/names.py
@@ -237,6 +238,13 @@ this: suspensions, removed members and revoked keys keep the caller cache's own 
   from a provider (`catalog:exa`), or the entire catalog (`catalog:all`). Former IDs still match
   and are saved under the current ID. A catalog ID takes precedence over an identical team name
   in a grant. Rename a colliding team tool or skill to grant it separately.
+- **Catalog exclusions** require `catalog:all`. A `catalog:except:<provider>` or
+  `catalog:except:<endpoint_id>` entry overrides every catalog grant for that provider or tool.
+  Stored exclusions follow aliases, former provider names and replacement chains. Excluding
+  `treg` or one routed tool blocks the corresponding routes while leaving direct child access
+  unchanged. A route skips excluded catalog children and refuses the call if none are authorized.
+  Exclude a job starter by ID. Shared poll and result reader IDs cannot be excluded individually
+  because other starters need them.
 - **Credentials** keep their normal priority. Catalog grants apply to treg's keys and anonymous
   calls. A registered tool requires its own grant. Bare team credentials and end-user OAuth
   connections require unrestricted tool access. A direct denial never triggers paid fallback.

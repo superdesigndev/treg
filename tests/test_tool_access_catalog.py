@@ -205,11 +205,31 @@ async def test_the_setter_takes_what_the_gate_honours(env):
     assert (await env.owner.post("/skills", json={"name": "catalog:all"})).status_code == 422
 
 
-async def test_search_marks_async_job_readers(env):
+async def test_exclusions_validate_the_whole_list_and_keep_stored_exceptions(env):
+    cat = catalog_store.load()
+    alias, current = next((a, i) for a, i in cat.id_aliases.items()
+                          if a.startswith("branddev.") and not cat.by_id[i].get("status"))
+    entries = ["catalog:except:treg", "catalog:except:" + alias, "catalog:all", "catalog:except:hunter"]
+    result = await _put(env, entries)
+    assert result.status_code == 200, result.text
+    assert result.json()["tool_access"] == sorted([entries[0], "catalog:except:" + current, *entries[2:]])
+    missing = await _put(env, [EP, "catalog:except:hunter"])
+    assert missing.status_code == 422 and "require catalog:all" in missing.json()["detail"]
+    assert (await _put(env, ["catalog:all"] + ["catalog:except:treg"] * 499)).status_code == 200
+    assert (await _put(env, ["catalog:all"] + ["catalog:except:treg"] * 500)).status_code == 422
+    retired = next(e for e in cat.by_id.values() if e.get("status") == "retired" and e.get("superseded_by"))
+    for invalid, reason in (("unknown", "unknown"), (retired["id"], retired["superseded_by"]),
+                            ("minimax.video-gen.task.status", "only checks jobs"),
+                            ("minimax.video-gen.result.retrieve", "only checks jobs")):
+        result = await _put(env, ["catalog:all", "catalog:except:" + invalid])
+        assert result.status_code == 422 and reason in result.json()["detail"], result.text
     search = await env.member.get("/catalog/search", params={"q": "minimax.video-gen.task.status", "limit": 5})
     assert search.status_code == 200
     reader_row = next(r for r in search.json()["results"] if r["id"] == "minimax.video-gen.task.status")
     assert reader_row.get("job_reader") is True
+    stored = ["catalog:all", "catalog:except:unknown", "catalog:except:" + retired["id"]]
+    await _set(env, stored)
+    assert (await _put(env, [*stored, EP])).json()["tool_access"] == sorted([*stored, EP])
 
 
 @pytest.mark.parametrize("blocked", ["hunter", EP])
@@ -418,7 +438,7 @@ async def test_task_uses_current_access_to_its_poll(env, monkeypatch, fast_polls
         sibling = {**cat.by_id[VERIFY], "id": "bounceban.other"}
         monkeypatch.setattr(catalog_store, "_CACHE", replace(
             cat, endpoints=[*cat.endpoints, sibling], by_id={**cat.by_id, sibling["id"]: sibling}))
-        await _set(env, ["catalog:all", "catalog:except:bounceban.other"])
+        assert (await _put(env, ["catalog:all", "catalog:except:bounceban.other"])).status_code == 200
     provider.polls = [_finished("deliverable")]
     assert (await env.member.get(path)).json()["state"] == "succeeded"
     seen = provider.seen.copy()

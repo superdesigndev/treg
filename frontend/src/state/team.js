@@ -84,7 +84,8 @@ closeAccessDialogs(){ this.showInvite=false; this.showAddAgent=false; this.editA
 // What the access picker searches. Hub tools are not catalog tools, so a list cannot grant them.
 async searchCatalogTools(q, signal){
       const r=await this.api('/catalog/search?limit=20&q='+encodeURIComponent(q), {signal});
-      return (r.results||[]).filter(t=>t.id && t.provider && t.kind!=='hub'); },
+      const rows=(Array.isArray(r)?r:r.results||r.rows||[]).filter(t=>t.id && t.provider && t.kind!=='hub');
+      return {rows, total:r.total??rows.length}; },
 accessSummary(m){ return toolAccessSummary(m.tool_access, this.accessNames); },
 openAccess(m){ if(m.role==='owner') return;
       this.closeAccessDialogs(); this.loadPlatforms();

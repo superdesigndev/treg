@@ -263,6 +263,12 @@ The first match in this sequence of indexed `EXISTS` checks sets `connected` to 
   `{"tool_access": ["my-tool", "exa.web.search", "catalog:harvestapi"]}` to grant a team
   tool, an endpoint and a provider. An explicit list stays restricted. `catalog:all` covers
   the catalog, `[]` grants nothing and `null` clears the tool restriction.
+  To allow the catalog except one provider and one tool, send
+  `{"tool_access": ["catalog:all", "catalog:except:harvestapi", "catalog:except:exa.web.search"]}`.
+  Exclusions override positive catalog entries, including inside routes. They leave separately
+  granted team tools unchanged. An exclusion without `catalog:all`, a new unknown or retired
+  entry, an excluded poll or result reader ID, or more than 500 entries returns 422.
+  Member edits, invites and agents use the same format.
   See [multi-tenancy](../architecture/multi-tenancy.md) for credential and project checks.
 - Deleting a project removes its id from every member's `project_access`, leaving `[]` (NULL would
   mean every project).

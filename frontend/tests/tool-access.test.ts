@@ -8,10 +8,10 @@ import connectionsComputed from '../src/state/connectionsComputed.js'
 import sessionComputed from '../src/state/sessionComputed.js'
 import team from '../src/state/team.js'
 import {
-  addCatalogItem, catalogItemLabel, createCatalogSearch, groupCatalogItems, matchProviders, parseToolAccess,
-  removeCatalogItem, removeStaleOwn, serializeToolAccess, setOwnTools, setWholeCatalog, toolAccessFooterSummary,
-  toolAccessSummary, typedCatalogItem, unchosenToolAccess, withheldTeamKeys,
-  type CatalogRow, type CatalogSearchState, type ToolAccess, type ToolAccessDraft,
+  addCatalogItem, catalogItemLabel, createCatalogSearch, groupCatalogItems, matchProviders,
+  parseToolAccess, removeCatalogItem, removeStaleOwn, serializeToolAccess, setOwnTools,
+  toolAccessFooterSummary, toolAccessSummary, typedCatalogItem, unchosenToolAccess, withheldTeamKeys,
+  type CatalogRow, type CatalogSearchResult, type CatalogSearchState, type ToolAccess, type ToolAccessDraft,
 } from '../src/toolAccess'
 
 const OWN = ['crm', 'mailer']
@@ -29,7 +29,8 @@ describe('parse and serialize', () => {
     ['a routed id', ['treg.companies.search']],
     ['a deleted own tool', ['old-tool']],
     ['a retired catalog id', ['gone.old.search']],
-    ['the whole catalog beside a retired id', ['catalog:all', 'gone.old.search']],
+    ['excluded provider and tool', ['catalog:all', 'catalog:except:exa', 'catalog:except:treg.companies.search', 'crm']],
+    ['unknown former exclusions', ['catalog:all', 'catalog:except:gone', 'catalog:except:gone.old.search']],
     ['a mix', ['catalog:exa', 'crm', 'old-tool', 'treg.companies.search']],
   ])('%s survives opening and saving unchanged', (_, access) => {
     expect(serializeToolAccess(parseToolAccess(access, OWN))).toEqual(access)
@@ -42,15 +43,15 @@ describe('parse and serialize', () => {
 
   test('puts each entry in its own part of the draft', () => {
     expect(parseToolAccess(['crm', 'old-tool', 'exa.web.search', 'catalog:apollo'], OWN)).toEqual({
-      mode: 'custom', own: { crm: true, mailer: false }, catalogMode: 'custom',
-      catalogItems: ['catalog:apollo', 'exa.web.search'], staleOwn: ['old-tool'],
+      mode: 'custom', own: { crm: true, mailer: false }, catalogMode: 'include',
+      includedCatalog: ['catalog:apollo', 'exa.web.search'], excludedCatalog: [], staleOwn: ['old-tool'],
     })
-    expect(parseToolAccess(['crm'], OWN).catalogMode).toBe('none')
+    expect(parseToolAccess(['crm'], OWN).catalogMode).toBe('include')
     expect(parseToolAccess(['catalog:all'], OWN).catalogMode).toBe('all')
   })
 
   test('an own tool named like a catalog id is an own tool', () => {
-    expect(parseToolAccess(['my.own.tool'], ['my.own.tool'])).toMatchObject({ own: { 'my.own.tool': true }, catalogMode: 'none' })
+    expect(parseToolAccess(['my.own.tool'], ['my.own.tool'])).toMatchObject({ own: { 'my.own.tool': true }, catalogMode: 'include' })
   })
 
   test('accessNames excludes tools and recipes whose names collide with catalog ids', () => {
@@ -63,10 +64,10 @@ describe('parse and serialize', () => {
     const draft = parseToolAccess(['exa.web.search', 'my.own.tool'], ownNames)
     expect(draft).toMatchObject({
       own: { 'my.own.tool': true, 'my.recipe': false },
-      catalogMode: 'custom',
-      catalogItems: ['exa.web.search'],
+      catalogMode: 'include',
+      includedCatalog: ['exa.web.search'],
     })
-    expect(serializeToolAccess({ ...draft, catalogMode: 'none' })).toEqual(['my.own.tool'])
+    expect(serializeToolAccess({ ...draft, includedCatalog: [] })).toEqual(['my.own.tool'])
   })
 
   test('narrowing "All tools" starts from everything, as a list', () => {
@@ -94,16 +95,34 @@ describe('edits', () => {
     draft = addCatalogItem(addCatalogItem(addCatalogItem(draft, 'exa.web.search'), 'catalog:apollo'), 'exa.web.search')
     expect(serializeToolAccess(draft)).toEqual(['catalog:apollo', 'exa.web.search'])
     expect(serializeToolAccess(removeCatalogItem(draft, 'exa.web.search'))).toEqual(['catalog:apollo'])
-    expect(serializeToolAccess({ ...draft, catalogMode: 'none' })).toEqual([])
+    expect(serializeToolAccess({ ...draft, includedCatalog: [] })).toEqual([])
     expect(addCatalogItem(parseToolAccess([], OWN), 'catalog:all').catalogMode).toBe('all')
   })
 
-  test('switching the whole catalog on and off again keeps the picks', () => {
+  test('switching modes never turns permissions into exclusions or exclusions into permissions', () => {
     const picked = parseToolAccess(['catalog:exa', 'crm', 'treg.companies.search'], OWN)
-    const on = setWholeCatalog(picked, true)
-    expect(serializeToolAccess(on)).toEqual(['catalog:all', 'catalog:exa', 'crm', 'treg.companies.search'])
-    expect(setWholeCatalog(on, false)).toEqual(picked)
-    expect(setWholeCatalog(parseToolAccess(['catalog:all'], OWN), false).catalogMode).toBe('none')
+    const empty: ToolAccessDraft = { ...picked, catalogMode: 'exclude' }
+    expect(serializeToolAccess(empty)).toEqual(['catalog:all', 'crm'])
+    const blocked = addCatalogItem(addCatalogItem(empty, 'catalog:hunter'), 'exa.web.search')
+    const saved = ['catalog:all', 'catalog:except:exa.web.search', 'catalog:except:hunter', 'crm']
+    expect(serializeToolAccess(blocked)).toEqual(saved)
+    expect(parseToolAccess(saved, OWN)).toMatchObject({
+      catalogMode: 'exclude', excludedCatalog: ['exa.web.search', 'catalog:hunter'], includedCatalog: [],
+    })
+    expect(serializeToolAccess({ ...blocked, catalogMode: 'include' })).toEqual(serializeToolAccess(picked))
+    expect(serializeToolAccess({ ...blocked, catalogMode: 'all' })).toEqual(['catalog:all', 'crm'])
+    expect(serializeToolAccess(removeCatalogItem(blocked, 'catalog:hunter'))).toEqual(saved.filter(i => !i.endsWith('hunter')))
+    expect(serializeToolAccess({ ...blocked, mode: 'all' })).toBeNull()
+  })
+
+  test('only the exclude mode accepts pasted exclusions', () => {
+    expect(typedCatalogItem('catalog:except:exa')).toBeNull()
+    expect(typedCatalogItem('catalog:except:exa', 'exclude')).toBe('catalog:exa')
+    expect(typedCatalogItem('catalog:except:exa.web.search', 'exclude')).toBe('exa.web.search')
+    expect(typedCatalogItem('catalog:exa', 'exclude')).toBe('catalog:exa')
+    expect(typedCatalogItem('exa.web.search', 'exclude')).toBe('exa.web.search')
+    expect(typedCatalogItem('catalog:all', 'exclude')).toBeNull()
+    expect(typedCatalogItem('catalog:except:', 'exclude')).toBeNull()
   })
 
   test('groups picks by provider, and a whole provider hides the ids it covers without dropping them', () => {
@@ -113,7 +132,7 @@ describe('edits', () => {
       { provider: 'hunter', whole: false, items: ['hunter.people.email.find'] },
     ])
     const draft = parseToolAccess(items, OWN)
-    expect(groupCatalogItems(removeCatalogItem(draft, 'catalog:exa').catalogItems)[0].items).toEqual(['exa.people.search', 'exa.web.search'])
+    expect(groupCatalogItems(removeCatalogItem(draft, 'catalog:exa').includedCatalog)[0].items).toEqual(['exa.people.search', 'exa.web.search'])
   })
 
   test.each([
@@ -135,6 +154,9 @@ test.each<[ToolAccess, string]>([
 ])('the Tools cell shows %j as %s', (access, label) => { expect(toolAccessSummary(access, OWN).label).toBe(label) })
 
 test('the hover text names what is granted and stays short', () => {
+  expect(toolAccessSummary(['catalog:all', 'catalog:except:exa', 'catalog:except:treg.jobs.search'], OWN)).toEqual({
+    label: 'Catalog except 2', title: 'Catalog except: All exa tools, treg.jobs.search',
+  })
   expect(toolAccessSummary(['crm', 'catalog:exa'], OWN).title).toBe('Your own tools: crm\nCatalog: All exa tools')
   const many = Array.from({ length: 12 }, (_, i) => 'tool-' + String(i).padStart(2, '0'))
   expect(toolAccessSummary(many, many).title).toMatch(/tool-09 and 2 more$/)
@@ -144,25 +166,33 @@ test.each<[string, ToolAccessDraft, string]>([
   ['nothing chosen', unchosenToolAccess(OWN), 'Choose which tools this agent can use.'],
   ['everything', parseToolAccess(null, OWN), 'Every tool, now and later. Catalog calls spend team balance.'],
   ['an empty list', parseToolAccess([], OWN), 'No tools selected, so every call will be refused.'],
-  ['own tools only', parseToolAccess(['crm'], OWN), '1 own tool.'],
+  ['own tools only', parseToolAccess(OWN, OWN), '2 own tools. Catalog calls are refused.'],
   ['a mix', parseToolAccess(['crm', 'mailer', 'catalog:harvestapi', 'exa.web.search'], OWN),
     '2 own tools, 1 full provider and 1 catalog tool. Catalog calls spend team balance.'],
   ['the whole catalog', parseToolAccess(['crm', 'catalog:all', 'exa.web.search'], OWN), '1 own tool and the whole catalog. Catalog calls spend team balance.'],
   ['ids a provider covers', parseToolAccess(['catalog:exa', 'exa.web.search'], OWN), '1 full provider. Catalog calls spend team balance.'],
-  ['picks behind a catalog that is off', { ...parseToolAccess(['exa.web.search'], OWN), catalogMode: 'none' }, 'No tools selected, so every call will be refused.'],
+  ['two exclusions', parseToolAccess(['catalog:all', 'catalog:except:hunter', 'catalog:except:exa'], OWN),
+    'The whole catalog except 2 providers. Catalog calls spend team balance.'],
+  ['an excluded tool', parseToolAccess(['crm', 'catalog:all', 'catalog:except:exa.web.search'], OWN),
+    '1 own tool and the whole catalog except 1 tool. Catalog calls spend team balance.'],
+  ['no exclusions', { ...parseToolAccess([], OWN), catalogMode: 'exclude' }, 'The whole catalog. Catalog calls spend team balance.'],
 ])('the footer describes %s', (_, draft, text) => { expect(toolAccessFooterSummary(draft)).toBe(text) })
 
 describe('whole providers offered for a search', () => {
   const slugs = ['apollo', 'dataforseo', 'exa', 'fiber-ai', 'firecrawl', 'harvestapi', 'hunter', 'treg']
   const name = (slug: string) => ({ harvestapi: 'HarvestAPI', 'fiber-ai': 'Fiber AI' })[slug] || slug
   test.each([
-    ['', ['treg', 'exa', 'firecrawl', 'harvestapi', 'hunter', 'dataforseo']],
+    ['', ['treg', 'exa', 'firecrawl', 'harvestapi', 'hunter', 'dataforseo', 'apollo', 'fiber-ai']],
     ['Harvest', ['harvestapi']], ['fiber a', ['fiber-ai']], ['routed', ['treg']], ['catalog:exa', ['exa']],
-    ['e', ['exa', 'dataforseo', 'fiber-ai', 'firecrawl']],   // what starts with it first, and at most four
+    ['e', ['exa', 'dataforseo', 'fiber-ai', 'firecrawl', 'harvestapi', 'hunter', 'treg']],
     ['nobody', []],
   ])('%j offers %j', (text, offered) => { expect(matchProviders(text, slugs, name)).toEqual(offered) })
 
-  test('offers only providers the catalog has', () => { expect(matchProviders('', ['exa', 'apollo'], name)).toEqual(['exa']) })
+  test('popular providers come once, then the rest in display name order', () => {
+    expect(matchProviders('', ['hunter', 'fiber-ai', 'apollo', 'treg', 'brightdata'], slug =>
+      ({ 'fiber-ai': 'Fiber AI', brightdata: 'A Bright Data' })[slug] || slug))
+      .toEqual(['treg', 'hunter', 'brightdata', 'apollo', 'fiber-ai'])
+  })
 })
 
 describe('team keys a limited caller cannot use', () => {
@@ -216,7 +246,7 @@ describe('catalog search', () => {
   afterEach(() => { vi.useRealTimers() })
   const row = (id: string): CatalogRow => ({ id, provider: id.split('.')[0] })
   function setup() {
-    const calls: { q: string, signal: AbortSignal, resolve: (r: CatalogRow[]) => void, reject: (e: Error) => void }[] = []
+    const calls: { q: string, signal: AbortSignal, resolve: (r: CatalogSearchResult) => void, reject: (e: Error) => void }[] = []
     const shown: CatalogSearchState[] = []
     const finder = createCatalogSearch((q, signal) => new Promise((resolve, reject) => { calls.push({ q, signal, resolve, reject }) }), s => shown.push(s), 350)
     return { calls, finder, last: () => shown.at(-1)! }
@@ -236,7 +266,18 @@ describe('catalog search', () => {
     expect(calls[0].signal.aborted).toBe(true)
     calls[1].resolve([row('apollo.people.search')]); await vi.advanceTimersByTimeAsync(0)
     calls[0].resolve([row('exa.web.search')]); await vi.advanceTimersByTimeAsync(0)
-    expect(last()).toEqual({ phase: 'done', rows: [row('apollo.people.search')] })
+    expect(last()).toEqual({ phase: 'done', rows: [row('apollo.people.search')], total: 1 })
+  })
+
+  test('keeps the server total and falls back to the row count', async () => {
+    const { calls, finder, last } = setup()
+    const rows = [row('exa.web.search')]
+    finder.type('exa'); await vi.advanceTimersByTimeAsync(350)
+    calls[0].resolve({ rows, total: 81 }); await vi.advanceTimersByTimeAsync(0)
+    expect(last()).toEqual({ phase: 'done', rows, total: 81 })
+    finder.type('web'); await vi.advanceTimersByTimeAsync(350)
+    calls[1].resolve({ rows }); await vi.advanceTimersByTimeAsync(0)
+    expect(last()).toEqual({ phase: 'done', rows, total: 1 })
   })
 
   test('reports a failure, but not one it caused by stopping', async () => {
@@ -344,17 +385,17 @@ describe('what the Team page sends', () => {
     await vm.sendInvite()
     expect(vm.showInvite).toBe(false)
     vm.inviteEmail = 'b@example.com'
-    vm.inviteAccess = { ...vm.inviteAccess, mode: 'custom', catalogMode: 'none' }
+    vm.inviteAccess = { ...vm.inviteAccess, mode: 'custom', catalogMode: 'include' }
     await vm.sendInvite()
     expect(sent.map(s => s.body.tool_access)).toEqual([null, OWN])
     expect(vm.inviteAccess.mode).toBe('all')
   })
 
   test('catalog search drops hub tools, which a list cannot grant', async () => {
-    const { vm } = page({ api: async () => ({ results: [
+    const { vm } = page({ api: async () => ({ total: 123, results: [
       { id: 'exa.web.search', provider: 'exa' }, { id: 'team/leads', provider: 'team', kind: 'hub' }, { notice: 'x' },
     ] }) })
-    expect(await vm.searchCatalogTools('web', new AbortController().signal)).toEqual([{ id: 'exa.web.search', provider: 'exa' }])
+    expect(await vm.searchCatalogTools('web', new AbortController().signal)).toEqual({ rows: [{ id: 'exa.web.search', provider: 'exa' }], total: 123 })
   })
 })
 
@@ -367,7 +408,7 @@ describe('the picker', () => {
   test('shows neither list until a choice is made, and says where one is required', async () => {
     const html = await render(unchosenToolAccess(OWN), { requireChoice: true })
     expect(html).toContain('aria-required="true"')
-    expect(html).not.toMatch(/ checked|Your own tools<|Allow the whole catalog/)
+    expect(html).not.toMatch(/ checked|Your own tools<|Whole catalog/)
     expect(await render(parseToolAccess(null, OWN))).not.toContain('aria-required')
   })
 
@@ -379,12 +420,12 @@ describe('the picker', () => {
     expect(html).toContain('<b>Routed tools</b>')
     expect(html).toContain('aria-label="Remove old-tool"')
     expect(html).toContain('aria-label="Remove treg.companies.search"')
-    expect(html).toContain('4,321 tools, including ones added later')
+    expect(await render(parseToolAccess(['catalog:all'], OWN), catalogProps)).toContain('4,321 tools, including ones added later')
   })
 
   test('says what is granted in words while the counts are missing', async () => {
+    expect(await render(parseToolAccess(['catalog:all'], OWN))).toContain('Every catalog tool, including ones added later')
     const html = await render(parseToolAccess(['catalog:exa', 'catalog:treg'], OWN))
-    expect(html).toContain('Every catalog tool, including ones added later')
     expect(html).toContain('All exa tools, including ones added later')
     expect(html).toContain('All routed tools, including ones added later')
   })
@@ -392,7 +433,24 @@ describe('the picker', () => {
   test('names empty sections', async () => {
     const html = await render(parseToolAccess([], []), { ownNames: [] })
     expect(html).toContain('No own tools registered yet.')
-    expect(html).toContain('No catalog tools yet.')
+    expect(html).toContain('No catalog tools selected.')
+  })
+
+  test('shows exclusions separately from allowed own tools and withheld keys', async () => {
+    const html = await render(parseToolAccess(['catalog:all', 'catalog:except:exa', 'crm'], OWN),
+      { ...catalogProps, ownToolProviders: ['exa'], withheldTeamKeys: ['hunter'] })
+    expect(html).toContain('Excluded</div>')
+    expect(html).toContain('title="catalog:except:exa"')
+    expect(html).toContain('Your selected own tools still work')
+    expect(html).toContain('your team connected its own hunter key')
+    expect(html).toContain('All except selected')
+    expect(html.indexOf('title="catalog:except:exa"')).toBeLessThan(html.indexOf('your team connected its own hunter key'))
+  })
+
+  test('hides the withheld team key warning when the whole provider is excluded', async () => {
+    const html = await render(parseToolAccess(['catalog:all', 'catalog:except:exa'], OWN),
+      { ...catalogProps, withheldTeamKeys: ['exa'] })
+    expect(html).not.toContain('your team connected its own exa key')
   })
 
   test('warns only for a granted provider whose team key is withheld', async () => {
