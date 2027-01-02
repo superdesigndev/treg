@@ -8,8 +8,69 @@ test('dismissing the Smart Router announcement persists across homepage variants
     '/smart-router?utm_source=homepage&utm_medium=announcement&utm_campaign=smart_router_launch')
   await announcement.getByRole('button', { name: 'Dismiss announcement' }).click()
   await expect(announcement).toBeHidden()
+  expect(await page.evaluate(() => localStorage.getItem('treg_launch_bar_dismissed_smart_router'))).toBe('1')
   await page.goto('/?home=v2')
   await expect(announcement).toBeHidden()
+  await page.goto('/tutorial')
+  await expect(announcement).toBeInViewport()
+})
+
+test('dismissing the docs move leaves Smart Router visible', async ({ page }) => {
+  await page.goto('/tutorial')
+  const announcement = page.getByRole('complementary', { name: 'Announcement' })
+  await expect(announcement).toBeInViewport({ ratio: 1 })
+  await announcement.getByRole('button', { name: 'Dismiss announcement' }).click()
+  await expect(announcement).toBeHidden()
+  await page.reload()
+  await expect(announcement).toBeHidden()
+  await page.goto('/?home=control')
+  await expect(announcement.getByRole('link', { name: /Treg Smart Router/ })).toBeVisible()
+})
+
+test('the dark tutorial announcement has a divider and a single keyboard focus ring', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('treg-theme', 'dark'))
+  await page.goto('/tutorial')
+  const announcement = page.getByRole('complementary', { name: 'Announcement' })
+  await expect.soft(announcement).toHaveCSS('border-bottom-style', 'solid')
+  await expect.soft(announcement).toHaveCSS('border-bottom-width', '1px')
+  await expect(announcement).toHaveCSS('height', '42px')
+  for (const control of [announcement.getByRole('link'), announcement.getByRole('button')]) {
+    await page.keyboard.press('Tab')
+    await expect(control).toBeFocused()
+    await expect(control).toHaveCSS('outline-style', 'solid')
+    await expect.soft(control).toHaveCSS('box-shadow', 'none')
+  }
+})
+
+test('the mobile announcement has a separate 44px dismiss target', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/tutorial')
+  const announcement = page.getByRole('complementary', { name: 'Announcement' })
+  const link = (await announcement.getByRole('link').boundingBox())!
+  const dismiss = (await announcement.getByRole('button').boundingBox())!
+  expect.soft(dismiss.width).toBeGreaterThanOrEqual(44)
+  expect.soft(dismiss.height).toBeGreaterThanOrEqual(44)
+  expect(link.x + link.width).toBeLessThan(dismiss.x)
+  expect(dismiss.x + dismiss.width).toBeLessThanOrEqual(390)
+})
+
+test('an announcement can still be dismissed when storage is blocked', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(window, 'localStorage', { get() { throw new DOMException('Blocked', 'SecurityError') } })
+  })
+  await page.goto('/tutorial')
+  const announcement = page.getByRole('complementary', { name: 'Announcement' })
+  await announcement.getByRole('button', { name: 'Dismiss announcement' }).click()
+  await expect(announcement).toBeHidden()
+  expect(await page.pageErrors()).toEqual([])
+  await page.reload()
+  await expect(announcement).toBeVisible()
+  expect(await page.pageErrors()).toEqual([])
+})
+
+test('the announcement script is safe on a page without an announcement', async ({ page, baseURL }) => {
+  await page.addScriptTag({ url: new URL('/media/landing/launch-bar.js', baseURL).href })
+  expect(await page.pageErrors()).toEqual([])
 })
 
 test('landing email sign-in reaches the dashboard', async ({ page }) => {

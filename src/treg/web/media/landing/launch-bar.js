@@ -1,6 +1,7 @@
 (() => {
   const bar = document.querySelector('.launch-bar');
-  const key = 'treg_launch_bar_dismissed_smart_router';
+  if (!bar) return;
+  const key = bar.dataset.dismissKey || 'treg_launch_bar_dismissed_smart_router';
   try {
     bar.hidden = localStorage.getItem(key) === '1';
   } catch {}
