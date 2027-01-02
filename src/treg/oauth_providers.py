@@ -1501,6 +1501,32 @@ HUNTER = OAuthProvider(
     probe_path="/account",  # free — consumes no search/verification/enrichment credits
 )
 
+EXPOSE = OAuthProvider(
+    service="expose",
+    display_name="Expose",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="your Expose API key",
+    # Header only. Expose does not accept the key in the query string.
+    token_header="x-api-key",
+    token_format="{secret}",
+    setup_url="https://expose.team/platform/access/api",
+    setup_action_label="Get your Expose API key",
+    setup_steps=(
+        "Sign in at expose.team. A paid plan includes the monthly search credits.",
+        "Open Access and copy the API key.",
+    ),
+    setup_note="Each search spends one credit, including a miss. The credits check is free.",
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Enrichment",
+    summary="Look up a person, company, or school from an email, phone, profile URL, or domain.",
+    base_url="https://expose.team",
+    docs_url="https://expose.team/integrations/api",
+    probe_path="/api/credits-status",  # free; an invalid key is refused
+)
+
 DANSUGC = OAuthProvider(
     service="dansugc",
     display_name="DansUGC",
@@ -5296,7 +5322,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         GOOGLE_ADS, YOUTUBE,
         LINKEDIN, POSTIZ, SLACK, X, TIKTOK, FACEBOOK, INSTAGRAM, META_ADS,
         # API-key providers
-        AIRSCALE, ANYAPI, APOLLO, PDL, THESWARM, AKTA, HUNTER, MOBIUSENGINE_JOBS, GREENHOUSE, SUMBLE, MOLTSETS, OPENMART, HARVESTAPI, FETCHINIO, SIXTYFOUR, LEADOCEAN, BLITZAPI, DROPLEADS, ASHBY, WORKABLE, SMARTRECRUITERS, HIREBASE, LEVER,
+        AIRSCALE, ANYAPI, APOLLO, PDL, THESWARM, AKTA, HUNTER, EXPOSE, MOBIUSENGINE_JOBS, GREENHOUSE, SUMBLE, MOLTSETS, OPENMART, HARVESTAPI, FETCHINIO, SIXTYFOUR, LEADOCEAN, BLITZAPI, DROPLEADS, ASHBY, WORKABLE, SMARTRECRUITERS, HIREBASE, LEVER,
         QUICKENRICH, PROSPEO, AIARK, WIZA, LIMADATA, GETLEADSIO, SCRUBBY, ZEROBOUNCE, DATAGMA,
         TRYKITT, CONTACTOUT, CONTACTOUT_HASHED, MILLIONVERIFIER, ORBISEARCH, BOUNCEBAN, CRUNCHBASE, MINIMAX, FISHAUDIO,
         OPENROUTER, NAREV,

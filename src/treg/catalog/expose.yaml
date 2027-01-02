@@ -1,0 +1,59 @@
+provider: expose
+source:
+  docs: https://expose.team/integrations/api
+  openapi: null
+  curated: '2027-01-02'
+limits: "500 requests a day per key. A search with no credits left answers 402."
+pricing_url: https://expose.team/pricing
+defaults:
+  provenance: {source: docs, source_url: 'https://expose.team/pricing', checked: '2027-01-02', confidence: documented}
+  bill: {miss: charged, error: charged}
+  error: {when: {path: response.data.success, op: equals, value: false}}
+endpoints:
+  - id: expose.people.enrich
+    added: '2027-01-02'
+    domain: contacts
+    capability: people.enrich
+    people_data: true
+    scope: any_account
+    method: GET
+    path: /api/search
+    name: "Person lookup"
+    summary: "Look up a person from an email, a phone number, or a public profile URL"
+    note: "Send type=person and exactly one of email, phone, or profile_url. One credit is spent before the lookup, including when nobody matches."
+    input:
+      queryParams:
+        type: {type: string, required: true, enum: [person], example: person}
+        email: {type: string, required: false, note: "email address", example: "support@expose.team"}
+        phone: {type: string, required: false, note: "phone number", example: "+14155552671"}
+        profile_url: {type: string, required: false, linkedin: true, note: "public profile URL, including the host", example: "https://www.linkedin.com/in/example"}
+    test_request:
+      queryParams: {type: person, profile_url: "https://www.linkedin.com/in/patrickcollison"}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: "One credit per request, including a miss and a failed search."}
+    miss: {when: {path: response.data, op: empty}}
+    docs_url: https://expose.team/integrations/api
+
+  - id: expose.companies.enrich
+    added: '2027-01-02'
+    domain: companies
+    capability: companies.enrich
+    people_data: false
+    scope: any_account
+    method: GET
+    path: /api/search
+    name: "Company lookup"
+    summary: "Look up a company or a school from its domain or a public profile URL"
+    note: "Send type=company and exactly one of domain or profile_url. A domain with no company is looked up as a school on the same call. When neither matches, data is null and message is No company was found. One credit either way. A school record has is_school true."
+    input:
+      queryParams:
+        type: {type: string, required: true, enum: [company], example: company}
+        domain: {type: string, required: false, note: "registrable domain, without a scheme", example: stripe.com}
+        profile_url: {type: string, required: false, linkedin: true, note: "public company profile URL, including the host", example: "https://www.linkedin.com/company/stripe"}
+    test_request:
+      queryParams: {type: company, domain: stripe.com}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: "One credit per request, including a miss and a failed search."}
+    miss:
+      when:
+        - {path: response.data, op: empty}
+        - {path: response.message, op: equals, value: "No company was found"}
+    docs_url: https://expose.team/integrations/api
