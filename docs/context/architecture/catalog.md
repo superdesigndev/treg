@@ -1135,6 +1135,8 @@ agent-facing contract is `src/treg/web/skill.md`, and each header's exact behavi
   semantic search) can answer. One is built only when an adapter accepts none of the caller's own
   fields, and such a child ranks after every provider that takes them unless `prefer`, the prefer
   header or a route rule moves it.
+  A key the adapter declares `soft` is only words in that built `q`, so it does not scope: a company
+  search without a caller-written `q` drops a child whose company is soft.
 - **Filling** (`fill_rows`, `fill_limit_when`) merges providers toward a row count. Every provider
   asked bills at its own price, so use it only where providers see different slices of one
   population.
