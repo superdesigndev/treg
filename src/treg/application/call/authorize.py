@@ -357,7 +357,11 @@ async def check_saved_access(caller: Caller, db, rest: str, *, catalog_only: boo
             if not served:
                 if catalog_denial(caller, ep, "platform"):
                     raise denied
-                if hub_step is not None and any(s.startswith(grants.EXCEPT_PREFIX) for s in caller.membership.tool_access):
+                if (
+                    hub_step is not None
+                    and access_policy.restricted(caller)
+                    and any(s.startswith(grants.EXCEPT_PREFIX) for s in caller.membership.tool_access)
+                ):
                     children = hub_step.catalog_children
                     if children is None:
                         children = ep.get("routed_children") or ()

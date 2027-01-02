@@ -693,10 +693,14 @@ async def test_hub_routed_step_replay_fails_closed_when_child_grant_swapped(env)
         await db.commit()
     assert (await env.member.post(f"/call/{tool_id}", json=NAME, headers=headers)).status_code == 403
 
-    # Holding the routed grant itself allows replaying the saved hub run.
+    # Holding the routed grant itself or unrestricted access allows replaying the saved hub run.
     await _set(env, [ROUTED])
     allowed = await env.member.post(f"/call/{tool_id}", json=NAME, headers=headers)
     assert allowed.status_code == 200 and allowed.json()["run_id"] == first.json()["run_id"]
+
+    await _set(env, None)
+    unrestricted = await env.member.post(f"/call/{tool_id}", json=NAME, headers=headers)
+    assert unrestricted.status_code == 200 and unrestricted.json()["run_id"] == first.json()["run_id"]
 
 
 async def test_hub_replay_reauthorizes_recorded_version_not_latest(env):
