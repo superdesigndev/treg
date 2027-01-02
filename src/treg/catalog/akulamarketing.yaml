@@ -1,0 +1,66 @@
+provider: akulamarketing
+source:
+  docs: https://akula.marketing/en/api/
+  openapi: null
+  curated: '2026-11-29'
+pricing_url: https://akula.marketing/en/api/
+defaults:
+  provenance: {source: docs, source_url: 'https://akula.marketing/en/api/', checked: '2026-11-29', confidence: documented}
+proposed_capabilities:
+  telegram.username.info: "Check Telegram usernames and get public profile details"
+  telegram.user.photos: "List Telegram profile photos"
+endpoints:
+  - id: akulamarketing.telegram.username.info
+    added: '2026-11-29'
+    capability: telegram.username.info
+    platform: telegram
+    scope: any_account
+    method: GET
+    path: /username/info
+    name: "Telegram username info"
+    summary: "Check whether Telegram usernames exist and get public profile or channel details."
+    input:
+      queryParams:
+        usernames: {type: array, items: {type: string}, required: true, maxItems: 100, example: ["durov"], note: "Repeat the usernames query parameter for multiple usernames."}
+        include_resolve: {type: boolean, default: false, example: false, note: "Include additional Telegram account metadata."}
+    test_request:
+      queryParams: {usernames: ["durov"]}
+    price: {value: '0.001', currency: USD, per: 1, unit: result}
+    reserve: {entities: {from: query.usernames, max: 100}}
+    settle: {count: {path: response.results}}
+    expect: {path: response.results, op: present}
+    docs_url: https://akula.marketing/en/api/
+  - id: akulamarketing.telegram.user.photos
+    added: '2026-11-29'
+    capability: telegram.user.photos
+    platform: telegram
+    scope: any_account
+    method: GET
+    path: /username/photos
+    name: "Telegram profile photos"
+    summary: "Get the public profile photo history for a Telegram user or bot."
+    input:
+      queryParams:
+        username: {type: string, required: true, example: "AkulaMarketingBot", note: "Telegram username without @."}
+    test_request:
+      queryParams: {username: "AkulaMarketingBot"}
+    price: {value: '0.01', currency: USD, per: 1, unit: call}
+    miss: {status: [404], means: "The username was not found or does not identify a user or bot."}
+    docs_url: https://akula.marketing/en/api/
+  - id: akulamarketing.telegram.channel.similar
+    added: '2026-11-29'
+    capability: telegram.channel.similar
+    platform: telegram
+    scope: any_account
+    method: GET
+    path: /channel/recommendations
+    name: "Similar Telegram channels"
+    summary: "Find public channels Telegram recommends for a given channel username."
+    input:
+      queryParams:
+        username: {type: string, required: true, example: "telegram", note: "Public channel username without @."}
+    test_request:
+      queryParams: {username: "telegram"}
+    price: {value: '0.006', currency: USD, per: 1, unit: call}
+    miss: {when: {path: response.channels, op: empty}}
+    docs_url: https://akula.marketing/en/api/
