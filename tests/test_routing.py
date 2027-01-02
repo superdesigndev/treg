@@ -340,6 +340,37 @@ def test_a_row_field_may_keep_more_text_than_the_default_cut():
         C.parse_contracts({"contracts": {"y": {**doc, "row": {**doc["row"], "fields": {"name": {"type": "string", "format": "url", "maxLength": 10}}}}}})
 
 
+def test_crawl4ai_people_search_maps_linkedin_handle_to_url():
+    """Regression for #3265: crawl4ai returns a bare handle in `linkedin` and the adapter used to
+    copy it verbatim to `profile_url`, which the contract says is a URL. The fix uses the
+    `linkedin_url()` path function to build a full URL from the handle."""
+    cat = catalog_store.load()
+    ad = cat.adapters["crawl4ai.people.search"]
+    row = ad.from_upstream({"data": [{
+        "name": "Jane Doe",
+        "linkedin": "janedoe",
+        "source_url": "https://example.com/page",
+        "company": {"name": "Acme", "domain": "acme.com"},
+        "title": "Engineer",
+    }]})["people"][0]
+    assert row["profile_url"] == "https://www.linkedin.com/in/janedoe", \
+        f"expected a full LinkedIn URL, got {row['profile_url']}"
+    row_with_full_url = ad.from_upstream({"data": [{
+        "name": "Jane Doe",
+        "linkedin": "https://www.linkedin.com/in/janedoe",
+        "company": {"name": "Acme", "domain": "acme.com"},
+    }]})["people"][0]
+    assert row_with_full_url["profile_url"] == "https://www.linkedin.com/in/janedoe", \
+        "a full URL should pass through unchanged"
+    row_fallback = ad.from_upstream({"data": [{
+        "name": "Jane Doe",
+        "source_url": "https://example.com/page",
+        "company": {"name": "Acme", "domain": "acme.com"},
+    }]})["people"][0]
+    assert row_fallback["profile_url"] == "https://example.com/page", \
+        "when linkedin is absent, source_url is used"
+
+
 def test_identity_notes_say_what_to_put_in_each_key_and_only_email_finds_mention_domain_match():
     """A routed endpoint's identity keys read "identity" plus the contract's note, so an agent knows
     what a free-text `q` is for; the `domain_match` sentence belongs to contracts that judge it."""
