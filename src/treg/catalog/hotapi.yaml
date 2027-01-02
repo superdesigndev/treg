@@ -1,0 +1,327 @@
+provider: hotapi
+source:
+  docs: https://hotapi.ai/en/docs/getting-started
+  openapi: https://api.hotapi.ai/docs/json
+  curated: 2026-12-29
+limits: "Generation is asynchronous: POST returns HTTP 202 with task `id` and `estimated_credits_cost`; poll GET /tasks/{id} until `status` is `succeeded` or `failed`. Failed tasks auto-refund 100%. Uploaded media expires in 24h and outputs in 7d."
+pricing_url: https://hotapi.ai/pricing
+proposed_capabilities:
+  video-gen.status.get: "Get public system status and per-model latency"
+  video-gen.models.list: "List available video generation models"
+  video-gen.upscale: "Upscale a video clip to higher resolution (720p to 4K)"
+defaults:
+  provenance: {source: docs, source_url: 'https://hotapi.ai/pricing', checked: '2026-12-29', confidence: documented}
+  async:
+    id_from: id
+    poll:
+      endpoint: hotapi.video-gen.task.status
+      param: {in: pathParams, name: id}
+    status:
+      path: status
+      success: [succeeded]
+      failure: [failed, cancelled]
+      progress: [queued, processing]
+    result:
+      path: output.assets
+    interval: 5
+endpoints:
+  - id: hotapi.status.get
+    added: '2026-12-29'
+    kind: utility
+    capability: video-gen.status.get
+    scope: any_account
+    method: GET
+    path: /status
+    name: "Get public system status"
+    summary: "Return rolling 24h, 7d, and 30d task counts, success rates, and p50/p95 latencies per model."
+    test_request: {queryParams: {}}
+    price: {value: '0', currency: USD, per: 1, unit: call}
+    async: null
+    people_data: false
+    docs_url: https://hotapi.ai/en/status
+
+  - id: hotapi.account.usage
+    added: '2026-12-29'
+    kind: account
+    capability: account.usage
+    scope: own_account
+    method: GET
+    path: /balance
+    name: "Get API key balance and usage"
+    summary: "Return credit allocation, consumption, and remaining USD balance for the caller's API key."
+    test_request: {queryParams: {}}
+    price: {value: '0', currency: USD, per: 1, unit: call}
+    async: null
+    people_data: false
+    docs_url: https://hotapi.ai/en/docs/guides/billing
+
+  - id: hotapi.models.list
+    added: '2026-12-29'
+    kind: utility
+    capability: video-gen.models.list
+    scope: any_account
+    method: GET
+    path: /models
+    name: "List available models"
+    summary: "List active HotAPI video, image, audio, and chat model slugs with task kinds and descriptions."
+    test_request: {queryParams: {}}
+    price: {value: '0', currency: USD, per: 1, unit: call}
+    async: null
+    people_data: false
+    docs_url: https://hotapi.ai/en/models
+
+  - id: hotapi.video-gen.task.status
+    added: '2026-12-29'
+    kind: utility
+    capability: video-gen.task.status
+    scope: own_account
+    method: GET
+    path: /tasks/{id}
+    name: "Check a HotAPI task"
+    summary: "Poll an async image or video task status (`queued`, `processing`, `succeeded`, `failed`), output URLs, and credit cost."
+    input:
+      pathParams:
+        id: {type: string, required: true, example: "task_P3hu8w1OgMHvMG4ePcPyi"}
+    test_request: {pathParams: {id: "task_P3hu8w1OgMHvMG4ePcPyi"}}
+    price: {value: '0', currency: USD, per: 1, unit: call}
+    async: null
+    people_data: false
+    docs_url: https://hotapi.ai/en/docs/guides/async-tasks
+
+  - id: hotapi.image-gen.seedream-5-5-spicy.t2i
+    added: '2026-12-29'
+    capability: image-gen.from_text
+    scope: any_account
+    method: POST
+    path: /seedream-5.5-spicy/text-to-image
+    name: "Seedream 5.5 Spicy text-to-image"
+    summary: "Generate an image with relaxed moderation at 1K, 1.5K, 2K, or 4K. 100% auto-refund on failed tasks."
+    input:
+      body:
+        prompt: {type: string, required: true, example: "minimalist ceramic coffee mug on a wooden desk, studio lighting"}
+        size: {type: string, required: false, default: "2K", enum: ["1K", "1.5K", "2K", "4K"], example: "1K"}
+        aspect_ratio: {type: string, required: false, example: "1:1"}
+        output_format: {type: string, required: false, default: "png", enum: ["png", "jpeg", "webp"], example: "png"}
+        background: {type: string, required: false, default: "auto", example: "auto"}
+    test_request:
+      body: {prompt: "minimalist ceramic coffee mug on a wooden desk, studio lighting", size: "1K", output_format: "png"}
+    price:
+      table:
+        - when: [{path: body.size, op: equals, value: "1K"}]
+          value: '0.035'
+        - when: [{path: body.size, op: equals, value: "1.5K"}]
+          value: '0.035'
+        - when: [{path: body.size, op: equals, value: "2K"}]
+          value: '0.06'
+        - when: [{path: body.size, op: equals, value: "4K"}]
+          value: '0.13'
+      fallback: {value: '0.13', note: "4K single image rate."}
+      currency: USD
+      note: "1K/1.5K $0.035, 2K $0.06, 4K $0.13 per image; failed tasks refund 100%."
+    people_data: false
+    docs_url: https://hotapi.ai/en/models/seedream-5.5-spicy/text-to-image
+
+  - id: hotapi.image-gen.seedream-5-5-spicy.edit
+    added: '2026-12-29'
+    capability: image-gen.edit
+    scope: any_account
+    method: POST
+    path: /seedream-5.5-spicy/image-edit
+    name: "Seedream 5.5 Spicy image edit"
+    summary: "Edit an image with relaxed moderation using one or more reference images at 1K, 1.5K, 2K, or 4K."
+    input:
+      body:
+        image: {type: string, required: true, note: "Public image URL or array of URLs", example: "https://example.com/photo.png"}
+        prompt: {type: string, required: true, example: "change studio background to warm sandstone"}
+        size: {type: string, required: false, default: "2K", enum: ["1K", "1.5K", "2K", "4K"], example: "1K"}
+        aspect_ratio: {type: string, required: false, example: "1:1"}
+        output_format: {type: string, required: false, default: "png", enum: ["png", "jpeg", "webp"], example: "png"}
+        background: {type: string, required: false, default: "auto", example: "auto"}
+    test_request:
+      body: {image: "https://example.com/photo.png", prompt: "change studio background to warm sandstone", size: "1K"}
+    price: {value: '0.049', currency: USD, per: 1, unit: call, note: "Base 1K/1.5K $0.035 + $0.014 per reference image; 2K $0.06, 4K $0.13."}
+    people_data: false
+    docs_url: https://hotapi.ai/en/models/seedream-5.5-spicy/image-edit
+
+  - id: hotapi.image-gen.seedream-5-0-flash-spicy.t2i
+    added: '2026-12-29'
+    capability: image-gen.from_text
+    scope: any_account
+    method: POST
+    path: /seedream-5.0-flash-spicy/text-to-image
+    name: "Seedream 5.0 Flash Spicy text-to-image"
+    summary: "Fast relaxed-moderation image generation (~11.7s p50, 98.2% 30d success rate)."
+    input:
+      body:
+        prompt: {type: string, required: true, example: "minimalist ceramic coffee mug on a wooden desk, studio lighting"}
+        size: {type: string, required: false, default: "2K", example: "2K"}
+        aspect_ratio: {type: string, required: false, example: "1:1"}
+        output_format: {type: string, required: false, default: "jpeg", example: "jpeg"}
+    test_request:
+      body: {prompt: "minimalist ceramic coffee mug on a wooden desk, studio lighting", size: "2K", output_format: "jpeg"}
+    price: {value: '0.024', currency: USD, per: 1, unit: call, note: "Flat $0.024 per image (24 credits)."}
+    provenance: {source: observed, source_url: 'https://hotapi.ai/pricing', checked: '2026-12-29', confidence: verified}
+    people_data: false
+    docs_url: https://hotapi.ai/en/models/seedream-5.0-flash-spicy/text-to-image
+
+  - id: hotapi.image-gen.qwen-image-3-0-spicy.t2i
+    added: '2026-12-29'
+    capability: image-gen.from_text
+    scope: any_account
+    method: POST
+    path: /qwen-image-3.0-spicy/text-to-image
+    name: "Qwen Image 3.0 Spicy text-to-image"
+    summary: "Relaxed-moderation Qwen Image 3.0 generation at 1K or 2K resolution with seed and negative prompt support."
+    input:
+      body:
+        prompt: {type: string, required: true, example: "architectural sketch of a modern wooden cabin"}
+        size: {type: string, required: false, default: "1024*1024", example: "1024*1024"}
+        n: {type: integer, required: false, default: 1, min: 1, max: 4, example: 1}
+        seed: {type: integer, required: false, example: 42}
+        negative_prompt: {type: string, required: false, example: "blurry, watermark"}
+    test_request:
+      body: {prompt: "architectural sketch of a modern wooden cabin", size: "1024*1024", n: 1}
+    price: {value: '0.045', currency: USD, per: 1, unit: call, note: "1K $0.045, 2K $0.09 per image."}
+    people_data: false
+    docs_url: https://hotapi.ai/en/models/qwen-image-3.0-spicy/text-to-image
+
+  - id: hotapi.video-gen.w3-0-spicy.t2v
+    added: '2026-12-29'
+    capability: video-gen.from_text
+    scope: any_account
+    method: POST
+    path: /w3.0-spicy/text-to-video
+    name: "Wan 3.0 Spicy text-to-video"
+    summary: "Generate relaxed-moderation Wan 3.0 video from text at 480p, 720p, or 1080p with optional native audio."
+    input:
+      body:
+        prompt: {type: string, required: true, example: "slow camera pan over a quiet misty pine forest at sunrise"}
+        duration_seconds: {type: integer, required: true, min: 2, max: 30, example: 5}
+        resolution: {type: string, required: true, enum: ["480p", "720p", "1080p"], example: "480p"}
+        ratio: {type: string, required: false, default: "adaptive", example: "adaptive"}
+        generate_audio: {type: boolean, required: false, default: true, example: true}
+        prompt_extend: {type: boolean, required: false, example: false}
+        seed: {type: integer, required: false, example: 42}
+    test_request:
+      body: {prompt: "slow camera pan over a quiet misty pine forest at sunrise", duration_seconds: 5, resolution: "480p"}
+    price:
+      table:
+        - when: [{path: body.resolution, op: equals, value: "480p"}]
+          value: '0.075'
+          times: body.duration_seconds
+        - when: [{path: body.resolution, op: equals, value: "720p"}]
+          value: '0.15'
+          times: body.duration_seconds
+        - when: [{path: body.resolution, op: equals, value: "1080p"}]
+          value: '0.30'
+          times: body.duration_seconds
+      fallback: {value: '9.00', note: "30s at 1080p ($0.30/s)."}
+      currency: USD
+      note: "480p $0.075/s, 720p $0.15/s, 1080p $0.30/s; min $0.15/task."
+    people_data: false
+    docs_url: https://hotapi.ai/en/models/w3.0-spicy/text-to-video
+
+  - id: hotapi.video-gen.w3-0-spicy.i2v
+    added: '2026-12-29'
+    capability: video-gen.from_image
+    scope: any_account
+    method: POST
+    path: /w3.0-spicy/image-to-video
+    name: "Wan 3.0 Spicy image-to-video"
+    summary: "Animate an image into relaxed-moderation Wan 3.0 video at 480p, 720p, or 1080p."
+    input:
+      body:
+        image_url: {type: string, required: true, example: "https://example.com/start.png"}
+        last_frame_url: {type: string, required: false, example: "https://example.com/end.png"}
+        prompt: {type: string, required: false, example: "gentle breeze moving leaves in sunlight"}
+        duration_seconds: {type: integer, required: true, min: 2, max: 30, example: 5}
+        resolution: {type: string, required: true, enum: ["480p", "720p", "1080p"], example: "480p"}
+        ratio: {type: string, required: false, default: "adaptive", example: "adaptive"}
+        generate_audio: {type: boolean, required: false, default: true, example: true}
+        prompt_extend: {type: boolean, required: false, example: false}
+        seed: {type: integer, required: false, example: 42}
+    test_request:
+      body: {image_url: "https://example.com/start.png", duration_seconds: 5, resolution: "480p"}
+    price:
+      table:
+        - when: [{path: body.resolution, op: equals, value: "480p"}]
+          value: '0.075'
+          times: body.duration_seconds
+        - when: [{path: body.resolution, op: equals, value: "720p"}]
+          value: '0.15'
+          times: body.duration_seconds
+        - when: [{path: body.resolution, op: equals, value: "1080p"}]
+          value: '0.30'
+          times: body.duration_seconds
+      fallback: {value: '9.00', note: "30s at 1080p ($0.30/s)."}
+      currency: USD
+      note: "480p $0.075/s, 720p $0.15/s, 1080p $0.30/s; min $0.15/task."
+    people_data: false
+    docs_url: https://hotapi.ai/en/models/w3.0-spicy/image-to-video
+
+  - id: hotapi.video-gen.seedance-2-6-spicy.i2v
+    added: '2026-12-29'
+    capability: video-gen.from_image
+    scope: any_account
+    method: POST
+    path: /seedance-2.6-spicy/image-to-video
+    name: "Seedance 2.6 Spicy image-to-video"
+    summary: "Animate an image with relaxed-moderation Seedance 2.6 at 720p, 1080p, or 4K with optional audio."
+    input:
+      body:
+        image_url: {type: string, required: true, example: "https://example.com/start.png"}
+        last_frame_url: {type: string, required: false, example: "https://example.com/end.png"}
+        prompt: {type: string, required: false, example: "smooth dolly shot pulling back slowly"}
+        duration_seconds: {type: integer, required: true, min: 4, max: 30, example: 4}
+        resolution: {type: string, required: false, default: "720p", enum: ["720p", "1080p", "4K"], example: "720p"}
+        generate_audio: {type: boolean, required: false, default: true, example: true}
+        return_last_frame: {type: boolean, required: false, example: false}
+        seed: {type: integer, required: false, example: 42}
+    test_request:
+      body: {image_url: "https://example.com/start.png", duration_seconds: 4, resolution: "720p"}
+    price:
+      table:
+        - when: [{path: body.resolution, op: equals, value: "720p"}]
+          value: '0.51'
+          times: body.duration_seconds
+        - when: [{path: body.resolution, op: equals, value: "1080p"}]
+          value: '1.25'
+          times: body.duration_seconds
+        - when: [{path: body.resolution, op: equals, value: "4K"}]
+          value: '2.03'
+          times: body.duration_seconds
+      fallback: {value: '60.90', note: "30s at 4K ($2.03/s)."}
+      currency: USD
+      note: "720p $0.51/s, 1080p $1.25/s, 4K $2.03/s; min $2.04/task."
+    people_data: false
+    docs_url: https://hotapi.ai/en/models/seedance-2.6-spicy/image-to-video
+
+  - id: hotapi.video-gen.flashvsr-spicy
+    added: '2026-12-29'
+    capability: video-gen.upscale
+    scope: any_account
+    method: POST
+    path: /flashvsr-spicy
+    name: "FlashVSR Spicy video upscaler"
+    summary: "Upscale 1-30s MP4/MOV clips to 720p, 1080p, 2K, or 4K while preserving original audio."
+    input:
+      body:
+        video_url: {type: string, required: true, example: "https://example.com/clip.mp4"}
+        resolution: {type: string, required: false, default: "1080p", enum: ["720p", "1080p", "2K", "4K"], example: "720p"}
+    test_request:
+      body: {video_url: "https://example.com/clip.mp4", resolution: "720p"}
+    price:
+      table:
+        - when: [{path: body.resolution, op: equals, value: "720p"}]
+          value: '0.024'
+        - when: [{path: body.resolution, op: equals, value: "1080p"}]
+          value: '0.036'
+        - when: [{path: body.resolution, op: equals, value: "2K"}]
+          value: '0.048'
+        - when: [{path: body.resolution, op: equals, value: "4K"}]
+          value: '0.08'
+      fallback: {value: '2.40', note: "30s clip upscaled to 4K ($0.08/s)."}
+      currency: USD
+      note: "Per second of input video: 720p $0.024/s, 1080p $0.036/s, 2K $0.048/s, 4K $0.08/s; min $0.024/task."
+    people_data: false
+    docs_url: https://hotapi.ai/en/models/flashvsr-spicy/enhance-video
