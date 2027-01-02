@@ -1,0 +1,32 @@
+provider: opengeo
+source:
+  docs: https://getopengeo.com/mcp#rest-api
+  openapi: https://mcp.getopengeo.com/openapi.json
+  curated: '2026-12-30'
+limits: "No key. 120 requests per minute per IP address, 300 per minute per Cloudflare location across REST, and 12 uncached checks per minute per target host (shared across REST and MCP)."
+pricing_url: https://getopengeo.com/mcp#rest-api
+defaults:
+  price: {value: '0', currency: USD, unit: call}
+  provenance: {source: docs, source_url: 'https://getopengeo.com/mcp#rest-api', checked: '2026-12-30', confidence: documented}
+
+endpoints:
+  - id: opengeo.web.page.audit
+    verified: '2026-12-30'
+    added: '2026-12-31'
+    example_response: examples/opengeo.web.page.audit.json
+    capability: web.page.audit
+    platform_auth: anonymous
+    scope: any_account
+    people_data: true
+    method: GET
+    path: /v1/check
+    name: "Check a page for AI search"
+    summary: "Check whether ChatGPT search and Google AI can read a public page: crawler access in robots.txt, indexing rules, text in the raw HTML, and ranked fixes."
+    note: "Read `status` first: target-page failures return HTTP 200, and only `ok` means the HTML was analyzed. Invalid inputs return 400 and rate limits return 429. JavaScript is not executed."
+    input:
+      queryParams:
+        url: {type: string, required: true, maxLength: 2048, example: "https://example.com/", note: "Public HTTPS page URL without credentials or non-default ports. Its query string is removed before fetching; localhost, private hosts, IP addresses, and getopengeo.com domains are refused."}
+        fresh: {type: boolean, required: false, default: false, example: false, note: "true skips the 10-minute cache, for example right after a deploy."}
+    test_request: {queryParams: {url: "https://example.com/"}}
+    miss: {when: {path: response.status, op: in, value: [unreachable, not_html, cross_site_redirect, robots_unavailable]}}
+    docs_url: https://getopengeo.com/mcp#rest-api
