@@ -175,8 +175,9 @@ async def _built(org_id: int, version: versions.Version) -> Snapshot:
     before the change this caller saw is not good enough for it."""
     while True:
         task = _building.get(org_id)
-        joined = task is not None
-        if task is None:
+        # A finished read is still listed until its callback runs, and awaiting it does not yield.
+        joined = task is not None and not task.done()
+        if not joined:
             task = asyncio.create_task(_build(org_id))
             _building[org_id] = task
             task.add_done_callback(lambda done: _build_done(org_id, done))
