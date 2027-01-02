@@ -5,9 +5,11 @@ source:
   curated: '2027-01-02'
 limits: "up to 50 requests a second on standard endpoints and 1 to 10 requests a second on social-graph endpoints, depending on tier"
 pricing_url: https://api.fetchgrid.cc/pricing
-# Standard Instagram endpoints spend 1 credit per call; social-graph follower and following lists
-# spend 2 credits per call. Not-found (404) and empty-search lookups spend the endpoint's credit
-# count; 400/401/422/429/5xx responses are free.
+# Standard Instagram profile, posts, reels and post-detail endpoints spend 1 credit per call;
+# search, comments, likes, tagged, hashtag, highlights and similar-accounts endpoints spend 3
+# credits per call; account transparency (country) and follower/following graph lists spend 5
+# credits per call. Not-found (404) and empty-search lookups spend the endpoint's credit count;
+# 400/401/422/429/5xx responses are free.
 defaults:
   bill: {miss: charged}
   expect: {path: response.ok, op: equals, value: true}
@@ -54,7 +56,7 @@ endpoints:
         countryOnly: {type: boolean, required: false, default: false, note: "return only primary country and region fields"}
     test_request:
       body: {username: "nike"}
-    price: {value: '1', currency: credit, per: 1, unit: call}
+    price: {value: '5', currency: credit, per: 1, unit: call}
     miss: {status: [404], means: "no public Instagram account exists for this username"}
     docs_url: https://api.fetchgrid.cc/docs
 
@@ -94,7 +96,7 @@ endpoints:
         shortcode: {type: string, required: true, note: "Instagram post or reel shortcode", example: "DhVeGJ2ohfv"}
     test_request:
       body: {shortcode: "DhVeGJ2ohfv"}
-    price: {value: '1', currency: credit, per: 1, unit: call}
+    price: {value: '3', currency: credit, per: 1, unit: call}
     miss: {status: [404], means: "no public Instagram post or reel exists for this shortcode"}
     docs_url: https://api.fetchgrid.cc/docs
 
@@ -136,7 +138,7 @@ endpoints:
         query: {type: string, required: false, note: "filter followers by handle or name substring"}
     test_request:
       body: {username: "nike", count: 12}
-    price: {value: '2', currency: credit, per: 1, unit: call}
+    price: {value: '5', currency: credit, per: 1, unit: call}
     miss: {status: [404], means: "no public Instagram account exists for this username"}
     docs_url: https://api.fetchgrid.cc/docs
 
@@ -177,7 +179,7 @@ endpoints:
         query: {type: string, required: false, note: "filter followed accounts by handle or name substring"}
     test_request:
       body: {username: "nike", count: 12}
-    price: {value: '2', currency: credit, per: 1, unit: call}
+    price: {value: '5', currency: credit, per: 1, unit: call}
     miss: {status: [404], means: "no public Instagram account exists for this username"}
     docs_url: https://api.fetchgrid.cc/docs
 
@@ -196,7 +198,7 @@ endpoints:
         cursor: {type: string, required: false, note: "pagination cursor from the previous response"}
     test_request:
       body: {shortcode: "DhVeGJ2ohfv"}
-    price: {value: '1', currency: credit, per: 1, unit: call}
+    price: {value: '3', currency: credit, per: 1, unit: call}
     miss: {status: [404], means: "no public Instagram post or reel exists for this shortcode"}
     docs_url: https://api.fetchgrid.cc/docs
 
@@ -216,7 +218,7 @@ endpoints:
         paginationToken: {type: string, required: false, note: "paginationToken from the previous response"}
     test_request:
       body: {username: "nike", count: 12}
-    price: {value: '1', currency: credit, per: 1, unit: call}
+    price: {value: '3', currency: credit, per: 1, unit: call}
     miss: {status: [404], means: "no public Instagram account exists for this username"}
     docs_url: https://api.fetchgrid.cc/docs
 
@@ -235,7 +237,7 @@ endpoints:
         mediaCount: {type: integer, required: false, min: 1, max: 60, default: 24, note: "posts to return", example: 12}
     test_request:
       body: {hashtag: "skincare", mediaCount: 12}
-    price: {value: '1', currency: credit, per: 1, unit: call}
+    price: {value: '3', currency: credit, per: 1, unit: call}
     miss: {when: {path: response.data.items, op: empty}}
     docs_url: https://api.fetchgrid.cc/docs
 
@@ -254,7 +256,7 @@ endpoints:
         count: {type: integer, required: false, min: 1, max: 50, default: 24, note: "highlights to return", example: 12}
     test_request:
       body: {username: "nike", count: 12}
-    price: {value: '1', currency: credit, per: 1, unit: call}
+    price: {value: '3', currency: credit, per: 1, unit: call}
     miss: {status: [404], means: "no public Instagram account exists for this username"}
     docs_url: https://api.fetchgrid.cc/docs
 
@@ -273,7 +275,7 @@ endpoints:
         limit: {type: integer, required: false, min: 1, max: 30, default: 15, note: "similar accounts to return", example: 5}
     test_request:
       body: {username: "nike", limit: 5}
-    price: {value: '1', currency: credit, per: 1, unit: call}
+    price: {value: '3', currency: credit, per: 1, unit: call}
     miss: {status: [404], means: "no public Instagram account exists for this username"}
     docs_url: https://api.fetchgrid.cc/docs
 
@@ -291,6 +293,6 @@ endpoints:
         query: {type: string, required: true, note: "name, handle or keyword to search", example: "nike"}
     test_request:
       body: {query: "nike"}
-    price: {value: '1', currency: credit, per: 1, unit: call}
+    price: {value: '3', currency: credit, per: 1, unit: call}
     miss: {when: {path: response.data.items, op: empty}}
     docs_url: https://api.fetchgrid.cc/docs
