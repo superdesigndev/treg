@@ -1,0 +1,298 @@
+provider: fetchgrid
+source:
+  docs: https://api.fetchgrid.cc/docs
+  openapi: https://api.fetchgrid.cc/openapi.json
+  curated: '2027-01-02'
+limits: "up to 50 requests a second on standard endpoints and 1 to 10 requests a second on social-graph endpoints, depending on tier"
+pricing_url: https://api.fetchgrid.cc/pricing
+# Standard Instagram profile, posts, reels and post-detail endpoints spend 1 credit per call;
+# search, comments, likes, tagged, hashtag, highlights and similar-accounts endpoints spend 3
+# credits per call; account transparency (country) and follower/following graph lists spend 5
+# credits per call. Not-found (404) and empty-search lookups spend the endpoint's credit count;
+# 400/401/422/429/5xx responses are free.
+defaults:
+  bill: {miss: charged}
+  expect: {path: response.ok, op: equals, value: true}
+  error: {when: {path: response.ok, op: equals, value: false}}
+  provenance:
+    source: observed
+    source_url: https://api.fetchgrid.cc/pricing
+    checked: '2027-01-02'
+    confidence: verified
+
+endpoints:
+  - id: fetchgrid.instagram.user.profile
+    added: '2027-01-02'
+    capability: instagram.user.profile
+    people_data: true
+    scope: any_account
+    method: POST
+    path: /v1/instagram/profile
+    name: "Instagram user profile"
+    summary: "Get a public Instagram account by username: bio, external links, verification status, category, follower, following and post counts"
+    input:
+      body:
+        username: {type: string, required: true, note: "Instagram handle without @", example: "nike"}
+        includeFull: {type: boolean, required: false, default: false, note: "include extended business contact and category fields"}
+    test_request:
+      body: {username: "nike"}
+    price: {value: '1', currency: credit, per: 1, unit: call}
+    miss: {status: [404], means: "no public Instagram account exists for this username"}
+    docs_url: https://api.fetchgrid.cc/docs
+
+  - id: fetchgrid.instagram.user.about
+    added: '2027-01-02'
+    capability: instagram.user.about
+    people_data: true
+    scope: any_account
+    method: POST
+    path: /v1/instagram/about
+    name: "Instagram account transparency details"
+    summary: "Get an Instagram account's transparency metadata: primary account country or region, date joined, verification status and former username count"
+    input:
+      body:
+        username: {type: string, required: true, note: "Instagram handle without @", example: "nike"}
+        includeDetails: {type: boolean, required: false, default: true, note: "include join date and former username history alongside country"}
+        countryOnly: {type: boolean, required: false, default: false, note: "return only primary country and region fields"}
+    test_request:
+      body: {username: "nike"}
+    price: {value: '5', currency: credit, per: 1, unit: call}
+    miss: {status: [404], means: "no public Instagram account exists for this username"}
+    docs_url: https://api.fetchgrid.cc/docs
+
+  - id: fetchgrid.instagram.user.posts
+    added: '2027-01-02'
+    capability: instagram.user.posts
+    people_data: false
+    scope: any_account
+    method: POST
+    path: /v1/instagram/posts
+    name: "List an Instagram user's posts"
+    summary: "List a page of recent feed posts from a public Instagram account, with media URLs, timestamps, likes, comments and optional save and share counts"
+    input:
+      body:
+        username: {type: string, required: true, note: "Instagram handle without @", example: "nike"}
+        includeCaptions: {type: boolean, required: false, default: true, note: "include full post caption text"}
+        includeSaves: {type: boolean, required: false, default: true, note: "include save_count when available"}
+        includeShares: {type: boolean, required: false, default: true, note: "include share_count and repost_count when available"}
+        paginationToken: {type: string, required: false, note: "pass paginationToken from the previous response for the next page"}
+    test_request:
+      body: {username: "nike", includeCaptions: false, includeSaves: false, includeShares: false}
+    price: {value: '1', currency: credit, per: 1, unit: call}
+    miss: {status: [404], means: "no public Instagram account exists for this username"}
+    docs_url: https://api.fetchgrid.cc/docs
+
+  - id: fetchgrid.instagram.post.likes
+    added: '2027-01-02'
+    capability: instagram.post.likes
+    people_data: false
+    scope: any_account
+    method: POST
+    path: /v1/instagram/post-likes
+    name: "List users who liked an Instagram post"
+    summary: "List accounts that liked a public Instagram post or reel, with usernames, display names, verification status and avatars"
+    input:
+      body:
+        shortcode: {type: string, required: true, note: "Instagram post or reel shortcode", example: "DhVeGJ2ohfv"}
+    test_request:
+      body: {shortcode: "DhVeGJ2ohfv"}
+    price: {value: '3', currency: credit, per: 1, unit: call}
+    miss: {status: [404], means: "no public Instagram post or reel exists for this shortcode"}
+    docs_url: https://api.fetchgrid.cc/docs
+
+  - id: fetchgrid.instagram.user.reels
+    added: '2027-01-02'
+    capability: instagram.user.reels
+    people_data: false
+    scope: any_account
+    method: POST
+    path: /v1/instagram/reels
+    name: "List an Instagram user's reels"
+    summary: "List a page of reels from a public Instagram account, with play counts, likes, comments, captions, duration and optional save and share counts"
+    input:
+      body:
+        username: {type: string, required: true, note: "Instagram handle without @", example: "nike"}
+        includeSaves: {type: boolean, required: false, default: true, note: "include save_count when available"}
+        includeShares: {type: boolean, required: false, default: true, note: "include share_count when available"}
+        paginationToken: {type: string, required: false, note: "pass paginationToken from the previous response for the next page"}
+    test_request:
+      body: {username: "nike", includeSaves: false, includeShares: false}
+    price: {value: '1', currency: credit, per: 1, unit: call}
+    miss: {status: [404], means: "no public Instagram account exists for this username"}
+    docs_url: https://api.fetchgrid.cc/docs
+
+  - id: fetchgrid.instagram.user.followers
+    added: '2027-01-02'
+    capability: instagram.user.followers
+    people_data: true
+    scope: any_account
+    method: POST
+    path: /v1/instagram/followers
+    name: "List an Instagram user's followers"
+    summary: "List a page of follower accounts for a public Instagram user, with usernames, full names, verification status and pagination cursor"
+    input:
+      body:
+        username: {type: string, required: true, note: "Instagram handle without @", example: "nike"}
+        count: {type: integer, required: false, min: 1, max: 50, default: 50, note: "followers per page", example: 12}
+        paginationToken: {type: string, required: false, note: "cursor from the previous response"}
+        query: {type: string, required: false, note: "filter followers by handle or name substring"}
+    test_request:
+      body: {username: "nike", count: 12}
+    price: {value: '5', currency: credit, per: 1, unit: call}
+    miss: {status: [404], means: "no public Instagram account exists for this username"}
+    docs_url: https://api.fetchgrid.cc/docs
+
+  - id: fetchgrid.instagram.post.detail
+    added: '2027-01-02'
+    capability: instagram.post.detail
+    people_data: false
+    scope: any_account
+    method: POST
+    path: /v1/instagram/post
+    name: "Instagram post or reel detail"
+    summary: "Get one public Instagram post or reel by shortcode: caption, author, timestamps, media links, play count, likes, comments and optional saves and shares"
+    input:
+      body:
+        shortcode: {type: string, required: true, note: "Instagram post or reel shortcode", example: "DhVeGJ2ohfv"}
+        includeSaves: {type: boolean, required: false, default: true, note: "include save_count when available"}
+        includeShares: {type: boolean, required: false, default: true, note: "include share_count and repost_count when available"}
+    test_request:
+      body: {shortcode: "DhVeGJ2ohfv", includeSaves: false, includeShares: false}
+    price: {value: '1', currency: credit, per: 1, unit: call}
+    miss: {status: [404], means: "no public Instagram post or reel exists for this shortcode"}
+    docs_url: https://api.fetchgrid.cc/docs
+
+  - id: fetchgrid.instagram.user.following
+    added: '2027-01-02'
+    capability: instagram.user.following
+    people_data: true
+    scope: any_account
+    method: POST
+    path: /v1/instagram/following
+    name: "List accounts an Instagram user follows"
+    summary: "List a page of accounts followed by a public Instagram user, with usernames, full names, verification status and pagination cursor"
+    input:
+      body:
+        username: {type: string, required: true, note: "Instagram handle without @", example: "nike"}
+        count: {type: integer, required: false, min: 1, max: 50, default: 50, note: "accounts per page", example: 12}
+        paginationToken: {type: string, required: false, note: "cursor from the previous response"}
+        query: {type: string, required: false, note: "filter followed accounts by handle or name substring"}
+    test_request:
+      body: {username: "nike", count: 12}
+    price: {value: '5', currency: credit, per: 1, unit: call}
+    miss: {status: [404], means: "no public Instagram account exists for this username"}
+    docs_url: https://api.fetchgrid.cc/docs
+
+  - id: fetchgrid.instagram.post.comments
+    added: '2027-01-02'
+    capability: instagram.post.comments
+    people_data: false
+    scope: any_account
+    method: POST
+    path: /v1/instagram/deep/comments
+    name: "List comments on an Instagram post or reel"
+    summary: "List a page of top-level comments on a public Instagram post or reel, with comment text, author handle, like count, reply count and timestamp"
+    input:
+      body:
+        shortcode: {type: string, required: true, note: "Instagram post or reel shortcode", example: "DhVeGJ2ohfv"}
+        cursor: {type: string, required: false, note: "pagination cursor from the previous response"}
+    test_request:
+      body: {shortcode: "DhVeGJ2ohfv"}
+    price: {value: '3', currency: credit, per: 1, unit: call}
+    miss: {status: [404], means: "no public Instagram post or reel exists for this shortcode"}
+    docs_url: https://api.fetchgrid.cc/docs
+
+  - id: fetchgrid.instagram.user.tagged
+    added: '2027-01-02'
+    capability: instagram.user.tagged
+    people_data: false
+    scope: any_account
+    method: POST
+    path: /v1/instagram/tagged-posts
+    name: "List posts an Instagram user is tagged in"
+    summary: "List a page of public posts and reels where an Instagram account is tagged by other users, with captions, engagement counts and pagination cursor"
+    input:
+      body:
+        username: {type: string, required: true, note: "Instagram handle without @", example: "nike"}
+        count: {type: integer, required: false, min: 1, max: 50, default: 12, note: "posts per page", example: 12}
+        paginationToken: {type: string, required: false, note: "paginationToken from the previous response"}
+    test_request:
+      body: {username: "nike", count: 12}
+    price: {value: '3', currency: credit, per: 1, unit: call}
+    miss: {status: [404], means: "no public Instagram account exists for this username"}
+    docs_url: https://api.fetchgrid.cc/docs
+
+  - id: fetchgrid.instagram.hashtag.posts
+    added: '2027-01-02'
+    capability: instagram.hashtag.posts
+    people_data: false
+    scope: any_account
+    method: POST
+    path: /v1/instagram/hashtag
+    name: "List Instagram posts under a hashtag"
+    summary: "List top and recent public Instagram posts under a hashtag, with tag volume metadata, captions, authors and engagement counts"
+    input:
+      body:
+        hashtag: {type: string, required: true, note: "hashtag word without leading #", example: "skincare"}
+        mediaCount: {type: integer, required: false, min: 1, max: 60, default: 24, note: "posts to return", example: 12}
+    test_request:
+      body: {hashtag: "skincare", mediaCount: 12}
+    price: {value: '3', currency: credit, per: 1, unit: call}
+    miss: {when: {path: response.data.items, op: empty}}
+    docs_url: https://api.fetchgrid.cc/docs
+
+  - id: fetchgrid.instagram.user.highlights
+    added: '2027-01-02'
+    capability: instagram.user.highlights
+    people_data: false
+    scope: any_account
+    method: POST
+    path: /v1/instagram/highlights
+    name: "List an Instagram user's story highlights"
+    summary: "List public Story Highlight collections pinned on an Instagram profile, with highlight IDs, titles, cover images and item counts"
+    input:
+      body:
+        username: {type: string, required: true, note: "Instagram handle without @", example: "nike"}
+        count: {type: integer, required: false, min: 1, max: 50, default: 24, note: "highlights to return", example: 12}
+    test_request:
+      body: {username: "nike", count: 12}
+    price: {value: '3', currency: credit, per: 1, unit: call}
+    miss: {status: [404], means: "no public Instagram account exists for this username"}
+    docs_url: https://api.fetchgrid.cc/docs
+
+  - id: fetchgrid.instagram.user.similar
+    added: '2027-01-02'
+    capability: instagram.user.similar
+    people_data: true
+    scope: any_account
+    method: POST
+    path: /v1/instagram/similar-creators
+    name: "Find Instagram accounts similar to a user"
+    summary: "Find public Instagram accounts recommended as similar to a reference handle, with usernames, full names, avatars and verification status"
+    input:
+      body:
+        username: {type: string, required: true, note: "seed Instagram handle without @", example: "nike"}
+        limit: {type: integer, required: false, min: 1, max: 30, default: 15, note: "similar accounts to return", example: 5}
+    test_request:
+      body: {username: "nike", limit: 5}
+    price: {value: '3', currency: credit, per: 1, unit: call}
+    miss: {status: [404], means: "no public Instagram account exists for this username"}
+    docs_url: https://api.fetchgrid.cc/docs
+
+  - id: fetchgrid.instagram.search.users
+    added: '2027-01-02'
+    capability: instagram.search.users
+    people_data: true
+    scope: any_account
+    method: POST
+    path: /v1/instagram/search-users
+    name: "Search Instagram users by keyword"
+    summary: "Search public Instagram accounts by name, handle or niche keyword, returning usernames, display names, verification status and avatars"
+    input:
+      body:
+        query: {type: string, required: true, note: "name, handle or keyword to search", example: "nike"}
+    test_request:
+      body: {query: "nike"}
+    price: {value: '3', currency: credit, per: 1, unit: call}
+    miss: {when: {path: response.data.items, op: empty}}
+    docs_url: https://api.fetchgrid.cc/docs
