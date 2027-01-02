@@ -43,7 +43,7 @@ endpoints:
     path: /api/search
     name: "Company lookup"
     summary: "Look up a company or a school from its domain or a public profile URL"
-    note: "Send type=company and exactly one of domain or profile_url. A domain with no company is looked up as a school on the same call. When neither matches, data is empty. One credit either way. A school record has is_school true."
+    note: "Send type=company and exactly one of domain or profile_url. A domain with no company is looked up as a school on the same call. When neither matches, data.message is No company was found. One credit either way. A school record has is_school true."
     input:
       queryParams:
         type: {type: string, required: true, enum: [company], example: company}
@@ -52,5 +52,5 @@ endpoints:
     test_request:
       queryParams: {type: company, domain: stripe.com}
     price: {value: '1', currency: credit, per: 1, unit: call, note: "One credit per request, including a miss and a failed search."}
-    miss: {when: {path: response.data, op: empty}}
+    miss: {when: {path: response.data.message, op: equals, value: "No company was found"}}
     docs_url: https://expose.team/integrations/api
