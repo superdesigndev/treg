@@ -1,0 +1,277 @@
+# BatchEdits edits short-form videos in bulk: captions, silence and filler-word cuts, 9:16 crop, zooms, B-roll,
+# hooks and AI clips, with a saved "style" applied to every video. Every endpoint acts on the connected BatchEdits
+# account: an edit uses one video credit from that account's plan, so treg charges nothing.
+#
+# The usual flow: pick a style (batchedits.styles.list, or a popular id such as popular:bold that every account
+# has, or batchedits.style.copy from a reel), then batchedits.video.edit with a public video link, poll
+# batchedits.video.status until `completed`, and take the file from batchedits.video.download. A local file goes
+# up with batchedits.upload.start / .part / .complete: its bytes are PUT straight to BatchEdits' storage through
+# signed links, never through treg.
+#
+# DELIBERATELY ABSENT: style editing (create, rename, change edits), the B-roll clip library (add, rename,
+# remove) and intro-clip search, which manage the account's own setup; listing every video; multi-video download.
+provider: batchedits
+source:
+  docs: https://batchedits.com/docs/api
+  openapi: https://batchedits.com/api/v1/openapi.json
+  curated: 2026-12-05
+
+limits: "3 link imports at a time per account; YouTube and Twitch imports and style copies have daily limits per plan"
+pricing_url: https://batchedits.com/pricing
+defaults:
+  provenance: {source: docs, source_url: 'https://batchedits.com/pricing', checked: '2026-12-05', confidence: documented}
+  price: {value: '0', currency: USD, unit: call, note: "included with the connected BatchEdits plan"}
+
+proposed_capabilities:
+  batchedits.styles.list: "List your editing styles and the popular ones"
+  batchedits.style.copy: "Copy the editing style of a reference video"
+  batchedits.video.edit: "Edit a video from a link with a style"
+  batchedits.videos.batch: "Edit up to 50 videos from links with one style"
+  batchedits.batch.status: "Check a batch of video edits"
+  batchedits.video.process: "Edit an uploaded video with a style"
+  batchedits.video.status: "Check a video edit's status"
+  batchedits.video.download: "Get the edited video's download link"
+  batchedits.video.captions: "Get a video's caption words"
+  batchedits.video.captions.edit: "Fix a video's caption words"
+  batchedits.upload.start: "Start uploading a local video file"
+  batchedits.upload.part: "Get a signed link to upload one part of a file"
+  batchedits.upload.complete: "Finish a file upload and edit it"
+proposed_people_data:
+  batchedits.video.captions: false
+  batchedits.video.captions.edit: false
+
+endpoints:
+  - id: batchedits.styles.list
+    added: '2026-12-05'
+    capability: batchedits.styles.list
+    platform: batchedits
+    scope: own_account
+    method: GET
+    path: /styles
+    name: "Your BatchEdits styles and the popular ones"
+    summary: "List your editing styles with their edits, and the popular styles every account can use by id (popular:bold, popular:beasty, popular:classy, popular:gta6)"
+    test_request: {queryParams: {}}
+    docs_url: https://batchedits.com/docs/api#getStyles
+
+  - id: batchedits.style.copy
+    added: '2026-12-05'
+    capability: batchedits.style.copy
+    platform: batchedits
+    scope: own_account
+    method: POST
+    path: /styles/copy
+    name: "Copy a reel's editing style"
+    summary: "Create a style that copies a reference video's captions (font, colours, highlight, position), zooms and crop, saved to your account"
+    input:
+      body:
+        video_url: {type: string, required: true, note: "a public YouTube, TikTok, Instagram, X or Vimeo link, or a direct video file link", example: "https://batchedits.com/demo-sample.mp4"}
+        name: {type: string, required: false, maxLength: 60, note: "name for the new style; defaults to one based on the look"}
+      note: "reads the first 90 seconds and answers in 20-60 seconds. Uses no video credits; 10 copies per account a day"
+    test_request: {body: {video_url: "https://batchedits.com/demo-sample.mp4"}}
+    docs_url: https://batchedits.com/docs/api#postStylesCopy
+
+  - id: batchedits.video.edit
+    added: '2026-12-05'
+    capability: batchedits.video.edit
+    platform: batchedits
+    scope: own_account
+    method: POST
+    path: /videos
+    name: "Edit a video from a link with a style"
+    summary: "Import a video from a public link and start editing it with a style: captions, silence cuts, crop, zooms, B-roll"
+    input:
+      body:
+        video_url: {type: string, required: true, note: "YouTube (watch, youtu.be or Shorts), a Twitch past broadcast or clip, or a direct video file link (mp4, Dropbox, Google Drive)", example: "https://batchedits.com/demo-sample.mp4"}
+        style_id: {type: string, required: true, note: "an id from batchedits.styles.list, or popular:bold, popular:beasty, popular:classy, popular:gta6", example: "popular:bold"}
+        name: {type: string, required: false, maxLength: 200}
+        start_seconds: {type: number, required: false, min: 0, note: "YouTube or Twitch links only: import from here"}
+        end_seconds: {type: number, required: false, min: 1, note: "YouTube or Twitch links only: import up to here, at most 2 hours after start_seconds"}
+      note: "answers 201 when the edit is queued; the edit then runs in the background: a 30-second clip finished in 40 seconds, a 56-second one in about 2 minutes. A 402 means the account has no video credits left"
+    test_request: {body: {video_url: "https://batchedits.com/demo-sample.mp4", style_id: "popular:bold"}}
+    price: {value: '0', currency: USD, unit: call, note: "uses one video credit from the connected BatchEdits plan; a failed edit uses none"}
+    async:
+      id_from: video.id
+      poll: {endpoint: batchedits.video.status, param: {in: pathParams, name: id}}
+      status: {path: status, progress: [uploading, uploaded, queued, processing], success: [completed], failure: [failed]}
+      result: {path: previewUrl}
+      interval: 30
+      max_age: 3600
+    docs_url: https://batchedits.com/docs/api#postVideos
+
+  - id: batchedits.videos.batch
+    added: '2026-12-05'
+    capability: batchedits.videos.batch
+    platform: batchedits
+    scope: own_account
+    method: POST
+    path: /videos/batch
+    name: "Edit up to 50 videos from links with one style"
+    summary: "Import up to 50 video links and start editing each one with the same style, in the background"
+    input:
+      body:
+        video_urls: {type: array, items: {type: string}, required: true, note: "1 to 50 public video links"}
+        style_id: {type: string, required: false, note: "edit every video with this style; without it the videos are only imported", example: "popular:bold"}
+      note: "answers 202 at once with batch_id; follow it with batchedits.batch.status"
+    test_request: {body: {video_urls: ["https://batchedits.com/demo-sample.mp4"]}}
+    price: {value: '0', currency: USD, unit: call, note: "with style_id, each video uses one video credit from the connected BatchEdits plan"}
+    docs_url: https://batchedits.com/docs/api#postVideosBatch
+
+  - id: batchedits.batch.status
+    added: '2026-12-05'
+    kind: utility
+    capability: batchedits.batch.status
+    platform: batchedits
+    scope: own_account
+    method: GET
+    path: /batches/{id}
+    name: "BatchEdits batch status by batch id"
+    summary: "Get each link's import result in a batch and the live status of each video it made"
+    input:
+      pathParams:
+        id: {type: string, required: true, note: "batch_id from batchedits.videos.batch"}
+    unverified: "the path takes a batch id from the connected account"
+    docs_url: https://batchedits.com/docs/api#getBatchesById
+
+  - id: batchedits.video.process
+    added: '2026-12-05'
+    capability: batchedits.video.process
+    platform: batchedits
+    scope: own_account
+    method: POST
+    path: /videos/{id}/process
+    name: "Edit an uploaded video with a style by video id"
+    summary: "Start editing a video already in the account with a style; editing a finished video again replaces its edited file"
+    input:
+      pathParams:
+        id: {type: string, required: true, note: "a video id from batchedits.video.edit or batchedits.upload.complete"}
+      body:
+        style_id: {type: string, required: true, note: "an id from batchedits.styles.list, or a popular id such as popular:bold"}
+    price: {value: '0', currency: USD, unit: call, note: "uses one video credit from the connected BatchEdits plan; a failed edit uses none"}
+    unverified: "the path takes a video id from the connected account"
+    docs_url: https://batchedits.com/docs/api#postVideosByIdProcess
+
+  - id: batchedits.video.status
+    added: '2026-12-05'
+    kind: utility
+    capability: batchedits.video.status
+    platform: batchedits
+    scope: own_account
+    method: GET
+    path: /videos/{id}
+    name: "BatchEdits video status by video id"
+    summary: "Get a video's status (uploading, uploaded, queued, processing, completed, failed), progress, error and a link to watch it"
+    input:
+      pathParams:
+        id: {type: string, required: true, note: "a video id"}
+      note: "an AI-clips edit leaves the original without an edited file (splitIntoClips is set); its clips are separate videos"
+    unverified: "the path takes a video id from the connected account"
+    docs_url: https://batchedits.com/docs/api#getVideosById
+
+  - id: batchedits.video.download
+    added: '2026-12-05'
+    capability: batchedits.video.download
+    platform: batchedits
+    scope: own_account
+    method: GET
+    path: /videos/{id}/download
+    name: "Download link for an edited video by video id"
+    summary: "Get a temporary download link to a finished video's edited file"
+    input:
+      pathParams:
+        id: {type: string, required: true, note: "a video id whose status is completed"}
+      note: "a video that isn't finished answers 409 with its status"
+    unverified: "the path takes a video id from the connected account"
+    docs_url: https://batchedits.com/docs/api#getVideosByIdDownload
+
+  - id: batchedits.video.captions
+    added: '2026-12-05'
+    capability: batchedits.video.captions
+    platform: batchedits
+    scope: own_account
+    method: GET
+    path: /videos/{id}/captions
+    name: "A video's caption words by video id"
+    summary: "Get every caption word of a video with its id and start time"
+    input:
+      pathParams:
+        id: {type: string, required: true, note: "a video id"}
+      queryParams:
+        include_removed: {type: boolean, required: false, note: "also list words cut out of the video"}
+      note: "the first call on a new video can start transcription: `status` then says to try again shortly"
+    unverified: "the path takes a video id from the connected account"
+    docs_url: https://batchedits.com/docs/api#getVideosByIdCaptions
+
+  - id: batchedits.video.captions.edit
+    added: '2026-12-05'
+    capability: batchedits.video.captions.edit
+    platform: batchedits
+    scope: own_account
+    method: PATCH
+    path: /videos/{id}/captions
+    name: "Fix a video's caption words by video id"
+    summary: "Replace words everywhere in a video's captions, change single words by id, or cut words out of the video"
+    input:
+      pathParams:
+        id: {type: string, required: true, note: "a video id"}
+      body:
+        replacements: {type: array, items: {type: object}, required: false, note: "[{find, replace}], up to 50"}
+        words: {type: array, items: {type: object}, required: false, note: "[{word_id, text}] from batchedits.video.captions"}
+        remove: {type: array, items: {type: string}, required: false, note: "word ids to cut out of the video"}
+        restore: {type: array, items: {type: string}, required: false, note: "removed word ids to put back"}
+      note: "edit the video again with batchedits.video.process to render the change"
+    unverified: "the path takes a video id from the connected account"
+    docs_url: https://batchedits.com/docs/api#patchVideosByIdCaptions
+
+  - id: batchedits.upload.start
+    added: '2026-12-05'
+    capability: batchedits.upload.start
+    platform: batchedits
+    scope: own_account
+    method: POST
+    path: /uploads
+    name: "Start uploading a local video file"
+    summary: "Create a video for a local file and start its upload; returns upload_id, part_size (16 MB) and part_count"
+    input:
+      body:
+        name: {type: string, required: true, maxLength: 200, example: "talk.mp4"}
+        size: {type: integer, required: true, min: 1, note: "the file's size in bytes", example: 1679022}
+      note: "then, for each part, batchedits.upload.part and a PUT of that byte range to the signed link (not through treg), then batchedits.upload.complete. Uploads expire after 24 hours"
+    test_request: {body: {name: "treg-check.mp4", size: 1679022}}
+    docs_url: https://batchedits.com/docs/api#postUploads
+
+  - id: batchedits.upload.part
+    added: '2026-12-05'
+    kind: utility
+    capability: batchedits.upload.part
+    platform: batchedits
+    scope: own_account
+    method: POST
+    path: /uploads/{id}/parts/{n}
+    name: "Signed link for one part of a file upload"
+    summary: "Get a signed link and the byte range to PUT for one part of a file upload"
+    input:
+      pathParams:
+        id: {type: string, required: true, note: "upload_id from batchedits.upload.start"}
+        n: {type: integer, required: true, min: 1, note: "the part number, 1 to part_count"}
+      note: "PUT exactly byte_range of the file to url with no auth header, and keep the ETag response header for batchedits.upload.complete. Links last an hour"
+    unverified: "the path takes an upload id from the connected account"
+    docs_url: https://batchedits.com/docs/api#postUploadsByIdPartsByN
+
+  - id: batchedits.upload.complete
+    added: '2026-12-05'
+    capability: batchedits.upload.complete
+    platform: batchedits
+    scope: own_account
+    method: POST
+    path: /uploads/{id}/complete
+    name: "Finish a file upload and edit it"
+    summary: "Join an upload's parts into the video and, with a style, start editing it"
+    input:
+      pathParams:
+        id: {type: string, required: true, note: "upload_id from batchedits.upload.start"}
+      body:
+        parts: {type: array, items: {type: object}, required: true, note: "[{part_number, etag}] for every part"}
+        style_id: {type: string, required: false, note: "start the edit with this style", example: "popular:bold"}
+    price: {value: '0', currency: USD, unit: call, note: "with style_id, uses one video credit from the connected BatchEdits plan"}
+    unverified: "the path takes an upload id from the connected account"
+    docs_url: https://batchedits.com/docs/api#postUploadsByIdComplete
