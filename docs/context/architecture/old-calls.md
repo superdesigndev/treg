@@ -64,9 +64,10 @@ unavailable. NULL and '' differ here and must stay different, so '' does not sta
 column. It must be on before `TREG_CALL_STORE_ENDPOINTS` names an endpoint, and stay on after: startup refuses
 the first, and nothing can check the second. With it on, `old-calls-check` compares it too, in the calls it looks up one by one.
 
-`TREG_CATALOG_STATS_SOURCE` other than `postgres` also needs the columns `hit`, `outcome` and `verdict`,
-in the table and the grant. It and `TREG_USAGE_ROLLUP_SOURCE=clickhouse` need a `max_execution_time` that may be
-raised to 10 seconds.
+`TREG_CATALOG_STATS_SOURCE` other than `postgres` also needs `hit`, `outcome`, `verdict` and `routed_fallback`
+in the table and the grant. It and `TREG_USAGE_ROLLUP_SOURCE=clickhouse` need a `max_execution_time`
+that may be raised to 10 seconds.
+Copy `routed_fallback` as `Nullable(Bool)`. Leave it null for older calls so their `call_ref` determines fallback status.
 
 ## Rules of a read
 

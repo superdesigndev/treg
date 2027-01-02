@@ -42,9 +42,10 @@ log = logging.getLogger("treg.catalog")
 _IN_SLICE = ("created_at >= {since:DateTime64(6, 'UTC')} AND created_at < {until:DateTime64(6, 'UTC')} "
              "AND id <= {upto:Int64} AND endpoint_id != ''")
 _CALLS = f"""SELECT endpoint_id, status_code, hit, outcome, verdict, sign(cost_observed_micro) AS cost,
+    ifNull(toUInt8(routed_fallback), match(call_ref, '.+:r0*[1-9][0-9]*$')) AS fallback,
     count(), max(created_at), count(duration_ms), groupArraySample({stats.LATENCY_SAMPLE})(duration_ms)
 FROM callrecord FINAL WHERE {_IN_SLICE} AND refused_by IS NULL
-GROUP BY endpoint_id, status_code, hit, outcome, verdict, cost"""
+GROUP BY endpoint_id, status_code, hit, outcome, verdict, cost, fallback"""
 _COSTS = f"""SELECT endpoint_id, org_id, count(), sum(route_cost_hit), sum(ifNull(cost_charged_micro, 0))
 FROM callrecord FINAL WHERE {_IN_SLICE} AND route_cost_hit IS NOT NULL AND org_id != 0
 GROUP BY endpoint_id, org_id"""
@@ -103,12 +104,13 @@ async def read_day(day: datetime, upto: int, at: datetime) -> DayCounts:
     since = day
     while since < min(day + timedelta(days=1), at):
         params = {"since": since, "until": since + SLICE, "upto": upto}
-        for endpoint_id, status, hit, outcome, verdict, cost, calls, last, timed, sample in await clickhouse.job_query(_CALLS, params):
+        for (endpoint_id, status, hit, outcome, verdict, cost, fallback, calls, last, timed,
+             sample) in await clickhouse.job_query(_CALLS, params):
             tally = counts.tallies.setdefault(endpoint_id, stats.Tally())
             success = tally.count(calls, last=datetime.fromisoformat(last), status_code=status, hit=None if hit is None else bool(hit),
                                   cost_observed_micro=cost, verdict=verdict, outcome=outcome,
                                   empty_fails=catalog_store.empty_is_failure(endpoint_id),
-                                  hit_from=results.hit_source(endpoint_id))
+                                  hit_from=results.hit_source(endpoint_id), fallback=bool(fallback))
             if success and timed:
                 tally.latency_seen += timed
                 samples.setdefault(endpoint_id, []).append((timed, sample))
@@ -236,7 +238,7 @@ def difference(stored: DayCounts, counted: DayCounts) -> dict:
     out: dict = {"calls": [stored.calls, counted.calls]}
     ids = stored.tallies.keys() | counted.tallies.keys()
     none = stats.Tally()
-    for name in ("n", "ok", "bad", "hits", "hit_decided", "paid_hits", "free_misses", "latency_seen"):
+    for name in ("n", "ok", "bad", "fallback_ok", "fallback_bad", "hits", "hit_decided", "paid_hits", "free_misses", "latency_seen"):
         gaps = [abs(getattr(counted.tallies.get(i, none), name) - getattr(stored.tallies.get(i, none), name))
                 for i in ids]
         if any(gaps):
@@ -249,8 +251,8 @@ def difference(stored: DayCounts, counted: DayCounts) -> dict:
             out[name] = {"rows": rows}
 
     def rate(tally: stats.Tally | None) -> float | None:
-        decided = tally.ok + tally.bad if tally else 0
-        return tally.ok / decided if decided >= stats.MIN_SAMPLES else None
+        ok, bad = tally.first_choice_counts() if tally else (0, 0)
+        return ok / (ok + bad) if ok + bad >= stats.MIN_SAMPLES else None
     moves = [(abs(a - b), i) for i in ids
              if (a := rate(stored.tallies.get(i))) is not None and (b := rate(counted.tallies.get(i))) is not None]
     move, endpoint_id = max(moves, default=(0, ""))

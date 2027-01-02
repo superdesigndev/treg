@@ -89,7 +89,8 @@ def _day(at: datetime) -> str:
 
 
 def _tally_of(row: EndpointDayStat) -> stats.Tally:
-    return stats.Tally(n=row.n, ok=row.ok, bad=row.bad, last_ok=row.last_ok_at, hits=row.hits,
+    return stats.Tally(n=row.n, ok=row.ok, bad=row.bad, fallback_ok=row.fallback_ok,
+                       fallback_bad=row.fallback_bad, last_ok=row.last_ok_at, hits=row.hits,
                        hit_decided=row.hit_decided, paid_hits=row.paid_hits,
                        free_misses=row.free_misses, latency_seen=row.latency_seen,
                        latencies=list(row.latency_sample or []), verdicts=dict(row.verdicts or {}))
@@ -103,6 +104,7 @@ def _is_utility(endpoint_id: str) -> bool:
 async def _store_tally(db: AsyncSession, endpoint_id: str, day: str, tally: stats.Tally,
                        at: datetime, *, terminal_reconciled: bool) -> None:
     values = dict(endpoint_id=endpoint_id, day=day, n=tally.n, ok=tally.ok, bad=tally.bad,
+                  fallback_ok=tally.fallback_ok, fallback_bad=tally.fallback_bad,
                   last_ok_at=tally.last_ok, hits=tally.hits, hit_decided=tally.hit_decided,
                   paid_hits=tally.paid_hits, free_misses=tally.free_misses,
                   latency_seen=tally.latency_seen, latency_sample=tally.latencies,
@@ -200,23 +202,25 @@ class DayCounts:
 
 
 _COUNTED = ("n", "ok", "bad", "last_ok_at", "hits", "hit_decided", "paid_hits", "free_misses",
-            "latency_seen", "verdicts", "limited", "limited_teams")
+            "latency_seen", "verdicts", "fallback_ok", "fallback_bad", "limited", "limited_teams")
 
 
 def _counted(tally: stats.Tally, refusals: tuple[int, int]) -> tuple:
     return (tally.n, tally.ok, tally.bad, tally.last_ok, tally.hits, tally.hit_decided, tally.paid_hits,
-            tally.free_misses, tally.latency_seen, tally.verdicts, *refusals)
+            tally.free_misses, tally.latency_seen, tally.verdicts, tally.fallback_ok, tally.fallback_bad, *refusals)
 
 
 async def stored_day(db: AsyncSession, day: str) -> DayCounts:
     """The day as it is stored, without its latency samples."""
     counts = DayCounts()
-    for endpoint_id, n, ok, bad, last_ok, hits, decided, paid, free, seen, verdicts, limited, teams in (
+    for (endpoint_id, n, ok, bad, last_ok, hits, decided, paid, free, seen, verdicts,
+         fallback_ok, fallback_bad, limited, teams) in (
             await db.execute(select(EndpointDayStat.endpoint_id, *(getattr(EndpointDayStat, c) for c in _COUNTED))
                              .where(EndpointDayStat.day == day))).all():
         counts.tallies[endpoint_id] = stats.Tally(
             n=n, ok=ok, bad=bad, last_ok=last_ok, hits=hits, hit_decided=decided, paid_hits=paid,
-            free_misses=free, latency_seen=seen, verdicts=dict(verdicts or {}))
+            free_misses=free, latency_seen=seen, verdicts=dict(verdicts or {}),
+            fallback_ok=fallback_ok, fallback_bad=fallback_bad)
         if limited or teams:
             counts.refusals[endpoint_id] = (limited, teams)
     for endpoint_id, org_id, calls, hits, charged in (await db.execute(select(
@@ -347,14 +351,16 @@ async def _repair_slice(session_factory, endpoint_id: str, day: str, at: datetim
             rows = (await db.execute(select(
                 CallRecord.id, CallRecord.created_at, CallRecord.status_code, CallRecord.duration_ms,
                 CallRecord.hit, CallRecord.cost_observed_micro, CallRecord.refused_by,
-                CallRecord.verdict, CallRecord.outcome,
+                CallRecord.verdict, CallRecord.outcome, CallRecord.call_ref, CallRecord.routed_fallback,
             ).where(CallRecord.endpoint_id == endpoint_id, *where)
              .order_by(*order_by).limit(SLICE_ROWS))).all()
-            for row_id, created_at, status_code, duration_ms, hit, cost, refused_by, verdict, outcome in rows:
+            for (row_id, created_at, status_code, duration_ms, hit, cost, refused_by, verdict,
+                 outcome, call_ref, routed_fallback) in rows:
                 if row_id <= limit_to_id and start <= created_at < end:
                     tally.fold(status_code=status_code, created_at=created_at, duration_ms=duration_ms,
                                hit=hit, cost_observed_micro=cost, refused_by=refused_by, verdict=verdict,
-                               empty_fails=empty_fails, outcome=outcome, hit_from=hit_from)
+                               empty_fails=empty_fails, outcome=outcome, hit_from=hit_from,
+                               call_ref=call_ref, routed_fallback=routed_fallback)
             return rows
 
         await _stop_at_limit(db)
@@ -524,7 +530,8 @@ async def refresh(session_factory=session_maker, *, max_rows: int = 500_000,
                        CallRecord.created_at, CallRecord.duration_ms, CallRecord.hit,
                        CallRecord.cost_observed_micro, CallRecord.refused_by, CallRecord.verdict,
                        CallRecord.outcome, CallRecord.org_id, CallRecord.route_cost_hit,
-                       CallRecord.cost_charged_micro, CallRecord.credential_tier, CallRecord.kind)
+                       CallRecord.cost_charged_micro, CallRecord.credential_tier, CallRecord.kind,
+                       CallRecord.call_ref, CallRecord.routed_fallback)
                 .where(CallRecord.id > state.cursor_id).order_by(CallRecord.id).limit(limit)
             )).all()
             touched: dict[tuple[str, str], stats.Tally] = {}   # this batch only, read under the lock
@@ -535,7 +542,7 @@ async def refresh(session_factory=session_maker, *, max_rows: int = 500_000,
             last: tuple[int, datetime] | None = None
             deferred = False
             for (row_id, endpoint_id, status_code, created_at, duration_ms, hit, cost, refused_by, verdict,
-                 outcome, org_id, cost_hit, charged, tier, kind) in rows:
+                 outcome, org_id, cost_hit, charged, tier, kind, call_ref, routed_fallback) in rows:
                 if created_at >= young:
                     deferred = True     # still inside the commit lag: this row and everything after it wait
                     break
@@ -561,7 +568,8 @@ async def refresh(session_factory=session_maker, *, max_rows: int = 500_000,
                 if tally.fold(status_code=status_code, created_at=created_at, duration_ms=duration_ms,
                               hit=hit, cost_observed_micro=cost, refused_by=refused_by,
                               verdict=verdict, empty_fails=catalog_store.empty_is_failure(endpoint_id),
-                              outcome=outcome, hit_from=results.hit_source(endpoint_id)):
+                              outcome=outcome, hit_from=results.hit_source(endpoint_id),
+                              call_ref=call_ref, routed_fallback=routed_fallback):
                     batch_touched.add(key)
             buckets_touched |= batch_touched
             for endpoint_id, day in sorted(batch_touched):
