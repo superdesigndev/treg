@@ -71,3 +71,47 @@ def test_every_relative_markdown_link_resolves():
             if resolved not in known:
                 missing.append(f"{rel}:{_line(text, match.start())}: {target}")
     assert not missing, "dangling relative links:\n" + "\n".join(missing)
+
+
+LOGQL_KEYWORDS = frozenset(
+    {
+        "and",
+        "avg",
+        "bool",
+        "bottomk",
+        "by",
+        "count",
+        "count_over_time",
+        "group_left",
+        "group_right",
+        "ignoring",
+        "max",
+        "min",
+        "on",
+        "or",
+        "quantile",
+        "rate",
+        "stddev",
+        "stdvar",
+        "sum",
+        "topk",
+        "unless",
+        "without",
+    }
+)
+LOGQL_BLOCK = re.compile(r"```logql\s*\n(.*?)```", re.DOTALL)
+LOGQL_GROUP_BY = re.compile(r"\b(?:by|without)\s*\(([^)]+)\)")
+
+
+def test_call_events_logql_examples_avoid_keyword_group_labels():
+    text = (ROOT / "docs/context/architecture/call-events.md").read_text(encoding="utf-8")
+    blocks = LOGQL_BLOCK.findall(text)
+    assert blocks, "expected at least one ```logql block in call-events.md"
+    bad = []
+    for block in blocks:
+        for match in LOGQL_GROUP_BY.finditer(block):
+            labels = [label.strip() for label in match.group(1).split(",") if label.strip()]
+            for label in labels:
+                if label in LOGQL_KEYWORDS:
+                    bad.append(label)
+    assert not bad, f"LogQL grouping uses reserved keyword(s): {bad}"
