@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="150" height="150" viewBox="0 0 150 150" role="img" aria-label="FetchGrid">
+  <rect width="150" height="150" rx="24" fill="#0B1120"/>
+  <rect x="28" y="28" width="26" height="94" rx="7" fill="#38BDF8"/>
+  <rect x="28" y="28" width="94" height="26" rx="7" fill="#38BDF8"/>
+  <rect x="28" y="64" width="66" height="22" rx="6" fill="#818CF8"/>
+  <rect x="96" y="96" width="26" height="26" rx="7" fill="#38BDF8"/>
+</svg>

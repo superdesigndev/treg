@@ -2587,6 +2587,30 @@ EVERYINFRA = OAuthProvider(
     probe_path="/api/v1/account",  # free; an invalid key gets a 401 here
 )
 
+FETCHGRID = OAuthProvider(
+    service="fetchgrid",
+    display_name="FetchGrid",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="sgw_live_...",
+    # token_header / token_format default to Authorization: Bearer {secret}
+    setup_url="https://api.fetchgrid.cc/get-api-key",
+    setup_action_label="Get your FetchGrid API key",
+    setup_steps=(
+        "Request an instant evaluation key at api.fetchgrid.cc/get-api-key or mint a prepaid key at api.fetchgrid.cc/prepaid.",
+        "Copy your sgw_live_... API key.",
+    ),
+    setup_note="Instagram data calls spend 1 credit (2 for follower and following lists), including not-found lookups; GET /v1/usage is free.",
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Social media",
+    summary="Read public Instagram profiles, posts, reels, comments, social graphs, account transparency and keyword search.",
+    base_url="https://api.fetchgrid.cc",
+    docs_url="https://api.fetchgrid.cc/docs",
+    probe_path="/v1/usage",  # free; an invalid key gets a 401 here
+)
+
 SCRAPECREATORS = OAuthProvider(
     service="scrapecreators",
     display_name="ScrapeCreators",
@@ -5303,7 +5327,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         TYPESAFE,
         REPLICATE,
         REAPI, PIAPI, GOOGLE_AI, TINYFISH,
-        TIKHUB, GETXAPI, BRIGHTDATA, SEMRUSH, JUSTONEAPI, EVERYINFRA,
+        TIKHUB, GETXAPI, BRIGHTDATA, SEMRUSH, JUSTONEAPI, EVERYINFRA, FETCHGRID,
         SCRAPECREATORS, VIRLOAI, UNLIMITEDSCRAPERS,
         # SEO API-key providers
         DATAFORSEO, SERANKING, MOZ, MAJESTIC, SERPSTAT, EXA, SEARCH1API, TAVILY, OCTEN, LINKUP, PARALLEL, YOU, VALYU, KEENABLE, OLOSTEP, FIRECRAWL, CRAWL4AI, SPIDERCLOUD, PERPLEXITY,
