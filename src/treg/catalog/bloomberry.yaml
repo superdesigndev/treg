@@ -8,9 +8,11 @@ pricing_url: https://bloomberry.com/pricing.html
 proposed_capabilities:
   companies.tech_stack.changes: "Find companies that recently adopted or dropped a given technology"
   companies.tech_stack.trend: "Count how many companies newly adopted a technology each month"
+  companies.tech_stack.changes.count: "Count the technology adoptions and drops a search would return, before paying for rows"
 proposed_people_data:
   companies.tech_stack.changes: true
   companies.tech_stack.trend: false
+  companies.tech_stack.changes.count: false
 defaults:
   provenance: {source: docs, source_url: 'https://docs.bloomberry.com/reference/how-api-credits-are-calculated', checked: '2026-12-29', confidence: documented}
   # The API answers some bad requests (an unknown vendor name) with a 200 and an `error` field.
@@ -65,12 +67,12 @@ endpoints:
         company_region: {type: string, required: false, note: "semicolon-separated: Africa, Asia, Europe, North America, Oceania, South America", example: "North America"}
         exclude_domains: {type: string, required: false, note: "semicolon-separated domains to leave out", example: "salesforce.com"}
         omit_linkedin_data: {type: string, required: false, enum: ['true', 'false'], default: 'false', example: 'false'}
-        limit: {type: integer, required: false, min: 0, max: 20, default: 20, note: "companies per page; 0 returns only pagination.total_items, for free", example: 1}
+        limit: {type: integer, required: false, min: 0, max: 20, default: 20, note: "companies per page, 1 to 20 on treg's key; for a free count call bloomberry.companies.search.count", example: 1}
         next_token: {type: string, required: false, note: "pagination.next_token from the previous page"}
       note: "an unknown vendor name answers 200 with an `error` field: look the exact name up in bloomberry.companies.technologies.list first"
     test_request:
       queryParams: {vendor_name: "Salesforce CRM", limit: 1}
-    price: {value: '2', currency: credit, per: 1, unit: row, note: "2 credits per company returned; limit=0 and an empty page cost nothing"}
+    price: {value: '2', currency: credit, per: 1, unit: row, note: "2 credits per company returned; an empty page costs nothing"}
     provenance: {source: observed, source_url: 'X-Credits-Month-Remaining response header', checked: '2026-12-29', confidence: verified}
     reserve: {rows: {param: query.limit, default: {value: 20, source: docs}, max: 20}}
     settle: {count: {path: response.users}}
@@ -97,6 +99,8 @@ endpoints:
         company_employee_size_range: {type: string, required: false, note: "semicolon-separated size ranges", example: "51-200"}
         company_industry: {type: string, required: false, note: "semicolon-separated LinkedIn industries", example: "Software Development"}
         company_country: {type: string, required: false, note: "semicolon-separated ISO 3166-1 alpha-2 codes", example: "US"}
+        company_region: {type: string, required: false, note: "semicolon-separated: Africa, Asia, Europe, North America, Oceania, South America", example: "North America"}
+        exclude_domains: {type: string, required: false, note: "semicolon-separated domains to leave out", example: "salesforce.com"}
         limit: {type: string, required: true, enum: ['0'], fixed: true, note: "must be 0", example: '0'}
       note: "the count is in pagination.total_items"
     test_request:
@@ -130,17 +134,60 @@ endpoints:
         company_employee_size_range: {type: string, required: false, note: "semicolon-separated size ranges", example: "51-200"}
         company_industry: {type: string, required: false, note: "semicolon-separated LinkedIn industries", example: "Software Development"}
         company_country: {type: string, required: false, note: "semicolon-separated ISO 3166-1 alpha-2 codes", example: "US"}
+        company_region: {type: string, required: false, note: "semicolon-separated: Africa, Asia, Europe, North America, Oceania, South America", example: "North America"}
+        exclude_domains: {type: string, required: false, note: "semicolon-separated domains to leave out", example: "salesforce.com"}
+        omit_churned: {type: string, required: false, enum: ['true', 'false'], default: 'false', note: "'true' leaves out companies that have since stopped using the vendor", example: 'false'}
+        omit_current_customers: {type: string, required: false, enum: ['true', 'false'], default: 'false', note: "'true' leaves out companies that still use the vendor", example: 'false'}
+        omit_linkedin_data: {type: string, required: false, enum: ['true', 'false'], default: 'false', note: "'true' removes the LinkedIn-derived fields from each row", example: 'false'}
         facets: {type: string, required: false, enum: ['true', 'false'], default: 'false', note: "'true' adds changes per month in facets.changes_per_month", example: 'false'}
-        limit: {type: integer, required: false, min: 0, max: 20, default: 20, note: "changes per page; 0 returns only pagination.total_items, for free", example: 1}
+        limit: {type: integer, required: false, min: 0, max: 20, default: 20, note: "changes per page, 1 to 20 on treg's key; for a free count call bloomberry.companies.tech_stack.changes.count", example: 1}
         next_token: {type: string, required: false, note: "pagination.next_token from the previous page"}
       note: "Supply vendor_name, category or domain to avoid paying for unrelated changes. A reported drop can still appear in the company stack."
     test_request:
       queryParams: {vendor_name: "Salesforce CRM", limit: 1}
-    price: {value: '10', currency: credit, per: 1, unit: row, note: "10 credits per change returned; limit=0 and an empty page cost nothing"}
+    price: {value: '10', currency: credit, per: 1, unit: row, note: "10 credits per change returned; an empty page costs nothing"}
     provenance: {source: observed, source_url: 'X-Credits-Month-Remaining response header', checked: '2026-12-29', confidence: verified}
     reserve: {rows: {param: query.limit, default: {value: 20, source: docs}, max: 20}}
     settle: {count: {path: response.signals}}
     miss: {when: {path: response.signals, op: empty}}
+    docs_url: https://docs.bloomberry.com/reference/get_signals-tech-json
+
+  - id: bloomberry.companies.tech_stack.changes.count
+    verified: '2027-01-01'
+    added: '2027-01-01'
+    example_response: examples/bloomberry.companies.tech_stack.changes.count.json
+    domain: companies
+    capability: companies.tech_stack.changes.count
+    kind: utility
+    scope: any_account
+    platform_query: declared
+    method: GET
+    path: /signals/tech.json
+    name: "Count a software vendor's recent adoptions and drops (free)"
+    summary: "Count the adoptions, drops, upgrades and downgrades of a software vendor (or any vendor in a category), in total or per month, before paying for rows"
+    input:
+      queryParams:
+        vendor_name: {type: string, required: false, note: "exact vendor name; pass one of vendor_name, category or domain", example: "Salesforce CRM"}
+        category: {type: string, required: false, note: "a product category, or 'all'", example: "human capital management"}
+        domain: {type: string, required: false, note: "all changes at one company; vendor_name and category are then ignored", example: "stripe.com"}
+        begin_date: {type: string, required: false, note: "YYYY-MM-DD", example: "2026-12-01"}
+        end_date: {type: string, required: false, note: "YYYY-MM-DD", example: "2026-12-29"}
+        new_only: {type: string, required: false, enum: ['true', 'false'], default: 'false', note: "'true' counts new adoptions only", example: 'false'}
+        churn_only: {type: string, required: false, enum: ['true', 'false'], default: 'false', note: "'true' counts churn only", example: 'false'}
+        company_employee_size_range: {type: string, required: false, note: "semicolon-separated size ranges", example: "51-200"}
+        company_industry: {type: string, required: false, note: "semicolon-separated LinkedIn industries", example: "Software Development"}
+        company_country: {type: string, required: false, note: "semicolon-separated ISO 3166-1 alpha-2 codes", example: "US"}
+        company_region: {type: string, required: false, note: "semicolon-separated: Africa, Asia, Europe, North America, Oceania, South America", example: "North America"}
+        exclude_domains: {type: string, required: false, note: "semicolon-separated domains to leave out", example: "salesforce.com"}
+        omit_churned: {type: string, required: false, enum: ['true', 'false'], default: 'false', note: "'true' leaves out companies that have since stopped using the vendor", example: 'false'}
+        omit_current_customers: {type: string, required: false, enum: ['true', 'false'], default: 'false', note: "'true' leaves out companies that still use the vendor", example: 'false'}
+        facets: {type: string, required: false, enum: ['true', 'false'], default: 'false', note: "'true' adds a count per month in facets.changes_per_month", example: 'false'}
+        limit: {type: string, required: true, enum: ['0'], fixed: true, note: "must be 0", example: '0'}
+      note: "the count is in pagination.total_items"
+    test_request:
+      queryParams: {vendor_name: "Salesforce CRM", limit: '0'}
+    price: {value: '0', currency: USD, unit: call}
+    provenance: {source: observed, source_url: 'X-Credits-Month-Remaining response header', checked: '2027-01-01', confidence: verified}
     docs_url: https://docs.bloomberry.com/reference/get_signals-tech-json
 
   - id: bloomberry.companies.tech_stack.trend
@@ -161,6 +208,7 @@ endpoints:
         company_employee_size_range: {type: string, required: false, note: "semicolon-separated size ranges", example: "51-200"}
         company_industry: {type: string, required: false, note: "semicolon-separated LinkedIn industries", example: "Software Development"}
         company_country: {type: string, required: false, note: "semicolon-separated ISO 3166-1 alpha-2 codes", example: "US"}
+        company_region: {type: string, required: false, note: "semicolon-separated: Africa, Asia, Europe, North America, Oceania, South America", example: "North America"}
       note: "See facets.changes_per_month. Coverage starts at trend_begin_date in the vendor list and can lag by two days."
     test_request:
       queryParams: {vendor_name: "Salesforce CRM"}
@@ -213,10 +261,15 @@ endpoints:
         active_only: {type: boolean, required: false, default: false, note: "only postings still up", example: true}
         begin_date: {type: string, required: false, note: "YYYY-MM-DD", example: "2026-12-01"}
         end_date: {type: string, required: false, note: "YYYY-MM-DD", example: "2026-12-29"}
-        countries: {type: string, required: false, note: "company HQ countries, semicolon-separated ISO 3166-1 alpha-2 codes", example: "US"}
+        search_companies_added_before_date: {type: string, required: false, note: "YYYY-MM-DD; only companies Bloomberry added on or before this day", example: "2026-06-30"}
+        region_countries: {type: string, required: false, note: "countries where the job is located, semicolon-separated ISO 3166-1 alpha-2 codes; a posting with no readable country in its location is left out", example: "US;GB"}
+        countries: {type: string, required: false, note: "countries where the company is headquartered, semicolon-separated ISO 3166-1 alpha-2 codes; for the job's own location use region_countries", example: "US"}
+        company_industry: {type: string, required: false, note: "semicolon-separated LinkedIn industries", example: "Software Development"}
         company_size_range: {type: string, required: false, note: "semicolon-separated size ranges", example: "51-200"}
         remote_only: {type: boolean, required: false, default: false, example: false}
-        limit: {type: integer, required: false, min: 0, max: 20, default: 20, note: "postings per page; 0 returns only pagination.total_items", example: 1}
+        show_facets: {type: boolean, required: false, default: false, note: "true adds a count per month in facets.snapshot_dates", example: false}
+        facet_on: {type: string, required: false, enum: [jobs, company_domain], default: jobs, note: "what show_facets counts each month: postings, or companies with a posting", example: jobs}
+        limit: {type: integer, required: false, min: 0, max: 20, default: 20, note: "postings per page, 1 to 20 on treg's key; for a free count call bloomberry.companies.jobs.search.count", example: 1}
         next_token: {type: string, required: false, note: "pagination.next_token from the previous page"}
     test_request:
       queryParams: {domain: "ford.com", limit: 5}
@@ -224,4 +277,43 @@ endpoints:
     reserve: {rows: {param: query.limit, default: {value: 20, source: docs}, max: 20}}
     settle: {count: {path: response.jobs}}
     miss: {when: {path: response.jobs, op: empty}}
+    docs_url: https://docs.bloomberry.com/reference/get_signals-jobs-json
+
+  - id: bloomberry.companies.jobs.search.count
+    verified: '2027-01-01'
+    added: '2027-01-01'
+    example_response: examples/bloomberry.companies.jobs.search.count.json
+    domain: jobs
+    capability: companies.jobs.search.count
+    kind: utility
+    scope: any_account
+    platform_query: declared
+    method: GET
+    path: /signals/jobs.json
+    name: "Count job postings that match a keyword or technology (free)"
+    summary: "Count job postings whose title or full description mentions a keyword or technology, in total or per month, before paying for rows"
+    input:
+      queryParams:
+        keyword: {type: string, required: false, note: "searched in title and description; join alternatives with OR; pass one of keyword, normalized_job_titles or domain", example: "Snowflake"}
+        normalized_job_titles: {type: string, required: false, note: "semicolon-separated normalized titles", example: "backend engineer"}
+        domain: {type: string, required: false, note: "only this company's postings", example: "stripe.com"}
+        search_job_title_only: {type: boolean, required: false, default: false, example: false}
+        exact_match: {type: boolean, required: false, default: true, note: "match the keyword as an exact phrase", example: true}
+        active_only: {type: boolean, required: false, default: false, note: "only postings still up", example: true}
+        begin_date: {type: string, required: false, note: "YYYY-MM-DD", example: "2026-12-01"}
+        end_date: {type: string, required: false, note: "YYYY-MM-DD", example: "2026-12-29"}
+        search_companies_added_before_date: {type: string, required: false, note: "YYYY-MM-DD; only companies Bloomberry added on or before this day", example: "2026-06-30"}
+        region_countries: {type: string, required: false, note: "countries where the job is located, semicolon-separated ISO 3166-1 alpha-2 codes; a posting with no readable country in its location is left out", example: "US;GB"}
+        countries: {type: string, required: false, note: "countries where the company is headquartered, semicolon-separated ISO 3166-1 alpha-2 codes; for the job's own location use region_countries", example: "US"}
+        company_industry: {type: string, required: false, note: "semicolon-separated LinkedIn industries", example: "Software Development"}
+        company_size_range: {type: string, required: false, note: "semicolon-separated size ranges", example: "51-200"}
+        remote_only: {type: boolean, required: false, default: false, example: false}
+        show_facets: {type: boolean, required: false, default: false, note: "true adds a count per month in facets.snapshot_dates", example: false}
+        facet_on: {type: string, required: false, enum: [jobs, company_domain], default: jobs, note: "what show_facets counts each month: postings, or companies with a posting", example: jobs}
+        limit: {type: string, required: true, enum: ['0'], fixed: true, note: "must be 0", example: '0'}
+      note: "the count is in pagination.total_items"
+    test_request:
+      queryParams: {keyword: "Snowflake", limit: '0'}
+    price: {value: '0', currency: USD, unit: call}
+    provenance: {source: observed, source_url: 'X-Credits-Month-Remaining response header', checked: '2027-01-01', confidence: verified}
     docs_url: https://docs.bloomberry.com/reference/get_signals-jobs-json

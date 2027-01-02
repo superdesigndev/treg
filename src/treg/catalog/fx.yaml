@@ -28,6 +28,7 @@
 # from the text before that key, so anything below it is discarded on the next FX refresh.
 credit_rates_usd:
   socialfaktory: {usd: 0.10, basis: "Starter monthly: $49 / 490 credits", source: "https://www.socialfaktory.com/plans", checked: "2026-12-07"}
+  queryingai: {usd: 0.00118, basis: "Pro covers all listed engines. $200 for 170,000 credits, rounded to $1.18 per 1,000 credits.", source: "https://querying.ai/en/pricing", checked: "2027-01-01"}
   bloomberry: {usd: 0.030, basis: "Starter monthly: $199 / 6,633 API credits = $0.030 per credit", source: "https://bloomberry.com/pricing.html", checked: "2026-12-29"}
   theswarm: {usd: 0.10, basis: "Premium 50 overage rate: $0.10 per API credit; the plan itself is $99 / 1,000 credits", source: "https://help.theswarm.com/en/articles/14121950-plans-billing-connector-limits-api-credits", checked: "2026-12-15"}
   searchapi: {usd: 0.004, basis: "Developer plan: $40 / 10,000 searches a month = $0.004 per search; one search is one credit", source: "https://www.searchapi.io/pricing", checked: "2026-12-11"}
@@ -82,6 +83,7 @@ credit_rates_usd:
   scrapecreators: {usd: 0.00188, basis: "Freelance pay-as-you-go $47 / 25,000 credits (Business tier is $497 / 500,000 = $0.000994)", source: "https://scrapecreators.com/", checked: "2026-07-28"}
   leadmagic: {usd: 0.025, basis: "Basic $49.99/mo / 2,000 credits per month (annual billing $490/yr / 24,000 = $0.0204)", source: "https://leadmagic.io/pricing", checked: "2026-07-28"}
   hunter: {usd: 0.0245, basis: "Starter $49/mo / 2,000 credits; one shared pool -- a search costs 1 credit, a verification 0.5 credit, so verification effectively $0.0123", source: "https://hunter.io/pricing", checked: "2026-07-28"}
+  vaquill: {usd: 0.01, basis: "pay-as-you-go, $0.01 per credit (dollarPerCredit on the public rate card), minimum purchase 500 credits", source: "https://api.vaquill.ai/api/v1/api-credits/pricing", checked: "2026-12-29"}
   diffbot: {usd: 0.001196, basis: "Startup $299/mo / 250,000 credits", source: "https://www.diffbot.com/pricing/", checked: "2026-07-28"}
   lusha: {usd: 0.1248, basis: "Starter $49.90/mo / 400 credits (email reveal = 1 credit, phone reveal = 5 per the live rate card 2026-09-04; treg's account is a premium monthly plan at 4,600 credits, its per-credit price unread — this Starter rate is the upper bound). GET /v3/account/usage returns a free pricing object of per-action credit COUNTS, not dollars -- multiply those counts by this rate", source: "https://www.lusha.com/pricing/", checked: "2026-07-28"}
   akta: {usd: 0.05, basis: "pay-as-you-go $0.05/credit as stated in docs ($0.04 on subscription)", source: "https://docs.akta.pro/getting-started/pricing", checked: "2026-07-28"}

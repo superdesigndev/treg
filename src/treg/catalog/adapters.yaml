@@ -1059,7 +1059,8 @@ adapters:
   serpapi.google.serp.organic:
     accepts: [[q]]
     in:  {q: queryParams.q}
-    in_expr: {queryParams.gl: "lower(country)", queryParams.hl: language, queryParams.num: limit}
+    # This engine pages by start offset and has no num parameter for page size.
+    in_expr: {queryParams.gl: "lower(country)", queryParams.hl: language}
     const: {queryParams.engine: google}
     out: {results: organic_results, count: search_information.total_results}
   serpapi.google-light:
@@ -2482,12 +2483,18 @@ adapters:
     test_identity: {ats: workable, board: huggingface}
     out: {jobs: jobs}
 
-  # Bloomberry's keyword also searches descriptions. Only a domain identifies the same search.
+  # Bloomberry's keyword also searches descriptions unless search_job_title_only is set, and it
+  # returns closed postings unless active_only is set. It has no company-name filter.
   bloomberry.companies.jobs.search:
-    route: false
-    accepts: [[domain]]
-    in: {domain: queryParams.domain}
-    in_expr: {queryParams.limit: limit}
+    additional_capabilities: [companies.jobs]
+    accepts: [[title, domain], [title], [domain]]
+    in: {title: queryParams.keyword, domain: queryParams.domain}
+    skip_if_true: remote  # remote_only also returns hybrid jobs
+    in_expr:
+      queryParams.region_countries: "upper(country)"
+      queryParams.begin_date: "days_ago(posted_within_days)"
+      queryParams.limit: limit
+    const: {queryParams.search_job_title_only: true, queryParams.active_only: true}
     max: {limit: 20}
     out: {jobs: jobs, count: pagination.total_items, next_cursor: pagination.next_token}
     paging: {cursor: queryParams.next_token}
@@ -5207,3 +5214,63 @@ adapters:
     const: {queryParams.engine: instagram_profile}
     out: {username: profile.username, full_name: profile.name, followers: profile.followers,
           following: profile.following, posts_count: profile.posts, is_verified: profile.is_verified}
+
+  queryingai.web.extract:
+    accepts: [[url]]
+    in_expr: {body.urls: "list(url)"}
+    test_identity: {url: "https://example.com"}
+    const: {body.markdown: true}
+    out: {pages: results, count: "len(results)"}
+  queryingai.web.search:
+    accepts: [[q]]
+    in: {q: body.query}
+    in_expr: {body.numResults: limit, body.contents.text.maxCharacters: "choose(contents, 2000, null)"}
+    const: {body.type: standard}
+    max: {limit: 20}
+    out: {results: response.results, count: "len(response.results)"}
+  queryingai.google.serp.organic:
+    accepts: [[q]]
+    in: {q: body.query}
+    in_expr: {body.country: "upper(country_code(country))", body.hl: language}
+    const: {body.pages: 1}
+    max: {limit: 10}
+    out: {results: response.organicResults, count: "len(response.organicResults)"}
+  queryingai.google.serp.news:
+    accepts: [[q]]
+    in: {q: body.query}
+    in_expr: {body.country: "upper(country_code(country))", body.hl: language}
+    const: {body.pages: 1}
+    max: {limit: 10}
+    out: {results: response.newsResults, count: "len(response.newsResults)"}
+  queryingai.google.serp.maps:
+    accepts: [[q]]
+    in: {q: body.query}
+    in_expr: {body.country: "upper(country_code(country))", body.hl: language}
+    out: {places: response.places, count: "len(response.places)"}
+  queryingai.ai-search.chatgpt.scrape:
+    accepts: [[q]]
+    in: {q: body.prompt}
+    in_expr:
+      body.country: "upper(country_code(coalesce(country, 'US')))"
+      body.locale: "choose(after(language, '-'), language, fmt('{}-{}', lower(language), upper(country_code(coalesce(country, 'US')))))"
+    const: {body.include.markdown: true}
+    out: {answer: response.text, markdown: response.markdown, sources: "where(response.sources, 'cited', true)"}
+  queryingai.ai-search.gemini.scrape:
+    accepts: [[q]]
+    in: {q: body.prompt}
+    in_expr: {body.country: "upper(country_code(coalesce(country, 'US')))"}
+    const: {body.include.markdown: true}
+    out: {answer: response.text, markdown: response.markdown, sources: response.sources}
+  queryingai.ai-search.perplexity.answer:
+    accepts: [[prompt]]
+    in: {prompt: body.prompt}
+    in_expr: {body.country: "upper(country_code(country))"}
+    const: {body.include.markdown: true}
+    out: {answer: response.text, sources: response.sources, source_kind: "'website'"}
+  queryingai.google.serp.ai_mode:
+    route: false
+    accepts: [[q]]
+    in: {q: body.query}
+    in_expr: {body.country: "upper(country_code(country))"}
+    const: {body.include.markdown: true}
+    out: {answer: response.text, sources: response.sources}

@@ -1,0 +1,14 @@
+{
+  "success": true,
+  "remaining": 100,
+  "perCycle": null,
+  "cycleResetsAt": null,
+  "reserved": 100,
+  "plan": "REDACTED",
+  "topUpBalance": {
+    "credits": 100,
+    "nextExpiresAt": "2026-01-01T00:00:00Z",
+    "nextCredits": 100
+  },
+  "postpaid": null
+}

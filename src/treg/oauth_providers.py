@@ -3671,6 +3671,39 @@ CLORO = OAuthProvider(
     probe_path="/v1/credits",
 )
 
+QUERYINGAI = OAuthProvider(
+    service="queryingai",
+    display_name="Querying.ai",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="vt_…",
+    token_header="Authorization",
+    token_format="Bearer {secret}",
+    setup_url="https://querying.ai/dashboard/keys",
+    setup_action_label="Get your Querying.ai API key",
+    setup_steps=(
+        "Sign in to Querying.ai and open API Keys in the dashboard.",
+        "Create an API key and copy it — the full key is shown only once.",
+    ),
+    setup_note=(
+        "Connecting is free. Web search costs 0.5 credits for standard or 2 credits for pro. "
+        "Extraction costs 0.3 credits per successful or timed-out URL. Other searches vary by "
+        "tool and options. Perplexity and Microsoft Copilot require the Pro plan or higher."
+    ),
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="SEO",
+    summary=(
+        "Ask ChatGPT, Perplexity, Gemini, Google AI Overviews, Google AI Mode, Bing AI Mode "
+        "and Microsoft Copilot questions from supported countries. Search the web, Google, "
+        "Google News and Google Maps, or extract content from web pages."
+    ),
+    base_url="https://api.querying.ai",
+    docs_url="https://docs.querying.ai",
+    probe_path="/v1/credits",
+)
+
 
 COMPANYENRICH = OAuthProvider(
     service="companyenrich",
@@ -4528,6 +4561,32 @@ VILLAGE = OAuthProvider(
     probe_path="/v2/user/me",  # free; a bad token gets HTTP 401 (verified live 2026-10-07)
 )
 
+VAQUILL = OAuthProvider(
+    service="vaquill",
+    display_name="Vaquill AI",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="your Vaquill API key (vq_key_...)",
+    # Vaquill also accepts `Authorization: Bearer <key>`.
+    token_header="X-API-Key",
+    token_format="{secret}",
+    setup_url="https://app.vaquill.ai/developer",
+    setup_action_label="Get your Vaquill API key",
+    setup_steps=(
+        "Sign up or sign in to Vaquill and open the Developer page.",
+        "Create an API key and copy it.",
+    ),
+    setup_note="Vaquill charges by usage. Checking your balance is free.",
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Research & public data",
+    summary="Search US statutes, regulations, court opinions and bills, resolve legal citations, and read the full text.",
+    base_url="https://api.vaquill.ai/api/v1",
+    docs_url="https://www.vaquill.ai/docs/api-guide/quickstart",
+    probe_path="/credits/balance",  # free; an invalid key gets a 401 here
+)
+
 ATLY = OAuthProvider(
     service="atly",
     display_name="Atly",
@@ -5279,13 +5338,15 @@ REGISTRY: dict[str, OAuthProvider] = {
         SCRAPECREATORS, VIRLOAI, UNLIMITEDSCRAPERS,
         # SEO API-key providers
         DATAFORSEO, SERANKING, MOZ, MAJESTIC, SERPSTAT, EXA, SEARCH1API, TAVILY, OCTEN, LINKUP, PARALLEL, YOU, VALYU, KEENABLE, OLOSTEP, FIRECRAWL, CRAWL4AI, SPIDERCLOUD, PERPLEXITY,
-        SCRAPEGRAPHAI, SERPER, SEARCHAPI, BRAVESEARCH, TASTELABS, LITESCRAPE, CLORO, LOCALFALCON,
+        SCRAPEGRAPHAI, SERPER, SEARCHAPI, BRAVESEARCH, TASTELABS, LITESCRAPE, CLORO, QUERYINGAI, LOCALFALCON,
         # more Enrichment API-key providers
         LUSHA, CORESIGNAL, DIFFBOT, THECOMPANIESAPI, LEADMAGIC, ENRICHLAYER, FIBER_AI, CRUSTDATA, THEIRSTACK, JOBSPIPE, AVIATO,
         COMPANYENRICH, FUNDABLE, CORPOAPI, OCEANIO, ADYNTEL, TOMBA, TRESTLEIQ, HLRLOOKUP, FORAGER, PREDICTLEADS, BLOOMBERRY, FINDYMAIL, MILLIONPHONES, DESCOVO, DATALEGION, UPCELL, SURFE, ANYMAILFINDER, ENROW, FILTRAT, FILTRAT_FINDER, DROPCONTACT, BRANDDEV, ICYPEAS, LEADSFORGE, MAPSDATA, FIRMABLE,
         INFLUENCERSCLUB, LEEWOU, VILLAGE,
         # Places: intent-scored local search
         ATLY,
+        # US law
+        VAQUILL,
         # Market data API-key providers
         COINGECKO, POLYGON, FINNHUB, TWELVEDATA, FMP, EODHD, MARKETSTACK, TIINGO,
         FINANCIALDATASETS,

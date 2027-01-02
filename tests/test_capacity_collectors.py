@@ -156,6 +156,20 @@ async def test_anymailfinder_balance_rejects_invalid_values(credits, monkeypatch
         _refused(await _balance(monkeypatch, "anymailfinder", client, "test-key"), "invalid credit balance")
 
 
+@pytest.mark.parametrize("remaining", [3.25, 0])
+async def test_vaquill_reads_spendable_credits(monkeypatch, remaining):
+    def probe(request):
+        assert request.method == "GET"
+        assert request.url == "https://api.vaquill.ai/api/v1/credits/balance"
+        assert request.headers["authorization"] == "Bearer test-key"
+        return httpx.Response(200, json={"creditsRemaining": remaining, "totalPurchased": 100,
+                                         "totalConsumed": 10, "rateLimit": {"perMinute": 60}})
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(probe)) as client:
+        row = await _balance(monkeypatch, "vaquill", client, "test-key")
+    assert (row["value"], row["unit"]) == (remaining, "credits")
+
+
 @pytest.mark.parametrize("remaining", ["120", "0", None, "-1", "bad"])
 async def test_bloomberry_monthly_balance(monkeypatch, remaining):
     def probe(request):
@@ -1256,6 +1270,8 @@ async def test_getleadsio_rejects_payload_without_a_meter(payload, monkeypatch):
 
 @pytest.mark.parametrize("provider,payload,value,unit", [
     ("anyapi", {"usd": 12.5}, 12.5, "USD"),
+    ("queryingai", {"success": True, "remaining": 3.25, "postpaid": None}, 3.25, "credits"),
+    ("queryingai", {"success": True, "remaining": 0, "postpaid": {"monthlyLimit": 100}}, 0, "credits"),
     ("cloro", {"remaining": 48210, "perCycle": 1562500,
                          "cycleResetsAt": "2026-08-10T17:35:27.000Z"}, 48210, "credits"),
     ("reapi", {"balance": 12500}, 12500, "credits"),
@@ -1270,9 +1286,9 @@ async def test_documented_balance_collectors(provider, payload, value, unit, mon
 
 
 @pytest.mark.parametrize("provider", ["anyapi", "reapi", "piapi",
-                                        "enrow", "filtrat"])
+                                        "enrow", "filtrat", "vaquill"])
 @pytest.mark.parametrize("payload", [{}, {"usd": -1, "balance": -1, "equivalent_in_usd": -1,
-                                        "credits": -1}])
+                                        "credits": -1, "creditsRemaining": -1}])
 async def test_documented_balance_collectors_reject_missing_or_negative(provider, payload, monkeypatch):
     _refused(await _serve_json(monkeypatch, provider, payload))
 
@@ -1375,3 +1391,10 @@ async def test_computesdk_balance_reads_the_credit_and_what_running_sandboxes_ho
             lambda _: httpx.Response(200, json={"balanceMicroUsd": None}))) as client:
         with pytest.raises(ValueError, match="no valid balance"):
             await collectors._computesdk(client, "test-key")
+
+
+async def test_queryingai_uncapped_account_has_no_balance_to_exhaust(monkeypatch):
+    row = await _serve_json(monkeypatch, "queryingai", {
+        "success": True, "remaining": 0, "postpaid": {"monthlyLimit": None},
+    })
+    assert row["informational"] and row["value"] is None

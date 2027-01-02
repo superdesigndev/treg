@@ -444,6 +444,9 @@ def candidates_for(contract: Contract, endpoints: list[dict], adapters: dict[str
         if not ad.verified:
             dropped.append({"endpoint_id": ep["id"], "why": f"adapter unverified: {ad.verify_note}"})
             continue
+        if ad.skip_if_true and identity.get(ad.skip_if_true) is True:
+            dropped.append({"endpoint_id": ep["id"], "why": f"cannot guarantee {ad.skip_if_true}=true"})
+            continue
         v = adapter_accepts(ad, identity)
         if v is None:
             # Say what WOULD unlock it — an agent that also knows the LinkedIn URL can add it.

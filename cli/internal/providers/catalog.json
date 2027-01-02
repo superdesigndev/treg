@@ -1,5 +1,5 @@
 {
- "version": 32,
+ "version": 34,
  "providers": [
   {
    "provider": "Google Ads",
@@ -1265,6 +1265,30 @@
     "CLORO"
    ],
    "base_url": "https://api.cloro.dev",
+   "auth": {
+    "shape": "bearer"
+   },
+   "probe": "v1/credits"
+  },
+  {
+   "provider": "vaquill",
+   "tokens": [
+    "VAQUILL"
+   ],
+   "base_url": "https://api.vaquill.ai/api/v1",
+   "auth": {
+    "shape": "api_key_header",
+    "header": "X-API-Key"
+   },
+   "probe": "credits/balance"
+  },
+  {
+   "provider": "queryingai",
+   "tokens": [
+    "QUERYING",
+    "QUERYINGAI"
+   ],
+   "base_url": "https://api.querying.ai",
    "auth": {
     "shape": "bearer"
    },

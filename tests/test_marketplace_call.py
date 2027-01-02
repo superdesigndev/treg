@@ -3052,6 +3052,7 @@ async def test_an_answer_over_the_size_limit_is_not_kept_and_a_retry_never_runs_
     before = await _balance(clients)
     retry = await clients.get(f"/call/{EP}?aweme_id=big", headers=headers)
     assert retry.status_code == 410 and retry.headers["X-Treg-Idempotent-Replay"] == "true"
+    assert retry.headers["X-Treg-Error"] == "1"
     detail = retry.json()["detail"]
     assert detail["error"] == "idempotency_response_too_large" and detail["size_bytes"] == len(first.content)
     assert detail["call_id"] == first.headers["X-Treg-Call-Id"] and detail["charged_micro"] > 0
@@ -3060,6 +3061,104 @@ async def test_an_answer_over_the_size_limit_is_not_kept_and_a_retry_never_runs_
         row = (await db.execute(select(IdempotentCall).where(IdempotentCall.key == "big-answer"))).scalar_one()
     assert row.response_body != first.content and len(row.response_body) < 1000
     get_settings.cache_clear()
+
+
+async def test_billed_direct_4xx_keeps_idempotency_key_and_preserves_provider_error_attribution(
+        clients: AsyncClient, platform_on, monkeypatch):
+    """A direct 4xx that settles a provider-reported charge must retain its idempotency replay so a
+    same-key retry does not bill twice, while keeping X-Treg-Error absent so callers still attribute
+    the error to the provider."""
+    from treg import mcp as mcp_module, mcp_calls
+
+    ep = catalog_store.load().by_id[EP]
+    monkeypatch.setitem(ep, "settle", {"reported": {"path": "response.cost_usd", "unit": "usd"}})
+    seen = []
+
+    async def fake_relay(*a, **kw):
+        seen.append(1)
+        payload = json.dumps({"error": "invalid_input", "cost_usd": 0.04}).encode()
+        return call_service._bytes_response(payload, status_code=400, media_type="application/json")
+
+    monkeypatch.setattr(call_service, "relay", fake_relay)
+
+    headers = {"Idempotency-Key": "paid-4xx"}
+    before = await _balance(clients)
+    first = await clients.get(f"/call/{EP}?aweme_id=bad", headers=headers)
+    assert first.status_code == 400, first.text
+    assert "X-Treg-Error" not in first.headers
+    charged = int(first.headers["X-Treg-Cost-Micro"])
+    assert charged > 0
+    after_first = await _balance(clients)
+    assert after_first == before - charged
+
+    retry = await clients.get(f"/call/{EP}?aweme_id=bad", headers=headers)
+    assert retry.status_code == 400, retry.text
+    assert retry.content == first.content
+    assert retry.headers["X-Treg-Idempotent-Replay"] == "true"
+    assert retry.headers["X-Treg-Cost-Micro"] == "0"
+    assert retry.headers["X-Treg-Original-Cost-Micro"] == str(charged)
+    assert retry.headers["X-Treg-Call-Id"] == first.headers["X-Treg-Call-Id"]
+    assert "X-Treg-Error" not in retry.headers
+    assert len(seen) == 1 and await _balance(clients) == after_first
+
+    receipt = mcp_module._call_receipt(EP, mcp_calls.Reply(response=retry, outcome={}))
+    assert receipt["replayed"] is True and receipt["whose_error"] == "provider"
+
+    changed = await clients.get(f"/call/{EP}?aweme_id=other", headers=headers)
+    assert changed.status_code == 422 and changed.headers["X-Treg-Error"] == "1"
+    assert len(seen) == 1 and await _balance(clients) == after_first
+
+
+async def test_uncharged_direct_4xx_still_releases_idempotency_key(
+        clients: AsyncClient, platform_on, monkeypatch):
+    ep = catalog_store.load().by_id[EP]
+    monkeypatch.setitem(ep, "settle", {"reported": {"path": "response.cost_usd", "unit": "usd"}})
+    seen = []
+
+    async def fake_relay(*a, **kw):
+        seen.append(1)
+        payload = json.dumps({"error": "invalid_input", "cost_usd": 0}).encode()
+        return call_service._bytes_response(payload, status_code=400, media_type="application/json")
+
+    monkeypatch.setattr(call_service, "relay", fake_relay)
+
+    headers = {"Idempotency-Key": "free-4xx"}
+    first = await clients.get(f"/call/{EP}?aweme_id=bad", headers=headers)
+    assert first.status_code == 400 and first.headers["X-Treg-Cost-Micro"] == "0"
+    retry = await clients.get(f"/call/{EP}?aweme_id=bad", headers=headers)
+    assert retry.status_code == 400 and "X-Treg-Idempotent-Replay" not in retry.headers
+    assert len(seen) == 2
+
+
+async def test_billed_direct_4xx_with_forbidden_retention_keeps_treg_410_receipt(
+        clients: AsyncClient, platform_on, monkeypatch):
+    ep = catalog_store.load().by_id[EP]
+    monkeypatch.setitem(ep, "settle", {"reported": {"path": "response.cost_usd", "unit": "usd"}})
+    monkeypatch.setitem(ep, "response_retention", "forbidden")
+    seen = []
+
+    async def fake_relay(*a, **kw):
+        seen.append(1)
+        payload = json.dumps({"error": "invalid_input", "cost_usd": 0.04}).encode()
+        return call_service._bytes_response(payload, status_code=400, media_type="application/json")
+
+    monkeypatch.setattr(call_service, "relay", fake_relay)
+
+    headers = {"Idempotency-Key": "paid-4xx-no-retain"}
+    first = await clients.get(f"/call/{EP}?aweme_id=bad", headers=headers)
+    assert first.status_code == 400
+    charged = int(first.headers["X-Treg-Cost-Micro"])
+    assert charged > 0
+    after_first = await _balance(clients)
+
+    retry = await clients.get(f"/call/{EP}?aweme_id=bad", headers=headers)
+    assert retry.status_code == 410
+    assert retry.headers["X-Treg-Idempotent-Replay"] == "true"
+    assert retry.headers["X-Treg-Error"] == "1"
+    assert retry.headers["X-Treg-Cost-Micro"] == "0"
+    assert retry.headers["X-Treg-Original-Cost-Micro"] == str(charged)
+    assert retry.json()["detail"]["error"] == "idempotency_response_not_retained"
+    assert len(seen) == 1 and await _balance(clients) == after_first
 
 
 async def test_the_call_record_splits_out_the_providers_share_of_the_time(

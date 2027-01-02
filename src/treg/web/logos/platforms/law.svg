@@ -1,0 +1,6 @@
+<svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="US law">
+  <!-- Not a brand: statutes and court opinions, drawn as a pair of scales. -->
+  <rect x="2" y="2" width="20" height="20" rx="5" fill="#5B6B7F"/>
+  <path d="M12 5.8v12M8.6 18.2h6.8M6.4 8.2h11.2" fill="none" stroke="#fff" stroke-width="1.4" stroke-linecap="round"/>
+  <path d="M4.6 13.4 6.6 8.6l2 4.8a2.1 2.1 0 0 1-4 0zM15.4 13.4l2-4.8 2 4.8a2.1 2.1 0 0 1-4 0z" fill="#fff"/>
+</svg>

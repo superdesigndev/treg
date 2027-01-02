@@ -1,0 +1,27 @@
+{
+  "id": "example-prediction-id",
+  "model": "prunaai/p-video-2-pro",
+  "input": {
+    "prompt": "A paper boat drifts across a calm pond at sunrise.",
+    "duration": 5,
+    "mode": "cost",
+    "resolution": "480p"
+  },
+  "status": "succeeded",
+  "output": "https://example.com/video.mp4",
+  "metrics": {
+    "fps": 24,
+    "inference_provider": "modal",
+    "mode": "cost",
+    "model_variant": "cost",
+    "prompt_upsampler": "turbo",
+    "prompt_upsampler_fallback": false,
+    "resolution_target": "480p",
+    "turbo": true,
+    "video_output_count": 1,
+    "video_output_duration_seconds": 5
+  },
+  "urls": {
+    "get": "https://api.replicate.com/v1/predictions/example-prediction-id"
+  }
+}

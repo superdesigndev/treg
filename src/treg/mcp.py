@@ -4430,6 +4430,9 @@ def _routed_failure_suggestion(out: dict[str, Any], r: httpx.Response, action: s
     return f"This provider is rate-limited. {action}"
 
 
+_ROUTED_CHARGES = "Charges can include misses and verification."
+
+
 def _call_result_guidance(out: dict[str, Any], r: httpx.Response, ep: dict | None) -> None:
     empty = r.headers.get("X-Treg-Result-State") == "empty"
     if empty:
@@ -4448,7 +4451,7 @@ def _call_result_guidance(out: dict[str, Any], r: httpx.Response, ep: dict | Non
             out["suggestion"] = (
                 f"This provider found no match. If the user allows other providers, check "
                 f"catalog_get(endpoint_id={routed!r}) for its inputs, then call {routed} to try "
-                "other providers automatically (billed per answer)."
+                f"other providers automatically. {_ROUTED_CHARGES}"
             )
         elif r.status_code >= 400 or r.headers.get("X-Treg-Upstream-Failed"):
             out["suggestion"] = _routed_failure_suggestion(
@@ -4456,9 +4459,8 @@ def _call_result_guidance(out: dict[str, Any], r: httpx.Response, ep: dict | Non
                 f"inputs, then call {routed} for automatic fallback."
             )
         else:
-            out["suggestion"] = (f"{routed} does this job: treg picks the provider, falls back when one "
-                                 "fails or misses, and charges only the answer. Prefer it next time unless "
-                                 "you need options only this provider has.")
+            out["suggestion"] = (f"{routed} picks a provider and falls back if it fails or misses. "
+                                 f"{_ROUTED_CHARGES} Prefer it next time unless you need provider-specific options.")
 
 
 def _coerce_query_value(spec: dict[str, Any] | None, value: Any) -> tuple[bool, Any]:
@@ -4641,8 +4643,8 @@ def _call_routed_guidance(out: dict[str, Any], r: httpx.Response, cat: catalog_s
 
     if out.get("result_state") == "empty":
         out["suggestion"] = ("This provider found no match. If the user allows other providers, pass "
-                             "`call_template` directly to `call(...)` to try other providers automatically "
-                             "(billed per answer).")
+                             "`call_template` directly to `call(...)` to try other providers automatically. "
+                             f"{_ROUTED_CHARGES}")
     else:
         out["suggestion"] = _routed_failure_suggestion(
             out, r, "Pass `call_template` directly to `call(...)` for automatic fallback.")

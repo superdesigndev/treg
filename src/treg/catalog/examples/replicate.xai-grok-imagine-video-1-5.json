@@ -1,0 +1,18 @@
+{
+  "id": "example-prediction-id",
+  "model": "xai/grok-imagine-video-1.5",
+  "input": {
+    "image": "https://example.com/portrait.jpg",
+    "prompt": "Sunlight moves slowly across the floor.",
+    "duration": 3,
+    "resolution": "480p"
+  },
+  "status": "succeeded",
+  "output": "https://example.com/video.mp4",
+  "metrics": {
+    "video_output_duration_seconds": 3.042
+  },
+  "urls": {
+    "get": "https://api.replicate.com/v1/predictions/example-prediction-id"
+  }
+}

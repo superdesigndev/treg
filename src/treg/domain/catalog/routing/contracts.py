@@ -259,6 +259,7 @@ class Adapter:
     filter_max: dict[str, int] = field(default_factory=dict)  # `max:` a filter this provider caps (`limit: 8`); a request above it skips the provider
     work_email: bool = False                  # the provider refuses a personal `email` (gmail.com); one counts as not given
     single: tuple[str, ...] = ()              # identity keys the provider takes one value of; a list of several counts as not given
+    skip_if_true: str = ""
     closed: tuple[str, ...] = ()              # keys the provider takes from its own list only; one that maps to nothing skips the provider
     additional_capabilities: tuple[str, ...] = ()  # opt-in reuse of the same request/output mapping
     route: bool = True                        # False: hit/miss evidence only, never a router candidate
@@ -464,7 +465,7 @@ def retired_contract_keys(doc: dict) -> list[str]:
 ADAPTER_KEYS = frozenset({
     "accepts", "in", "in_expr", "in_read", "body_array", "test_identity", "cost_units", "max",
     "additional_capabilities", "route", "const", "out", "miss", "billed_miss", "verdict", "verdicts", "row",
-    "paging", "position", "soft", "work_email", "single", "closed"})
+    "paging", "position", "soft", "work_email", "single", "closed", "skip_if_true"})
 # The longest text a mapped row field keeps: a row is read by an agent, and one provider's
 # multi-page bio would otherwise cost more tokens than the rest of the answer.
 ROW_TEXT_MAX = 300
@@ -864,6 +865,7 @@ def parse_adapters(doc: dict) -> dict[str, Adapter]:
             work_email=_work_email(eid, a),
             single=_single(eid, a),
             closed=_closed(eid, a),
+            skip_if_true=a.get("skip_if_true", ""),
             additional_capabilities=tuple(a.get("additional_capabilities") or ()),
             route=a.get("route", True) is not False,
             soft=_soft(eid, a.get("soft")),
@@ -1069,6 +1071,9 @@ def verify(adapter: Adapter, contract: Contract, endpoint: dict, example: Any) -
     if not adapter.accepts or not adapter.out_map or not (
             adapter.miss or isinstance(endpoint.get("miss"), dict)):
         return False, "adapter incomplete"
+    flag = adapter.skip_if_true
+    if not isinstance(flag, str) or (flag and (contract.filters.get(flag) or {}).get("type") != "boolean"):
+        return False, "skip_if_true must name a boolean filter"
     tr = endpoint.get("test_request") or {}
     # Reconstruct the identity from the test request through the adapter's own `in` map.
     ident: dict[str, Any] = {}
