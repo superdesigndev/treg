@@ -67,6 +67,18 @@ _TolerantLoader.add_constructor("tag:yaml.org,2002:value", lambda loader, node: 
 _TolerantLoader.add_constructor("tag:yaml.org,2002:timestamp", lambda loader, node: node.value)
 
 
+class _OpenApiLoader(_TolerantLoader):
+    """OpenAPI files are YAML 1.2, where only true/false are booleans. PyYAML follows 1.1 and also
+    turns a bare YES, NO, on or off into one, so an enum `[YES, NO]` would list true/false."""
+
+
+_OpenApiLoader.yaml_implicit_resolvers = {
+    ch: [(tag, rx) for tag, rx in resolvers if tag != "tag:yaml.org,2002:bool"]
+    for ch, resolvers in _TolerantLoader.yaml_implicit_resolvers.items()}
+_OpenApiLoader.add_implicit_resolver("tag:yaml.org,2002:bool", re.compile(r"^(?:true|True|TRUE|false|False|FALSE)$"),
+                                     list("tTfF"))
+
+
 def fetch(url: str, key: str, *, refresh: bool = False, headers: dict[str, str] | None = None) -> bytes:
     """GET `url` through curl, cached on disk by `key`. Tolerates a truncated body (see tikhub)."""
     CACHE.mkdir(parents=True, exist_ok=True)
@@ -1784,8 +1796,124 @@ def ingest_anyapi(refresh: bool = False):
     return out, {"endpoints": len(endpoints)}
 
 
+# SearchApi answers every engine at one GET /search, told apart by the `engine` parameter. Each engine
+# publishes its own OpenAPI file; what those files do not say (the site, a request that answers, how
+# the row reads) is in this table.
+SEARCHAPI_ENGINES = ROOT / "scripts" / "data" / "searchapi_engines.yaml"
+SEARCHAPI_SPEC = "https://www.searchapi.io/openapi/{}.yaml"
+SEARCHAPI_DOCS = "https://www.searchapi.io/docs"
+SEARCHAPI_CHECKED = "2026-12-29"
+_SEARCHAPI_TYPES = {"string", "integer", "number", "boolean"}
+_SEARCHAPI_ENUM = 12  # a longer list of values is described in the note (catalog-v2.md)
+
+
+def _searchapi_note(description: str, values: list, spec_url: str) -> str:
+    """The spec's description, whole. treg refuses a value outside an `enum`, so `values`, the ones
+    too many to declare there, are named here, or linked in the spec when they would swamp the note."""
+    note = re.sub(r"(?<!`)\bmay\b(?= [a-z])", "can", clean(description))
+    missing = [v for v in values if not re.search(rf"(?<![\w-]){re.escape(v)}(?![\w-])", note)]
+    if len(missing) > 2:
+        listed = ", ".join(values)
+        if len(listed) > 240:
+            listed = f"{', '.join(values[:3])} and {len(values) - 3} more, all in {spec_url}"
+        note = f"{note.rstrip('.')}. One of: {listed}"
+    return note
+
+
+def _searchapi_core_engines() -> set[str]:
+    """Engines already curated in searchapi.yaml. Every row shares GET /search, so `core_routes`
+    cannot tell them apart; the pinned `engine` value does."""
+    data = yaml.safe_load((CATALOG / "searchapi.yaml").read_text()) or {}
+    engines: set[str] = set()
+    for ep in data.get("endpoints") or []:
+        pinned = ((ep.get("input") or {}).get("queryParams") or {}).get("engine") or {}
+        engines.update(pinned.get("enum") or [])
+    return engines
+
+
+def _searchapi_input(spec: dict, op: dict, engine: str, example: dict, spec_url: str) -> dict:
+    def deref(node: dict) -> dict:
+        ref = node.get("$ref", "")
+        if not ref:
+            return node
+        cur = spec
+        for part in ref.lstrip("#/").split("/"):
+            cur = cur[part]
+        return cur
+
+    query: dict = {"engine": {"type": "string", "required": True, "enum": [engine],
+                              "note": "the engine selector; send this exact value", "example": engine}}
+    for raw in op.get("parameters") or []:
+        p = deref(raw)
+        name = p.get("name")
+        if not name or name in ("engine", "api_key") or p.get("in") != "query":
+            continue
+        schema = deref(p.get("schema") or {})
+        field: dict = {"type": schema.get("type") if schema.get("type") in _SEARCHAPI_TYPES else "string",
+                       "required": bool(p.get("required"))}
+        enum = schema.get("enum") or []
+        declared = 0 < len(enum) <= _SEARCHAPI_ENUM and "" not in enum
+        note = _searchapi_note(str(p.get("description") or ""),
+                               [] if declared else [str(v) for v in enum if v != ""], spec_url)
+        if note:
+            field["note"] = note
+        if schema.get("default") not in (None, ""):
+            field["default"] = schema["default"]
+        if declared:
+            field["enum"] = enum
+        if "minimum" in schema:
+            field["min"] = schema["minimum"]
+        if "maximum" in schema:
+            field["max"] = schema["maximum"]
+        if name in example:
+            field["example"] = example[name]
+        query[name] = field
+    unknown = set(example) - set(query)
+    if unknown:
+        raise SystemExit(f"searchapi: {engine} has no parameter {sorted(unknown)}; fix its example")
+    return {"queryParams": query}
+
+
+def ingest_searchapi(refresh: bool = False):
+    """Every engine in SEARCHAPI_ENGINES except those curated in core. Request shapes come from
+    SearchApi's own OpenAPI files (public, no key)."""
+    skip = _searchapi_core_engines()
+    endpoints = []
+    for engine, row in yaml.safe_load(SEARCHAPI_ENGINES.read_text()).items():
+        if engine in skip:
+            continue
+        spec_url = SEARCHAPI_SPEC.format(engine)
+        spec = yaml.load(fetch(spec_url, f"searchapi_{engine}.yaml", refresh=refresh), Loader=_OpenApiLoader)
+        ep: dict = {
+            "id": f"searchapi.{engine.replace('_', '-')}",
+            "platform": row["platform"],
+            "domain": "search",
+            "method": "GET",
+            "path": "/search",
+            "name": row["name"],
+            "summary": row["summary"],
+            "input": _searchapi_input(spec, spec["paths"]["/search"]["get"], engine, row["example"], spec_url),
+            "docs_url": f"{SEARCHAPI_DOCS}{row['docs']}",
+        }
+        for key in ("capability", "people_data"):
+            if key in row:
+                ep[key] = row[key]
+        # No `test_request`: a freshly ingested entry has never been called, and the example
+        # already rides on each input for the verify pass to build one from.
+        endpoints.append(ep)
+    source = {"method": "openapi", "ingested": SEARCHAPI_CHECKED,
+              "spec_urls": [SEARCHAPI_SPEC.format("<engine>")]}
+    out = write_extended("searchapi", source, endpoints, [
+        "Every SearchApi engine in scripts/data/searchapi_engines.yaml, minus those curated in",
+        "searchapi.yaml. One call bills one search, so price, the billed miss and the miss rule",
+        "are the defaults of searchapi.yaml.",
+    ], carry_capability=True, carry_input=False)
+    return out, {"endpoints": len(endpoints)}
+
+
 INGESTERS = {
     "anyapi": ingest_anyapi,
+    "searchapi": ingest_searchapi,
     "tikhub": ingest_tikhub,
     "dataforseo": ingest_dataforseo,
     "justoneapi": ingest_justoneapi,

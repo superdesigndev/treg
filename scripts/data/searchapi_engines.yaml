@@ -1,0 +1,2444 @@
+# The SearchApi engines listed in searchapi.extended.yaml: what their OpenAPI files do not say.
+# Read by ingest_searchapi in scripts/catalog_ingest.py. One entry per engine:
+#   name, summary   how the row reads in the catalog
+#   platform        the site the row is about
+#   docs            its page under https://www.searchapi.io/docs
+#   example         a request that answered when it was last called, 2026-12-29
+#   capability      only where the row does a job the catalog already compares
+#   people_data     only where the answer carries what people write about themselves
+
+airbnb:
+  name: "Airbnb listings by location and dates"
+  summary: "Search Airbnb listings by location and dates, with filters for price, guests, amenities and property type"
+  platform: "airbnb"
+  docs: /airbnb-api
+  example: {"q": "Rio de Janeiro", "check_in_date": "2027-09-07", "check_out_date": "2027-09-09"}
+airbnb_experience_details:
+  name: "Airbnb experience details by experience ID"
+  summary: "Get the details of a specific Airbnb Experience, including descriptions, pricing, availability, host details, reviews, and similar experiences"
+  platform: "airbnb"
+  docs: /airbnb-experience-details-api
+  example: {"experience_id": "394929"}
+  people_data: true
+airbnb_experiences:
+  name: "Airbnb experiences search by keyword"
+  summary: "Search Airbnb experiences with filters including location, dates, pricing, guest counts, experience types, time of day, duration, and language"
+  platform: "airbnb"
+  docs: /airbnb-experiences-api
+  example: {"q": "Sydney", "airbnb_domain": "airbnb.com.au"}
+airbnb_property:
+  name: "Airbnb listing details, price and availability"
+  summary: "Get the details of a specific Airbnb property, including title, description, host details, pricing, availability, amenities, sleeping arrangements, ratings, location, images, and policies"
+  platform: "airbnb"
+  docs: /airbnb-property-api
+  example: {"property_id": "1401392283848692154", "adults": 2}
+  people_data: true
+airbnb_property_availability_calendar:
+  name: "Airbnb property availability calendar by property ID"
+  summary: "Get the day-by-day booking calendar for an Airbnb property, including which dates are available, bookable, and the minimum / maximum stay constraints"
+  platform: "airbnb"
+  docs: /airbnb-property-availability-calendar-api
+  example: {"property_id": "357576"}
+airbnb_property_reviews:
+  name: "Airbnb property reviews by property ID"
+  summary: "Get guest reviews for a specific Airbnb property, including the review text, rating, reviewer details, host responses, translations, and review topic facets"
+  platform: "airbnb"
+  docs: /airbnb-property-reviews-api
+  example: {"property_id": "1401392283848692154"}
+alibaba_product:
+  name: "Alibaba product by product ID"
+  summary: "Get an Alibaba.com product page by product ID, in 19 languages and 39 currencies"
+  platform: "alibaba"
+  docs: /alibaba-product-api
+  example: {"product_id": "1601261155503"}
+alibaba_search:
+  name: "Alibaba search by keyword"
+  summary: "Search Alibaba.com products by keyword, with supplier country, Verified and Verified PRO supplier, Trade Assurance, ready to ship, free sample, minimum order, price and category filters, in 19 languages and 39 currencies"
+  platform: "alibaba"
+  docs: /alibaba-search-api
+  example: {"q": "bluetooth speaker"}
+alibaba_supplier:
+  name: "Alibaba supplier profile by store address"
+  summary: "Get an Alibaba.com supplier's company profile by its store address, in 18 languages"
+  platform: "alibaba"
+  docs: /alibaba-supplier-api
+  example: {"supplier": "saiboro.en.alibaba.com"}
+  people_data: true
+alibaba_supplier_products:
+  name: "Alibaba supplier product list by store address"
+  summary: "List the products of an Alibaba.com supplier's store by its store address, sixteen per page for up to 312 pages, in 18 languages"
+  platform: "alibaba"
+  docs: /alibaba-supplier-products-api
+  example: {"supplier": "missyuan.en.alibaba.com"}
+aliexpress_product:
+  name: "AliExpress product by product ID"
+  summary: "Get an AliExpress product by its id for the country it ships to, in that country's currency and language"
+  platform: "aliexpress"
+  docs: /aliexpress-product-api
+  example: {"product_id": "1005009623988175"}
+aliexpress_product_reviews:
+  name: "AliExpress product reviews by product ID"
+  summary: "Get the reviews of an AliExpress product, 20 per page for up to 250 pages, sorted by relevance or newest first, filtered by star rating, photos, additional reviews or the shopper's country, and translated to the requested language"
+  platform: "aliexpress"
+  docs: /aliexpress-product-reviews-api
+  example: {"product_id": "1005007502032342"}
+aliexpress_search:
+  name: "AliExpress search by keyword"
+  summary: "Search AliExpress products by keyword for any ship-to country, in its currency and language, with sorting, price, free shipping, Choice, ships-from and attribute filters and up to 60 pages of 60 products"
+  platform: "aliexpress"
+  docs: /aliexpress-search-api
+  example: {"q": "phone case"}
+aliexpress_store_products:
+  name: "AliExpress store products by store ID"
+  summary: "List the products of an AliExpress store for a ship-to country, in the currency and language you ask for, with search inside the store, store categories, filters, sorting and pages of 40 products"
+  platform: "aliexpress"
+  docs: /aliexpress-store-products-api
+  example: {"store_id": "301635"}
+amazon_author:
+  name: "Amazon author page and books by author ID"
+  summary: "Get an Amazon author page: the author's name, photo and biography, and their books with format, price, rating, series and other editions, filtered by format and language or searched by keyword"
+  platform: "amazon"
+  docs: /amazon-author-api
+  example: {"author_id": "B000AQ0842"}
+  people_data: true
+amazon_autocomplete:
+  name: "Amazon search suggestions by keyword"
+  summary: "Get the suggestions Amazon's search box shows while a query is being typed, in the order Amazon shows them, on any of 23 Amazon marketplaces"
+  platform: "amazon"
+  docs: /amazon-autocomplete-api
+  example: {"q": "coffee"}
+amazon_bestsellers:
+  name: "Amazon bestsellers"
+  summary: "Get Amazon bestseller rankings across all departments and categories, including best sellers, new releases, movers and shakers, most wished for, and most gifted products"
+  platform: "amazon"
+  docs: /amazon-bestsellers-api
+  example: {"category_id": "kitchen"}
+amazon_book_charts:
+  name: "Amazon book charts"
+  summary: "Get the weekly Amazon Book Charts: the top 20 most sold and most read books in fiction and nonfiction, with rank, weeks on the chart, rank movement, rating and editions, for the latest or any past week"
+  platform: "amazon"
+  docs: /amazon-book-charts-api
+  example: {"week": "2026-12-13"}
+amazon_categories:
+  name: "Amazon categories"
+  summary: "Browse Amazon's complete category hierarchy (browse nodes) across all supported domains"
+  platform: "amazon"
+  docs: /amazon-categories-api
+  example: {}
+amazon_deals:
+  name: "Amazon Today's Deals by department"
+  summary: "Get Amazon's Today's Deals: deal price, reference price, discount, deal type, claimed percentage and start and end times, filtered by department, brand, price, discount, lightning deals and Prime programs"
+  platform: "amazon"
+  docs: /amazon-deals-api
+  example: {}
+amazon_influencer:
+  name: "Amazon influencer storefront by username"
+  summary: "Get an Amazon influencer's storefront: the creator's profile and their feed of shoppable videos, photos and idea lists with the products each one features, or the products of one idea list"
+  platform: "amazon"
+  docs: /amazon-influencer-api
+  example: {"username": "lon.tv"}
+  people_data: true
+amazon_offers:
+  name: "Amazon sellers and offers by ASIN"
+  summary: "Search product offers and pricing information on Amazon by ASIN"
+  platform: "amazon"
+  docs: /amazon-offers-api
+  example: {"asin": "B0BDHWDR12"}
+amazon_product:
+  name: "Amazon product by ASIN"
+  summary: "Search specific Amazon products using their unique ASIN (Amazon Standard Identification Number)"
+  platform: "amazon"
+  docs: /amazon-product
+  example: {"asin": "B0CGCMS31N"}
+amazon_stock:
+  name: "Amazon seller stock level by ASIN"
+  summary: "Get how many units of an Amazon offer the seller has in stock, for the buy box offer or any offer by its offer listing ID, with the offer's price, condition and seller"
+  platform: "amazon"
+  docs: /amazon-stock-api
+  example: {"asin": "B0BDHWDR12"}
+amazon_store:
+  name: "Amazon store by store ID"
+  summary: "Get an Amazon brand store: its details, its pages, the number of products it lists, their ASINs, and products with prices, ratings, availability and sellers"
+  platform: "amazon"
+  docs: /amazon-store-api
+  example: {"store_id": "D24FDA17-DECF-46BB-AF47-AF4647D2B1F8"}
+apple_app_store:
+  name: "Apple App Store apps by keyword"
+  summary: "Search apps in the Apple App Store"
+  platform: "app-store"
+  docs: /apple-app-store
+  example: {"term": "Instagram", "device": "mobile"}
+apple_app_store_top_charts:
+  name: "Apple App Store top charts"
+  summary: "Get top-ranked applications and games on the Apple App Store"
+  platform: "app-store"
+  docs: /apple-app-store-top-charts-api
+  example: {"country": "us", "category": "all", "chart": "top_free", "store_device": "iphone"}
+apple_app_store_top_grossing:
+  name: "Apple App Store top grossing apps"
+  summary: "Get ranked top-grossing apps for a selected country and category"
+  platform: "app-store"
+  docs: /apple-app-store-top-grossing-api
+  example: {"country": "us", "category": "all", "num": 50}
+apple_maps:
+  name: "Apple Maps search results by keyword"
+  summary: "Get local search results from Apple Maps"
+  platform: "apple-maps"
+  docs: /apple-maps-api
+  example: {"q": "McDonald's", "center": "40.712776,-74.005974", "zoom": 12}
+apple_maps_guides:
+  name: "Apple Maps guides by guide ID"
+  summary: "Get a full Apple Maps editorial guide (curated place collection) format: the guide's title, description, publisher, and cover photos, plus every member place with full details, the guide's editorial review snippet for it"
+  platform: "apple-maps"
+  docs: /apple-maps-guides-api
+  example: {"guide_id": "15492827070352335266"}
+apple_maps_places:
+  name: "Apple Maps place details by place ID"
+  summary: "Get full Apple Maps place details for one or more places in a single batch request"
+  platform: "apple-maps"
+  docs: /apple-maps-places-api
+  example: {"place_ids": "ID14FABEE6C8FC5A"}
+  people_data: true
+apple_product:
+  name: "Apple App Store app details by app ID"
+  summary: "Get the details of apps on the Apple App Store"
+  platform: "app-store"
+  docs: /apple-product-api
+  example: {"product_id": "401626263"}
+apple_product_reviews:
+  name: "Apple App Store app reviews by app ID"
+  summary: "Get user reviews for apps on the Apple App Store"
+  platform: "app-store"
+  docs: /apple-app-store-reviews-api
+  example: {"product_id": "1668000334", "sort_by": "most_helpful"}
+autoscout24:
+  name: "AutoScout24 car listings by make and model"
+  summary: "Search car listings on AutoScout24 in eight European countries, and on AutoTrader.ca in Canada"
+  platform: "cars"
+  docs: /autoscout24-api
+  example: {"make": "volkswagen", "model": "golf", "country": "de"}
+  people_data: true
+autoscout24_listing:
+  name: "AutoScout24 car listing details"
+  summary: "Get the detail sheet of one car listed on AutoScout24 or AutoTrader.ca: the vehicle specification, mileage and registration, price, emissions and consumption, categorised equipment, damage disclosure"
+  platform: "cars"
+  docs: /autoscout24-listing-api
+  example: {"url": "https://www.autoscout24.com/offers/volkswagen-golf-vii-2-0tdi-gtd-navi+xenon+shz+scheckhe-+2hd-diesel-grey-cat_ma74mo2084-c703fc21-afb6-4995-956c-0372723edef5"}
+  people_data: true
+autotrader_listing:
+  name: "Autotrader car listing details"
+  summary: "Get the details page of one car listed on Autotrader.com: price, MSRP and price history, the vehicle with its features, equipment and history report highlights, warranties, the seller, the address, photos"
+  platform: "cars"
+  docs: /autotrader-listing-api
+  example: {"listing_id": "797628135"}
+  people_data: true
+autotrader_search:
+  name: "Autotrader US car listings by make and model"
+  summary: "Get the new and used cars Autotrader.com lists for a search in the US, nationwide or around a 5-digit ZIP code"
+  platform: "cars"
+  docs: /autotrader-search-api
+  example: {"make": "toyota", "model": "camry", "zip": "10001", "seller_type": "dealer", "sort_by": "price_desc"}
+  people_data: true
+autotrader_uk_search:
+  name: "AutoTrader UK car listings by postcode"
+  summary: "Search car listings on AutoTrader UK around a postcode, 20 cars a page"
+  platform: "cars"
+  docs: /autotrader-uk-search-api
+  example: {"zip": "M1 1AE", "make": "Vauxhall", "seller_type": "private", "sort_by": "price_asc"}
+  people_data: true
+baidu:
+  name: "Baidu search results by keyword"
+  summary: "Search the web with Baidu, the Chinese search engine"
+  platform: "baidu"
+  docs: /baidu
+  example: {"q": "Animal Planet"}
+baidu_ai_mode:
+  name: "Baidu AI Mode answer to a question"
+  summary: "Get the Baidu AI Mode answer to a question, with its sources"
+  platform: "baidu"
+  docs: /baidu-ai-mode-api
+  example: {"q": "小米SU7和特斯拉Model 3哪个好"}
+baidu_news:
+  name: "Baidu news by keyword"
+  summary: "Get the news articles Baidu News lists for a query"
+  platform: "baidu"
+  docs: /baidu-news-api
+  example: {"q": "特斯拉"}
+bayt_jobs:
+  name: "Bayt job listings in the Middle East by keyword"
+  summary: "Search Bayt.com job listings across the Middle East and North Africa by keyword, country and city, in English or Arabic"
+  platform: "jobs"
+  docs: /bayt-jobs-api
+  example: {"q": "accountant", "country": "ae", "location": "dubai"}
+  people_data: true
+bdjobs_jobs:
+  name: "BDjobs job listings in Bangladesh by keyword"
+  summary: "Search BDjobs.com, the job board of Bangladesh, by keywords, location and filters"
+  platform: "jobs"
+  docs: /bdjobs-jobs-api
+  example: {"q": "officer"}
+  people_data: true
+bed_bath_and_beyond_search:
+  name: "Bed Bath & Beyond search by keyword"
+  summary: "Search Bed Bath & Beyond's online store in the United States for products"
+  platform: "online-stores"
+  docs: /bed-bath-and-beyond-search-api
+  example: {"q": "memory foam bath mat"}
+bestbuy_product:
+  name: "Best Buy product details by product ID"
+  summary: "Get rich product detail for any BestBuy SKU, title, brand, full specifications, customer rating with optional syndicated reviews, complete image gallery, dimensions, open-box pricing tiers, member savings, installment plans"
+  platform: "bestbuy"
+  docs: /bestbuy-product-api
+  example: {"product_id": "6667474"}
+bestbuy_search:
+  name: "Best Buy product search by keyword"
+  summary: "Search products on Best Buy's website"
+  platform: "bestbuy"
+  docs: /bestbuy-search-api
+  example: {"q": "macbook"}
+bing_copilot:
+  name: "Bing Copilot answer to a question"
+  summary: "Get the Bing Copilot answer to a question, with the sources it cites"
+  platform: "ai-search"
+  docs: /bing-copilot-api
+  example: {"q": "what is blockchain"}
+bing_images:
+  name: "Bing Images results by keyword"
+  summary: "Search images on Bing"
+  platform: "bing"
+  docs: /bing-images-api
+  example: {"q": "grape"}
+bing_maps:
+  name: "Bing Maps places by keyword and location"
+  summary: "Search Bing Maps for places such as businesses, landmarks and addresses around a location or GPS coordinates"
+  platform: "bing"
+  docs: /bing-maps-api
+  example: {"q": "coffee", "location": "New York,New York,United States"}
+bing_news:
+  name: "Bing News articles by keyword"
+  summary: "Search Bing News articles by keyword"
+  platform: "bing"
+  docs: /bing-news
+  example: {"q": "OpenAI"}
+bing_product:
+  name: "Bing product by product token"
+  summary: "Get one Bing Shopping product: details, variations, ratings, review topics and buying options from several sellers"
+  platform: "bing"
+  docs: /bing-product-api
+  example: {"product_token": "eyJxIjoiY2FyIHRpcmVzIiwiZmlsdGVycyI6InNjZW5hcmlvOlwiMTdcIiBnVHlwZTpcIjNcIiBnSWQ6XCIwMzY5QjlDOTg1RUExOUYwNTY1RkM4REFGRDQzQTIwRFwiIGdJZEhhc2g6XCIxMDM3NTU5Njc4XCIgZ0dsb2JhbE9mZmVySWRzOlwiMTI5Mjc5NjIzMjQ1XCIgQXVjQ29udGV4dEd1aWQ6XCIwXCIgR3JvdXBFbnRpdHlJZDpcIjAzNjlCOUM5ODVFQTE5RjA1NjVGQzhEQUZENDNBMjBEXCIgTm9uU3BvbnNvcmVkT2ZmZXI6XCJUcnVlXCIifQ=="}
+bing_shopping:
+  name: "Bing Shopping products by keyword"
+  summary: "Search Bing Shopping by keyword for products with prices and sellers"
+  platform: "bing"
+  docs: /bing-shopping-api
+  example: {"q": "iphone 16", "filters": "Z3NmaWx0ZXI6Ik5ESXdNVGd4TVRZNE1peENZWE5wWXl3d1BUSTJOelk0TWpJNU9Ua3NWSHc3IiBzY2VuYXJpbzoiMTUi"}
+bing_videos:
+  name: "Bing Videos results by keyword"
+  summary: "Search video content across the web using the Bing search engine"
+  platform: "bing"
+  docs: /bing-videos-api
+  example: {"q": "Artificial Intelligence"}
+booking:
+  name: "Booking.com hotels by destination and dates"
+  summary: "Search Booking.com properties for a destination and stay, with prices and review scores"
+  platform: "booking"
+  docs: /booking-api
+  example: {"q": "Dubrovnik", "adults": 2}
+booking_autocomplete:
+  name: "Booking.com search suggestions by keyword"
+  summary: "Turn part of a destination name into Booking.com suggestions: cities, regions, airports, landmarks and properties"
+  platform: "booking"
+  docs: /booking-autocomplete-api
+  example: {"q": "Dubrovnik"}
+booking_property:
+  name: "Booking.com property by URL"
+  summary: "Get one Booking.com property: rooms with prices, review score, amenities, house rules, FAQs and nearby places"
+  platform: "booking"
+  docs: /booking-property-api
+  example: {"adults": 2, "url": "https://www.booking.com/hotel/gb/locke-at-canary-wharf.html"}
+booking_reviews:
+  name: "Booking.com property reviews by URL"
+  summary: "Get the guest reviews of a Booking.com property, 10 per page"
+  platform: "booking"
+  docs: /booking-reviews-api
+  example: {"url": "https://www.booking.com/hotel/hr/city-dubrovnik.html"}
+brave:
+  name: "Brave search by keyword"
+  summary: "Search the web with Brave Search and get its full results page"
+  platform: "web"
+  docs: /brave-api
+  example: {"q": "coffee"}
+brave_ai_mode:
+  name: "Brave AI answer to a question"
+  summary: "Get the answer of Ask Brave, the AI mode of Brave Search, with its sources"
+  platform: "ai-search"
+  docs: /brave-ai-mode-api
+  example: {"q": "what is the tallest building in the world"}
+capterra_reviews:
+  name: "Capterra reviews by URL"
+  summary: "Get the reviews of a software product on Capterra, 25 per page: Capterra's default review feed, or reviews sorted by most helpful, most recent, highest or lowest rating and filtered by rating, company size, reviewer role"
+  platform: "capterra"
+  docs: /capterra-reviews-api
+  example: {"url": "https://www.capterra.com/p/135003/Slack/reviews/"}
+cargurus_search:
+  name: "CarGurus car listings by ZIP code"
+  summary: "Search used and new car listings on CarGurus in the US around a ZIP code"
+  platform: "cars"
+  docs: /cargurus-search-api
+  example: {"zip": "94103", "make": "toyota", "model": "rav4", "trim": "Adventure AWD"}
+  people_data: true
+chatgpt:
+  name: "ChatGPT answer to a question"
+  summary: "Get the answer ChatGPT gives a logged-out visitor"
+  platform: "ai-search"
+  docs: /chatgpt-api
+  example: {"q": "Tell me about the Eiffel Tower"}
+costco_reviews:
+  name: "Costco reviews by product ID"
+  summary: "Get the written customer reviews of a product on a Costco website, along with the product's rating summary and pagination"
+  platform: "costco"
+  docs: /costco-reviews-api
+  example: {"product_id": "100234271", "costco_domain": "costco.com"}
+costco_search:
+  name: "Costco search by keyword"
+  summary: "Search Costco's online stores in the United States, Canada, the United Kingdom, Mexico, Australia, Japan, South Korea, Taiwan, Iceland and New Zealand for products"
+  platform: "costco"
+  docs: /costco-search-api
+  example: {"q": "samsung tv", "costco_domain": "costco.co.uk"}
+coupang_product:
+  name: "Coupang product by product ID"
+  summary: "Get one Coupang product page from South Korea's largest online store"
+  platform: "coupang"
+  docs: /coupang-product-api
+  example: {"product_id": "7701711535", "item_id": "20622412250", "vendor_item_id": "95623341565"}
+  people_data: true
+coupang_search:
+  name: "Coupang search by keyword"
+  summary: "Search Coupang, South Korea's largest online store, with five sort orders and a price range"
+  platform: "coupang"
+  docs: /coupang-search-api
+  example: {"q": "노트북"}
+craigslist_search:
+  name: "Craigslist postings by keyword and city site"
+  summary: "Search Craigslist postings on one Craigslist site, in any category: for sale, housing, jobs, services, gigs, community, events and resumes"
+  platform: "online-stores"
+  docs: /craigslist-search-api
+  example: {"q": "bike", "craigslist_domain": "sfbay.craigslist.org"}
+  people_data: true
+dailymotion_video:
+  name: "Dailymotion video details by URL"
+  summary: "Get one Dailymotion video by link or ID: title, description, length, views, likes, tags and owner"
+  platform: "entertainment"
+  docs: /dailymotion-video-api
+  example: {"video_id": "x5kesuj"}
+deezer_search:
+  name: "Deezer search by keyword"
+  summary: "Search the Deezer catalog for tracks, albums, artists, playlists, podcasts or user profiles"
+  platform: "entertainment"
+  docs: /deezer-search-api
+  example: {"q": "daft punk", "country": "FR"}
+duck_ai:
+  name: "Duck.ai answer to a question"
+  summary: "Get the Duck.ai answer to a question"
+  platform: "ai-search"
+  docs: /duck-ai-api
+  example: {"q": "What is the capital of France?", "model": "gpt-6-luna"}
+duckduckgo:
+  name: "DuckDuckGo search by keyword"
+  summary: "Search the web with DuckDuckGo"
+  platform: "duckduckgo"
+  docs: /duckduckgo-api
+  example: {"q": "nike"}
+duckduckgo_images:
+  name: "DuckDuckGo images by keyword"
+  summary: "Search images on DuckDuckGo"
+  platform: "duckduckgo"
+  docs: /duckduckgo-images-api
+  example: {"q": "cats"}
+duckduckgo_maps:
+  name: "DuckDuckGo maps by keyword"
+  summary: "Get the places DuckDuckGo Maps shows for a search, with their address, GPS coordinates, phone, website, rating, reviews, opening hours, amenities, photos and review snippets"
+  platform: "duckduckgo"
+  docs: /duckduckgo-maps-api
+  example: {"q": "coffee shops in brooklyn", "location": "Brooklyn,New York,United States"}
+duckduckgo_news:
+  name: "DuckDuckGo news by keyword"
+  summary: "Get the news articles DuckDuckGo News shows for a query, in the same order, with the title, link, source, relative and ISO publication time, snippet and favicon of each article, and its thumbnail when one is available"
+  platform: "duckduckgo"
+  docs: /duckduckgo-news-api
+  example: {"q": "openai"}
+duckduckgo_videos:
+  name: "DuckDuckGo videos by keyword"
+  summary: "Search videos on DuckDuckGo"
+  platform: "duckduckgo"
+  docs: /duckduckgo-videos-api
+  example: {"q": "cats"}
+ebay_autocomplete:
+  name: "eBay search suggestions by keyword"
+  summary: "Get the suggestions eBay's search box shows while a query is being typed, in the order eBay shows them, on any of 16 eBay sites"
+  platform: "ebay"
+  docs: /ebay-autocomplete-api
+  example: {"q": "nike"}
+ebay_product:
+  name: "eBay listing details by item ID"
+  summary: "Get one eBay listing: price, condition, seller, shipping, item specifics and images"
+  platform: "ebay"
+  docs: /ebay-product-api
+  example: {"item_id": 403958102242}
+ebay_search:
+  name: "eBay listings by keyword"
+  summary: "Search products across eBay's marketplace"
+  platform: "ebay"
+  docs: /ebay-search-api
+  example: {"q": "cell phone"}
+ebay_seller:
+  name: "eBay seller profile and feedback by username"
+  summary: "Get an eBay seller's profile: feedback score, positive feedback share and ratings by period, detailed seller ratings, membership details, the followers, items sold, categories and listings the seller's eBay page shows"
+  platform: "ebay"
+  docs: /ebay-seller-api
+  example: {"username": "musicmagpie", "ebay_domain": "ebay.co.uk"}
+  people_data: true
+ebay_shipping_calculator:
+  name: "eBay shipping cost by weight, size and origin"
+  summary: "Get seller-side postage estimates from eBay's public shipping rate calculator"
+  platform: "ebay"
+  docs: /ebay-shipping-calculator-api
+  example: {"weight": 3.5, "length": 12, "width": 9, "height": 4, "ship_from_zip": "10001", "ship_to_zip": "90210"}
+etsy_product:
+  name: "Etsy product by listing ID"
+  summary: "Get an Etsy listing: title, description, price with any sale, stock, rating, images and video, categories, variations with their prices, shipping, the shop behind it and its latest reviews"
+  platform: "etsy"
+  docs: /etsy-product-api
+  example: {"listing_id": "4303632778"}
+  people_data: true
+expedia_hotels:
+  name: "Expedia hotels by place and dates"
+  summary: "Search hotels and other stays on Expedia for a place and dates, with guests, rooms, star, rating, property type, amenity, nightly price and free cancellation filters, sorting and pages"
+  platform: "travel"
+  docs: /expedia-hotels-api
+  example: {"q": "New York", "check_in_date": "2027-09-07", "check_out_date": "2027-09-09"}
+facebook_business_page:
+  name: "Facebook Page details and contact info"
+  summary: "Get the public profile of a Facebook Business Page or personal profile, including its name, follower counts, photos, and the details listed in the page's About section such as category, address, contact details, opening hours"
+  platform: "facebook"
+  docs: /facebook-business-page-api
+  example: {"page_id": "100089525329756"}
+  people_data: true
+facebook_business_page_reviews:
+  name: "Facebook Page reviews"
+  summary: "Get public recommendations left on a Facebook Business Page, including the review text, whether the reviewer recommends the business, the reviewer's profile, attached images, reactions, and comment threads"
+  platform: "facebook"
+  docs: /facebook-business-page-reviews-api
+  example: {"page_id": "100089525329756"}
+facebook_comments:
+  name: "Facebook post comments by URL"
+  summary: "List the comments on a public Facebook post, video, reel or photo, or the replies to one comment"
+  platform: "facebook"
+  docs: /facebook-comments-api
+  example: {"url": "https://www.facebook.com/photo/?fbid=1629624498532920"}
+facebook_event:
+  name: "Facebook event details"
+  summary: "Get one public Facebook event: title, dates, venue, hosts, ticket link and response count"
+  platform: "facebook"
+  docs: /facebook-event-api
+  example: {"event_id": "1108530151813131"}
+  people_data: true
+facebook_events:
+  name: "Facebook events at a place"
+  summary: "List the public events at one Facebook place"
+  platform: "facebook"
+  docs: /facebook-events-api
+  example: {"location_id": "106224666074625"}
+  people_data: true
+facebook_events_search:
+  name: "Facebook events by keyword"
+  summary: "Get the public events Facebook's event search finds for a keyword in a city, or among online events, in Facebook's own order"
+  platform: "facebook"
+  docs: /facebook-events-search-api
+  example: {"q": "music", "location_id": "106224666074625"}
+  people_data: true
+facebook_group:
+  name: "Facebook group details by URL"
+  summary: "Get the public information of a Facebook group: its name, description, member count, recent activity, creation date, tags, locations, cover photo and rules"
+  platform: "facebook"
+  docs: /facebook-group-api
+  example: {"url": "https://www.facebook.com/groups/132851767828/"}
+  people_data: true
+facebook_group_posts:
+  name: "Facebook group posts"
+  summary: "List the posts of a public Facebook group"
+  platform: "facebook"
+  docs: /facebook-group-posts-api
+  example: {"url": "https://www.facebook.com/groups/168034684020600/"}
+facebook_location_search:
+  name: "Facebook place IDs by name or postal code"
+  summary: "Find public Facebook place IDs and coordinates by name or postal code"
+  platform: "facebook"
+  docs: /facebook-location-search-api
+  example: {"q": "Austin, Texas"}
+facebook_marketplace:
+  name: "Facebook Marketplace listings by location"
+  summary: "Search Facebook Marketplace listings around a place"
+  platform: "facebook"
+  docs: /facebook-marketplace-api
+  example: {"q": "12x24 gable storage shed", "location_id": "houston"}
+  people_data: true
+facebook_marketplace_item:
+  name: "Facebook Marketplace listing details"
+  summary: "Get one Facebook Marketplace listing: an item for sale, a vehicle, a home or room, or a listing by a partner of Facebook such as eBay"
+  platform: "facebook"
+  docs: /facebook-marketplace-item-api
+  example: {"item_id": "40952160867715613"}
+  people_data: true
+facebook_post:
+  name: "Facebook post by URL"
+  summary: "Get one public Facebook post from its link"
+  platform: "facebook"
+  docs: /facebook-post-api
+  example: {"url": "https://www.facebook.com/photo/?fbid=1629624498532920"}
+facebook_profile_events:
+  name: "Facebook profile events"
+  summary: "Get the public events on a Facebook profile's or Page's events tab, with the title, date, venue, host and picture of each event. time_period picks upcoming or past events"
+  platform: "facebook"
+  docs: /facebook-profile-events-api
+  example: {"url": "https://www.facebook.com/RedRocksCO", "time_period": "upcoming"}
+  people_data: true
+facebook_profile_posts:
+  name: "Facebook profile posts"
+  summary: "Get the posts on the timeline of a public Facebook profile or Page, newest first, with the text, time, author, reactions by type, comment and share counts, photos, video with its views and plays, link preview, event or shared post"
+  platform: "facebook"
+  docs: /facebook-profile-posts-api
+  example: {"url": "https://www.facebook.com/NASA"}
+facebook_profile_reels:
+  name: "Facebook profile reels"
+  summary: "Get the reels on the reels tab of a public Facebook profile or Page, up to ten at a time, with the text, time, author, reaction, comment, share and play counts, music and the video file links"
+  platform: "facebook"
+  docs: /facebook-profile-reels-api
+  example: {"url": "https://www.facebook.com/natgeo"}
+facebook_transcripts:
+  name: "Facebook video transcript by video ID"
+  summary: "Get a Facebook video's transcript, with timed captions when Facebook has them"
+  platform: "facebook"
+  docs: /facebook-transcripts-api
+  example: {"video_id": "1646958220139239"}
+facebook_video_search:
+  name: "Facebook videos by keyword"
+  summary: "Find public Facebook videos and reels with a keyword query, as Facebook lists them to visitors who are not logged in"
+  platform: "facebook"
+  docs: /facebook-video-search-api
+  example: {"q": "cooking"}
+finviz_screener:
+  name: "Finviz US stock screener by filters"
+  summary: "Run a Finviz stock screen over the US stocks Finviz lists, with Finviz's own filter codes, a signal or a list of tickers, and get 20 stocks a page with the exact number that match"
+  platform: "stocks"
+  docs: /finviz-screener-api
+  example: {"filters": "idx_sp500"}
+flipkart_product:
+  name: "Flipkart product by product ID"
+  summary: "Get a product's page on flipkart.com, India's online marketplace, by its Flipkart product ID"
+  platform: "flipkart"
+  docs: /flipkart-product-api
+  example: {"product_id": "MOBHQV9YZGYG64U7"}
+flipkart_search:
+  name: "Flipkart search by keyword"
+  summary: "Get the products Flipkart shows for a search on flipkart.com, India's online marketplace"
+  platform: "flipkart"
+  docs: /flipkart-search-api
+  example: {"q": "iphone 15"}
+geizhals_search:
+  name: "Geizhals price comparison by keyword"
+  summary: "Search Geizhals, the German and Austrian price comparison site, on geizhals.de and geizhals.at"
+  platform: "online-stores"
+  docs: /geizhals-search-api
+  example: {"q": "rtx 4070"}
+gemini:
+  name: "Gemini answer to a question"
+  summary: "Get Google Gemini's answer to a question"
+  platform: "ai-search"
+  docs: /gemini-api
+  example: {"q": "best web scraping companies"}
+genius_search:
+  name: "Genius search by keyword"
+  summary: "Search Genius for songs, lyrics, artists, albums, videos, articles or users"
+  platform: "entertainment"
+  docs: /genius-search-api
+  example: {"q": "despacito"}
+github_profile:
+  name: "GitHub profile by username"
+  summary: "Get one GitHub profile: bio, company, location, repository and star counts, pinned repositories, organizations, README and contribution calendar"
+  platform: "github"
+  docs: /github-profile-api
+  example: {"username": "yyx990803"}
+  people_data: true
+github_repository:
+  name: "GitHub repository details, stars and README"
+  summary: "Get one public GitHub repository: description, topics, language, license, stars, forks, open issues, latest release, contributors and README"
+  platform: "github"
+  docs: /github-repository-api
+  example: {"repository": "rails/rails"}
+github_search:
+  name: "GitHub repositories, code and users by keyword"
+  summary: "Search GitHub for repositories, code, issues, users and topics"
+  platform: "github"
+  docs: /github-search-api
+  example: {"type": "repositories", "q": "react", "sort": "stars"}
+github_trending:
+  name: "GitHub trending repositories and developers"
+  summary: "List the repositories or developers GitHub ranks as trending for a day, a week or a month"
+  platform: "github"
+  capability: github.trending.repositories
+  docs: /github-trending-api
+  example: {}
+glassdoor_jobs:
+  name: "Glassdoor job listings by keyword"
+  summary: "Search job listings on Glassdoor by keyword, location or company, filtered by posting date, job type, seniority, remote work, Easy Apply, company rating, salary and company size, and sorted by relevance or date"
+  platform: "glassdoor"
+  docs: /glassdoor-jobs-api
+  example: {"q": "registered nurse", "location": "Austin, TX"}
+  people_data: true
+glassdoor_reviews:
+  name: "Glassdoor reviews by company ID"
+  summary: "Get the employee reviews of a company on Glassdoor, up to 100 per page, sorted by relevance, date, rating or helpfulness, and filtered by rating, employment type, current employees, job title, location, keyword and language"
+  platform: "glassdoor"
+  docs: /glassdoor-reviews-api
+  example: {"company_id": "9079"}
+goodreads_book:
+  name: "Goodreads book"
+  summary: "Get a Goodreads edition by book ID, book URL or ISBN"
+  platform: "entertainment"
+  docs: /goodreads-book-api
+  example: {"book_id": "44767458"}
+goodreads_search:
+  name: "Goodreads search by keyword"
+  summary: "Search Goodreads for books by title, author or ISBN"
+  platform: "entertainment"
+  docs: /goodreads-search-api
+  example: {"q": "the hobbit"}
+google_about_this_domain:
+  name: "Google \"About this site\" page by domain"
+  summary: "Get information about a domain, including AI-generated overview, indexing history, and reference links"
+  platform: "google"
+  docs: /google-about-this-domain-api
+  example: {"domain": "airbnb.com"}
+google_about_this_store:
+  name: "Google store rating and reviews by domain"
+  summary: "Get metadata about an online store, including ratings, reviews, badges, review category sentiment, merchant videos, social profiles, and individual customer reviews"
+  platform: "google"
+  docs: /google-about-this-store-api
+  example: {"domain": "walmart.com", "gl": "us"}
+google_ads_advertiser_info:
+  name: "Google Ads advertiser name and location by token"
+  summary: "Get advertiser information from Google Ads using an advertiser info token"
+  platform: "google"
+  docs: /google-ads-advertiser-info-api
+  example: {"advertiser_info_token": "QVdKNDdCMHU4S0d4a0Z2bjBpdXF6Y0hva181VHRrbzJHM0h6MTV2elU4ZlIwYTBPY0p0al8waGZEaTV6TEMxZFNCWDZ1VVVTX2FEM0ROTEhyZGUteDB2SEVxQUhGWDFQeHlCNG02Q0l3MkpXUUI2RVAtbU9wTmMzd0ZsX0dVUl9VeUNmTEVIdHhuR3dWdERDVXdwaTN6QVh6T1pidzhLOV9qZDlNSVVNeG11Nnphcm1zN1I4S1hsZVM2NXBOaFVvMzhMQ3lBaTRrVThkSTdhY1ctQ1N6QlU3NmRfQ2JUX0o2Qk9oMU5VNnBoRDA1dFNnRENtRnZHZHhSTzNEOTVJdFg0RnNtX0pHZGpSaksyN3NDQzZBc0NJMXFmYk5seUR0Unc4NVhHMkk1UUpUOU9XSXd6NUpVN2lIazB2a1ZmVFVPU1ByUTU0REpBZDRTOUtr"}
+google_ads_transparency_center_ad_details:
+  name: "Google Ads Transparency Center ad details by creative ID"
+  summary: "Get the details of a specific Google ad from the Google Ads Transparency Center"
+  platform: "google"
+  docs: /google-ads-transparency-center-ad-details-api
+  example: {"advertiser_id": "AR13919024854897524737", "creative_id": "CR17965877928931622913"}
+google_ads_transparency_center_advertiser_search:
+  name: "Google Ads Transparency Center advertiser search by keyword"
+  summary: "Search advertisers and domains in the Google Ads Transparency Center"
+  platform: "google"
+  docs: /google-ads-transparency-center-advertiser-search-api
+  example: {"q": "tesla"}
+google_autocomplete:
+  name: "Google search suggestions by keyword"
+  summary: "Get Google autocomplete suggestions for a query"
+  platform: "google"
+  docs: /google-autocomplete
+  example: {"q": "ama", "client": "gws-wiz"}
+google_books:
+  name: "Google Books search results by keyword"
+  summary: "Search books, magazines and newspapers on Google Books by title, author, subject or ISBN"
+  platform: "google"
+  docs: /google-books-api
+  example: {"q": "Python"}
+google_dataset_info:
+  name: "Google Dataset Search dataset details by ID"
+  summary: "Get one dataset from Google Dataset Search: description, providers, authors, download formats, licenses and citation count"
+  platform: "google"
+  docs: /google-dataset-info-api
+  example: {"dataset_id": "L2cvMTF3anByZHMzag=="}
+google_dataset_search:
+  name: "Google Dataset Search results by keyword"
+  summary: "Get the datasets Google Dataset Search finds for a query, with each dataset's title, alternate names, link, description, providers, funders, authors, download formats, licenses, last update, covered time period and areas"
+  platform: "google"
+  docs: /google-dataset-search-api
+  example: {"q": "covid cases"}
+google_events:
+  name: "Google Events results by keyword"
+  summary: "Search local events and retrieve detailed information including dates, start times, venues and addresses from Google Events search results"
+  platform: "google"
+  docs: /google-events-api
+  example: {"q": "Tech Events in San Francisco"}
+  people_data: true
+google_events_details:
+  name: "Google event details"
+  summary: "Get the full details of one event from Google Events, including its start and end time with time zone, description, the sites listing the event with prices where Google shows them, and the venue's rating, reviews"
+  platform: "google"
+  docs: /google-events-details-api
+  example: {"event_token": "EqIICuIHQUppVDR0S29pMG1jcjlsQUc2dUg4OFZyQ1o0ekZpYlNCV0s5WGhaOGw1ZFpCQkh0eS1PUjVYS2MyWXJQRVFaNnNDVnRpMkt1Q0F0aUkwUHRtWGt3OUFpSENvbTJGVU90LXRsR0lVWHgzT1JhVzdCd0FKa3ZmeFdOTjNmR1ZSR3B6ZHpVeDFPWnkxZWtHS3Q0WjNuZWktcnk4SUJmNkVtMXY4TEhWRUZJQWtsNk9EcXRHNlgtemR2SktCVmlsX1pWMGNSd1YtTlNYNnh0X1ZBajBRMVFROTFUUDZtRkdJenJ5RXJSd0hPZDk1ekhkMUJDdmdKT3ZyN1p6bnZocGo5UEpCaUZLd0NabDhvTFdqeDhOVHZRMmpHM2ZyUGpqdjJOQVlQbDllWl93cmlXalhiZjRMLTdQNEgxaHhwazNMTEhpb1NYcXVPRWZ5eF92OGJPbjZ5YzJjeTROeEFJT2kwemRGSkJIQXZ6cW1WMGNNV2ltZW5qbWpoVnR3Y1FrSWFxZDVUb28ySl9uUV9UNGNpdUo4NUVlYmRvTWk1VlcwUGpiWVloVGZtcXhRcTY3TWRYQkhsVVNXTHRSQ1JSVS1tYXYzSEhEM1lJYlpFMXFPT0FNb0ZPcnBaQWdBaEFGT1pJajJQLXRSTUJ1cGNLQzBqX3JqWGQwQjUzLWVxS1pVSVY4S0s3M2FaWmNrWmN3SmNyYk41VUdzdnFzN21xdzdaVXJjb3BIQnVHb1JjT0Q4RE9WRkl1NWhHUzM1dHNsdElnVlhWaHRuOEluYWhwcFoxZlNOWGN3dDJUT2JfeHZVWlVzcjRpTnAzV0drOUk0NW1PcWNsMDB3V3V5b2R3MnhIanhTX2lIWWYtNlBZcUJrVU9jWk9HdnNSclM3NmZDWEp6dHZhZlhvVUJ1aGhqT1ZyaXN5TkVlTEdPZHRaeUdhelFTbzJJLXlaZ3l4dDd6Q0tFNFhDSVBXckFlRzJHNFNEeUNZb0E3cG1FcHB2c1JfcVpoYm81NkZiSWpNYjFzNXZiWTh4ZkVtU0JNSFB1OHU2U2VsQ1FIQ3dzaDVydm1wSllUMWd3T21nMUlFSHBRQWttVUJtTE9PeXh6VDN4NUlSeTBvcGF2ZFlLeVp5a011MlJjaE5GYTJVZGlvem8tQVBXM0lpMk01MEFWQzZXeHZ2b3psTk4ycV9VNEJLR2Y1ek5CMnJqRzhzU2I1dnNGaUtUUzBDQlpNcHhWQ2JHcVlodkt4VzlWczBhYjRCbFd0RGFDRTJtTDZxaVhFREI1bS1iTng2Z1RxTTM3cFAzaFRqbEE5R3Q0M25rSG5KNDd3cm9DQRIXd25mT2FwUFFFNG1kMFBFUHRxWGswUTQaIkFEc3I5ZlF6U19kOWpHNTVuME1aSzVOWTNMenV0X2lDclE"}
+  people_data: true
+google_finance:
+  name: "Google Finance quote, chart and news by ticker"
+  summary: "Get a Google Finance quote with its price chart, key figures, financials and news"
+  platform: "google"
+  docs: /google-finance
+  example: {"q": "TSLA:NASDAQ"}
+google_finance_markets:
+  name: "Google Finance markets overview, gainers and losers"
+  summary: "Get the Google Finance markets overview: indexes, currencies, crypto and futures, plus the day's top gainers, losers and most active stocks"
+  platform: "google"
+  docs: /google-finance-markets-api
+  example: {"gl": "us"}
+google_flights:
+  name: "Google Flights fares by route and date"
+  summary: "Search Google Flights for one-way, round-trip and multi-city flights with prices"
+  platform: "google"
+  docs: /google-flights-api
+  example: {"flight_type": "round_trip", "departure_id": "JFK", "arrival_id": "MAD", "outbound_date": "2027-09-07", "return_date": "2027-09-14"}
+google_flights_calendar:
+  name: "Google Flights price calendar by route"
+  summary: "Get Google Flights prices across a range of dates to find the cheapest day to fly"
+  platform: "google"
+  docs: /google-flights-calendar-api
+  example: {"flight_type": "round_trip", "departure_id": "JFK", "arrival_id": "MAD", "outbound_date": "2027-09-07", "return_date": "2027-09-14"}
+google_flights_deals:
+  name: "Google Flights deals by airport"
+  summary: "List cheap one-way and round-trip flight deals from an airport, ranked by how far each is below its usual price"
+  platform: "google"
+  docs: /google-flights-deals-api
+  example: {"departure_id": "/m/02_286"}
+google_flights_location_search:
+  name: "Google Flights airport and city lookup by keyword"
+  summary: "Search airports, cities, regions, and train stations for Google Flights"
+  platform: "google"
+  docs: /google-flights-location-search-api
+  example: {"q": "New"}
+google_forums:
+  name: "Google forum and discussion results by keyword"
+  summary: "Search Google for forum and discussion pages"
+  platform: "google"
+  docs: /google-forums-api
+  example: {"q": "ChatGPT"}
+google_hotels:
+  name: "Google Hotels prices by place and dates"
+  summary: "Search Google Hotels for hotels and vacation rentals by place and dates, with prices and ratings"
+  platform: "google"
+  docs: /google-hotels-api
+  example: {"q": "Hotels in Manhattan New York", "check_in_date": "2027-09-07", "check_out_date": "2027-09-09"}
+google_hotels_autocomplete:
+  name: "Google Hotels search suggestions by keyword"
+  summary: "Get Google Hotels suggestions for part of a place or hotel name"
+  platform: "google"
+  docs: /google-hotels-autocomplete-api
+  example: {"q": "Hilton Hawaiian Village Waikiki Beach Resort"}
+google_hotels_photos:
+  name: "Google Hotels photos by property token"
+  summary: "Get the photo gallery of a hotel or vacation rental on Google Hotels, with its photo categories, filters by category, source and media type, and pagination through the gallery"
+  platform: "google"
+  docs: /google-hotels-photos-api
+  example: {"property_token": "ChYImeqn5sP5xYFQGgovbS8wOXJ0bXZ2EAE"}
+google_hotels_price_calendar:
+  name: "Google Hotels price calendar by property token"
+  summary: "Get the nightly price of a hotel or vacation rental for every check-in date in a range, for stays of a chosen length"
+  platform: "google"
+  docs: /google-hotels-price-calendar-api
+  example: {"property_token": "ChkIsL6Z-KPh0eJyGg0vZy8xMWJ0djZjbTIxEAE"}
+google_hotels_property:
+  name: "Google Hotels property by property token"
+  summary: "Get the details of a specific hotel or vacation rental property, including pricing, availability, amenities, reviews, and booking options"
+  platform: "google"
+  docs: /google-hotels-property-api
+  example: {"property_token": "ChcI7uLR18qD4MG_ARoKL20vMGMwMmh5bBAB", "check_in_date": "2027-09-07", "check_out_date": "2027-09-09"}
+google_hotels_reviews:
+  name: "Google Hotels reviews by property token"
+  summary: "Get the guest reviews of a hotel or vacation rental on Google Hotels, with their ratings, text, trip details, photos and the owner's reply"
+  platform: "google"
+  docs: /google-hotels-reviews-api
+  example: {"property_token": "ChYImeqn5sP5xYFQGgovbS8wOXJ0bXZ2EAE"}
+google_images:
+  name: "Google Images search results by keyword"
+  summary: "Search images on Google"
+  platform: "google"
+  docs: /google-images
+  example: {"q": "apple"}
+google_images_related_content:
+  name: "Google Images related images by image ID"
+  summary: "Get the images and searches related to a Google Images result"
+  platform: "google"
+  docs: /google-images-related-content-api
+  example: {"related_content_id": "WyJId1JnMDlZSnpYUmxxTSIsImtWdkhzbElSNUV2aHNNIl0", "q": "golden retriever"}
+google_jobs:
+  name: "Google Jobs postings by keyword"
+  summary: "Search job listings and retrieve detailed information from Google Jobs"
+  platform: "google"
+  docs: /google-jobs
+  example: {"q": "AI Engineer in New York"}
+  people_data: true
+google_jobs_listing:
+  name: "Google Jobs employer ratings and website by job ID"
+  summary: "Get the ratings Google Jobs shows for a job's employer on sites such as Indeed and Glassdoor, and the employer's website"
+  platform: "google"
+  docs: /google-jobs-listing-api
+  example: {"job_id": "EskBCowBQUREYldlYmQ2QU9teWd5dXlkWjBWdDdjaGQ2bDRzRjduMXVkdFlBR3Z1STBEMGxhNGhNTlcxeEZVNDh0aTl6ZGlLV2FnbFNTMXFibXkxS3Z2UkNGZ1N1TUJreHdkRUVUN2RZeTd4eVRJVThqcVJvbUd2VkY3TFBTaW1TUGF3OXFaSzVJY1VYbmMzMTgSFExWRGlhcFhiT2I2MmhiSVAxTVE3GiJBSE4wRTdFV2RiYURnT0tJam55RGIyR1BDbDBGTlNpMW5n"}
+  people_data: true
+google_lens:
+  name: "Google Lens visual matches by image URL"
+  summary: "Search Google Lens with an image URL and get visually similar images and exact matches"
+  platform: "google"
+  docs: /google-lens
+  example: {"search_type": "all", "url": "https://upload.wikimedia.org/wikipedia/en/7/7a/Harry_Potter_and_the_Philosopher%27s_Stone_banner.jpg"}
+  people_data: true
+google_local_services:
+  name: "Google Local Services providers by keyword"
+  summary: "Get the service providers Google lists in its Local Services ads for a service and a place, such as plumbers in Austin or electricians in London"
+  platform: "google"
+  docs: /google-local-services-api
+  example: {"q": "plumber", "location": "Austin,Texas,United States"}
+  people_data: true
+google_maps_autocomplete:
+  name: "Google Maps search suggestions by keyword"
+  summary: "Get the suggestions the Google Maps search box shows for partial text, biased to the map area set with ll"
+  platform: "google"
+  docs: /google-maps-autocomplete-api
+  example: {"q": "pizz", "ll": "@40.7484,-73.9857,14z"}
+google_maps_directions:
+  name: "Google Maps directions between two places"
+  summary: "Get directions between locations as text within a set time frame"
+  platform: "google"
+  docs: /google-maps-directions-api
+  example: {"from": "New York", "to": "Chicago"}
+google_maps_directions_search_along_route:
+  name: "Google Maps places along a driving route"
+  summary: "Get the places Google Maps surfaces along a driving route, for example gas stations, restaurants, coffee shops, or hotels between an origin and a destination"
+  platform: "google"
+  docs: /google-maps-directions-search-along-route-api
+  example: {"q": "Gas", "search_along_route_token": "W3sibiI6IkxvcyBBbmdlbGVzLCBDYWxpZm9ybmlhIiwidCI6IjFGMU1GTUthaGJuMENFWWxiOTh2NGhQYUo5eGR4OEtBIiwieSI6MzQuMDU0OTA3NiwieCI6LTExOC4yNDI2NDMsImMiOiJ1cyJ9LHsibiI6IkxhcyBWZWdhcywgTmV2YWRhIiwidCI6InJsZVBGZDhxWDd1amViUFY1dFhNT3RGOTlhU0N0NzZBIiwieSI6MzYuMTcxNTYzLCJ4IjotMTE1LjEzOTEwMDksImMiOiJ1cyJ9XQ"}
+google_maps_photo_meta:
+  name: "Google Maps photo details by photo ID"
+  summary: "Get the details of a single photo or video on Google Maps: the full-size image, its caption, size, location and dates, the contributor who posted it, and the place it belongs to"
+  platform: "google"
+  docs: /google-maps-photo-meta-api
+  example: {"photo_id": "CIABIhDv9lomLVdP7q6H8DPKQuvY"}
+google_maps_photos:
+  name: "Google Maps photos of a place"
+  summary: "List the photos of a place on Google Maps"
+  platform: "google"
+  docs: /google-maps-photos
+  example: {"data_id": "0x89c259ab3c1ef289:0x3b67a41175949f55"}
+google_maps_place:
+  name: "Google Maps place details by place ID"
+  summary: "Get the details of specific places on Google Maps"
+  platform: "google"
+  docs: /google-maps-place
+  example: {"place_id": "ChIJhRwB-yFawokR5Phil-QQ3zM"}
+  people_data: true
+google_maps_posts:
+  name: "Google Maps business posts"
+  summary: "Get the posts a business publishes on its Google Business Profile, newest first and 10 per page: updates, events, offers and alerts, with their text, photos, playable videos, call to action, offer terms, dates and share link"
+  platform: "google"
+  docs: /google-maps-posts-api
+  example: {"data_id": "0x89c2599a3ca3d9d3:0x4612ca7ce163b2dd"}
+google_news_portal:
+  name: "Google News front page, topics and full coverage"
+  summary: "Get Google News front page stories, topics, publications, search results and full coverage of a story"
+  platform: "google"
+  docs: /google-news-portal-api
+  example: {}
+google_patents:
+  name: "Google Patents search results by keyword"
+  summary: "Search patents and patent applications on Google Patents"
+  platform: "google"
+  docs: /google-patents
+  example: {"q": "ChatGPT"}
+google_patents_details:
+  name: "Google Patents details by patent ID"
+  summary: "Get the details of a specific patent or scholarly article from Google Patents"
+  platform: "google"
+  docs: /google-patents-details
+  example: {"patent_id": "patent/CN116401354A/en"}
+google_place:
+  name: "Google place by Google entity ID"
+  summary: "Get the details of a specific place or business using Google's Knowledge Graph MID (kgmid)"
+  platform: "google"
+  docs: /google-place-api
+  example: {"kgmid": "/g/11b_3cn7rv"}
+  people_data: true
+google_place_products:
+  name: "Google Business Profile products of a business"
+  summary: "Get the product catalog a business shows on its Google Business Profile: the place's name, address and phone number, and every product with its title, description, category, price or price range, image and links"
+  platform: "google"
+  docs: /google-place-products-api
+  example: {"ludocid": "17144036082677418217"}
+  people_data: true
+google_play_product:
+  name: "Google Play app details by app ID"
+  summary: "Get the details of Google Play Store products including apps, games, books, audiobooks, movies, and TV shows"
+  platform: "google-play"
+  docs: /google-play-product
+  example: {"store": "apps", "product_id": "com.instagram.android"}
+  people_data: true
+google_play_store:
+  name: "Google Play apps by keyword or category"
+  summary: "Get data from Google Play Store including apps, games, books, and movies"
+  platform: "google-play"
+  docs: /google-play-store
+  example: {"store": "games"}
+google_product:
+  name: "Google Shopping product details by product token"
+  summary: "Get detailed product information from Google Shopping, including offers, prices, reviews, specifications, and related products"
+  platform: "google"
+  docs: /google-product
+  example: {"product_token": "eyJxIjoiUFM1IiwiZ2wiOiJ1cyIsImhsIjoiZW4iLCJlaSI6Ilg0Z0xhcW1VRDR1VHdia1BnSUszT0EiLCJwcm9kdWN0aWQiOiI1NTk5ODg0NjAzMzgxMDcwMTkwIiwiY2F0YWxvZ2lkIjoiMTUzNDkyMDYxNjU5MTkxMDc3NjMiLCJncGNpZCI6IjEwMjUyOTU5Nzg2MDY1MTQxMDk0IiwiaGVhZGxpbmVPZmZlckRvY2lkIjoiMTY2MDk4OTQwMTAwNTc3MTUyMzIiLCJpbWFnZURvY2lkIjoiMTY3Nzc3ODc4MTE5MDc2MzIxNzUiLCJvYXB2ZmMiOiJFb3NEQ3N3Q1FVMXVNeTE1VXpCUE9VZE1WbGxvYkdKeGQyUlBSMGRCTW5WZmJFOWhTMDFJUTJSVU0xcExPVW8wUW1oVWFrcHhMVmxaTTA5S1YwTjNlRFJoUVhWQ2R6ZzRiVlZDTkUxaE9FZHpjVlJDYVVkSFpYWlVTM3BvZEhoYU4zWnJORlV3TjJZeE56aHhRblJFZDNaaGF6ZHZSa3RsZVRCQlh6VnZNemxmWlhGT1ZVbENXVWt3YVZsYU4yeDFOV1ZpT0daNVgwZEVNV3ROYjFNek9VNW1SM1JGVkVwbVVVSndUblJHVkZsNVVtTktVR281V20xTmRERmZOalpRTTFaallVVmhURmwxYkVWbk1tSmZRMWRYWkRsc1F6bFhUM0pWY1VSUVF6UkJYMWRzYzFGT2FFVjZiRU4wYzBWV1owZ3dVVEJ6VUZKSU0zZDRXbFZUY3pneVltZDJSR04yU2pkM1NUbEJNRTF0TmxoR00zVnRhRGxWU20xaFIxTndla2hzVEVoSlFuTnRWa3RMVHpKeVQxTjNPSGxmVUhWRlNVbDJXbWRNZFZWRFgybHFVbkphUnpCbWIycFlMWE0zZUY4U0ZsZzBaMHhoY1cxVlJEUjFWSGRpYTFCblNVc3pUMEVhSWtGS1MweEdiVXA0Tldoek1HTlZiV2g0TjBOclJuUlRhWEpNTTJWRFNHZG9OM2MiLCJ4c3JmIjoiQUtQT3IxUnJ4VVVLbGpZMGo2LVNSRnEwZUZ6UUpvZm9QZzoxNzc5MTQwNzAzNjYzIiwiY29va2llIjoicVlvcmpuanR3Ym1ld3V6M0x4QWNMQk8rakVpYTFXcjBCMXVpa2hWelA4Y0dXMUgxbjRxeW9YMUY5ZVJMNUtYSzhVNUVLYzRreC9kNE83SWtTa05jSll0UE53RHFYQWwvempjdVpJdHlKak5sT2h3SDFNQ2hKTDZLNGRtMnhRMDBJL1RGd21tVGpOMlZiVXMzZ2N1NnFqeEFSdFgwZmdhVjRLZHpPS1NDVGkyZXlTVTN5NXowQW45OU9rWHRoT0FwM1dOMUhmUUxFMDNQNG9PRUdFSGh4ellHWlgvV2RVTE5LenZnRG56TGs5K0JCdUQrN09QVC85UERxSmpVdkRCQWYvZitWRzdxRkZ3UTg5cndYZ0lEN2MvL2tmM2dnaVRRM0RMOEd4VHRCRHN5L3YwdFdDMDc3OG1nZmMzTVhQWitHSFUxQlVVYVViYXFUMVB2dDJRNG5UMTRUTlNJK3c9PS0tRm40RXYzMk9SS1FhcHFYSi0tSUFpdGlyM2QweW5DbGJVcSsrVHlDdz09In0="}
+google_product_offers:
+  name: "Google Shopping sellers and prices by product token"
+  summary: "List the sellers offering a Google Shopping product, with prices"
+  platform: "google"
+  docs: /google-product-offers
+  example: {"product_token": "eyJxIjoiUFM1IiwiZ2wiOiJ1cyIsImhsIjoiZW4iLCJlaSI6Ilg0Z0xhcW1VRDR1VHdia1BnSUszT0EiLCJwcm9kdWN0aWQiOiI1NTk5ODg0NjAzMzgxMDcwMTkwIiwiY2F0YWxvZ2lkIjoiMTUzNDkyMDYxNjU5MTkxMDc3NjMiLCJncGNpZCI6IjEwMjUyOTU5Nzg2MDY1MTQxMDk0IiwiaGVhZGxpbmVPZmZlckRvY2lkIjoiMTY2MDk4OTQwMTAwNTc3MTUyMzIiLCJpbWFnZURvY2lkIjoiMTY3Nzc3ODc4MTE5MDc2MzIxNzUiLCJvYXB2ZmMiOiJFb3NEQ3N3Q1FVMXVNeTE1VXpCUE9VZE1WbGxvYkdKeGQyUlBSMGRCTW5WZmJFOWhTMDFJUTJSVU0xcExPVW8wUW1oVWFrcHhMVmxaTTA5S1YwTjNlRFJoUVhWQ2R6ZzRiVlZDTkUxaE9FZHpjVlJDYVVkSFpYWlVTM3BvZEhoYU4zWnJORlV3TjJZeE56aHhRblJFZDNaaGF6ZHZSa3RsZVRCQlh6VnZNemxmWlhGT1ZVbENXVWt3YVZsYU4yeDFOV1ZpT0daNVgwZEVNV3ROYjFNek9VNW1SM1JGVkVwbVVVSndUblJHVkZsNVVtTktVR281V20xTmRERmZOalpRTTFaallVVmhURmwxYkVWbk1tSmZRMWRYWkRsc1F6bFhUM0pWY1VSUVF6UkJYMWRzYzFGT2FFVjZiRU4wYzBWV1owZ3dVVEJ6VUZKSU0zZDRXbFZUY3pneVltZDJSR04yU2pkM1NUbEJNRTF0TmxoR00zVnRhRGxWU20xaFIxTndla2hzVEVoSlFuTnRWa3RMVHpKeVQxTjNPSGxmVUhWRlNVbDJXbWRNZFZWRFgybHFVbkphUnpCbWIycFlMWE0zZUY4U0ZsZzBaMHhoY1cxVlJEUjFWSGRpYTFCblNVc3pUMEVhSWtGS1MweEdiVXA0Tldoek1HTlZiV2g0TjBOclJuUlRhWEpNTTJWRFNHZG9OM2MiLCJ4c3JmIjoiQUtQT3IxUnJ4VVVLbGpZMGo2LVNSRnEwZUZ6UUpvZm9QZzoxNzc5MTQwNzAzNjYzIiwiY29va2llIjoicVlvcmpuanR3Ym1ld3V6M0x4QWNMQk8rakVpYTFXcjBCMXVpa2hWelA4Y0dXMUgxbjRxeW9YMUY5ZVJMNUtYSzhVNUVLYzRreC9kNE83SWtTa05jSll0UE53RHFYQWwvempjdVpJdHlKak5sT2h3SDFNQ2hKTDZLNGRtMnhRMDBJL1RGd21tVGpOMlZiVXMzZ2N1NnFqeEFSdFgwZmdhVjRLZHpPS1NDVGkyZXlTVTN5NXowQW45OU9rWHRoT0FwM1dOMUhmUUxFMDNQNG9PRUdFSGh4ellHWlgvV2RVTE5LenZnRG56TGs5K0JCdUQrN09QVC85UERxSmpVdkRCQWYvZitWRzdxRkZ3UTg5cndYZ0lEN2MvL2tmM2dnaVRRM0RMOEd4VHRCRHN5L3YwdFdDMDc3OG1nZmMzTVhQWitHSFUxQlVVYVViYXFUMVB2dDJRNG5UMTRUTlNJK3c9PS0tRm40RXYzMk9SS1FhcHFYSi0tSUFpdGlyM2QweW5DbGJVcSsrVHlDdz09In0="}
+google_product_page:
+  name: "Google Shopping product page by product ID"
+  summary: "Get product details from a Google Shopping product page, including offers, typical prices, reviews, specifications, discussions and related products"
+  platform: "google"
+  docs: /google-product-page
+  example: {"product_id": "461677229171638444"}
+google_product_reviews:
+  name: "Google Shopping product reviews by product token"
+  summary: "Get detailed product reviews from Google Shopping, including ratings, review text, sources, and filtering capabilities"
+  platform: "google"
+  docs: /google-product-reviews
+  example: {"product_token": "eyJxIjoiaXBob25lIiwicHJvZHVjdGlkIjoiMTEyODI1OTQzODE2NTY5MzkyMjciLCJjYXRhbG9naWQiOiIiLCJncGNpZCI6IiIsImhlYWRsaW5lT2ZmZXJEb2NpZCI6IjExMjgyNTk0MzgxNjU2OTM5MjI3IiwicmRzIjoiUENfODk3MTY1MDgwNDc4NTg1NzI2OHxQUk9EX1BDXzg5NzE2NTA4MDQ3ODU4NTcyNjgiLCJpbWFnZURvY2lkIjoiNzY2ODIzNTA5ODQ2NTAyNTMzNiIsInB2byI6IjMiLCJlaSI6ImVnelVhTGFFT2VMaGtQSVBoY3lBQ0EiLCJtaWQiOiIiLCJwdnQiOiJoZyIsImdsIjoidXMiLCJobCI6ImVuIiwidXVsZSI6IncrQ0FJUUlDSVlRMkZzYVdadmNtNXBZU3hWYm1sMFpXUWdVM1JoZEdWeiJ9"}
+google_rank_tracking:
+  name: "Google rankings for a keyword, top 100"
+  summary: "Get up to 100 Google organic results for a keyword, to track where a site ranks"
+  platform: "google"
+  docs: /google-rank-tracking-api
+  example: {"q": "rank tracker"}
+google_related_questions:
+  name: "Google People Also Ask questions and answers"
+  summary: "Expand People Also Ask questions from a Google search into their answers and further questions"
+  platform: "google"
+  docs: /google-related-questions-api
+  example: {"next_page_token": "eyJmYyI6IkVxRUJDbUpCVFc0ekxYbFNNbkpvVGxCa1FWQnFXbEJOUXpSaE9WZG5YMEl4U1VaRlNFZHBjaTFRY2xOU0xWWnVTV0kxZDNSM1pqSnZZM2hSV0VadllYbFlTVXBRTjI0NU5rWTVZblpDWDJKWU5WSnhaSHBGTTNwdWRYRTNSWEZoZVRWZlNWUlpkeElYYTFseFEyRmtXRU5IWVZNeWRuSXdVRGRhZWs5dFFXTWFJa0ZLUzB4R2JVbDJSRmhpTVRJMWJYRlFWVlpJTFZabVZIWlhkMHBEUTA1RGNIYyIsImZjdiI6IjMiLCJ2ZXQiOiIyYWhVS0V3aVZ6NFczd3I2U0F4VWttNjhCSFcyT0UzTVFxN2tCS0FCNkJBaElFQUEiLCJxIjoiV2hhdCBleGFjdGx5IGRvZXMgYSBWUE4gZG8_IiwibGsiOiJHaHAzYUdGMElHVjRZV04wYkhrZ1pHOWxjeUJoSUhad2JpQmtidyIsImdsIjoidXMiLCJobCI6ImVuIn0"}
+google_reverse_image:
+  name: "Google reverse image search by image URL"
+  summary: "Search Google with an image URL and get the pages and images that match"
+  platform: "google"
+  docs: /google-reverse-image-api
+  example: {"url": "https://upload.wikimedia.org/wikipedia/commons/thumb/d/d8/Colosseum_in_Rome-April_2007-1-_copie_2B.jpg/1280px-Colosseum_in_Rome-April_2007-1-_copie_2B.jpg"}
+  people_data: true
+google_scholar_author:
+  name: "Google Scholar author profile and articles"
+  summary: "Get information about academic authors, their publications, citations, co-authors, and public access mandates from Google Scholar"
+  platform: "google"
+  docs: /google-scholar-author
+  example: {"author_id": "JicYPdAAAAAJ"}
+  people_data: true
+google_scholar_case_law:
+  name: "Google Scholar court opinion by case ID"
+  summary: "Get the full opinion of a US federal or state court case indexed by Google Scholar, identified by its caselaw_id"
+  platform: "google"
+  docs: /google-scholar-case-law-api
+  example: {"caselaw_id": "4002093252431162881"}
+google_scholar_cite:
+  name: "Google Scholar citation formats by citation ID"
+  summary: "Get the citation formats of a Google Scholar article"
+  platform: "google"
+  docs: /google-scholar-cite
+  example: {"data_cid": "QXV-Nxym8hQJ"}
+google_shopping_autocomplete:
+  name: "Google Shopping search suggestions by keyword"
+  summary: "Get the suggestions Google Shopping shows for partial text typed into its search box"
+  platform: "google"
+  docs: /google-shopping-autocomplete-api
+  example: {"q": "PS5"}
+google_shorts:
+  name: "Google short videos by keyword"
+  summary: "Search Google for short videos from sources such as TikTok, Instagram, YouTube, and Facebook"
+  platform: "google"
+  docs: /google-shorts-api
+  example: {"q": "dance"}
+google_sports:
+  name: "Google sports scores and standings by Google entity ID"
+  summary: "Get the sports results Google shows for a team, league or game: recent and upcoming games with scores, venues and UTC start times, league standings with each team's rank and stats, and the details of a single game"
+  platform: "google"
+  docs: /google-sports-api
+  example: {"kgmid": "/m/06l22"}
+google_travel_explore:
+  name: "Google Travel Explore by airport"
+  summary: "Find travel destinations from an airport, with flight and hotel prices"
+  platform: "google"
+  docs: /google-travel-explore-api
+  example: {"departure_id": "/m/02_286"}
+google_travel_explore_destination:
+  name: "Google Travel Explore flights to one destination"
+  summary: "Get the flights Google Travel Explore shows from an airport to one destination city"
+  platform: "google"
+  docs: /google-travel-explore-destination-api
+  example: {"departure_id": "/m/02_286", "arrival_id": "/m/05qtj"}
+google_trends_autocomplete:
+  name: "Google Trends search suggestions by keyword"
+  summary: "Get autocomplete suggestions from Google Trends for trending topics and search queries"
+  platform: "google"
+  docs: /google-trends-autocomplete
+  example: {"q": "Programming language"}
+google_trends_trending_now:
+  name: "Google Trends trending searches by country"
+  summary: "List the searches trending now on Google Trends, by country"
+  platform: "google"
+  docs: /google-trends-trending-now-api
+  example: {"geo": "US"}
+google_trends_trending_now_news:
+  name: "News behind a trending Google search"
+  summary: "List the news articles behind a trending Google search"
+  platform: "google"
+  docs: /google-trends-trending-now-news-api
+  example: {"news_token": "W1s1MDA3MDI5Mjk4LCJlbiIsIlVTIl0sWzUwMTcyNTAyMjksImVuIiwiVVMiXSxbNTAzNTU3MjAzMSwiZW4iLCJVUyJdLFs1MDM1NDg5NTk2LCJlbiIsIlVTIl0sWzUwMzIyMjQ5MDcsImVuIiwiVVMiXSxbNTAzMzc1NzUzMSwiZW4iLCJVUyJdLFs1MDMyMTUyNDM3LCJlbiIsIlVTIl0sWzUwMzYyMzUxMDUsImVuIiwiVVMiXSxbNTAzNTk0OTQ4NSwiZW4iLCJVUyJdLFs1MDM1OTA3ODA1LCJlbiIsIlVTIl0sWzUwMzU1MTI3NDgsImVuIiwiVVMiXSxbNTAyOTQ1MDk3OSwiZW4iLCJVUyJdLFs0OTk0ODMwMzc3LCJlbiIsIlVTIl0sWzUwMDU4MDYxODEsImVuIiwiVVMiXSxbNTAzNjM0MTUwNSwiZW4iLCJVUyJdLFs1MDM2MTU5ODQxLCJlbiIsIlVTIl0sWzUwMjMzNjQ2ODAsImVuIiwiVVMiXSxbNTAyMzg2OTY0OSwiZW4iLCJVUyJdLFs1MDE3MzQxMTUxLCJlbiIsIlVTIl0sWzUwMzU4ODYyNTMsImVuIiwiVVMiXSxbNTAyOTQyMDM5MywiZW4iLCJVUyJdLFs0OTUxOTc2MDA4LCJlbiIsIlVTIl0sWzUwMjM4NzU0ODUsImVuIiwiVVMiXSxbNDk2MjY4MTUzMiwiZW4iLCJVUyJdLFs0OTY0MjQ2OTcwLCJlbiIsIlVTIl0sWzUwMzUxNTgxNzAsImVuIiwiVVMiXSxbNTAzNTI4ODM2MiwiZW4iLCJVUyJdLFs1MDA1NTQyMzIwLCJlbiIsIlVTIl0sWzUwMzU1MjE0ODEsImVuIiwiVVMiXSxbNTAwNzA5ODgzMSwiZW4iLCJVUyJdLFs1MDMzMDQ2MzUwLCJlbiIsIlVTIl0sWzUwMDM5MDU2NTIsImVuIiwiVVMiXSxbNTAwNDAyOTU0MiwiZW4iLCJVUyJdLFs0OTgzOTYzMTY2LCJlbiIsIlVTIl0sWzQ5NjgxNTQ2ODcsImVuIiwiVVMiXSxbNTAyNDYwNjYxMCwiZW4iLCJVUyJdLFs1MDE3MTk3MDQzLCJlbiIsIlVTIl0sWzUwMzU3NTc0NTcsImVuIiwiVVMiXSxbNTAxNjk3MDY1MCwiZW4iLCJVUyJdLFs1MDI3MDc1NjQ4LCJlbiIsIlVTIl0sWzUwMTkyMDExMDAsImVuIiwiVVMiXSxbNDk3ODU0NDYwOSwiZW4iLCJVUyJdLFs1MDIzMzczNjU4LCJlbiIsIlVTIl0sWzUwMzM3Mjg4ODksImVuIiwiVVMiXSxbNTAzNTk3NDQwNywiZW4iLCJVUyJdLFs0NjEwNTY3OTE1LCJlbiIsIlVTIl0sWzUwMjc4Mzk1MTIsImVuIiwiVVMiXSxbNTAyMTU4MTYwNywiZW4iLCJVUyJdLFs1MDM1OTc0ODE2LCJlbiIsIlVTIl0sWzUwMTcxNTYxMTYsImVuIiwiVVMiXSxbNTAzNTU3NzQ3NywiZW4iLCJVUyJdLFs1MDM0NjU1NTU5LCJlbiIsIlVTIl0sWzUwMjQ1MTA1ODIsImVuIiwiVVMiXSxbNTAzNDk4MTcyNiwiZW4iLCJVUyJdLFs1MDM1MDY4NzU2LCJlbiIsIlVTIl0sWzQ5NzI0OTE0MTMsImVuIiwiVVMiXSxbNTAyNzAxMzk4MSwiZW4iLCJVUyJdLFs1MDM0MTg1OTQxLCJlbiIsIlVTIl0sWzUwMTUyNzA3OTQsImVuIiwiVVMiXSxbNTAxNzI4OTY3NSwiZW4iLCJVUyJdLFs0OTgzNTk5Nzg4LCJlbiIsIlVTIl0sWzQ5NDY5ODAzMjEsImVuIiwiVVMiXSxbNDk1MzMxNDM4OSwiZW4iLCJVUyJdLFs1MDI4OTU1NTM1LCJlbiIsIlVTIl0sWzUwMzQ5NjkwMTMsImVuIiwiVVMiXSxbNTAyMjA3MjU3MiwiZW4iLCJVUyJdLFs0OTUxMjIxMzA5LCJlbiIsIlVTIl0sWzQ5ODU5ODU4OTIsImVuIiwiVVMiXSxbNDk3NDYwNjIzMCwiZW4iLCJVUyJdLFs1MDM1NjY3NDQ5LCJlbiIsIlVTIl0sWzUwMTI2NjMxMzMsImVuIiwiVVMiXSxbNTAwNzk3MTA4NywiZW4iLCJVUyJdLFs1MDE4NDUwNzE1LCJlbiIsIlVTIl0sWzUwMjQ1Mjg5MzYsImVuIiwiVVMiXSxbNDgyODcyOTcyMSwiZW4iLCJVUyJdLFs1MDM2MDE0ODYwLCJlbiIsIlVTIl0sWzUwMzYzNjA5MjcsImVuIiwiVVMiXSxbNDk4NDMzMTk4MCwiZW4iLCJVUyJdLFs1MDI0NjE2NjIyLCJlbiIsIlVTIl0sWzUwMzU2MzI5NTUsImVuIiwiVVMiXV0="}
+google_videos:
+  name: "Google Videos search results by keyword"
+  summary: "Search Google Videos by keyword"
+  platform: "google"
+  docs: /google-videos
+  example: {"q": "scraping guides"}
+grainger_search:
+  name: "Grainger search by keyword"
+  summary: "Search Grainger.com by keyword, item number or manufacturer model"
+  platform: "online-stores"
+  docs: /grainger-search-api
+  example: {"q": "safety glasses"}
+greenhouse_job:
+  name: "Greenhouse job posting details"
+  summary: "Get one job post from an employer's Greenhouse job board, with its full description, departments, offices and the pay ranges the employer publishes"
+  platform: "jobs"
+  docs: /greenhouse-job-api
+  example: {"board_token": "figma", "job_id": "5426468004"}
+  people_data: true
+greenhouse_jobs:
+  name: "Greenhouse job board postings by board"
+  summary: "Get the job posts an employer publishes on its Greenhouse job board, with each post's job id, title, company name, location, link and last update time"
+  platform: "jobs"
+  docs: /greenhouse-jobs-api
+  example: {"board_token": "gitlab"}
+  people_data: true
+hacker_news_item:
+  name: "Hacker News story or comment by item ID"
+  summary: "Get one Hacker News story, comment, job, poll or poll option by its ID or link: its author, time, points, comment count, title, link and text, the item it replies to"
+  platform: "hackernews"
+  docs: /hacker-news-item-api
+  example: {"item_id": "8863"}
+hacker_news_search:
+  name: "Hacker News stories and comments by keyword"
+  summary: "Search Hacker News stories, comments, Ask HN and Show HN posts, polls and jobs by keyword, with author, date, points and comment filters"
+  platform: "hackernews"
+  docs: /hacker-news-search-api
+  example: {"q": "sqlite"}
+hellowork_jobs:
+  name: "HelloWork job listings in France by keyword"
+  summary: "Search French job offers on HelloWork by keyword and place"
+  platform: "jobs"
+  docs: /hellowork-jobs-api
+  example: {"q": "serveur", "location": "Nice"}
+  people_data: true
+home_depot_product:
+  name: "Home Depot product by product ID"
+  summary: "Get the details of one Home Depot product by its product ID"
+  platform: "home-depot"
+  docs: /home-depot-product-api
+  example: {"product_id": "320326875"}
+home_depot_reviews:
+  name: "Home Depot reviews by product ID"
+  summary: "Get customer reviews for a Home Depot product, along with the product's rating summary and pagination"
+  platform: "home-depot"
+  docs: /home-depot-reviews-api
+  example: {"product_id": "320326875"}
+home_depot_search:
+  name: "Home Depot products by keyword"
+  summary: "Get the products Home Depot shows for a keyword or a category"
+  platform: "home-depot"
+  docs: /home-depot-search-api
+  example: {"q": "paint roller"}
+idealo_search:
+  name: "idealo price comparison by keyword"
+  summary: "Search idealo, the European price comparison site, on idealo.de, idealo.at, idealo.fr, idealo.es, idealo.it and idealo.co.uk"
+  platform: "online-stores"
+  docs: /idealo-search-api
+  example: {"q": "kaffeevollautomat"}
+imdb_search:
+  name: "IMDb titles by name"
+  summary: "Search IMDb titles by name: films, series, episodes, video games, podcasts and music videos"
+  platform: "imdb"
+  docs: /imdb-search-api
+  example: {"q": "inception"}
+indeed_company_reviews:
+  name: "Indeed company reviews by company ID"
+  summary: "Get employee reviews for a company on Indeed"
+  platform: "indeed"
+  docs: /indeed-company-reviews-api
+  example: {"company_id": "Amazon.com"}
+indeed_company_salaries:
+  name: "Indeed company salaries by company ID"
+  summary: "Get the salaries at one company on Indeed, for the whole company or for one job title"
+  platform: "indeed"
+  docs: /indeed-company-salaries-api
+  example: {"company_id": "Amazon.com"}
+indeed_jobs:
+  name: "Indeed jobs by keyword"
+  summary: "Search Indeed job listings by keyword and location"
+  platform: "indeed"
+  docs: /indeed-jobs-api
+  example: {"q": "software engineer", "location": "New York, NY"}
+  people_data: true
+indeed_salaries:
+  name: "Indeed salaries by keyword"
+  summary: "Get salaries for a job title on Indeed, nationally or in a location"
+  platform: "indeed"
+  docs: /indeed-salaries-api
+  example: {"q": "software engineer"}
+instagram_comments:
+  name: "Instagram post comments by post ID"
+  summary: "Get the comments on a public Instagram post from its shortcode"
+  platform: "instagram"
+  docs: /instagram-comments-api
+  example: {"post_id": "DbTmwYKFkZo"}
+instagram_hashtag:
+  name: "Instagram top reels by hashtag"
+  summary: "Get the top reels Instagram shows publicly for a hashtag, with the hashtag's rounded reel total, Instagram's summary of it and the related searches it suggests"
+  platform: "instagram"
+  docs: /instagram-hashtag-api
+  example: {"hashtag": "latteart"}
+instagram_highlight:
+  name: "Instagram story highlight by highlight ID"
+  summary: "Get images, videos, media variants, publication timestamps, and stickers from one public Instagram highlight album"
+  platform: "instagram"
+  docs: /instagram-highlight-api
+  example: {"highlight_id": "18145966027591735"}
+instagram_post:
+  name: "Instagram post details by post ID"
+  summary: "Get a public Instagram photo, video, reel, or carousel from its shortcode"
+  platform: "instagram"
+  docs: /instagram-post-api
+  example: {"post_id": "DavpizrjugI"}
+instagram_profile_posts:
+  name: "Instagram user posts by username"
+  summary: "Get the posts on a public Instagram profile's grid, in the order Instagram shows them, with their captions, like counts, play counts for videos and reels, and cover images"
+  platform: "instagram"
+  docs: /instagram-profile-posts-api
+  example: {"username": "nasa"}
+instagram_profile_reels:
+  name: "Instagram user reels by username"
+  summary: "Get the reels on a public Instagram profile's reels tab, in the order Instagram shows them, with their play, like and comment counts and cover images"
+  platform: "instagram"
+  docs: /instagram-profile-reels-api
+  example: {"username": "nasa"}
+justwatch_search:
+  name: "JustWatch search by keyword"
+  summary: "Search JustWatch for movies and TV shows and see where each one can be watched in a country"
+  platform: "entertainment"
+  docs: /justwatch-search-api
+  example: {"q": "breaking bad"}
+kaggle_dataset:
+  name: "Kaggle dataset details"
+  summary: "Get one public Kaggle dataset by its ref or kaggle.com URL"
+  platform: "kaggle"
+  docs: /kaggle-dataset-api
+  example: {"dataset_id": "imdevskp/corona-virus-report"}
+kaggle_dataset_search:
+  name: "Kaggle datasets by keyword"
+  summary: "Search Kaggle's public datasets by keyword, owner or tag, with Kaggle's sorts and its file type, licence and size filters"
+  platform: "kaggle"
+  docs: /kaggle-dataset-search-api
+  example: {"q": "covid"}
+kaggle_notebook:
+  name: "Kaggle notebook details"
+  summary: "Get one public Kaggle notebook: author, votes, views, medal, tags, best public score, latest run, output files and the data it reads"
+  platform: "kaggle"
+  docs: /kaggle-notebook-api
+  example: {"notebook_id": "alexisbcook/titanic-tutorial"}
+kaggle_notebook_search:
+  name: "Kaggle notebooks by keyword"
+  summary: "Search Kaggle's public notebooks by keyword, or list the notebooks that use a Kaggle dataset or competition, with Kaggle's sorts and a language filter"
+  platform: "kaggle"
+  docs: /kaggle-notebook-search-api
+  example: {"q": "titanic"}
+kayak_flights:
+  name: "Kayak flights by route and date"
+  summary: "Search flights on Kayak, one way or round trip, with cabin, passengers, stops, airline filters, sorting and pages"
+  platform: "travel"
+  docs: /kayak-flights-api
+  example: {"departure_id": "JFK", "arrival_id": "LAX", "outbound_date": "2027-09-07", "flight_type": "one_way"}
+kayak_hotels:
+  name: "Kayak hotels by place and dates"
+  summary: "Search hotels and other stays on Kayak for a place and dates, with guests, rooms, star, rating, property type, amenity and free cancellation filters, sorting and pages"
+  platform: "travel"
+  docs: /kayak-hotels-api
+  example: {"q": "New York", "check_in_date": "2027-09-07", "check_out_date": "2027-09-09"}
+kick_channel:
+  name: "Kick channel by username"
+  summary: "Get a Kick channel's public profile and live state from its username"
+  platform: "kick"
+  docs: /kick-channel-api
+  example: {"username": "xqc"}
+  people_data: true
+kick_video:
+  name: "Kick video or clip details by URL"
+  summary: "Get a Kick VOD's or clip's public details from its link or id"
+  platform: "kick"
+  docs: /kick-video-api
+  example: {"url": "https://kick.com/adinross/videos/01a08985-7cf0-7f53-a96f-f4c929e62d26"}
+kroger_product:
+  name: "Kroger product by product ID"
+  summary: "Get one product by UPC from kroger.com or one of Kroger's banner sites: Ralphs, Fred Meyer, King Soopers, Harris Teeter, Smith's, Fry's and QFC"
+  platform: "online-stores"
+  docs: /kroger-product-api
+  example: {"product_id": "0001111042850"}
+lazada_product:
+  name: "Lazada product by product ID"
+  summary: "Get one Lazada product from its storefronts in Malaysia, Singapore, Thailand, the Philippines, Vietnam and Indonesia"
+  platform: "lazada"
+  docs: /lazada-product-api
+  example: {"product_id": "1133562367"}
+lazada_search:
+  name: "Lazada search by keyword"
+  summary: "Search Lazada's storefronts in Malaysia, Singapore, Thailand, the Philippines, Vietnam and Indonesia for products"
+  platform: "lazada"
+  docs: /lazada-search-api
+  example: {"q": "shoes"}
+letterboxd_search:
+  name: "Letterboxd films, reviews and lists by keyword"
+  summary: "Search Letterboxd films, reviews, lists, members, and cast or crew"
+  platform: "entertainment"
+  docs: /letterboxd-search-api
+  example: {"q": "inception"}
+linkedin_ad_library:
+  name: "LinkedIn Ad Library ads by keyword or company"
+  summary: "Search ads on LinkedIn's Ad Library to gain insights into advertising campaigns, creative content, and advertiser strategies"
+  platform: "linkedin"
+  docs: /linkedin-ad-library-api
+  example: {"advertiser": "google"}
+  people_data: false
+linkedin_ad_library_ad_details:
+  name: "LinkedIn Ad Library ad details by ad ID"
+  summary: "Get a single ad's detail page from LinkedIn's Ad Library, including the creative, the advertiser, and (for ads served in the EU) the DSA transparency data: run dates, estimated impressions, impressions by country, and ad targeting"
+  platform: "linkedin"
+  docs: /linkedin-ad-library-ad-details-api
+  example: {"ad_id": "1664128294"}
+  people_data: false
+linkedin_job_details:
+  name: "LinkedIn job details by job ID"
+  summary: "Get one LinkedIn job by its job id"
+  platform: "linkedin"
+  docs: /linkedin-job-details-api
+  example: {"job_id": "4470016722"}
+  people_data: true
+linkedin_jobs:
+  name: "LinkedIn job listings by keyword and location"
+  summary: "Search LinkedIn job listings by keyword and location"
+  platform: "linkedin"
+  docs: /linkedin-jobs-api
+  example: {"q": "software engineer", "location": "United States"}
+  people_data: true
+linkedin_people:
+  name: "LinkedIn members by name"
+  summary: "Search LinkedIn members by first name, last name or both"
+  platform: "linkedin"
+  docs: /linkedin-people-api
+  example: {"first_name": "John"}
+  people_data: true
+linkedin_top_content:
+  name: "LinkedIn top posts by topic"
+  summary: "Get a LinkedIn Top Content page: the member posts LinkedIn features on a category or topic, the AI summary some topic pages carry, and the topics around the page"
+  platform: "linkedin"
+  docs: /linkedin-top-content-api
+  example: {"topic": "career/resume-tips/tips-for-optimizing-your-linkedin-profile"}
+  people_data: true
+mercadolibre_search:
+  name: "Mercado Libre search by keyword"
+  summary: "Search Mercado Libre and Mercado Livre by keyword on 18 country sites, from Argentina, Brazil and Mexico to El Salvador"
+  platform: "online-stores"
+  docs: /mercadolibre-search-api
+  example: {"q": "refrigerador"}
+mercari_jp_search:
+  name: "Mercari Japan listings by keyword"
+  summary: "Search the listings on Mercari Japan, from individual sellers and from Mercari Shops"
+  platform: "online-stores"
+  docs: /mercari-jp-search-api
+  example: {"q": "nintendo switch"}
+meta_ad_library:
+  name: "Meta Ad Library ads by keyword or page"
+  summary: "Search ads across Meta's platforms (Facebook, Instagram, Audience Network, Messenger, and Threads) using Meta's Ad Library"
+  platform: "meta-ads"
+  docs: /meta-ad-library-api
+  example: {"q": "nike air"}
+meta_ad_library_ad_details:
+  name: "Meta Ad Library ad details"
+  summary: "Get the details of a specific ad from the Meta Ad Library, including advertiser page information, audience insights, and EU/UK transparency data for ads shown in those regions"
+  platform: "meta-ads"
+  docs: /meta-ad-library-ad-details-api
+  example: {"ad_archive_id": "1037130442034659"}
+meta_ad_library_page_info:
+  name: "Meta Ad Library page info by page ID"
+  summary: "Get the details of a Facebook page from the Meta Ad Library"
+  platform: "meta-ads"
+  docs: /meta-ad-library-page-info-api
+  example: {"page_id": "1105633242835047"}
+  people_data: true
+meta_ad_library_page_search:
+  name: "Meta Ad Library page search by keyword"
+  summary: "Search Facebook and Instagram pages, locations, and keyword suggestions in the Meta Ad Library using a keyword"
+  platform: "meta-ads"
+  docs: /meta-ad-library-page-search-api
+  example: {"q": "tesl"}
+meta_ai:
+  name: "Meta AI answer to a question"
+  summary: "Get the Meta AI answer to a question, with its sources"
+  platform: "ai-search"
+  docs: /meta-ai-api
+  example: {"q": "who is Taylor Swift"}
+mobile_de_search:
+  name: "mobile.de car listings by make and model"
+  summary: "Search mobile.de car listings by make, model or model group, price, mileage, registration year, power, fuel, transmission, body type, colour, condition and seller type"
+  platform: "cars"
+  docs: /mobile-de-search-api
+  example: {"make": "BMW", "model": "3er Reihe", "sort_by": "newest"}
+  people_data: true
+mojeek:
+  name: "Mojeek search by keyword"
+  summary: "Search the web with Mojeek, the UK search engine with its own index"
+  platform: "web"
+  docs: /mojeek-api
+  example: {"q": "coffee"}
+myntra_search:
+  name: "Myntra fashion products by keyword"
+  summary: "Get the products Myntra shows for a search on myntra.com, India's fashion marketplace, in the order Myntra lays them out, sponsored ones included"
+  platform: "online-stores"
+  docs: /myntra-search-api
+  example: {"q": "shirts"}
+naukri_jobs:
+  name: "Naukri job listings in India by keyword"
+  summary: "Search Naukri.com job listings in India by keyword and city"
+  platform: "jobs"
+  docs: /naukri-jobs-api
+  example: {"q": "python developer", "location": "bangalore", "sort_by": "date"}
+  people_data: true
+naver:
+  name: "Naver search by keyword"
+  summary: "Get naver's search engine results, including organic results, ads, knowledge graph, videos, images, blogs, news, shopping, and more"
+  platform: "naver"
+  docs: /naver-api
+  example: {"q": "해방식당"}
+naver_ai_mode:
+  name: "Naver AI Mode answer to a question"
+  summary: "Get the Naver AI Mode answer to a question, with its sources"
+  platform: "naver"
+  docs: /naver-ai-mode-api
+  example: {"q": "다음달 인천에서 오사카 왕복 항공권 최저가 알려줘"}
+naver_images:
+  name: "Naver images by keyword"
+  summary: "Search Naver Images, the image tab of South Korea's Naver search, with size, GIF, color, source platform, Creative Commons license, time period and custom date range filters, up to 200 results per page"
+  platform: "naver"
+  docs: /naver-images-api
+  example: {"q": "고양이"}
+naver_news:
+  name: "Naver news by keyword"
+  summary: "Search Naver News, the news tab of South Korea's Naver search, with sort, time period and custom date range, press and article type filters"
+  platform: "naver"
+  docs: /naver-news-api
+  example: {"q": "삼성전자"}
+naver_shopping:
+  name: "Naver Shopping products by keyword"
+  summary: "Search Naver Plus Store, the product search of South Korea's Naver Shopping, with six sort orders and up to 100 products per page"
+  platform: "naver"
+  docs: /naver-shopping-api
+  example: {"q": "무선이어폰"}
+naver_shopping_product:
+  name: "Naver Shopping product details by store and ID"
+  summary: "Get the details of a product sold in a Naver Plus Store or brand store, South Korea's Naver Shopping, from its store address and store product ID"
+  platform: "naver"
+  docs: /naver-shopping-product-api
+  example: {"store_id": "lifestyle_0", "store_product_id": "8829030854"}
+niconico_video:
+  name: "Niconico video details by video ID"
+  summary: "Get a Niconico video's public details from its id, its numeric thread id or a watch link"
+  platform: "entertainment"
+  docs: /niconico-video-api
+  example: {"video_id": "sm9"}
+openalex_search:
+  name: "OpenAlex scholarly works by keyword"
+  summary: "Search OpenAlex for scholarly works: articles, books, preprints, datasets and more"
+  platform: "research"
+  docs: /openalex-search-api
+  example: {"q": "graphene"}
+opentable_reviews:
+  name: "OpenTable restaurant reviews by place ID"
+  summary: "List an OpenTable restaurant's reviews with food, service, ambience and value ratings, plus its rating summary"
+  platform: "places"
+  docs: /opentable-reviews-api
+  example: {"place_id": "16201"}
+pinterest_search:
+  name: "Pinterest search by keyword"
+  summary: "Get the pins Pinterest shows for a query to a signed-out visitor: images with their sizes, title, description, outbound link, date, reactions, board and pinner, the stream of video pins, and the price"
+  platform: "pinterest"
+  docs: /pinterest-search-api
+  example: {"q": "minimalist kitchen"}
+polymarket_event:
+  name: "Polymarket prediction market details"
+  summary: "Get one Polymarket prediction market event, with its rules, dates, volume, liquidity, tags and series, and its markets"
+  platform: "markets"
+  docs: /polymarket-event-api
+  example: {"slug": "presidential-election-winner-2028"}
+polymarket_events:
+  name: "Polymarket prediction markets list"
+  summary: "Get polymarket prediction market events, with their dates, volume, liquidity, tags and markets"
+  platform: "markets"
+  docs: /polymarket-events-api
+  example: {"q": "bitcoin"}
+product_1688:
+  name: "1688 wholesale product details by product ID"
+  summary: "Get a product from 1688.com, the wholesale marketplace of Alibaba Group for mainland China, by product ID"
+  platform: "1688"
+  docs: /1688-product-api
+  example: {"product_id": "1017278485385"}
+qwant:
+  name: "Qwant search by keyword"
+  summary: "Search the web with Qwant, the French search engine"
+  platform: "web"
+  docs: /qwant-api
+  example: {"q": "coffee"}
+rakuten_product:
+  name: "Rakuten product by product ID"
+  summary: "Get one Rakuten Ichiba item, Japan's online marketplace, by its shop and item path"
+  platform: "rakuten"
+  docs: /rakuten-product-api
+  example: {"product_id": "auc-kingmobile/cpg"}
+rakuten_search:
+  name: "Rakuten search by keyword"
+  summary: "Search Rakuten Ichiba, Japan's online marketplace, for products"
+  platform: "rakuten"
+  docs: /rakuten-search-api
+  example: {"q": "iphone case"}
+realtor_search:
+  name: "Realtor.com homes for sale or rent by location"
+  summary: "Search Realtor.com listings in the United States: homes for sale, rentals, recently sold homes and pending sales"
+  platform: "real-estate"
+  docs: /realtor-search-api
+  example: {"q": "Seattle, WA"}
+  people_data: true
+reddit_comment_search:
+  name: "Reddit comment search by keyword"
+  summary: "Search Reddit comments by keyword, across Reddit or inside one subreddit"
+  platform: "reddit"
+  docs: /reddit-comment-search-api
+  example: {"q": "home espresso machine"}
+reddit_comments:
+  name: "Reddit post comments by post ID"
+  summary: "Get the comments on a Reddit post by its ID or link, in the order Reddit shows them, with their replies nested"
+  platform: "reddit"
+  docs: /reddit-comments-api
+  example: {"post_id": "t3_ckbolc"}
+reddit_post:
+  name: "Reddit post details by post ID"
+  summary: "Get one Reddit post by its ID or link: its title, text, author, subreddit, score, comment count and media, who removed it if it was removed, and its first top-level comments in the order Reddit shows them"
+  platform: "reddit"
+  docs: /reddit-post-api
+  example: {"post_id": "t3_ckbolc"}
+reddit_search:
+  name: "Reddit search by keyword"
+  summary: "Get the Reddit posts that match a query, as Reddit's search shows them, up to 7 posts per page"
+  platform: "reddit"
+  docs: /reddit-search-api
+  example: {"q": "home office setup"}
+reddit_subreddit:
+  name: "Subreddit posts by subreddit name"
+  summary: "List the posts of a subreddit, sorted by hot, new, top, rising or controversial"
+  platform: "reddit"
+  docs: /reddit-subreddit-api
+  example: {"subreddit": "aww"}
+reddit_subreddit_about:
+  name: "Subreddit details by subreddit name"
+  summary: "Get the details of one subreddit: its title, description, icon and banner, creation date, who can post in it, and the weekly visitors and contributions Reddit shows for it"
+  platform: "reddit"
+  docs: /reddit-subreddit-about-api
+  example: {"subreddit": "aww"}
+reddit_user:
+  name: "Reddit user profile by username"
+  summary: "Get the profile of one Reddit user: their karma, account age, bio and avatar, how many posts and comments they have made, whether they have Reddit Premium, a verification badge or an automated account"
+  platform: "reddit"
+  docs: /reddit-user-api
+  example: {"username": "spez"}
+  people_data: true
+reddit_user_comments:
+  name: "Reddit user comments by username"
+  summary: "Get the comments a Reddit user posted, sorted by new, hot, top or controversial, with top limited to a time range"
+  platform: "reddit"
+  docs: /reddit-user-comments-api
+  example: {"username": "nasa"}
+reddit_user_posts:
+  name: "Reddit user posts by username"
+  summary: "Get the posts a Reddit user submitted, sorted by new, hot, top or controversial, with top limited to a time range"
+  platform: "reddit"
+  docs: /reddit-user-posts-api
+  example: {"username": "thisisbillgates"}
+redfin_property:
+  name: "Redfin property by property ID"
+  summary: "Get one home from Redfin, in the United States or Canada, by its Redfin property ID or its Redfin home URL"
+  platform: "real-estate"
+  docs: /redfin-property-api
+  example: {"property_id": "1752"}
+  people_data: true
+redfin_search:
+  name: "Redfin homes for sale or rent by location"
+  summary: "Get the homes Redfin lists for a place or a map area: for sale, coming soon, pending or sold"
+  platform: "real-estate"
+  docs: /redfin-search-api
+  example: {"q": "Seattle, WA"}
+  people_data: true
+reviews_io_reviews:
+  name: "Reviews.io reviews by store"
+  summary: "Get the customer reviews of an online store on Reviews.io, 20 per page, sorted by most recent or highest rated and optionally filtered by star rating"
+  platform: "web"
+  docs: /reviews-io-reviews-api
+  example: {"store": "www.coffeehit.co.uk"}
+  people_data: true
+rumble_video:
+  name: "Rumble video details by URL"
+  summary: "Get one Rumble video's details from its URL or video ID: a regular video, a live or ended stream, or a Short"
+  platform: "rumble"
+  docs: /rumble-video-api
+  example: {"url": "https://rumble.com/vdmum1-moose-the-dog-helps-girls-dig-a-snow-fort.html"}
+ryanair_flight:
+  name: "Ryanair flight by flight number and date"
+  summary: "Get one Ryanair flight by its flight number and local departure date, from 7 days ago to 186 days ahead"
+  platform: "travel"
+  docs: /ryanair-flight-api
+  example: {"flight_number": "FR202", "date": "2027-06-15"}
+ryanair_flights:
+  name: "Ryanair flights by route and date"
+  summary: "Search Ryanair flights between two airports or cities, one way or round trip, on a date and up to 3 days either side, for a party of up to 25"
+  platform: "travel"
+  docs: /ryanair-flights-api
+  example: {"departure_id": "DUB", "arrival_id": "STN", "outbound_date": "2027-09-07", "flight_type": "one_way"}
+search_1688:
+  name: "1688 wholesale products by keyword"
+  summary: "Search 1688.com, the wholesale marketplace of Alibaba Group for mainland China, for offers by keyword in 12 languages"
+  platform: "1688"
+  docs: /1688-search-api
+  example: {"q": "手机壳"}
+seek_job:
+  name: "SEEK job by job ID"
+  summary: "Get one SEEK job ad by its job id or job link, with the full description, status, employer, location, classification, work type, salary text, screening questions, applicant counts, listing and expiry times, and link"
+  platform: "jobs"
+  docs: /seek-job-api
+  example: {"job_id": "95932585"}
+  people_data: true
+seek_jobs:
+  name: "SEEK job listings by keyword"
+  summary: "Search SEEK job ads in Australia and New Zealand by keyword, location, classification, company or advertiser"
+  platform: "jobs"
+  docs: /seek-jobs-api
+  example: {"q": "nurse", "location": "All Melbourne VIC"}
+  people_data: true
+seznam:
+  name: "Seznam search by keyword"
+  summary: "Search Seznam.cz, the Czech search engine: organic results, ads, questions with answers, news, videos and related searches"
+  platform: "seznam"
+  docs: /seznam-api
+  example: {"q": "praha"}
+shazam_search:
+  name: "Shazam search by keyword"
+  summary: "Search Shazam for songs and artists, as the search box on shazam.com does"
+  platform: "entertainment"
+  docs: /shazam-search-api
+  example: {"q": "adele"}
+shein_product:
+  name: "Shein product by product ID"
+  summary: "Get a Shein product by its id, with title, brand, store, specifications, price and discount, stock, size guide, images and variants"
+  platform: "shein"
+  docs: /shein-product-api
+  example: {"product_id": "33704388"}
+shein_search:
+  name: "Shein search by keyword"
+  summary: "Search Shein products by keyword across 12 storefronts, with sorting, category, attribute and price filters and pagination"
+  platform: "shein"
+  docs: /shein-search-api
+  example: {"q": "jeans"}
+shopify_app_store_reviews:
+  name: "Shopify App Store reviews by app ID"
+  summary: "Get the merchant reviews of a Shopify App Store app, 10 per page"
+  platform: "shopify"
+  docs: /shopify-app-store-reviews-api
+  example: {"app_id": "judgeme"}
+shopify_collections:
+  name: "Shopify collections by domain"
+  summary: "Get the collections of a Shopify store, up to 250 per page"
+  platform: "shopify"
+  docs: /shopify-collections-api
+  example: {"domain": "mvmt.com"}
+shopify_product:
+  name: "Shopify product by handle"
+  summary: "Get one product of a Shopify store by its handle"
+  platform: "shopify"
+  docs: /shopify-product-api
+  example: {"domain": "outdoorvoices.com", "product_handle": "m-insulated-vest-black"}
+shopify_products:
+  name: "Shopify products by domain"
+  summary: "Get the products of a Shopify store, or of one of its collections, up to 250 per page"
+  platform: "shopify"
+  docs: /shopify-products-api
+  example: {"domain": "outdoorvoices.com"}
+skyscanner_car_hire:
+  name: "Skyscanner car hire by place and dates"
+  summary: "Search Skyscanner car hire for a pickup place, an optional drop-off place, dates and times"
+  platform: "travel"
+  docs: /skyscanner-car-hire-api
+  example: {"pickup": "LAX", "pickup_date": "2027-09-07", "dropoff_date": "2027-09-09"}
+skyscanner_flights:
+  name: "Skyscanner flights by route and date"
+  summary: "Search Skyscanner flights between airports or cities, one-way, round trip or multi-city"
+  platform: "travel"
+  docs: /skyscanner-flights-api
+  example: {"departure_id": "JFK", "arrival_id": "LAX", "flight_type": "one_way", "outbound_date": "2027-09-07"}
+skyscanner_flights_itinerary:
+  name: "Skyscanner flight itinerary and booking options"
+  summary: "Open one Skyscanner flight itinerary and get its legs and booking options"
+  platform: "travel"
+  docs: /skyscanner-flights-itinerary-api
+  example: {"itinerary_token": "eyJpZCI6IjEyNzEyLTI3MDQyMDEzMzUtLTMyMzg1LTAtMTM0MTYtMjcwNDIwMTY1MCIsInNlc3Npb24iOiI1NWUyMTVmNi03ODA0LTQyZjktYTQyNi1hZWM2OWFjM2UxZmMiLCJzZWFyY2giOnsiZGVwYXJ0dXJlX2lkIjoiSkZLIiwiYXJyaXZhbF9pZCI6IkxBWCIsIm91dGJvdW5kX2RhdGUiOiIyMDI3LTA0LTIwIiwiZmxpZ2h0X3R5cGUiOiJvbmVfd2F5In19"}
+skyscanner_hotels:
+  name: "Skyscanner hotels by place and dates"
+  summary: "Search Skyscanner hotels for a place or a hotel and dates"
+  platform: "travel"
+  docs: /skyscanner-hotels-api
+  example: {"q": "London", "check_in_date": "2027-09-07", "check_out_date": "2027-09-09"}
+smartcustomer_reviews:
+  name: "SmartCustomer company reviews by domain"
+  summary: "Get the customer reviews of a website or business on SmartCustomer (formerly Sitejabber), 20 per page"
+  platform: "web"
+  docs: /smartcustomer-reviews-api
+  example: {"domain": "amazon.com"}
+snapchat_profile:
+  name: "Snapchat profile by username"
+  summary: "Get a public Snapchat profile: name, bio, website, subscriber count, Stories, Spotlight videos, Lenses and related accounts"
+  platform: "snapchat"
+  docs: /snapchat-profile-api
+  example: {"username": "djkhaled305"}
+  people_data: true
+snapchat_spotlight:
+  name: "Snapchat Spotlight video details"
+  summary: "Get one Snapchat Spotlight video: caption, transcript, views, likes, comments, shares, sound, creator and video file"
+  platform: "snapchat"
+  docs: /snapchat-spotlight-api
+  example: {"video_id": "W7_EDlXWTBiXAEEniNoMPwAAYcWVmcHNqb2p5AaEEYCyMAaEEX5T1AAAAAQ"}
+so360:
+  name: "360 Search (so.com) results by keyword"
+  summary: "Get a 360 Search (360搜索, so.com) results page for a query, as users in China see it"
+  platform: "web"
+  docs: /so360-api
+  example: {"q": "华为手机"}
+sogou:
+  name: "Sogou search by keyword"
+  summary: "Search the web with Sogou, the Chinese search engine"
+  platform: "web"
+  docs: /sogou-api
+  example: {"q": "人工智能"}
+spotify_artist:
+  name: "Spotify artist details"
+  summary: "Get a Spotify artist's profile: followers, monthly listeners, world rank, top listener cities, biography and links, with the artist's top tracks and their play counts, popular and latest releases"
+  platform: "spotify"
+  docs: /spotify-artist-api
+  example: {"artist_id": "06HL4z0CvFAxyc27GXpf02"}
+  people_data: true
+spotify_playlist:
+  name: "Spotify playlist details and tracks"
+  summary: "Get a Spotify playlist with its owner, followers and length, and one page of its items: tracks with play counts, artists and album, plus tempo, key and the date added when Spotify has them, and podcast episodes"
+  platform: "spotify"
+  docs: /spotify-playlist-api
+  example: {"playlist_id": "37i9dQZF1DXcBWIGoYBM5M"}
+spotify_search:
+  name: "Spotify search by keyword"
+  summary: "Search the Spotify catalog for tracks, artists, albums, playlists, podcasts, episodes, user profiles, audiobooks or genres"
+  platform: "spotify"
+  docs: /spotify-search-api
+  example: {"q": "daft punk"}
+spotify_track:
+  name: "Spotify track details"
+  summary: "Get a Spotify track with its play count, length, explicit and video flags, credited artists and full album: release date, track count, copyright lines and cover"
+  platform: "spotify"
+  docs: /spotify-track-api
+  example: {"track_id": "4cOdK2wGLETKBW3PvgPWqT"}
+steam_game:
+  name: "Steam game by app ID"
+  summary: "Get one Steam store app by its app ID: a game, DLC, soundtrack, video, software or hardware"
+  platform: "steam"
+  docs: /steam-game-api
+  example: {"app_id": "1091500"}
+steam_news:
+  name: "Steam news by app ID"
+  summary: "Get the news posts a Steam app's developer publishes on its store news page, such as patch notes, updates, events and announcements"
+  platform: "steam"
+  docs: /steam-news-api
+  example: {"app_id": "570"}
+steam_reviews:
+  name: "Steam reviews by app ID"
+  summary: "Get user reviews of a Steam app, with each review's text, recommendation, votes, language, dates, playtime and author, and the app's review summary"
+  platform: "steam"
+  docs: /steam-reviews-api
+  example: {"app_id": "588650"}
+steam_search:
+  name: "Steam store games by keyword"
+  summary: "Search the Steam store for games, software, DLC, soundtracks and other products"
+  platform: "steam"
+  docs: /steam-search-api
+  example: {"q": "vrchat"}
+target_product:
+  name: "Target product by product ID"
+  summary: "Get one Target product: price, description, specifications, ratings and variants"
+  platform: "target"
+  docs: /target-product-api
+  example: {"product_id": "85978609"}
+target_reviews:
+  name: "Target reviews by product ID"
+  summary: "Get the customer reviews of a Target product, page by page, with sorting and filters by star rating, verified purchase, photos and videos, plus the product's rating summary"
+  platform: "target"
+  docs: /target-reviews-api
+  example: {"product_id": "92038440"}
+target_search:
+  name: "Target products by keyword"
+  summary: "Search Target products by keyword"
+  platform: "target"
+  docs: /target-search-api
+  example: {"q": "mens t-shirt"}
+telegram_channel:
+  name: "Telegram channel details and posts by username"
+  summary: "Get a public Telegram channel and its posts, about 20 a page, newest first"
+  platform: "telegram"
+  docs: /telegram-channel-api
+  example: {"username": "durov"}
+  people_data: true
+telegram_post:
+  name: "Telegram post details"
+  summary: "Get one post of a public Telegram channel from its link, or from the channel's username and the post id"
+  platform: "telegram"
+  docs: /telegram-post-api
+  example: {"url": "https://t.me/durov/566"}
+telegram_search:
+  name: "Telegram channel posts by keyword"
+  summary: "Search the posts of one public Telegram channel"
+  platform: "telegram"
+  docs: /telegram-search-api
+  example: {"username": "durov", "q": "TON"}
+temu_product:
+  name: "Temu product by product ID"
+  summary: "Get a Temu product by its ID from 97 Temu storefronts, with local prices, SKUs, rating, review count, sales label, seller, shipping, specifications and images"
+  platform: "temu"
+  docs: /temu-product-api
+  example: {"product_id": "601099966231205"}
+temu_search:
+  name: "Temu search by keyword"
+  summary: "Search 97 Temu storefronts for products with local prices, ratings, sales labels, sellers and color options"
+  platform: "temu"
+  docs: /temu-search-api
+  example: {"q": "linen trousers"}
+ticketmaster_event:
+  name: "Ticketmaster event details"
+  summary: "Get one Ticketmaster event by its id or its link, on Ticketmaster's sites in the United States, Canada, the United Kingdom, Ireland, Germany, Australia, Mexico and the Netherlands"
+  platform: "entertainment"
+  docs: /ticketmaster-event-api
+  example: {"event_id": "0900650BF8F81534"}
+ticketmaster_search:
+  name: "Ticketmaster events by keyword"
+  summary: "Search Ticketmaster for events by keyword, or list the events of a category, a venue or an attraction, on Ticketmaster's sites in the United States, Canada, the United Kingdom, Ireland, Germany, Australia"
+  platform: "entertainment"
+  docs: /ticketmaster-search-api
+  example: {"q": "jazz"}
+tiktok_ads_library:
+  name: "TikTok Ads Library ads by keyword"
+  summary: "Search ads in the TikTok Ads Library by keyword or advertiser"
+  platform: "tiktok-ads"
+  docs: /tiktok-ads-library-api
+  example: {"q": "apple"}
+tiktok_ads_library_ad_details:
+  name: "TikTok Ads Library ad details by ad ID"
+  summary: "Get one ad from the TikTok Ads Library"
+  platform: "tiktok-ads"
+  docs: /tiktok-ads-library-ad-details-api
+  example: {"ad_id": "1862453421119025"}
+tiktok_ads_library_advertiser_search:
+  name: "TikTok Ads Library advertiser search by keyword"
+  summary: "Get suggestions for advertiser names and related keywords when searching the TikTok Ads Library"
+  platform: "tiktok-ads"
+  docs: /tiktok-ads-library-advertiser-search-api
+  example: {"q": "data"}
+tiktok_autocomplete:
+  name: "TikTok search suggestions by keyword"
+  summary: "Get the suggestions TikTok's search box offers for a query, in TikTok's order"
+  platform: "tiktok"
+  docs: /tiktok-autocomplete-api
+  example: {"q": "messi"}
+tiktok_collection:
+  name: "TikTok collection videos by collection ID"
+  summary: "Get the videos saved in a public TikTok collection, up to 15 per page, together with the collection's name, cover, video count and owner"
+  platform: "tiktok"
+  docs: /tiktok-collection-api
+  example: {"collection_id": "7394627756635573022"}
+tiktok_comments:
+  name: "TikTok video comments by URL"
+  summary: "Get the comments on a public TikTok video or photo post, or the replies to one of its comments, from the post's URL or numeric id"
+  platform: "tiktok"
+  docs: /tiktok-comments-api
+  example: {"url": "https://www.tiktok.com/@stoolpresidente/video/7499229683859426602"}
+tiktok_creative_center:
+  name: "TikTok Creative Center top ads and trends"
+  summary: "Get TikTok Creative Center rankings for a country and period: top ads, trending hashtags and trending videos"
+  platform: "tiktok"
+  docs: /tiktok-creative-center-api
+  example: {"country": "US", "time_period": "last_30_days"}
+tiktok_explore:
+  name: "TikTok Explore page videos by topic"
+  summary: "Get the videos TikTok is currently surfacing on its Explore page, for all of TikTok or for one of its 20 topic categories"
+  platform: "tiktok"
+  docs: /tiktok-explore-api
+  example: {}
+tiktok_hashtag:
+  name: "TikTok hashtag details and view count"
+  summary: "Get the details of a TikTok hashtag: its id, name, description, images and its total video and view counts, as a single hashtag object"
+  platform: "tiktok"
+  docs: /tiktok-hashtag-api
+  example: {"hashtag": "gaming"}
+tiktok_music:
+  name: "TikTok sound details by music ID"
+  summary: "Get the details of a TikTok sound: its title, author, album, cover, duration, audio URL, whether it is an original sound and how many videos use it, together with the TikTok account behind it"
+  platform: "tiktok"
+  docs: /tiktok-music-api
+  example: {"music_id": "7362317730454308880"}
+tiktok_music_videos:
+  name: "TikTok videos using a sound by music ID"
+  summary: "Get the videos that use a TikTok sound, in the order its sound page lists them, about 30 per page"
+  platform: "tiktok"
+  docs: /tiktok-music-videos-api
+  example: {"music_id": "7362317730454308880"}
+tiktok_playlist:
+  name: "TikTok playlist videos"
+  summary: "Get the videos of a TikTok playlist from its page URL or numeric playlist ID, paginated in playlist order"
+  platform: "tiktok"
+  docs: /tiktok-playlist-api
+  example: {"url": "https://www.tiktok.com/@tiktok/playlist/In-The-Mix-7516638364301265695"}
+tiktok_profile:
+  name: "TikTok profile by username"
+  summary: "Get the details of TikTok user profiles including user statistics, bio information, and account settings"
+  platform: "tiktok"
+  docs: /tiktok-profile-api
+  example: {"username": "therock"}
+  people_data: true
+tiktok_profile_collections:
+  name: "TikTok user collections by username"
+  summary: "Get the public collections of a TikTok user: the named folders of saved videos the user has made visible on their profile"
+  platform: "tiktok"
+  docs: /tiktok-profile-collections-api
+  example: {"username": "tiktok"}
+tiktok_profile_followers:
+  name: "TikTok user followers by username"
+  summary: "Get the followers of a public TikTok account by username"
+  platform: "tiktok"
+  docs: /tiktok-profile-followers-api
+  example: {"username": "tiktok"}
+  people_data: true
+tiktok_profile_following:
+  name: "TikTok accounts a user follows by username"
+  summary: "Get the accounts a TikTok user follows, by username"
+  platform: "tiktok"
+  docs: /tiktok-profile-following-api
+  example: {"username": "stoolpresidente"}
+  people_data: true
+tiktok_profile_live:
+  name: "TikTok creator live status by username"
+  summary: "Check whether a TikTok creator is live right now"
+  platform: "tiktok"
+  docs: /tiktok-profile-live-api
+  example: {"username": "tremelobeat"}
+tiktok_profile_playlists:
+  name: "TikTok user playlists by username"
+  summary: "Get the public playlists of a TikTok creator by username"
+  platform: "tiktok"
+  docs: /tiktok-profile-playlists-api
+  example: {"username": "tiktok"}
+tiktok_profile_region:
+  name: "TikTok creator country by username"
+  summary: "Get the country a TikTok creator's account is registered in"
+  platform: "tiktok"
+  docs: /tiktok-profile-region-api
+  example: {"username": "willyrex"}
+tiktok_profile_videos:
+  name: "TikTok user videos by username"
+  summary: "Get a TikTok creator's video feed (their posts), paginated and sortable by latest, popular, or oldest"
+  platform: "tiktok"
+  docs: /tiktok-profile-videos-api
+  example: {"username": "khaby.lame"}
+tiktok_search:
+  name: "TikTok videos and profiles by keyword"
+  summary: "Search TikTok by keyword and get matching profiles, videos, photos and lives"
+  platform: "tiktok"
+  docs: /tiktok-search-api
+  example: {"q": "messi"}
+tiktok_shop_product:
+  name: "TikTok Shop product by product ID"
+  summary: "Get one TikTok Shop product: price, discount, rating, units sold, seller, specifications and every variant with its stock"
+  platform: "tiktok-shop"
+  docs: /tiktok-shop-product-api
+  example: {"product_id": "1732503089769320788"}
+tiktok_shop_search:
+  name: "TikTok Shop products by keyword"
+  summary: "Get the product listings TikTok Shop shows for a keyword, up to 30 per page, with prices, ratings, units sold, the selling shop and the badges on each card"
+  platform: "tiktok-shop"
+  docs: /tiktok-shop-search-api
+  example: {"q": "wireless earbuds"}
+tiktok_shop_store:
+  name: "TikTok Shop seller products"
+  summary: "Get a TikTok Shop store and the products it sells: the store's rating, reviews, units sold, product count, followers, videos and shop scores, and each product's price, rating, units sold and badges"
+  platform: "tiktok-shop"
+  docs: /tiktok-shop-store-api
+  example: {"seller_id": "7495157213974203152"}
+tiktok_short_drama:
+  name: "TikTok Short Drama series list"
+  summary: "Get the series listed on TikTok's Short Drama page: the full catalog, the latest releases, or the Trending and New rankings, for a country's catalog with titles in the language you choose"
+  platform: "tiktok"
+  docs: /tiktok-short-drama-api
+  example: {}
+tiktok_transcripts:
+  name: "TikTok video transcript by URL"
+  summary: "Get the transcript (captions) of a single TikTok video from its URL"
+  platform: "tiktok"
+  docs: /tiktok-transcripts-api
+  example: {"url": "https://www.tiktok.com/@zachking/video/7652362186873916686"}
+tiktok_trending:
+  name: "TikTok For You feed videos by country"
+  summary: "Get the videos TikTok recommends on its For You feed to a new, logged-out visitor in a country, by default the United States"
+  platform: "tiktok"
+  docs: /tiktok-trending-api
+  example: {}
+tiktok_video:
+  name: "TikTok video details by URL"
+  summary: "Get one TikTok video or photo post by URL: caption, creator, sound, views, likes, comments and shares"
+  platform: "tiktok"
+  docs: /tiktok-video-api
+  example: {"url": "https://www.tiktok.com/@zachking/video/7652362186873916686"}
+tradingview_symbol_search:
+  name: "TradingView symbol search by keyword"
+  summary: "Search TradingView's catalog of instruments by ticker, company or asset name, ISIN or CUSIP: stocks, funds, futures, forex, crypto, indexes, bonds, economic series and options, on every market TradingView covers"
+  platform: "stocks"
+  docs: /tradingview-symbol-search-api
+  example: {"q": "apple"}
+tripadvisor:
+  name: "Tripadvisor search by keyword"
+  summary: "Search places, hotels, restaurants, attractions, destinations, and forum discussions on Tripadvisor"
+  platform: "tripadvisor"
+  docs: /tripadvisor-api
+  example: {"q": "Barcelona"}
+tripadvisor_place:
+  name: "Tripadvisor place by place ID"
+  summary: "Get the details of a specific place on Tripadvisor by its place ID"
+  platform: "tripadvisor"
+  docs: /tripadvisor-place-api
+  example: {"place_id": "187497"}
+  people_data: true
+tripadvisor_reviews:
+  name: "Tripadvisor reviews by place ID"
+  summary: "Get paginated reviews for any Tripadvisor place, hotels, restaurants, attractions, attraction products, and geos"
+  platform: "tripadvisor"
+  docs: /tripadvisor-reviews-api
+  example: {"place_id": "190164"}
+trustpilot_reviews:
+  name: "Trustpilot reviews by domain"
+  summary: "Get Trustpilot business reviews with ratings, review text, reviewer profiles, business replies, the business profile summary, and pagination"
+  platform: "trustpilot"
+  docs: /trustpilot-reviews-api
+  example: {"domain": "www.amazon.com"}
+twitch_channel:
+  name: "Twitch channel by username"
+  summary: "Get a Twitch channel's public profile from its username"
+  platform: "twitch"
+  docs: /twitch-channel-api
+  example: {"username": "shroud"}
+  people_data: true
+twitch_clip:
+  name: "Twitch clip details"
+  summary: "Get a Twitch clip from its ID or link"
+  platform: "twitch"
+  docs: /twitch-clip-api
+  example: {"clip_id": "StylishHardRingCoolCat-saowmtatTS_CjAZm"}
+upwork_job:
+  name: "Upwork job by job ID"
+  summary: "Get one job posted on Upwork by its job id or link: the full description, job type, budget or hourly rate, experience level, project length and type, category, skills, the freelancer qualifications"
+  platform: "jobs"
+  docs: /upwork-job-api
+  example: {"job_id": "~022108694761033224254"}
+  people_data: true
+upwork_jobs:
+  name: "Upwork freelance jobs by keyword"
+  summary: "Search the jobs clients post on Upwork by keywords, category and the filters Upwork offers"
+  platform: "jobs"
+  docs: /upwork-jobs-api
+  example: {"q": "react", "job_type": "hourly", "experience_level": "intermediate,expert", "hourly_rate_min": 30, "hours_per_week": "more_than_30"}
+  people_data: true
+upwork_talent:
+  name: "Upwork freelancers by keyword"
+  summary: "Search the freelancers and agency members on Upwork by keywords and the filters Upwork offers"
+  platform: "jobs"
+  docs: /upwork-talent-api
+  example: {"q": "python developer"}
+  people_data: true
+vinted_product:
+  name: "Vinted listing details by item ID"
+  summary: "Get one Vinted item by its id, on any of Vinted's 27 country sites"
+  platform: "vinted"
+  docs: /vinted-product-api
+  example: {"item_id": "10816398352"}
+  people_data: true
+vinted_search:
+  name: "Vinted second-hand listings by keyword"
+  summary: "Search Vinted's second-hand catalog on any of its 27 country sites"
+  platform: "vinted"
+  docs: /vinted-search-api
+  example: {"q": "levis 501"}
+vinted_seller:
+  name: "Vinted seller by seller ID"
+  summary: "Get a Vinted seller's public profile, ratings, badges and active listings by member ID"
+  platform: "vinted"
+  docs: /vinted-seller-api
+  example: {"seller_id": "49625803"}
+  people_data: true
+walmart_autocomplete:
+  name: "Walmart search suggestions by keyword"
+  summary: "Get the suggestions Walmart's search box shows while a query is being typed, in the order Walmart shows them"
+  platform: "walmart"
+  docs: /walmart-autocomplete-api
+  example: {"q": "ipho"}
+walmart_product:
+  name: "Walmart product by product ID"
+  summary: "Get detailed product information from Walmart, including pricing, availability, specifications, reviews, and more"
+  platform: "walmart"
+  docs: /walmart-product-api
+  example: {"product_id": "2962332596"}
+walmart_product_sellers:
+  name: "Walmart sellers and offers by product ID"
+  summary: "Get the offers Walmart lists for a product in its \"Compare all sellers\" panel, together with the product it belongs to"
+  platform: "walmart"
+  docs: /walmart-product-sellers-api
+  example: {"product_id": "15949610846"}
+walmart_reviews:
+  name: "Walmart reviews by product ID"
+  summary: "Get customer reviews for a Walmart product, along with the rating histogram, aspect statistics, AI review summary, and pagination"
+  platform: "walmart"
+  docs: /walmart-reviews-api
+  example: {"product_id": "2068427086"}
+walmart_search:
+  name: "Walmart products by keyword"
+  summary: "Search products on Walmart's website"
+  platform: "walmart"
+  docs: /walmart-search-api
+  example: {"q": "chocolate"}
+walmart_seller:
+  name: "Walmart marketplace seller profile and reviews"
+  summary: "Get a Walmart marketplace seller: its profile and business details as shown on its Walmart page, its rating with the star breakdown, its reviews page by page with sorting and a star filter, and the products it features"
+  platform: "walmart"
+  docs: /walmart-seller-api
+  example: {"catalog_seller_id": "4720"}
+  people_data: true
+wayback_captures:
+  name: "Wayback Machine captures of a URL"
+  summary: "List the Internet Archive Wayback Machine's captures of a URL, or of every URL under a path, host or domain, with an optional date range"
+  platform: "web"
+  docs: /wayback-captures-api
+  example: {"url": "example.com"}
+wellfound_company:
+  name: "Wellfound company by company ID"
+  summary: "Get a company's Wellfound profile: description, size, markets, funding rounds, founders, team and first 10 open jobs"
+  platform: "jobs"
+  docs: /wellfound-company-api
+  example: {"company_id": "stripe"}
+  people_data: true
+wellfound_jobs:
+  name: "Wellfound startup jobs by role and location"
+  summary: "List startup jobs on Wellfound for a role, a location or remote work"
+  platform: "jobs"
+  docs: /wellfound-jobs-api
+  example: {"role": "software-engineer"}
+  people_data: true
+wikipedia_article:
+  name: "Wikipedia article by title"
+  summary: "Get one Wikipedia page by its title, page id, Wikipedia URL or Wikidata id, in any of 348 editions"
+  platform: "wikipedia"
+  docs: /wikipedia-article-api
+  example: {"title": "Coffee"}
+wikipedia_search:
+  name: "Wikipedia search by keyword"
+  summary: "Search the full text of one Wikipedia edition"
+  platform: "wikipedia"
+  docs: /wikipedia-search-api
+  example: {"q": "quantum entanglement"}
+workday_job:
+  name: "Workday job posting details by URL"
+  summary: "Get one job posting from an employer's Workday careers site, with its full description, company, locations, country, dates, apply link and the similar jobs the site suggests"
+  platform: "jobs"
+  docs: /workday-job-api
+  example: {"url": "https://nvidia.wd5.myworkdayjobs.com/NVIDIAExternalCareerSite/job/US-CA-Santa-Clara/HR-Business-Partner_JR2029704"}
+  people_data: true
+workday_jobs:
+  name: "Workday careers site postings by URL"
+  summary: "Get job postings on an employer's Workday careers site, 20 per page, with a job ID, title and link for each posting, plus locations, posted dates, the employer's requisition ID when available and the site's own filters"
+  platform: "jobs"
+  docs: /workday-jobs-api
+  example: {"url": "https://nvidia.wd5.myworkdayjobs.com/NVIDIAExternalCareerSite"}
+  people_data: true
+x_profile:
+  name: "X profile by username"
+  summary: "Get a public X profile: follower and post counts, verification, bio and the newest posts its page shows"
+  platform: "x"
+  docs: /x-profile-api
+  example: {"username": "Google"}
+  people_data: true
+xiaohongshu_comments:
+  name: "Xiaohongshu note comments by note ID"
+  summary: "Get the first comments on a Xiaohongshu (RedNote) note from its note ID or link, as the note page shows them: up to 5 top-level comments with up to 3 replies each, plus the note's total and top-level comment counts"
+  platform: "xiaohongshu"
+  docs: /xiaohongshu-comments-api
+  example: {"note_id": "68ac5b95000000001b03eb64"}
+xiaohongshu_note:
+  name: "Xiaohongshu note details by note ID"
+  summary: "Get one Xiaohongshu (RedNote) note from its note ID or link: its title, text and their English translations, topics, mentioned users, publication and update times, the region it was posted from, likes, saves, comments and shares"
+  platform: "xiaohongshu"
+  docs: /xiaohongshu-note-api
+  example: {"note_id": "68ac5b95000000001b03eb64"}
+xiaohongshu_profile:
+  name: "Xiaohongshu creator profile"
+  summary: "Get a Xiaohongshu (RedNote) creator's profile: bio, region, follower range, total likes and saves, and the notes on the page"
+  platform: "xiaohongshu"
+  docs: /xiaohongshu-profile-api
+  example: {"user_id": "5e09e1a30000000001001cba"}
+  people_data: true
+yahoo:
+  name: "Yahoo search by keyword"
+  summary: "Get search results from Yahoo search engine across multiple domains"
+  platform: "yahoo"
+  docs: /yahoo-api
+  example: {"q": "what is the difference between a crocodile and an alligator"}
+yahoo_finance:
+  name: "Yahoo Finance quote and news by ticker"
+  summary: "Get one Yahoo Finance quote: a stock, ETF, mutual fund, index, cryptocurrency, currency pair or future, by its Yahoo Finance symbol"
+  platform: "stocks"
+  docs: /yahoo-finance-api
+  example: {"q": "AAPL"}
+yahoo_images:
+  name: "Yahoo images by keyword"
+  summary: "Search Yahoo Images with size, color, image type, aspect ratio, time period, and usage rights filters, SafeSearch, and 25 regional Yahoo markets"
+  platform: "yahoo"
+  docs: /yahoo-images-api
+  example: {"q": "golden retriever"}
+yahoo_news:
+  name: "Yahoo news by keyword"
+  summary: "Search Yahoo News across 13 regional editions, with time period, sort and SafeSearch filters"
+  platform: "yahoo"
+  docs: /yahoo-news-api
+  example: {"q": "openai"}
+yahoo_scout:
+  name: "Yahoo Scout AI answer to a question"
+  summary: "Get the Yahoo Scout answer to a question, with its sources"
+  platform: "yahoo"
+  docs: /yahoo-scout-api
+  example: {"q": "compare iphone 17 vs pixel 10 specs"}
+yahoo_videos:
+  name: "Yahoo videos by keyword"
+  summary: "Search Yahoo Videos with duration, upload time, resolution, and source site filters, SafeSearch, and 20 regional Yahoo markets"
+  platform: "yahoo"
+  docs: /yahoo-videos-api
+  example: {"q": "how to tie a tie"}
+yandex:
+  name: "Yandex search results by keyword"
+  summary: "Search the web with Yandex, the Russian search engine"
+  platform: "yandex"
+  docs: /yandex-api
+  example: {"q": "Elon Musk"}
+yandex_ai_overview:
+  name: "Yandex AI Overview for a query"
+  summary: "Get the Yandex AI Overview for a query, with its sources"
+  platform: "yandex"
+  docs: /yandex-ai-overview-api
+  example: {"q": "как выбрать ноутбук для программирования и видеомонтажа в 2026 году"}
+yandex_images:
+  name: "Yandex images by keyword"
+  summary: "Search Yandex Images with size, wallpaper, aspect ratio, image type, color, format, website, and SafeSearch filters"
+  platform: "yandex"
+  docs: /yandex-images-api
+  example: {"q": "cats"}
+yandex_reverse_image:
+  name: "Yandex reverse image search by image URL"
+  summary: "Find visual matches, similar images, other sizes, and related searches for an image URL on Yandex Images"
+  platform: "yandex"
+  docs: /yandex-reverse-image-api
+  example: {"url": "https://i.ibb.co/DrdLBQf/1683889779-anaclui-75ed8c7f027b6d0e7aedeed7b1b3fd94-2.jpg"}
+  people_data: true
+yandex_videos:
+  name: "Yandex videos by keyword"
+  summary: "Search Yandex Videos with source exclusions, safe-search, and pagination parameters"
+  platform: "yandex"
+  docs: /yandex-videos-api
+  example: {"q": "popular videos"}
+yellowpages_place:
+  name: "Yellow Pages place by place ID"
+  summary: "Get one Yellow Pages business: contact details, hours, categories, ratings, services, photos and first ten reviews"
+  platform: "places"
+  docs: /yellowpages-place-api
+  example: {"place_id": "531159833"}
+  people_data: true
+yellowpages_search:
+  name: "Yellow Pages search by keyword"
+  summary: "Search US businesses on Yellow Pages by search term and location"
+  platform: "places"
+  docs: /yellowpages-search-api
+  example: {"q": "plumber", "location": "Chicago, IL"}
+  people_data: true
+yelp_place:
+  name: "Yelp place by place ID"
+  summary: "Get Yelp business details, photos, amenities, opening hours, and optional named menus, regional domains, special hours, licenses, and consumer alerts"
+  platform: "yelp"
+  docs: /yelp-place-api
+  example: {"place_id": "b-and-h-photo-video-new-york-8"}
+  people_data: true
+yelp_reviews:
+  name: "Yelp reviews by place ID"
+  summary: "Get Yelp reviews, ratings, reviewer profiles, photos, reactions, business replies, and pagination"
+  platform: "yelp"
+  docs: /yelp-reviews-api
+  example: {"place_id": "YRA2VnhFLChIh1ZD31cXjg", "yelp_domain": "yelp.co.uk"}
+yelp_search:
+  name: "Yelp search by location"
+  summary: "Search Yelp for local businesses by term and location, returning organic business listings, ads, the search's category breadcrumbs, and related searches"
+  platform: "yelp"
+  docs: /yelp-search-api
+  example: {"q": "dentist", "location": "New York, NY"}
+youtube_autocomplete:
+  name: "YouTube search suggestions by keyword"
+  summary: "Get the suggestions YouTube shows in its search box as you type a query"
+  platform: "youtube"
+  docs: /youtube-autocomplete-api
+  example: {"q": "mr beast"}
+youtube_channel:
+  name: "YouTube channel details by channel ID"
+  summary: "Get a YouTube channel: description, subscriber count, featured videos, Shorts and related channels"
+  platform: "youtube"
+  docs: /youtube-channel
+  example: {"channel_id": "@TaylorSwift"}
+  people_data: true
+youtube_channel_lives:
+  name: "YouTube channel live streams by channel ID"
+  summary: "List the live streams on a YouTube channel's Live tab, including streams that are live now, upcoming scheduled streams and past streams, with filters and pagination"
+  platform: "youtube"
+  docs: /youtube-channel-lives-api
+  example: {"channel_id": "@NASA"}
+youtube_channel_posts:
+  name: "YouTube channel posts by channel ID"
+  summary: "List the community posts of a YouTube channel from its Posts tab"
+  platform: "youtube"
+  docs: /youtube-channel-posts-api
+  example: {"channel_id": "@MrBeast"}
+youtube_channel_shorts:
+  name: "YouTube channel shorts by channel ID"
+  summary: "Get the shorts feed of a YouTube channel, sorted by latest, popular, or oldest, with pagination support"
+  platform: "youtube"
+  docs: /youtube-channel-shorts-api
+  example: {"channel_id": "@NBA"}
+youtube_channel_videos:
+  name: "YouTube channel videos by channel ID"
+  summary: "Get a list of videos from a YouTube channel with pagination support"
+  platform: "youtube"
+  docs: /youtube-channel-videos-api
+  example: {"channel_id": "@NBA"}
+youtube_comments:
+  name: "YouTube video comments by video ID"
+  summary: "Get comments from YouTube videos with support for pagination and reply threads"
+  platform: "youtube"
+  docs: /youtube-comments
+  example: {"video_id": "jvqFAi7vkBc"}
+youtube_hashtag:
+  name: "YouTube videos by hashtag"
+  summary: "List the videos or Shorts under a YouTube hashtag, with its approximate video and channel counts"
+  platform: "youtube"
+  docs: /youtube-hashtag-api
+  example: {"hashtag": "cooking"}
+youtube_playlist:
+  name: "YouTube playlist videos by playlist ID"
+  summary: "List the videos of a public YouTube playlist with pagination support"
+  platform: "youtube"
+  docs: /youtube-playlist-api
+  example: {"playlist_id": "PLFgquLnL59alCl_2TQvOiD5Vgm1hCaGSI"}
+youtube_post:
+  name: "YouTube community post details"
+  summary: "Get a single YouTube community post from its URL or post ID"
+  platform: "youtube"
+  docs: /youtube-post-api
+  example: {"url": "https://www.youtube.com/post/Ugkx1LonSRBBUqASv-J8j9_FesxwlMAhT3_e"}
+youtube_trending_shorts:
+  name: "YouTube trending Shorts by country"
+  summary: "Get the shorts trending on YouTube's Shorts feed for a country, with views, likes, comments, publish date, duration and channel details when YouTube returns them"
+  platform: "youtube"
+  docs: /youtube-trending-shorts-api
+  example: {}
+zillow:
+  name: "Zillow homes for sale or rent by location"
+  summary: "Search real estate properties on Zillow including homes for sale, rentals, and recently sold properties"
+  platform: "zillow"
+  docs: /zillow-api
+  example: {"q": "New York, NY"}
+  people_data: true
+zillow_agent_profile:
+  name: "Zillow agent profile by username"
+  summary: "Get one real estate agent's or team's Zillow profile: contact details, brokerage, licenses, about section, sales stats, up to 10 reviews Zillow shows with the review summary, the latest past sales, current listings"
+  platform: "zillow"
+  docs: /zillow-agent-profile-api
+  example: {"username": "ERAExperts"}
+  people_data: true
+zillow_agents:
+  name: "Zillow real estate agents by location or name"
+  summary: "Search Zillow's directory of real estate agents and teams in a US city, ZIP code or neighborhood, or nationwide by agent, team or brokerage name"
+  platform: "zillow"
+  docs: /zillow-agents-api
+  example: {"q": "Seattle, WA"}
+  people_data: true
+zillow_map:
+  name: "Zillow homes inside a map area"
+  summary: "Get the homes Zillow pins on its map for a map area: a bounding box, a polygon or a circle"
+  platform: "zillow"
+  docs: /zillow-map-api
+  example: {"bounding_box": "[[29.50,-98.44],[29.46,-98.49]]"}
+  people_data: true
+zillow_property:
+  name: "Zillow property by ZPID"
+  summary: "Get the details of a specific Zillow property or apartment building"
+  platform: "zillow"
+  docs: /zillow-property-api
+  example: {"zpid": "69817587"}
+  people_data: true
+ziprecruiter_company:
+  name: "ZipRecruiter company by company ID"
+  summary: "Get a company's ZipRecruiter profile by its company id: name, website, logo, industries, size, founded year, headquarters with its street address, about text, social links and the companies ZipRecruiter lists as similar"
+  platform: "jobs"
+  docs: /ziprecruiter-company-api
+  example: {"company_id": "Capital-One"}
+  people_data: true
+ziprecruiter_job:
+  name: "ZipRecruiter job by job ID"
+  summary: "Get one ZipRecruiter job by its job id, with the full description, title, company, location, job types, benefits, education, years of experience, salary, posting time, apply and job links, and whether the job is still active"
+  platform: "jobs"
+  docs: /ziprecruiter-job-api
+  example: {"job_id": "b24e83f41ea16ffd"}
+  people_data: true
+ziprecruiter_jobs:
+  name: "ZipRecruiter jobs by location"
+  summary: "Search ZipRecruiter job listings in the US and Canada by location and keywords"
+  platform: "jobs"
+  docs: /ziprecruiter-jobs-api
+  example: {"q": "nurse", "location": "Austin, TX"}
+  people_data: true

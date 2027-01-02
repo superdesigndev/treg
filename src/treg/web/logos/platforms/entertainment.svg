@@ -1,0 +1,7 @@
+<svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Music, film, books and events">
+  <!-- Not a brand: a ticket, for songs, films, books and events. -->
+  <g fill="none" stroke="#9A4C95" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M3 8.2h18v2.6a1.8 1.8 0 0 0 0 3.4v2.6H3v-2.6a1.8 1.8 0 0 0 0-3.4z"/>
+    <path d="M14.6 8.6v7.8" stroke-dasharray="1.6 2.2"/>
+  </g>
+</svg>

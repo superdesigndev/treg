@@ -1,0 +1,8 @@
+<svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Car listings">
+  <!-- Not a brand: a car seen from the side, for listings from any site. -->
+  <g fill="none" stroke="#3B6EA8" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M3 16.2v-3.4l2.4-.9 2.3-4.1h7.2l3.2 4.1 2.9.9v3.4z"/>
+    <circle cx="7.6" cy="16.4" r="1.9"/>
+    <circle cx="16.6" cy="16.4" r="1.9"/>
+  </g>
+</svg>
