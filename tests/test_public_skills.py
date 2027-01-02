@@ -280,6 +280,7 @@ async def test_get_reads_the_skill_as_written(clients, recruit, posthog_events):
     (event,) = await posthog_events("catalog_get_called")
     text = (await clients.get("/catalog/endpoints/recruit", headers=CLI | VIEW)).json()["text"]
     assert text.startswith("id: recruit\nkind: skill\n") and text.endswith(TEXT)
+    assert "link its page in your answer" in text.removesuffix(TEXT)
     props = event["properties"]
     (team,) = (await clients.get("/orgs")).json()
     assert (props["kind"], props["endpoint_id"], props["outcome"], props["team"]) == \
@@ -389,6 +390,7 @@ async def test_mcp_explains_skill_only_while_there_is_one(clients, recruit, agen
     async with paired_mcp_session() as client:
         *texts, asks_for_task = await said(client)
         assert all(rule in text for text in texts) and asks_for_task
+        assert all("let the user know which skill it is and where its page is" in text for text in texts)
         public_skills.reset()
         *texts, asks_for_task = await said(client)
         assert not any("`skill`" in text for text in texts) and not asks_for_task
