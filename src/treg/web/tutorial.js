@@ -437,10 +437,10 @@
       notice: "The same two dials, opened up. Tom can pin Sam to an exact set again any time: <code>treg org access 63 --tools gh,gcloud</code>. An unknown tool name is rejected with a clear 422 - you never grant a typo." },
 
     { part: "Part 4 · Dashboard & API", who: "tom", title: "The same controls, point-and-click",
-      explain: "Everything above is also in the dashboard → <b>Team</b>. The members table gains two cells per person - <b>Tools</b> (shows <code>All</code>, <code>None</code>, or the allowed own/catalog counts; click to edit) and a <b>Local run</b> toggle. <b>Add member</b> offers <b>All tools / Choose tools</b> + a <b>Local runs allowed</b> switch. And when you register a <i>new</i> tool while someone has a customized list, a toast reminds you they won't see it until you add it.",
-      cmd: `# agents / CI drive the same two endpoints:\nPATCH /orgs/{org_id}/members/{user_id}/access\n  { "tool_access": ["gh","stripe"] | null, "local_run_enabled": true }\nGET   /orgs/{org_id}/members      # returns both fields per member`,
-      out: `{\n  "user_id": 63,\n  "tool_access": ["gh", "stripe"],\n  "local_run_enabled": true\n}`,
-      notice: "<code>null</code> = all tools (including catalog and future tools); a list = the allow-list (own tools, catalog endpoint IDs, <code>catalog:&lt;provider&gt;</code>, or <code>catalog:all</code>; unknown names → 422). Admin/owner only; an owner cannot be restricted. Prose version: <code>/tutorial-access.md</code>." },
+      explain: "In <b>Team</b>, click a member’s <b>Tools</b> cell or use <b>Add member</b>. Pick <b>All tools</b> or <b>Choose tools</b>. With <b>Choose tools</b>, select your own tools separately. For the catalog, pick <b>Whole catalog</b>, <b>Only selected</b>, or <b>All except selected</b>. Search for providers or individual tools to allow or exclude. The <b>Local run</b> switch controls local execution.",
+      cmd: `PATCH /orgs/{org_id}/members/{user_id}/access\n  { "tool_access": ["gh", "catalog:all", "catalog:except:exa", "catalog:except:treg.companies.search"], "local_run_enabled": true }\nGET   /orgs/{org_id}/members`,
+      out: `{\n  "user_id": 63,\n  "tool_access": ["catalog:all", "catalog:except:exa", "catalog:except:treg.companies.search", "gh"],\n  "local_run_enabled": true\n}`,
+      notice: "This grants <code>gh</code> and the whole catalog except Exa and the routed tool <code>treg.companies.search</code>. Exclusions require <code>catalog:all</code> and override catalog grants. Routes skip excluded catalog tools. Exclude a job starter instead of its shared poll or result reader. To allow only selected entries, list team tool names, catalog IDs or <code>catalog:&lt;provider&gt;</code>. Use <code>[]</code> for no tools and <code>null</code> for all tools. Unknown new names get 422. Only admins and owners can edit access, and the owner always has all tools. See <code>/tutorial-access.md</code>." },
   ];
 
   const RULES = {

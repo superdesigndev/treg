@@ -220,7 +220,8 @@ def carry_verification(provider: str, endpoints: list[dict], *, carry_capability
             # Reviewed per-row facts no spec carries: the outcome and settle rules, why a row
             # cannot be tested, and a retired/broken `status`. Dropping them on a re-ingest
             # silently un-checks and un-retires rows.
-            "expect", "error", "miss", "not_found", "reserve", "settle", "bill", "untestable", "status",
+            "expect", "error", "miss", "not_found", "reserve", "settle", "bill", "untestable",
+            "status", "status_note", "superseded_by",
             # A caller-facing caveat about the whole tool, written by a reviewer: no ingest writes one.
             "note",
             # Whether the row handles a person's data: a reviewed decision, true or false.
@@ -1261,6 +1262,54 @@ def _openrouter_price(model: dict) -> dict:
                       "checked": OPENROUTER_CHECKED, "confidence": "documented"}}
 
 
+def _openrouter_media(body: dict, model: dict) -> None:
+    """Map model modalities onto the two media arrays accepted by POST /videos."""
+    if not any(k in model for k in ("input_modalities", "required_input_modalities", "supported_frame_images")):
+        return
+    if model["id"] == "heygen/avatar-iv" and "provider" in body:
+        # The reviewed voice passthrough can substitute for the otherwise required audio track.
+        return
+    required = set(model.get("required_input_modalities") or [])
+    inputs = {item["type"]: item for item in model.get("input_modalities") or []}
+    roles = (inputs.get("image", {}).get("supported_inputs") or {}).get("role") or {}
+    frames = model.get("supported_frame_images") or roles.get("values") or []
+    if model.get("required_input_modalities") is not None:
+        # Aleph's video-edit contract requires instructions even though only video is marked required.
+        body["prompt"]["required"] = "text" in required or model["id"] == "runway/aleph-2"
+
+    def reference(kind: str) -> dict:
+        key = f"{kind}_url"
+        return {"type": key, key: {"url": f"<{kind} URL>"}}
+
+    if frames:
+        field = {"type": "array", "items": {"type": "object"}, "required": "image" in required,
+                 "note": "Send {type: image_url, image_url: {url}, frame_type} at most once per frame. "
+                         "Set frame_type to " + " or ".join(frames) + "."}
+        if field["required"]:
+            field["example"] = [{**reference("image"), "frame_type": frames[0]}]
+        body["frame_images"] = field
+    else:
+        body.pop("frame_images", None)
+
+    media = (inputs.keys() | required) & {"image", "video", "audio"}
+    if frames and ("image" in required or media == {"image"}):
+        media.discard("image")
+    if not media:
+        body.pop("input_references", None)
+        return
+    needed = sorted(required & media)
+    note = "Use " + " or ".join(f"{{type: {k}_url, {k}_url: {{url}}}}" for k in sorted(media)) + "."
+    if model["id"] in {"heygen/heygen-avatar-6", "heygen/heygen-avatar-6-turbo"}:
+        note += " Include an audio track and at least one photo or video of the speaker."
+        needed = ["image", "audio"]
+    elif needed and len(media) > 1:
+        note += " Include " + " and ".join(needed) + "."
+    refs = {"type": "array", "items": {"type": "object"}, "required": bool(needed), "note": note}
+    if needed:
+        refs["example"] = [reference(kind) for kind in needed]
+    body["input_references"] = refs
+
+
 def _openrouter_refuse_continuation(ep: dict) -> None:
     """OpenRouter continues a `previous_job_id` job of any team on treg's shared account, so treg's
     key refuses the field. Applied after the carry, which would otherwise restore an older input."""
@@ -1295,6 +1344,7 @@ def ingest_openrouter(refresh: bool) -> tuple[Path, dict]:
     url = "https://openrouter.ai/api/v1/videos/models"
     models = json.loads(fetch(url, "openrouter_video_models.json", refresh=refresh))["data"]
     endpoints = []
+    models_by_id = {}
     curated_models = core_body_models("openrouter", "POST", "/videos")
     for model in sorted(models, key=lambda row: str(row.get("id") or "")):
         model_id = str(model.get("id") or "").strip()
@@ -1308,6 +1358,8 @@ def ingest_openrouter(refresh: bool) -> tuple[Path, dict]:
             "duration": {"type": "integer", "required": False, "default": min(durations, default=5),
                          "max": max(durations, default=30)},
         }
+        if durations:
+            body["duration"]["enum"] = durations
         if resolutions:
             body["resolution"] = {"type": "string", "required": False,
                                   "default": resolutions[0], "enum": resolutions}
@@ -1334,6 +1386,7 @@ def ingest_openrouter(refresh: bool) -> tuple[Path, dict]:
             "docs_url": f"https://openrouter.ai/{model_id}",
         }
         endpoints.append(ep)
+        models_by_id[ep["id"]] = model
     fresh = {ep["id"]: {k: ep[k] for k in ("price", "provenance", "settle") if k in ep} for ep in endpoints}
     fresh_body = {ep["id"]: (ep.get("input") or {}).get("body") or {} for ep in endpoints}
 
@@ -1350,8 +1403,17 @@ def ingest_openrouter(refresh: bool) -> tuple[Path, dict]:
             for name, spec in fresh_body[ep["id"]].items():
                 if name not in body:
                     body[name] = spec
+                elif name == "duration":
+                    body[name].update(default=spec["default"], max=spec["max"])
+                    if "enum" in spec:
+                        body[name]["enum"] = spec["enum"]
+                    else:
+                        body[name].pop("enum", None)
                 elif "enum" in spec and isinstance(body[name], dict):
                     body[name]["enum"] = spec["enum"]
+            _openrouter_media(body, models_by_id[ep["id"]])
+        else:
+            ep.setdefault("platform", "video-gen")
         _openrouter_refuse_continuation(ep)
 
     retired = keep_retired("openrouter", endpoints,

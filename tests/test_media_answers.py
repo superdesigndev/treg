@@ -829,8 +829,8 @@ async def test_old_and_recent_calls_share_one_page_lookup_and_filter_private_fie
         assert cutoff == line and scope.org_id == org
         return [old]
 
-    async def by_ref(scope, cutoff, ref):
-        assert ref == "old"
+    async def by_ref(scope, cutoff, ref, *, request_text):
+        assert ref == "old" and request_text
         return (await older(scope, cutoff))[0]
 
     monkeypatch.setattr(old_calls, "line", lambda: line)

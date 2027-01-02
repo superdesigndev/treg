@@ -310,6 +310,44 @@ async def test_catalog_get_preserves_a_paused_offer_without_a_template():
     assert await _client(handler, AsyncTreg).catalog.get("acme.search:free") == answer
 
 
+async def test_sponsored_refusals_expose_limit_scope_paid_retry_and_retry_after():
+    cases = [
+        (
+            429,
+            "sponsored_refused",
+            {"X-Treg-Call-Id": "sf1_c", "X-Treg-Error": "1", "X-Treg-Error-Code": "sponsored_refused", "Retry-After": "5"},
+            {"detail": {"error": "sponsored_refused", "endpoint_id": "acme.search", "limit_scope": "concurrency", "message": "wait"}},
+        ),
+        (
+            429,
+            "sponsored_refused",
+            {"X-Treg-Call-Id": "sf1_e", "X-Treg-Error": "1", "X-Treg-Error-Code": "sponsored_refused", "Retry-After": "900"},
+            {"detail": {"error": "sponsored_refused", "endpoint_id": "acme.search", "limit_scope": "endpoint",
+                        "paid_retry": {"endpoint_id": "acme.search"}, "message": "limit"}},
+        ),
+        (
+            400,
+            "sponsored_over_cap",
+            {"X-Treg-Call-Id": "sf1_cap", "X-Treg-Error": "1", "X-Treg-Error-Code": "sponsored_over_cap"},
+            {"detail": {"error": "sponsored_over_cap", "endpoint_id": "acme.search",
+                        "paid_retry": {"endpoint_id": "acme.search"}, "message": "over cap"}},
+        ),
+    ]
+    for status, code, headers, body in cases:
+        def handler(request, status=status, headers=headers, body=body):
+            return httpx.Response(status, headers=headers, json=body)
+
+        with pytest.raises(TregError) as sync_err:
+            _client(handler).call("acme.search:free")
+        with pytest.raises(TregError) as async_err:
+            await _client(handler, AsyncTreg).call("acme.search:free")
+        for err in (sync_err.value, async_err.value):
+            assert err.status == status
+            assert err.code == code
+            assert err.body == body
+            assert err.headers.get("retry-after") == headers.get("Retry-After")
+
+
 async def test_a_routed_result_keeps_the_served_answer_and_its_source_on_one_read():
     saved = {"stored": True, "note": "raw provider answer", "request": None, "response": {"body_text": '{"hit":true}'},
              "served_call_ref": "c:r1", "served_endpoint_id": "example.find", "served_provider": "example",

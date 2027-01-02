@@ -4,7 +4,9 @@ status: shipped
 sources:
   - frontend/src/App.vue
   - frontend/src/pages/team/TeamShowcase.vue
+  - frontend/src/pages/team/TeamSettings.vue
   - frontend/src/pages/team/TeamAvatar.vue
+  - frontend/src/components/ui/SettingRow.vue
   - frontend/src/dialogs/UserAvatarDialog.vue
   - frontend/src/components/ui/Avatar.vue
   - frontend/src/images.ts
@@ -31,6 +33,11 @@ sources:
   - src/treg/web/tour/tour.js
   - frontend/src/dialogs/TryEndpointDialog.vue
   - frontend/src/state/tryTool.js
+  - frontend/src/state/consoleRequest.ts
+  - frontend/src/state/consoleCall.ts
+  - frontend/tests/console-call.test.ts
+  - frontend/e2e/console-recovery.spec.ts
+  - frontend/e2e/console-transport.spec.ts
   - frontend/src/dialogs/TikTokPostForm.vue
   - frontend/src/tiktokPost.ts
 related:
@@ -197,6 +204,31 @@ Admins also see the team's "No API key" total (`NO_KEY` in `state/constants.js`)
   preset. The browser PUTs the video straight to TikTok's upload URL (`*.tiktokapis.com`, which
   allows any origin); treg relays only creator_info, init and status, so the video never reaches treg.
 - Every catalog surface sends one event set from `state/catalogEvents.js`.
+
+## Manual catalog calls
+
+Run locks the form before reading files and gives every catalog `/call/` request, including GET,
+a fresh `Idempotency-Key`. The browser may resend a POST on a dropped connection before JavaScript
+sees any answer. A retry needs the same key and bytes, including the multipart boundary. The dialog
+keeps these in memory for the current team and inputs. Catalog examples and copied commands never
+supply the runtime key. Editing inputs, closing, navigating away, changing teams or signing out
+discards it. After a definitive answer another Run starts a new call.
+
+A disconnect without headers or a proxy 5xx without `X-Treg-Call-Id` waits for an explicit retry. A cut body can be recovered by
+`X-Treg-Call-Id`. For `409 idempotency_in_progress` only `detail.call_id` names the original call.
+The dialog checks `GET /calls/{id}` sequentially, honors Retry-After, pauses in hidden tabs and
+stops after 150 seconds. Stop waiting only ends local recovery. A call record or a ledger settle
+or release ends the wait even if the audit writer dropped the record.
+
+A successful call on treg's key, a charged routed failure or a settlement without an audit row
+allows one automatic same-key replay for the full answer. Other credentials and uncertain access
+use only `GET /calls/{id}/result` for saved answers. A lost or oversized replay can use that copy
+too. Erased and unretained answers stay unavailable. Starting over after an interruption requires
+confirmation because it may incur another charge.
+
+The receipt uses the response's cost and reservation headers or the original call's history.
+A replay shows the original cost separately from its zero additional charge. A reservation remains
+pending until settlement. Neither timing nor matching recent calls by tool identifies a charge.
 
 ## Tutorial, top bar, referrals, pictures
 

@@ -1,7 +1,7 @@
 """What Jev is asked about a review's reason: whether it names a person, what it blames, and what
 it praises.
 
-The privacy question gates public quotes (`verdicts.quotable`); the codebook question attributes a
+The privacy question asks whether a reason names a person (`verdicts.quotable`); the codebook question attributes a
 `partly` or `not_useful` review to one of a fixed set of codes, and the praise question a `useful`
 review to one of `PRAISE_CODES`, which the vendor report cards aggregate per endpoint. Codes are
 stored as strings with their codebook's version (`CODEBOOK_VERSION`, `PRAISE_CODEBOOK_VERSION`):

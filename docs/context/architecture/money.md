@@ -1748,8 +1748,10 @@ declined card, a limit, or treg switching it off): one that switched it off itse
 on and pays by hand, chose that and appears only in the JSON report (`chosen_by_team`). A posted team
 goes to `TREG_OPS_SLACK_WEBHOOK_URL` on the hour it starts being refused (under the floor the hour
 before) and, while it stays refused, once a day at `--digest-hour`.
-It pages the candidates by id and reads the replica when one is configured, one short transaction
-per team under a statement timeout, and changes no setting; the counts inherit the audit table's loss. A team above its
+It pages the candidates by id and reads the replica when one is configured, one short session
+per team under a statement timeout, and changes no setting. A read the replica cancels, or whose
+connection it closes, to go on replaying the primary's WAL runs again on the replica after 5, 15 and
+30 seconds, and the run fails when the last try is interrupted too; the counts inherit the audit table's loss. A team above its
 threshold but below one call's price (`above_threshold`) is refused without a refill and is not
 reported.
 
@@ -1996,13 +1998,19 @@ calls). The fold:
   reads its entries and that position before it locks the cursor, because the lock writes WAL of
   its own, which an idle primary may not flush while the batch holds it; under the lock it
   checks no other run moved the cursor in between, and reads again if one did. Short of it the run stops before folding the batch (`replica_behind` in its
-  output) and the recount pauses the same way, keeping its place. An idle primary moves no WAL,
-  so a caught-up replica always passes.
+  output). The recount reads days that are over, so it waits once per run, for the position the
+  primary had when the run began it; short of that it pauses, keeping its place. An idle primary
+  moves no WAL, so a caught-up replica always passes.
 
-Once a UTC day, the last two complete days are recounted per team from the ledger and REPLACE that
-team's rows (late settles and late audit rows); a difference is logged. The recount is a lease on the
-cursor row: a run finding a live lease skips, each team is replaced in one transaction that re-checks
-the lease and records progress, and `--max-recount-seconds` bounds one run. A day whose calls
+Once a UTC day, the last two complete days are checked per team against the ledger, and a team that
+needs it is recounted from the ledger, which REPLACES its rows; a difference is logged. A team needs
+it when the ledger's settle total or count for the days is not the folded one (a late settle), or when
+it has not-attributed charges there (an audit row may have come late). Any other team is left as it is:
+settle entries are only ever added, so equal totals are the same entries, each with its key. The
+recount is a lease on the cursor row: a run finding a live lease skips, each team is replaced in one
+transaction that re-checks the lease and records progress (a group of teams found right is recorded the
+same way), and `--max-recount-seconds` bounds one run. A settle or audit row that lands while a run is
+under way can be missed by that run; the next day's recount covers yesterday again and repairs it. A day whose calls
 `callrecord` no longer holds whole, or whose day before it does not, is left as it was folded: a
 recount would find no key for its charges ([data-model](data-model.md), "`callrecord` can begin later").
 
@@ -2237,16 +2245,18 @@ still pay the provider twice.
   is 422. A JSON body enters the fingerprint as its canonical serialization (`_canonical_json`), so
   key order and whitespace do not make a retry a different request; a body over
   `_CANONICAL_MAX_BYTES`, or one whose parse could merge two requests, keeps its raw bytes.
-- Metered successes keep status, body, charge and call id for 24 hours.
+- Metered successes and billed failures keep status, body, charge and call id for 24 hours.
   `response_retention: forbidden` keeps a body-free 410 receipt instead, for BYOK and for an own
   tool whose provider forbids it ([catalog](catalog.md)). Uncharged
-  failures (including every routed failure and a 2xx that fails the endpoint's `expect` rule and
+  failures (including uncharged routed failures and a 2xx that fails the endpoint's `expect` rule and
   whose settlement committed at zero with no provider-reported or billable cost), other BYOK calls
   and owned free polls release the label at once. A 2xx failing `expect` that was charged, whose
   provider reported a cost the team's balance did not cover, or whose settlement is unconfirmed, is
   kept, so a retry cannot pay the provider twice.
 - Replays return `X-Treg-Idempotent-Replay: true`, `X-Treg-Cost-Micro: 0` and the first figure in
-  `X-Treg-Original-Cost-Micro`; MCP returns `replayed: true`.
+  `X-Treg-Original-Cost-Micro`; MCP returns `replayed: true`. Replayed treg 410 receipts and
+  terminal routed/hub failures keep `X-Treg-Error: 1`; replayed billed provider 4xx answers omit it
+  so HTTP and MCP callers keep attributing them to the provider.
 - Refusal and cancellation cleanup return an acquired label, except a cancelled call whose
   allowance charge was already handed to the charge writer (`allowance_charged`): that charge is
   written whatever happens to the request, so the label stays pending for the stale check.
@@ -2302,7 +2312,7 @@ Limits live in `domain.governance.budgets`.
 **Any tag can be reported; declared tags can be enforced.** Reporting groups by any key over a
 bounded window. Enforcement runs on every call and needs an indexed aggregate, so a key is budgetable
 only once the team **declares** it (`Org.budget_dims`, capped): each declared dimension is another
-row written per call. **Budgets stack**: every declared dimension is evaluated and the first breach
+row written per call. Removing a declared dimension is refused while explicit limits exist on it. **Budgets stack**: every declared dimension is evaluated and the first breach
 in declaration order refuses, naming the dimension. `domain.governance.budgets` owns validation and
 dimension selection; `application.call.reserve` owns the call-side caps; a newly observed tag returns
 `created` without committing, and the caller commits.

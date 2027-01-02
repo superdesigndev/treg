@@ -11,6 +11,13 @@ proposed_capabilities:
   video-gen.seedance-1-lite.from_text: "Generate a Seedance 1 Lite video from text or an image"
   video-gen.veo-3-1-fast.generate: "Generate a Veo 3.1 Fast video from text, optionally from a starting image"
   video-gen.kling-4-5-preview.generate: "Generate a Kling 4.5 Preview video with sound from text, a start frame or start and end frames"
+  video-gen.p-video-2.generate: "Pruna P-Video 2"
+  video-gen.p-video-2-pro.generate: "Pruna P-Video 2 Pro"
+  video-gen.p-video-2-pro-reference.generate: "Pruna P-Video 2 Pro Reference"
+  video-gen.p-video-2-pro-avatar.generate: "Pruna P-Video 2 Pro Avatar"
+  video-gen.h3-lite.generate: "MiniMax H3 Lite"
+  video-gen.grok-imagine-video-1-5.generate: "Grok Imagine Video 1.5"
+  video-gen.kling-3-motion-control.generate: "Kling 3 Motion Control"
 # Replicate answers a submission with both a dynamic `urls.get` and the stable official path
 # `GET /v1/predictions/{id}`. The generated rows of replicate.extended.yaml poll `urls.get` (the
 # default below); the rows in this file poll the static form, so the CLI polls a catalog id (served
@@ -212,6 +219,410 @@ endpoints:
       confidence: documented
     async: *catalog_poll
     docs_url: https://replicate.com/kwaivgi/kling-v4.5-preview/api
+
+  - id: replicate.video-gen.p-video-2
+    added: '2027-01-01'
+    capability: video-gen.p-video-2.generate
+    domain: models
+    scope: any_account
+    method: POST
+    path: /models/prunaai/p-video-2/predictions
+    name: "prunaai/p-video-2"
+    summary: "Generate a 1 to 20 second video from text or an image with optional audio, a last frame or a lower-cost draft."
+    input:
+      body:
+        input:
+          type: object
+          required: true
+          properties:
+            prompt: {type: string, required: true}
+            image: {type: string, required: false}
+            last_frame_image: {type: string, required: false, note: 'Reference image for the last frame of the video. Supports jpg, jpeg, png, webp.'}
+            audio: {type: string, required: false, note: 'Audio URL (FLAC, MP3 or WAV). The track sets the duration.'}
+            duration: {type: integer, required: false, min: 1, max: 20, note: Duration of the video in seconds (1-20). Leave empty to let the model choose length from the prompt. Ignored when audio is provided.}
+            aspect_ratio: {type: string, required: false, default: '16:9', enum: ['16:9', '9:16', '4:3', '3:4', '3:2', '2:3', '1:1']}
+            resolution: {type: string, required: false, default: 720p, enum: [720p, 1080p]}
+            fps: {type: integer, required: false, default: 24, enum: [24, 48]}
+            draft: {type: boolean, required: false, default: false}
+            prompt_upsampling: {type: boolean, required: false, default: true}
+            save_audio: {type: boolean, required: false, default: true}
+            seed: {type: integer, required: false}
+      bodyType: json
+    test_request:
+      body: {input: {prompt: A paper boat drifts across a calm pond at sunrise., duration: 3, resolution: 720p, draft: true}}
+    price:
+      table:
+        - when: [{path: body.input.resolution, op: equals, value: 720p}, {path: body.input.draft, op: equals, value: true}]
+          value: '0.015'
+        - when: [{path: body.input.resolution, op: equals, value: 720p}, {path: body.input.draft, op: equals, value: false}]
+          value: '0.03'
+        - when: [{path: body.input.resolution, op: equals, value: 1080p}, {path: body.input.draft, op: equals, value: true}]
+          value: '0.03'
+        - when: [{path: body.input.resolution, op: equals, value: 1080p}, {path: body.input.draft, op: equals, value: false}]
+          value: '0.06'
+      fallback: {value: '0.06', note: Highest output rate per second.}
+      currency: USD
+      note: Per output second by resolution and draft mode. Audio or automatic duration reserves 20 seconds.
+      display: {unit: second, value: '0.06', maximum: true}
+    reserve: {plugin: replicate.video_held, max: '1.2'}
+    settle: {plugin: replicate.video_seconds}
+    provenance:
+      source: docs
+      source_url: https://replicate.com/prunaai/p-video-2
+      checked: '2027-01-01'
+      confidence: documented
+    async: *catalog_poll
+    verified: 2027-01-01
+    example_response: examples/replicate.video-gen.p-video-2.json
+    docs_url: https://replicate.com/prunaai/p-video-2/api
+
+  - id: replicate.video-gen.p-video-2-pro
+    added: '2027-01-01'
+    capability: video-gen.p-video-2-pro.generate
+    domain: models
+    scope: any_account
+    method: POST
+    path: /models/prunaai/p-video-2-pro/predictions
+    name: "prunaai/p-video-2-pro"
+    summary: "Generate a 5 to 15 second video from text or keyframes in cost, speed or quality mode at up to 4K."
+    input:
+      body:
+        input:
+          type: object
+          required: true
+          properties:
+            prompt: {type: string, required: true}
+            mode: {type: string, required: false, default: speed, enum: [quality, speed, cost]}
+            prompt_upsampler: {type: string, required: false, default: turbo, enum: ['off', turbo, max]}
+            image: {type: string, required: false}
+            last_frame_image: {type: string, required: false, note: Last-frame reference image.}
+            duration: {type: integer, required: false, default: 5, min: 5, max: 15}
+            resolution: {type: string, required: false, default: 768p, enum: [480p, 768p, 1080p, 2k, 4k]}
+            aspect_ratio: {type: string, required: false, default: '16:9', enum: ['16:9', '9:16', '4:3', '3:4', '3:2', '2:3', '1:1']}
+            seed: {type: integer, required: false}
+      bodyType: json
+    test_request:
+      body: {input: {prompt: A paper boat drifts across a calm pond at sunrise., duration: 5, mode: cost, resolution: 480p}}
+    price:
+      table:
+        - when: [{path: body.input.mode, op: equals, value: cost}, {path: body.input.resolution, op: equals, value: 480p}]
+          value: '0.01'
+          times: body.input.duration
+        - when: [{path: body.input.mode, op: equals, value: cost}, {path: body.input.resolution, op: equals, value: 768p}]
+          value: '0.025'
+          times: body.input.duration
+        - when: [{path: body.input.mode, op: equals, value: cost}, {path: body.input.resolution, op: equals, value: 1080p}]
+          value: '0.045'
+          times: body.input.duration
+        - when: [{path: body.input.mode, op: equals, value: cost}, {path: body.input.resolution, op: equals, value: 2k}]
+          value: '0.065'
+          times: body.input.duration
+        - when: [{path: body.input.mode, op: equals, value: cost}, {path: body.input.resolution, op: equals, value: 4k}]
+          value: '0.105'
+          times: body.input.duration
+        - when: [{path: body.input.mode, op: equals, value: speed}, {path: body.input.resolution, op: equals, value: 480p}]
+          value: '0.02'
+          times: body.input.duration
+        - when: [{path: body.input.mode, op: equals, value: speed}, {path: body.input.resolution, op: equals, value: 768p}]
+          value: '0.035'
+          times: body.input.duration
+        - when: [{path: body.input.mode, op: equals, value: speed}, {path: body.input.resolution, op: equals, value: 1080p}]
+          value: '0.055'
+          times: body.input.duration
+        - when: [{path: body.input.mode, op: equals, value: speed}, {path: body.input.resolution, op: equals, value: 2k}]
+          value: '0.075'
+          times: body.input.duration
+        - when: [{path: body.input.mode, op: equals, value: speed}, {path: body.input.resolution, op: equals, value: 4k}]
+          value: '0.115'
+          times: body.input.duration
+        - when: [{path: body.input.mode, op: equals, value: quality}, {path: body.input.resolution, op: equals, value: 480p}]
+          value: '0.04'
+          times: body.input.duration
+        - when: [{path: body.input.mode, op: equals, value: quality}, {path: body.input.resolution, op: equals, value: 768p}]
+          value: '0.075'
+          times: body.input.duration
+        - when: [{path: body.input.mode, op: equals, value: quality}, {path: body.input.resolution, op: equals, value: 1080p}]
+          value: '0.095'
+          times: body.input.duration
+        - when: [{path: body.input.mode, op: equals, value: quality}, {path: body.input.resolution, op: equals, value: 2k}]
+          value: '0.115'
+          times: body.input.duration
+        - when: [{path: body.input.mode, op: equals, value: quality}, {path: body.input.resolution, op: equals, value: 4k}]
+          value: '0.155'
+          times: body.input.duration
+      fallback: {value: '2.325', note: Fifteen seconds at the highest output rate.}
+      currency: USD
+      note: Per second by mode and output resolution.
+    provenance:
+      source: docs
+      source_url: https://replicate.com/prunaai/p-video-2-pro
+      checked: '2027-01-01'
+      confidence: documented
+    async: *catalog_poll
+    verified: 2027-01-01
+    example_response: examples/replicate.video-gen.p-video-2-pro.json
+    docs_url: https://replicate.com/prunaai/p-video-2-pro/api
+
+  - id: replicate.video-gen.p-video-2-pro-reference
+    added: '2027-01-01'
+    capability: video-gen.p-video-2-pro-reference.generate
+    domain: models
+    scope: any_account
+    method: POST
+    path: /models/prunaai/p-video-2-pro-reference/predictions
+    name: "prunaai/p-video-2-pro-reference"
+    summary: "Keep a subject consistent across a 5 to 15 second video using reference images, videos and optional audio."
+    input:
+      body:
+        input:
+          type: object
+          required: true
+          properties:
+            prompt: {type: string, required: true}
+            image: {type: array, required: false, items: {type: string}, note: Provide at least one image or video. Up to nine images including the first and last frames.}
+            video: {type: array, required: false, items: {type: string}, note: Reference videos to condition the generation on.}
+            audio: {type: array, required: false, items: {type: string}, note: Reference audio files to condition the generation on. Set keep_audio to use a single file as the video's audio.}
+            keep_audio: {type: boolean, required: false, default: false, note: 'Keep the uploaded audio as the video''s audio instead of only using it as a reference. Needs exactly one audio file. The video is generated to match it. If the audio is shorter than duration, the video plays it first and the model generates the rest. If it is longer, it is cut to duration. If it is within 1 s of duration, the video''s length follows the audio''s.'}
+            duration: {type: integer, required: false, default: 5, min: 5, max: 15, note: 'Video duration in seconds. With keep_audio, an audio file within 1 s of it sets the length instead.'}
+            resolution: {type: string, required: false, default: 768p, enum: [768p, 480p, 1080p, 2k, 4k]}
+            aspect_ratio: {type: string, required: false, default: '16:9', enum: [adaptive, '16:9', '9:16', '4:3', '3:4', '3:2', '2:3', '1:1']}
+            seed: {type: integer, required: false}
+            mode: {type: string, required: false, default: speed, enum: [speed, cost]}
+            first_frame_image: {type: string, required: false}
+            last_frame_image: {type: string, required: false, note: Optional image the video should end on. Combines with the other references.}
+            prompt_upsampler: {type: string, required: false, default: turbo, enum: [turbo, max, 'off']}
+      bodyType: json
+    test_request:
+      body: {input: {prompt: Soft light moves across the floor in @image_1., image: ['https://example.com/reference.jpg'], duration: 5, mode: cost, resolution: 480p}}
+    price:
+      rates:
+        cost_480p: '0.015'
+        cost_768p: '0.025'
+        cost_1080p: '0.045'
+        cost_2k: '0.065'
+        cost_4k: '0.105'
+        speed_480p: '0.02'
+        speed_768p: '0.035'
+        speed_1080p: '0.055'
+        speed_2k: '0.075'
+        speed_4k: '0.115'
+        cost_images: '0.005'
+        speed_images: '0.01'
+        video_480p_cost: '0.03'
+        video_480p_speed: '0.04'
+        video: '0.06'
+        cost_audio: '0.0015'
+        speed_audio: '0.0025'
+      currency: USD
+      note: Per output second by mode and resolution, plus reference images and seconds of reference video and audio. Video and audio references each reserve 15 seconds.
+      display: {unit: second, value: '0.115', maximum: true}
+    reserve: {plugin: replicate.references_held, max: '2.7525'}
+    settle: {plugin: replicate.references_billed}
+    provenance:
+      source: docs
+      source_url: https://replicate.com/prunaai/p-video-2-pro-reference
+      checked: '2027-01-01'
+      confidence: documented
+    async: *catalog_poll
+    verified: 2027-01-01
+    example_response: examples/replicate.video-gen.p-video-2-pro-reference.json
+    docs_url: https://replicate.com/prunaai/p-video-2-pro-reference/api
+
+  - id: replicate.video-gen.p-video-2-pro-avatar
+    added: '2027-01-01'
+    capability: video-gen.p-video-2-pro-avatar.generate
+    domain: models
+    scope: any_account
+    method: POST
+    path: /models/prunaai/p-video-2-pro-avatar/predictions
+    name: "prunaai/p-video-2-pro-avatar"
+    summary: "Animate a portrait with lip sync from a voice script or up to three minutes of speech audio."
+    input:
+      body:
+        input:
+          type: object
+          required: true
+          properties:
+            image: {type: string, required: true, note: URL of the portrait to animate.}
+            audio: {type: string, required: false, note: 'Speech audio, up to 3 minutes, the video matches its length. Overrides voice_script.'}
+            voice_script: {type: string, required: false, default: '', note: Exact words to speak with Gemini TTS. Required when no audio is uploaded.}
+            voice: {type: string, required: false}
+            voice_prompt: {type: string, required: false, default: Say the following.}
+            voice_language: {type: string, required: false, default: English (US), enum: [English (US), English (UK), Spanish, French, German, Italian, Portuguese (Brazil), Japanese, Korean, Hindi]}
+            prompt: {type: string, required: false, default: The person is talking.}
+            resolution: {type: string, required: false, default: 768p, enum: [480p, 768p, 1080p, 2k, 4k]}
+            seed: {type: integer, required: false}
+            prompt_upsampling: {type: boolean, required: false, default: true}
+      bodyType: json
+    test_request:
+      body: {input: {image: 'https://example.com/portrait.jpg', voice_script: 'Hello, have a lovely day.', resolution: 480p}}
+    price:
+      table:
+        - when: [{path: body.input.resolution, op: equals, value: 480p}]
+          value: '0.02'
+        - when: [{path: body.input.resolution, op: equals, value: 768p}]
+          value: '0.04'
+        - when: [{path: body.input.resolution, op: equals, value: 1080p}]
+          value: '0.06'
+        - when: [{path: body.input.resolution, op: equals, value: 2k}]
+          value: '0.08'
+        - when: [{path: body.input.resolution, op: equals, value: 4k}]
+          value: '0.12'
+      fallback: {value: '0.12', note: Highest output rate per second.}
+      currency: USD
+      note: Per output second. The hold covers 180 seconds at the chosen resolution until Replicate reports the actual length.
+      display: {unit: second, value: '0.12', maximum: true}
+    reserve: {plugin: replicate.avatar_held, max: '21.6'}
+    settle: {plugin: replicate.video_seconds}
+    provenance:
+      source: docs
+      source_url: https://replicate.com/prunaai/p-video-2-pro-avatar
+      checked: '2027-01-01'
+      confidence: documented
+    async: *catalog_poll
+    verified: 2027-01-01
+    example_response: examples/replicate.video-gen.p-video-2-pro-avatar.json
+    docs_url: https://replicate.com/prunaai/p-video-2-pro-avatar/api
+
+  - id: replicate.video-gen.h3-lite
+    added: '2027-01-01'
+    capability: video-gen.h3-lite.generate
+    domain: models
+    scope: any_account
+    method: POST
+    path: /models/minimax/h3-lite/predictions
+    name: "minimax/h3-lite"
+    summary: "Generate a 4 to 15 second video from text, first and last frames or image, video and audio references."
+    input:
+      body:
+        input:
+          type: object
+          required: true
+          properties:
+            prompt: {type: string, required: true}
+            first_frame_image: {type: string, required: false}
+            last_frame_image: {type: string, required: false, note: Last frame image for video generation. The final frame of the output video will match this image.}
+            reference_image_urls: {type: array, required: false, default: [], items: {type: string}, note: Public URLs for up to 9 reference images.}
+            reference_video_urls: {type: array, required: false, default: [], items: {type: string}, note: 'Public URLs for up to 3 reference videos, 15 seconds total. Reference video seconds are billed at the same rate as output seconds.'}
+            reference_audio_urls: {type: array, required: false, default: [], items: {type: string}, note: Public URLs for up to 3 reference audio clips.}
+            duration: {type: integer, required: false, default: 5, min: 4, max: 15}
+            resolution: {type: string, required: false, default: 768P, enum: [480P, 768P]}
+            ratio: {type: string, required: false, default: '16:9', enum: ['21:9', '16:9', '4:3', '1:1', '3:4', '9:16']}
+      bodyType: json
+    test_request:
+      body: {input: {prompt: A paper boat drifts across a calm pond at sunrise., duration: 5, resolution: 480P}}
+    price:
+      table:
+        - when: [{path: body.input.resolution, op: equals, value: 480P}]
+          value: '0.025'
+        - when: [{path: body.input.resolution, op: equals, value: 768P}]
+          value: '0.04'
+      fallback: {value: '0.04', note: Highest rate per second.}
+      currency: USD
+      display: {unit: second, value: '0.04', maximum: true}
+      note: Each second of output and reference video costs $0.025 at 480P or $0.04 at 768P. Reference videos reserve 15 extra seconds.
+    reserve: {plugin: replicate.h3_held, max: '1.2'}
+    settle: {plugin: replicate.video_seconds}
+    provenance:
+      source: docs
+      source_url: https://replicate.com/minimax/h3-lite
+      checked: '2027-01-01'
+      confidence: documented
+    async: *catalog_poll
+    verified: 2027-01-01
+    example_response: examples/replicate.video-gen.h3-lite.json
+    docs_url: https://replicate.com/minimax/h3-lite/api
+
+  - id: replicate.xai-grok-imagine-video-1-5
+    added: '2026-09-04'
+    capability: video-gen.grok-imagine-video-1-5.generate
+    domain: models
+    scope: any_account
+    method: POST
+    path: /models/xai/grok-imagine-video-1.5/predictions
+    name: "xai/grok-imagine-video-1.5"
+    summary: "Animate an image with synchronized sound and a motion prompt for 1 to 15 seconds."
+    input:
+      body:
+        input:
+          type: object
+          required: true
+          properties:
+            prompt: {type: string, required: true}
+            image: {type: string, required: true}
+            duration: {type: integer, required: false, default: 5, min: 1, max: 15}
+            aspect_ratio: {type: string, required: false, default: auto, enum: [auto, '16:9', '4:3', '1:1', '9:16', '3:4', '3:2', '2:3']}
+            resolution: {type: string, required: false, default: 720p, enum: [720p, 480p]}
+      bodyType: json
+    test_request:
+      body: {input: {image: 'https://example.com/portrait.jpg', prompt: Sunlight moves slowly across the floor., duration: 3, resolution: 480p}}
+    price:
+      table:
+        - when: [{path: body.input.resolution, op: equals, value: 480p}]
+          value: '0.08'
+          times: body.input.duration
+        - when: [{path: body.input.resolution, op: equals, value: 720p}]
+          value: '0.08'
+          times: body.input.duration
+      fallback: {value: '1.20', note: Fifteen seconds at the highest output rate.}
+      currency: USD
+      note: Replicate bills fractional output seconds at $0.08 per second. The hold allows an extra second beyond the 15-second limit for the final frame.
+    settle: {usage: {unit: usd, terms: [{path: response.metrics.video_output_duration_seconds, rate: '0.08'}]}, worst_case: '1.28'}
+    provenance:
+      source: docs
+      source_url: https://replicate.com/xai/grok-imagine-video-1.5
+      checked: '2027-01-01'
+      confidence: documented
+    async: *catalog_poll
+    verified: 2027-01-01
+    example_response: examples/replicate.xai-grok-imagine-video-1-5.json
+    docs_url: https://replicate.com/xai/grok-imagine-video-1.5/api
+
+  - id: replicate.video-gen.kling-3-motion-control
+    added: '2027-01-01'
+    capability: video-gen.kling-3-motion-control.generate
+    domain: models
+    scope: any_account
+    method: POST
+    path: /models/kwaivgi/kling-v3-motion-control/predictions
+    name: "kwaivgi/kling-v3-motion-control"
+    summary: "Transfer motion from a reference video to a character image at 720p or 1080p, optionally keeping the original sound."
+    input:
+      body:
+        input:
+          type: object
+          required: true
+          properties:
+            prompt: {type: string, required: false, default: ''}
+            image: {type: string, required: true}
+            video: {type: string, required: true, note: 'Reference video. The character actions in the generated video are consistent with the reference video. Supports .mp4/.mov, max 100MB, 3-30 seconds duration depending on character_orientation.'}
+            character_orientation: {type: string, required: false, default: image, enum: [image, video], note: 'Orientation of the character in the generated video. ''image'': same orientation as the person in the picture (max 10s video). ''video'': consistent with the orientation of the characters in the video (max 30s video). When binding elements, only ''video'' orientation is supported.'}
+            mode: {type: string, required: false, default: pro, enum: [std, pro]}
+            keep_original_sound: {type: boolean, required: false, default: true}
+      bodyType: json
+    test_request:
+      body: {input: {image: 'https://example.com/portrait.jpg', video: 'https://example.com/motion.mp4', mode: std, character_orientation: image}}
+    price:
+      table:
+        - when: [{path: body.input.mode, op: equals, value: std}]
+          value: '0.07'
+        - when: [{path: body.input.mode, op: equals, value: pro}]
+          value: '0.12'
+      fallback: {value: '0.12', note: Highest output rate per second.}
+      currency: USD
+      note: Per output second. Image orientation holds 10 seconds and video orientation holds 30 seconds.
+      display: {unit: second, value: '0.12', maximum: true}
+    reserve: {plugin: replicate.motion_held, max: '3.6'}
+    settle: {plugin: replicate.video_seconds}
+    provenance:
+      source: docs
+      source_url: https://replicate.com/kwaivgi/kling-v3-motion-control
+      checked: '2027-01-01'
+      confidence: documented
+    async: *catalog_poll
+    verified: 2027-01-01
+    example_response: examples/replicate.video-gen.kling-3-motion-control.json
+    docs_url: https://replicate.com/kwaivgi/kling-v3-motion-control/api
 
   - id: replicate.predictions.get
     kind: utility

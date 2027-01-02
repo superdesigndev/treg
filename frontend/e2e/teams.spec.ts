@@ -79,9 +79,9 @@ test("the team's daily spend limit saves, survives a reload and clears", async (
   await page.getByRole('navigation', { name: 'Primary navigation' }).getByRole('button', { name: 'Team', exact: true }).click()
   await page.getByRole('button', { name: 'Team settings' }).click()
   const limit = page.getByRole('spinbutton', { name: 'Team daily spend limit in USD' })
-  const save = limit.locator('xpath=following-sibling::button[1]')
+  const save = limit.locator('xpath=../following-sibling::button[1]')
   await expect(save).toHaveText('Save')
-  for (const [typed, shown, micro] of [['5', 'now $5.00', 5_000_000], ['', 'now no limit', 0]] as const) {
+  for (const [typed, shown, micro] of [['5', '5.00', 5_000_000], ['', '', 0]] as const) {
     await limit.fill(typed)
     const saved = page.waitForResponse(response => /^\/orgs\/\d+\/settings$/.test(new URL(response.url()).pathname)
       && response.request().method() === 'PATCH')
@@ -89,10 +89,118 @@ test("the team's daily spend limit saves, survives a reload and clears", async (
     const response = await saved
     expect(response.ok()).toBe(true)
     expect(response.request().postDataJSON()).toEqual({ daily_cap_micro: micro })
-    await expect(page.getByText(shown)).toBeVisible()
+    await expect(limit).toHaveValue(shown)
     await page.reload()
-    await expect(page.getByText(shown)).toBeVisible()
+    await expect(limit).toHaveValue(shown)
   }
+})
+
+test('an admin turns public skills off and on again', async ({ page }) => {
+  await signIn(page, 'team-public-skills')
+  await page.getByRole('navigation', { name: 'Primary navigation' }).getByRole('button', { name: 'Team', exact: true }).click()
+  await page.getByRole('button', { name: 'Team settings' }).click()
+  const toggle = page.getByRole('switch', { name: 'Public skills' })
+  await expect(toggle).toBeChecked()
+  for (const on of [false, true]) {
+    const saved = page.waitForResponse(response => /^\/orgs\/\d+\/settings$/.test(new URL(response.url()).pathname)
+      && response.request().method() === 'PATCH')
+    await toggle.click()
+    expect((await saved).request().postDataJSON()).toEqual({ public_skills: on })
+    await page.reload()
+    await expect(toggle).toBeChecked({ checked: on })
+  }
+})
+
+test('a limit by tag waits for the tag names, so it never goes out without one', async ({ page }) => {
+  await signIn(page, 'team-tag-limit')
+  const held: (() => void)[] = []
+  await page.route('**/tag-keys', async route => {
+    await new Promise<void>(release => held.push(release))
+    await route.fallback()
+  })
+  await page.goto('/app')
+  await page.getByRole('navigation', { name: 'Primary navigation' }).getByRole('button', { name: 'Team', exact: true }).click()
+  await page.getByRole('button', { name: 'Team settings' }).click()
+  await page.getByLabel('Daily limit in USD', { exact: true }).fill('1.25')
+  const set = page.getByRole('button', { name: 'Set limit' })
+  await expect(set).toBeDisabled()
+  await expect.poll(() => held.length).toBeGreaterThan(0)
+  await page.unroute('**/tag-keys')
+  held.splice(0).forEach(release => release())
+  await set.click()
+  await expect(page.getByText('$1.25/day')).toBeVisible()
+})
+
+test('a limit by tag accepts a new tag key, frees slots on removal, and resets across teams', async ({ page }) => {
+  await signIn(page, 'team-custom-tag', 'First tag team')
+  await page.evaluate(() => fetch('/orgs', {
+    method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ name: 'Second tag team' }),
+  }).then(r => r.json()))
+  await page.reload()
+  await page.getByRole('navigation', { name: 'Primary navigation' }).getByRole('button', { name: 'Team', exact: true }).click()
+  await page.getByRole('button', { name: 'Team settings' }).click()
+
+  const tagSelect = page.getByRole('combobox', { name: 'Tag', exact: true })
+  const tagVal = page.getByRole('textbox', { name: 'Tag value', exact: true })
+  const daily = page.getByLabel('Daily limit in USD', { exact: true })
+  const set = page.getByRole('button', { name: 'Set limit' })
+
+  // Blank or negative amounts cannot submit (even with a value typed), preventing silent unlimited exemptions.
+  await expect(tagSelect).toHaveValue('customer')
+  await expect(set).toBeDisabled()
+  await tagVal.fill('cust_1')
+  await expect(set).toBeDisabled()
+  await daily.fill('-2')
+  await expect(page.getByText('Enter a non-negative dollar amount.')).toBeVisible()
+  await expect(set).toBeDisabled()
+  await tagVal.fill('')
+  await daily.fill('')
+
+  // New tag key: auto-lowercases, validates inline, saves, then clears and removes cleanly.
+  await tagSelect.selectOption('+new')
+  const newTag = page.getByRole('textbox', { name: 'New tag', exact: true })
+  await expect(newTag).toBeFocused()
+  await newTag.fill('Bad-Key')
+  await expect(newTag).toHaveValue('bad-key')
+  await expect(page.getByText('Use 1-32 lowercase letters, numbers or underscores.')).toBeVisible()
+  await daily.fill('5')
+  await expect(set).toBeDisabled()
+
+  await newTag.fill('Workspace')
+  await expect(newTag).toHaveValue('workspace')
+  await expect(page.getByText('No paid calls with this tag yet.')).toBeVisible()
+  await expect(set).toBeEnabled()
+  await set.click()
+  await expect(page.getByText('Every workspace')).toBeVisible()
+  await expect(page.getByText('$5.00/day')).toBeVisible()
+
+  // Switching to another team resets the selected tag instead of carrying 'workspace' over.
+  await switchTo(page, 'Second tag team')
+  await expect(page.getByRole('combobox', { name: 'Tag', exact: true })).toHaveValue('customer')
+  await expect(page.getByText('Every workspace')).toHaveCount(0)
+
+  // Back on the first team: add a third tag (fills 3 of 3), then clear + remove one to reopen New tag.
+  await switchTo(page, 'First tag team')
+  await expect(page.getByText('Every workspace')).toBeVisible()
+  await page.getByRole('combobox', { name: 'Tag', exact: true }).selectOption('+new')
+  await page.getByRole('textbox', { name: 'New tag', exact: true }).fill('feature')
+  await daily.fill('2')
+  await set.click()
+  await expect(page.getByText('Every feature')).toBeVisible()
+  await expect(page.getByText('All 3 tag limits are in use. Remove one to add another.')).toBeVisible()
+  await expect(page.getByRole('combobox', { name: 'Tag', exact: true }).locator('option[value="+new"]')).toBeDisabled()
+
+  // Clear feature's cap, then remove the empty dimension so 3 of 3 lifts and focus stays in the form.
+  const featureRow = page.locator('.set-line').filter({ hasText: 'Every feature' })
+  await featureRow.getByRole('button', { name: 'Clear' }).click()
+  const removeFeature = featureRow.getByRole('button', { name: 'Remove' })
+  await expect(removeFeature).toBeFocused()
+  await removeFeature.click()
+  await expect(page.getByText('Every feature')).toHaveCount(0)
+  await expect(page.getByRole('combobox', { name: 'Tag', exact: true })).toBeFocused()
+  await expect(page.getByText('All 3 tag limits are in use.')).toHaveCount(0)
+  await expect(page.getByRole('combobox', { name: 'Tag', exact: true }).locator('option[value="+new"]')).toBeEnabled()
 })
 
 test('a daily spend limit typed before a slow settings answer is the one saved', async ({ page }) => {

@@ -1,0 +1,33 @@
+{
+  "ok": true,
+  "success": true,
+  "data": {
+    "avatar": "https://p16-common-sign.tiktokcdn-us.com/tos-useast8-avt-0068-tx2/08987e23b94057953fd4f1738694bf5f~tplv-tiktokx-cropcenter:100:100.webp?dr=9640&refresh_token=e7e4dddb&x-expires=1798786800&x-signature=%2BM%2BKMoDIIl%2BOYbuK5SxlwYQD3pc%3D&t=4d5b0474&ps=13740610&shp=a5d48078&shcp=2472a6c6&idc=useast8",
+    "bio": "Alhamdulillah 🙏🏿\n\n If u wanna laugh u r in the right place😎",
+    "nickname": "Khabane lame",
+    "private": false,
+    "sec_uid": "MS4wLjABAAAAwAg0rSzO65WQfz4RzQgGv2Xdv108BgPXhRrrmNVIHQZ9PO8-flwwRtEppYTS0OjA",
+    "stats": {
+      "followers": 162846737,
+      "following": 82,
+      "likes": 2707622503,
+      "videos": 1365
+    },
+    "url": "https://www.tiktok.com/@khaby.lame",
+    "user_id": "127905465618821121",
+    "username": "khaby.lame"
+  },
+  "cursor": null,
+  "has_more": false,
+  "cost_usd": 0.000135,
+  "endpoint": "profile",
+  "target": {
+    "sec_uid": "MS4wLjABAAAAwAg0rSzO65WQfz4RzQgGv2Xdv108BgPXhRrrmNVIHQZ9PO8-flwwRtEppYTS0OjA",
+    "user_id": "127905465618821121",
+    "username": "khaby.lame"
+  },
+  "meta": {
+    "attempts": 1,
+    "duration_ms": 1952
+  }
+}

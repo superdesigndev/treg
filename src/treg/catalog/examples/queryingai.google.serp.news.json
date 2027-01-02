@@ -1,0 +1,32 @@
+{
+  "success": true,
+  "task": {
+    "id": "8f2c1e40-0000-0000-0000-000000000000",
+    "taskType": "GOOGLE_NEWS",
+    "status": "COMPLETED"
+  },
+  "credits": {
+    "creditsToCharge": 1,
+    "creditsCharged": 1
+  },
+  "response": {
+    "pages": 1,
+    "newsResults": [
+      {
+        "date": "20 hours ago",
+        "page": 1,
+        "title": "Fed Reserve signals gradual interest rate hikes in 2027",
+        "source": "Fox Business",
+        "position": 1
+      },
+      {
+        "date": "1 day ago",
+        "page": 1,
+        "title": "Fed Minutes Show All Officials Supported December Rate Hike",
+        "source": "Bloomberg.com",
+        "position": 2
+      },
+      "… 8 more item(s) truncated"
+    ]
+  }
+}

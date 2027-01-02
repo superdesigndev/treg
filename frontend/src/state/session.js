@@ -21,6 +21,9 @@ async api(path, opts={}){
 reportApi(path){ return withReportRetry(() => this.api(path)); },
 save(){ storageSet(LS, JSON.stringify(this.cfg)); },
 connected(slug){ return this.sessionMode || !!this.cfg.orgs[slug]; },
+async toggleReviewOffers(){
+      try{ this.reviewOffers=(await this.api('/me/review-offers',{method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify({enabled:!this.reviewOffers})})).review_offers; }
+      catch(e){ this.err='Review offers were not changed: '+(e.detail||e.status); } },
 toggleTheme(){ this.theme=this.theme==='dark'?'light':'dark'; document.documentElement.dataset.theme=this.theme; storageSet('treg-theme',this.theme); },
 _stashNext(){
       const path=location.pathname;
@@ -51,6 +54,7 @@ async acceptInvite(inv){ try{ await this.api('/invites/'+inv.id+'/accept',{metho
         this.pendingInvites=this.pendingInvites.filter(i=>i.id!==inv.id); await this.loadAll(); }
       catch(e){ this.err='Accept failed: '+(e.detail||e.status); } },
 async logout(){
+      if(this.epTry) this.closeEpTry();
       if(this.sessionMode){ let ok=false;
         try{ ok=(await fetch('/auth/logout',{method:'POST',credentials:'include'})).ok; }catch(e){}
         if(!ok){ this.err='Sign-out failed - you are still signed in. Try again.'; return; } }
@@ -89,9 +93,11 @@ resetOrgCredentials(previous){
     },
 switchOrg(o){ this.orgMenu=false;
       if(!this.connected(o.slug)){ this.addOrg=true; return; }
-      // The previous team's balance and auto top-up settings must not be shown, or paid against,
+      // The previous team's balance, limits and auto top-up settings must not be shown, or acted on,
       // while the new team's load: they arrive with loadBilling.
       this.billing=null; this.freeCalls=null; this.billingNote=''; this.topupOpen=false;
+      this.capCfg=null; this.capOrgId=null; this.budgets=[]; this.budgetsState='idle';
+      this.budDims=[]; this.budSeen=[]; this.budDim=''; this.budVal=''; this.budDaily=''; this.budErr='';
       if(this.sessionMode){ this.activeSlug=o.slug; storageSet('treg-active',o.slug); }
       else { this.cfg.active=o.slug; this.save(); }
       this.resetEndUsers();
@@ -106,7 +112,7 @@ async loadAll(){ const live=this.ticket('all', false); this.err=''; this.loading
         const invites=this.sessionMode ? this.api('/invites/mine').catch(()=>[]) : null;
         const orgs=await this.api('/orgs'); if(!live()) return;
         this.myOrgs=orgs;
-        if(!this.sessionMode && !this.me){ const who=await this.api('/auth/me').catch(()=>null); if(!live()) return; if(who){ this.me=who.email; this.signupCredit=who.signup_credit||''; this.meAvatar=who.avatar_url||null; this.uploadsOn=!!who.uploads; } }  // token mode: learn our own email (isPersonal / join-by-code)
+        if(!this.sessionMode && !this.me){ const who=await this.api('/auth/me').catch(()=>null); if(!live()) return; if(who){ this.me=who.email; this.signupCredit=who.signup_credit||''; this.meAvatar=who.avatar_url||null; this.reviewOffers=who.review_offers!==false; this.uploadsOn=!!who.uploads; } }  // token mode: learn our own email (isPersonal / join-by-code)
         if(this.sessionMode && (!this.activeSlug || !this.myOrgs.some(o=>o.slug===this.activeSlug)) && this.myOrgs.length){
           // Land on the org that actually has tools (most first). Tie / all-empty -> prefer a TEAM over
           // the personal org.

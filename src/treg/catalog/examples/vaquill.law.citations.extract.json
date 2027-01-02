@@ -1,0 +1,16 @@
+{
+  "citations": [
+    {
+      "citation": "<redacted>",
+      "jurisdiction": "US",
+      "resolved": true,
+      "actId": "<redacted>"
+    }
+  ],
+  "counts": {
+    "distinctSections": 1,
+    "resolved": 1
+  },
+  "truncated": false,
+  "creditsConsumed": 1.0
+}

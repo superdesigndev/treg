@@ -2184,8 +2184,8 @@ async def test_through_tempo_the_offer_names_the_tempo_payout(anon: AsyncClient,
     challenge = await anon.get(f"/call/{EP}?aweme_id=7")
     accepted = decode_payment_required(challenge.headers["payment-required"])["accepts"][0]
     assert accepted["payTo"] == RECIPIENT
-    assert accepted["extra"] == {"name": "USDC", "version": "2", "tempoSettlement": TEMPO_PAYOUT,
-                                 "tempoSettlementBinding": "nonce-v1"}
+    # No `tempoSettlementBinding`: Tempo refuses unbound payments to an offer that asks for it.
+    assert accepted["extra"] == {"name": "USDC", "version": "2", "tempoSettlement": TEMPO_PAYOUT}
 
 
 async def test_through_tempo_stripe_records_the_confirmed_tempo_payout(

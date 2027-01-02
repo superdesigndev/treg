@@ -250,7 +250,13 @@ Google Ads developer token, Meta App Review), which treg has already cleared. Ea
   `test_every_requested_scope_has_a_plain_english_label` guards the labels.
 - **Scopes are per capability**, cumulative supersets; `default_capability` normally picks the broadest.
   X keeps `write` as its default so reading and sending direct messages requires explicit consent.
-  A scope added to an existing capability takes that capability away from every connection granted
+  X can omit `media.write` from its token response even when uploads work. Keep requesting it,
+  preserve the reported scope list, and ignore that omission when displaying access or comparing
+  a renewal that requested it. All bookmark, post and DM permissions still count.
+  The stored list alone cannot distinguish an omitted media permission from a grant that never
+  requested it. A write label does not guarantee uploads. Reconnect to request media access again.
+  X grants from before media support also lack bookmark scopes, so they still need an upgrade.
+  A required scope added to an existing capability takes that capability away from every connection granted
   before it, in the dashboard and in the end-user API, until the account reconnects; its calls keep
   working. One added to `read` leaves every older connection with no capability at all.
   Google Tag Manager deliberately omits `tagmanager.delete.containers`, `tagmanager.manage.users` and

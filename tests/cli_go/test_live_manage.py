@@ -244,6 +244,20 @@ def test_feedback_and_review(tmp_path, live, go_bin, busy_team):
     _same(*sides, ["feedback", "submit", "other", "-"], stdin=b"from stdin\n")
 
 
+def test_review_offers_switch(tmp_path, live, go_bin, busy_team):
+    side = Side(tmp_path, live, "go", [str(go_bin)], busy_team)
+
+    def state():
+        return live.http.get("/auth/me", headers={"X-Treg-Token": busy_team.token}).json()["review_offers"]
+
+    off = side.run(["review", "offers", "off"])
+    assert off.code == 0 and '"off"' in off.text, off
+    assert state() is False
+    assert side.run(["review", "offers", "on"]).code == 0
+    assert state() is True
+    assert side.run(["review", "offers", "maybe"]).code != 0
+
+
 def test_host(tmp_path, live, go_bin, busy_team):
     sides = [Side(tmp_path, live, label, cli or [str(go_bin)], busy_team) for label, cli in CLIS]
     for side in sides:

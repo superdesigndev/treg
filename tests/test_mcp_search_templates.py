@@ -16,7 +16,7 @@ from test_mcp_directory import _call_tool, _rpc, paired_mcp_session
 from test_mcp_search_byok import _add_connected_tool, _org_and_user
 
 from treg import archive, audit, mcp, oauth_providers
-from treg.application.call import resolve
+from treg.application.call import cost as call_cost, resolve
 from treg.config import get_settings
 from treg.domain.catalog import store
 
@@ -370,6 +370,68 @@ def test_search_template_excludes_multi_vendor_broken_paused_and_unsatisfied_pla
     assert mcp._search_template_eligible(cat, sole)
     monkeypatch.setattr(get_settings(), "paused_providers", sole["provider"])
     assert not mcp._search_template_eligible(cat, sole)
+
+
+def test_template_expands_only_required_object_properties_for_the_selected_authorization():
+    ep = {"id": "example.video", "method": "POST", "authorization_method": "oauth", "input": {"body": {
+        "input": {"type": "object", "required": True, "properties": {
+            "prompt": {"type": "string", "required": True, "example": "Sunrise",
+                       "authorization_methods": ["oauth"]},
+            "settings": {"type": "object", "required": True, "properties": {
+                "image": {"type": "string", "required": False},
+                "key": {"type": "string", "required": True, "authorization_methods": ["other"]},
+            }},
+            "distribution": {"type": "object", "required": True},
+        }},
+    }}}
+    assert json.loads(mcp._mcp_call_template(ep))["params"] == {
+        "input": {"prompt": "Sunrise", "settings": "<object>", "distribution": "<object>"},
+    }
+
+
+def test_model_only_video_template_uses_a_prompt_unless_another_input_is_required():
+    fields = {"model": {"type": "string", "required": True, "example": "model-a"},
+              "prompt": {"type": "string", "required": False, "example": "Sunrise"}}
+    ep = {"platform": "video-gen", "method": "POST", "input": {"body": fields}}
+    assert store.call_template_parts(ep).body == {"model": "model-a", "prompt": "Sunrise"}
+    fields["input_references"] = {"type": "array", "required": True, "example": ["clip"]}
+    assert store.call_template_parts(ep).body == {"model": "model-a", "input_references": ["clip"]}
+
+
+@pytest.mark.parametrize(("eid", "quote", "ceiling", "selectors"), [
+    ("openrouter.video-gen.seedance-2-6", 1.01088, 39.81, ("duration", "resolution")),
+    ("minimax.video-gen.h3.generate", 0.25, 1.96, ("duration",)),
+])
+async def test_video_search_and_get_quote_a_clip_and_keep_the_fallback_hold(clients, eid, quote, ceiling, selectors):
+    token = clients.headers["X-Treg-Token"]
+    async with paired_mcp_session() as client:
+        page = await _call_tool(client, "catalog_search", {"query": eid}, token)
+        got = await _call_tool(client, "catalog_get", {"endpoint_id": eid}, token)
+    row = next(r for r in page["results"] if r["endpoint_id"] == eid)
+    assert row["call_template"] == got["call_template"]
+    assert row["usd_per_call"] == got["usd_per_call"] == quote
+    cat = store.load()
+    ep = cat.by_id[eid]
+    body = json.loads(row["call_template"])["params"]
+    assert float(call_cost.table_price(ep, {"body": body})) == quote
+    for field in selectors:
+        omitted = {k: v for k, v in body.items() if k != field}
+        assert float(call_cost.table_price(ep, {"body": omitted})) == ceiling
+
+
+@pytest.mark.parametrize(("eid", "quote"), [
+    ("replicate.video-gen.kling-4-5-preview", 0.985),
+    ("replicate.video-gen.veo-3.1-fast", 1.2),
+    ("replicate.video-gen.seedance-1-lite", 0.18),
+    ("minimax.video-gen.from_image", 0.28),
+    ("reapi.video-gen.seedance-2-5", 1.33415),
+    ("reapi.video-gen.seedance-2-5.unrestricted", 1.33415),
+])
+def test_video_quote_uses_declared_defaults_over_cheaper_verification_settings(eid, quote):
+    cat = store.load()
+    ep = cat.by_id[eid]
+    assert float(call_cost.table_price(ep, ep["test_request"])) < quote
+    assert cat.advertised_usd(cat.cost_view(ep["cost"], ep["provider"])) == quote
 
 
 def test_catalog_search_templates_are_json_and_concrete_values_meet_declarations():

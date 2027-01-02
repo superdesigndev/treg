@@ -285,10 +285,13 @@ For SMS and MMS, use the AgentLine catalog tools. Sending requires your team's A
 
 Full options for every command: [`USAGE.md`](USAGE.md).
 
-The CLI and its installer send anonymous usage to PostHog when using treg.to (which command ran and
-how it ended, never request content or credentials).
-Disable with `TREG_TELEMETRY=0` or `DO_NOT_TRACK=1`.
-See [analytics details](USAGE.md#anonymous-usage-analytics).
+The CLI sends usage data (which command ran and how it ended, never request content or credentials)
+only if you turn it on with `treg config --telemetry on` (binary CLI). See [usage data](USAGE.md#usage-data).
+
+Your agent asks before a single call over $0.01. Set your own threshold with the
+binary CLI's `treg config --ask-above <usd>` (`0` asks before every paid call), which also writes the number into
+the treg skill your agents have. It guides the agent; to have treg refuse a call above a price, send
+`X-Treg-Route-Max-Cost`.
 
 ## Teams
 
@@ -316,7 +319,7 @@ Directory Sync plan removes a deactivated employee's team access. See
 - **Feedback:** `treg feedback submit friction "The pagination example is unclear."`
   Share problems or suggestions without private information. See [feedback instructions](https://treg.to/feedback.md).
 - **Review:** `treg review CALL_ID useful`
-  Rate an invited catalog call after using its result; `not_sure` is fine. Omit private data and continue the task.
+  Rate a catalog call after using its result; `not_sure` is fine. An agent sends one only when you ask. Omit private data.
 
 - **Playbooks**, each a sequence of prompts to type into your agent: [GTM engineering](https://treg.to/gtm-engineering), [AI SEO](https://treg.to/ai-seo) and [AI ads](https://treg.to/ai-ads).
 - [`USAGE.md`](USAGE.md) — the full `treg` CLI reference.

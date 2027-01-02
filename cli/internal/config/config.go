@@ -12,6 +12,9 @@ import (
 
 const ProductionBaseURL = "https://treg.to"
 
+// DefaultAskAbove is the threshold the treg skill states, in USD per call.
+const DefaultAskAbove = 0.01
+
 // Config is one machine's CLI state. Empty strings are written as JSON null.
 type Config struct {
 	BaseURL   string
@@ -25,6 +28,11 @@ type Config struct {
 	NoAutoUpdate bool
 	// NoSkillNotice turns off the notice that a newer skill is ready to install.
 	NoSkillNotice bool
+
+	// AskAbove is the price in USD above which the agent is to ask before a call; nil is the default.
+	AskAbove *float64
+	// Telemetry is the user's answer about sharing usage data; nil, never asked, is no.
+	Telemetry *bool
 
 	// file is the config as read, so a save keeps the fields this version does not know, where
 	// they were, and a newer writer's additions survive.
@@ -82,6 +90,14 @@ func Load() *Config {
 	cfg.Channel = file.String("channel")
 	cfg.NoAutoUpdate = file.Value("auto_update") == false
 	cfg.NoSkillNotice = file.Value("skill_notice") == false
+	if n, ok := file.Value("ask_above_usd").(ojson.Number); ok {
+		if usd, err := n.Float64(); err == nil && usd >= 0 {
+			cfg.AskAbove = &usd
+		}
+	}
+	if on, ok := file.Value("telemetry").(bool); ok {
+		cfg.Telemetry = &on
+	}
 	if orgs, ok := file.Value("orgs").(*ojson.Object); ok {
 		// The legacy multi-org format: the active org's token becomes the one bearer.
 		active, _ := orgs.Value(cfg.ActiveOrg).(*ojson.Object)
@@ -115,6 +131,12 @@ func (c *Config) Save() error {
 	if c.NoAutoUpdate {
 		file.Set("auto_update", false)
 	}
+	if c.AskAbove != nil {
+		file.Set("ask_above_usd", *c.AskAbove)
+	}
+	if c.Telemetry != nil {
+		file.Set("telemetry", *c.Telemetry)
+	}
 	tmp := path + ".tmp"
 	if err := os.WriteFile(tmp, []byte(ojson.Pretty(file)), 0o600); err != nil {
 		return err
@@ -133,4 +155,12 @@ func nullable(s string) any {
 		return nil
 	}
 	return s
+}
+
+// AskAboveUSD is the threshold in force: the user's own, else the default.
+func (c *Config) AskAboveUSD() float64 {
+	if c.AskAbove != nil {
+		return *c.AskAbove
+	}
+	return DefaultAskAbove
 }

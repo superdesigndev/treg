@@ -1,0 +1,17 @@
+{
+  "platform": "shopee",
+  "action": "product_detail",
+  "results": {
+    "id": 123456,
+    "url": "https://example.com/item/123456",
+    "name": "Example name",
+    "text": "Example text",
+    "price": 9999,
+    "currency": "IDR",
+    "rating": 4.67,
+    "review_count": 3475,
+    "shop_name": "Example shop name",
+    "platform": "shopee",
+    "rating_scale": 5
+  }
+}

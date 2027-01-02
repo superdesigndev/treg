@@ -1,0 +1,22 @@
+{
+  "results": [
+    {
+      "actId": "<redacted>",
+      "citation": "<redacted>",
+      "title": "<redacted>",
+      "corpusType": "STATE",
+      "body": null,
+      "titleNumber": "8",
+      "actStatus": "in_force",
+      "sourceUrl": "<redacted>",
+      "jurisdiction": "tx"
+    }
+  ],
+  "count": 1,
+  "hasMore": true,
+  "rankingDegraded": false,
+  "noGoodMatch": false,
+  "matchQuality": "<redacted>",
+  "nextCursor": "<redacted>",
+  "creditsConsumed": 2.0
+}
