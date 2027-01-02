@@ -127,6 +127,7 @@ export default {
 .sm-pop{position:absolute;z-index:30;top:calc(100% + 6px);left:0;min-width:100%;width:max-content;max-width:min(360px,calc(100vw - 32px));
   background:var(--panel);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow-md,0 8px 24px rgba(0,0,0,.14));overflow:hidden}
 .sm-search{display:flex;align-items:center;gap:8px;padding:8px 10px;border-bottom:1px solid var(--line)}
+.sm-search:focus-within{border-color:var(--ink)}
 .sm-search svg{flex:none;width:14px;height:14px;fill:none;stroke:var(--muted);stroke-width:1.5;stroke-linecap:round}
 /* The app's global input box (border, height, focus ring) would draw a box inside the menu. */
 .sm-pop .sm-search input{flex:1;min-width:0;height:auto;margin:0;border:0;border-radius:0;background:none;box-shadow:none;color:var(--ink);font:13.5px var(--sans);outline:none;padding:4px 0}

@@ -25,6 +25,14 @@ export default { components: { ToolDrawer, ProviderLogo, ConnectionCard }, setup
     </div>
   </section>
 </div>
+<div v-else-if="!mkProvider" class="pl pv">
+  <p v-if="!providersSettled || mkTools?.loading" class="pl-empty" role="status">Loading provider…</p>
+  <header v-else class="pl-hero">
+    <h1>Provider unavailable</h1>
+    <p class="pl-lede">We couldn’t load this provider. Check the link or choose another provider in Connections.</p>
+    <div class="pv-acts"><a class="pl-btn ghost" href="/app#connections" @click.prevent="go('connections')">Back to connections</a></div>
+  </header>
+</div>
 <div v-else class="pl pv" :class="{dopen:!!drawerEp}">
           <header class="pl-hero pv-hero">
             <nav class="pl-crumbs" aria-label="Breadcrumb"><a href="/app#connections" @click.prevent="go('connections')">Connections</a><span>/</span>{{mkProvider.display_name}}</nav>
@@ -60,7 +68,7 @@ export default { components: { ToolDrawer, ProviderLogo, ConnectionCard }, setup
           <!-- Every tool this provider serves, by platform. A tool that is one of several providers
                doing the same thing links to that capability's comparison: from "what does my key do" to
                "who else does this, and how do they compare". -->
-          <section class="pl-sec" v-if="mkToolShelves.length || (mkTools && mkTools.loading)">
+          <section class="pl-sec" v-if="mkToolShelves.length || mkTools?.loading || mkTools?.err">
             <h2 class="pl-h"><span>Tools</span><i></i><em v-if="mkToolCount">{{mkToolCount}}</em></h2>
             <p class="cat-hint">What an agent can call on {{mkProvider.display_name}}, by platform.</p>
             <div v-if="mkTools && mkTools.loading && !mkToolShelves.length" class="pl-empty">Loading…</div>

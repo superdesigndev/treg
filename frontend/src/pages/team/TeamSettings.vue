@@ -257,9 +257,7 @@ export default {
   display:grid;
   grid-template-columns:minmax(0,1fr);
   gap:32px;
-  max-width:1040px;
-  margin:0 auto;
-  padding-top:12px;
+  width:100%;
 }
 .team-settings header { display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 16px; }
 .team-settings h2 { margin:0; font:600 16px/24px var(--sans); letter-spacing:-.15px; }
@@ -272,15 +270,13 @@ export default {
 .set-card .btn { min-width:var(--set-action); font-size:13px; font-weight:500; }
 .set-card .btn:disabled { opacity:1; color:var(--muted2); background:var(--panel2); border-color:var(--line); transform:none; }
 .set-card .btn[aria-busy=true] { cursor:progress; }
-.set-card :focus-visible { box-shadow:none; }
 .set-in { min-width:0; padding:0 12px; border:1px solid var(--line2); background-color:var(--surface); color:var(--ink); font:400 13px var(--sans); transition:border-color .15s var(--ease); }
-.set-card .set-in:hover, .set-in:focus-within { border-color:var(--muted); }
+.set-card .set-in:hover:not(:focus-within) { border-color:var(--muted); }
 .set-in:disabled, .set-usd:has(:disabled) { color:var(--muted); background-color:var(--panel2); cursor:not-allowed; }
 .set-in::placeholder, .set-usd input::placeholder { color:var(--muted2); font:400 13px var(--sans); }
 .set-ctl > .set-in { width:var(--set-amount); }
 .set-ctl > .set-in:only-child { width:calc(var(--set-amount) + var(--set-action) + 8px); }
 .set-usd { display:flex; align-items:center; gap:6px; color:var(--muted); cursor:text; }
-.set-usd:focus-within { outline:2px solid var(--ink); outline-offset:3px; }
 .set-card .set-usd input { flex:1; min-width:0; width:0; padding:0; border:0; outline:none; background:none; color:var(--ink); font:13px var(--mono); appearance:textfield; }
 .set-usd input::-webkit-inner-spin-button { display:none; }
 .set-ctl .ta-sw { width:40px; height:24px; }

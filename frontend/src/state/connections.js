@@ -9,6 +9,7 @@ function coveringLevels(provider, connection, levels) {
 export default {
     async loadConnections(){
       this.connErr=''; const live=this.ticket('connections');
+      if(!this.providers.length) this.providersSettled=false;
       this.loadPlatforms();  // fire-and-forget, and first: the catalog must neither hold up nor wait for the connect UI
       try{
         // The provider list is the deployment's, fixed for the session: fetched once, not per view.
@@ -25,6 +26,7 @@ export default {
         this.providers=ps||[]; this.connections=cs||[];
         if(ss) this.secrets=ss;
       }catch(e){ if(live()) this.connErr=String(e.message||e); }
+      finally{ if(live()) this.providersSettled=true; }
     },
 authorizationMethodSpec(providerName, methodName){
       const provider=(this.providers||[]).find(item=>item.service===providerName);

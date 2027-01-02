@@ -4,7 +4,16 @@ import OwnToolsHeader from '../components/OwnToolsHeader.vue'
 import OwnToolCard from '../components/OwnToolCard.vue'
 import FilterBox from '../components/FilterBox.vue'
 import LoadFromMachine from '../components/LoadFromMachine.vue'
-export default { components: { OwnToolsHeader, OwnToolCard, FilterBox, LoadFromMachine }, setup: useDashboard, mounted(){ this.loadPlatforms() } }  // the catalog size in the copy
+export default {
+  components: { OwnToolsHeader, OwnToolCard, FilterBox, LoadFromMachine },
+  setup: useDashboard,
+  mounted(){ this.loadPlatforms() },  // the catalog size in the copy
+  methods: {
+    closeOnExit(event) {
+      if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) this.addToolMenu = false
+    },
+  },
+}
 </script>
 
 <template>
@@ -12,15 +21,16 @@ export default { components: { OwnToolsHeader, OwnToolCard, FilterBox, LoadFromM
   <OwnToolsHeader current="tools">
     <template #actions v-if="canRegister">
       <button class="pl-btn ghost" @click="openAddSkill">Import skill</button>
-      <span class="own-add">
-        <button class="pl-btn" @click.stop="addToolMenu=!addToolMenu" aria-haspopup="true" :aria-expanded="addToolMenu">Add tool</button>
+      <div class="own-add" @keydown.esc="addToolMenu=false; $refs.addButton.focus()"
+           @focusout="closeOnExit">
+        <button ref="addButton" class="pl-btn" @click.stop="addToolMenu=!addToolMenu" :aria-expanded="addToolMenu">Add tool</button>
         <div v-if="addToolMenu" class="own-add-scrim" @click="addToolMenu=false"></div>
         <div class="dropdown own-add-menu" v-if="addToolMenu" @click.stop>
-          <div class="row" @click="openAddTool('endpoint')"><span><b>Endpoint</b><span class="sub">an HTTP API, called through the proxy</span></span></div>
-          <div class="row" @click="openAddTool('cli')"><span><b>CLI</b><span class="sub">a command members run with the key injected</span></span></div>
-          <div class="row" @click="addToolMenu=false; go('catalog')"><span><b>From the catalog</b><span class="sub">ready-made endpoints by platform, many need no key</span></span></div>
+          <button class="row" @click="openAddTool('endpoint')"><span><b>Endpoint</b><span class="sub">an HTTP API, called through the proxy</span></span></button>
+          <button class="row" @click="openAddTool('cli')"><span><b>CLI</b><span class="sub">a command members run with the key injected</span></span></button>
+          <button class="row" @click="addToolMenu=false; go('catalog')"><span><b>From the catalog</b><span class="sub">ready-made endpoints by platform, many need no key</span></span></button>
         </div>
-      </span>
+      </div>
     </template>
   </OwnToolsHeader>
 

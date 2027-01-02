@@ -45,7 +45,7 @@ export default {
   <section class="pl-sec">
     <h2 class="pl-h"><span>Add a connection</span><i></i><em>{{connectable.length}}</em></h2>
     <div class="cn-filters">
-      <FilterBox v-model="connQ" label="Filter providers" placeholder="Filter providers, e.g. Apollo, Google Ads, video" />
+      <FilterBox v-model="connQ" label="Filter providers" placeholder="Search by provider or category" />
       <!-- Logging in with an account you already have and pasting a key are different errands:
            someone holding a Google Ads login is not scanning for API-key vendors. -->
       <div class="seg cn-kinds" role="radiogroup" aria-label="How you connect">

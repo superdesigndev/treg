@@ -17,7 +17,7 @@ export default { components: { FindAnswer, CatalogSearch }, setup: useDashboard 
     <!-- One box, two questions: a platform name filters the shelves as you type; when typing pauses
          the finder answers above the filtered shelves, and Enter asks for
          the full answer (state/find.js). Clearing the box is how you leave an answer. -->
-    <CatalogSearch v-if="plats.list.length" v-model="q" placeholder="Search a platform, or describe what your agent needs to do" />
+    <CatalogSearch v-if="plats.list.length" v-model="q" placeholder="Search platforms or describe a task" />
   </header>
 
   <!-- A described job is answered above the shelves rather than instead of them: the shelves

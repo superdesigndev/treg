@@ -1,10 +1,12 @@
 <script>
 import { useDashboard } from '../state/context'
 import { initialsOf } from '../images'
+import { vRevealCurrent } from './ui/revealCurrent'
 import BrandMark from './BrandMark.vue'
 import DailyWallet from './DailyWallet.vue'
 import Avatar from './ui/Avatar.vue'
 export default {
+  directives: { revealCurrent: vRevealCurrent },
   components: { BrandMark, Avatar, DailyWallet }, setup: useDashboard,
   data: () => ({ meAvatarBroken: false }),
   methods: {
@@ -52,10 +54,10 @@ export default {
 
 
       </div>
-      <nav class="rd-navs" aria-label="Primary navigation"><button v-if="authed" class="rd-nav" :class="{active:view==='start'}" :aria-current="(view==='start')?'page':null" @click="go('start')">Getting started</button>
-<button v-if="canRegister" class="rd-nav" :class="{active:view==='catalog'}" :aria-current="(view==='catalog')?'page':null" @click="go('catalog')">Catalog</button>
+      <nav v-reveal-current class="rd-navs" aria-label="Primary navigation"><button v-if="authed" class="rd-nav" :class="{active:view==='start'}" :aria-current="(view==='start')?'page':null" @click="go('start')">Getting started</button>
+<button v-if="canRegister" class="rd-nav" :class="{active:view==='catalog'||view==='platform'}" :aria-current="(view==='catalog'||view==='platform')?'page':null" @click="go('catalog')">Catalog</button>
 <button v-if="authed" class="rd-nav" :class="{active:view==='connections'||view==='provider'}" :aria-current="(view==='connections'||view==='provider')?'page':null" @click="go('connections')">Connections</button>
-<button v-if="authed" class="rd-nav" :class="{active:view==='tools'||view==='secrets'||view==='resources'}" :aria-current="(view==='tools'||view==='secrets'||view==='resources')?'page':null" @click="go('tools')">Your own tools</button>
+<button v-if="authed" class="rd-nav" :class="{active:view==='tools'||view==='secrets'||view==='resources'||view==='detail'}" :aria-current="(view==='tools'||view==='secrets'||view==='resources'||view==='detail')?'page':null" @click="go('tools')">Your own tools</button>
 <button v-if="authed" class="rd-nav" :class="{active:view==='activity'}" :aria-current="(view==='activity')?'page':null" @click="go('activity')">Activity</button>
 <button v-if="authed && hubOn" class="rd-nav" :class="{active:view==='hub'||view==='run'}" :aria-current="(view==='hub'||view==='run')?'page':null" @click="go('hub')">Hub</button>
 <button v-if="authed" class="rd-nav" :class="{active:view==='orgs'}" :aria-current="(view==='orgs')?'page':null" @click="go('orgs')">Team</button></nav>

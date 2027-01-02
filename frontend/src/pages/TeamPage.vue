@@ -1,5 +1,6 @@
 <script>
 import { useDashboard } from '../state/context'
+import { vRevealCurrent } from '../components/ui/revealCurrent'
 import InfoTip from '../components/ui/InfoTip.vue'
 import { resetNote } from '../resetNote'
 import Money from '../components/ui/Money.vue'
@@ -28,6 +29,7 @@ const CREDIT_COLUMNS = [
   { key: 'note', header: 'Reason', wrap: true, width: '100%', mobile: 'wide' },
 ]
 export default {
+  directives: { revealCurrent: vRevealCurrent },
   components: { DataTable, InfoTip, Money, Avatar, TeamShowcase, ManagedAuth, TeamSettings, EnterpriseSSO, AccessDialogs },
   data: () => ({ NO_KEY, TIPS, CREDIT_COLUMNS, stripeSlate, stripeWhite, memberSsoReady: false, capDraft: {}, spendCustom: {}, spendDraft: {}, spendToast: null, memberMenu: null, memberConfirm: null }),
   computed: {
@@ -231,26 +233,28 @@ export default {
 
 <template>
 
-          <div class="tut-head">
-            <Avatar v-if="activeOrg && activeOrg.avatar_url" :src="activeOrg.avatar_url" :name="activeName" :size="40" />
-            <div><h1>Team: {{activeName}}<span v-if="isPersonal(activeOrg)" class="chip" style="margin-left:8px;vertical-align:middle">personal</span></h1>
-              <p class="sub" style="margin:0">You are <b>{{activeRole}}</b> here. <span class="muted">Switch, create or join a team from the picker at the top of the page.</span></p>
-              <button v-if="activeRole!=='owner' && memberSsoReady" class="btn sm" style="margin-top:8px" @click="copyMemberSsoLink">Copy company sign-in link</button></div>
-          </div>
-          <!-- settings for the ACTIVE team (switching lives in the sidebar) -->
-          <div v-if="activeOrg" style="margin-top:20px">
-            <div class="tabs" style="margin:4px 0 16px">
-              <button v-if="canAdmin" :class="{active:orgTab==='members'}" @click="orgTab='members'">Members</button>
-              <button :class="{active:orgTab==='keys'}" @click="orgTab='keys'; loadApiKeys(); loadApiKeySpend()">API Keys</button>
-              <button v-if="canAdmin" :class="{active:orgTab==='projects'}" @click="orgTab='projects'">Projects</button>
-              <button v-if="canAdmin" :class="{active:orgTab==='policy'}" @click="orgTab='policy'">Policy</button>
-              <button v-if="canAdmin" :class="{active:orgTab==='billing'}" @click="orgTab='billing'">Billing</button>
-              <button v-if="canAdmin" :class="{active:orgTab==='showcase'}" @click="orgTab='showcase'">Showcase</button>
+<div class="pl team-page">
+  <header class="pl-hero team-header">
+    <Avatar v-if="activeOrg && activeOrg.avatar_url" :src="activeOrg.avatar_url" :name="activeName" :size="40" />
+    <div>
+      <h1>{{activeName}} <span class="role" :class="activeRole">{{activeRole}}</span><span v-if="isPersonal(activeOrg)" class="chip">personal</span></h1>
+      <p class="pl-lede">{{canAdmin ? 'Manage members, API keys and spending.' : 'Manage your API keys and view team settings.'}}</p>
+      <button v-if="activeRole!=='owner' && memberSsoReady" class="btn sm" @click="copyMemberSsoLink">Copy company sign-in link</button>
+    </div>
+  </header>
+  <template v-if="activeOrg">
+            <nav class="tabs pl-tabs" aria-label="Team sections" v-reveal-current>
+              <button v-if="canAdmin" :aria-current="orgTab==='members'?'page':null" @click="orgTab='members'">Members</button>
+              <button :aria-current="orgTab==='keys'?'page':null" @click="orgTab='keys'; loadApiKeys(); loadApiKeySpend()">API Keys</button>
+              <button v-if="canAdmin" :aria-current="orgTab==='projects'?'page':null" @click="orgTab='projects'">Projects</button>
+              <button v-if="canAdmin" :aria-current="orgTab==='policy'?'page':null" @click="orgTab='policy'">Policy</button>
+              <button v-if="canAdmin" :aria-current="orgTab==='billing'?'page':null" @click="orgTab='billing'">Billing</button>
+              <button v-if="canAdmin" :aria-current="orgTab==='showcase'?'page':null" @click="orgTab='showcase'">Showcase</button>
               <!-- treg turns it on per team. Off, its address still opens, to remove connections. -->
-              <button v-if="endUsersOn || orgTab==='auth'" :class="{active:orgTab==='auth'}" @click="orgTab='auth'">Managed Auth</button>
-              <button v-if="activeRole==='owner' || memberSsoReady" :class="{active:orgTab==='sso'}" @click="orgTab='sso'">SSO</button>
-              <button :class="{active:orgTab==='danger'}" @click="orgTab='danger'; resetRenameForm()">Team settings</button>
-            </div>
+              <button v-if="endUsersOn || orgTab==='auth'" :aria-current="orgTab==='auth'?'page':null" @click="orgTab='auth'">Managed Auth</button>
+              <button v-if="activeRole==='owner' || memberSsoReady" :aria-current="orgTab==='sso'?'page':null" @click="orgTab='sso'">SSO</button>
+              <button :aria-current="orgTab==='danger'?'page':null" @click="orgTab='danger'; resetRenameForm()">Team settings</button>
+            </nav>
             <p v-if="!canAdmin && !['keys','auth','danger','sso'].includes(orgTab)" class="sub" style="margin-bottom:12px">Members, projects and policy are visible to admins.</p>
             <div v-if="memberFunds && !canAdmin" class="tut-notice" role="status" style="margin-bottom:12px;display:flex;justify-content:space-between;gap:12px;align-items:flex-start">
               <span>If your team is out of credit, ask an admin to add funds<template v-if="teamAdmins && teamAdmins.length">: <b>{{teamAdmins.map(a=>a.email).join(', ')}}</b></template>. Only admins can see Billing.</span>
@@ -346,7 +350,7 @@ export default {
               <AccessDialogs />
 
               <div class="mt-head">
-                <div><h2>Members</h2><p>People sign in. Agents call with their own token, limits and activity log.</p></div>
+                <div><h2 class="team-title">Members</h2><p>People sign in. Agents call with their own token, limits and activity log.</p></div>
                 <div class="mt-add">
                   <button v-if="!isPersonal(activeOrg)" class="btn" @click="openInvite()">＋ Add member</button>
                   <button class="btn primary" @click="openAddAgent()">＋ Add agent</button>
@@ -415,7 +419,7 @@ export default {
               </div>
 
               <template v-if="orgInvites.length && !isPersonal(activeOrg)">
-                <div class="mt-head"><div><h2>Pending invites</h2></div></div>
+                <div class="mt-head"><div><h2 class="team-title">Pending invites</h2></div></div>
                 <div class="mt-card">
                 <table class="members-table">
                   <tr><th>Email</th><th>Role</th><th>Invited by</th><th>Expires</th><th></th></tr>
@@ -431,8 +435,8 @@ export default {
 
             <!-- API KEYS tab. Members see their own keys; admins see the full team inventory. -->
             <template v-if="orgTab==='keys'">
-              <div class="tut-head" style="align-items:flex-end;margin-bottom:14px"><div><div class="lbl">API Keys</div>
-                <p class="sub" style="margin:2px 0 0">Use more than one key without making a new team member. Permissions, limits, and billing stay with the assigned identity.</p></div></div>
+              <h2 class="team-title">API keys</h2>
+              <p class="team-description">Each key uses the permissions, limits and billing of its assigned member or agent.</p>
               <div v-if="keyErr" class="banner">{{keyErr}}</div>
               <div v-if="keyMsg" class="tut-notice" style="margin-bottom:12px;display:flex;justify-content:space-between;gap:12px;align-items:flex-start">
                 <span>{{keyMsg.text}}</span><span style="white-space:nowrap"><button v-if="keyMsg.agent" class="btn sm" @click="orgTab='members'; keyMsg=null">Open Members</button><button class="btn sm ico" @click="keyMsg=null" aria-label="Dismiss">✕</button></span>
@@ -451,16 +455,16 @@ export default {
                   <p class="sub" style="margin:6px 0 0;font-size:11.5px">Replace <code>TREG_TOKEN</code> in every environment, CI secret, secret manager, or agent config where {{newApiKey.assigned_name}} runs.</p>
                 </template>
               </div>
-              <div v-if="activeRole!=='viewer'" class="field" style="max-width:620px;margin-bottom:18px"><input v-model="keyName" :class="{'field-invalid':keyNameInvalid}" :aria-invalid="keyNameInvalid" placeholder="New key name" maxlength="80" @input="keyNameInvalid=false" @keyup.enter="createApiKey"/><button class="btn primary" :disabled="keyBusy||!!credentialIssue" @click="createApiKey">{{keyBusy?'…':'Create key'}}</button></div>
+              <div v-if="activeRole!=='viewer'" class="field team-create"><input v-model="keyName" aria-label="New key name" :class="{'field-invalid':keyNameInvalid}" :aria-invalid="keyNameInvalid" placeholder="New key name" maxlength="80" @input="keyNameInvalid=false" @keyup.enter="createApiKey"/><button class="btn primary" :disabled="keyBusy||!!credentialIssue" @click="createApiKey">{{keyBusy?'…':'Create key'}}</button></div>
               <template v-for="group in apiKeyGroups" :key="group.identity">
-                <div class="lbl" style="margin-top:16px">{{group.name}} <span class="chip">{{group.type}}</span><span v-if="group.type==='agent' && group.name!==group.identity" class="muted mono" style="margin-left:8px;text-transform:none">{{group.identity}}</span></div>
-                <table class="key-table"><tr><th>Key</th><th>Status</th><th style="text-align:right" title="Billed charges in the last 30 days (UTC), from the ledger">Spent last 30 days</th><th>Created</th><th>Last used</th><th></th></tr>
+                <h3 class="key-owner">{{group.name}} <span class="chip">{{group.type}}</span><span v-if="group.type==='agent' && group.name!==group.identity" class="muted mono" style="margin-left:8px;text-transform:none">{{group.identity}}</span></h3>
+                <table class="key-table key-list"><tr><th>Key</th><th>Status</th><th style="text-align:right" title="Billed charges in the last 30 days (UTC), from the ledger">Spent last 30 days</th><th>Created</th><th>Last used</th><th></th></tr>
                   <tr v-for="k in group.rows" :key="k.id">
                     <td class="key-identity"><input v-if="editKey===k.id" v-model="editKeyName" maxlength="80" class="msel" @keyup.enter="renameApiKey(k)"/><template v-else><div class="key-primary"><span v-if="group.type==='human' && k.assigned_type==='agent'" class="muted" aria-hidden="true">↳</span><b>{{group.type==='human' && k.assigned_type==='agent'?k.assigned_name:k.name}}</b><span class="chip">{{keyKind(k.kind)}}</span></div><div class="key-meta mono">{{maskedKey(k)}}</div></template>
                     </td>
                     <td><span class="badge" :class="k.state==='active'?'ok':'invalid'">{{k.state}}</span></td>
-                    <td class="key-spend"><Money v-if="keySpend(k)" :micro="keySpend(k).spent_micro" /><span v-else-if="apiKeySpend && !apiKeySpend.ready" class="muted" title="Spend history is being prepared. It will appear here within a few days.">Preparing…</span><span v-else class="muted">—</span></td>
-                    <td class="muted">{{k.created_at?when(k.created_at):'Unknown'}}</td><td class="muted">{{k.last_used_at?when(k.last_used_at):'Never'}}</td>
+                    <td class="key-spend" data-label="Spent last 30 days"><Money v-if="keySpend(k)" :micro="keySpend(k).spent_micro" /><span v-else-if="apiKeySpend && !apiKeySpend.ready" class="muted" title="Spend history is being prepared. It will appear here within a few days.">Preparing…</span><span v-else class="muted">–</span></td>
+                    <td class="muted" data-label="Created">{{k.created_at?when(k.created_at):'Unknown'}}</td><td class="muted" data-label="Last used">{{k.last_used_at?when(k.last_used_at):'Never'}}</td>
                     <td style="text-align:right;white-space:nowrap"><span v-if="editKey===k.id" class="row-actions"><button class="btn sm primary" @click="renameApiKey(k)">Save</button><button class="btn sm" @click="editKey=null">Cancel</button></span><span v-else class="row-actions">
                       <button class="btn sm" @click="showKeyActivity(k)">Activity</button><button v-if="canRotateKey(k)" class="btn sm" :disabled="!!credentialIssue" @click="requestKeyAction(k,'rotate')">Rotate</button><button v-if="keyHasMore(k)" class="btn sm ico" aria-haspopup="menu" :aria-expanded="keyMenu&&keyMenu.key.id===k.id" :aria-label="'More actions for '+k.name" @click.stop="toggleKeyMenu(k,$event)">⋮</button>
                     </span></td>
@@ -483,7 +487,7 @@ export default {
                 <div class="card" style="padding:16px">
                   <div style="display:flex;gap:12px;align-items:flex-start;flex-wrap:wrap">
                     <div style="flex:1;min-width:220px">
-                      <div class="lbl">Balance</div>
+                      <h2 class="team-title">Balance</h2>
                       <div style="font-size:28px;font-weight:700;color:var(--accent);font-family:var(--mono)">{{money(billing.balance_micro)}}</div>
                     </div>
                     <!-- Stripe's hosted portal: card, billing address, tax ID and the invoice archive.
@@ -619,7 +623,7 @@ export default {
 
                   <!-- From our own ledger, so it shows without Stripe too. -->
                   <div v-if="bhist.credits.length" style="margin-top:16px;border-top:1px solid var(--line);padding-top:14px">
-                    <div class="lbl">Credits from treg</div>
+                    <h2 class="team-title">Credits from treg</h2>
                     <DataTable :columns="CREDIT_COLUMNS" :rows="bhist.credits" :row-key="c => String(c.id)" style="max-width:760px;margin-top:4px">
                       <template #cell-date="{ row: c }">{{bhistDate(c.created_at)}}</template>
                       <template #cell-amount="{ row: c }"><span class="mono" style="color:var(--green)">+{{money(c.amount_micro)}}</span></template>
@@ -629,7 +633,7 @@ export default {
 
                   <template v-if="billing.configured">
                     <div style="margin-top:16px;border-top:1px solid var(--line);padding-top:14px">
-                      <div class="lbl">Payment history</div>
+                      <h2 class="team-title">Payment history</h2>
                       <p class="sub" style="margin:8px 0 0">Top-ups add to your tool balance. SSO subscriptions are billed separately.</p>
                       <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:12px" role="group" aria-label="Filter payments">
                         <button v-for="filter in [{id:'all',label:'All'},{id:'manual',label:'Manual top-ups'},{id:'auto',label:'Auto top-ups'},{id:'subscription',label:'Subscriptions'}]"
@@ -688,13 +692,14 @@ export default {
             </template>
 
             <template v-if="canAdmin && orgTab==='projects'">
-              <div class="lbl" style="margin-top:14px">Projects</div>
-              <p class="sub" style="margin:-2px 0 8px;font-size:12px">A project groups tools inside this team, so a member or agent can be scoped to just part of it. A tool with no project stays visible to everyone. Secrets stay team-level — one shared credential can back tools in several projects; scope who <i>uses</i> them via member access.</p>
-              <div class="field" style="max-width:560px">
-                <input v-model="projectName" placeholder="Apollo" @keyup.enter="createProject"/>
+              <h2 class="team-title">Projects</h2>
+              <p class="team-description">Group tools by project to control which members and agents can use them. Tools outside a project are visible to everyone. Secrets are shared across projects.</p>
+              <div class="field team-create">
+                <input v-model="projectName" aria-label="Project name" placeholder="New project name" @keyup.enter="createProject"/>
                 <button class="btn primary" @click="createProject" :disabled="projBusy">{{projBusy?'…':'Add project'}}</button>
               </div>
-              <p v-if="!projects.length" class="muted" style="font-size:12px;margin-top:8px">No projects yet — every tool is team-wide.</p>
+              <p v-if="!orgMembersLoaded" class="team-empty" role="status">Loading projects…</p>
+              <p v-else-if="!projects.length" class="team-empty">No projects yet. All tools are available team-wide.</p>
               <table v-else style="margin-top:8px">
                 <tr><th>Project</th><th>Slug</th><th style="text-align:right">Tools</th><th></th></tr>
                 <template v-for="p in projects" :key="p.id">
@@ -733,24 +738,29 @@ export default {
 
             <!-- POLICY tab -->
             <template v-if="canAdmin && orgTab==='policy'">
-              <div class="lbl" style="margin-top:14px">Policy</div>
-              <p class="sub" style="margin:-2px 0 8px;font-size:12px">Block calls to a host, a path, or a method. Leave a field empty to mean <b>any</b>. Applies to the proxy and to runs — and to everyone, including owners.</p>
-              <div class="field" style="max-width:720px;flex-wrap:wrap">
-                <input v-model="denyForm.host" placeholder="host (e.g. api.stripe.com)" style="min-width:190px"/>
-                <input v-model="denyForm.path_prefix" placeholder="path (e.g. /admin)" style="min-width:140px"/>
-                <select v-model="denyForm.method" class="msel"><option value="">any method</option><option>GET</option><option>POST</option><option>PUT</option><option>PATCH</option><option>DELETE</option></select>
-                <select v-model="denyForm.user_id" class="msel" title="who it applies to">
-                  <option :value="null">whole team</option>
-                  <option v-for="m in rosterMembers.filter(x=>!x.is_observed)" :key="m.user_id" :value="m.user_id">{{m.is_agent?('agent: '+(m.name||m.email)):m.email}}</option>
-                </select>
-                <select v-if="projects.length" v-model="denyForm.project_id" class="msel" title="which project's tools it applies to">
-                  <option :value="null">any project</option>
-                  <option v-for="p in projects" :key="p.id" :value="p.id">{{p.name}}</option>
-                </select>
-                <input v-model="denyForm.note" placeholder="why (shown in the refusal)" style="min-width:170px"/>
+              <h2 class="team-title">Block rules</h2>
+              <p class="team-description">Set a host, path prefix or method to block matching calls and runs. Blank fields match any value. Team-wide rules include owners.</p>
+              <div class="policy-fields">
+                <label>Host<input v-model="denyForm.host" placeholder="api.example.com"/></label>
+                <label>Path prefix<input v-model="denyForm.path_prefix" placeholder="/admin"/></label>
+                <label>Method<select v-model="denyForm.method"><option value="">Any method</option><option>GET</option><option>POST</option><option>PUT</option><option>PATCH</option><option>DELETE</option></select></label>
+                <label>Applies to
+                  <select v-model="denyForm.user_id">
+                    <option :value="null">Whole team</option>
+                    <option v-for="m in rosterMembers.filter(x=>!x.is_observed)" :key="m.user_id" :value="m.user_id">{{m.is_agent?('agent: '+(m.name||m.email)):m.email}}</option>
+                  </select>
+                </label>
+                <label v-if="projects.length" class="policy-project">Project
+                  <select v-model="denyForm.project_id">
+                    <option :value="null">Any project</option>
+                    <option v-for="p in projects" :key="p.id" :value="p.id">{{p.name}}</option>
+                  </select>
+                </label>
+                <label class="policy-reason">Reason<input v-model="denyForm.note" placeholder="Shown when the call is blocked"/></label>
                 <button class="btn primary" @click="addDeny" :disabled="denyBusy">{{denyBusy?'…':'Block'}}</button>
               </div>
-              <p v-if="!denyRules.length" class="muted" style="font-size:12px;margin-top:8px">No rules — nothing is blocked.</p>
+              <p v-if="!orgMembersLoaded" class="team-empty" role="status">Loading rules…</p>
+              <p v-else-if="!denyRules.length" class="team-empty">No block rules for this team.</p>
               <table v-else style="margin-top:8px">
                 <tr><th>Method</th><th>Host</th><th>Path</th><th>Applies to</th><th v-if="projects.length">Project</th><th>Note</th><th></th></tr>
                 <tr v-for="r in denyRules" :key="r.id">
@@ -767,7 +777,7 @@ export default {
               <!-- Tool-level argv blocks — the OTHER deny layer, surfaced read-only so the whole
                    "what is blocked" picture lives on one screen. -->
               <template v-if="cliDeny.length">
-                <div class="lbl" style="margin-top:22px">Per-tool CLI blocks <span class="chip" style="margin-left:6px">read-only</span></div>
+                <h2 class="team-title" style="margin-top:28px">Per-tool CLI blocks <span class="chip">read-only</span></h2>
                 <p class="sub" style="margin:-2px 0 8px;font-size:12px">treg blocks at three layers: the rules above (HTTP host/path/method, this team's policy), these per-tool argument patterns (from the skill's <span class="mono">treg.json</span> or the treg catalog — edit them there), and the OS sandbox around isolated local runs.</p>
                 <table>
                   <tr><th>Tool</th><th>Blocked argument patterns</th></tr>
@@ -787,13 +797,46 @@ export default {
 
             <!-- Visible to every role: leaving a team is self-service. -->
             <TeamSettings v-if="orgTab==='danger'" />
-          </div>
-
+  </template>
+</div>
 </template>
 
 <style>
+.team-header { display:flex; align-items:center; gap:12px; overflow-wrap:anywhere; }
+.team-header :is(.role,.chip) { margin-left:6px; vertical-align:middle; font:500 12px var(--sans); text-transform:none; letter-spacing:0; color:var(--muted); }
+.team-header .btn { margin-top:8px; }
+.team-title { margin:0; font:600 17px/24px var(--sans); letter-spacing:-.2px; }
+.team-description { max-width:78ch; margin:5px 0 18px; font:14px/1.55 var(--sans); color:var(--muted); }
+.team-create { max-width:620px; gap:10px; margin:0 0 24px; }
+.team-create .btn,.policy-fields .btn { min-height:40px; font-size:13px; padding:0 16px; }
+.team-empty { margin:20px 0; font-size:14px; color:var(--muted); }
+.key-owner { display:flex; align-items:center; gap:8px; flex-wrap:wrap; overflow-wrap:anywhere; font-size:14px; font-weight:550; margin:24px 0 10px; }
+.key-list { margin-bottom:12px; }
+.key-list th { font-size:12px; }
+.policy-fields { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)) 150px; gap:16px; align-items:end; max-width:860px; background:var(--surface); padding:22px; border:1px solid var(--line); border-radius:var(--r); }
+.policy-fields label { display:grid; gap:6px; font-size:13px; font-weight:550; min-width:0; }
+.policy-fields :is(input,select) { min-width:0; width:100%; height:40px; padding:0 10px; text-overflow:ellipsis; border:1px solid var(--line2); border-radius:9px; background:var(--surface); color:var(--ink); font:14px var(--sans); }
+.policy-fields .btn { grid-column:-2; }
+@media(min-width:761px) { .policy-project + .policy-reason { grid-column:span 2; } }
+@media(max-width:760px) {
+  .policy-fields { grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:12px; padding:16px; }
+  .policy-project,.policy-reason,.policy-fields .btn { grid-column:1/-1; }
+  .team-create .btn,.policy-fields .btn,.policy-fields :is(input,select) { min-height:44px; }
+  .key-list tr:first-child { display:block; height:0; overflow:hidden; }
+  .key-list th { padding:0; }
+  .key-list tr:not(:first-child) { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:10px; padding:16px; border-bottom:1px solid var(--line); }
+  .key-list tr:last-child { border-bottom:0; }
+  .key-list tr td { padding:0; border:0; min-width:0; }
+  .key-list .key-identity { min-width:0; white-space:normal; overflow-wrap:anywhere; }
+  .key-list .key-primary { flex-wrap:wrap; white-space:normal; }
+  .key-list .key-identity input { width:100%; }
+  .key-list td[data-label] { grid-column:1/-1; display:flex; justify-content:space-between; gap:8px; }
+  .key-list td[data-label]::before { content:attr(data-label); color:var(--muted); }
+  .key-list td:last-child { grid-column:1/-1; width:auto; padding-top:4px; }
+  .key-list .row-actions .btn { min-height:38px; }
+}
 .mt-head { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:12px 20px; margin:22px 0 12px; }
-.mt-head h2 { margin:0; font-size:16px; font-weight:600; letter-spacing:-.1px; }
+
 .mt-head p { margin:2px 0 0; color:var(--muted); font-size:13px; }
 .mt-add { display:flex; flex-wrap:wrap; gap:8px; }
 .mt-card { border:1px solid var(--line); border-radius:var(--r); background:var(--surface); }
@@ -835,6 +878,7 @@ select.mt-in { padding-right:28px; cursor:pointer; appearance:none; -webkit-appe
   .mt-who { width:max-content; max-width:260px; }
 }
 @media (max-width:600px) {
+  .mt-who { min-width:0; max-width:min(260px,calc(100vw - 174px)); white-space:normal; overflow-wrap:anywhere; }
   .mt-add { width:100%; }
   .mt-add .btn { flex:1; }
 }

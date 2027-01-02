@@ -38,10 +38,10 @@ export default { components: { OwnToolsHeader, LoadFromMachine, DataTable }, set
     <h2 class="pl-h"><span>Add {{secretRows.length>1?'secrets':'a secret'}}</span><i></i></h2>
     <div class="pl-card own-form">
       <p class="own-form-tip">Paste a whole <span class="mono">.env</span> into the name field and it splits into rows.</p>
-          <div v-for="(row,i) in secretRows" :key="i" class="field" style="flex-wrap:wrap;margin-bottom:8px">
-            <input v-model="row.name" placeholder="name, e.g. STRIPE_KEY" style="min-width:150px" @paste="pasteEnv($event,i,'name')" @keyup.enter="addSecrets"/>
-            <input v-model="row.value" :type="row.kind==='param'?'text':'password'" :placeholder="row.kind==='param'?'value, e.g. a project id (not secret)':'value (encrypted server-side)'" style="min-width:190px" @paste="pasteEnv($event,i,'value')" @keyup.enter="addSecrets"/>
-            <select v-model="row.kind" class="msel"><option>env</option><option>oauth</option><option>secret_file</option><option value="param">param (non-secret)</option></select>
+          <div v-for="(row,i) in secretRows" :key="i" class="field secret-fields">
+            <input :aria-label="'Secret name '+(i+1)" v-model="row.name" placeholder="name, e.g. STRIPE_KEY" @paste="pasteEnv($event,i,'name')" @keyup.enter="addSecrets"/>
+            <input :aria-label="'Value '+(i+1)" v-model="row.value" :type="row.kind==='param'?'text':'password'" :placeholder="row.kind==='param'?'value, e.g. a project id (not secret)':'value (encrypted server-side)'" @paste="pasteEnv($event,i,'value')" @keyup.enter="addSecrets"/>
+            <select :aria-label="'Kind '+(i+1)" v-model="row.kind" class="msel"><option>env</option><option>oauth</option><option>secret_file</option><option value="param">param (non-secret)</option></select>
             <button v-if="secretRows.length>1" class="btn sm ico" @click="secretRows.splice(i,1)" title="Remove row">✕</button>
             <!-- The ladder matches by NAME EQUALITY, so the hint either confirms a name the catalog
                  will find, or offers the exact one when the row is a near miss (APOLLO_API_KEY). -->
@@ -65,3 +65,13 @@ export default { components: { OwnToolsHeader, LoadFromMachine, DataTable }, set
   </LoadFromMachine>
 </div>
 </template>
+
+<style scoped>
+.secret-fields { flex-wrap:wrap; align-items:center; }
+.secret-fields input { flex:1 1 180px; }
+@media(max-width:620px) {
+  .secret-fields :is(input,select) { flex:1 1 100%; }
+  .secret-fields:has(button) select { flex-basis:60%; }
+  .secret-fields + .secret-fields { padding-top:16px; border-top:1px solid var(--line); }
+}
+</style>
