@@ -5679,6 +5679,8 @@ async def _answer_files(out: dict, reply: mcp_calls.Reply, *, ctx: Context | Non
 def _large_answer_hint(out: dict, r: httpx.Response, ctx: Context | None) -> None:
     if len(r.content) <= 40_000 or not (call_id := out.get("call_id")):
         return
+    if is_sponsored_call_id(call_id):
+        return
     limit = {"chat": 100_000, "codex": 40_000}.get(_interactive_host(ctx))
     if limit is None or len(r.content) <= limit:
         return
